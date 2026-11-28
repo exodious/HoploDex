@@ -270,9 +270,9 @@ describe("017 US1 - Open a document from its row without a crowd of controls", (
     await browser.keys(["Enter"]);
     await $('[role="menu"]').waitForExist({ timeout: 5000 });
     await browser.keys(["ArrowDown"]);
-    expect(
-      await browser.execute(() => document.activeElement?.textContent?.trim() ?? ""),
-    ).toBe("Open in another app…");
+    expect(await browser.execute(() => document.activeElement?.textContent?.trim() ?? "")).toBe(
+      "Open in another app…",
+    );
     await browser.keys(["Enter"]);
     await browser.waitUntil(() => logLines("HOPLODEX_E2E_CONSENT_LOG").length > asked, {
       timeout: 10000,

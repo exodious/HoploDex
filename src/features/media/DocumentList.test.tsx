@@ -323,7 +323,10 @@ describe("DocumentList: the row's menu and the name (017 contracts/ui-document-o
   it.each(["preview", "external"] as const)(
     "with '%s', every row has exactly its name, More actions and Delete",
     async (value) => {
-      docs = [...docs, { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false }];
+      docs = [
+        ...docs,
+        { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false },
+      ];
       await renderListWith(value);
 
       for (const d of docs) {
@@ -338,7 +341,9 @@ describe("DocumentList: the row's menu and the name (017 contracts/ui-document-o
         expect(moreActions(name)).toHaveAttribute("aria-haspopup", "menu");
       }
       expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
-      expect(screen.queryByRole("button", { name: "Open in another app…" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Open in another app…" }),
+      ).not.toBeInTheDocument();
     },
   );
 
@@ -346,7 +351,10 @@ describe("DocumentList: the row's menu and the name (017 contracts/ui-document-o
   it.each(["preview", "external"] as const)(
     "with '%s', the menu lists Preview for a previewable kind, then Open in another app…, with each unavailable one's reason",
     async (value) => {
-      docs = [...docs, { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false }];
+      docs = [
+        ...docs,
+        { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false },
+      ];
       const user = await renderListWith(value);
       const expected: Record<string, { text: string; usable: boolean }[]> = {
         "Purchase receipt.pdf": [

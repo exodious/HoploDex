@@ -52,7 +52,6 @@ pub enum ConsentRequest {
 /// The longest file name the dialog's title shows, in characters.
 const NAME_LIMIT: usize = 120;
 
-
 impl ConsentRequest {
     /// The dialog's title.
     pub fn title(&self) -> String {
