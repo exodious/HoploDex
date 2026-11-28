@@ -8,6 +8,19 @@
 
 **Input**: User description: GitHub issue #54, "Import and export insurance policies through the spreadsheet". The export writes firearms and accessories, each naming its insurance policy by name, but never the policies themselves, so an export imported into an empty database loses every policy and every scheduled coverage amount with it (006 SC-002 had to require that the target database already have the same policies). The issue asks for a policy table beside the firearm and accessory tables, and lists the questions it raises: format, how an imported policy row is matched to an existing policy, conflicts, the order of tables and what a firearm row whose policy row failed becomes, blanket coverage, documents, the export dialog's disclosure, and which policies a filtered export takes. The request and its recorded decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
 
+## Clarifications
+
+### Session 2026-11-28
+
+The owner took the recommendation on each question, asked together in one decision round.
+
+- Q: What format does the policy table use? → A: A third table built like the accessory table: a "Policies" sheet after "Accessories" in a workbook, and a `{base}-policies.csv` file beside the other two in CSV, written only when the export includes a policy. Import recognises it by a `policy_number` header with neither `firearm_type` nor `kind`, and takes up to three files picked together. Its columns follow the policy form's order, and a blank blanket limit means no blanket coverage (FR-001, FR-002, FR-007).
+- Q: How is an imported policy row matched to an existing policy? → A: By its `record_id` first; when it has none, or its ID matches no policy, by its name, compared as 009 FR-007 compares names (FR-009).
+- Q: When a policy row matches an existing policy, what can the user choose? → A: Keep existing or Replace existing. A policy row never offers "Add as new", so "Add as new" applied to every remaining row leaves the policy rows undecided, as it does a firearm row whose serial number forbids a duplicate (FR-010).
+- Q: What happens to a firearm or accessory row whose policy row failed? → A: It fails too, with a row error at `insurance_policy_name` that names the policy and its row, as an unknown policy name does today (009 FR-006) (FR-012).
+- Q: Which policies does a filtered export ("Current results") include? → A: The policies its rows name, plus every blanket policy, since a blanket policy covers every unscheduled item while it is in force. The whole-collection export takes every policy (FR-003).
+- Q: What does the Export dialog say about policies? → A: Its counts include policies, and when the chosen scope holds a policy, the note on what leaves the database gains its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts." The success line counts policies and the CSV result names the policy file (FR-005, FR-006).
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Move a Collection With Its Policies (Priority: P1)
@@ -21,7 +34,7 @@ A collector moves their collection into a new database (a fresh start on a new c
 **Acceptance Scenarios**:
 
 1. **Given** a collection with three policies, **When** the user exports the whole collection as a workbook, **Then** the workbook has a "Policies" sheet beside "Firearms" and "Accessories", one row per policy, each with its record ID, name, policy number, insurance company, blanket coverage limit (blank for a schedule-only policy), effective start and end dates, company contact, agent name, agent contact and notes.
-2. **Given** the same collection, **When** the user exports it as CSV, **Then** the policies are a third file beside the firearm and accessory files, and the export's result names it.
+2. **Given** the same collection, **When** the user exports it as CSV, **Then** the policies are a third file, `{base}-policies.csv`, beside `{base}.csv` and `{base}-accessories.csv`, and the export's result names it.
 3. **Given** that export, **When** the user imports it into an empty database (the workbook alone, or the three CSV files picked together), **Then** every policy is reproduced with every field and its record ID, and every firearm and accessory that was scheduled is scheduled under the same policy for the same amount.
 4. **Given** a collection with no policy, **When** the user exports it, **Then** no policy table is written, as no accessory table is written for a collection with no accessory.
 5. **Given** a policy table imported on its own (the "Policies" sheet saved as its own workbook, or the policy CSV alone), **When** it is imported, **Then** the policies are added and no firearm or accessory is added or changed.
@@ -44,7 +57,7 @@ The collector exports, corrects an agent's phone number and a policy's end date 
 3. **Given** a matching policy row, **When** the user chooses to keep the existing policy, **Then** the policy is unchanged; **and When** they choose to replace it, **Then** every field takes the row's value, the policy keeps its record ID, and its scheduled firearms and accessories stay scheduled under it.
 4. **Given** a replacement that the policy form would refuse (it overlaps another blanket policy, or takes another policy's name), **When** the user applies it, **Then** it is not applied, the reason is shown as a decision that couldn't be applied, and the row stays open to be decided again.
 5. **Given** firearm and accessory rows that name a policy whose row matched an existing policy, **When** they are imported, **Then** they are scheduled under that existing policy, whatever is later decided for the policy row.
-6. **Given** a matching policy row, **When** the user looks at the choices, **Then** "Add as new" is [NEEDS CLARIFICATION: is "Add as new" offered for a policy row, and when? Names are unique (009 FR-007), so a duplicate is possible only when the row's name differs from every policy's.]
+6. **Given** a matching policy row, **When** the user looks at the choices, **Then** they are "Keep existing" and "Replace existing" only; "Add as new" is never offered for a policy row, and choosing it for every remaining row leaves the policy rows undecided. (A renewal goes in as a row without the old policy's record ID and under a new name, so it adds a policy.)
 
 ---
 
@@ -60,7 +73,7 @@ Before exporting, the collector reads what the export dialog says will be writte
 
 1. **Given** an export that includes a policy, **When** the user opens the export dialog, **Then** its note on what leaves the encrypted database names insurance policies, with their policy numbers and company and agent contacts; **and Given** one that includes none, **Then** it doesn't.
 2. **Given** a collection of 49 firearms, 24 accessories and 6 policies, **When** the user opens the export dialog with no filter active, **Then** it says what it exports with the policy count ("Exports 49 firearms, 24 accessories and 6 insurance policies.").
-3. **Given** a filtered collection page, **When** the user chooses "Current results", **Then** the export holds [NEEDS CLARIFICATION: which policies a filtered export takes: only those its rows name, those plus the blanket policies (which cover every unscheduled item), or every policy], and the dialog counts them.
+3. **Given** a filtered collection page, **When** the user chooses "Current results", **Then** the export holds the policies its firearm and accessory rows name plus every blanket policy (a blanket policy covers every unscheduled item while it is in force, so the exported unscheduled items keep their coverage in another database), and the dialog counts them.
 4. **Given** a policy with documents, **When** documents on policies exist (issue #118), **Then** this feature exports none: policies have no documents yet, and the export writes no documents for any record.
 
 ---
@@ -78,7 +91,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 1. **Given** a policy row with a blank name, policy number or insurance company, an end date not after its start date, a date not in `YYYY-MM-DD` form, a blanket limit that is negative, has cents or is not an amount, or text over the form's limits, **When** it is imported, **Then** the row is a row error naming the column and the reason, as the policy form would refuse it, and no policy is created from it.
 2. **Given** two blanket policy rows whose dates overlap, or a blanket row overlapping a blanket policy already in the database, **When** they are imported, **Then** the first in file order is imported and the other is a row error naming the policy it overlaps; at most one blanket policy is in force on any day (001 FR-036).
 3. **Given** a policy row whose record ID is malformed, belongs to a firearm or accessory, or is used by an earlier row of the import in any table, **When** it is imported, **Then** the row is a row error, as for a firearm or accessory row (006 FR-022).
-4. **Given** a firearm or accessory row that names a policy whose row failed, **When** it is imported, **Then** [NEEDS CLARIFICATION: the row fails too, naming the failed policy row; or it is imported unscheduled with a warning].
+4. **Given** a firearm or accessory row that names a policy whose row failed, **When** it is imported, **Then** the row fails too, with a row error at `insurance_policy_name` naming the policy and its row ("Gun Show Rider wasn't imported (Policies, row 4), so this firearm wasn't either."); it is never imported unscheduled in its place. Once the policy row is fixed, importing the file again adds the firearm, and the rows that landed the first time come back as matches to decide on.
 5. **Given** a firearm row naming a policy that is neither in the import nor in the database, **When** it is imported, **Then** it is a row error naming the policy, as today (009 FR-006).
 6. **Given** a sheet whose header has `policy_number` and also `firearm_type` or `kind`, **When** it is imported, **Then** the import stops before any row is saved, naming the file and sheet, as for any header that is no table.
 
@@ -106,9 +119,9 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 
 - **FR-001**: The spreadsheet export MUST write insurance policies as a third table, beside the firearm and accessory tables (006 FR-020): a "Policies" sheet in the workbook, or a policy CSV file beside the firearm and accessory files. The policy table is written only when the export includes a policy.
 - **FR-002**: The policy table MUST hold every field of a policy (001 FR-027): its record identifier (009 FR-001), name, policy number, insurance company, blanket coverage limit (blank for a policy with none), effective start and end dates, company contact, agent name, agent contact and notes. Nothing worked out from the dates (in force, expired, expiring) is written. Column names and positions are set in the spreadsheet contract.
-- **FR-003**: An export of the whole collection MUST include every policy: current, expired and future, whether or not any record names it. An export of the collection page's filtered results MUST include [NEEDS CLARIFICATION: see US3-3].
+- **FR-003**: An export of the whole collection MUST include every policy: current, expired and future, whether or not any record names it. An export of the collection page's filtered results MUST include the policies its firearm and accessory rows name plus every blanket policy, and no other (US3-3).
 - **FR-004**: Policies have no documents yet (issue #118), so the export writes no policy documents; when #118 adds them, whether they are exported is decided with the rule that the export writes no documents for any record.
-- **FR-005**: When the export includes a policy, the export dialog's statement of what leaves the encrypted database MUST name insurance policies, with their policy numbers and the company's and agent's contacts (constitution V; as 005 FR-020 and 006 FR-021). The dialog's counts MUST include the number of policies the chosen scope exports.
+- **FR-005**: When the export includes a policy, the export dialog's statement of what leaves the encrypted database MUST name insurance policies, with their policy numbers and the company's and agent's contacts (constitution V; as 005 FR-020 and 006 FR-021). The statement MUST be its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts." The dialog's counts MUST include the number of policies the chosen scope exports, and the export's success message MUST count the policies it wrote.
 - **FR-006**: The CSV export's result MUST name the policy file when one is written, as it names the accessory file.
 
 **Import**
@@ -116,9 +129,9 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 - **FR-007**: Import MUST recognise the policy table by its header, as 006 FR-022 recognises the other two: a header with `policy_number` and neither `firearm_type` nor `kind` is the policy table. One import MUST accept a workbook holding any of the three tables, or up to three single-table files picked together (single-sheet workbooks or CSV files), and produce one report. Any table MAY be imported alone; without a policy table no policy is added or changed. Two sheets or files holding the same table, or a header that is no table, MUST stop the import before any row is saved, naming the file (and the sheet of a workbook).
 - **FR-008**: A policy row MUST be validated by the policy form's rules (001 FR-027, FR-036; 009 FR-007): a name, a policy number and an insurance company; the form's text maxima; a blanket coverage limit in whole dollars, zero or more, blank meaning no blanket coverage; effective dates in `YYYY-MM-DD` form with the end after the start; a name no other policy has; and at most one blanket policy in force on any day. A row that breaks a rule MUST be a row error naming the column and the reason (001 FR-020), and creates no policy.
 - **FR-009**: A policy row MUST be matched to an existing policy by its record identifier first and, when it has none or its identifier matches no policy, by its name (009 FR-007's comparison). A malformed identifier, one used by an earlier row of the same import in any table, or one that belongs to a firearm or accessory, MUST be a row error (as 006 FR-022). A row that matches nothing creates a policy, which keeps the row's identifier or gets a new one when the row has none.
-- **FR-010**: A matching policy row MUST be a conflict decided as firearm and accessory rows are (001 FR-026), individually or for every remaining row: keep the existing policy unchanged, or replace its fields with the row's, keeping its identifier. [NEEDS CLARIFICATION: see US2-6.] A replacement the policy form's rules refuse MUST NOT be applied; it MUST be reported with its reason and stay open to be decided again.
+- **FR-010**: A matching policy row MUST be a conflict decided as firearm and accessory rows are (001 FR-026), individually or for every remaining row: keep the existing policy unchanged, or replace its fields with the row's, keeping its identifier. A policy row MUST NOT offer "Add as new" (US2-6). A replacement the policy form's rules refuse MUST NOT be applied; it MUST be reported with its reason and stay open to be decided again.
 - **FR-011**: The policy table's rows MUST be imported before the firearm and accessory tables' rows. A firearm or accessory row's policy name MUST be looked up first among this import's policy rows (the policy each created or matched) and then among the database's policies, with 009 FR-006's comparison. A name matching neither is a row error naming it, as today (009 FR-006).
-- **FR-012**: A firearm or accessory row that names a policy whose own row in the same import failed MUST [NEEDS CLARIFICATION: see US4-4].
+- **FR-012**: A firearm or accessory row that names a policy whose own row in the same import failed MUST be a row error at `insurance_policy_name` naming the policy and the failed row's table and row number, and MUST NOT be imported unscheduled (US4-4; as 009 FR-006).
 - **FR-013**: The import report MUST name the policy table ("Policies, row 3") wherever it names a table and row (006 FR-022), MUST count policy rows in what it adds, and MUST name a matching policy row by its policy name, insurance company and policy number.
 - **FR-014**: The policy table MUST be protected against formula injection in CSV, and read back exactly, as the other tables are (006 contracts/spreadsheet-format.md), and MUST be read within 008's limits on files, sheets and rows.
 
@@ -223,13 +236,13 @@ Issue comment, 2026-10-18:
 >
 > I've updated "Identity and matching" in the description: what's still open is how an imported policy row matches an existing policy (by name, or by a `uid` column the export would add, as `record_id` does for firearms and accessories), and what conflicts look like.
 
-**Where this spec answers each question** (to be completed at clarification):
+**Where this spec answers each question** (Clarifications, 2026-11-28):
 
-- *Format* → FR-001, FR-002, FR-007.
-- *Identity and matching* → FR-009.
-- *Conflicts* → FR-010.
-- *Order and validation* → FR-008, FR-011, FR-012.
-- *Blanket coverage* → FR-008 (the form's rule, at most one blanket policy in force on any day), Assumptions.
-- *Documents* → FR-004.
-- *Export dialog disclosure* → FR-005.
-- *Scope* → FR-003.
+- *Format* → a "Policies" sheet and a `{base}-policies.csv` file, recognised by `policy_number`, up to three files in one import (FR-001, FR-002, FR-007).
+- *Identity and matching* → by `record_id` first, then by name (FR-009).
+- *Conflicts* → keep or replace; never a duplicate (FR-010).
+- *Order and validation* → policy rows first, through the policy form's rules; a firearm or accessory row whose policy row failed fails too (FR-008, FR-011, FR-012).
+- *Blanket coverage* → the form's rule, at most one blanket policy in force on any day, applied in file order (FR-008, Assumptions).
+- *Documents* → none: policies have none yet (FR-004).
+- *Export dialog disclosure* → its own sentence naming policy numbers and contacts, and policy counts (FR-005).
+- *Scope* → a filtered export takes the policies its rows name plus the blanket policies (FR-003).
