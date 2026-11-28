@@ -102,7 +102,7 @@ The collector sets this computer to open documents in another app. The same dial
 
 **The confirmation**
 
-- **FR-006**: The confirmation before a document is opened in another app MUST say, in two sentences, only 007 FR-009's (a) and (d), with the document's kind lower-cased mid-sentence:
+- **FR-006**: The confirmation before a document is opened in another app MUST say, in two sentences, only 007 FR-009's (a) and (d), with the document's kind written by 007's rule for a kind in a sentence ("plain text", "spreadsheet"; PDF, Word and the other names keep their case; 007 contracts/ui-document-preview.md §3):
   > HoploDex will put a copy of this document on this computer, where other apps can read it, and open it in the app this computer uses for {kind} documents.
   >
   > HoploDex deletes its copy when this database is closed or locked, so changes saved to it aren't kept.
