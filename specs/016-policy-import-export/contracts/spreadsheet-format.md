@@ -73,7 +73,7 @@ In export order (`POLICY_COLUMNS`):
 As 006's "Record ID", across three tables:
 
 - **Malformed:** "record_id: "{value}" is not a record ID".
-- **Used by an earlier row of any table:** "record_id: {value} is also used by {Firearms | Accessories | Policies}, row {n}".
+- **Used by an earlier row of any table**, in import order (the policy table first, then firearms, then accessories): "record_id: {value} is also used by {Firearms | Accessories | Policies}, row {n}".
 - **Another kind's:**
   - on a policy row: "record_id: {value} belongs to a firearm" (or "an accessory");
   - on a firearm or accessory row: "record_id: {value} belongs to an insurance policy".

@@ -44,7 +44,7 @@ Not in the table:
 - **`PolicyNames`**: `HashMap<String, PolicyOutcome>`, keyed by the row's name trimmed, with A–Z letters lowercased. It is built while the policy rows are imported and read by every firearm and accessory row.
   - `PolicyOutcome::Policy(i64)`: the policy the row created or matched.
   - `PolicyOutcome::Failed(usize)`: the row number of a policy row that failed.
-  - The first row with a name decides its entry.
+  - The first row with a name that created or matched a policy decides its entry; `Failed` holds the first failing row only while no row with that name has landed.
 - **`seen`**: identifier → `(ImportTable, row)`, now across three tables.
 - **`Existing`**: what a conflicting row matched. `Record(RecordRef)` or `Policy(i64)`.
 - **`PendingInput::Policy(Box<InsurancePolicyInput>)`**: a matching policy row as it would be saved. `disposition()` is `None` for it.

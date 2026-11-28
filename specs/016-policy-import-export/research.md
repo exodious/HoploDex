@@ -81,7 +81,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
     - `Failed(n)` is the row error `insurance_policy_name: {name} wasn't imported (Policies, row {n}), so this firearm wasn't either.` (or `this accessory`);
     - a name not in the map goes to `POLICY_LOOKUP_SQL`, and a miss is `Unknown insurance policy: {name}`, as today.
   - **A blank name** fails its row on the policy form's own "Name is required." and puts nothing in the map.
-  - **Two rows with one name:** the first row's outcome stays in the map.
+  - **Two rows with one name:** the first row that created or matched a policy decides the entry. A `Failed` entry stays only when no row with that name landed. A failed row followed by one that lands is not a failure for the firearms naming it.
   - **Snapping:** 004's spelling snapping is not applied to policy rows. It covers make, model, cartridge, caliber and the registration fields, none of which a policy has.
 - **Rationale**:
   - FR-011 and FR-012 (D4 A).

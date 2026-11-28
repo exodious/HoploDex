@@ -196,7 +196,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - the filtered export writes exactly those policies.
 
   In src-tauri/src/services/consent.rs's tests, check that `NetworkExport`'s record count, as `confirm_export_folder` builds it, includes policies.
-- [ ] T030 [P] [US3] In src/features/import-export/ExportDialog.test.tsx, test:
+- [ ] T030 [P] [US3] In src/features/import-export/ExportDialog.test.tsx, test (016 FR-005):
   - **016 US3-1, SC-004:** the note's sentence "Insurance policies go too, with their policy numbers and the company's and agent's contacts." appears when the chosen scope's `policyCount > 0` or the scope couldn't be read, and not otherwise;
   - the counts "49 firearms, 24 accessories and 5 insurance policies" ("1 insurance policy");
   - "Entire collection"'s description, and the filtered note (contracts/ui.md §1).
@@ -213,7 +213,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - `confirm_export_folder` counts `firearm_count + accessory_count + policy_count`.
 
   Update the comment on `NetworkExport.records` in src-tauri/src/services/consent.rs.
-- [ ] T033 [US3] In src/features/import-export/ExportDialog.tsx (contracts/ui.md §1):
+- [ ] T033 [US3] In src/features/import-export/ExportDialog.tsx (016 FR-005; contracts/ui.md §1):
   - `scopeCounts` names three counts;
   - "Entire collection"'s description: "Every firearm, accessory and insurance policy, including disposed ones.";
   - the filtered note: "Includes everything mounted on these firearms, the insurance policies they're scheduled under, and the blanket policies.";
@@ -231,13 +231,14 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 
 ### Tests for User Story 4 (mandatory per constitution)
 
-- [ ] T034 [P] [US4] In src-tauri/tests/policy_spreadsheet_test.rs, test:
+- [ ] T034 [P] [US4] In src-tauri/tests/policy_spreadsheet_test.rs, test (016 FR-008):
   - **016 US4-1:** each rule, one row each, with its column-prefixed message and no policy created: blank `name`, `policy_number`, `insurance_company`; end date not after start; a date not `YYYY-MM-DD`; a limit that is negative, has cents or isn't an amount; text over the form's maxima;
   - **016 US4-2:** two overlapping blanket rows (the first lands, the second's error names it) and a blanket row overlapping a database policy;
   - **016 US4-3:** a malformed `record_id`, one reused across tables, and one belonging to a firearm or accessory;
   - **016 US4-4, FR-012:** a firearm row and an accessory row naming a failed policy row fail with "insurance_policy_name: {name} wasn't imported (Policies, row {n}), so this firearm wasn't either." ("this accessory"), even when an older database policy has that name;
   - **016 US4-5:** an unknown name is "Unknown insurance policy: {name}";
   - **016 US4-6:** a header with `policy_number` and `firearm_type` (or `kind`) stops the import;
+  - a failed row followed by a row with the same name that lands: the firearm naming it is scheduled under the policy that landed;
   - **016 SC-003:** the database's policies are unchanged after an import of only failing policy rows.
 - [ ] T035 [P] [US4] In src/features/import-export/ImportDialog.test.tsx, test that row errors and unresolved decisions on policy rows read "Policies, row N" (016 FR-013).
 - [ ] T036 [P] [US4] Add `describe("016 US4 - Bad Policy Rows Fail Cleanly")` to e2e/specs/export-import.e2e.ts:
@@ -248,7 +249,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 ### Implementation for User Story 4
 
 - [ ] T037 [US4] In src-tauri/src/commands/import_export.rs:
-  - a failed policy row records `PolicyOutcome::Failed(row)` under its name in `PolicyNames` (a blank name records nothing; the first row with a name keeps its entry);
+  - a failed policy row records `PolicyOutcome::Failed(row)` under its name in `PolicyNames` (a blank name records nothing; a `Policy(id)` entry is never replaced, and a `Failed` entry is replaced by a later row with that name that lands);
   - `policy_for_row` turns `Failed(n)` into "insurance_policy_name: {name} wasn't imported (Policies, row {n}), so this firearm wasn't either." with `noun` "firearm" or "accessory" (016 FR-012).
 - [ ] T038 [US4] Check that every `InsurancePolicyInput` field error from `validate_insurance_policy_input`, `check_name_unique` and `check_blanket_overlap` reaches the row as its spreadsheet column. `sheet_column` turns camel case into snake case, so no new mapping should be needed. Add one to `sheet_column` in src-tauri/src/commands/import_export.rs only if a test in T034 shows a field named otherwise.
 
@@ -272,7 +273,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 
 ## Phase 8: Docs and surface
 
-- [ ] T042 Update docs/attack-surface.md's `import-export` entry per plan.md's Constitution Check:
+- [ ] T042 Update docs/attack-surface.md's `import-export` entry per plan.md's Constitution Check (016 FR-015: no new path, command or network access):
   - **Code** gains `src-tauri/src/commands/insurance.rs` (`ops::create_policy_with_uid`, `ops::update_policy`);
   - **Ask** gains: can a policy row get past the policy form's rules (name uniqueness, blanket overlap, text and amount bounds), and can a `record_id` overwrite a record of another kind (policies included);
   - the export **Ask** names policy numbers and contacts among what leaves the database;
@@ -286,7 +287,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - specs/006-accessory-links/contracts/spreadsheet-format.md "Two tables" and "Recognising a table on import";
   - specs/006-accessory-links/contracts/ui-accessories.md §11;
   - specs/009-upgrade-readiness/spec.md FR-003.
-- [ ] T045 [P] Check README.md, docs/development/ and CLAUDE.md for statements that export or import has two tables or two files, or that policies must be entered before an import, and correct them in place (they are current docs, not records).
+- [ ] T045 [P] Check README.md, docs/architecture/frontend.md, docs/development/ and CLAUDE.md for statements that export or import has two tables or two files, or that policies must be entered before an import, and correct them in place (they are current docs, not records).
 - [ ] T046 Run `npm test` (citations, attack surface), and check that every new code comment and test name cites `016 …` correctly, and that each cited text says what the code does.
 - [ ] T047 Only if PR #284 (spec 015) has merged (T001, T053): add the policy table to the blank spreadsheet in src-tauri/src/services/import_template.rs (`columns`, `TABLES`, `note`), with the notes and the changed `insurance_policy_name` note in contracts/spreadsheet-format.md "Blank spreadsheet". Add its tests in src-tauri/tests/import_template_test.rs, and an `_Amended by spec 016_` note in specs/015-blank-import-spreadsheet/.
 
