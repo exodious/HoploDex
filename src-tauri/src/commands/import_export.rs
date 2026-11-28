@@ -11,19 +11,22 @@ use crate::commands::CommandError;
 use crate::commands::accessories::ops as accessory_ops;
 use crate::commands::documents::ops::IdlePause;
 use crate::commands::firearms::{DisposeWith, Disposition, ListFirearmsInput, ops as firearm_ops};
+use crate::commands::insurance::ops as insurance_ops;
 use crate::commands::mounts::ops as mount_ops;
 use crate::models::accessory::{AccessoryInput, validate_accessory_input};
 use crate::models::database::OperationKind;
 use crate::models::firearm::{
     Condition, DispositionType, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
 };
-use crate::models::record::{MountedEntry, RecordKind, RecordLabel, RecordRef};
+use crate::models::insurance_policy::{InsurancePolicyInput, validate_insurance_policy_input};
+use crate::models::record::{MountedEntry, RecordLabel, RecordRef};
 use crate::services::attachments::safe_basename;
 use crate::services::cartridges::{CaliberSource, derive_caliber};
 use crate::services::chooser::{Chooser, ChosenPath, Pick, choose};
 use crate::services::consent::{Consent, ConsentAnswer, ConsentRequest};
 use crate::services::disk_space;
 use crate::services::entry_text::{EntryField, check_entry_text};
+use crate::services::import_matching::RecordIdOwner;
 use crate::services::import_reader::limits::{ImportLimit, MAX_MOUNTED_ENTRIES};
 use crate::services::import_reader::read_files;
 use crate::services::import_template::{self, TemplateLists};
@@ -31,9 +34,10 @@ use crate::services::mounts::{self, MountGraph};
 use crate::services::record_id;
 use crate::services::sandbox::{Need, Reach};
 use crate::services::spreadsheet::{
-    self, AccessoryExportRow, FirearmExportRow, RawAccessoryRow, RawImportRow, ReadTable,
-    SpreadsheetFormat, TableRows, dollars_to_string, parse_import_date, parse_scaled_decimal,
-    parse_whole_dollars, scaled_to_string, write_accessory_csv, write_firearm_csv, write_workbook,
+    self, AccessoryExportRow, FirearmExportRow, PolicyExportRow, RawAccessoryRow, RawImportRow,
+    RawPolicyRow, ReadTable, SpreadsheetFormat, TableKind, TableRows, dollars_to_string,
+    parse_import_date, parse_scaled_decimal, parse_whole_dollars, scaled_to_string,
+    write_accessory_csv, write_firearm_csv, write_policy_csv, write_workbook,
 };
 use crate::services::suggestions::{FieldVocabulary, SheetSpellings, snap_for_import};
 use crate::session::grants::PickKind;
@@ -49,9 +53,13 @@ pub struct ExportResult {
     /// workbook (its second sheet is in `spreadsheet_path`) and when the
     /// export holds no accessory.
     pub accessory_spreadsheet_path: Option<PathBuf>,
+    /// 016 FR-001: the policy CSV file. `None` for a workbook (its "Policies"
+    /// sheet is in `spreadsheet_path`) and when the export holds no policy.
+    pub policy_spreadsheet_path: Option<PathBuf>,
     pub photos_folder_path: PathBuf,
     pub exported_firearm_count: usize,
     pub exported_accessory_count: usize,
+    pub exported_policy_count: usize,
     /// Firearm and accessory photos together.
     pub exported_photo_count: usize,
 }
@@ -66,11 +74,12 @@ pub struct ImportTemplateResult {
     pub accessory_spreadsheet_path: Option<PathBuf>,
 }
 
-/// The records an export writes (006 FR-020): `ops::export_records`.
+/// The records an export writes (006 FR-020, 016 FR-003): `ops::export_records`.
 #[derive(Debug, Clone, Default)]
 pub struct ExportRecords {
     pub firearm_ids: Vec<i64>,
     pub accessory_ids: Vec<i64>,
+    pub policy_ids: Vec<i64>,
 }
 
 /// `get_export_scope`'s output: what the export dialog counts and discloses.
@@ -79,6 +88,8 @@ pub struct ExportRecords {
 pub struct ExportScope {
     pub firearm_count: usize,
     pub accessory_count: usize,
+    /// 016 FR-005: the policies the export holds, which the dialog names.
+    pub policy_count: usize,
     /// 005 FR-020's disclosure: some exported firearm has a classification.
     pub includes_registration: bool,
     /// 006 FR-021's disclosure: the export holds an accessory.
@@ -91,6 +102,8 @@ pub struct ExportScope {
 pub enum ImportTable {
     Firearms,
     Accessories,
+    /// 016 FR-007, FR-013.
+    Policies,
 }
 
 impl ImportTable {
@@ -99,6 +112,7 @@ impl ImportTable {
         match self {
             Self::Firearms => "Firearms",
             Self::Accessories => "Accessories",
+            Self::Policies => "Policies",
         }
     }
 }
@@ -118,12 +132,17 @@ pub struct ImportConflict {
     pub conflict_id: String,
     pub table: ImportTable,
     pub row: usize,
-    /// The record the row matched, by its identifier or, for a firearm row,
-    /// by make, model and serial number.
-    pub existing_record: RecordRef,
+    /// The firearm or accessory the row matched, by its identifier or, for a
+    /// firearm row, by make, model and serial number. `None` for a policy row
+    /// (016 FR-009), which `policy` names.
+    pub existing_record: Option<RecordRef>,
     /// Whether "create a duplicate" may be offered: false where 001 FR-032 would
-    /// block the resulting record (001 FR-026). Always true for an accessory.
+    /// block the resulting record (001 FR-026). Always true for an accessory,
+    /// and always false for a policy (016 FR-010).
     pub duplicate_allowed: bool,
+    /// The row's policy, for a policy row (016 FR-013); `None` otherwise.
+    /// `make` and `model` are empty for a policy row.
+    pub policy: Option<PolicyConflictLabel>,
     pub make: String,
     pub model: String,
     pub serial_number: Option<String>,
@@ -136,14 +155,26 @@ pub struct ImportConflict {
     pub mounted: Vec<MountedEntry>,
 }
 
+/// A matching policy row as the report names it (016 FR-013): the row's own
+/// values.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PolicyConflictLabel {
+    pub name: String,
+    pub insurance_company: String,
+    pub policy_number: String,
+}
+
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportResult {
     pub session_id: String,
-    /// Both tables' rows.
+    /// Every table's rows.
     pub imported_count: usize,
     /// The accessory rows among `imported_count`.
     pub imported_accessory_count: usize,
+    /// The policy rows among `imported_count` (016 FR-013).
+    pub imported_policy_count: usize,
     pub updated_count: usize,
     pub skipped_count: usize,
     pub row_errors: Vec<RowError>,
@@ -237,6 +268,8 @@ pub struct ImportFile {
 enum PendingInput {
     Firearm(Box<FirearmInput>),
     Accessory(Box<AccessoryInput>),
+    /// 016 FR-010.
+    Policy(Box<InsurancePolicyInput>),
 }
 
 impl PendingInput {
@@ -257,6 +290,8 @@ impl PendingInput {
                 &input.disposition_recipient,
                 &input.disposition_date,
             ),
+            // A policy is never disposed of.
+            PendingInput::Policy(_) => return None,
         };
         if status != FirearmStatus::Disposed {
             return None;
@@ -269,11 +304,20 @@ impl PendingInput {
     }
 }
 
+/// What a row became or matched: a firearm or accessory, or a policy
+/// (016 research.md §8), which is not a `RecordRef` since it is never
+/// mounted, photographed or given documents.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Target {
+    Record(RecordRef),
+    Policy(i64),
+}
+
 struct PendingConflict {
     conflict_id: String,
     table: ImportTable,
     row: usize,
-    existing: RecordRef,
+    existing: Target,
     /// The record identifier of `existing` when the conflict was found. An
     /// overwrite or duplicate applies only while `existing` still has it:
     /// a different record under the same row id is not what the row
@@ -399,6 +443,7 @@ pub mod ops {
             return Ok(ExportRecords {
                 firearm_ids: all_ids(conn, "firearms")?,
                 accessory_ids: all_ids(conn, "accessories")?,
+                policy_ids: all_ids(conn, "insurance_policies")?,
             });
         }
         let default = ListFirearmsInput::default();
@@ -426,7 +471,39 @@ pub mod ops {
         accessory_ids.sort_unstable();
         let mut firearm_ids = matched;
         firearm_ids.extend(mounted_firearms);
-        Ok(ExportRecords { firearm_ids, accessory_ids })
+        let policy_ids = filtered_policy_ids(conn, &firearm_ids, &accessory_ids)?;
+        Ok(ExportRecords { firearm_ids, accessory_ids, policy_ids })
+    }
+
+    /// 016 FR-003 (016 research.md §3): a filtered export's policies are the ones
+    /// its firearms and accessories name, and every blanket policy, which
+    /// covers every unscheduled item while it is in force.
+    fn filtered_policy_ids(
+        conn: &Connection,
+        firearm_ids: &[i64],
+        accessory_ids: &[i64],
+    ) -> Result<Vec<i64>, CommandError> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id FROM insurance_policies
+                 WHERE blanket_coverage_limit IS NOT NULL
+                    OR id IN (SELECT insurance_policy_id FROM firearms
+                              WHERE id IN (SELECT value FROM json_each(:firearms)))
+                    OR id IN (SELECT insurance_policy_id FROM accessories
+                              WHERE id IN (SELECT value FROM json_each(:accessories)))
+                 ORDER BY id",
+            )
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map(
+                named_params! {
+                    ":firearms": json_ids(firearm_ids),
+                    ":accessories": json_ids(accessory_ids),
+                },
+                |row| row.get(0),
+            )
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
     /// What `export_collection` would write for this scope and filter, and
@@ -450,6 +527,7 @@ pub mod ops {
         Ok(ExportScope {
             firearm_count: records.firearm_ids.len(),
             accessory_count: records.accessory_ids.len(),
+            policy_count: records.policy_ids.len(),
             includes_registration,
             includes_accessories: !records.accessory_ids.is_empty(),
         })
@@ -579,22 +657,28 @@ pub mod ops {
         log::debug!("exporting as {format:?} to {}", crate::logging::place(destination_folder));
         let destination_folder = reach.check(destination_folder, Need::WriteFolder)?;
         let destination_folder = destination_folder.as_path();
-        let mut reserved = ExportFiles::reserve(
-            destination_folder,
-            base_name,
-            format,
-            !records.accessory_ids.is_empty(),
-        )?;
+        let mut tables = Vec::new();
+        if !records.accessory_ids.is_empty() {
+            tables.push(TableKind::Accessories);
+        }
+        if !records.policy_ids.is_empty() {
+            tables.push(TableKind::Policies);
+        }
+        let mut reserved = ExportFiles::reserve(destination_folder, base_name, format, &tables)?;
         let exported = export_rows(conn, &reserved, records, on_progress, is_cancelled)
             // A disk that fills while the rows are written names the folder.
             .map_err(|e| e.located_at(destination_folder));
         match &exported {
-            // The accessory file was reserved for a table the export did not
+            // A table's file was reserved for a table the export did not
             // need after all (an id with no record).
-            Ok(result) if result.accessory_spreadsheet_path.is_none() => {
-                reserved.discard_accessory_csv();
+            Ok(result) => {
+                if result.accessory_spreadsheet_path.is_none() {
+                    reserved.discard_sibling(TableKind::Accessories);
+                }
+                if result.policy_spreadsheet_path.is_none() {
+                    reserved.discard_sibling(TableKind::Policies);
+                }
             }
-            Ok(_) => {}
             Err(_) => reserved.discard(),
         }
         exported
@@ -809,30 +893,42 @@ pub mod ops {
     }
 
     /// What one export owns: the photos folder it made, the spreadsheet it
-    /// created and, for a CSV export with accessories, the accessory file.
-    /// All are created before anything is written, each new and
-    /// exclusively, under a name no earlier export in the folder has used
-    /// (issue #74).
+    /// created and, for a CSV export, the file of each other table it holds
+    /// (accessories, policies). All are created before anything is written,
+    /// each new and exclusively, under a name no earlier export in the
+    /// folder has used (issue #74).
     struct ExportFiles {
         photos_folder: PathBuf,
         spreadsheet: std::fs::File,
         spreadsheet_path: PathBuf,
-        /// The accessory table's file, used only by a CSV export.
-        accessory_csv: Option<(std::fs::File, PathBuf)>,
+        /// A CSV export's other tables' files (006 FR-020, 016 FR-001), each
+        /// beside the firearm file.
+        siblings: Vec<(TableKind, std::fs::File, PathBuf)>,
         format: SpreadsheetFormat,
+    }
+
+    /// A CSV export's file for `table` beside `{base}.csv`: its suffix, and
+    /// what an error creating it calls it.
+    fn sibling_csv(table: TableKind) -> (&'static str, &'static str) {
+        match table {
+            TableKind::Accessories => ("accessories", "the accessory export file"),
+            TableKind::Policies => ("policies", "the policy export file"),
+            TableKind::Firearms => unreachable!("the firearm table is the spreadsheet itself"),
+        }
     }
 
     impl ExportFiles {
         /// Reserves `base_name`, or the first of `{base_name}-2`, `-3`, ...
         /// that is free: its photos folder by `create_dir` (which fails on
-        /// an existing one, empty or not) and its files by `create_new`. A
+        /// an existing one, empty or not) and its files by `create_new`, one
+        /// for each of `tables` beside the firearm file in a CSV export. A
         /// name is free only if all of its outputs are, so nothing of
         /// another export is ever touched.
         fn reserve(
             destination_folder: &Path,
             base_name: &str,
             format: SpreadsheetFormat,
-            wants_accessory_csv: bool,
+            tables: &[TableKind],
         ) -> Result<Self, CommandError> {
             let failed = |what: &str, path: &Path, e: std::io::Error| {
                 CommandError::from_io(&e, || {
@@ -845,7 +941,7 @@ pub mod ops {
             // reserved exclusively.
             std::fs::create_dir_all(destination_folder)
                 .map_err(|e| failed("the destination folder", destination_folder, e))?;
-            for n in 1..=10_000 {
+            'names: for n in 1..=10_000 {
                 let base = if n == 1 { base_name.to_owned() } else { format!("{base_name}-{n}") };
                 let photos_folder = destination_folder.join(format!("{base}_photos"));
                 match std::fs::create_dir(&photos_folder) {
@@ -865,30 +961,31 @@ pub mod ops {
                         return Err(failed("the export file", &spreadsheet_path, e));
                     }
                 };
-                let accessory_csv = if wants_accessory_csv && format == SpreadsheetFormat::Csv {
-                    let path = destination_folder.join(format!("{base}-accessories.csv"));
-                    match create_new(&path) {
-                        Ok(file) => Some((file, path)),
-                        Err(e) => {
-                            drop(spreadsheet);
-                            let _ = std::fs::remove_file(&spreadsheet_path);
-                            let _ = std::fs::remove_dir(&photos_folder);
-                            if taken(&e) {
-                                continue;
-                            }
-                            return Err(failed("the accessory export file", &path, e));
-                        }
-                    }
-                } else {
-                    None
-                };
-                return Ok(Self {
+                let mut reserved = Self {
                     photos_folder,
                     spreadsheet,
                     spreadsheet_path,
-                    accessory_csv,
+                    siblings: Vec::new(),
                     format,
-                });
+                };
+                if format == SpreadsheetFormat::Csv {
+                    for &table in tables {
+                        let (suffix, what) = sibling_csv(table);
+                        let path = destination_folder.join(format!("{base}-{suffix}.csv"));
+                        match create_new(&path) {
+                            Ok(file) => reserved.siblings.push((table, file, path)),
+                            Err(e) => {
+                                // What this name made goes, all of it empty.
+                                reserved.discard();
+                                if taken(&e) {
+                                    continue 'names;
+                                }
+                                return Err(failed(what, &path, e));
+                            }
+                        }
+                    }
+                }
+                return Ok(reserved);
             }
             Err(CommandError::new(
                 "INTERNAL_ERROR",
@@ -896,10 +993,16 @@ pub mod ops {
             ))
         }
 
-        /// Removes the accessory file, when the export turned out to have
-        /// no accessory table.
-        fn discard_accessory_csv(&mut self) {
-            if let Some((file, path)) = self.accessory_csv.take() {
+        /// The file reserved for `table` in a CSV export.
+        fn sibling(&self, table: TableKind) -> Option<(&std::fs::File, &PathBuf)> {
+            self.siblings.iter().find(|(t, _, _)| *t == table).map(|(_, file, path)| (file, path))
+        }
+
+        /// Removes `table`'s file, when the export turned out to have no
+        /// such table.
+        fn discard_sibling(&mut self, table: TableKind) {
+            if let Some(index) = self.siblings.iter().position(|(t, _, _)| *t == table) {
+                let (_, file, path) = self.siblings.remove(index);
                 drop(file);
                 let _ = std::fs::remove_file(path);
             }
@@ -907,11 +1010,49 @@ pub mod ops {
 
         /// Removes everything this export made.
         fn discard(mut self) {
-            self.discard_accessory_csv();
+            for (_, file, path) in std::mem::take(&mut self.siblings) {
+                drop(file);
+                let _ = std::fs::remove_file(path);
+            }
             drop(self.spreadsheet);
             let _ = std::fs::remove_file(&self.spreadsheet_path);
             let _ = std::fs::remove_dir_all(&self.photos_folder);
         }
+    }
+
+    /// The policies with these ids, in id order, as the policy table's rows
+    /// (016 FR-002): stored values, nothing worked out from them.
+    fn policy_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PolicyExportRow>, CommandError> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT uid, name, policy_number, insurance_company, blanket_coverage_limit,
+                        effective_start_date, effective_end_date, company_contact, agent_name,
+                        agent_contact, notes
+                 FROM insurance_policies
+                 WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id",
+            )
+            .map_err(CommandError::from_db)?;
+        let text = |row: &rusqlite::Row<'_>, i| -> rusqlite::Result<String> {
+            Ok(row.get::<_, Option<String>>(i)?.unwrap_or_default())
+        };
+        let rows = stmt
+            .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
+                Ok(PolicyExportRow {
+                    record_id: text(row, 0)?,
+                    name: text(row, 1)?,
+                    policy_number: text(row, 2)?,
+                    insurance_company: text(row, 3)?,
+                    blanket_coverage_limit: dollars_to_string(row.get(4)?),
+                    effective_start_date: text(row, 5)?,
+                    effective_end_date: text(row, 6)?,
+                    company_contact: text(row, 7)?,
+                    agent_name: text(row, 8)?,
+                    agent_contact: text(row, 9)?,
+                    notes: text(row, 10)?,
+                })
+            })
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
     fn export_rows(
@@ -957,7 +1098,8 @@ pub mod ops {
             |a| a.id,
         )?;
 
-        let total = exported.len();
+        let policy_rows = policy_rows(conn, &records.policy_ids)?;
+        let total = exported.len() + policy_rows.len();
         let mut done = 0usize;
         let mut firearm_rows = Vec::with_capacity(records.firearm_ids.len());
         let mut accessory_rows = Vec::with_capacity(records.accessory_ids.len());
@@ -1079,33 +1221,47 @@ pub mod ops {
         if is_cancelled() {
             return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
         }
-        // The accessory table only when the export holds an accessory
-        // (006 contracts/spreadsheet-format.md "Two tables").
+        // The accessory and policy tables only when the export holds one
+        // (006 contracts/spreadsheet-format.md "Two tables", 016 FR-001).
         let has_accessories = !accessory_rows.is_empty();
+        let has_policies = !policy_rows.is_empty();
         let mut accessory_spreadsheet_path = None;
+        let mut policy_spreadsheet_path = None;
         match files.format {
             SpreadsheetFormat::Csv => {
                 write_firearm_csv(&files.spreadsheet, &firearm_rows)?;
-                if let (true, Some((accessory_file, accessory_path))) =
-                    (has_accessories, &files.accessory_csv)
+                if let (true, Some((file, path))) =
+                    (has_accessories, files.sibling(TableKind::Accessories))
                 {
-                    write_accessory_csv(accessory_file, &accessory_rows)?;
-                    accessory_spreadsheet_path = Some(accessory_path.clone());
+                    write_accessory_csv(file, &accessory_rows)?;
+                    accessory_spreadsheet_path = Some(path.clone());
+                }
+                if let (true, Some((file, path))) =
+                    (has_policies, files.sibling(TableKind::Policies))
+                {
+                    write_policy_csv(file, &policy_rows)?;
+                    policy_spreadsheet_path = Some(path.clone());
                 }
             }
             SpreadsheetFormat::Xlsx => write_workbook(
                 &files.spreadsheet,
                 &firearm_rows,
                 has_accessories.then_some(accessory_rows.as_slice()),
+                has_policies.then_some(policy_rows.as_slice()),
             )?,
+        }
+        if has_policies {
+            on_progress(total, total);
         }
 
         Ok(ExportResult {
             spreadsheet_path: files.spreadsheet_path.clone(),
             accessory_spreadsheet_path,
+            policy_spreadsheet_path,
             photos_folder_path: files.photos_folder.clone(),
             exported_firearm_count: firearm_rows.len(),
             exported_accessory_count: accessory_rows.len(),
+            exported_policy_count: policy_rows.len(),
             exported_photo_count,
         })
     }
@@ -1449,11 +1605,110 @@ pub mod ops {
     pub const POLICY_LOOKUP_SQL: &str =
         "SELECT id FROM insurance_policies WHERE trim(name) = trim(:name) COLLATE NOCASE";
 
+    /// What became of the policy rows of this import with one name
+    /// (016 research.md §5).
+    #[derive(Debug, Clone, Copy)]
+    enum PolicyOutcome {
+        /// The policy a row created or matched.
+        Policy(i64),
+        /// The row number of a policy row that failed, while no row with the
+        /// name has landed.
+        Failed(usize),
+    }
+
+    /// This import's policy rows by name, compared as `POLICY_LOOKUP_SQL`
+    /// compares them (surrounding spaces and A-Z letter case ignored).
+    type PolicyNames = HashMap<String, PolicyOutcome>;
+
+    fn policy_key(name: &str) -> String {
+        name.trim().to_ascii_lowercase()
+    }
+
+    /// Records what the policy row named `name` became. The first row with
+    /// the name that lands decides it; a failed row's number stays only while
+    /// none has (016 research.md §5).
+    fn note_policy(names: &mut PolicyNames, name: Option<&str>, outcome: PolicyOutcome) {
+        let Some(name) = name.filter(|name| !name.trim().is_empty()) else {
+            return;
+        };
+        match names.entry(policy_key(name)) {
+            Entry::Vacant(entry) => {
+                entry.insert(outcome);
+            }
+            Entry::Occupied(mut entry) => {
+                if matches!(entry.get(), PolicyOutcome::Failed(_))
+                    && matches!(outcome, PolicyOutcome::Policy(_))
+                {
+                    entry.insert(outcome);
+                }
+            }
+        }
+    }
+
+    /// 016 FR-011, FR-012: the policy a firearm or accessory row names, among
+    /// this import's policy rows first and then the database's policies. A
+    /// name whose policy row failed is a row error, never a guess at another
+    /// policy of that name (009 FR-006). `noun` is "firearm" or "accessory".
+    fn policy_for_row(
+        conn: &Connection,
+        names: &PolicyNames,
+        name: Option<&str>,
+        noun: &str,
+    ) -> Result<Option<i64>, String> {
+        let Some(name) = name else {
+            return Ok(None);
+        };
+        match names.get(&policy_key(name)) {
+            Some(PolicyOutcome::Policy(id)) => return Ok(Some(*id)),
+            Some(PolicyOutcome::Failed(row)) => {
+                return Err(format!(
+                    "insurance_policy_name: {name} wasn't imported (Policies, row {row}), so \
+                     this {noun} wasn't either."
+                ));
+            }
+            None => {}
+        }
+        conn.query_row(POLICY_LOOKUP_SQL, named_params! { ":name": name }, |row| row.get(0))
+            .optional()
+            .map_err(|e| format!("Database error resolving insurance policy: {e}"))?
+            .ok_or_else(|| format!("Unknown insurance policy: {name}"))
+            .map(Some)
+    }
+
+    /// Parses and validates one raw policy row by the policy form's rules
+    /// (016 FR-008): the rules that need the rest of the collection (a name
+    /// no other policy has, one blanket policy in force a day) are applied
+    /// when it is saved.
+    fn parse_policy_row(raw: &RawPolicyRow) -> Result<InsurancePolicyInput, String> {
+        let text = |cell: &Option<String>| cell.clone().unwrap_or_default();
+        let input = InsurancePolicyInput {
+            name: text(&raw.name),
+            policy_number: text(&raw.policy_number),
+            insurance_company: text(&raw.insurance_company),
+            company_contact: raw.company_contact.clone(),
+            agent_name: raw.agent_name.clone(),
+            agent_contact: raw.agent_contact.clone(),
+            notes: raw.notes.clone(),
+            blanket_coverage_limit: parse_whole_dollars(
+                "blanket_coverage_limit",
+                &raw.blanket_coverage_limit,
+            )?,
+            effective_start_date: text(&raw.effective_start_date),
+            effective_end_date: text(&raw.effective_end_date),
+        };
+        validate_insurance_policy_input(&input).map_err(|e| row_message(&e))?;
+        Ok(input)
+    }
+
     /// Parses and validates one raw spreadsheet row into a `FirearmInput`,
     /// resolving `firearm_type`/`insurance_policy_name` by lookup — a
     /// human-readable `Err` message per 001 FR-020, never a panic/abort of the
     /// whole import.
-    fn parse_row(conn: &Connection, raw: &RawImportRow) -> Result<FirearmInput, String> {
+    fn parse_row(
+        conn: &Connection,
+        policies: &PolicyNames,
+        raw: &RawImportRow,
+    ) -> Result<FirearmInput, String> {
         let make = raw.make.clone().ok_or("Missing required field: make")?;
         let model = raw.model.clone().ok_or("Missing required field: model")?;
         // `settle_row` has already filled a blank caliber in or failed the row.
@@ -1524,17 +1779,8 @@ pub mod ops {
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
 
-        let insurance_policy_id = match &raw.insurance_policy_name {
-            None => None,
-            Some(name) => Some(
-                conn.query_row(POLICY_LOOKUP_SQL, named_params! { ":name": name }, |row| {
-                    row.get(0)
-                })
-                .optional()
-                .map_err(|e| format!("Database error resolving insurance policy: {e}"))?
-                .ok_or_else(|| format!("Unknown insurance policy: {name}"))?,
-            ),
-        };
+        let insurance_policy_id =
+            policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "firearm")?;
 
         let input = FirearmInput {
             make,
@@ -1620,6 +1866,7 @@ pub mod ops {
     /// lookup (006 FR-024). A human-readable `Err` message, as `parse_row`.
     fn parse_accessory_row(
         conn: &Connection,
+        policies: &PolicyNames,
         raw: &RawAccessoryRow,
     ) -> Result<(AccessoryInput, String), String> {
         let wanted = raw.kind.clone().ok_or("kind: Choose a kind.")?;
@@ -1644,17 +1891,8 @@ pub mod ops {
         };
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
-        let insurance_policy_id = match &raw.insurance_policy_name {
-            None => None,
-            Some(name) => Some(
-                conn.query_row(POLICY_LOOKUP_SQL, named_params! { ":name": name }, |row| {
-                    row.get(0)
-                })
-                .optional()
-                .map_err(|e| format!("Database error resolving insurance policy: {e}"))?
-                .ok_or_else(|| format!("Unknown insurance policy: {name}"))?,
-            ),
-        };
+        let insurance_policy_id =
+            policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "accessory")?;
 
         let input = AccessoryInput {
             accessory_kind_id,
@@ -1712,19 +1950,30 @@ pub mod ops {
     /// Where a row ended up.
     enum Landed {
         Created {
-            record: RecordRef,
+            record: Target,
             /// The original-marks warning of a firearm (002 FR-009).
             warning: Option<String>,
         },
         Conflict {
-            existing: RecordRef,
+            existing: Target,
             input: PendingInput,
             duplicate_allowed: bool,
             make: String,
             model: String,
             serial_number: Option<String>,
             kind_name: Option<String>,
+            policy: Option<PolicyConflictLabel>,
         },
+    }
+
+    impl Landed {
+        /// The record or policy the row became or matched.
+        fn target(&self) -> Target {
+            match self {
+                Landed::Created { record, .. } => *record,
+                Landed::Conflict { existing, .. } => *existing,
+            }
+        }
     }
 
     /// A row that was created or matched, with what the report needs of it.
@@ -1754,38 +2003,46 @@ pub mod ops {
         }
     }
 
-    /// The record of `kind` that holds `uid`, if any; one of the other kind
-    /// is a row error (006 contracts/spreadsheet-format.md "Record ID").
+    /// The record of `table`'s kind that holds `uid`, if any; one of another
+    /// kind is a row error (006 contracts/spreadsheet-format.md "Record ID",
+    /// 016 contracts/spreadsheet-format.md "Record ID").
     fn matched_by_record_id(
         conn: &Connection,
-        kind: RecordKind,
+        table: ImportTable,
         uid: Option<&str>,
     ) -> Result<Option<i64>, Fail> {
         let Some(uid) = uid else {
             return Ok(None);
         };
-        match crate::services::import_matching::find_by_record_id(conn, uid)? {
-            Some(found) if found.kind() == kind => Ok(Some(found.id())),
-            Some(RecordRef::Accessory(_)) => {
-                Err(format!("record_id: {uid} belongs to an accessory").into())
-            }
-            Some(RecordRef::Firearm(_)) => {
+        let owner = crate::services::import_matching::find_by_record_id(conn, uid)?;
+        match (table, owner) {
+            (_, None) => Ok(None),
+            (ImportTable::Firearms, Some(RecordIdOwner::Record(RecordRef::Firearm(id))))
+            | (ImportTable::Accessories, Some(RecordIdOwner::Record(RecordRef::Accessory(id))))
+            | (ImportTable::Policies, Some(RecordIdOwner::Policy(id))) => Ok(Some(id)),
+            (_, Some(RecordIdOwner::Record(RecordRef::Firearm(_)))) => {
                 Err(format!("record_id: {uid} belongs to a firearm").into())
             }
-            None => Ok(None),
+            (_, Some(RecordIdOwner::Record(RecordRef::Accessory(_)))) => {
+                Err(format!("record_id: {uid} belongs to an accessory").into())
+            }
+            (_, Some(RecordIdOwner::Policy(_))) => {
+                Err(format!("record_id: {uid} belongs to an insurance policy").into())
+            }
         }
     }
 
     fn import_firearm_row(
         conn: &Connection,
         snapping: &Snapping,
+        policies: &PolicyNames,
         raw: &RawImportRow,
         seen: &HashMap<String, (ImportTable, usize)>,
     ) -> Result<Imported, Fail> {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
-        let by_id = matched_by_record_id(conn, RecordKind::Firearm, uid.as_deref())?;
+        let by_id = matched_by_record_id(conn, ImportTable::Firearms, uid.as_deref())?;
         let (row, settled) = settle_row(snapping, raw)?;
-        let input = parse_row(conn, &row)?;
+        let input = parse_row(conn, policies, &row)?;
         // The identifier first, then 001's make, model and serial number.
         let existing = match by_id {
             Some(id) => Some(id),
@@ -1805,12 +2062,13 @@ pub mod ops {
                 settled,
                 mounted_on,
                 landed: Landed::Conflict {
-                    existing: RecordRef::Firearm(id),
+                    existing: Target::Record(RecordRef::Firearm(id)),
                     duplicate_allowed: firearm_ops::check_uniqueness(conn, None, &input).is_ok(),
                     make: input.make.clone(),
                     model: input.model.clone(),
                     serial_number: input.serial_number.clone(),
                     kind_name: None,
+                    policy: None,
                     input: PendingInput::Firearm(Box::new(input)),
                 },
             });
@@ -1822,7 +2080,10 @@ pub mod ops {
                     uid,
                     settled,
                     mounted_on,
-                    landed: Landed::Created { record: RecordRef::Firearm(created.id), warning },
+                    landed: Landed::Created {
+                        record: Target::Record(RecordRef::Firearm(created.id)),
+                        warning,
+                    },
                 })
             }
             // Rules that need the rest of the collection to judge
@@ -1836,13 +2097,14 @@ pub mod ops {
     fn import_accessory_row(
         conn: &Connection,
         snapping: &Snapping,
+        policies: &PolicyNames,
         raw: &RawAccessoryRow,
         seen: &HashMap<String, (ImportTable, usize)>,
     ) -> Result<Imported, Fail> {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
-        let by_id = matched_by_record_id(conn, RecordKind::Accessory, uid.as_deref())?;
+        let by_id = matched_by_record_id(conn, ImportTable::Accessories, uid.as_deref())?;
         let (row, settled) = settle_accessory_row(snapping, raw)?;
-        let (input, kind_name) = parse_accessory_row(conn, &row)?;
+        let (input, kind_name) = parse_accessory_row(conn, policies, &row)?;
         let mounted_on = raw.mounted_on.clone();
         // An accessory has no key but its identifier: no match means new.
         if let Some(id) = by_id {
@@ -1851,12 +2113,13 @@ pub mod ops {
                 settled,
                 mounted_on,
                 landed: Landed::Conflict {
-                    existing: RecordRef::Accessory(id),
+                    existing: Target::Record(RecordRef::Accessory(id)),
                     duplicate_allowed: true,
                     make: input.make.clone(),
                     model: input.model.clone(),
                     serial_number: input.serial_number.clone(),
                     kind_name: Some(kind_name),
+                    policy: None,
                     input: PendingInput::Accessory(Box::new(input)),
                 },
             });
@@ -1866,8 +2129,67 @@ pub mod ops {
                 uid,
                 settled,
                 mounted_on,
-                landed: Landed::Created { record: RecordRef::Accessory(created.id), warning: None },
+                landed: Landed::Created {
+                    record: Target::Record(RecordRef::Accessory(created.id)),
+                    warning: None,
+                },
             }),
+            Err(e) if e.code == "VALIDATION_ERROR" => Err(Fail::Row(row_message(&e))),
+            Err(e) => Err(Fail::Fatal(e)),
+        }
+    }
+
+    /// 016 FR-008 to FR-010: one policy row. It matches an existing policy by
+    /// its record identifier, else by its name, and a match is a conflict
+    /// that can be kept or replaced, never duplicated. Otherwise it is saved
+    /// through the policy form's own checks, keeping the row's identifier.
+    fn import_policy_row(
+        conn: &Connection,
+        raw: &RawPolicyRow,
+        seen: &HashMap<String, (ImportTable, usize)>,
+    ) -> Result<Imported, Fail> {
+        let uid = row_record_id(raw.record_id.as_deref(), seen)?;
+        let by_id = matched_by_record_id(conn, ImportTable::Policies, uid.as_deref())?;
+        let input = parse_policy_row(raw)?;
+        let existing = match by_id {
+            Some(id) => Some(id),
+            None => conn
+                .query_row(POLICY_LOOKUP_SQL, named_params! { ":name": input.name }, |row| {
+                    row.get(0)
+                })
+                .optional()
+                .map_err(CommandError::from_db)?,
+        };
+        if let Some(id) = existing {
+            return Ok(Imported {
+                uid,
+                settled: Settled::default(),
+                mounted_on: None,
+                landed: Landed::Conflict {
+                    existing: Target::Policy(id),
+                    duplicate_allowed: false,
+                    make: String::new(),
+                    model: String::new(),
+                    serial_number: None,
+                    kind_name: None,
+                    policy: Some(PolicyConflictLabel {
+                        name: input.name.clone(),
+                        insurance_company: input.insurance_company.clone(),
+                        policy_number: input.policy_number.clone(),
+                    }),
+                    input: PendingInput::Policy(Box::new(input)),
+                },
+            });
+        }
+        match insurance_ops::create_policy_with_uid(conn, &input, uid.as_deref()) {
+            Ok(created) => Ok(Imported {
+                uid,
+                settled: Settled::default(),
+                mounted_on: None,
+                landed: Landed::Created { record: Target::Policy(created.id), warning: None },
+            }),
+            // The name another policy has, or a blanket overlap: one row
+            // fails, not the import (001 FR-020).
             Err(e) if e.code == "VALIDATION_ERROR" => Err(Fail::Row(row_message(&e))),
             Err(e) => Err(Fail::Fatal(e)),
         }
@@ -2015,13 +2337,16 @@ pub mod ops {
         for (conflict, pending) in conflicts.iter_mut().zip(pending) {
             debug_assert_eq!(conflict.conflict_id, pending.conflict_id);
             stop()?;
-            if pending.new_input.disposition().is_none() {
+            // A policy row never disposes of anything.
+            let (Some(_), Target::Record(existing)) =
+                (pending.new_input.disposition(), pending.existing)
+            else {
                 continue;
-            }
-            let mounted = match lists.entry(pending.existing) {
+            };
+            let mounted = match lists.entry(existing) {
                 Entry::Occupied(list) => list.into_mut(),
                 Entry::Vacant(list) => {
-                    list.insert(mounts::mounted_entries(conn, &graph, pending.existing)?)
+                    list.insert(mounts::mounted_entries(conn, &graph, existing)?)
                 }
             };
             listed += mounted.len();
@@ -2062,6 +2387,7 @@ pub mod ops {
         session_id: String,
         imported_count: usize,
         imported_accessory_count: usize,
+        imported_policy_count: usize,
         row_errors: Vec<RowError>,
         conflicts: Vec<ImportConflict>,
         pending: Vec<PendingConflict>,
@@ -2079,6 +2405,7 @@ pub mod ops {
             match table {
                 ImportTable::Firearms => "firearms",
                 ImportTable::Accessories => "accessories",
+                ImportTable::Policies => "policies",
             }
         }
 
@@ -2111,14 +2438,16 @@ pub mod ops {
             match imported.landed {
                 Landed::Created { record, warning } => {
                     self.imported_count += 1;
-                    if table == ImportTable::Accessories {
-                        self.imported_accessory_count += 1;
+                    match table {
+                        ImportTable::Accessories => self.imported_accessory_count += 1,
+                        ImportTable::Policies => self.imported_policy_count += 1,
+                        ImportTable::Firearms => {}
                     }
                     record_imported(self.imported_count as u64);
                     if let Some(message) = warning {
                         self.warnings.push(RowError { table, row, message });
                     }
-                    if let Some(cell) = mounted_on {
+                    if let (Some(cell), Target::Record(record)) = (mounted_on, record) {
                         self.mount_requests.push(MountRequest { table, row, record, cell });
                     }
                 }
@@ -2130,18 +2459,25 @@ pub mod ops {
                     model,
                     serial_number,
                     kind_name,
+                    policy,
                 } => {
                     let conflict_id =
                         format!("{}-{}-row-{row}", self.session_id, Self::table_label(table));
-                    if let Some(uid) = imported.uid {
-                        self.outcomes.insert(uid, existing);
+                    let existing_record = match existing {
+                        Target::Record(record) => Some(record),
+                        Target::Policy(_) => None,
+                    };
+                    // Only a firearm or accessory can be a mount's host.
+                    if let (Some(uid), Some(record)) = (imported.uid, existing_record) {
+                        self.outcomes.insert(uid, record);
                     }
                     self.conflicts.push(ImportConflict {
                         conflict_id: conflict_id.clone(),
                         table,
                         row,
-                        existing_record: existing,
+                        existing_record,
                         duplicate_allowed,
+                        policy,
                         make,
                         model,
                         serial_number,
@@ -2262,7 +2598,7 @@ pub mod ops {
         let counted = session.read(id, |conn| get_export_scope(conn, scope, filter))?;
         let request = ConsentRequest::NetworkExport {
             folder: folder.to_string_lossy().into_owned(),
-            records: counted.firearm_count + counted.accessory_count,
+            records: counted.firearm_count + counted.accessory_count + counted.policy_count,
         };
         let answer = {
             let _paused = IdlePause::new(session);
@@ -2283,16 +2619,18 @@ pub mod ops {
         )
     }
 
-    /// 006 FR-022: the files of an import, checked before any is read: at least
-    /// one, and at most two (a firearm table and an accessory table).
+    /// 006 FR-022, 016 FR-007: the files of an import, checked before any is
+    /// read: at least one, and at most three (a firearm, an accessory and a
+    /// policy table).
     pub fn check_files(files: &[ImportFile]) -> Result<(), CommandError> {
         if files.is_empty() {
             return Err(CommandError::new("VALIDATION_ERROR", "Choose a file to import."));
         }
-        if files.len() > 2 {
+        if files.len() > 3 {
             return Err(CommandError::new(
                 "VALIDATION_ERROR",
-                "Pick one firearm table and at most one accessory table: at most two files.",
+                "Pick at most one firearm table, one accessory table and one policy table: at \
+                 most three files.",
             ));
         }
         Ok(())
@@ -2304,58 +2642,69 @@ pub mod ops {
     /// A table's rows and where they were read from.
     type Named<T> = Option<(Place, Vec<T>)>;
 
-    /// The tables of one import, and the sheets it skipped.
-    type Collected = (Named<RawImportRow>, Named<RawAccessoryRow>, Vec<SkippedSheet>);
+    /// The tables of one import, each with where it was read from, and the
+    /// sheets it skipped.
+    #[derive(Default)]
+    struct Tables {
+        firearms: Named<RawImportRow>,
+        accessories: Named<RawAccessoryRow>,
+        policies: Named<RawPolicyRow>,
+        skipped: Vec<SkippedSheet>,
+    }
 
-    /// 006 FR-022: the tables read from the files (`import_reader::read_files`),
-    /// as the firearm table and the accessory table, each with its source's
-    /// name, and the workbook sheets that were no table (018 FR-011); stops
-    /// with `VALIDATION_ERROR` naming the file (and the sheet) when two sheets
-    /// hold the same table.
-    fn collect_tables(tables: Vec<ReadTable>) -> Result<Collected, CommandError> {
-        let mut firearms: Named<RawImportRow> = None;
-        let mut accessories: Named<RawAccessoryRow> = None;
-        let mut skipped = Vec::new();
+    /// 006 FR-022, 016 FR-007: the tables read from the files
+    /// (`import_reader::read_files`), as the firearm, accessory and policy
+    /// tables, each with its source's name, and the workbook sheets that were
+    /// no table (018 FR-011); stops with `VALIDATION_ERROR` naming the file
+    /// (and the sheet) when two sheets hold the same table.
+    fn collect_tables(tables: Vec<ReadTable>) -> Result<Tables, CommandError> {
+        let mut collected = Tables::default();
         let same_table = |(file, sheet): &Place, second: &ReadTable, noun: &str| {
             CommandError::new(
                 "VALIDATION_ERROR",
                 format!(
-                    "{} and {} both hold {noun}. \
-                     Pick one firearm table and at most one accessory table.",
+                    "{} and {} both hold {noun}. Pick at most one firearm table, one accessory \
+                     table and one policy table.",
                     spreadsheet::source(file, sheet.as_deref()),
                     second.source(),
                 ),
             )
         };
         for table in tables {
-            match (&table.rows, &firearms, &accessories) {
-                (TableRows::Firearms(_), Some((first, _)), _) => {
-                    return Err(same_table(first, &table, "firearms"));
+            let first = match &table.rows {
+                TableRows::Firearms(_) => collected.firearms.as_ref().map(|(p, _)| (p, "firearms")),
+                TableRows::Accessories(_) => {
+                    collected.accessories.as_ref().map(|(p, _)| (p, "accessories"))
                 }
-                (TableRows::Accessories(_), _, Some((first, _))) => {
-                    return Err(same_table(first, &table, "accessories"));
+                TableRows::Policies(_) => {
+                    collected.policies.as_ref().map(|(p, _)| (p, "insurance policies"))
                 }
-                _ => {}
+                TableRows::Skipped(_) => None,
+            };
+            if let Some((first, noun)) = first {
+                return Err(same_table(first, &table, noun));
             }
             let place = (table.file, table.sheet);
             match table.rows {
-                TableRows::Firearms(rows) => firearms = Some((place, rows)),
-                TableRows::Accessories(rows) => accessories = Some((place, rows)),
-                TableRows::Skipped(reason) => skipped.push(SkippedSheet {
+                TableRows::Firearms(rows) => collected.firearms = Some((place, rows)),
+                TableRows::Accessories(rows) => collected.accessories = Some((place, rows)),
+                TableRows::Policies(rows) => collected.policies = Some((place, rows)),
+                TableRows::Skipped(reason) => collected.skipped.push(SkippedSheet {
                     file: place.0,
                     sheet: place.1.unwrap_or_default(),
                     message: reason.notice().to_owned(),
                 }),
             }
         }
-        Ok((firearms, accessories, skipped))
+        Ok(collected)
     }
 
     /// The record identifier `record` has now (`NOT_FOUND` when it is gone).
-    fn record_uid(conn: &Connection, record: RecordRef) -> Result<String, CommandError> {
+    fn record_uid(conn: &Connection, record: Target) -> Result<String, CommandError> {
         let (table, id) = match record {
-            RecordRef::Firearm(id) => ("firearms", id),
-            RecordRef::Accessory(id) => ("accessories", id),
+            Target::Record(RecordRef::Firearm(id)) => ("firearms", id),
+            Target::Record(RecordRef::Accessory(id)) => ("accessories", id),
+            Target::Policy(id) => ("insurance_policies", id),
         };
         conn.query_row(&format!("SELECT uid FROM {table} WHERE id = ?1"), [id], |row| row.get(0))
             .optional()
@@ -2504,17 +2853,19 @@ pub mod ops {
         record_imported: &dyn Fn(u64),
     ) -> Result<ImportResult, CommandError> {
         log::debug!("import: matching and saving what was read");
-        let (firearm_table, accessory_table, skipped_sheets) = collect_tables(tables)?;
-        let (firearm_place, firearm_rows) = firearm_table.unwrap_or_default();
-        let (accessory_place, accessory_rows) = accessory_table.unwrap_or_default();
+        let tables = collect_tables(tables)?;
+        let (firearm_place, firearm_rows) = tables.firearms.unwrap_or_default();
+        let (accessory_place, accessory_rows) = tables.accessories.unwrap_or_default();
+        let (policy_place, policy_rows) = tables.policies.unwrap_or_default();
         let snapping = Snapping::new(conn, &firearm_rows, &accessory_rows)?;
-        let total = firearm_rows.len() + accessory_rows.len();
+        let total = policy_rows.len() + firearm_rows.len() + accessory_rows.len();
         let session_id = format!("import-{}", chrono::Utc::now().timestamp_micros());
 
         let mut run = Run {
             session_id: session_id.clone(),
             imported_count: 0,
             imported_accessory_count: 0,
+            imported_policy_count: 0,
             row_errors: Vec::new(),
             conflicts: Vec::new(),
             pending: Vec::new(),
@@ -2534,11 +2885,35 @@ pub mod ops {
             )
         };
 
+        // 016 FR-011: the policies first, so the other tables' rows find the
+        // policies this import created or matched.
+        let mut policies = PolicyNames::new();
+        for (index, raw) in policy_rows.iter().enumerate() {
+            if is_cancelled() {
+                return Err(stopped(&run));
+            }
+            let result = import_policy_row(conn, raw, &run.seen);
+            let outcome = match &result {
+                Ok(imported) => match imported.landed.target() {
+                    Target::Policy(id) => Some(PolicyOutcome::Policy(id)),
+                    Target::Record(_) => None,
+                },
+                Err(Fail::Row(_)) => Some(PolicyOutcome::Failed(index + 1)),
+                Err(Fail::Fatal(_)) => None,
+            };
+            if let Some(outcome) = outcome {
+                note_policy(&mut policies, raw.name.as_deref(), outcome);
+            }
+            let landed = run.land(ImportTable::Policies, index + 1, result, record_imported);
+            landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
+            done += 1;
+            on_progress(done, total);
+        }
         for (index, raw) in firearm_rows.iter().enumerate() {
             if is_cancelled() {
                 return Err(stopped(&run));
             }
-            let result = import_firearm_row(conn, &snapping, raw, &run.seen);
+            let result = import_firearm_row(conn, &snapping, &policies, raw, &run.seen);
             let landed = run.land(ImportTable::Firearms, index + 1, result, record_imported);
             landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
             done += 1;
@@ -2548,7 +2923,7 @@ pub mod ops {
             if is_cancelled() {
                 return Err(stopped(&run));
             }
-            let result = import_accessory_row(conn, &snapping, raw, &run.seen);
+            let result = import_accessory_row(conn, &snapping, &policies, raw, &run.seen);
             let landed = run.land(ImportTable::Accessories, index + 1, result, record_imported);
             landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
             done += 1;
@@ -2570,6 +2945,7 @@ pub mod ops {
         let source = |table| match table {
             ImportTable::Firearms => firearm_place.clone(),
             ImportTable::Accessories => accessory_place.clone(),
+            ImportTable::Policies => policy_place.clone(),
         };
         list_mounted(conn, &mut run.conflicts, &run.pending, &source, &stop).map_err(saved)?;
 
@@ -2590,6 +2966,7 @@ pub mod ops {
             session_id,
             imported_count: run.imported_count,
             imported_accessory_count: run.imported_accessory_count,
+            imported_policy_count: run.imported_policy_count,
             updated_count: 0,
             skipped_count: 0,
             row_errors: run.row_errors,
@@ -2597,7 +2974,7 @@ pub mod ops {
             warnings: run.warnings,
             derived_calibers: run.derived_calibers,
             snapped_values: run.snapped_values,
-            skipped_sheets,
+            skipped_sheets: tables.skipped,
         })
     }
 
@@ -2707,6 +3084,16 @@ pub mod ops {
                 resolved_count += 1;
                 continue;
             }
+            // 016 FR-010: a policy is kept or replaced, never added as new.
+            if action == "duplicate" && matches!(conflict.existing, Target::Policy(_)) {
+                unresolved.push(RowError {
+                    table: conflict.table,
+                    row: conflict.row,
+                    message: "A policy is kept or replaced, never added as new.".to_string(),
+                });
+                still_open.push(conflict);
+                continue;
+            }
             // The row matched a record; it applies only to that record.
             if record_uid(conn, conflict.existing).ok().as_deref() != Some(&conflict.existing_uid) {
                 unresolved.push(RowError {
@@ -2719,13 +3106,15 @@ pub mod ops {
                 continue;
             }
             let overwrite = action == "overwrite";
-            let outcome: Result<(RecordRef, Option<String>), CommandError> =
+            // The record saved (a policy is none: it is never mounted), and
+            // its warning.
+            let outcome: Result<(Option<RecordRef>, Option<String>), CommandError> =
                 match (&conflict.new_input, conflict.existing) {
-                    (PendingInput::Firearm(input), RecordRef::Firearm(id)) => {
+                    (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
                         let saved = if overwrite {
                             replace(
                                 conn,
-                                conflict.existing,
+                                RecordRef::Firearm(id),
                                 &conflict.new_input,
                                 with_mounted,
                                 || firearm_ops::update_firearm(conn, id, input, true),
@@ -2735,14 +3124,14 @@ pub mod ops {
                         };
                         saved.and_then(|saved| {
                             let message = original_marks_warning(conn, &saved)?;
-                            Ok((RecordRef::Firearm(saved.id), message))
+                            Ok((Some(RecordRef::Firearm(saved.id)), message))
                         })
                     }
-                    (PendingInput::Accessory(input), RecordRef::Accessory(id)) => {
+                    (PendingInput::Accessory(input), Target::Record(RecordRef::Accessory(id))) => {
                         let saved = if overwrite {
                             replace(
                                 conn,
-                                conflict.existing,
+                                RecordRef::Accessory(id),
                                 &conflict.new_input,
                                 with_mounted,
                                 || accessory_ops::update_accessory(conn, id, input),
@@ -2750,7 +3139,11 @@ pub mod ops {
                         } else {
                             accessory_ops::create_accessory(conn, input, None)
                         };
-                        saved.map(|saved| (RecordRef::Accessory(saved.id), None))
+                        saved.map(|saved| (Some(RecordRef::Accessory(saved.id)), None))
+                    }
+                    // Only `overwrite` reaches here: `duplicate` was refused above.
+                    (PendingInput::Policy(input), Target::Policy(id)) => {
+                        insurance_ops::update_policy(conn, id, input).map(|_| (None, None))
                     }
                     // A conflict's input and its record are of one kind.
                     _ => Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")),
@@ -2767,11 +3160,11 @@ pub mod ops {
                             message,
                         });
                     }
-                    if let Some(cell) = &conflict.mounted_on {
+                    if let (Some(cell), Some(record)) = (&conflict.mounted_on, saved) {
                         mount_requests.push(MountRequest {
                             table: conflict.table,
                             row: conflict.row,
-                            record: saved,
+                            record,
                             cell: cell.clone(),
                         });
                     }

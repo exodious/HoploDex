@@ -122,7 +122,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
 ## §8 Conflicts on policy rows
 
 - **Decision**:
-  - **The matched record:** `PendingConflict.existing` becomes `Existing { Record(RecordRef), Policy(i64) }`, and `PendingInput` gains `Policy(Box<InsurancePolicyInput>)`. A policy conflict has `duplicate_allowed: false`.
+  - **The matched record:** `PendingConflict.existing` becomes `Target { Record(RecordRef), Policy(i64) }` (what a row became or matched, also used by `Landed::Created`), and `PendingInput` gains `Policy(Box<InsurancePolicyInput>)`. A policy conflict has `duplicate_allowed: false`.
   - **Mounts:** `outcomes` (which serves mounts) never holds a policy, and `list_mounted` skips policy conflicts (`disposition()` is `None` for them).
   - **`overwrite`:** calls `insurance::ops::update_policy` on the matched id, keeping its `uid`. A `VALIDATION_ERROR` (name taken, blanket overlap) goes to `unresolved`, and the conflict stays open.
   - **`duplicate`:** whether chosen or applied to the remaining rows, it is refused for a policy conflict. It goes to `unresolved` with "A policy is kept or replaced, never added as new." and stays open.

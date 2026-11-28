@@ -622,7 +622,11 @@ fn exporting_on_a_full_disk_says_so_and_removes_what_it_made() {
             let filler = Filler::new(folder, 0);
 
             for format in [SpreadsheetFormat::Csv, SpreadsheetFormat::Xlsx] {
-                let records = ExportRecords { firearm_ids: ids.clone(), accessory_ids: vec![] };
+                let records = ExportRecords {
+                    firearm_ids: ids.clone(),
+                    accessory_ids: vec![],
+                    policy_ids: vec![],
+                };
                 let err = disk
                     .session
                     .read(disk.session.current_id(), |conn| {

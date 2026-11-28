@@ -30,6 +30,7 @@ function scope(overrides: Partial<ExportScope> = {}): ExportScope {
   return {
     firearmCount: 3,
     accessoryCount: 2,
+    policyCount: 0,
     includesRegistration: false,
     includesAccessories: true,
     ...overrides,
@@ -174,7 +175,9 @@ describe("ExportDialog with accessories (006 US5)", () => {
     mockScope(scope({ firearmCount: 3, accessoryCount: 2 }));
     await renderDialog();
 
-    expect(await screen.findByText(/3 firearms and 2 accessories/)).toBeInTheDocument();
+    expect(
+      await screen.findByText(/3 firearms, 2 accessories and 0 insurance policies/),
+    ).toBeInTheDocument();
     expect(importExportService.getExportScope).toHaveBeenCalledWith(
       SCOPE,
       expect.objectContaining({ scope: "all" }),
@@ -190,10 +193,14 @@ describe("ExportDialog with accessories (006 US5)", () => {
     await renderDialog(filtered);
 
     expect(
-      await screen.findByRole("radio", { name: /Entire collection.*3 firearms and 2 accessories/ }),
+      await screen.findByRole("radio", {
+        name: /Entire collection.*3 firearms, 2 accessories and 0 insurance policies/,
+      }),
     ).toBeInTheDocument();
     expect(
-      await screen.findByRole("radio", { name: /Current results.*5 firearms and 4 accessories/ }),
+      await screen.findByRole("radio", {
+        name: /Current results.*5 firearms, 4 accessories and 0 insurance policies/,
+      }),
     ).toBeInTheDocument();
     expect(importExportService.getExportScope).toHaveBeenCalledWith(SCOPE, {
       scope: "filtered",
@@ -204,7 +211,8 @@ describe("ExportDialog with accessories (006 US5)", () => {
   it("hints that the current results include what is mounted on them, only for that scope", async () => {
     const user = userEvent.setup();
     await renderDialog(filtered);
-    const hint = "Includes everything mounted on these firearms.";
+    const hint =
+      "Includes everything mounted on these firearms, the insurance policies they’re scheduled under, and the blanket policies.";
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("radio", { name: /Current results/ }));
@@ -268,6 +276,8 @@ describe("ExportDialog with accessories (006 US5)", () => {
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPhotoCount: 1,
+      exportedPolicyCount: 0,
+      policySpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -289,6 +299,8 @@ describe("ExportDialog with accessories (006 US5)", () => {
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPhotoCount: 1,
+      exportedPolicyCount: 0,
+      policySpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -299,6 +311,127 @@ describe("ExportDialog with accessories (006 US5)", () => {
       await screen.findByText("/out/hoplodex-export-20261001-120000.xlsx"),
     ).toBeInTheDocument();
     expect(screen.queryByText(/-accessories\.csv/)).not.toBeInTheDocument();
+  });
+});
+
+// 016 contracts/ui.md §1 (016 FR-005, FR-006).
+describe("ExportDialog with insurance policies (016 US3)", () => {
+  const POLICY_SENTENCE =
+    "Insurance policies go too, with their policy numbers and the company’s and agent’s contacts.";
+
+  it("counts the policies the scope exports (016 US3-2)", async () => {
+    mockScope(scope({ firearmCount: 49, accessoryCount: 24, policyCount: 5 }));
+    await renderDialog();
+
+    expect(
+      await screen.findByText("Exports 49 firearms, 24 accessories and 5 insurance policies."),
+    ).toBeInTheDocument();
+  });
+
+  it("counts one policy in the singular", async () => {
+    mockScope(scope({ firearmCount: 1, accessoryCount: 1, policyCount: 1 }));
+    await renderDialog();
+
+    expect(
+      await screen.findByText("Exports 1 firearm, 1 accessory and 1 insurance policy."),
+    ).toBeInTheDocument();
+  });
+
+  // 016 US3-1, SC-004: whenever, and only when, the scope exports a policy.
+  it("names policy numbers and contacts in its own sentence when the scope holds a policy", async () => {
+    mockScope(scope({ policyCount: 2 }));
+    await renderDialog();
+
+    await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(POLICY_SENTENCE));
+  });
+
+  it("says nothing of policies when the scope holds none", async () => {
+    mockScope(scope({ policyCount: 0 }));
+    await renderDialog();
+
+    await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(/serial numbers/));
+    expect(screen.getByRole("note")).not.toHaveTextContent(/polic/i);
+  });
+
+  it("names policies when the scope couldn't be read, rather than leave them out", async () => {
+    vi.mocked(importExportService.getExportScope).mockRejectedValue(
+      new CommandFailure({ code: "INTERNAL_ERROR", message: "no" }),
+    );
+    await renderDialog();
+
+    await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(POLICY_SENTENCE));
+  });
+
+  it("follows the chosen scope for the policies sentence (016 US3-3)", async () => {
+    const user = userEvent.setup();
+    mockScope(scope({ policyCount: 3 }), scope({ policyCount: 0 }));
+    await renderDialog({ ...browse, query: "glock" });
+    await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(POLICY_SENTENCE));
+
+    await user.click(await screen.findByRole("radio", { name: /Current results/ }));
+    await waitFor(() => expect(screen.getByRole("note")).not.toHaveTextContent(/polic/i));
+  });
+
+  it("describes the whole collection as including insurance policies", async () => {
+    mockScope(scope({ policyCount: 3 }));
+    await renderDialog({ ...browse, query: "glock" });
+
+    expect(
+      await screen.findByText(
+        "Every firearm, accessory and insurance policy, including disposed ones.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // 016 FR-006.
+  it("counts the exported policies and lists the policy file", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue({
+      spreadsheetPath: "/out/x.csv",
+      accessorySpreadsheetPath: null,
+      policySpreadsheetPath: "/out/x-policies.csv",
+      photosFolderPath: "/out/x_photos",
+      exportedFirearmCount: 49,
+      exportedAccessoryCount: 24,
+      exportedPolicyCount: 5,
+      exportedPhotoCount: 61,
+    });
+    mockScope(scope({ policyCount: 5 }));
+    await renderDialog();
+
+    await chooseFolder(user, "/out");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(
+      await screen.findByText(
+        "Exported 49 firearms, 24 accessories, 5 insurance policies and 61 photos.",
+      ),
+    ).toBeInTheDocument();
+    expect(screen.getByText("Firearms")).toBeInTheDocument();
+    expect(screen.getByText("Policies")).toBeInTheDocument();
+    expect(screen.getByText("/out/x-policies.csv")).toBeInTheDocument();
+  });
+
+  it("leaves policies out of the headline when none were exported", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue({
+      spreadsheetPath: "/out/x.xlsx",
+      accessorySpreadsheetPath: null,
+      policySpreadsheetPath: null,
+      photosFolderPath: "/out/x_photos",
+      exportedFirearmCount: 3,
+      exportedAccessoryCount: 2,
+      exportedPolicyCount: 0,
+      exportedPhotoCount: 1,
+    });
+    await renderDialog();
+
+    await chooseFolder(user, "/out");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(
+      await screen.findByText("Exported 3 firearms, 2 accessories and 1 photo."),
+    ).toBeInTheDocument();
   });
 });
 
@@ -326,6 +459,8 @@ describe("ExportDialog folder from the backend's chooser", () => {
       exportedFirearmCount: 1,
       exportedAccessoryCount: 0,
       exportedPhotoCount: 0,
+      exportedPolicyCount: 0,
+      policySpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -405,6 +540,8 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     exportedFirearmCount: 1,
     exportedAccessoryCount: 0,
     exportedPhotoCount: 0,
+    exportedPolicyCount: 0,
+    policySpreadsheetPath: null,
   };
 
   it("sends scope filtered with the page's search when the current results are chosen", async () => {
@@ -471,7 +608,9 @@ describe("ExportDialog opens at the size it keeps (#116)", () => {
     await act(async () => answers.all(scope({ firearmCount: 3, accessoryCount: 2 })));
 
     const dialog = screen.getByRole("dialog", { name: "Export collection" });
-    expect(within(dialog).getByText("Exports 3 firearms and 2 accessories.")).toBeInTheDocument();
+    expect(
+      within(dialog).getByText("Exports 3 firearms, 2 accessories and 0 insurance policies."),
+    ).toBeInTheDocument();
     expect(within(dialog).getByRole("note")).toHaveTextContent("and accessories, with");
   });
 
@@ -486,11 +625,13 @@ describe("ExportDialog opens at the size it keeps (#116)", () => {
     const dialog = screen.getByRole("dialog", { name: "Export collection" });
     expect(
       within(dialog).getByRole("radio", {
-        name: /Entire collection.*3 firearms and 2 accessories/,
+        name: /Entire collection.*3 firearms, 2 accessories and 0 insurance policies/,
       }),
     ).toBeInTheDocument();
     expect(
-      within(dialog).getByRole("radio", { name: /Current results.*1 firearm and 0 accessories/ }),
+      within(dialog).getByRole("radio", {
+        name: /Current results.*1 firearm, 0 accessories and 0 insurance policies/,
+      }),
     ).toBeInTheDocument();
   });
 
@@ -509,7 +650,9 @@ describe("ExportDialog opens at the size it keeps (#116)", () => {
     expect(await screen.findByRole("dialog", { name: "Export collection" })).toBeInTheDocument();
     expect(screen.queryByText(/^Exports \d+ firearm/)).not.toBeInTheDocument();
     await act(async () => answers.all(scope({ firearmCount: 3, accessoryCount: 2 })));
-    expect(screen.getByText("Exports 3 firearms and 2 accessories.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Exports 3 firearms, 2 accessories and 0 insurance policies."),
+    ).toBeInTheDocument();
   });
 
   it("reads again at the next opening, and shows nothing stale while it does", async () => {
@@ -524,7 +667,9 @@ describe("ExportDialog opens at the size it keeps (#116)", () => {
     view.rerender(dialogElement(browse));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     await act(async () => answers.all(scope({ firearmCount: 4, accessoryCount: 2 })));
-    expect(screen.getByText("Exports 4 firearms and 2 accessories.")).toBeInTheDocument();
+    expect(
+      screen.getByText("Exports 4 firearms, 2 accessories and 0 insurance policies."),
+    ).toBeInTheDocument();
     expect(importExportService.getExportScope).toHaveBeenCalledTimes(2);
   });
 });

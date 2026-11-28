@@ -37,5 +37,6 @@ Every sheet is read, within 008's limits, and recognised by its header row (006 
 | A second sheet of a table another sheet or file already holds | **the import stops**, as before |
 
 If no sheet of a workbook is a firearm or accessory table, **the import stops** before anything is saved, naming the file: "{file}: no sheet is a HoploDex firearm or accessory table. A table's header needs a firearm_type or a kind column." This holds for each file of a two-file import.
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md): a header with exactly one of `firearm_type`, `kind` and `policy_number` is a table; none, or more than one, is skipped; the stop names the policy table too, and an import takes up to three files._
 
 A CSV file is one table: a header that is neither table stops the import, as before.

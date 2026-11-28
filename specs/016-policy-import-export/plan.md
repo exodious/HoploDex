@@ -123,7 +123,7 @@ src-tauri/src/services/spreadsheet.rs        # POLICY_COLUMNS, PolicyExportRow, 
 src-tauri/src/services/import_matching.rs    # find_by_record_id also finds policies (RecordIdOwner)
 src-tauri/src/services/consent.rs            # NetworkExport counts policies too (doc only; the caller adds them)
 src-tauri/src/commands/insurance.rs          # ops::create_policy_with_uid
-src-tauri/src/commands/import_export.rs      # ExportRecords/ExportScope/ExportResult, export_records' policies, ExportFiles' third file, export_rows' policy rows; ImportTable::Policies, policy rows first, the policy-name map, Existing, PendingInput::Policy, resolve's policy arm, check_files' three
+src-tauri/src/commands/import_export.rs      # ExportRecords/ExportScope/ExportResult, export_records' policies, ExportFiles' third file, export_rows' policy rows; ImportTable::Policies, policy rows first, the policy-name map, Target, PendingInput::Policy, resolve's policy arm, check_files' three
 src-tauri/tests/policy_spreadsheet_test.rs   # new; mod line in tests/integration.rs
 src-tauri/tests/export_test.rs, import_export_test.rs, import_matching_test.rs, accessory_spreadsheet_test.rs, import_reader_test.rs  # updated messages and shapes
 src-tauri/examples/human_seed.rs, examples/support/main_collection.rs  # import samples with a policy table

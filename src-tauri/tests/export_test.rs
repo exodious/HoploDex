@@ -20,7 +20,7 @@ use tempfile::TempDir;
 
 /// The record set of an export of these firearms alone, no accessory.
 fn firearms(ids: &[i64]) -> ExportRecords {
-    ExportRecords { firearm_ids: ids.to_vec(), accessory_ids: vec![] }
+    ExportRecords { firearm_ids: ids.to_vec(), accessory_ids: vec![], policy_ids: vec![] }
 }
 
 fn firearm_with_photo(make: &str) -> FirearmInput {
@@ -501,6 +501,38 @@ fn the_accessory_header_is_the_21_columns_in_order() {
     let table = sheets::read_csv(&accessory_csv_path(&result));
     assert_eq!(table[0], ACCESSORY_HEADER);
     assert_eq!(hoplodex_lib::services::spreadsheet::ACCESSORY_COLUMNS, ACCESSORY_HEADER);
+}
+
+/// 016 contracts/spreadsheet-format.md "Policy table: columns".
+const POLICY_HEADER: [&str; 11] = [
+    "record_id",
+    "name",
+    "policy_number",
+    "insurance_company",
+    "blanket_coverage_limit",
+    "effective_start_date",
+    "effective_end_date",
+    "company_contact",
+    "agent_name",
+    "agent_contact",
+    "notes",
+];
+
+#[test]
+fn the_policy_header_is_the_11_columns_in_the_forms_order() {
+    let db = TestDb::new();
+    hoplodex_lib::commands::insurance::ops::create_policy(
+        &db.conn,
+        &support::policy("Rider", "2020-01-01", "2099-01-01", None),
+    )
+    .unwrap();
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "header", SpreadsheetFormat::Csv);
+
+    let table = sheets::read_csv(result.policy_spreadsheet_path.as_ref().unwrap());
+    assert_eq!(table[0], POLICY_HEADER);
+    assert_eq!(hoplodex_lib::services::spreadsheet::POLICY_COLUMNS, POLICY_HEADER);
 }
 
 #[test]
@@ -1069,7 +1101,11 @@ fn an_export_never_uses_a_folder_or_file_that_is_already_there() {
     std::fs::write(stray_folder.join("keep.txt"), "mine").unwrap();
     std::fs::write(dest.path().join("base-2.csv"), "mine").unwrap();
     std::fs::write(dest.path().join("base-3-accessories.csv"), "mine").unwrap();
-    let records = ExportRecords { firearm_ids: vec![rifle.id()], accessory_ids: vec![optic.id()] };
+    let records = ExportRecords {
+        firearm_ids: vec![rifle.id()],
+        accessory_ids: vec![optic.id()],
+        policy_ids: vec![],
+    };
 
     let result = export_to(&db, &dest, "base", SpreadsheetFormat::Csv, &records);
 

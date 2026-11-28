@@ -48,6 +48,8 @@ export interface GetExportScopeInput {
 export interface ExportScope {
   firearmCount: number;
   accessoryCount: number;
+  /** 016 FR-005: the policies the scope exports, which the note names. */
+  policyCount: number;
   /** 005 FR-020: a firearm in the scope has a classification. */
   includesRegistration: boolean;
   /** 006 FR-021: the scope holds an accessory. */
@@ -59,16 +61,20 @@ export interface ExportResult {
   /** The second CSV file; null for a workbook, and when no accessory is
    * exported. */
   accessorySpreadsheetPath: string | null;
+  /** The policy CSV file (016 FR-001); null for a workbook, and when no policy
+   * is exported. */
+  policySpreadsheetPath: string | null;
   photosFolderPath: string;
   exportedFirearmCount: number;
   exportedAccessoryCount: number;
+  exportedPolicyCount: number;
   /** Firearm and accessory photos together. */
   exportedPhotoCount: number;
 }
 
 export interface ImportCollectionInput {
-  /** One file, or two: the firearm table and the accessory table (006 FR-022),
-   * as `choose_import_files`' tokens for them. */
+  /** One file to three: the firearm, accessory and policy tables (006 FR-022,
+   * 016 FR-007), as `choose_import_files`' tokens for them. */
   fileTokens: string[];
 }
 
@@ -83,7 +89,7 @@ export interface ImportProgress {
 }
 
 /** Which table a report entry's row is in; `row` counts within it. */
-export type ImportTable = "firearms" | "accessories";
+export type ImportTable = "firearms" | "accessories" | "policies";
 
 export interface RowError {
   table: ImportTable;
@@ -95,10 +101,14 @@ export interface ImportConflict {
   conflictId: string;
   table: ImportTable;
   row: number;
-  existingRecord: RecordRef;
+  /** The firearm or accessory the row matched; null for a policy row. */
+  existingRecord: RecordRef | null;
   /** False where 001 FR-032 would block a duplicate record (001 FR-026); always
-   * true for an accessory. */
+   * true for an accessory, and always false for a policy (016 FR-010). */
   duplicateAllowed: boolean;
+  /** A policy row's own name, insurer and policy number (016 FR-013); null for
+   * a firearm or accessory row, whose `make` and `model` name it. */
+  policy: { name: string; insuranceCompany: string; policyNumber: string } | null;
   make: string;
   model: string;
   serialNumber: string | null;
@@ -134,10 +144,12 @@ export interface SnappedValue {
 
 export interface ImportResult {
   sessionId: string;
-  /** Both tables' rows. */
+  /** Every table's rows. */
   importedCount: number;
   /** The accessory rows among `importedCount`. */
   importedAccessoryCount: number;
+  /** The policy rows among `importedCount` (016 FR-013). */
+  importedPolicyCount: number;
   updatedCount: number;
   skippedCount: number;
   rowErrors: RowError[];

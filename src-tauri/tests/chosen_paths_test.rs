@@ -403,12 +403,13 @@ fn an_import_that_fails_or_stops_after_saving_rows_uses_its_files_up() {
     assert_eq!(fail_with(stopped(0)).unwrap().len(), 1);
 }
 
+/// 016 FR-007: one file to three (a firearm, an accessory and a policy table).
 #[test]
-fn an_import_takes_one_or_two_files() {
+fn an_import_takes_one_to_three_files() {
     let world = World::new();
     let id = world.id();
     refused(import(&world, &[], true));
-    let tokens: Vec<_> = (0..3)
+    let tokens: Vec<_> = (0..4)
         .map(|n| {
             let path = world.file(&format!("{n}.csv"), b"make\n");
             world.session.hold_pick(id, PickKind::ImportFile, path).unwrap()
@@ -416,7 +417,7 @@ fn an_import_takes_one_or_two_files() {
         .collect();
     refused(import(&world, &tokens, true));
     // Refused before anything was read, and still chosen.
-    assert_eq!(import(&world, &tokens[..2], true).unwrap().len(), 2);
+    assert_eq!(import(&world, &tokens[..3], true).unwrap().len(), 3);
 }
 
 #[test]
@@ -466,6 +467,36 @@ fn export_confirmed(
             Ok(true)
         },
     )
+}
+
+/// 016 research.md §3: the confirmation counts the policies the export
+/// writes among its records.
+#[test]
+fn the_network_export_confirmation_counts_the_policies_too() {
+    let world = World::new();
+    world
+        .session
+        .write(world.id(), |conn| {
+            hoplodex_lib::commands::insurance::ops::create_policy(
+                conn,
+                &support::policy("Rider", "2020-01-01", "2099-01-01", None),
+            )
+        })
+        .unwrap();
+    let folder = world.files.path().to_owned();
+    let token =
+        world.session.hold_pick(world.id(), PickKind::ExportFolder, folder.clone()).unwrap();
+    let declined = Answering(ConsentAnswer::Cancel, Default::default());
+
+    export_confirmed(&world, &token, true, &declined).unwrap_err();
+
+    assert_eq!(
+        declined.1.lock().unwrap().clone(),
+        [ConsentRequest::NetworkExport {
+            folder: folder.to_string_lossy().into_owned(),
+            records: 2
+        }]
+    );
 }
 
 #[test]

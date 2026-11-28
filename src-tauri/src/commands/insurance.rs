@@ -230,6 +230,18 @@ pub mod ops {
         conn: &Connection,
         input: &InsurancePolicyInput,
     ) -> Result<InsurancePolicy, CommandError> {
+        create_policy_with_uid(conn, input, None)
+    }
+
+    /// [`create_policy`] keeping `uid` as the policy's identifier (an
+    /// imported row's, 016 FR-009), or a new one when it is `None`. The same
+    /// rules apply, so an import can't save a policy the form would refuse
+    /// (016 FR-008). The caller has checked that no record holds `uid`.
+    pub fn create_policy_with_uid(
+        conn: &Connection,
+        input: &InsurancePolicyInput,
+        uid: Option<&str>,
+    ) -> Result<InsurancePolicy, CommandError> {
         validate_insurance_policy_input(input)?;
         check_name_unique(conn, None, &input.name)?;
         check_blanket_overlap(conn, None, input)?;
@@ -244,7 +256,7 @@ pub mod ops {
             )",
             named_params! {
                 // 009 FR-001: the record's identifier, never sent over IPC.
-                ":uid": crate::services::record_id::generate(),
+                ":uid": uid.map_or_else(crate::services::record_id::generate, str::to_owned),
                 ":name": input.name,
                 ":policy_number": input.policy_number,
                 ":insurance_company": input.insurance_company,

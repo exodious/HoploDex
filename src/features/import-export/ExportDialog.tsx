@@ -26,13 +26,32 @@ export interface ExportDialogProps {
   browse: BrowseState;
 }
 
-/** "3 firearms and 2 accessories" (006 FR-020). */
+function counted(n: number, one: string, many: string): string {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+/** "3 firearms, 2 accessories and 1 insurance policy" (006 FR-020,
+ * 016 FR-005). */
 function scopeCounts(scope: ExportScope): string {
-  const firearms = `${scope.firearmCount} ${scope.firearmCount === 1 ? "firearm" : "firearms"}`;
-  const accessories = `${scope.accessoryCount} ${
-    scope.accessoryCount === 1 ? "accessory" : "accessories"
-  }`;
-  return `${firearms} and ${accessories}`;
+  return `${counted(scope.firearmCount, "firearm", "firearms")}, ${counted(
+    scope.accessoryCount,
+    "accessory",
+    "accessories",
+  )} and ${counted(scope.policyCount, "insurance policy", "insurance policies")}`;
+}
+
+/** "49 firearms, 24 accessories, 5 insurance policies and 61 photos": policies
+ * only when the export wrote any (016 contracts/ui.md §1). */
+function exportedCounts(result: ExportResult): string {
+  const parts = [
+    counted(result.exportedFirearmCount, "firearm", "firearms"),
+    counted(result.exportedAccessoryCount, "accessory", "accessories"),
+    ...(result.exportedPolicyCount > 0
+      ? [counted(result.exportedPolicyCount, "insurance policy", "insurance policies")]
+      : []),
+    counted(result.exportedPhotoCount, "photo", "photos"),
+  ];
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /** A scope's counts and disclosure once read, `unknown` when reading them
@@ -149,10 +168,12 @@ function ExportForm({
   const { query, filter, filterActive } = exportFilter(browse, firearms);
 
   const chosen = filterActive && scope === "filtered" ? filteredScope : allScope;
-  // 005 FR-020 and 006 FR-021: registration details and accessories leave the database
-  // too, so the note names them whenever the chosen scope holds either.
+  // 005 FR-020, 006 FR-021 and 016 FR-005: registration details, accessories and
+  // policies leave the database too, so the note names them whenever the chosen
+  // scope holds any.
   const includesRegistration = chosen === "unknown" || (chosen?.includesRegistration ?? false);
   const includesAccessories = chosen === "unknown" || (chosen?.includesAccessories ?? false);
+  const includesPolicies = chosen === "unknown" || (chosen?.policyCount ?? 0) > 0;
   const countsOf = (state: ScopeState) =>
     state && state !== "unknown" ? ` (${scopeCounts(state)})` : "";
 
@@ -200,23 +221,27 @@ function ExportForm({
         <div className="hd-dialog__body">
           <div className="hd-outcome" role="status">
             <Icon name="check" size={22} />
-            <p className="hd-outcome__headline">
-              Exported {result.exportedFirearmCount}{" "}
-              {result.exportedFirearmCount === 1 ? "firearm" : "firearms"},{" "}
-              {result.exportedAccessoryCount}{" "}
-              {result.exportedAccessoryCount === 1 ? "accessory" : "accessories"} and{" "}
-              {result.exportedPhotoCount} {result.exportedPhotoCount === 1 ? "photo" : "photos"}.
-            </p>
+            <p className="hd-outcome__headline">Exported {exportedCounts(result)}.</p>
           </div>
           <dl className="hd-paths">
             <div>
-              <dt>{result.accessorySpreadsheetPath ? "Firearms" : "Spreadsheet"}</dt>
+              <dt>
+                {result.accessorySpreadsheetPath || result.policySpreadsheetPath
+                  ? "Firearms"
+                  : "Spreadsheet"}
+              </dt>
               <dd>{result.spreadsheetPath}</dd>
             </div>
             {result.accessorySpreadsheetPath && (
               <div>
                 <dt>Accessories</dt>
                 <dd>{result.accessorySpreadsheetPath}</dd>
+              </div>
+            )}
+            {result.policySpreadsheetPath && (
+              <div>
+                <dt>Policies</dt>
+                <dd>{result.policySpreadsheetPath}</dd>
               </div>
             )}
             <div>
@@ -267,7 +292,8 @@ function ExportForm({
                 {
                   value: "all",
                   label: `Entire collection${countsOf(allScope)}`,
-                  description: "Every firearm and accessory, including disposed ones.",
+                  description:
+                    "Every firearm, accessory and insurance policy, including disposed ones.",
                 },
                 {
                   value: "filtered",
@@ -279,7 +305,10 @@ function ExportForm({
               ]}
             />
             {scope === "filtered" && (
-              <p className="hd-form-note">Includes everything mounted on these firearms.</p>
+              <p className="hd-form-note">
+                Includes everything mounted on these firearms, the insurance policies they’re
+                scheduled under, and the blanket policies.
+              </p>
             )}
           </>
         ) : (
@@ -315,6 +344,8 @@ function ExportForm({
             {includesAccessories &&
               ", and accessories, with their serial numbers, values and photos"}
             .
+            {includesPolicies &&
+              " Insurance policies go too, with their policy numbers and the company’s and agent’s contacts."}
           </span>
         </p>
 

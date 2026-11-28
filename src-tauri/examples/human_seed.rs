@@ -58,7 +58,7 @@ use hoplodex_lib::services::backups::{
 };
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
-use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS};
+use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS};
 use rusqlite::Connection;
 
 #[path = "support/main_collection.rs"]
@@ -1134,6 +1134,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
     );
 
     write_accessory_import_samples(dir, &row);
+    write_policy_import_samples(dir, &row);
     write_over_limit_import_sample(dir);
     write_date_and_sheet_import_samples(dir, &row);
 
@@ -1319,6 +1320,106 @@ fn write_date_and_sheet_import_samples(dir: &Path, firearm_row: &RowBuilder) {
     sheet.write_string(0, 0, "Notes").expect("write a cell");
     sheet.write_string(1, 0, "No table here.").expect("write a cell");
     workbook.save(dir.join("import-no-table.xlsx")).expect("save the no-table sample");
+}
+
+/// 016 US1, US2, US4: the policy table. Pick the two files together:
+/// - `import-policies.csv`: every policy column is filled across its rows.
+///   - Row 1: a new blanket policy, dated clear of the seeded blankets.
+///   - Row 2: a new schedule-only policy.
+///   - Row 3: the seeded "Collector Schedule" by name, in other case, with a
+///     new agent contact, which is a decision to keep or replace (two
+///     choices only).
+///   - Row 4: a policy without its policy number, which fails.
+/// - `import-policies-firearms.csv`:
+///   - Row 1: a firearm scheduled under row 2's new policy.
+///   - Row 2: a firearm naming row 4's policy, which fails naming that row.
+fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
+    let row = |cells: &[(&str, &str)]| -> Vec<String> {
+        for (name, _) in cells {
+            assert!(POLICY_COLUMNS.contains(name), "unknown spreadsheet column {name}");
+        }
+        POLICY_COLUMNS
+            .iter()
+            .map(|column| {
+                cells.iter().find(|(name, _)| name == column).map_or("", |(_, v)| *v).to_owned()
+            })
+            .collect()
+    };
+    let write = |name: &str, columns: &[&str], rows: &[Vec<String>]| {
+        let mut writer = csv::Writer::from_path(dir.join(name)).expect("create an import sample");
+        writer.write_record(columns).expect("write the header");
+        for record in rows {
+            writer.write_record(record).expect("write a row");
+        }
+        writer.flush().expect("flush an import sample");
+    };
+
+    write(
+        "import-policies.csv",
+        POLICY_COLUMNS,
+        &[
+            row(&[
+                ("record_id", "7f3c9a10-2b4d-4e6a-8c1f-5d0b3a9e7c41"),
+                ("name", "Homeowners Blanket 2031"),
+                ("policy_number", "HB-2031-10457"),
+                ("insurance_company", "Cascade Mutual"),
+                ("blanket_coverage_limit", "40000"),
+                ("effective_start_date", "2031-01-01"),
+                ("effective_end_date", "2032-01-01"),
+                ("company_contact", "1-800-555-0142"),
+                ("agent_name", "Pat Alvarez"),
+                ("agent_contact", "pat.alvarez@example.com"),
+                ("notes", "Quoted for the year after next."),
+            ]),
+            row(&[
+                ("name", "Gun Show Rider"),
+                ("policy_number", "GS-20417"),
+                ("insurance_company", "Heritage Fine Arts"),
+                ("effective_start_date", "2026-03-01"),
+                ("effective_end_date", "2027-03-01"),
+            ]),
+            row(&[
+                ("name", "collector schedule"),
+                ("policy_number", "CS-771204"),
+                ("insurance_company", "Heritage Fine Arts"),
+                ("effective_start_date", "2026-01-01"),
+                ("effective_end_date", "2027-01-01"),
+                ("agent_contact", "claims@heritage.example.com"),
+            ]),
+            row(&[
+                ("name", "Range Day Rider"),
+                ("insurance_company", "Cascade Mutual"),
+                ("effective_start_date", "2026-05-01"),
+                ("effective_end_date", "2027-05-01"),
+            ]),
+        ],
+    );
+    write(
+        "import-policies-firearms.csv",
+        FIREARM_COLUMNS,
+        &[
+            firearm_row(&[
+                ("make", "Henry"),
+                ("model", "Big Boy"),
+                ("serial_number", "BB-20417"),
+                ("no_serial_attested", "FALSE"),
+                ("caliber", ".44 Magnum"),
+                ("firearm_type", "Rifle"),
+                ("insurance_policy_name", "Gun Show Rider"),
+                ("scheduled_coverage_amount", "950"),
+            ]),
+            firearm_row(&[
+                ("make", "Marlin"),
+                ("model", "1894"),
+                ("serial_number", "MR-1894-07"),
+                ("no_serial_attested", "FALSE"),
+                ("caliber", ".357 Magnum"),
+                ("firearm_type", "Rifle"),
+                ("insurance_policy_name", "Range Day Rider"),
+                ("scheduled_coverage_amount", "700"),
+            ]),
+        ],
+    );
 }
 
 /// Record identifiers the accessory samples name each other by. They are

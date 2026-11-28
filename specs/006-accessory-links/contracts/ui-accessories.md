@@ -285,6 +285,8 @@ own deletion wording is unchanged.
 
 ## 11. Export and import dialogs (FR-020 to FR-022)
 
+_Amended by [spec 016](../../016-policy-import-export/contracts/ui.md): the counts, the note, the result and the import's hints and conflicts name insurance policies too._
+
 - **The export dialog's counts** read "{n} firearms and {m} accessories"
   from `get_export_scope`. With the filtered scope, a hint reads
   "Includes everything mounted on these firearms." The scope choice is

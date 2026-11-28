@@ -41,7 +41,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
   - **Its column heading** (`kindHeading`) becomes "Firearm, accessory or policy" when policies are among the conflicts, and "Policy" when only policies are.
 - **Decide-all**: "Add as new" sets every remaining row that allows it, which leaves policy rows undecided (as today for a firearm that can't be duplicated).
 - **Replace confirmation**:
-  - **Title:** "Replace {counts}?", with policies counted ("Replace 1 insurance policy and 2 firearms?").
+  - **Title:** "Replace {counts}?", with policies counted ("Replace 2 firearms and 1 insurance policy?"), in the order the report counts them. The confirm button names the kinds: "Replace policy", "Replace firearms and policies".
   - **Description:** "Their details will be overwritten with the spreadsheet's values." Then "Their photos and documents are kept." only when a firearm or accessory is among them.
 - **Warnings note**: unchanged. A firearm whose policy row failed is a row error, not a warning (D4 A).
 

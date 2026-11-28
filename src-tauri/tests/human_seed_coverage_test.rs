@@ -23,7 +23,7 @@ use crate::support;
 use hoplodex_lib::db;
 use hoplodex_lib::services::machine_settings::MachineIdentity;
 use hoplodex_lib::services::passphrase::Passphrase;
-use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS};
+use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -205,8 +205,8 @@ fn the_import_samples_use_every_spreadsheet_column() {
     // like a sheet exported before `cartridge` and `action_type` existed, one
     // like a sheet exported before the four registration columns (005 US4-8),
     // and one like a sheet exported before `record_id` and `mounted_on`
-    // (006 US5-7). A sheet is the firearm table or the accessory table by its
-    // header (006 FR-022). No other header is allowed.
+    // (006 US5-7). A sheet is the firearm, accessory or policy table by its
+    // header (006 FR-022, 016 FR-007). No other header is allowed.
     const REGISTRATION: [&str; 4] =
         ["registered_as", "registration_form", "registration_approved", "registered_to"];
     let firearm_headers: Vec<Vec<&str>> = vec![
@@ -225,6 +225,7 @@ fn the_import_samples_use_every_spreadsheet_column() {
     ];
     let mut firearm_used: BTreeSet<String> = BTreeSet::new();
     let mut accessory_used: BTreeSet<String> = BTreeSet::new();
+    let mut policy_used: BTreeSet<String> = BTreeSet::new();
     let mut files = 0;
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let path = entry.unwrap().path();
@@ -235,12 +236,21 @@ fn the_import_samples_use_every_spreadsheet_column() {
         let mut reader = csv::Reader::from_path(&path).unwrap();
         let headers: Vec<String> = reader.headers().unwrap().iter().map(str::to_owned).collect();
         let is_accessory_table = headers == ACCESSORY_COLUMNS;
+        let is_policy_table = headers == POLICY_COLUMNS;
         assert!(
-            is_accessory_table || firearm_headers.iter().any(|known| &headers == known),
-            "{} does not have either table's columns",
+            is_accessory_table
+                || is_policy_table
+                || firearm_headers.iter().any(|known| &headers == known),
+            "{} does not have any table's columns",
             path.display()
         );
-        let used = if is_accessory_table { &mut accessory_used } else { &mut firearm_used };
+        let used = if is_accessory_table {
+            &mut accessory_used
+        } else if is_policy_table {
+            &mut policy_used
+        } else {
+            &mut firearm_used
+        };
         for record in reader.records() {
             for (header, cell) in headers.iter().zip(record.unwrap().iter()) {
                 if !cell.trim().is_empty() {
@@ -254,6 +264,7 @@ fn the_import_samples_use_every_spreadsheet_column() {
     for (table, columns, used) in [
         ("firearm", FIREARM_COLUMNS, &firearm_used),
         ("accessory", ACCESSORY_COLUMNS, &accessory_used),
+        ("policy", POLICY_COLUMNS, &policy_used),
     ] {
         let blank: Vec<_> = columns
             .iter()
@@ -404,6 +415,65 @@ fn the_accessory_import_samples_show_each_part_of_the_report() {
     assert_eq!(before.imported_count, 1, "{:?}", before.row_errors);
 }
 
+/// The policy import samples do what their comments in the seed say
+/// (016 US1, US2, US4): two new policies, a decision on "Collector Schedule"
+/// with two choices, a failed policy row, and the firearm rows naming each.
+#[test]
+fn the_policy_import_samples_show_each_part_of_the_report() {
+    use hoplodex_lib::commands::import_export::ops as import_export_ops;
+    use hoplodex_lib::commands::import_export::{ImportFile, ImportSessionStore};
+    use hoplodex_lib::commands::insurance::ops as insurance;
+    use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
+
+    let dir = TempDir::new().unwrap();
+    human_seed::write_import_samples(dir.path());
+    let db = support::TestDb::new();
+    insurance::create_policy(
+        &db.conn,
+        &support::policy("Collector Schedule", "2020-01-01", "2099-01-01", None),
+    )
+    .unwrap();
+    let files: Vec<ImportFile> = ["import-policies.csv", "import-policies-firearms.csv"]
+        .iter()
+        .map(|name| ImportFile { file_path: dir.path().join(name), format: SpreadsheetFormat::Csv })
+        .collect();
+
+    let result = import_export_ops::import_collection(
+        &db.conn,
+        support::read_files(&files),
+        &ImportSessionStore::new(),
+        &mut |_, _| {},
+    )
+    .unwrap();
+
+    let errors: Vec<(String, usize)> = result
+        .row_errors
+        .iter()
+        .map(|e| (serde_json::to_value(e.table).unwrap().as_str().unwrap().to_owned(), e.row))
+        .collect();
+    assert_eq!(
+        errors,
+        [("policies".to_owned(), 4), ("firearms".to_owned(), 2)],
+        "{:?}",
+        result.row_errors
+    );
+    assert!(result.row_errors[1].message.contains("(Policies, row 4)"), "{:?}", result.row_errors);
+    assert_eq!((result.imported_count, result.imported_policy_count), (3, 2));
+    assert_eq!(result.conflicts.len(), 1);
+    assert_eq!(result.conflicts[0].row, 3);
+    assert!(!result.conflicts[0].duplicate_allowed);
+    let scheduled: Option<String> = db
+        .conn
+        .query_row(
+            "SELECT p.name FROM firearms f JOIN insurance_policies p ON p.id = f.insurance_policy_id
+             WHERE f.make = 'Henry'",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(scheduled.as_deref(), Some("Gun Show Rider"));
+}
+
 /// Issue #56: `import-dispose-receiver.csv`, imported into the seeded main
 /// database, matches the "Stripped lower" and lists the four records below
 /// it, so choosing "Replace existing" asks about each.
@@ -537,7 +607,10 @@ fn the_date_and_sheet_import_samples_show_each_part_of_the_report() {
 
     let (_, result) = import("import-no-table.xlsx");
     assert!(
-        result.unwrap_err().message.contains("no sheet is a HoploDex firearm or accessory table")
+        result
+            .unwrap_err()
+            .message
+            .contains("no sheet is a HoploDex firearm, accessory or policy table")
     );
 }
 

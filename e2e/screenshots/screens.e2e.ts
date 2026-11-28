@@ -1747,3 +1747,31 @@ describe("Screenshots: PDFs can't be previewed on this computer", () => {
     await chooseTheme("Light");
   });
 });
+
+// specs/016-policy-import-export: the import report for the policy samples,
+// with a policy row matching the seeded "Collector Schedule" (two choices), a
+// failed policy row and the firearm row that named it. Last in the walk,
+// since the import adds two policies and a firearm to the seeded collection.
+describe("Screenshots: the import report with policy rows", () => {
+  it("shows a policy conflict and a failed policy row", async () => {
+    await goTo("Collection");
+    await chooseTheme("Light");
+    const samples = path.join(
+      path.dirname(process.env.HOPLODEX_E2E_CONFIG_HOME!),
+      "import-samples",
+    );
+    await clickButton("Import");
+    await chooseImportFiles(
+      path.join(samples, "import-policies.csv"),
+      path.join(samples, "import-policies-firearms.csv"),
+    );
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`98-import-report-policies-${theme.toLowerCase()}`, { fullPage: true });
+    }
+    await closeDialog();
+    await chooseTheme("Light");
+  });
+});

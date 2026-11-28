@@ -478,6 +478,7 @@ pub fn firearm_records(ids: &[i64]) -> hoplodex_lib::commands::import_export::Ex
     hoplodex_lib::commands::import_export::ExportRecords {
         firearm_ids: ids.to_vec(),
         accessory_ids: Vec::new(),
+        policy_ids: Vec::new(),
     }
 }
 

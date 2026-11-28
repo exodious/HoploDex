@@ -46,9 +46,9 @@ Not in the table:
   - `PolicyOutcome::Failed(usize)`: the row number of a policy row that failed.
   - The first row with a name that created or matched a policy decides its entry; `Failed` holds the first failing row only while no row with that name has landed.
 - **`seen`**: identifier → `(ImportTable, row)`, now across three tables.
-- **`Existing`**: what a conflicting row matched. `Record(RecordRef)` or `Policy(i64)`.
+- **`Target`**: what a row became or, for a conflict, matched. `Record(RecordRef)` or `Policy(i64)`.
 - **`PendingInput::Policy(Box<InsurancePolicyInput>)`**: a matching policy row as it would be saved. `disposition()` is `None` for it.
-- **`PendingConflict.existing: Existing`**, with `existing_uid` read from the matched record's table (`insurance_policies.uid` for a policy).
+- **`PendingConflict.existing: Target`**, with `existing_uid` read from the matched record's table (`insurance_policies.uid` for a policy).
 - **`RecordIdOwner`** (services/import_matching.rs): what `find_by_record_id` returns. `Record(RecordRef)` or `Policy(i64)`.
 
 ### A policy row's states

@@ -429,8 +429,21 @@ fn fresh_uid() -> String {
 /// Imports `paths` into an empty database that has the sample collection's
 /// policies by name, and checks that it holds exactly what `source` holds.
 fn assert_round_trips(source: &TestDb, paths: &[&Path], expected: (usize, usize)) {
+    round_trip(source, paths, expected, 0);
+}
+
+/// [`assert_round_trips`] for a workbook export, which carries its policies
+/// in its "Policies" sheet: the empty database needs none of them
+/// (016 SC-001, amending 006 SC-002).
+fn assert_workbook_round_trips(source: &TestDb, paths: &[&Path], expected: (usize, usize)) {
+    round_trip(source, paths, expected, count(&source.conn, "insurance_policies") as usize);
+}
+
+fn round_trip(source: &TestDb, paths: &[&Path], expected: (usize, usize), policies: usize) {
     let fresh = TestDb::new();
-    add_policies(&fresh);
+    if policies == 0 {
+        add_policies(&fresh);
+    }
 
     let result = import(&fresh, &ImportSessionStore::new(), paths);
 
@@ -439,8 +452,9 @@ fn assert_round_trips(source: &TestDb, paths: &[&Path], expected: (usize, usize)
     assert!(result.conflicts.is_empty());
     assert!(result.snapped_values.is_empty(), "{:?}", result.snapped_values);
     assert!(result.derived_calibers.is_empty());
-    assert_eq!(result.imported_count, expected.0 + expected.1);
+    assert_eq!(result.imported_count, expected.0 + expected.1 + policies);
     assert_eq!(result.imported_accessory_count, expected.1);
+    assert_eq!(result.imported_policy_count, policies);
     assert_eq!(dump(&fresh.conn), dump(&source.conn));
 }
 
@@ -453,7 +467,7 @@ fn a_workbook_with_both_sheets_reproduces_every_record_field_identifier_and_moun
     let (workbook, second) = export_all(&db, dest.path(), "book", SpreadsheetFormat::Xlsx);
 
     assert_eq!(second, None);
-    assert_round_trips(&db, &[&workbook], expected);
+    assert_workbook_round_trips(&db, &[&workbook], expected);
 }
 
 #[test]
@@ -2102,7 +2116,7 @@ fn a_header_with_both_firearm_type_and_kind_stops_the_import_naming_the_file() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "both.csv: this isn't a HoploDex firearm or accessory table. Its header needs a firearm_type or a kind column."
+        "both.csv: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
     );
 }
 
@@ -2121,7 +2135,7 @@ fn a_header_with_neither_stops_the_import_naming_the_file() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "neither.csv: this isn't a HoploDex firearm or accessory table. Its header needs a firearm_type or a kind column."
+        "neither.csv: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
     );
 }
 
@@ -2193,7 +2207,7 @@ fn two_firearm_tables_stop_the_import_naming_both_files() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "first.csv and second.csv both hold firearms. Pick one firearm table and at most one accessory table."
+        "first.csv and second.csv both hold firearms. Pick at most one firearm table, one accessory table and one policy table."
     );
 }
 
