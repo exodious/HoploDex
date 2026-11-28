@@ -157,12 +157,12 @@ description: "Tasks for 017 calmer document opening"
 
   Add the same kind of note in specs/007-document-preview/contracts/ui-document-preview.md beside §1's items 3 and 4 and at §4, linking to ../../017-calmer-document-opening/contracts/ui-document-opening.md.
 - [x] T018 [P] Add a "The native confirmation" subsection to docs/development/screenshots.md: the example (`consent_dialog`), its build and throwaway-home run, and capturing only the dialog's window on each OS. Check docs/architecture/models-and-services.md's `consent` line is still accurate.
-- [ ] T019 Confirm docs/attack-surface.md is unchanged (research.md §5): `npm test` runs `scripts/attack-surface.mjs` and `scripts/citations.mjs`, and must pass with no edit to it.
-- [ ] T020 On Linux (the dev container), run the whole gate: `npm run lint`, the Rust format check and clippy as docs/development/lint.md says, `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf`, `npm test`, `npm run build && npm run test:e2e`, and the dependency and license audit.
-- [ ] T021 On Linux (the dev container), take the after shots into e2e/screenshots-out/after: the screenshot walk's document-list shots and the new menu shot, and quickstart.md M1 with this branch's example.
-- [ ] T022 [P] On macOS (the VM, under its lock, in the task's folder), run `cargo nextest` for `open_document_test` and `chosen_paths_test`, `npx vitest run src/features/media/DocumentList.test.tsx`, and the E2E specs quickstart.md names. Then take the after shots: the walk's document-list and menu shots, and M1.
-- [ ] T023 [P] On Windows (the VM, under its lock, in the task's folder), do the same as T022.
-- [ ] T024 Push the before and after shots to `evidence/017-calmer-document-opening-screenshots` (docs/development/screenshots.md), and write the PR description's `## Screenshots` section: the row on each OS, and the native confirmation on each OS, before and after.
+- [x] T019 Confirm docs/attack-surface.md is unchanged (research.md §5): `npm test` runs `scripts/attack-surface.mjs` and `scripts/citations.mjs`, and must pass with no edit to it.
+- [x] T020 On Linux (the dev container), run the whole gate: `npm run lint`, the Rust format check and clippy as docs/development/lint.md says, `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf`, `npm test`, `npm run build && npm run test:e2e`, and the dependency and license audit.
+- [x] T021 On Linux (the dev container), take the after shots into e2e/screenshots-out/after: the screenshot walk's document-list shots and the new menu shot, and quickstart.md M1 with this branch's example.
+- [x] T022 [P] On macOS (the VM, under its lock, in the task's folder), run `cargo nextest` for `open_document_test` and `chosen_paths_test`, `npx vitest run src/features/media/DocumentList.test.tsx`, and the E2E specs quickstart.md names. Then take the after shots: the walk's document-list and menu shots, and M1.
+- [x] T023 [P] On Windows (the VM, under its lock, in the task's folder), do the same as T022.
+- [x] T024 Push the before and after shots to `evidence/017-calmer-document-opening-screenshots` (docs/development/screenshots.md), and write the PR description's `## Screenshots` section: the row on each OS, and the native confirmation on each OS, before and after.
 - [ ] T025 At pull request time, do plan.md's Close-out: check #118's state, and if it is open, post its note.
 
 ---
