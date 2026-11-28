@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Three markers remain (FR-001 the row's controls, FR-006 the dialog's content, FR-007 the dialog's kind). They are the owner's decisions, gathered with clarify's questions into one decisions document before `/speckit-plan`.
+- The three markers (FR-001 the row's controls, FR-006 the dialog's content, FR-007 the dialog's kind) were the owner's decisions, gathered with clarify's questions into one decisions document; the owner's answers of 2026-11-28 are in the spec's Clarifications, and the markers are resolved.
 - "Rust", "native dialog" and the export confirmation's shared code appear only where 007 already fixed them as requirements (the trusted-side confirmation), not as new implementation choices.

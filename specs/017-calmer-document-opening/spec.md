@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: Draft
+**Status**: Clarified
 
 **Input**: GitHub issue #119, "Document opening: fewer controls per document, and a shorter, calmer "Open in another app" confirmation". A refinement of spec 007 (document preview): each document row offers fewer ways to open the same document, and the operating system's confirmation before a document is opened in another app is shorter and less alarming, without changing when it is asked or who can answer it.
 
@@ -13,12 +13,21 @@
 ### Session 2026-11-28
 
 - Q: Amend 007 in place, or write a new spec? → A: A new spec, this one. CLAUDE.md sends a `needs spec` issue through `/speckit-specify`, and a merged spec gets only one-line `_Amended by_` notes beside what changed (007 FR-008, FR-009, FR-012, FR-013, the scenarios quoting them, and 007 contracts/ui-document-preview.md §1 and §4).
+- Q: What controls does a document row have? → A: The name, which opens the document the way this computer's setting says; a "More actions for {name}" menu beside delete holding "Preview" (previewable documents) and "Open in another app…", whatever the setting; and delete. Each row fits on one line; the other way of opening takes two steps.
+- Q: Which of 007 FR-009's consequences does the dialog say? → A: Two sentences: (a) a copy is put on this computer, where other apps can read it, and (d) HoploDex deletes its copy when the database is closed or locked, so changes saved to it aren't kept. "Unprotected" is dropped.
+- Q: Where does the full explanation of the dropped consequences go? → A: Nowhere new. (b) the other app's own copies and (c) its internet access are true of any file opened in any app, so they are not said in the dialog, and no guide section or link is added.
+- Q: Should the dialog stay a warning or become informational? → A: Informational.
+- Q: Should the dialog also say the documents aren't locked in, or that Preview still works? → A: No extra line.
+- Q: Should the per-document and the setting's dialogs share one wording? → A: Yes; the setting's adds only that it applies to every database on this computer and when the user will be asked.
+- Q: Is the row, the two dialogs' text and kind the whole scope? → A: Yes. When the dialog is asked, its buttons and native path, the export dialog, the viewer, and what the name does for a document that can't be previewed (the viewer's "can't be previewed here" state, 007 FR-013) stay as they are.
+
+The last seven answers are the owner's, given together on 2026-11-28 to the options and recommendations put to them: "All recommended choices except we don't need another guide for the dropped points".
 
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Open a document from its row without a crowd of controls (Priority: P1)
 
-A collector looks over a record's documents in the narrow Documents column. Today each row has the document's name, which previews it or opens it in another app depending on this computer's setting, a "Preview" button, an "Open in another app…" button and a delete button, so most rows wrap onto two lines and three of the four controls open the same document. After this feature the name is still the main way to open a document, and the other way of opening it is still on the row, with fewer controls.
+A collector looks over a record's documents in the narrow Documents column. Today each row has the document's name, which previews it or opens it in another app depending on this computer's setting, a "Preview" button, an "Open in another app…" button and a delete button, so most rows wrap onto two lines and three of the four controls open the same document. After this feature the name is still the main way to open a document, and both ways of opening it are in a "More actions" menu beside delete, so each row fits on one line.
 
 **Why this priority**: The owner's first complaint: three clickable elements that open one document take up the column and may confuse.
 
@@ -27,11 +36,11 @@ A collector looks over a record's documents in the narrow Documents column. Toda
 **Acceptance Scenarios**:
 
 1. **Given** the setting is "Preview in HoploDex" and a previewable document, **When** the user activates its name, **Then** it is previewed (as 007 FR-013).
-2. **Given** the setting is "Preview in HoploDex" and any document that can be opened, **When** the user chooses "Open in another app…" from its row, **Then** the native confirmation is asked exactly as before (007 FR-008, FR-012), and the document opens only if the user confirms.
+2. **Given** the setting is "Preview in HoploDex" and any document that can be opened, **When** the user chooses "Open in another app…" from its row's "More actions" menu, **Then** the native confirmation is asked exactly as before (007 FR-008, FR-012), and the document opens only if the user confirms.
 3. **Given** the setting is "Open in another app", **When** the user activates a document's name, **Then** it is opened in another app as 007 FR-012 says, asking only for the session's first.
-4. **Given** the setting is "Open in another app" and a previewable document, **When** the user chooses "Preview" from its row, **Then** it is previewed, and nothing is asked.
-5. **Given** a document that can't be previewed on this computer (a Word document, a spreadsheet, or a PDF while PDF preview is off), **When** the user looks at its row under either setting, **Then** the row says it can't be previewed, and "Open in another app…" is reachable from the row.
-6. **Given** a document stored before 007 that isn't a document type, **When** the user looks at its row, **Then** nothing on the row opens it, the row says why, and it can still be deleted.
+4. **Given** the setting is "Open in another app" and a previewable document, **When** the user chooses "Preview" from its row's "More actions" menu, **Then** it is previewed, and nothing is asked.
+5. **Given** a document that can't be previewed on this computer (a Word document, a spreadsheet, or a PDF while PDF preview is off), **When** the user looks at its row under either setting, **Then** the row says it can't be previewed, and its "More actions" menu offers "Open in another app…" (and, for a PDF while PDF preview is off, "Preview" shown unavailable with its reason).
+6. **Given** a document stored before 007 that isn't a document type, **When** the user looks at its row, **Then** nothing on the row opens it (its name is plain text with "Open in another app", and its menu's "Open in another app…" is unavailable with the reason), the row says why, and it can still be deleted.
 7. **Given** any row, **When** the user works by keyboard alone, **Then** every action on the row can be reached and used, and each control's accessible name names the document.
 
 ---
@@ -49,7 +58,7 @@ The collector wants to print an appraisal, so they choose "Open in another app�
 1. **Given** any document that can be opened, **When** the user chooses "Open in another app…", **Then** the operating system's dialog names the document and says only what FR-005 lists, before any copy is written.
 2. **Given** that dialog, **When** the user cancels, **Then** no copy is written and no other app is started (unchanged, 007 US2-2).
 3. **Given** the setting is "Open in another app" and this is the session's first open in another app, **When** the dialog is shown, **Then** it also says it won't ask again until the database is closed or locked (unchanged).
-4. **Given** the dialog, **When** it is shown, **Then** it is of the kind FR-007 names.
+4. **Given** the dialog, **When** it is shown, **Then** it is the operating system's informational dialog, not its warning dialog (FR-007).
 
 ---
 
@@ -69,20 +78,6 @@ The collector sets this computer to open documents in another app. The same dial
 
 ---
 
-### User Story 4 - The full explanation is there for whoever wants it (Priority: P3)
-
-A collector who wants to know more about what opening in another app means (the other app's own recent-files lists, autosaves and cloud sync, or a document that loads a picture from the internet) finds it explained in HoploDex's guide, "About databases and security", which Database settings links to beside the "Open documents" setting.
-
-**Why this priority**: The short dialog leaves out consequences 007 FR-009 required in full; they stay true, so they belong somewhere a user can find them, but they are not needed to decide.
-
-**Independent Test**: Open Database settings, follow the guide link beside "Open documents", and check the guide's section says each of 007 FR-009's four consequences.
-
-**Acceptance Scenarios**:
-
-1. **Given** Database settings is open, **When** the user follows the link beside "Open documents", **Then** the guide opens, and its section on opening documents in another app explains each of 007 FR-009's (a) to (d).
-
----
-
 ### Edge Cases
 
 - **A long or crafted file name**: the dialog's title shows the stored name cleaned of control and text-reordering characters and cut to 120 characters, as today (007 contracts/ui-document-preview.md §4).
@@ -99,36 +94,43 @@ A collector who wants to know more about what opening in another app means (the 
 
 **The document row**
 
-- **FR-001**: Each document row MUST have the document's name as the control that opens it the way this computer's setting says (unchanged from 007 FR-013's first sentence), a delete control (unchanged), and [NEEDS CLARIFICATION: what else the row holds for the other way of opening it: (A) one button for the other way, labelled "Open in another app…" when the name previews and "Preview" when the name opens in another app; (B) the name always previews, and "Open in another app…" is the only other button, so the setting no longer changes the row; or (C) a "More actions" menu beside delete holding "Preview" and "Open in another app…"].
-- **FR-002**: Whatever the setting, each previewable document MUST offer "Preview", and each document that can be opened "Open in another app…", from its row; the one the name doesn't do MUST be reachable from the row in at most two steps. This restates 007 FR-013's "so either is one choice away".
-- **FR-003**: A document that can't be previewed on this computer (its type isn't previewed, or it is a PDF while PDF preview is off) MUST still reach "Open in another app…" from its row under either setting, and a document that isn't a document type MUST offer nothing that opens it, with the reason shown, as today.
+- **FR-001**: Each document row MUST have exactly three controls: the document's name as the control that opens it the way this computer's setting says (unchanged from 007 FR-013's first sentence); a "More actions for {name}" menu button; and a delete control (unchanged). The menu MUST hold "Preview" for a document whose type is previewed, and "Open in another app…" for every document, in that order, whatever the setting.
+- **FR-002**: Whatever the setting, each previewable document MUST offer "Preview", and each document that can be opened "Open in another app…", from its row's menu, so the one the name doesn't do is two steps away (open the menu, choose it). This restates 007 FR-013's "so either is one choice away".
+- **FR-003**: A document that can't be previewed on this computer (its type isn't previewed, or it is a PDF while PDF preview is off) MUST still reach "Open in another app…" from its row's menu under either setting, and a document that isn't a document type MUST offer nothing that opens it, with the reason shown, as today. A menu item that can't be used MUST be shown unavailable with its reason beneath it: "Preview" while PDF preview is off on this computer, and "Open in another app…" for a document that isn't a document type.
 - **FR-004**: The row MUST still show which documents can be previewed and why one can't be opened (007 FR-013's last sentence, and the meta line of 007 contracts/ui-document-preview.md §1).
-- **FR-005**: Every control on the row MUST be reachable and usable by keyboard, with an accessible name that names the document, and an unavailable action MUST give its reason (007 contracts/ui-document-preview.md §1 and §8).
+- **FR-005**: Every control on the row and every item in its menu MUST be reachable and usable by keyboard (the menu opens with Enter, Space or the down arrow, moves with the arrows, and closes with Escape, returning focus to its button), the menu button's accessible name MUST name the document, and an unavailable action MUST give its reason (007 contracts/ui-document-preview.md §1 and §8).
 
 **The confirmation**
 
-- **FR-006**: The confirmation before a document is opened in another app MUST say, in plain, calm words and no more than three short sentences: [NEEDS CLARIFICATION: which of 007 FR-009's consequences the dialog keeps. Proposed: (a) a copy is put on this computer, where other apps can read it, and (d) HoploDex deletes its copy when the database is closed or locked or HoploDex quits, so changes made in the other app aren't kept; (b) the other app's own copies and records and (c) its internet access move to the guide (FR-011)].
-- **FR-007**: The confirmation MUST be shown as [NEEDS CLARIFICATION: the operating system's warning dialog, as today, or its informational dialog].
-- **FR-008**: The confirmation for choosing "Open in another app" as this computer's setting MUST use the same wording as FR-006, adding only that the setting applies to every database on this computer and that the user will be asked once each time a database is opened or unlocked. The per-document confirmation keeps its one added line for the session's first open with that setting.
+- **FR-006**: The confirmation before a document is opened in another app MUST say, in two sentences, only 007 FR-009's (a) and (d), with the document's kind lower-cased mid-sentence:
+  > HoploDex will put a copy of this document on this computer, where other apps can read it, and open it in the app this computer uses for {kind} documents.
+  >
+  > HoploDex deletes its copy when this database is closed or locked, so changes saved to it aren't kept.
+
+  It MUST NOT say 007 FR-009's (b), the other app's own copies and records, or (c), its internet access, and no other place in HoploDex adds them: both are true of any file opened in any app.
+- **FR-007**: The confirmation MUST be shown as the operating system's informational dialog, not its warning dialog.
+- **FR-008**: The confirmation for choosing "Open in another app" as this computer's setting MUST use the same wording as FR-006, adding only that the setting applies to every database on this computer and that the user will be asked once each time a database is opened or unlocked:
+  > Each document you open will be copied to this computer, where other apps can read it, and opened in the app this computer uses for its type. HoploDex deletes its copies when the database is closed or locked, so changes saved to them aren't kept.
+  >
+  > This applies to every database on this computer. You'll be asked once each time a database is opened or unlocked.
+
+  The per-document confirmation keeps its one added line for the session's first open with that setting: "You won't be asked again until this database is closed or locked." Neither dialog adds a line saying the documents aren't locked in or that Preview still works.
 - **FR-009**: Everything else about the confirmation MUST stay as 007 FR-008 and FR-012 define it: it is the operating system's dialog, shown from HoploDex's trusted side, naming the stored file name (cleaned and cut as today); only the user's answer in it lets a copy be written; cancelling writes nothing and starts nothing; its buttons are "Open in another app" and "Cancel"; and it is asked exactly when it is asked today, every time with "Preview in HoploDex", and once per session with "Open in another app".
 - **FR-010**: The confirmation for exporting to a folder that may be on another computer, which shares the same dialog code, MUST NOT change.
-
-**The full explanation**
-
-- **FR-011**: HoploDex's guide, "About databases and security", MUST have a section on opening documents in another app that explains each of 007 FR-009's four consequences, and Database settings MUST link to the guide beside the "Open documents" setting.
 
 ### What this leaves out
 
 - No change to when the confirmation is asked, to the setting's values or where it is kept, to how and where the copy is written and deleted, or to which documents can be opened (007 FR-010 to FR-012, FR-016, FR-017).
-- No new control in the native dialog: it keeps two buttons, so it has no "Learn more" (the guide is linked from Database settings instead, FR-011).
-- No change to the viewer beyond the dialog it asks.
+- No new control in the native dialog: it keeps two buttons, so it has no "Learn more".
+- No new explanation elsewhere: no guide section, and no link from Database settings, for the consequences the dialog no longer says.
+- No change to the viewer beyond the dialog it asks, and no change to what the name does for a document that can't be previewed with "Preview in HoploDex": it opens the viewer's "can't be previewed here" state, which offers "Open in another app…" (007 FR-013).
 
 ## Success Criteria *(mandatory)*
 
 ### Measurable Outcomes
 
-- **SC-001**: A document row has at most three controls (the name, one other, delete), against four today, for every row type under either setting.
-- **SC-002**: The per-document confirmation's text is at most 50 words (the session's added line included), and the setting's at most 75, against about 150 each today.
+- **SC-001**: A document row has exactly three controls (the name, "More actions", delete), against up to four today, for every row type under either setting, and at the record page's Documents column width each row's controls fit on one line.
+- **SC-002**: The per-document confirmation's text is at most 60 words (the session's added line included), and the setting's at most 70, against about 150 each today.
 - **SC-003**: For every document row type (previewable, not previewable, PDF while PDF preview is off, not a document type) under both settings, both ways of opening a document that can be opened in that way are reachable from its row by mouse and by keyboard alone.
 - **SC-004**: The confirmation is asked in exactly the cases it is asked today: every "Open in another app…" with "Preview in HoploDex", and only the session's first with "Open in another app", asked again after a lock, close or switch; and no copy is written before the user confirms.
 
@@ -137,18 +139,20 @@ A collector who wants to know more about what opening in another app means (the 
 - No change to stored data, the database schema, commands or their shapes: the row's controls are the interface's, and the dialog's text and kind are built in Rust as today. No new dependency.
 - The text is in English only, as all of HoploDex's text is.
 - The native dialog isn't part of the screenshot walk (the web view doesn't draw it), so it is captured by hand on each operating system for the pull request.
-- 007 FR-009's consequences are all still true; the change is which of them the dialog says and which the guide says.
+- 007 FR-009's consequences are all still true; the change is that the dialog says only (a) and (d). (c) was part of 007's answer to #13's finding on HTML and SVG opened in another app; that risk is closed by the refusals that stay (007 FR-016, FR-017), so dropping the sentence removes a warning, not a control.
 
 ## Relationship to Earlier Features
 
 This feature amends `specs/007-document-preview/`:
 
-- **FR-008**: "Open in another app…" stays available from the record's document list (now from the row as FR-001 says) and from the preview; its confirmation states the consequences FR-006 lists, not FR-009's.
-- **FR-009**: the confirmation says what FR-006 lists, and the guide explains all four consequences (FR-011).
+- **FR-008**: "Open in another app…" stays available from the record's document list (now from the row's menu, FR-001) and from the preview; its confirmation states what FR-006 lists, as an informational dialog (FR-007).
+- **FR-009**: the confirmation says only (a) and (d) (FR-006); (b) and (c) are no longer said.
 - **FR-012**: changing the setting shows FR-008's wording; when the confirmation is asked is unchanged.
 - **FR-013**: "Whatever the setting, each previewable document MUST also offer 'Preview', and each document 'Open in another app…', so either is one choice away" is restated by FR-001 to FR-003.
-- **User Story 2** (its narrative and scenarios 1 and 4) and **User Story 3** (scenarios 2, 3 and 5) quote FR-009 or the row's buttons.
+- **User Story 2** (its narrative and scenario 1) and **User Story 3** (its narrative and scenarios 2, 3 and 5) quote FR-009's consequences or the row's "Preview".
 - **contracts/ui-document-preview.md** §1 (the row's controls) and §4 (the native confirmation's text and kind).
+
+007's other mentions of "Open in another app…" (the viewer, its "can't be previewed here" state, damaged files) are unchanged.
 
 ## Source Request
 
