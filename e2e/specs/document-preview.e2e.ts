@@ -15,6 +15,7 @@ import {
   openDocument,
   openRecord,
   recordPreviewEvents,
+  rowMenuItems,
   viewerStatuses,
   viewerTitle,
   waitForEvent,
@@ -796,6 +797,12 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
         )?.textContent ?? "",
     );
     expect(meta).toContain("can't be previewed on this computer");
+    // 017 US1-5, 017 FR-003: its row's menu shows Preview unavailable, with the
+    // reason, and Open in another app… still available.
+    expect(await rowMenuItems("Purchase receipt.pdf")).toEqual([
+      { text: "PreviewPDFs can't be previewed on this computer.", usable: false },
+      { text: "Open in another app…", usable: true },
+    ]);
 
     await openDocument("Purchase receipt.pdf");
     await browser.waitUntil(

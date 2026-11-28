@@ -491,6 +491,17 @@ fn an_export_to_a_network_folder_asks_first_naming_the_folder_and_the_records() 
     assert!(body.contains(&*folder.to_string_lossy()), "{body}");
     assert!(body.contains("1 record "), "{body}");
     assert_eq!(asked[0].confirm_label(), "Export");
+    // Unchanged by 017, which calmed only the confirmations to open in another
+    // app (017 FR-010): the same text, and still a warning.
+    assert!(
+        body.ends_with(
+            "\u{201D} may be on another computer. HoploDex will write 1 record there, \
+             unprotected: anyone who can read that folder can open the export, including \
+             whoever runs the computer that shares it."
+        ),
+        "{body}"
+    );
+    assert!(matches!(asked[0].dialog_kind(), tauri_plugin_dialog::MessageDialogKind::Warning));
 
     // Declined, the folder is still chosen; confirmed, it is used up.
     let confirmed = Answering(ConsentAnswer::Open, Default::default());

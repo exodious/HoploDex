@@ -44,6 +44,8 @@ Each row, left to right:
    disabled with a `title` giving the reason when `openable` is `false`.
 5. **Delete**: unchanged, an icon button with the same `ConfirmDialog`.
 
+_Amended by [spec 017](../../017-calmer-document-opening/contracts/ui-document-opening.md) §1: items 3 and 4 are no longer buttons on the row but the items of a "More actions for {name}" menu beside delete, the same under either setting, an unavailable one with its reason beneath it; the menu's button shows `pending` while `open_document` waits._
+
 **Kind labels** (replacing `kindLabel`): from the `DocumentType.label` of
 the recorded type: "PDF", "TIFF", "Plain text", "CSV", "RTF", "Word",
 "Spreadsheet", "OpenDocument text", "OpenDocument spreadsheet". A pre-007
@@ -159,6 +161,8 @@ buttons stay usable in every state. After `copyCaught` or `noViewer` the
 record's document lists are reloaded.
 
 ## 4. The native confirmation (shown by Rust)
+
+_Amended by [spec 017](../../017-calmer-document-opening/contracts/ui-document-opening.md) §2: an informational dialog, saying 017 FR-006's two sentences for a document and 017 FR-008's for the setting, in place of the four bullets below; the export confirmation is unchanged._
 
 A system message dialog, warning kind, with two buttons: **"Open in
 another app"** (default) and **"Cancel"** (Escape). It is parented to the

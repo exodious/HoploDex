@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSessionScope } from "../session/sessionScope";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
-import { Button, ConfirmDialog, Icon, useToast } from "../../components";
+import { Button, ConfirmDialog, Icon, Menu, MenuItem, useToast } from "../../components";
 import { fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
@@ -60,7 +60,7 @@ export function DocumentList({ owner }: DocumentListProps) {
   const scope = useSessionScope();
   const notify = useToast();
   // What the name does follows this computer's setting (007 FR-013); "Preview" and
-  // "Open in another app…" stay on the row either way.
+  // "Open in another app…" stay in the row's menu either way (017 FR-001, FR-002).
   const nameOpensExternally = useDocumentOpening() === "external";
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
   const [adding, setAdding] = useState(0);
@@ -312,7 +312,7 @@ export function DocumentList({ owner }: DocumentListProps) {
               <Icon name="file" className="hd-doc__icon" />
               <div className="hd-doc__text">
                 {nameOpensExternally && !doc.openable ? (
-                  // Nothing to open: plain text with the reason, like the disabled button.
+                  // Nothing to open: plain text with the reason, like the menu's unavailable item.
                   <span className="hd-doc__name hd-doc__name--plain" title={NOT_OPENABLE}>
                     {doc.originalFilename}
                   </span>
@@ -335,29 +335,39 @@ export function DocumentList({ owner }: DocumentListProps) {
                   {metaSuffix(doc)}
                 </span>
               </div>
-              {doc.previewKind !== null && (
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  icon="eye"
-                  disabled={!doc.previewAvailable}
-                  title={doc.previewAvailable ? undefined : PDF_OFF}
-                  onClick={() => setViewing(doc.id)}
-                >
-                  Preview
-                </Button>
-              )}
-              <Button
-                size="sm"
-                variant="ghost"
-                icon="open"
-                pending={opening === doc.id}
-                disabled={!doc.openable}
-                title={doc.openable ? undefined : NOT_OPENABLE}
-                onClick={() => open(doc)}
+              {/* The other ways to open it, the same under either setting; an item that
+                  can't be used says why beneath it (017 contracts/ui-document-opening.md §1). */}
+              <Menu
+                align="end"
+                trigger={
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon="more"
+                    pending={opening === doc.id}
+                    aria-label={`More actions for ${doc.originalFilename}`}
+                  />
+                }
               >
-                Open in another app…
-              </Button>
+                {doc.previewKind !== null && (
+                  <MenuItem
+                    icon="eye"
+                    disabled={!doc.previewAvailable}
+                    note={doc.previewAvailable ? undefined : PDF_OFF}
+                    onSelect={() => setViewing(doc.id)}
+                  >
+                    Preview
+                  </MenuItem>
+                )}
+                <MenuItem
+                  icon="open"
+                  disabled={!doc.openable}
+                  note={doc.openable ? undefined : NOT_OPENABLE}
+                  onSelect={() => void open(doc)}
+                >
+                  Open in another app…
+                </MenuItem>
+              </Menu>
               <Button
                 size="sm"
                 variant="ghost"

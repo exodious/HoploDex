@@ -122,8 +122,9 @@ insurance status, valuation, attachment storage, secure delete,
   file only: no IPC type, export or import has it);
 - and for 007 `document_types` (the one allowlist: `classify` checks a file's
   content at attach, preview and open), `consent` (`Consent`, `needs_consent`,
-  the native confirmation's text before a document goes to another app, and
-  before an export to a folder that may be on another computer, which
+  the native confirmation's text and kind, informational before a document
+  goes to another app (017) and a warning before an export to a folder that
+  may be on another computer, which
   `disk_space::is_on_network` tells: a network or FUSE mount on Linux) and
   `preview/` ([Document preview](preview.md));
 - `chooser` (`Chooser`: the native file and folder choosers Rust opens for the
