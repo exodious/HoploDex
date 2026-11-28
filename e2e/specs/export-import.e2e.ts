@@ -384,6 +384,33 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     await clickButton("Cancel");
   });
 
+  // 015 FR-001: the blank spreadsheet's form is inside the Import dialog's in
+  // React's tree, so its Save must not submit Import on the file chosen there.
+  it("saving the blank spreadsheet with a file chosen for import leaves the Import dialog as it was (015 FR-001)", async () => {
+    const folder = fs.mkdtempSync(path.join(scratchDocuments(), "template-"));
+    const chosen = path.join(folder, "chosen.csv");
+    fs.writeFileSync(
+      chosen,
+      "make,model,serial_number,caliber,firearm_type\nNotImportedMake,N1,NI-1,9mm,Handgun\n",
+    );
+    await clickButton("Import");
+    await chooseImportFiles(chosen);
+    await clickButton("Get a blank spreadsheet…");
+    await chooseExportFolder(folder);
+    await clickButton("Save");
+    await $(".hd-outcome__headline=Saved a blank spreadsheet.").waitForExist({ timeout: 15000 });
+    await clickButton("Done");
+
+    const dialog = $('[role="dialog"]');
+    await expect(dialog.$(".hd-io-files__path*=chosen.csv")).toExist();
+    expect(await $(".hd-tally").isExisting()).toBe(false);
+    expect(await $('[role="alert"]').isExisting()).toBe(false);
+    await clickButton("Cancel");
+    await search("NotImportedMake");
+    expect(await listedNames()).toEqual([]);
+    await search("");
+  });
+
   // 015 FR-007, FR-008: the folder is only ever the chooser's answer, and a
   // network folder is written without export's question, since nothing of the
   // collection is in the file.
