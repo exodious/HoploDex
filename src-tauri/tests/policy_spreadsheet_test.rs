@@ -932,8 +932,13 @@ fn us4_1_each_rule_broken_is_a_row_error_naming_its_column() {
             "effective_end_date: End date must be after the start date.",
         ),
         (
-            vec![("effective_start_date", "01/02/2025")],
+            vec![("effective_start_date", "soon")],
             "effective_start_date: Dates must be in YYYY-MM-DD format.",
+        ),
+        (
+            vec![("effective_end_date", "01/02/2030")],
+            "effective_end_date: 01/02/2030 could be 1 February 2030 or January 2, 2030. \
+             Write it as 2030-02-01 or 2030-01-02.",
         ),
         (
             vec![("blanket_coverage_limit", "-5")],
@@ -963,6 +968,34 @@ fn us4_1_each_rule_broken_is_a_row_error_naming_its_column() {
         assert!(errors[0].starts_with(expected), "{cells:?}: {}", errors[0]);
         assert_eq!(count(&db.conn, "insurance_policies"), 0, "{cells:?}");
     }
+}
+
+/// 016 FR-008, 018 FR-001: a policy row's dates are read as the firearm
+/// table's are, so a written date that can only be one day imports as it.
+#[test]
+fn us4_1_a_written_date_imports_as_the_day_it_names() {
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let path = policy_csv(
+        dir.path(),
+        &[policy_cells(
+            "Rider",
+            &[("effective_start_date", "March 1, 2025"), ("effective_end_date", "2026/03/01")],
+        )],
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&path]);
+
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    let dates: (String, String) = db
+        .conn
+        .query_row(
+            "SELECT effective_start_date, effective_end_date FROM insurance_policies",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(dates, ("2025-03-01".into(), "2026-03-01".into()));
 }
 
 /// 016 US4-2: at most one blanket policy in force on any day, rows checked in

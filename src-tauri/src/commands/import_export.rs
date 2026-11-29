@@ -1712,8 +1712,13 @@ pub mod ops {
                 "blanket_coverage_limit",
                 &raw.blanket_coverage_limit,
             )?,
-            effective_start_date: text(&raw.effective_start_date),
-            effective_end_date: text(&raw.effective_end_date),
+            effective_start_date: parse_import_date(
+                "effective_start_date",
+                &raw.effective_start_date,
+            )?
+            .unwrap_or_default(),
+            effective_end_date: parse_import_date("effective_end_date", &raw.effective_end_date)?
+                .unwrap_or_default(),
         };
         validate_insurance_policy_input(&input).map_err(|e| row_message(&e))?;
         Ok(input)

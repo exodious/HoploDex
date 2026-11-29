@@ -60,8 +60,8 @@ In export order (`POLICY_COLUMNS`):
 | 3 | `policy_number` | text | **required**; short-text maximum |
 | 4 | `insurance_company` | text | **required**; short-text maximum |
 | 5 | `blanket_coverage_limit` | whole dollars; blank for a schedule-only policy | optional; whole dollars, zero or more; blank = no blanket coverage |
-| 6 | `effective_start_date` | `YYYY-MM-DD` | **required**; `YYYY-MM-DD` |
-| 7 | `effective_end_date` | `YYYY-MM-DD` | **required**; `YYYY-MM-DD`, after the start |
+| 6 | `effective_start_date` | `YYYY-MM-DD` | **required**; read by 018's rules (018 FR-001), then `YYYY-MM-DD` |
+| 7 | `effective_end_date` | `YYYY-MM-DD` | **required**; read by 018's rules (018 FR-001), then `YYYY-MM-DD`, after the start |
 | 8 | `company_contact` | text | optional; short-text maximum |
 | 9 | `agent_name` | text | optional; short-text maximum |
 | 10 | `agent_contact` | text | optional; short-text maximum |

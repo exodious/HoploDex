@@ -13,8 +13,8 @@ One row per policy; columns in contracts/spreadsheet-format.md. Each cell maps t
 | `policy_number` | `policy_number` | as stored | required |
 | `insurance_company` | `insurance_company` | as stored | required |
 | `blanket_coverage_limit` | `blanket_coverage_limit` | whole dollars, blank when absent | `parse_whole_dollars`; blank = no blanket coverage |
-| `effective_start_date` | `effective_start_date` | `YYYY-MM-DD` | required, `YYYY-MM-DD` |
-| `effective_end_date` | `effective_end_date` | `YYYY-MM-DD` | required, after the start |
+| `effective_start_date` | `effective_start_date` | `YYYY-MM-DD` | required; `parse_import_date` (018 FR-001), then `YYYY-MM-DD` |
+| `effective_end_date` | `effective_end_date` | `YYYY-MM-DD` | required; `parse_import_date` (018 FR-001), then after the start |
 | `company_contact` | `company_contact` | blank when absent | optional |
 | `agent_name` | `agent_name` | blank when absent | optional |
 | `agent_contact` | `agent_contact` | blank when absent | optional |

@@ -110,7 +110,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
     - Text cells are as read, blank meaning absent.
     - The required text is `""` when blank, so the form's "is required" message names it.
     - `blanket_coverage_limit` goes through `parse_whole_dollars`, so a `$` and commas are accepted and cents or a sign are an error naming the column.
-    - Dates are passed as read.
+    - Dates go through `parse_import_date`, as the other tables' do (018 FR-001), blank being `""` so the form's "is required" message names it.
   - **Creating:** a new policy is created by a new `insurance::ops::create_policy_with_uid(conn, input, uid)`, with `create_policy` calling it with `None`. Both run `validate_insurance_policy_input`, `check_name_unique` and `check_blanket_overlap`.
   - **Errors:** a `VALIDATION_ERROR` becomes the row's error through `row_message`, whose `sheet_column` turns `policyNumber`, `insuranceCompany`, `blanketCoverageLimit`, `effectiveStartDate` and the rest into their column names.
   - **Overlapping blanket rows** are judged against the database as it stands, so of two overlapping rows the first in file order lands and the second fails, naming the first.
@@ -171,7 +171,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
 
 ## §12 Issues #282 and #283
 
-- **Decision**: no change for them here. The policy table's date cells go through the same reading as the other tables' (text, `YYYY-MM-DD`), so #282's fix covers them where it changes that reading. #283 skips sheets that are no table. A Policies sheet is now a table, so it is read, not skipped.
+- **Decision**: no change for them here. The policy table's date cells go through the same reading as the other tables' (`parse_import_date`), so #282's fix (018 FR-001) covers them: a date cell or a written date that names one day is read as that day, and one that could be two is a row error naming both, before the form's rules. #283 skips sheets that are no table. A Policies sheet is now a table, so it is read, not skipped.
 - **Rationale**: the brief keeps them separate and asks for compatibility.
 
 ## §13 Performance
