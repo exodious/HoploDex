@@ -316,7 +316,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - the environments run and anything not run.
 
   Check the text for private information. After the PR opens, check that `gh pr view <n> --json closingIssuesReferences` lists #54.
-- [ ] T057 For each issue in plan.md's "Close-out (at pull request time)", check its state with `gh issue view <n> --json state`. Post the planned comment only on #118, #282, #283 or #31 if it is still open; never on a closed issue.
+- [ ] T057 For each issue in plan.md's "Close-out (at pull request time)", check its state with `gh issue view <n> --json state`. Post the planned comment on #118 only if it is still open; never on a closed issue.
 
 ---
 

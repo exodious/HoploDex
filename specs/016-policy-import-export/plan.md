@@ -142,11 +142,10 @@ Check each issue's state first (`gh issue view <n> --json state`). Comment only 
 - **#54**: closed by the pull request's `Closes #54`. Check that `closingIssuesReferences` lists it.
 - **#58 / spec 015** (blank import spreadsheet, PR #284):
   - If #284 has merged before this PR, this PR rebases onto it and adds the Policies table to the template (contracts/spreadsheet-format.md "Blank spreadsheet"), so no comment is needed.
-  - If this PR lands first, tell firstmate that 015 must add it on its rebase. Comment on #58 only if it is still open after 015 merges without it.
-- **#118** (documents on policies), if open: comment that 016 exports policies with no documents, and that whether policy documents are exported is to be decided with #118 together with the rule that the export writes no documents (016 FR-004).
-- **#282** (date cells and formats), if open: comment that the Policies table's `effective_start_date` and `effective_end_date` are read as the other tables' dates, so its fix should cover them too.
-- **#283** (skip unrecognised sheets), if open: comment that a sheet with a `policy_number` header is now a recognised table, so the skip applies to sheets that are none of the three.
-- **#31** (import from other HoploDex databases), if open: comment that a whole-collection export now carries policies and their coverage, so a spreadsheet round trip reproduces them (016 SC-001).
+  - If this PR lands first, say in the PR that 015 must add it on its rebase. Comment on #58 only if it is still open after 015 merges without it.
+- **#118** (documents on policies), if open: comment that 016 settles #54's side of its "Export and import" question: policies have no documents yet, so the export writes none for them (016 FR-004). What is left for #118 is whether policy documents are exported once they exist, decided with the rule that the export writes no documents for any record.
+- **#282** (date cells and formats) and **#283** (skip unrecognised sheets): not settled, even in part, so no comment. The policy table reads dates and sheets the way the other tables do, so both apply to it unchanged (research.md §12).
+- **#31** (import from other HoploDex databases): not settled, so no comment. A spreadsheet round trip now carries policies, but #31's own question (policies that exist in only one database, when copying between database files) is untouched.
 - **#53** (record identifiers): closed by 009. Not commented on.
 
 ## Complexity Tracking

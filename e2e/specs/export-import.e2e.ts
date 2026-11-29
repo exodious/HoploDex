@@ -19,6 +19,7 @@ import { writeSheets, writeSheetsWorkbook } from "../support/spreadsheets";
 import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { budgetsChecked } from "../support/budgets";
+import { shot } from "../support/screenshots";
 
 /**
  * End-to-end coverage of 001 US5's acceptance scenarios (001 spec.md),
@@ -938,6 +939,8 @@ describe("016 US2 - Bring Edited Policies Back", () => {
     for (const place of ["Policies, row 1", "Policies, row 2"]) {
       expect(await choicesFor(place)).toEqual(["Keep existing", "Replace existing"]);
     }
+    // Saved only in a run with --screenshots (016 contracts/ui.md §3).
+    await shot("016-import-policy-conflicts", { fullPage: true });
     const riderRow = await placeOf("PolE2E Rider");
     const blanketRow = riderRow === "Policies, row 1" ? "Policies, row 2" : "Policies, row 1";
     await decide(riderRow, "Replace existing");
@@ -1009,6 +1012,8 @@ describe("016 US3 - Know What Leaves the Database", () => {
       $("label*=Current results (1 firearm, 0 accessories and 2 insurance policies)"),
     ).toExist();
     await expect($('[role="note"]')).toHaveText(expect.stringContaining(POLICY_SENTENCE));
+    // Saved only in a run with --screenshots (016 contracts/ui.md §1).
+    await shot("016-export-dialog-policies");
     await clickButton("Cancel");
     await search("");
   });
