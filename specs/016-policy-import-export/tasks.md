@@ -113,7 +113,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - `check_files` accepts up to three files ("Pick at most one firearm table, one accessory table and one policy table: at most three files.");
   - `collect_tables` returns the policy table too, with the same-table message "{a} and {b} both hold insurance policies. Pick at most one firearm table, one accessory table and one policy table." (and that wording for the other two).
 - [X] T018 [US1] In src-tauri/src/commands/import_export.rs, add `import_policy_row(conn, raw: &RawPolicyRow, seen)`. It:
-  - parses the row into `InsurancePolicyInput`: required text `""` when blank, `blanket_coverage_limit` through `parse_whole_dollars`, dates as read;
+  - parses the row into `InsurancePolicyInput`: required text `""` when blank, `blanket_coverage_limit` through `parse_whole_dollars`, dates through `parse_import_date` (018 FR-001);
   - creates the policy with `insurance::ops::create_policy_with_uid`, mapping `VALIDATION_ERROR` to a row error through `row_message`.
 
   In `import_collection_stoppable`, import the policy rows before the firearm and accessory rows, counting them in progress and in `imported_count` and `imported_policy_count` (`Run::land` with `ImportTable::Policies`). Each row's outcome goes into `PolicyNames` (research.md §5).
@@ -232,7 +232,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 ### Tests for User Story 4 (mandatory per constitution)
 
 - [X] T034 [P] [US4] In src-tauri/tests/policy_spreadsheet_test.rs, test (016 FR-008):
-  - **016 US4-1:** each rule, one row each, with its column-prefixed message and no policy created: blank `name`, `policy_number`, `insurance_company`; end date not after start; a date not `YYYY-MM-DD`; a limit that is negative, has cents or isn't an amount; text over the form's maxima;
+  - **016 US4-1:** each rule, one row each, with its column-prefixed message and no policy created: blank `name`, `policy_number`, `insurance_company`; end date not after start; a date that is no date or could be two (018 FR-001); a limit that is negative, has cents or isn't an amount; text over the form's maxima;
   - **016 US4-2:** two overlapping blanket rows (the first lands, the second's error names it) and a blanket row overlapping a database policy;
   - **016 US4-3:** a malformed `record_id`, one reused across tables, and one belonging to a firearm or accessory;
   - **016 US4-4, FR-012:** a firearm row and an accessory row naming a failed policy row fail with "insurance_policy_name: {name} wasn't imported (Policies, row {n}), so this firearm wasn't either." ("this accessory"), even when an older database policy has that name;
