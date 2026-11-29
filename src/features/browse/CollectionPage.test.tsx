@@ -11,6 +11,7 @@ import {
   ACCESSORY_KINDS,
 } from "../../test/collectionFixtures";
 import { CollectionPage } from "./CollectionPage";
+import { DEFAULT_SORT } from "./types";
 import type { BrowseState } from "./types";
 import type { InsurancePolicy } from "../insurance/types";
 import { toIso } from "../../lib/dates";
@@ -80,7 +81,13 @@ function renderPage(
   state: CollectionState = collection,
 ) {
   const changes: BrowseState[] = [];
-  const browse: BrowseState = { query: "", groupBy, includeDisposed: false, view: "list" };
+  const browse: BrowseState = {
+    query: "",
+    groupBy,
+    includeDisposed: false,
+    view: "list",
+    sort: DEFAULT_SORT,
+  };
   render(
     <CollectionContext.Provider value={state}>
       <CollectionPage browse={browse} onBrowseChange={(next) => changes.push(next)} />
@@ -260,6 +267,7 @@ describe("with thousands of firearms", () => {
         query: "",
         groupBy: undefined,
         includeDisposed: false,
+        sort: DEFAULT_SORT,
         view: "list",
       });
       regroup = (groupBy) => setBrowse((current) => ({ ...current, groupBy }));

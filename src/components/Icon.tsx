@@ -13,6 +13,9 @@ const PATHS = {
   chevronLeft: "M12 5 7 10l5 5",
   chevronRight: "M8 5l5 5-5 5",
   chevronDown: "M5.5 8l4.5 4.5L14.5 8",
+  // 022 contracts/ui-sort.md §2: the Sort by button's order.
+  arrowDown: "M10 4v12M5.5 11.5 10 16l4.5-4.5",
+  arrowUp: "M10 16V4M5.5 8.5 10 4l4.5 4.5",
   more: "M5 10h.01M10 10h.01M15 10h.01",
   pencil: "M12.5 4.5 15.5 7.5 7.5 15.5H4.5V12.5ZM10.5 6.5l3 3",
   trash: "M4 6h12M8 6V4.5h4V6M5.5 6l.8 9.5h7.4l.8-9.5M8.5 9v4M11.5 9v4",

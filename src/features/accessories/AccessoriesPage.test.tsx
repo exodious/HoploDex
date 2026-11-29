@@ -10,6 +10,8 @@ import { NavigationContext } from "../app/navigation";
 import type { Navigation } from "../app/navigation";
 import { AccessoriesPage } from "./AccessoriesPage";
 import type { RecordLabel } from "../mounts/types";
+import { DEFAULT_SORT } from "../browse/types";
+import type { ListSort } from "../browse/types";
 import type {
   AccessoryGroup,
   AccessoryGroupBy,
@@ -136,6 +138,7 @@ type Browse = {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   view: "list" | "tile";
+  sort: ListSort;
 };
 
 const open = vi.fn();
@@ -166,6 +169,7 @@ function renderPage(
       groupBy: undefined,
       includeDisposed: false,
       view: "list",
+      sort: DEFAULT_SORT,
       ...initial,
     });
     const navigation: Navigation = {

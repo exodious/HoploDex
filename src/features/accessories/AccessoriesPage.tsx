@@ -6,6 +6,8 @@ import { useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { CoverageCell } from "../browse/CoverageCell";
 import { FirearmThumbnail } from "../browse/FirearmThumbnail";
+import { SortLine } from "../browse/BrowseList";
+import { TileSortLine } from "../browse/BrowseTiles";
 import { MountLines } from "../browse/MountLines";
 import { GroupByMenu } from "../browse/GroupByMenu";
 import { GroupedTable } from "../browse/GroupedTable";
@@ -14,6 +16,9 @@ import type { GroupByOption } from "../browse/GroupByMenu";
 import { useRenderLimit } from "../browse/renderLimit";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
+import { SortMenu } from "../browse/SortMenu";
+import { ACCESSORY_SORT_OPTIONS } from "../browse/types";
+import type { ListSort, SortBy } from "../browse/types";
 import { hasAny } from "../mounts/recordCounts";
 import { RecordName } from "../mounts/RecordName";
 import { accessoryNameText, recordNameText } from "../mounts/recordNames";
@@ -30,6 +35,7 @@ export interface AccessoryBrowseState {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   view: "list" | "tile";
+  sort: ListSort;
 }
 
 export interface AccessoriesPageProps {
@@ -86,6 +92,8 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const { accessories, loaded, revision } = useCollection();
   const { open, openDialog } = useNavigation();
   const [groups, setGroups] = useState<AccessoryGroup[] | null>(null);
+  // What the shown groups were sorted by (022 research.md §5).
+  const [sortedBy, setSortedBy] = useState<SortBy>(browse.sort.by);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -94,7 +102,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed]),
+    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.sort]),
   );
 
   function update(patch: Partial<AccessoryBrowseState>) {
@@ -109,10 +117,12 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         query: query || undefined,
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
+        sort: browse.sort,
       })
       .then((result) => {
         if (cancelled) return;
         setGroups(result.groups);
+        setSortedBy(browse.sort.by);
         setError(null);
       })
       .catch((e) => {
@@ -126,7 +136,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, revision]);
+  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.sort, revision]);
 
   useSearchShortcut(searchRef);
 
@@ -200,6 +210,11 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           options={GROUP_BY_OPTIONS}
           noneLabel="No grouping"
         />
+        <SortMenu
+          value={browse.sort}
+          onChange={(sort) => update({ sort })}
+          options={ACCESSORY_SORT_OPTIONS}
+        />
         <div className="hd-toolbar__end">
           <Checkbox
             label="Show disposed"
@@ -260,9 +275,19 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
 
       {shown.length > 0 &&
         (browse.view === "list" ? (
-          <AccessoryList groups={visibleGroups} groupBy={browse.groupBy} onSelect={openRecord} />
+          <AccessoryList
+            groups={visibleGroups}
+            groupBy={browse.groupBy}
+            sortBy={sortedBy}
+            onSelect={openRecord}
+          />
         ) : (
-          <AccessoryTiles groups={visibleGroups} grouped={grouped} onSelect={openRecord} />
+          <AccessoryTiles
+            groups={visibleGroups}
+            grouped={grouped}
+            sortBy={sortedBy}
+            onSelect={openRecord}
+          />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
     </>
@@ -304,6 +329,8 @@ function PageHeader({
 
 interface LayoutProps {
   groups: VisibleGroup[];
+  /** 022 FR-011, FR-013: what the records were sorted by, for their line. */
+  sortBy: SortBy;
   onSelect: (id: number) => void;
 }
 
@@ -357,13 +384,17 @@ function AccessoryGroupHeading({ group, shared }: { group: VisibleGroup; shared:
 function AccessoryList({
   groups,
   groupBy,
+  sortBy,
   onSelect,
 }: LayoutProps & { groupBy: AccessoryGroupBy | undefined }) {
   const shared = sharedHostNames(groups);
   // The columns and the click handler stay the same while the grouping and
   // `onSelect` do, so rows already mounted are not rendered again when more
   // rows are added (GroupedTable, issue #51).
-  const columns = useMemo(() => accessoryColumns(groupBy, onSelect), [groupBy, onSelect]);
+  const columns = useMemo(
+    () => accessoryColumns(groupBy, sortBy, onSelect),
+    [groupBy, sortBy, onSelect],
+  );
   const onRowClick = useCallback(
     (accessory: AccessorySummary) => onSelect(accessory.id),
     [onSelect],
@@ -395,6 +426,7 @@ const isDisposed = (accessory: AccessorySummary) => accessory.status === "dispos
  * what a narrow window drops. */
 function accessoryColumns(
   groupBy: AccessoryGroupBy | undefined,
+  sortBy: SortBy,
   onSelect: (id: number) => void,
 ): TableColumn<AccessorySummary>[] {
   const columns: (TableColumn<AccessorySummary> | false)[] = [
@@ -424,6 +456,7 @@ function accessoryColumns(
                 <span className="hd-serial">{accessory.serialNumber}</span>
               </span>
             )}
+            <SortLine sortBy={sortBy} value={accessory.sortValue} />
             {/* 006 FR-016: what is mounted on it, counted as the collection's rows
                 count it; its own host has the Mounted on column. */}
             <MountLines mountedOn={null} mountedCounts={accessory.mountedCounts} />
@@ -464,7 +497,12 @@ function accessoryColumns(
   return columns.filter((column) => column !== false);
 }
 
-function AccessoryTiles({ groups, grouped, onSelect }: LayoutProps & { grouped: boolean }) {
+function AccessoryTiles({
+  groups,
+  grouped,
+  sortBy,
+  onSelect,
+}: LayoutProps & { grouped: boolean }) {
   const shared = sharedHostNames(groups);
   return (
     <div className="hd-browse">
@@ -502,6 +540,7 @@ function AccessoryTiles({ groups, grouped, onSelect }: LayoutProps & { grouped: 
                             <span className="hd-serial">{accessory.serialNumber}</span>
                           </span>
                         )}
+                        <TileSortLine sortBy={sortBy} value={accessory.sortValue} />
                         <span className="hd-tile__foot">
                           <span className="hd-tile__value hd-num">
                             {formatDollars(accessory.estimatedValue)}

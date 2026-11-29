@@ -17,11 +17,33 @@ export type GroupBy =
 
 export type InsuranceWarning = "none" | "uninsured" | "under_insured";
 
+/** What a list is sorted by (022 contracts/tauri-commands.md): the columns'
+ * names; the page's words are `SORT_OPTIONS`'. */
+export type SortBy =
+  | "make_model"
+  | "estimated_value"
+  | "acquisition_price"
+  | "acquisition_date"
+  | "year_of_manufacture"
+  | "created_at"
+  | "updated_at";
+
+export type SortDirection = "asc" | "desc";
+
+export interface ListSort {
+  by: SortBy;
+  direction: SortDirection;
+}
+
+/** Each open starts here, the order before 022 (022 FR-009). */
+export const DEFAULT_SORT: ListSort = { by: "make_model", direction: "asc" };
+
 export interface ListFirearmsInput {
   query?: string;
   groupBy?: GroupBy;
   includeDisposed?: boolean;
   view?: "list" | "tile";
+  sort?: ListSort;
 }
 
 export interface FirearmSummary {
@@ -52,6 +74,9 @@ export interface FirearmSummary {
   /** Everything mounted below, at any depth, by kind
    * (006 contracts/ui-accessories.md §9). */
   mountedCounts: RecordCounts;
+  /** 022 FR-011: the value the list is sorted by, when the list doesn't
+   * show it and the firearm has one. */
+  sortValue?: number | string;
 }
 
 export interface FirearmGroup {
@@ -97,10 +122,42 @@ export function caliberText(firearm: { cartridge: string | null; caliber: string
   return firearm.cartridge ? `${firearm.cartridge} (${firearm.caliber})` : firearm.caliber;
 }
 
+/** One choice of the Sort by menu (022 contracts/ui-sort.md §3): its
+ * label, its usual order, and the words for each order. */
+export interface SortOption {
+  value: SortBy;
+  label: string;
+  usual: SortDirection;
+  /** The words for "asc" and "desc". */
+  asc: string;
+  desc: string;
+}
+
+const NEWEST = { usual: "desc", asc: "Oldest first", desc: "Newest first" } as const;
+const HIGHEST = { usual: "desc", asc: "Lowest first", desc: "Highest first" } as const;
+
+/** The collection page's choices, in the menu's order (022 FR-001, FR-002). */
+export const SORT_OPTIONS: SortOption[] = [
+  { value: "make_model", label: "Make & model", usual: "asc", asc: "A to Z", desc: "Z to A" },
+  { value: "estimated_value", label: "Est. value", ...HIGHEST },
+  { value: "acquisition_price", label: "Price paid", ...HIGHEST },
+  { value: "acquisition_date", label: "Date acquired", ...NEWEST },
+  { value: "year_of_manufacture", label: "Year of manufacture", ...NEWEST },
+  { value: "created_at", label: "Date added", ...NEWEST },
+  { value: "updated_at", label: "Last changed", ...NEWEST },
+];
+
+/** The Accessories page's: no year of manufacture, and its value is
+ * "Value", as its column is (022 FR-013). */
+export const ACCESSORY_SORT_OPTIONS: SortOption[] = SORT_OPTIONS.filter(
+  (option) => option.value !== "year_of_manufacture",
+).map((option) => (option.value === "estimated_value" ? { ...option, label: "Value" } : option));
+
 /** Browse controls that persist while the user moves between pages. */
 export interface BrowseState {
   query: string;
   groupBy: GroupBy | undefined;
   includeDisposed: boolean;
   view: "list" | "tile";
+  sort: ListSort;
 }

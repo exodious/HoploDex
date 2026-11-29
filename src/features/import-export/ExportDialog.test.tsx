@@ -8,6 +8,7 @@ import { CommandFailure } from "../../services/tauriClient";
 import { ExportDialog } from "./ExportDialog";
 import * as importExportService from "./importExportService";
 import type { ExportScope } from "./types";
+import { DEFAULT_SORT } from "../browse/types";
 
 /** The scope a mocked service receives: the test render's. */
 const SCOPE = expect.objectContaining({ id: TEST_SESSION_ID });
@@ -23,7 +24,13 @@ async function chooseFolder(user: ReturnType<typeof userEvent.setup>, path: stri
   await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
 }
 
-const browse = { query: "", groupBy: undefined, includeDisposed: false, view: "list" } as const;
+const browse = {
+  query: "",
+  groupBy: undefined,
+  includeDisposed: false,
+  view: "list",
+  sort: DEFAULT_SORT,
+} as const;
 
 /** 006 contracts/tauri-commands.md `get_export_scope`'s output. */
 function scope(overrides: Partial<ExportScope> = {}): ExportScope {
@@ -559,7 +566,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false },
+      filter: { query: "glock", includeDisposed: false, sort: DEFAULT_SORT },
     });
   });
 

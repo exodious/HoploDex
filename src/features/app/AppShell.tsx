@@ -10,6 +10,7 @@ import { AccessoryRecordPage } from "../accessories/AccessoryRecordPage";
 import * as accessoriesService from "../accessories/accessoriesService";
 import type { AccessoryInput } from "../accessories/types";
 import { accessoryNameText } from "../mounts/recordNames";
+import { DEFAULT_SORT } from "../browse/types";
 import type { BrowseState } from "../browse/types";
 import { FirearmForm } from "../firearms/FirearmForm";
 import { FirearmRecordPage } from "../firearms/FirearmRecordPage";
@@ -34,12 +35,24 @@ function initialView(): BrowseState["view"] {
 }
 
 function initialBrowseState(): BrowseState {
-  return { query: "", groupBy: undefined, includeDisposed: false, view: initialView() };
+  return {
+    query: "",
+    groupBy: undefined,
+    includeDisposed: false,
+    view: initialView(),
+    sort: DEFAULT_SORT,
+  };
 }
 
 /** The Accessories page starts in the layout the collection page does. */
 function initialAccessoryBrowseState(): AccessoryBrowseState {
-  return { query: "", groupBy: undefined, includeDisposed: false, view: initialView() };
+  return {
+    query: "",
+    groupBy: undefined,
+    includeDisposed: false,
+    view: initialView(),
+    sort: DEFAULT_SORT,
+  };
 }
 
 /** A page left behind by following a link, with how far it was scrolled. */

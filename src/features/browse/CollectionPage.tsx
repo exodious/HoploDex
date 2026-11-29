@@ -12,9 +12,10 @@ import * as browseService from "./browseService";
 import { GroupByMenu } from "./GroupByMenu";
 import { useRenderLimit } from "./renderLimit";
 import { SearchBar } from "./SearchBar";
+import { SortMenu } from "./SortMenu";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "./searchHooks";
-import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS } from "./types";
-import type { BrowseState, FirearmGroup, VisibleGroup } from "./types";
+import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS, SORT_OPTIONS } from "./types";
+import type { BrowseState, FirearmGroup, SortBy, VisibleGroup } from "./types";
 import "./collection.css";
 
 /** Rows rendered per step; more mount as the end of the list nears, so a
@@ -32,6 +33,9 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const { firearms, summary, loaded, revision } = useCollection();
   const { open, openDialog } = useNavigation();
   const [groups, setGroups] = useState<FirearmGroup[] | null>(null);
+  // What the shown groups were sorted by, so their lines never name the next
+  // sort while it is being fetched (022 research.md §5).
+  const [sortedBy, setSortedBy] = useState<SortBy>(browse.sort.by);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -40,7 +44,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed]),
+    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.sort]),
   );
 
   function update(patch: Partial<BrowseState>) {
@@ -55,10 +59,12 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         query: query || undefined,
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
+        sort: browse.sort,
       })
       .then((result) => {
         if (cancelled) return;
         setGroups(result.groups);
+        setSortedBy(browse.sort.by);
         setError(null);
       })
       .catch((e) => {
@@ -72,7 +78,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, revision]);
+  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.sort, revision]);
 
   useSearchShortcut(searchRef);
 
@@ -153,6 +159,11 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           options={GROUP_BY_OPTIONS}
           sections={GROUP_BY_SECTIONS}
         />
+        <SortMenu
+          value={browse.sort}
+          onChange={(sort) => update({ sort })}
+          options={SORT_OPTIONS}
+        />
         <div className="hd-toolbar__end">
           <Checkbox
             label="Show disposed"
@@ -213,9 +224,19 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
 
       {total > 0 &&
         (browse.view === "list" ? (
-          <BrowseList groups={visibleGroups} groupBy={browse.groupBy} onSelect={openRecord} />
+          <BrowseList
+            groups={visibleGroups}
+            groupBy={browse.groupBy}
+            sortBy={sortedBy}
+            onSelect={openRecord}
+          />
         ) : (
-          <BrowseTiles groups={visibleGroups} grouped={grouped} onSelect={openRecord} />
+          <BrowseTiles
+            groups={visibleGroups}
+            grouped={grouped}
+            sortBy={sortedBy}
+            onSelect={openRecord}
+          />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
     </>

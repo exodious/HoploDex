@@ -63,7 +63,13 @@ type ScopeState = ExportScope | "unknown" | null;
  * narrow the collection, which is what offers "Current results". */
 function exportFilter(browse: BrowseState, firearms: { status: string }[]) {
   const query = browse.query.trim();
-  const filter = { query: query || undefined, includeDisposed: browse.includeDisposed };
+  // 022 FR-012: "Current results" in the page's order. The sort narrows
+  // nothing, so it doesn't count toward `filterActive`.
+  const filter = {
+    query: query || undefined,
+    includeDisposed: browse.includeDisposed,
+    sort: browse.sort,
+  };
   const disposedCount = firearms.filter((f) => f.status === "disposed").length;
   const filterActive = query !== "" || (!browse.includeDisposed && disposedCount > 0);
   return { query, filter, filterActive };
