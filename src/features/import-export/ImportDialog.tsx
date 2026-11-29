@@ -16,12 +16,7 @@ import { CommandFailure, listen } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
 import { MountedChoices } from "../mounts/MountedChoices";
 import { mountedStatements } from "../mounts/mountedStatements";
-import {
-  capitalized,
-  countKinds,
-  kindNoun,
-  type RecordCounts,
-} from "../mounts/recordCounts";
+import { capitalized, countKinds, kindNoun, type RecordCounts } from "../mounts/recordCounts";
 import { recordKey } from "../mounts/recordKey";
 import { accessoryNameText } from "../mounts/recordNames";
 import { BlankSpreadsheetDialog } from "./BlankSpreadsheetDialog";
@@ -177,7 +172,12 @@ function conflictNouns(conflicts: ImportConflict[]): [string, string] {
 function conflictHeading(conflicts: ImportConflict[]): string {
   const tables = tablesOf(conflicts);
   if (tables.length === 0) return "Firearm or accessory";
-  return capitalized(listed(tables.map(({ one }) => one), "or"));
+  return capitalized(
+    listed(
+      tables.map(({ one }) => one),
+      "or",
+    ),
+  );
 }
 
 function tableCounts(rows: { table: ImportTable }[]): Record<ImportTable, number> {

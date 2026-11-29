@@ -1391,9 +1391,7 @@ describe("016 policy rows in the Import dialog", () => {
     expect(
       screen.getByText(/2 rows match firearms and policies already in your collection/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByRole("columnheader", { name: "Firearm or policy" }),
-    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Firearm or policy" })).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add as new" }));
 
     const policy = screen.getByRole("radiogroup", { name: "Policies, row 1: Collector Schedule" });
