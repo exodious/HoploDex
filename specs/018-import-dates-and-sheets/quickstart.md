@@ -18,7 +18,7 @@ They cover: date cells in every date column of both tables, in several display f
 
 **M1. Date cells and an extra sheet**
 1. Press **Import** in the top bar, then **Choose a file…**, and pick `import-samples/import-dates-and-sheets.xlsx`.
-2. Press **Import**. Expect: every row added, 0 failed.
+2. Press **Import**. Expect: 4 added and 1 failed, the row "Dates Ambiguous", with the message "acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04."
 3. Expect: a section "Sheets that weren't imported" naming `import-dates-and-sheets.xlsx, sheet “Notes”` with "Its header has neither a firearm_type nor a kind column.", and no line for the empty sheet.
 4. Press **Done**. Open the firearm "Dates Cell". Expect: acquired 2024-03-01, as the workbook showed it.
 
