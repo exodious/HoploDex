@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import type { ReactElement } from "react";
 import userEvent from "@testing-library/user-event";
+import { todayIso } from "../../lib/dates";
 import { ACCESSORY_KINDS } from "../../test/collectionFixtures";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
@@ -99,6 +100,8 @@ const saved: Accessory = {
   notes: "Zeroed at 100 yards.",
   status: "active",
   estimatedValue: 1000,
+  valueUpdatedOn: null,
+  verifiedOn: null,
   acquisitionSource: "Optics Planet",
   acquisitionDate: "2025-03-01",
   acquisitionPrice: 900,
@@ -156,9 +159,12 @@ describe("AccessoryForm layout (006 contracts/ui-accessories.md §3)", () => {
     expect(screen.getByLabelText(/^Serial number/).closest(".hd-field")).toHaveClass(
       "hd-field--third",
     );
-    expect(screen.getByLabelText(/^Estimated value/).closest(".hd-field")).toHaveClass(
-      "hd-field--quarter",
-    );
+    // 023 contracts/ui-review-dates.md §3: a quarter of the four-column row it
+    // shares with Value updated and Last verified, as FirearmForm's.
+    const row = screen.getByLabelText(/^Estimated value/).closest(".hd-form-grid");
+    expect(row).toHaveClass("hd-form-grid--4");
+    expect(row).toContainElement(screen.getByLabelText(/^Value updated/));
+    expect(row).toContainElement(screen.getByLabelText(/^Last verified/));
   });
 
   it("has no quantity field, and no 'no serial number' box (006 US1-4, FR-004)", () => {
@@ -645,8 +651,8 @@ describe("AccessoryForm unsaved changes (006 FR-027)", () => {
     expect(screen.getByLabelText(/^Notes/)).toHaveValue("Zeroed at 100 yards.");
   });
 
-  it("is version 2 of its drafts, with the Mounted list (014 research.md §8)", () => {
-    expect(FORM_VERSION).toBe(2);
+  it("is version 3 of its drafts, with the review dates (023 research.md §9)", () => {
+    expect(FORM_VERSION).toBe(3);
   });
 });
 
@@ -916,5 +922,45 @@ describe("014 US1 - See Which Fields I Have Changed (the accessory form)", () =>
     expect(notes).toHaveValue("Zeroed at 100 yards.");
     expect(save).toHaveAttribute("aria-disabled", "true");
     expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+// 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3), as FirearmForm's.
+describe("AccessoryForm value and verification dates (023 US5-1)", () => {
+  it("fills Value updated with today as the amount changes and sends both days", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <AccessoryForm
+        initialValues={{ ...saved, valueUpdatedOn: "2025-03-03", verifiedOn: "2025-08-14" }}
+        onSubmit={onSubmit}
+      />,
+    );
+    const amount = screen.getByLabelText(/^Estimated value/);
+    const updated = screen.getByLabelText("Value updated");
+    await user.clear(amount);
+    await user.type(amount, "1100");
+    expect(updated).toHaveValue(todayIso());
+    await user.clear(amount);
+    await user.type(amount, "1000");
+    expect(updated).toHaveValue("2025-03-03");
+    await user.clear(screen.getByLabelText("Last verified"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      estimatedValue: 1000,
+      valueUpdatedOn: "2025-03-03",
+      verifiedOn: null,
+    });
+  });
+
+  it("refuses a value date without a value", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<AccessoryForm onSubmit={onSubmit} />);
+    await nameIt(user);
+    await user.type(screen.getByLabelText("Value updated"), "2025-01-01");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByText("Value updated needs an estimated value.")).toBeInTheDocument();
   });
 });

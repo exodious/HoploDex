@@ -4,6 +4,7 @@
 import type { FirearmStatus } from "../firearms/types";
 import type { RecordCounts } from "../mounts/recordCounts";
 import type { RecordLabel } from "../mounts/types";
+import type { ReviewPeriods } from "../review/types";
 
 export type GroupBy =
   | "type"
@@ -81,6 +82,11 @@ export interface FirearmSummary {
   thumbnailPhotoId: number | null;
   genericThumbnailKey: string;
   estimatedValue: number | null;
+  /** 023 FR-001, FR-005, FR-014: `null` dates are not recorded and never verified; the flags use the database's periods (023 research.md §5). */
+  valueUpdatedOn: string | null;
+  verifiedOn: string | null;
+  valueOverdue: boolean;
+  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -110,6 +116,8 @@ export interface ListFirearmsOutput {
   /** 021 FR-010: the value of the active firearms listed and of the active
    * records mounted on them, each once. */
   shownValue: number;
+  /** 023 FR-013: the periods the summaries' flags use. */
+  reviewPeriods: ReviewPeriods;
 }
 
 /** Which heading the grouping menu puts an option under (specs/005

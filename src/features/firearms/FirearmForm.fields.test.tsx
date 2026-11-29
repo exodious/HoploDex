@@ -768,3 +768,83 @@ describe("FirearmForm focusField (001 FR-038, US1-15)", () => {
     expect(screen.getByLabelText("Notes")).not.toHaveFocus();
   });
 });
+
+// 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3, research.md §9).
+describe("FirearmForm value and verification dates (023 US1-7)", () => {
+  const saved = {
+    id: 1,
+    make: "Colt",
+    model: "Python",
+    serialNumber: "V1",
+    noSerialAttested: false,
+    caliber: ".357",
+    firearmTypeId: 1,
+    status: "active",
+    estimatedValue: 1250,
+    valueUpdatedOn: "2025-03-03",
+    verifiedOn: "2025-08-14",
+  } as Firearm;
+
+  it("fills Value updated with today as the amount changes, and puts back the saved day or clears it", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    const updated = screen.getByLabelText("Value updated");
+    expect(updated).toHaveValue("2025-03-03");
+    expect(screen.getByLabelText("Last verified")).toHaveValue("2025-08-14");
+
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+    await user.clear(amount);
+    await user.type(amount, "1250");
+    expect(updated).toHaveValue("2025-03-03");
+    await user.clear(amount);
+    expect(updated).toHaveValue("");
+  });
+
+  it("keeps a day the user typed when the amount changes, and sends both days", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm initialValues={saved} onSubmit={onSubmit} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.clear(updated);
+    await user.type(updated, "2026-03-01");
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue("2026-03-01");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      estimatedValue: 1300,
+      valueUpdatedOn: "2026-03-01",
+      verifiedOn: "2025-08-14",
+    });
+  });
+
+  it("dates a new firearm's value today, and leaves it never verified", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await user.type(screen.getByLabelText("Estimated replacement value"), "900");
+    await user.click(screen.getByRole("button", { name: "Add firearm" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      valueUpdatedOn: todayIso(),
+      verifiedOn: null,
+    });
+  });
+
+  it("refuses a future day and a value date without a value (023 FR-004, FR-010)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await user.type(screen.getByLabelText("Value updated"), "2025-01-01");
+    await user.type(screen.getByLabelText("Last verified"), tomorrowIso());
+    await user.click(screen.getByRole("button", { name: "Add firearm" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByText("Value updated needs an estimated value.")).toBeInTheDocument();
+    expect(screen.getByText("Last verified can't be in the future.")).toBeInTheDocument();
+  });
+});

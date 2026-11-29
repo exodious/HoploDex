@@ -45,6 +45,7 @@ import {
 } from "../app/collectionStore";
 import { TypeDrawing } from "../browse/TypeDrawing";
 import { useSessionScope } from "../session/sessionScope";
+import { reviewDateErrors, valueDateFor } from "../review/valueDate";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
 import { IdentificationGuide } from "./IdentificationGuide";
@@ -420,8 +421,9 @@ export interface FirearmFormProps {
  * `FormState` changes shape, so older drafts are only discarded. 2: the
  * cartridge and the caliber's state (004 research.md §8). 3: the registration
  * classification and details (005). 4: the Mounted on choice (006 research.md
- * §19). 5: the Mounted list's changes (014 research.md §8). */
-export const FORM_VERSION = 5;
+ * §19). 5: the Mounted list's changes (014 research.md §8). 6: Value updated and
+ * Last verified (023 research.md §9). */
+export const FORM_VERSION = 6;
 
 interface FormState {
   make: string;
@@ -454,6 +456,9 @@ interface FormState {
   finish: string;
   condition: Condition | "";
   estimatedValue: string;
+  /** 023 FR-004, FR-009: "YYYY-MM-DD" as typed; "" is none. */
+  valueUpdatedOn: string;
+  verifiedOn: string;
   acquisitionSource: string;
   acquisitionDate: string;
   acquisitionPrice: string;
@@ -521,6 +526,8 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     finish: firearm?.finish ?? "",
     condition: firearm?.condition ?? "",
     estimatedValue: dollarsToInput(firearm?.estimatedValue ?? null),
+    valueUpdatedOn: firearm?.valueUpdatedOn ?? "",
+    verifiedOn: firearm?.verifiedOn ?? "",
     acquisitionSource: firearm?.acquisitionSource ?? "",
     acquisitionDate: firearm?.acquisitionDate ?? "",
     acquisitionPrice: dollarsToInput(firearm?.acquisitionPrice ?? null),
@@ -611,6 +618,7 @@ function validate(
     const parsed = parseDollars(form[field]);
     if (!parsed.ok) errors[field] = parsed.error;
   }
+  Object.assign(errors, reviewDateErrors(form));
   for (const field of ["barrelLength", "overallLength"] as const) {
     // A length the type omits is cleared at save, so it isn't checked.
     if (field === "barrelLength" && !rules.barrelLengthApplies) continue;
@@ -708,6 +716,8 @@ const FIELD_ORDER: Field[] = [
   "capacity",
   "finish",
   "estimatedValue",
+  "valueUpdatedOn",
+  "verifiedOn",
   "acquisitionSource",
   "acquisitionDate",
   "acquisitionPrice",
@@ -825,6 +835,8 @@ function storedValue(field: Field, form: FormState, rules: FieldRules, disposed:
       return money(form[field]);
     case "acquisitionDate":
     case "dispositionDate":
+    case "valueUpdatedOn":
+    case "verifiedOn":
       return date(form[field]);
     case "registrationApproved":
       return registered ? date(form.registrationApproved) : "";
@@ -871,6 +883,17 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // What is saved, never the resumed draft: every marker and revert refers to it
   // (014 FR-020). An add form compares with how it opened (014 FR-019a).
   const [pristine] = useState(() => toFormState(initialValues));
+  // 023 research.md §9: Value updated follows the amount until it is edited.
+  const valueDateEdited = useRef(false);
+  function updateAmount(text: string) {
+    setForm((prev) => ({
+      ...prev,
+      estimatedValue: text,
+      valueUpdatedOn: valueDateEdited.current
+        ? prev.valueUpdatedOn
+        : valueDateFor(text, pristine.estimatedValue, pristine.valueUpdatedOn),
+    }));
+  }
   // specs/004-cartridges-action-types: the latest form, for a settle
   // response to check the field still holds what was sent.
   const latestForm = useRef(form);
@@ -1441,6 +1464,8 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
       finish: blankToNull(form.finish),
       condition: form.condition === "" ? null : form.condition,
       estimatedValue: dollars(form.estimatedValue),
+      valueUpdatedOn: isoDate(form.valueUpdatedOn),
+      verifiedOn: isoDate(form.verifiedOn),
       acquisitionSource: blankToNull(form.acquisitionSource),
       acquisitionDate: isoDate(form.acquisitionDate),
       acquisitionPrice: dollars(form.acquisitionPrice),
@@ -2140,19 +2165,48 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
 
           <section className="hd-form-section" aria-labelledby="ff-value">
             <h3 className="hd-form-section__title" id="ff-value">
-              Value
+              Value and verification
             </h3>
-            <div data-field="estimatedValue">
-              <MoneyField
-                label="Estimated replacement value"
-                value={form.estimatedValue}
-                onValueChange={(text) => update("estimatedValue", text)}
-                onBlur={touch("estimatedValue")}
-                error={errorFor("estimatedValue")}
-                change={changeFor("estimatedValue")}
-                fieldClassName="hd-field--quarter"
-                hint="What it would cost to replace today. Used to check insurance coverage."
-              />
+            {/* 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3). */}
+            <div className="hd-form-grid hd-form-grid--4">
+              <div data-field="estimatedValue">
+                <MoneyField
+                  label="Estimated replacement value"
+                  value={form.estimatedValue}
+                  onValueChange={updateAmount}
+                  onBlur={touch("estimatedValue")}
+                  error={errorFor("estimatedValue")}
+                  change={changeFor("estimatedValue")}
+                  hint="What it would cost to replace today. Used to check insurance coverage."
+                />
+              </div>
+              <div data-field="valueUpdatedOn">
+                <DateField
+                  label="Value updated"
+                  value={form.valueUpdatedOn}
+                  max={todayIso()}
+                  onValueChange={(text) => {
+                    valueDateEdited.current = true;
+                    update("valueUpdatedOn", text);
+                  }}
+                  onBlur={touch("valueUpdatedOn")}
+                  error={errorFor("valueUpdatedOn")}
+                  change={changeFor("valueUpdatedOn")}
+                  hint="Filled in with today when the value changes."
+                />
+              </div>
+              <div data-field="verifiedOn">
+                <DateField
+                  label="Last verified"
+                  value={form.verifiedOn}
+                  max={todayIso()}
+                  onValueChange={(text) => update("verifiedOn", text)}
+                  onBlur={touch("verifiedOn")}
+                  error={errorFor("verifiedOn")}
+                  change={changeFor("verifiedOn")}
+                  hint="When you last saw it in person."
+                />
+              </div>
             </div>
           </section>
 

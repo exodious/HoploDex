@@ -5,6 +5,7 @@ import type { ListSort, PhotoFilter } from "../browse/types";
 import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
+import type { ReviewPeriods } from "../review/types";
 
 export type AccessoryKind = {
   id: number;
@@ -30,6 +31,11 @@ export type AccessoryInput = {
   status: "active" | "disposed";
   /** Whole dollars. */
   estimatedValue: number | null;
+  /** 023 FR-001: "YYYY-MM-DD", the day the value was last set, changed or
+   * confirmed; `null` = not recorded (and always with no value). */
+  valueUpdatedOn: string | null;
+  /** 023 FR-005: "YYYY-MM-DD"; `null` = never verified. */
+  verifiedOn: string | null;
   acquisitionSource: string | null;
   /** YYYY-MM-DD, not in the future. */
   acquisitionDate: string | null;
@@ -85,6 +91,11 @@ export type AccessorySummary = {
   status: "active" | "disposed";
   thumbnailPhotoId: number | null;
   estimatedValue: number | null;
+  /** 023 FR-001, FR-005, FR-014: as `FirearmSummary`'s. */
+  valueUpdatedOn: string | null;
+  verifiedOn: string | null;
+  valueOverdue: boolean;
+  verificationDue: boolean;
   insuranceWarning: "none" | "uninsured" | "under_insured";
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -110,7 +121,11 @@ export type AccessoryGroup = {
 export type AccessoryKindsOutput = { kinds: AccessoryKind[] };
 
 /** `list_accessories`'s output. */
-export type ListAccessoriesOutput = { groups: AccessoryGroup[] };
+export type ListAccessoriesOutput = {
+  groups: AccessoryGroup[];
+  /** 023 FR-013: the periods the summaries' flags use. */
+  reviewPeriods: ReviewPeriods;
+};
 
 /** `reverse_accessory_disposition`'s input (006 FR-006): no nickname or identity
  * re-check, so only what to do with the disposition being reversed. */

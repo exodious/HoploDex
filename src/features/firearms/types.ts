@@ -45,6 +45,11 @@ export interface Firearm {
   condition: Condition | null;
   status: FirearmStatus;
   estimatedValue: number | null;
+  /** 023 FR-001: "YYYY-MM-DD", the day the value was last set, changed or
+   * confirmed; `null` = not recorded (and always with no value). */
+  valueUpdatedOn: string | null;
+  /** 023 FR-005: "YYYY-MM-DD"; `null` = never verified. */
+  verifiedOn: string | null;
   acquisitionSource: string | null;
   acquisitionDate: string | null;
   acquisitionPrice: number | null;
