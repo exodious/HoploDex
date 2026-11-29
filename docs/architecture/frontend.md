@@ -108,9 +108,11 @@ backend lays the PDF's child web view over, reporting its bounds),
 `documentOpening.ts`.
 
 `features/browse/` is shared by the collection and Accessories pages:
-`GroupByMenu`, `FilterMenu` (the Filter menu's disposed and photo choices,
-and `ResetAllButton`, which clears the search and the filters; spec 021),
-`searchHooks.ts` (the search debounce and the "/" shortcut),
+`GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
+line a row and a tile show for the value they are sorted by; each page passes
+its own `SortOption`s), `FilterMenu` (the Filter menu's disposed and photo
+choices, and `ResetAllButton`, which clears the search and the filters; spec
+021), `searchHooks.ts` (the search debounce and the "/" shortcut),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
 row stick under the top bar; a column the narrow window drops is named
@@ -118,7 +120,7 @@ row stick under the top bar; a column the narrow window drops is named
 `columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its row objects
 the same across batches; otherwise every 150-row batch renders every mounted row
 again (`renderLimit.ts`'s `useRenderLimit` resets the limit in the render that
-sees a new search, grouping or filter, not in an effect).
+sees a new search, grouping, filter or sort, not in an effect).
 
 Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.

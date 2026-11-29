@@ -27,6 +27,10 @@
 //! within 1s of `upgrade_database` being called; the backup's and the
 //! rebuild's times are printed for the pull request.
 //!
+//! Feature 022 adds every sort of `list_firearms` in both directions, alone,
+//! searched and grouped, and each of `list_accessories`' sorts, at 10,000
+//! firearms and 10,000 accessories (022 FR-014, SC-002).
+//!
 //! Feature 003 adds opening a database, key derivation included, to the 1s
 //! action budget (003 SC-003), the first progress event of a backup, a
 //! passphrase change, a restore and a move of backups to the 100ms feedback
@@ -53,6 +57,7 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::firearms::{DisposeInput, GroupBy, ListFirearmsInput};
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
+use hoplodex_lib::commands::list_sort::{ListSort, SortBy, SortDirection};
 use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::db::upgrade::testing::{self, PHOTOS_REBUILD};
 use hoplodex_lib::models::accessory::AccessoryInput;
@@ -1370,6 +1375,70 @@ fn the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus
 
 /// The browse and search operations of 006 FR-026 (006 research.md §22): each within
 /// the 500ms budget.
+/// 022 FR-014, SC-002 (022 research.md §7): every sort in both directions,
+/// alone, with a search and grouped by type, at 10,000 firearms; and each of
+/// the Accessories page's sorts at 10,000 accessories. Two thirds of each
+/// table get a value, a price and a date (and the firearms a year) first, so
+/// there are values and missing ones to order.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn every_sort_completes_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    conn.execute_batch(
+        "UPDATE firearms SET estimated_value = id * 7 % 5000, acquisition_price = id * 11 % 4000,
+             acquisition_date = date('2000-01-01', '+' || (id % 9000) || ' days'),
+             year_of_manufacture = 1900 + id % 120
+         WHERE id % 3 <> 0;
+         UPDATE accessories SET estimated_value = id * 7 % 3000, acquisition_price = id * 13 % 2000,
+             acquisition_date = date('2005-01-01', '+' || (id % 7000) || ' days')
+         WHERE id % 3 <> 0;",
+    )
+    .unwrap();
+
+    for by in [
+        SortBy::MakeModel,
+        SortBy::EstimatedValue,
+        SortBy::AcquisitionPrice,
+        SortBy::AcquisitionDate,
+        SortBy::YearOfManufacture,
+        SortBy::CreatedAt,
+        SortBy::UpdatedAt,
+    ] {
+        for direction in [SortDirection::Asc, SortDirection::Desc] {
+            let sort = ListSort { by, direction };
+            for (how, query, group_by) in [
+                ("alone", None, None),
+                ("searched", Some("Model"), None),
+                ("grouped by type", None, Some(GroupBy::Type)),
+            ] {
+                let input = ListFirearmsInput {
+                    query: query.map(str::to_owned),
+                    group_by,
+                    sort,
+                    ..Default::default()
+                };
+                let listed = within(
+                    &format!("022: list_firearms sorted by {by:?} {direction:?}, {how}"),
+                    BUDGET_MS,
+                    || firearm_ops::list_firearms(conn, &input).unwrap(),
+                );
+                assert!(listed.groups.iter().any(|g| !g.firearms.is_empty()));
+            }
+            if by != SortBy::YearOfManufacture {
+                let input = ListAccessoriesInput { sort, ..Default::default() };
+                let listed = within(
+                    &format!("022: list_accessories sorted by {by:?} {direction:?}"),
+                    BUDGET_MS,
+                    || accessory_ops::list_accessories(conn, &input).unwrap(),
+                );
+                assert_eq!(count(&listed), ACCESSORY_COUNT);
+            }
+        }
+    }
+}
+
 #[test]
 #[ignore = "release only: see docs/development/testing.md"]
 fn accessory_listing_grouping_and_candidates_complete_within_budget_at_10k_plus_10k_records() {

@@ -52,7 +52,7 @@ Both list pages get a **Sort by** menu button beside "Group by". It holds what t
 | US2 | Same file: choose Date acquired, see the newest first with "Acquired …" under each serial, and the same line on the tiles | — | US2-1 to US2-6 → Rust (each field both ways, $0, edits move a firearm under Last changed and not under Date added, one import's records tie on Date added, year of manufacture); US2-7 and the line's text → Vitest (`sortLine.test.ts`, `BrowseList.test.tsx`, `BrowseTiles.test.tsx`) |
 | US3 | Same file: with a sort on, group by type and search, and the order inside each group and the results follows the sort | — | US3-1 to US3-3 → Rust (groups, search, disposed); US3-4 → Vitest (`CollectionPage.test.tsx`: clearing the search and changing the grouping or view keep the sort); US3-5 → Rust `export_test.rs` (the filtered export lists the firearms in the sort's order) and Vitest `ExportDialog.test.tsx` (the filter carries the sort) |
 | US4 | Same file: choose Make & model, and the list is back in make and model order | — | US4-1, US4-2 → Rust; US4-3 → Vitest `AppShell.test.tsx` (each open starts with Make & model, A to Z) |
-| US5 | `accessories-browse.e2e.ts`: open Sort by on the Accessories page, see no Year of manufacture, choose Value, see the most valuable first; the collection page's sort is unchanged | — | US5-1 → Rust `collection_sort_test.rs` (accessories, each field, ties by kind, Year of manufacture refused); US5-2 → Vitest `AccessoriesPage.test.tsx`; US5-3 → covered by the journey |
+| US5 | `browse-search.e2e.ts` (`accessories-browse.e2e.ts` runs only with real input, on Linux): lock and reopen the database, and the collection's sort is back to Make & model (US4-3); on the Accessories page choose Value and see the most valuable first, with no Year of manufacture offered; the collection page's sort is unchanged | — | US5-1 → Rust `collection_sort_test.rs` (accessories, each field, ties by kind, Year of manufacture refused); US5-2 → Vitest `AccessoriesPage.test.tsx`; US5-3 → covered by the journey |
 
 The keyboard path of the menu (FR-008, SC-004) is the shared `Menu`'s, already covered by `Menu.test.tsx`; `SortMenu.test.tsx` checks the button's text and accessible name, that choosing a field applies its usual order, the Order part's words, and that the radio items choose by keyboard. A malformed sort (a field outside the set, Year of manufacture on accessories) is a Rust test: serde refuses it with `VALIDATION_ERROR`, as any malformed input. The screenshot walk adds the open Sort by menu and a list sorted by Date acquired on the collection page, and the open menu on the Accessories page (`e2e/screenshots/screens.e2e.ts`).
 
@@ -105,8 +105,7 @@ src/features/import-export/
 ├── ExportDialog.tsx              # exportFilter's sort
 └── ExportDialog.test.tsx
 e2e/support/ui.ts                 # sortBy(field), sortOrder(order)
-e2e/specs/browse-search.e2e.ts    # 022 US1 to US4 journeys
-e2e/specs/accessories-browse.e2e.ts   # 022 US5 journey
+e2e/specs/browse-search.e2e.ts    # 022 US1 to US5 journeys
 e2e/screenshots/screens.e2e.ts    # the Sort by menu and a sorted list
 docs/architecture/frontend.md     # SortMenu and sortLine in features/browse
 specs/001-firearms-inventory/spec.md (FR-012, FR-013), specs/001-firearms-inventory/contracts/tauri-commands.md (list_firearms, export_collection),
