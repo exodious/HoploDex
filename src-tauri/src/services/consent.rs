@@ -44,7 +44,8 @@ pub enum ConsentRequest {
     NetworkExport {
         /// The folder, as the chooser gave it.
         folder: String,
-        /// The firearms and accessories the export holds.
+        /// The firearms, accessories and insurance policies the export holds
+        /// (016 research.md §3).
         records: usize,
     },
 }

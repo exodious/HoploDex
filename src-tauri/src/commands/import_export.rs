@@ -692,7 +692,7 @@ pub mod ops {
     pub const TEMPLATE_BASE_NAME: &str = "hoplodex-import-template";
 
     /// Saves a blank import spreadsheet in `folder` (015 FR-002 to FR-007): the
-    /// workbook, or the firearm and accessory CSV files. It reads the open
+    /// workbook, or the firearm, accessory and policy CSV files (016 FR-001). It reads the open
     /// database's fixed lists for the notes and no record (015 FR-004), and
     /// asks nothing before a network folder, since nothing of the collection
     /// is in it (015 FR-008). Each file is created new under the first free
@@ -982,7 +982,7 @@ pub mod ops {
                             Ok(file) => reserved.siblings.push((table, file, path)),
                             Err(e) => {
                                 // What this name made goes, all of it empty.
-                                reserved.discard();
+                                reserved.unreserve();
                                 if taken(&e) {
                                     continue 'names;
                                 }
@@ -1012,6 +1012,19 @@ pub mod ops {
                 drop(file);
                 let _ = std::fs::remove_file(path);
             }
+        }
+
+        /// Removes what a reservation made before anything is written: its
+        /// files, and its photos folder with `remove_dir`, which leaves it if
+        /// anything has appeared in it.
+        fn unreserve(mut self) {
+            for (_, file, path) in std::mem::take(&mut self.siblings) {
+                drop(file);
+                let _ = std::fs::remove_file(path);
+            }
+            drop(self.spreadsheet);
+            let _ = std::fs::remove_file(&self.spreadsheet_path);
+            let _ = std::fs::remove_dir(&self.photos_folder);
         }
 
         /// Removes everything this export made.
@@ -3395,8 +3408,8 @@ pub async fn save_import_template(
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportCollectionInput {
-    /// One file, or two: the firearm table and the accessory table
-    /// (006 FR-022), as the tokens `choose_import_files` returned for them.
+    /// One file to three: the firearm, accessory and policy tables (006 FR-022,
+    /// 016 FR-007), as the tokens `choose_import_files` returned for them.
     pub file_tokens: Vec<String>,
 }
 
