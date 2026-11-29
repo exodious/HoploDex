@@ -3,7 +3,15 @@ import { flushSync } from "react-dom";
 import { useSessionScope } from "../session/sessionScope";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
-import { Button, ConfirmDialog, Icon, Menu, MenuItem, placeFocus, useToast } from "../../components";
+import {
+  Button,
+  ConfirmDialog,
+  Icon,
+  Menu,
+  MenuItem,
+  placeFocus,
+  useToast,
+} from "../../components";
 import { fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
