@@ -1373,8 +1373,6 @@ fn the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus
     assert!(filtered.policy_count > 1, "the named policies and the blanket one");
 }
 
-/// The browse and search operations of 006 FR-026 (006 research.md §22): each within
-/// the 500ms budget.
 /// 022 FR-014, SC-002 (022 research.md §7): every sort in both directions,
 /// alone, with a search and grouped by type, at 10,000 firearms; and each of
 /// the Accessories page's sorts at 10,000 accessories. Two thirds of each
@@ -1439,6 +1437,8 @@ fn every_sort_completes_within_budget_at_10k_plus_10k_records() {
     }
 }
 
+/// The browse and search operations of 006 FR-026 (006 research.md §22): each within
+/// the 500ms budget.
 #[test]
 #[ignore = "release only: see docs/development/testing.md"]
 fn accessory_listing_grouping_and_candidates_complete_within_budget_at_10k_plus_10k_records() {

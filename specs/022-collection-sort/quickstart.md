@@ -43,7 +43,7 @@ Run every command from the repository root, inside the dev container (`scripts/d
 4. Expect each tile to show the same "Acquired <date>" line under its caliber and serial.
 5. Choose "List", open the Sort by menu and choose "Last changed".
 6. Open the second firearm in the list, choose Edit, change nothing but "Notes" (add a word), and save.
-7. Choose the Collection tab. Expect that firearm first, with "Changed <today>" under its serial number.
+7. Choose the Collection tab. Expect that firearm first, with "Changed <date>" under its serial number, the date being today's in UTC (the day of the stored moment, as the record page's "last changed" shows it), so west of UTC in the evening it reads tomorrow.
 
 ### M3. With grouping, search and disposed firearms
 
