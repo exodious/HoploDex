@@ -25,7 +25,7 @@ describe("review words (023 contracts/ui-review-dates.md §1)", () => {
     expect(overAgo(6)).toBe("Over 6 months ago");
   });
 
-  it("words the dates and their absence (§2, §5)", () => {
+  it("words the dates and their absence (023 contracts/ui-review-dates.md §2, §5)", () => {
     expect(valueNote("2025-03-03")).toBe("Updated Mar 3, 2025");
     expect(valueNote(null)).toBe("Date not recorded");
     expect(valueLine("2025-03-03")).toBe("Value updated Mar 3, 2025");
@@ -36,7 +36,7 @@ describe("review words (023 contracts/ui-review-dates.md §1)", () => {
     expect(verifiedValue(null)).toBe("Never");
   });
 
-  it("says what Mark verified did, with mounted and disposed records (§2, §4; 023 US3-4, US3-5)", () => {
+  it("says what Mark verified did, with mounted and disposed records (023 contracts/ui-review-dates.md §2, §4; 023 US3-4, US3-5)", () => {
     const out = { verifiedOn: "2026-11-29", changes: [] };
     expect(markedText({ ...out, markedCount: 3, mountedCount: 0, disposedLeftOut: 0 })).toBe(
       "Marked 3 verified.",
@@ -53,7 +53,7 @@ describe("review words (023 contracts/ui-review-dates.md §1)", () => {
     );
   });
 
-  it("words the Insurance page's line by kind and number (§8; 023 US2-3)", () => {
+  it("words the Insurance page's line by kind and number (023 contracts/ui-review-dates.md §8; 023 US2-3)", () => {
     expect(staleValuesText({ firearms: 12, accessories: 3 }, 12)).toBe(
       "12 firearms and 3 accessories have values not updated in over a year, so these totals may be out of date.",
     );

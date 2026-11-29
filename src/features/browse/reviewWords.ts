@@ -25,22 +25,22 @@ export function overAgo(months: number): string {
   return `Over ${periodWords(months)} ago`;
 }
 
-/** The record page's note under the value (§2). */
+/** The record page's note under the value (023 contracts/ui-review-dates.md §2). */
 export function valueNote(valueUpdatedOn: string | null): string {
   return valueUpdatedOn ? `Updated ${formatDate(valueUpdatedOn)}` : "Date not recorded";
 }
 
-/** The lists' line for the value date (§5). */
+/** The lists' line for the value date (023 contracts/ui-review-dates.md §5). */
 export function valueLine(valueUpdatedOn: string | null): string {
   return valueUpdatedOn ? `Value updated ${formatDate(valueUpdatedOn)}` : "Value date not recorded";
 }
 
-/** The lists' line for the verification date (§5). */
+/** The lists' line for the verification date (023 contracts/ui-review-dates.md §5). */
 export function verifiedLine(verifiedOn: string | null): string {
   return verifiedOn ? `Verified ${formatDate(verifiedOn)}` : "Never verified";
 }
 
-/** The record page's Last verified value (§2). */
+/** The record page's Last verified value (023 contracts/ui-review-dates.md §2). */
 export function verifiedValue(verifiedOn: string | null): string {
   return verifiedOn ? formatDate(verifiedOn) : "Never";
 }
@@ -49,14 +49,14 @@ function records(n: number): string {
   return `${n} ${n === 1 ? "record" : "records"}`;
 }
 
-/** The record page's message after Mark verified (§2). */
+/** The record page's message after Mark verified (023 contracts/ui-review-dates.md §2). */
 export function markedOneText(name: string, mountedCount: number): string {
   return mountedCount > 0
     ? `Marked ${name} verified, with ${records(mountedCount)} mounted on it.`
     : `Marked ${name} verified.`;
 }
 
-/** The selection bar's result after Mark verified (§4). */
+/** The selection bar's result after Mark verified (023 contracts/ui-review-dates.md §4). */
 export function markedText({
   markedCount,
   mountedCount,
@@ -71,7 +71,7 @@ export function markedText({
   return `${marked} ${left}`;
 }
 
-/** The Insurance page's line (§8; 023 FR-017). */
+/** The Insurance page's line (023 contracts/ui-review-dates.md §8; 023 FR-017). */
 export function staleValuesText(counts: RecordCounts, valueMonths: number): string {
   const one = counts.firearms + counts.accessories === 1;
   return `${describeCounts(counts)} ${one ? "has a value" : "have values"} not updated in over ${periodWords(valueMonths)}, so these totals may be out of date.`;

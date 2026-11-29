@@ -86,7 +86,7 @@ pub fn verification_due(verified_on: Option<&str>, cutoff: &str) -> bool {
     verified_on.is_none_or(|on| on < cutoff)
 }
 
-/// The value date a save stores (023 FR-002, research.md §2; data-model.md's
+/// The value date a save stores (023 FR-002, 023 research.md §2; 023 data-model.md's
 /// table). `stored` is the record an update replaces, as its amount and value
 /// date; `None` on create. `sent` is the day the form or the spreadsheet gave,
 /// already checked. The refusal of a day with no amount is the input's check.

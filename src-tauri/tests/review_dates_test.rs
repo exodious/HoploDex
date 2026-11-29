@@ -157,7 +157,7 @@ fn updating_follows_the_amount_023_us1_2_to_us1_5() {
     set(&db.conn, record, "value_updated_on", Some("2024-05-05"));
     let stored = |db: &TestDb| dates(&db.conn, record).0;
 
-    // Notes only, sending nothing or the stored day: kept (US1-2).
+    // Notes only, sending nothing or the stored day: kept (023 US1-2).
     let notes = FirearmInput { notes: Some("Cleaned".into()), ..valued("D1", Some(500)) };
     firearm_ops::update_firearm(&db.conn, created.id, &notes, false).unwrap();
     assert_eq!(stored(&db).as_deref(), Some("2024-05-05"));
@@ -165,17 +165,17 @@ fn updating_follows_the_amount_023_us1_2_to_us1_5() {
     firearm_ops::update_firearm(&db.conn, created.id, &same_day, false).unwrap();
     assert_eq!(stored(&db).as_deref(), Some("2024-05-05"));
 
-    // A changed amount: today (US1-3), even when the stored day is sent.
+    // A changed amount: today (023 US1-3), even when the stored day is sent.
     let changed = FirearmInput { estimated_value: Some(650), ..same_day.clone() };
     firearm_ops::update_firearm(&db.conn, created.id, &changed, false).unwrap();
     assert_eq!(stored(&db), Some(today()));
 
-    // Another day sent: that day, with or without a change (US1-7).
+    // Another day sent: that day, with or without a change (023 US1-7).
     let appraisal = FirearmInput { value_updated_on: Some("2026-03-01".into()), ..changed.clone() };
     firearm_ops::update_firearm(&db.conn, created.id, &appraisal, false).unwrap();
     assert_eq!(stored(&db).as_deref(), Some("2026-03-01"));
 
-    // Cleared: no date (US1-5).
+    // Cleared: no date (023 US1-5).
     firearm_ops::update_firearm(&db.conn, created.id, &valued("D1", None), false).unwrap();
     assert_eq!(stored(&db), None);
 }
@@ -359,7 +359,7 @@ fn mark_verified_and_undo_are_bounded_and_check_every_id() {
     assert_eq!(review::restore_verified(&db.conn, &[]).unwrap_err().code, "VALIDATION_ERROR");
 }
 
-// --- The lists' dates and flags (023 FR-014, FR-017; research.md §5) ---------
+// --- The lists' dates and flags (023 FR-014, FR-017; 023 research.md §5) ---------
 
 #[test]
 fn the_lists_carry_each_records_dates_and_whether_they_are_out_of_date() {

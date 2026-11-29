@@ -39,7 +39,7 @@ function setup(selected: RecordRef[]) {
   return { selection: result, onChanged, rerender };
 }
 
-describe("SelectionBar (023 FR-007; contracts/ui-review-dates.md §4)", () => {
+describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () => {
   beforeEach(() => {
     markVerified.mockReset().mockResolvedValue({
       verifiedOn: "2026-11-29",

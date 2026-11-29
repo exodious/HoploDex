@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { todayIso } from "../../lib/dates";
 import { reviewDateErrors, valueDateFor } from "./valueDate";
 
-describe("the forms' review dates (023 FR-004, FR-009, FR-010; research.md §9)", () => {
+describe("the forms' review dates (023 FR-004, FR-009, FR-010; 023 research.md §9)", () => {
   it("follows the amount: today when it changes, the saved day when it goes back, none without one", () => {
     expect(valueDateFor("2100", "1900", "2025-03-03")).toBe(todayIso());
     expect(valueDateFor("$1,900", "1900", "2025-03-03")).toBe("2025-03-03");

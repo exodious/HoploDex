@@ -1,5 +1,5 @@
 //! Still current, Mark verified and its Undo (023 FR-003, FR-006 to FR-008;
-//! 023 contracts/tauri-commands.md; research.md §3). Each changes one column of
+//! 023 contracts/tauri-commands.md; 023 research.md §3). Each changes one column of
 //! the records it names and nothing else, so it never re-checks the rest of a
 //! record.
 
