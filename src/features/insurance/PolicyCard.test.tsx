@@ -349,7 +349,9 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
 
     expect(screen.getByText("Expired Mar 1, 2026")).toBeInTheDocument();
     expect(
-      screen.getByText(/with an estimated value scheduled on an expired policy counts as uninsured/i),
+      screen.getByText(
+        /with an estimated value scheduled on an expired policy counts as uninsured/i,
+      ),
     ).toBeInTheDocument();
   });
 
