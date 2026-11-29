@@ -21,6 +21,15 @@ import {
   switchDatabase,
   unlock,
 } from "../support/ui";
+import { chooseMenuItem, clickButton, selectOption, titleBlock } from "../support/ui";
+import {
+  createDatedOptic,
+  isoDaysFromNow,
+  openRecordNamed,
+  selectionBox,
+  selectionStatus,
+  shownDay,
+} from "../support/review";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -551,3 +560,86 @@ describe("022 US5 - Sort the Accessories Page the Same Way", () => {
     expect(await sortName()).toBe("Sort by, Make & model, a to z");
   });
 });
+
+describe("023 US3 - Record a Physical Check of the Collection", () => {
+  it("marks ticked rows verified after asking, and Undo puts the days back (023 US3-2, US3-3)", async () => {
+    await goTo("Collection");
+    await search("");
+    // Space on a box is Vitest's (CollectionPage.test.tsx): WebDriver's keys
+    // aren't real input (docs/development/real-input.md).
+    await (await selectionBox("BrowseSig P226")).click();
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    expect(await selectionStatus()).toBe("2 selected");
+
+    await clickButton("Mark verified");
+    await $('[role="alertdialog"]').waitForExist();
+    expect(await $('[role="alertdialog"]').getText()).toContain("Mark 2 records verified today?");
+    await clickButton("Mark verified");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Marked 2 verified.", {
+      timeoutMsg: `the bar read "${await selectionStatus()}"`,
+    });
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    await openRecordNamed("BrowseSig P226");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await back();
+  });
+
+  it("marks one record verified from its page, with what is mounted on it (023 US3-1, US3-4)", async () => {
+    const listed = (await invokeCommand("list_firearms", {
+      input: { query: "BrowseMossberg" },
+    })) as { groups: { firearms: { id: number }[] }[] };
+    const host = listed.groups[0].firearms[0].id;
+    await createDatedOptic({ make: "VerifyE2E", model: "Red dot" }).then((id) =>
+      invokeCommand("mount_record", {
+        input: { item: { kind: "accessory", id }, host: { kind: "firearm", id: host } },
+      }),
+    );
+    await goTo("Collection");
+    await openRecordNamed("BrowseMossberg 500-Browse");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await clickButton("Mark verified");
+    const today = await shownDay(isoDaysFromNow(0));
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === today, {
+      timeoutMsg: "Mark verified never dated the record today",
+    });
+    await goTo("Accessories");
+    await openRecordNamed("VerifyE2E Red dot");
+    expect(await titleBlock("Last verified")).toBe(today);
+  });
+});
+
+describe("023 US4 - Choose How Old Is Too Old", () => {
+  it("keeps the periods in Database settings, and the Insurance page's line follows them (023 US4-1, US4-2)", async () => {
+    await createDatedOptic({
+      make: "PeriodE2E",
+      model: "Optic",
+      estimatedValue: 500,
+      valueUpdatedOn: isoDaysFromNow(-800),
+    });
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $("aria/A value is out of date after").getText()).toContain("1 year");
+    await selectOption("A value is out of date after", "2 years");
+    await clickButton("Save");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+
+    await goTo("Insurance");
+    await browser.waitUntil(
+      async () =>
+        (await staleLine()) ===
+        "1 accessory has a value not updated in over 2 years, so these totals may be out of date.",
+      { timeoutMsg: `the out-of-date line read "${await staleLine()}"` },
+    );
+  });
+});
+
+/** The Insurance page's out-of-date line, "" when it isn't shown (023 FR-017). */
+async function staleLine(): Promise<string> {
+  return browser.execute(() =>
+    (document.querySelector<HTMLElement>(".hd-overview__stale")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}

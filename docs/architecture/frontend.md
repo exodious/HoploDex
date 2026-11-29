@@ -123,6 +123,21 @@ the same across batches; otherwise every 150-row batch renders every mounted row
 again (`renderLimit.ts`'s `useRenderLimit` resets the limit in the render that
 sees a new search, grouping, filter or sort, not in an effect).
 
+The row selection (023 FR-007, 023 research.md §7) is general, for every bulk
+action: `selection.ts`'s `useSelection` holds the page's selected records as
+`kind:id` keys and drops those the list stops holding, and it lives in the page,
+so leaving the page clears it. `GroupedTable` takes a `selection` (its
+`isSelected`, a stable `toggle` and a `label`) and draws a first column of
+`Checkbox`es (`hideLabel`: the row names each box); the tiles draw the same box
+in a corner. `SelectionBar` sits between the toolbar and the list while anything
+is selected and holds the bulk actions, Mark verified today, behind a
+`ConfirmDialog` (a bulk edit, constitution III), with Undo. A later bulk action
+is a button there. `reviewWords.ts` words 023's dates and periods for the
+record pages, the lists, the bar and the Insurance page alike, and
+`features/review/` holds the record pages' Still current and Mark verified
+(`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
+three commands' wrappers.
+
 Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.
 

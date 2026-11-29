@@ -441,6 +441,14 @@ for (const theme of ["Light", "Dark"] as const) {
       await sortBy("Date acquired");
       await shot(`111-collection-sorted-by-date-acquired-${suffix}`);
       await sortBy("Make & model");
+
+      // 023 FR-007: two rows ticked, and the bar over the list.
+      const boxes = await $$('.hd-table .hd-col--select button[role="checkbox"]');
+      await boxes[0].click();
+      await boxes[1].click();
+      await $(".hd-selection-bar").waitForExist();
+      await shot(`113-collection-selected-${suffix}`);
+      await clickButton("Clear selection");
     });
 
     it("firearm record and its dialogs", async () => {

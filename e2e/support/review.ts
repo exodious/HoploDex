@@ -1,0 +1,109 @@
+// Helpers for 023's journeys: the record page's notes, the days the app shows,
+// and records made with dates through the backend (setup, not timed).
+
+import { $, browser, invokeCommand, settle } from "./ui";
+
+/** A local calendar date `days` from today, as YYYY-MM-DD. */
+export function isoDaysFromNow(days: number): string {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** `iso` as the app shows a day (`formatDate`), in the web view's locale. */
+export async function shownDay(iso: string): Promise<string> {
+  return browser.execute(
+    (day: string) =>
+      new Intl.DateTimeFormat(undefined, {
+        year: "numeric",
+        month: "short",
+        day: "numeric",
+        timeZone: "UTC",
+      }).format(new Date(`${day}T00:00:00Z`)),
+    iso,
+  );
+}
+
+/** The quiet line under a title block cell's value, "" when there is none
+ * (023 contracts/ui-review-dates.md §2). */
+export async function titleNote(label: string): Promise<string> {
+  return browser.execute((wanted: string) => {
+    const cell = [...document.querySelectorAll(".hd-titleblock__cell")].find(
+      (c) => c.querySelector("dt")?.textContent?.trim().toLowerCase() === wanted.toLowerCase(),
+    );
+    return (cell?.querySelector(".hd-titleblock__note")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim();
+  }, label);
+}
+
+/** Opens, from the list page shown, the record whose name starts with `name`. */
+export async function openRecordNamed(name: string) {
+  await browser.waitUntil(
+    () =>
+      browser.execute((wanted: string) => {
+        const button = [...document.querySelectorAll<HTMLElement>(".hd-row__name")].find((b) =>
+          (b.textContent ?? "").trim().startsWith(wanted),
+        );
+        button?.click();
+        return Boolean(button);
+      }, name),
+    { timeout: 5000, timeoutMsg: `no record named "${name}" in the list` },
+  );
+  await $("#record-name").waitForExist();
+  await settle();
+}
+
+/** An Optic made through the backend with its dates. */
+export async function createDatedOptic(input: {
+  make: string;
+  model: string;
+  estimatedValue?: number;
+  valueUpdatedOn?: string;
+  verifiedOn?: string;
+}): Promise<number> {
+  const kinds = (await invokeCommand("list_accessory_kinds", {})) as {
+    kinds: { id: number; name: string }[];
+  };
+  const optic = kinds.kinds.find((kind) => kind.name === "Optic")!;
+  const created = (await invokeCommand("create_accessory", {
+    input: {
+      accessoryKindId: optic.id,
+      make: input.make,
+      model: input.model,
+      status: "active",
+      estimatedValue: input.estimatedValue ?? null,
+      valueUpdatedOn: input.valueUpdatedOn ?? null,
+      verifiedOn: input.verifiedOn ?? null,
+      mountedOn: null,
+    },
+  })) as { id: number };
+  return created.id;
+}
+
+/** The selection bar's status text, "" when it isn't shown (023 FR-007). */
+export async function selectionStatus(): Promise<string> {
+  return browser.execute(() =>
+    (document.querySelector<HTMLElement>(".hd-selection-bar__text")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
+
+/** The selection box of the record named `name` ("Select <name>", 023
+ * contracts/ui-review-dates.md §4), found through its label as the selection
+ * names it. */
+export async function selectionBox(name: string): Promise<WebdriverIO.Element> {
+  const id = await browser.waitUntil(
+    () =>
+      browser.execute((wanted: string) => {
+        const label = [...document.querySelectorAll("label")].find(
+          (l) => l.textContent?.trim() === `Select ${wanted}`,
+        );
+        return label?.htmlFor || false;
+      }, name),
+    { timeout: 5000, timeoutMsg: `no selection box for "${name}"` },
+  );
+  return $(`[id="${id}"]`).getElement();
+}

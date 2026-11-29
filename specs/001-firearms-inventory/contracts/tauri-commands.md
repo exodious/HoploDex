@@ -43,6 +43,8 @@ _Amended by [spec 003](../../003-database-protection-management/contracts/tauri-
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#firearms-amended): `FirearmInput` gains `mountedOn`, and the returned `Firearm` carries it._
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md): `FirearmInput` and `Firearm` gain `valueUpdatedOn` and `verifiedOn`, and the list summaries the two days and whether each is out of date; `confirm_value`, `mark_verified`, `restore_verified` and `update_review_settings` are new._
+
 - **Input**: `FirearmInput` — all `Firearm` fields from data-model.md
   except `id`, `created_at`, `updated_at`, `thumbnail_photo_id`. This includes
   the FR-039 physical details, which cross the boundary as the stored scaled

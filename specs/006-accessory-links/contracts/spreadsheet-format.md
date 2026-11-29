@@ -117,6 +117,8 @@ free-text `accessories` column is unchanged (FR-007).
 
 ## Accessory table: columns
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): `value_updated` follows `estimated_value` and `last_verified` follows `acquisition_price`._
+
 In export order (`ACCESSORY_COLUMNS`):
 
 | # | Column | Export | Import rule (FR-024) |
