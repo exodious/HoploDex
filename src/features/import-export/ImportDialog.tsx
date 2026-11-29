@@ -700,7 +700,12 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
                 <Button
                   key={option.value}
                   size="sm"
-                  disabled={undecided.length === 0}
+                  disabled={
+                    undecided.length === 0 ||
+                    // Nothing for "Add as new" to set: every remaining row is a
+                    // policy (016 FR-010) or a firearm 001 FR-032 blocks.
+                    (option.value === "duplicate" && !undecided.some((c) => c.duplicateAllowed))
+                  }
                   onClick={() =>
                     setChoices((prev) => ({
                       ...prev,

@@ -1401,6 +1401,13 @@ describe("016 policy rows in the Import dialog", () => {
     expect(screen.getByRole("button", { name: "Apply decisions" })).toBeDisabled();
   });
 
+  it("offers no Add as new for every row when no remaining row can be added as new", async () => {
+    await importWith({ conflicts: [policyConflict()] });
+
+    expect(screen.getByRole("button", { name: "Add as new" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep existing" })).toBeEnabled();
+  });
+
   it("says nothing of policies in the conflicts note when no policy row matches", async () => {
     await importWith({ conflicts: [result.conflicts[1]] });
 

@@ -39,7 +39,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
   - **Under it:** "{insurance company} · {policy number}", where a firearm's serial number goes.
   - **Choices:** "Keep existing" and "Replace existing" only (`duplicateAllowed: false`).
   - **Its column heading** (`kindHeading`) becomes "Firearm, accessory or policy" when policies are among the conflicts, and "Policy" when only policies are.
-- **Decide-all**: "Add as new" sets every remaining row that allows it, which leaves policy rows undecided (as today for a firearm that can't be duplicated).
+- **Decide-all**: "Add as new" sets every remaining row that allows it, which leaves policy rows undecided (as today for a firearm that can't be duplicated). It is disabled when no remaining row allows it, as when every match is a policy.
 - **Replace confirmation**:
   - **Title:** "Replace {counts}?", with policies counted ("Replace 2 firearms and 1 insurance policy?"), in the order the report counts them. The confirm button names the kinds: "Replace policy", "Replace firearms and policies".
   - **Description:** "Their details will be overwritten with the spreadsheet's values." Then "Their photos and documents are kept." only when a firearm or accessory is among them.
@@ -48,7 +48,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 ## 4. Screens walk
 
 - **Export:** no new screen. The seeded collection already has policies, so the walk's Export shots (`13-export`, `63-export-accessories-disclosure`) show the policy count and the note's sentence.
-- **Import:** the walk gains one shot of the import report for the policy sample (`import-policies.csv` with `import-policies-firearms.csv`, from the seed's import samples). It shows:
+- **Import:** the walk gains one shot of the import report for the policy sample (shot `104-import-report-policies`: `import-policies.csv` with `import-policies-firearms.csv`, from the seed's import samples). It shows:
   - a policy row matching a seeded policy, with two choices;
   - a failed policy row;
   - the firearm row that named it.
