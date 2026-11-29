@@ -69,7 +69,16 @@ For a sorted value `v`: `ORDER BY v IS NULL, v ASC|DESC, <ties>`. The ties are `
 
 **Rationale**: `list_firearms` already reads every row the filter leaves and builds a summary for each; the sort adds an in-memory sort of at most 10,000 rows by one column (no index can serve `v IS NULL, v` together with the `WHERE` terms, and none is needed at this size), and one more column read by position.
 
-**Measured**: _to be filled in from the release run._
+**Measured** (2026-11-29, release build in the Linux dev container, `every_sort_completes_within_budget_at_10k_plus_10k_records`, 10,000 firearms and 10,000 accessories with 5,000 mounts, two thirds of each with values, prices and dates):
+
+| List | Sort | Alone | Searched ("Model") | Grouped by type |
+|---|---|---|---|---|
+| `list_firearms` | Make & model, A to Z / Z to A | 52 / 60 ms | 62 / 73 ms | 50 / 61 ms |
+| `list_firearms` | each other field, either direction | 33–37 ms | 45–47 ms | 34–37 ms |
+| `list_accessories` | Make & model, either direction | 63–65 ms | — | — |
+| `list_accessories` | each other field, either direction | 36–39 ms | — | — |
+
+Every one is under 15 % of the 500 ms budget. In the same run, the rows from before this feature (no sort given: `list_firearms` alone, searched and grouped, and `list_accessories`' listing and grouping) passed as before, `list_accessories` unfiltered in 66 ms. Sorting by a number or a date is faster than by make and model, which compares text.
 
 ## §8 Attack surface
 
