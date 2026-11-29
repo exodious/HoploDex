@@ -2,6 +2,7 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
+use crate::commands::list_sort::{ListSort, SortValue};
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{
     DispositionType, Firearm, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
@@ -156,6 +157,10 @@ pub struct ListFirearmsInput {
     pub include_disposed: bool,
     /// Informational only — list/tile views return the same data shape.
     pub view: Option<String>,
+    /// 022 FR-001: the order within each group; make and model, A to Z,
+    /// when absent.
+    #[serde(default)]
+    pub sort: ListSort,
 }
 
 /// Per-firearm insurance-warning flag surfaced in browse views, so
@@ -201,6 +206,10 @@ pub struct FirearmSummary {
     pub mounted_on: Option<RecordLabel>,
     /// 006 FR-016a: everything below it, at any depth, by kind (issue #56).
     pub mounted_counts: RecordCounts,
+    /// 022 FR-011: the value the list is sorted by, when the list doesn't
+    /// show it and the firearm has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_value: Option<SortValue>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1047,12 +1056,15 @@ pub mod ops {
         // Only the columns a summary needs, read by position: at 10,000
         // records, decoding every column and looking each up by name took
         // most of the 500ms budget (Principle IV).
+        // 022 research.md §2: the order and the sorted value are fixed text
+        // chosen by `input.sort`'s enum, never text from the input.
         let mut stmt = conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT f.id, f.make, f.model, f.nickname, f.serial_number, f.caliber, f.cartridge,
                         f.status, f.thumbnail_photo_id, f.estimated_value, f.insurance_policy_id,
                         f.scheduled_coverage_amount, f.origin,
-                        ft.name, ft.generic_thumbnail_key, at.name, rc.name, f.registered_to
+                        ft.name, ft.generic_thumbnail_key, at.name, rc.name, f.registered_to,
+                        {sort_value}
                  FROM firearms f
                  JOIN firearm_types ft ON ft.id = f.firearm_type_id
                  LEFT JOIN action_types at ON at.id = f.action_type_id
@@ -1086,8 +1098,10 @@ pub mod ops {
                             OR f.registered_to LIKE :like ESCAPE '\\'
                             OR (CASE f.origin WHEN 'domestic' THEN 'Domestic' WHEN 'imported' THEN 'Imported' WHEN 'reimported' THEN 'Re-imported' END) LIKE :like ESCAPE '\\'
                             OR (CASE WHEN f.origin = 'reimported' THEN 'United States' ELSE f.country_of_manufacture END) LIKE :like ESCAPE '\\')))
-                 ORDER BY f.make, f.model",
-            )
+                 ORDER BY {order_by}",
+                sort_value = input.sort.sorted_value("f"),
+                order_by = input.sort.order_by("f", "f.make, f.model, f.id"),
+            ))
             .map_err(CommandError::from_db)?;
         let rows = stmt
             .query_map(
@@ -1128,6 +1142,7 @@ pub mod ops {
                         registered_as: row.get(16)?,
                         mounted_on: None,
                         mounted_counts: RecordCounts::default(),
+                        sort_value: SortValue::from_sql(row.get(18)?),
                     };
                     let registered_to: Option<String> = row.get(17)?;
                     Ok((summary, origin, registered_to))

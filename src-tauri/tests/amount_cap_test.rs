@@ -372,7 +372,7 @@ fn rows_above_the_cap_from_an_older_database_still_list_and_value() {
     assert_eq!(firearms.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), 4);
     let accessories = accessory_ops::list_accessories(
         &db.conn,
-        &ListAccessoriesInput { query: None, group_by: None, include_disposed: false },
+        &ListAccessoriesInput::default(),
     )
     .unwrap();
     assert_eq!(accessories.groups.iter().map(|g| g.accessories.len()).sum::<usize>(), 3);

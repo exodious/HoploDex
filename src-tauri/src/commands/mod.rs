@@ -8,6 +8,7 @@ pub mod error;
 pub mod firearms;
 pub mod import_export;
 pub mod insurance;
+pub mod list_sort;
 pub mod mounts;
 pub mod photos;
 pub mod preview;
