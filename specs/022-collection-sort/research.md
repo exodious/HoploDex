@@ -59,7 +59,7 @@ For a sorted value `v`: `ORDER BY v IS NULL, v ASC|DESC, <ties>`. The ties are `
 
 ## §6 Export's "Current results"
 
-**Decision**: `ExportDialog`'s `exportFilter` passes `sort: browse.sort`. `export_records` already lists the matched firearms in `list_firearms`'s order and appends the firearms mounted on them in id order, and `export_collection` writes `firearm_ids` in that order, so the spreadsheet follows the sort with no backend change. The sort doesn't narrow the list, so it doesn't make "Current results" appear on its own; the description is unchanged.
+**Decision**: `ExportDialog`'s `exportFilter` passes `groupBy: browse.groupBy` and `sort: browse.sort`. `export_records` already lists the matched firearms in `list_firearms`'s order, its groups flattened in turn, and appends the firearms mounted on them in id order, and `export_collection` writes `firearm_ids` in that order, so the spreadsheet follows the sort with no backend change. Neither the grouping nor the sort narrows the list, so neither makes "Current results" appear on its own; the description is unchanged.
 
 **Rationale**: the owner's 6A; 001's contract makes the export take "the currently-active `list_firearms` filter explicitly", and this keeps that true.
 

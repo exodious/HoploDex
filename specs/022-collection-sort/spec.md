@@ -75,7 +75,7 @@ A collector who groups by type, searches for a maker, or shows disposed firearms
 2. **Given** Sort by: Date acquired, **When** the user searches for "Colt", **Then** the matching firearms are listed newest acquisition first.
 3. **Given** Sort by: Est. value and disposed firearms shown, **When** the list is shown, **Then** the disposed firearms are placed among the active ones by their own value.
 4. **Given** a sort other than the default, **When** the user clears the search, resets the filters, or changes the grouping or the view, **Then** the sort is unchanged.
-5. **Given** Sort by: Est. value, **When** the user exports "Current results", **Then** the spreadsheet lists the firearms in the order the page shows them.
+5. **Given** Sort by: Est. value, **When** the user exports "Current results", **Then** the spreadsheet lists the firearms in the order the page shows them, group by group when the page is grouped.
 
 ---
 
@@ -137,7 +137,7 @@ A collector with optics, lights and suppressors wants the same sorting on the Ac
 - **FR-009**: The sort MUST be kept while the user moves between pages and records, as the search, grouping and filters are, and MUST start at Make & model, A to Z, each time a database is opened. It is not stored in the database or the machine's settings.
 - **FR-010**: Clearing the search, resetting the filters, changing the grouping and switching the view MUST NOT change the sort.
 - **FR-011**: When the list is sorted by Price paid, Date acquired, Year of manufacture, Date added or Last changed, each firearm MUST show that value as a quiet line under its serial number in the list layout, and the same line on its tile ("Paid $1,100", "Acquired Nov 15, 2024", "Made in 1978", "Added Nov 16, 2026", "Changed Nov 28, 2026"). A firearm with nothing recorded for it MUST show no line. Sorting by Est. value or Make & model, which the list already shows, MUST add no line.
-- **FR-012**: Export's "Current results" MUST list the firearms in the order the page shows them, followed, as today, by the firearms mounted on them that the results don't hold.
+- **FR-012**: Export's "Current results" MUST list the firearms in the order the page shows them, group by group when the page is grouped, followed, as today, by the firearms mounted on them that the results don't hold.
 - **FR-013**: The Accessories page MUST have the same Sort by menu with the same choices less Year of manufacture, its value choice named "Value" as its column is, the same usual directions, the same line (FR-011), under the serial number or, for an accessory with none, under its name, and the same missing-value and tie rules, ties falling back to make, then model, then kind (in the kinds list's order), then the order in which they were added, as the page orders accessories today. Its sort MUST be its own, independent of the collection page's, and MUST follow FR-009 and FR-010.
 - **FR-014**: Sorting MUST stay within the search budget: the sorted list returns within 500 ms at 10,000 records, for every attribute and direction, with and without a search and a grouping.
 - **FR-015**: The order of the Insurance page's lists, the value summary, the attention banner and the record pages MUST be unchanged.

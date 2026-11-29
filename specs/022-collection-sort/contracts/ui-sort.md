@@ -51,4 +51,4 @@ The sort is kept while moving between pages and records, and while the search, t
 
 ## §6 Export
 
-"Current results" exports the firearms in the order the page shows them. The sort alone doesn't offer "Current results" (it narrows nothing), and the dialog's text is unchanged.
+"Current results" exports the firearms in the order the page shows them: the filter carries the page's grouping as well as its sort, so a grouped page exports group by group, the groups in their usual order and each one sorted. The sort alone doesn't offer "Current results" (it narrows nothing), and the dialog's text is unchanged.
