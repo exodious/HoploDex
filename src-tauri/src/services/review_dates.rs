@@ -66,6 +66,23 @@ pub fn day(date: NaiveDate) -> String {
     date.format("%Y-%m-%d").to_string()
 }
 
+/// A list's filter by one of the two dates (023 FR-014): every record, or
+/// those whose date is none or before its period's cutoff.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ReviewFilter {
+    #[default]
+    Any,
+    Over,
+}
+
+impl ReviewFilter {
+    /// Whether the list statements apply the cutoff (`:value_over`, `:verify_over`).
+    pub fn is_over(self) -> bool {
+        self == Self::Over
+    }
+}
+
 /// The local calendar day, as the forms' date checks judge it.
 pub fn today() -> NaiveDate {
     chrono::Local::now().date_naive()

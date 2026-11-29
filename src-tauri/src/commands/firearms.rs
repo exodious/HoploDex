@@ -11,7 +11,7 @@ use crate::models::firearm::{
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::models::rules::{MAX_SHORT_TEXT_CHARS, check_text_length};
 use crate::services::mounts::{self, MountGraph};
-use crate::services::review_dates::{self, ReviewPeriods};
+use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::session::scoped::ScopedSession;
 
 /// Input for the `dispose_firearm` and `dispose_accessory` commands, per
@@ -182,6 +182,12 @@ pub struct ListFirearmsInput {
     /// 021 FR-001: by the firearm's own photos; `Any` when left out.
     #[serde(default)]
     pub photos: PhotoFilter,
+    /// 023 FR-014: values not updated within the value period; `Any` when left out.
+    #[serde(default)]
+    pub value_updated: ReviewFilter,
+    /// 023 FR-014: items not verified within the verification period.
+    #[serde(default)]
+    pub last_verified: ReviewFilter,
     /// Informational only — list/tile views return the same data shape.
     pub view: Option<String>,
     /// 022 FR-001: the order within each group; make and model, A to Z,
@@ -1117,6 +1123,12 @@ pub mod ops {
                    -- designates one of them.
                    AND (:photos = 'any'
                         OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.firearm_id = f.id))
+                   -- 023 FR-014 (023 research.md §6): stored days are YYYY-MM-DD,
+                   -- so text order is day order; none counts as out of date, and
+                   -- a record with no value has no value date to be out of.
+                   AND (:value_over = 0 OR (f.estimated_value IS NOT NULL
+                        AND (f.value_updated_on IS NULL OR f.value_updated_on < :value_cutoff)))
+                   AND (:verify_over = 0 OR f.verified_on IS NULL OR f.verified_on < :verify_cutoff)
                    AND (:has_query = 0
                         OR (:short_query = 0 AND f.id IN (SELECT rowid FROM firearms_fts WHERE firearms_fts MATCH :query))
                         -- The names of the firearm's own documents (007 FR-015,
@@ -1155,6 +1167,10 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
+                    ":value_over": input.value_updated.is_over(),
+                    ":value_cutoff": value_cutoff,
+                    ":verify_over": input.last_verified.is_over(),
+                    ":verify_cutoff": verify_cutoff,
                     ":has_query": terms.has_query,
                     ":short_query": terms.short,
                     ":query": terms.fts,

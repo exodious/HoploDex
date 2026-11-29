@@ -19,7 +19,7 @@ use crate::models::firearm::FirearmStatus;
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
-use crate::services::review_dates::{self, ReviewPeriods};
+use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::session::scoped::ScopedSession;
 
 /// Input for `reverse_accessory_disposition`. An accessory has no nickname
@@ -78,6 +78,11 @@ pub struct ListAccessoriesInput {
     /// absent. Accessories have no year of manufacture.
     #[serde(default)]
     pub sort: ListSort,
+    /// 023 FR-014: as `ListFirearmsInput`'s.
+    #[serde(default)]
+    pub value_updated: ReviewFilter,
+    #[serde(default)]
+    pub last_verified: ReviewFilter,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -539,6 +544,10 @@ pub mod ops {
                    -- 021 research.md §1, as list_firearms.
                    AND (:photos = 'any'
                         OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.accessory_id = a.id))
+                   -- 023 FR-014, as list_firearms'.
+                   AND (:value_over = 0 OR (a.estimated_value IS NOT NULL
+                        AND (a.value_updated_on IS NULL OR a.value_updated_on < :value_cutoff)))
+                   AND (:verify_over = 0 OR a.verified_on IS NULL OR a.verified_on < :verify_cutoff)
                    AND (:has_query = 0
                         OR (:short_query = 0 AND a.id IN
                               (SELECT rowid FROM accessories_fts WHERE accessories_fts MATCH :query))
@@ -565,6 +574,10 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
+                    ":value_over": input.value_updated.is_over(),
+                    ":value_cutoff": value_cutoff,
+                    ":verify_over": input.last_verified.is_over(),
+                    ":verify_cutoff": verify_cutoff,
                     ":has_query": terms.has_query,
                     ":short_query": terms.short,
                     ":query": terms.fts,
