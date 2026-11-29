@@ -1198,10 +1198,11 @@ fn write_over_limit_import_sample(dir: &Path) {
 type RowBuilder = dyn Fn(&[(&str, &str)]) -> Vec<String>;
 
 /// specs/018-import-dates-and-sheets: dates and sheets on import.
-/// - `import-dates-and-sheets.xlsx`: date cells in every date column of both
-///   tables, shown in several formats ("Dates Cell" acquired 2024-03-01,
-///   shown as 3/1/2024), a row whose text date `03/04/2024` is ambiguous, a
-///   "Notes" sheet the report names as skipped, and an empty sheet it doesn't.
+/// - `import-dates-and-sheets.xlsx`: date cells in every firearm date column
+///   and the accessory's acquisition date, shown in several formats ("Dates
+///   Cell" acquired 2024-03-01, shown as 3/1/2024), a row whose text date
+///   `03/04/2024` is ambiguous, a "Notes" sheet the report names as skipped,
+///   and an empty sheet it doesn't.
 /// - `import-written-dates.csv`: dates written in the accepted forms, one
 ///   ambiguous and one with a two-digit year.
 /// - `import-no-table.xlsx`: only a "Notes" sheet, so the import stops.
