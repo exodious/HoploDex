@@ -77,7 +77,7 @@ A collector relies on the uninsured and under-insured warnings on their records,
 ### Edge Cases
 
 - A record with no estimated value that is scheduled on a policy, or unscheduled while a blanket policy is in force, is still counted and listed: coverage of it can't be checked whatever covers it. This is why the list has its own section rather than sitting under "Not covered".
-- A record scheduled on an expired policy with no estimated value: counted and listed as having no value; not flagged uninsured on its record or in the lists (unchanged).
+- A record scheduled on an expired policy with no estimated value: counted and listed as having no value; not flagged uninsured on its record, in the lists or on the policy's card, whose expired-policy note says only a record with an estimated value counts as uninsured.
 - Only firearms, or only accessories, have no value: the count names only that kind ("2 firearms").
 - One record with no value: the count reads in the singular ("1 accessory").
 - A large collection (10,000 records): the count and the list come from the records the page already has, so the page opens within the action budget (≤1s).
