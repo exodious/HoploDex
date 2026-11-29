@@ -14,13 +14,17 @@ import {
   dropFiles,
   expect,
   fill,
+  filter,
   goTo,
   invokeCommand,
   invokeFailure,
+  listedNames,
   scratchDocuments,
+  search,
   settle,
 } from "../support/ui";
 import { openFirearm, rowThumbnail } from "../support/ui";
+import { createAccessory } from "../support/accessories";
 import { createDatabase } from "../support/ui";
 import { relaunchApp } from "../support/app";
 import { chooseRowAction, closeViewer, openDocument } from "../support/documentPreview";
@@ -536,5 +540,173 @@ describe("019 US2 - Delete a policy and its documents together", () => {
     await $("h1=Insurance").waitForExist();
     await settle();
     await expect($(`article.hd-policy*=${POLICY}`)).not.toExist();
+  });
+});
+
+// 021: the Filter menu's photo choice, the heading that follows the list, and
+// Reset all, on the records these journeys add (021 plan.md Test Levels). The
+// describes share their records, in order.
+const PHOTO = { name: "photo.png", type: "image/png", base64: SAMPLE_PNG_BASE64 };
+
+async function addPhotoHere() {
+  await attachFile('input[aria-label="Add photos"]', PHOTO);
+  await $(".hd-photo").waitForExist({ timeout: 8000 });
+}
+
+async function filterButton(): Promise<string> {
+  return (await $('button[aria-label^="Filter"]').getAttribute("aria-label")) ?? "";
+}
+
+async function heading(): Promise<string> {
+  return (await $(".hd-page-sub").getText()).replace(/\s+/g, " ").trim();
+}
+
+async function listedWithPrefix(prefix: string): Promise<string[]> {
+  return (await listedNames()).filter((name) => name.startsWith(prefix)).sort();
+}
+
+async function waitForListed(prefix: string, expected: string[], what: string) {
+  await browser.waitUntil(
+    async () => JSON.stringify(await listedWithPrefix(prefix)) === JSON.stringify(expected),
+    { timeout: 8000, timeoutMsg: `${what}: listed ${await listedWithPrefix(prefix)}` },
+  );
+}
+
+describe("021 US1 - See Which Firearms Still Need Photos", () => {
+  before(async () => {
+    await goTo("Collection");
+    await addFirearm({
+      make: "E2EPhotoFilter",
+      model: "Shot",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "PF-1",
+      valueDollars: "1000",
+    });
+    await addPhotoHere();
+    await back();
+    for (const [model, serial] of [
+      ["Bare", "PF-2"],
+      ["Plain", "PF-3"],
+    ]) {
+      await addFirearm({
+        make: "E2EPhotoFilter",
+        model,
+        caliber: "9mm",
+        type: "Handgun",
+        serial,
+        valueDollars: "500",
+      });
+      await back();
+    }
+  });
+
+  it("lists only the firearms without photos, and one leaves the list once it has a photo (021 US1-1, US1-3, FR-008)", async () => {
+    await search("E2EPhotoFilter");
+    await filter("Without photos");
+    await waitForListed(
+      "E2EPhotoFilter",
+      ["E2EPhotoFilter Bare", "E2EPhotoFilter Plain"],
+      "Without photos",
+    );
+    expect(await filterButton()).toBe("Filter, 1 on");
+
+    // The filter is the page's for the session: a trip away keeps it.
+    await goTo("Accessories");
+    await goTo("Collection");
+    await waitForListed(
+      "E2EPhotoFilter",
+      ["E2EPhotoFilter Bare", "E2EPhotoFilter Plain"],
+      "after a trip to Accessories",
+    );
+    expect(await filterButton()).toBe("Filter, 1 on");
+
+    await openFirearm("E2EPhotoFilter Bare");
+    await addPhotoHere();
+    await back();
+    await waitForListed("E2EPhotoFilter", ["E2EPhotoFilter Plain"], "after Bare got a photo");
+  });
+});
+
+describe("021 US2 - Find Firearms That Have Photos", () => {
+  it("lists only the firearms with photos (021 US2-1)", async () => {
+    await filter("With photos");
+    await waitForListed(
+      "E2EPhotoFilter",
+      ["E2EPhotoFilter Bare", "E2EPhotoFilter Shot"],
+      "With photos",
+    );
+    expect(await rowThumbnail("E2EPhotoFilter Shot")).toBe("photo");
+  });
+});
+
+describe("021 US4 - See the Count and Value of What Is Shown", () => {
+  it("counts the shown firearms and their value in the heading (021 US4-1)", async () => {
+    await browser.waitUntil(async () => (await heading()).startsWith("2 of "), {
+      timeout: 8000,
+      timeoutMsg: "the heading never counted the two shown",
+    });
+    expect(await heading()).toMatch(
+      /^2 of \d+ firearms · \$1,500 of \$[\d,]+ estimated replacement value/,
+    );
+  });
+});
+
+describe("021 US3 - Combine Filters and Search, and Reset Them in One Click", () => {
+  it("clears the search and the filters with Reset all (021 US3-5)", async () => {
+    await clickButton("Reset all");
+    await browser.waitUntil(async () => (await filterButton()) === "Filter, None", {
+      timeout: 5000,
+      timeoutMsg: "the filters were never reset",
+    });
+    expect(await $('input[type="search"]').getValue()).toBe("");
+    await waitForListed(
+      "E2EPhotoFilter",
+      ["E2EPhotoFilter Bare", "E2EPhotoFilter Plain", "E2EPhotoFilter Shot"],
+      "after Reset all",
+    );
+    expect(await heading()).not.toContain(" of ");
+    await expect($("button=Reset all")).not.toExist();
+  });
+});
+
+describe("021 US5 - Filter the Accessories Page the Same Way", () => {
+  it("lists only the accessories without photos, counted in the heading, and resets (021 US5-1)", async () => {
+    await createAccessory({ kind: "Optic", make: "E2EPhotoFilter", model: "Optic" });
+    await createAccessory({ kind: "Sling", make: "E2EPhotoFilter", model: "Sling" });
+    await goTo("Accessories");
+    await browser.waitUntil(
+      () =>
+        browser.execute(() => {
+          const name = [...document.querySelectorAll<HTMLElement>(".hd-row__name")].find((b) =>
+            b.textContent?.startsWith("E2EPhotoFilter Optic"),
+          );
+          name?.click();
+          return Boolean(name);
+        }),
+      { timeout: 8000, timeoutMsg: "the Optic was never listed" },
+    );
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    await addPhotoHere();
+    await back();
+
+    await search("E2EPhotoFilter");
+    await filter("Without photos");
+    await waitForListed("E2EPhotoFilter", ["E2EPhotoFilter Sling · Sling"], "Without photos");
+    await browser.waitUntil(async () => /^1 of \d+ accessories/.test(await heading()), {
+      timeout: 8000,
+      timeoutMsg: "the Accessories heading never counted the one shown",
+    });
+
+    await clickButton("Reset all");
+    await browser.waitUntil(async () => (await filterButton()) === "Filter, None", {
+      timeout: 5000,
+      timeoutMsg: "the Accessories filters were never reset",
+    });
+    await waitForListed(
+      "E2EPhotoFilter",
+      ["E2EPhotoFilter Optic · Optic", "E2EPhotoFilter Sling · Sling"],
+      "after Reset all",
+    );
   });
 });

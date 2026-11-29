@@ -726,3 +726,207 @@ fn mounting_changes_neither_the_groups_nor_what_a_search_finds() {
     assert_eq!(keys(&search), found_before);
     assert_eq!(found_before.iter().map(|(_, ids)| ids.len()).sum::<usize>(), 1);
 }
+
+// ----------------------------------------------------------------- 021 photos
+
+fn photographed(db: &TestDb, record: RecordRef) -> i64 {
+    hoplodex_lib::commands::photos::ops::add_photo(
+        &db.conn,
+        record,
+        &support::sample_png_bytes(),
+        "photo.png",
+    )
+    .unwrap()
+    .id
+}
+
+fn valued(model: &str, value: i64) -> FirearmInput {
+    FirearmInput { estimated_value: Some(value), ..firearm("Photo", model, "9mm", 1) }
+}
+
+fn accessory_worth(db: &TestDb, model: &str, value: i64) -> RecordRef {
+    let input = serde_json::from_value(json!({
+        "accessoryKindId": OPTIC, "status": "active", "make": "Optic", "model": model,
+        "estimatedValue": value,
+    }))
+    .unwrap();
+    RecordRef::Accessory(accessory_ops::create_accessory(&db.conn, &input, None).unwrap().id)
+}
+
+fn sold() -> hoplodex_lib::commands::firearms::DisposeInput {
+    hoplodex_lib::commands::firearms::DisposeInput {
+        disposition_type: hoplodex_lib::models::firearm::DispositionType::Sold,
+        recipient: "Jane".into(),
+        date: "2025-01-01".into(),
+        price: 100,
+        with_mounted: Vec::new(),
+    }
+}
+
+fn photos(choice: &str) -> ListFirearmsInput {
+    ListFirearmsInput {
+        photos: serde_json::from_value(json!(choice)).unwrap(),
+        ..Default::default()
+    }
+}
+
+fn models(db: &TestDb, input: &ListFirearmsInput) -> Vec<String> {
+    let mut models: Vec<String> =
+        listed(db, input).iter().map(|s| s["model"].as_str().unwrap().to_string()).collect();
+    models.sort();
+    models
+}
+
+#[test]
+fn the_photo_choice_keeps_the_firearms_with_or_without_photos_of_their_own() {
+    // 021 US1-1, US2-1, US2-2, FR-002
+    let db = TestDb::new();
+    let with = add_firearm(&db, &valued("With", 100));
+    add_firearm(&db, &valued("Without", 100));
+    let several = add_firearm(&db, &valued("Several", 100));
+    photographed(&db, with);
+    for _ in 0..3 {
+        photographed(&db, several);
+    }
+
+    assert_eq!(models(&db, &photos("any")), ["Several", "With", "Without"]);
+    assert_eq!(models(&db, &photos("with")), ["Several", "With"], "listed once each");
+    assert_eq!(models(&db, &photos("without")), ["Without"]);
+    assert_eq!(models(&db, &ListFirearmsInput::default()), ["Several", "With", "Without"]);
+}
+
+#[test]
+fn a_deleted_last_photo_moves_the_firearm_to_without_photos() {
+    // 021 US1-4, FR-005
+    let db = TestDb::new();
+    let firearm = add_firearm(&db, &valued("Once", 100));
+    let photo = photographed(&db, firearm);
+    assert_eq!(models(&db, &photos("with")), ["Once"]);
+
+    hoplodex_lib::commands::photos::ops::delete_photo(&db.conn, photo, true).unwrap();
+    assert!(models(&db, &photos("with")).is_empty());
+    assert_eq!(models(&db, &photos("without")), ["Once"]);
+}
+
+#[test]
+fn only_the_firearms_own_photos_count_not_a_mounted_records_or_a_document() {
+    // 021 US1-5, FR-002
+    let db = TestDb::new();
+    let rifle = add_firearm(&db, &valued("Rifle", 100));
+    let optic = add_accessory(&db, OPTIC, "Optic", "Scope");
+    mount(&db, optic, rifle);
+    photographed(&db, optic);
+    let documented = add_firearm(&db, &valued("Documented", 100));
+    hoplodex_lib::commands::documents::ops::add_document(
+        &db.conn,
+        documented,
+        b"%PDF-1.4 sample receipt contents",
+        "receipt.pdf",
+    )
+    .unwrap();
+
+    assert!(models(&db, &photos("with")).is_empty());
+    assert_eq!(models(&db, &photos("without")), ["Documented", "Rifle"]);
+}
+
+#[test]
+fn the_photo_choice_combines_with_search_grouping_and_disposed_firearms() {
+    // 021 US3-1 to US3-4, FR-003, FR-004
+    let db = TestDb::new();
+    let colt_with = add_firearm(&db, &firearm("Colt", "M1911", ".45 ACP", 1));
+    photographed(&db, colt_with);
+    add_firearm(&db, &firearm("Colt", "Python", ".357", 1));
+    add_firearm(&db, &firearm("Ruger", "10/22", ".22 LR", 2));
+    let gone_with = add_firearm(&db, &firearm("Sold", "With", "9mm", 1));
+    photographed(&db, gone_with);
+    let gone_without = add_firearm(&db, &firearm("Sold", "Without", "9mm", 1));
+    ops::dispose_firearm(&db.conn, gone_with.id(), &sold()).unwrap();
+    ops::dispose_firearm(&db.conn, gone_without.id(), &sold()).unwrap();
+
+    // A search of three or more characters (the index) and of two (LIKE).
+    for query in ["Colt", "Co"] {
+        let input = ListFirearmsInput { query: Some(query.into()), ..photos("without") };
+        assert_eq!(models(&db, &input), ["Python"], "searching {query:?}");
+    }
+
+    let grouped = ListFirearmsInput { group_by: Some(GroupBy::Type), ..photos("with") };
+    let output = ops::list_firearms(&db.conn, &grouped).unwrap();
+    let keys: Vec<_> = output.groups.iter().map(|g| g.key.as_str()).collect();
+    assert_eq!(keys, ["Handgun"], "no group for a type with no firearm with photos");
+
+    assert_eq!(models(&db, &photos("with")), ["M1911"]);
+    let shown = ListFirearmsInput { include_disposed: true, ..photos("with") };
+    assert_eq!(models(&db, &shown), ["M1911", "With"]);
+    let shown = ListFirearmsInput { include_disposed: true, ..photos("without") };
+    assert_eq!(models(&db, &shown), ["10/22", "Python", "Without"]);
+}
+
+#[test]
+fn the_photo_choice_deserializes_from_its_wire_names_and_defaults_to_any() {
+    // 021 contracts/tauri-commands.md
+    for name in ["any", "with", "without"] {
+        let input: ListFirearmsInput = serde_json::from_value(json!({ "photos": name })).unwrap();
+        assert_eq!(input.photos.as_sql(), name);
+    }
+    let input: ListFirearmsInput = serde_json::from_value(json!({})).unwrap();
+    assert_eq!(input.photos.as_sql(), "any");
+    assert!(serde_json::from_value::<ListFirearmsInput>(json!({ "photos": "some" })).is_err());
+}
+
+fn shown_value(db: &TestDb, input: &ListFirearmsInput) -> i64 {
+    ops::list_firearms(&db.conn, input).unwrap().shown_value
+}
+
+#[test]
+fn the_shown_value_counts_the_listed_firearms_and_what_is_mounted_on_them_once() {
+    // 021 US4-1, US4-6, FR-010
+    let db = TestDb::new();
+    let colt = add_firearm(&db, &valued("M1911", 2_400));
+    photographed(&db, colt);
+    let suppressor = accessory_worth(&db, "Suppressor", 800);
+    mount(&db, suppressor, colt);
+    // An accessory on an accessory on a listed firearm counts too.
+    let mount_rail = accessory_worth(&db, "Rail", 50);
+    let light = accessory_worth(&db, "Light", 300);
+    mount(&db, mount_rail, colt);
+    mount(&db, light, mount_rail);
+    // A firearm on a listed firearm, itself listed, counts once.
+    let carrier = add_firearm(&db, &valued("Carrier", 1_000));
+    photographed(&db, carrier);
+    let carried = add_firearm(&db, &valued("Carried", 500));
+    photographed(&db, carried);
+    mount(&db, carried, carrier);
+    // Not listed under "with": no photo, so neither it nor its optic counts.
+    let bare = add_firearm(&db, &valued("Bare", 700));
+    let bare_optic = accessory_worth(&db, "Bare optic", 90);
+    mount(&db, bare_optic, bare);
+    // No value adds nothing.
+    let unvalued = add_firearm(&db, &firearm("Photo", "Unvalued", "9mm", 1));
+    photographed(&db, unvalued);
+
+    assert_eq!(shown_value(&db, &photos("with")), 2_400 + 800 + 50 + 300 + 1_000 + 500);
+    assert_eq!(shown_value(&db, &photos("without")), 700 + 90);
+    let none =
+        ListFirearmsInput { query: Some("nothing matches this".into()), ..Default::default() };
+    assert_eq!(shown_value(&db, &none), 0);
+}
+
+#[test]
+fn disposed_records_add_nothing_to_the_shown_value() {
+    // 021 US4-4, FR-009, FR-010
+    let db = TestDb::new();
+    let kept = add_firearm(&db, &valued("Kept", 1_000));
+    let gone_optic = accessory_worth(&db, "Gone optic", 400);
+    mount(&db, gone_optic, kept);
+    let dispose = serde_json::from_value(json!({
+        "dispositionType": "sold", "recipient": "Jane", "date": "2025-01-01", "price": 10,
+    }))
+    .unwrap();
+    accessory_ops::dispose_accessory(&db.conn, gone_optic.id(), &dispose).unwrap();
+    let sold_firearm = add_firearm(&db, &valued("Sold", 5_000));
+    ops::dispose_firearm(&db.conn, sold_firearm.id(), &sold()).unwrap();
+
+    let shown = ListFirearmsInput { include_disposed: true, ..Default::default() };
+    assert_eq!(models(&db, &shown), ["Kept", "Sold"]);
+    assert_eq!(shown_value(&db, &shown), 1_000);
+}

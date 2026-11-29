@@ -1,5 +1,5 @@
 import { budgetsChecked } from "../support/budgets";
-import { $, $$, browser, expect, toggle } from "../support/ui";
+import { $, $$, browser, expect, filter } from "../support/ui";
 import {
   TASK_LIMIT_MS,
   backToCollectionByKeys,
@@ -134,7 +134,7 @@ describe("006 US3 - Dispose and Delete With Items Mounted (was us12-accessories-
       timeoutMsg: "the Accessories page never listed only the Sling",
     });
     expect(await $$(".hd-row--disposed").length).toBe(0);
-    await toggle("Show disposed");
+    await filter("Show");
     await browser.waitUntil(
       async () =>
         (await browser.execute(() => document.querySelectorAll(".hd-row--disposed").length)) === 1,

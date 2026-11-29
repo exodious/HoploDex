@@ -2008,3 +2008,73 @@ fn opening_a_database_of_10k_plus_10k_records_and_30k_documents_is_within_a_seco
         );
     }
 }
+
+/// One small photo on every other record of `table` (021 SC-002: half of
+/// 10,000 records with photos).
+fn photograph_every_other(conn: &Connection, column: &str, ids: &[i64]) {
+    let tx = conn.unchecked_transaction().unwrap();
+    {
+        let mut stmt = tx
+            .prepare(&format!(
+                "INSERT INTO photos (uid, {column}, original_bytes, original_filename,
+                                     mime_type, thumbnail_bytes, sort_order, created_at)
+                 VALUES (?1, ?2, x'00', 'photo.jpg', 'image/jpeg', x'00', 0, datetime('now'))"
+            ))
+            .unwrap();
+        for id in ids.iter().step_by(2) {
+            stmt.execute(params![support::uid(), id]).unwrap();
+        }
+    }
+    tx.commit().unwrap();
+}
+
+/// 021 FR-014, SC-002: each photo choice, alone, with a search and grouped,
+/// within the 500ms budget at 10,000 firearms and 10,000 accessories with
+/// their mounts, half of each with a photo; the firearm list's shown value
+/// walks every mount below what it lists.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_photo_filter_lists_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    photograph_every_other(conn, "firearm_id", &scale.firearms);
+    photograph_every_other(conn, "accessory_id", &scale.accessories);
+
+    for photos in ["with", "without"] {
+        let filter = |extra: serde_json::Value| {
+            let mut input = json!({ "photos": photos });
+            input.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            input
+        };
+        for (what, extra) in [
+            ("alone", json!({})),
+            ("with a search", json!({ "query": "Glock" })),
+            ("with a two-character search", json!({ "query": "Gl" })),
+            ("grouped by type", json!({ "groupBy": "type" })),
+        ] {
+            let input: ListFirearmsInput = serde_json::from_value(filter(extra.clone())).unwrap();
+            let listed = within(
+                &format!("021 SC-002: list_firearms {photos} photos {what}"),
+                BUDGET_MS,
+                || firearm_ops::list_firearms(conn, &input).unwrap(),
+            );
+            if what == "alone" {
+                let total: usize = listed.groups.iter().map(|g| g.firearms.len()).sum();
+                assert_eq!(total, RECORD_COUNT / 2);
+            }
+            // Accessories group by kind, as firearms do by type.
+            let extra =
+                if extra.get("groupBy").is_some() { json!({ "groupBy": "kind" }) } else { extra };
+            let input: ListAccessoriesInput = serde_json::from_value(filter(extra)).unwrap();
+            let listed = within(
+                &format!("021 SC-002: list_accessories {photos} photos {what}"),
+                BUDGET_MS,
+                || accessory_ops::list_accessories(conn, &input).unwrap(),
+            );
+            if what == "alone" {
+                assert_eq!(count(&listed), ACCESSORY_COUNT / 2);
+            }
+        }
+    }
+}

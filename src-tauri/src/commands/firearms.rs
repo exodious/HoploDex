@@ -145,6 +145,28 @@ pub enum GroupBy {
 /// (004 research.md §11: one term throughout).
 pub const UNSPECIFIED: &str = "Unspecified";
 
+/// Which records a list keeps by their own photos (021 FR-001, FR-002,
+/// FR-013): photos of a record mounted on them never count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum PhotoFilter {
+    #[default]
+    Any,
+    With,
+    Without,
+}
+
+impl PhotoFilter {
+    /// The value the list statements bind as `:photos`.
+    pub fn as_sql(self) -> &'static str {
+        match self {
+            Self::Any => "any",
+            Self::With => "with",
+            Self::Without => "without",
+        }
+    }
+}
+
 /// Input for the `list_firearms` command (001 US2), per
 /// 001 contracts/tauri-commands.md.
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -154,6 +176,9 @@ pub struct ListFirearmsInput {
     pub group_by: Option<GroupBy>,
     #[serde(default)]
     pub include_disposed: bool,
+    /// 021 FR-001: by the firearm's own photos; `Any` when left out.
+    #[serde(default)]
+    pub photos: PhotoFilter,
     /// Informational only — list/tile views return the same data shape.
     pub view: Option<String>,
 }
@@ -210,8 +235,12 @@ pub struct FirearmGroup {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListFirearmsOutput {
     pub groups: Vec<FirearmGroup>,
+    /// 021 FR-010: the value of the active firearms listed and of the active
+    /// records mounted on them, each counted once, in whole dollars.
+    pub shown_value: i64,
 }
 
 /// Pure, `Connection`-based business logic — no `tauri::State`/`AppHandle`
@@ -1058,6 +1087,11 @@ pub mod ops {
                  LEFT JOIN action_types at ON at.id = f.action_type_id
                  LEFT JOIN registration_classes rc ON rc.id = f.registration_class_id
                  WHERE (:include_disposed = 1 OR f.status = 'active')
+                   -- 021 research.md §1: the photos themselves, through
+                   -- idx_photos_firearm, not thumbnail_photo_id, which only
+                   -- designates one of them.
+                   AND (:photos = 'any'
+                        OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.firearm_id = f.id))
                    AND (:has_query = 0
                         OR (:short_query = 0 AND f.id IN (SELECT rowid FROM firearms_fts WHERE firearms_fts MATCH :query))
                         -- The names of the firearm's own documents (007 FR-015,
@@ -1093,6 +1127,7 @@ pub mod ops {
             .query_map(
                 named_params! {
                     ":include_disposed": input.include_disposed,
+                    ":photos": input.photos.as_sql(),
                     ":has_query": has_query,
                     ":short_query": short_query,
                     ":query": fts_query,
@@ -1150,6 +1185,8 @@ pub mod ops {
             mounts::labels(conn, &hosts)?
         };
         let mut counts = std::collections::HashMap::new();
+        let shown_value =
+            shown_value(conn, &graph, rows_read.iter().map(|(summary, _, _)| summary))?;
 
         let mut summaries = Vec::new();
         for (mut summary, origin, registered_to) in rows_read {
@@ -1248,7 +1285,51 @@ pub mod ops {
             _ => groups.sort_by(|a, b| a.key.cmp(&b.key)),
         }
 
-        Ok(ListFirearmsOutput { groups })
+        Ok(ListFirearmsOutput { groups, shown_value })
+    }
+
+    /// 021 FR-010 (021 research.md §3): the value of the active firearms listed
+    /// and of every active record mounted below them, each counted once (a
+    /// record below one listed firearm may be another listed firearm), as
+    /// "Current results" would export them.
+    fn shown_value<'a>(
+        conn: &Connection,
+        graph: &MountGraph,
+        listed: impl Iterator<Item = &'a FirearmSummary>,
+    ) -> Result<i64, CommandError> {
+        let mut values = Vec::new();
+        let mut seen = std::collections::HashSet::new();
+        let mut below = Vec::new();
+        for firearm in listed.filter(|f| f.status == FirearmStatus::Active) {
+            if seen.insert(RecordRef::Firearm(firearm.id)) {
+                values.push(firearm.estimated_value.unwrap_or(0));
+            }
+            below
+                .extend(graph.below(RecordRef::Firearm(firearm.id)).into_iter().map(|(r, _, _)| r));
+        }
+        below.retain(|record| seen.insert(*record));
+        if !below.is_empty() {
+            let active = |sql: &str| -> Result<std::collections::HashMap<i64, i64>, CommandError> {
+                let mut stmt = conn.prepare(sql).map_err(CommandError::from_db)?;
+                let rows = stmt
+                    .query_map([], |row| {
+                        Ok((row.get::<_, i64>(0)?, row.get::<_, Option<i64>>(1)?.unwrap_or(0)))
+                    })
+                    .map_err(CommandError::from_db)?;
+                rows.collect::<Result<_, _>>().map_err(CommandError::from_db)
+            };
+            let firearms =
+                active("SELECT id, estimated_value FROM firearms WHERE status = 'active'")?;
+            let accessories =
+                active("SELECT id, estimated_value FROM accessories WHERE status = 'active'")?;
+            // A disposed record below adds nothing, as it adds nothing to the
+            // collection total (001 FR-025).
+            values.extend(below.iter().filter_map(|record| match record {
+                RecordRef::Firearm(id) => firearms.get(id).copied(),
+                RecordRef::Accessory(id) => accessories.get(id).copied(),
+            }));
+        }
+        Ok(crate::models::rules::saturating_total(values))
     }
 }
 

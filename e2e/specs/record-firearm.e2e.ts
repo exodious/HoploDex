@@ -15,6 +15,7 @@ import {
   clickEl,
   clickPinned,
   displayName,
+  filter,
   fillFirearmForm,
   listedNames,
   openFirearm,
@@ -135,9 +136,9 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     // 001 FR-025: hidden from the collection by default, shown on request.
     await back();
     expect(await listedNames()).not.toContain("Glock 19");
-    await toggle("Show disposed");
+    await filter("Show");
     expect(await listedNames()).toContain("Glock 19");
-    await toggle("Show disposed");
+    await filter("Hide");
 
     // 001 US1-5: deleted after confirmation, and gone from the collection.
     await addFirearm({
@@ -216,7 +217,7 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     });
     await back();
 
-    await toggle("Show disposed");
+    await filter("Show");
     await openFirearm("E2ERestore Twin “Carry gun”");
     await clickButton("Restore to collection");
     await expect($('[role="alertdialog"]')).toExist();
@@ -237,7 +238,7 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     );
     expect(await titleBlock("Status")).toBe("Active");
     await back();
-    await toggle("Show disposed");
+    await filter("Hide");
   });
 
   it("keeps a long record's name and actions in reach as it scrolls (001 US1-18)", async () => {

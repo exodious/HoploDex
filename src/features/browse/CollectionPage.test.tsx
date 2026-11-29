@@ -11,7 +11,7 @@ import {
   ACCESSORY_KINDS,
 } from "../../test/collectionFixtures";
 import { CollectionPage } from "./CollectionPage";
-import type { BrowseState } from "./types";
+import type { BrowseState, FirearmSummary } from "./types";
 import type { InsurancePolicy } from "../insurance/types";
 import { toIso } from "../../lib/dates";
 import { render } from "../../test/sessionScope";
@@ -80,7 +80,13 @@ function renderPage(
   state: CollectionState = collection,
 ) {
   const changes: BrowseState[] = [];
-  const browse: BrowseState = { query: "", groupBy, includeDisposed: false, view: "list" };
+  const browse: BrowseState = {
+    query: "",
+    groupBy,
+    includeDisposed: false,
+    photos: "any",
+    view: "list",
+  };
   render(
     <CollectionContext.Provider value={state}>
       <CollectionPage browse={browse} onBrowseChange={(next) => changes.push(next)} />
@@ -260,6 +266,7 @@ describe("with thousands of firearms", () => {
         query: "",
         groupBy: undefined,
         includeDisposed: false,
+        photos: "any",
         view: "list",
       });
       regroup = (groupBy) => setBrowse((current) => ({ ...current, groupBy }));
@@ -304,5 +311,219 @@ describe("with thousands of firearms", () => {
 
     expect(rowCount() - 1).toBe(150); // less the group's title row
     expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(150);
+  });
+});
+
+// ------------------------------------------------------------- 021 filters
+
+const sold: FirearmSummary = {
+  ...summary,
+  id: 3,
+  make: "Mossberg",
+  model: "500",
+  status: "disposed",
+};
+const photographed: FirearmSummary = {
+  ...summary,
+  id: 2,
+  make: "Colt",
+  model: "M1911A1",
+  thumbnailPhotoId: 7,
+  estimatedValue: 2_400,
+};
+const filtered: CollectionState = {
+  ...collection,
+  firearms: [summary, photographed, sold],
+  firearmsById: new Map([summary, photographed, sold].map((f) => [f.id, f])),
+  summary: { collectionTotal: 16_735 } as CollectionState["summary"],
+};
+
+/** The page over its own browse state, with `list_firearms` answered by
+ * `respond`; returns every state it handed back. */
+function renderFiltered(
+  initial: Partial<BrowseState>,
+  respond: (input: { query?: string; photos?: string; includeDisposed?: boolean }) => {
+    groups: { key: string; firearms: FirearmSummary[] }[];
+    shownValue: number;
+  },
+  state: CollectionState = filtered,
+) {
+  listFirearms.mockReset().mockImplementation(async (input) => respond(input));
+  const changes: BrowseState[] = [];
+  function Harness() {
+    const [browse, setBrowse] = useState<BrowseState>({
+      query: "",
+      groupBy: undefined,
+      includeDisposed: false,
+      photos: "any",
+      view: "list",
+      ...initial,
+    });
+    return (
+      <CollectionContext.Provider value={state}>
+        <CollectionPage
+          browse={browse}
+          onBrowseChange={(next) => {
+            changes.push(next);
+            setBrowse(next);
+          }}
+        />
+      </CollectionContext.Provider>
+    );
+  }
+  render(<Harness />);
+  return changes;
+}
+
+/** Answers as the backend would for the fixtures above. */
+function backend(input: { query?: string; photos?: string; includeDisposed?: boolean }) {
+  const firearms = ([summary, photographed, sold] as FirearmSummary[]).filter(
+    (f) =>
+      (input.includeDisposed || f.status === "active") &&
+      (!input.photos ||
+        input.photos === "any" ||
+        (input.photos === "with") === (f.thumbnailPhotoId !== null)) &&
+      (!input.query || `${f.make} ${f.model}`.toLowerCase().includes(input.query.toLowerCase())),
+  );
+  const shownValue = firearms
+    .filter((f) => f.status === "active")
+    .reduce((n, f) => n + (f.estimatedValue ?? 0), 0);
+  return { groups: firearms.length ? [{ key: "All", firearms }] : [], shownValue };
+}
+
+const heading = () =>
+  (document.querySelector(".hd-page-sub")?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+describe("the Filter menu (021 FR-001, contracts/ui-filters.md §1, §2)", () => {
+  it("takes the place of the Show disposed box, after Group by", async () => {
+    renderFiltered({}, backend);
+    const filter = await screen.findByRole("button", { name: "Filter, None" });
+    expect(screen.queryByRole("checkbox", { name: "Show disposed" })).not.toBeInTheDocument();
+    const groupBy = screen.getByRole("button", { name: "Group by, None" });
+    expect(groupBy.compareDocumentPosition(filter) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // 021 US1-1, US1-2
+  it("asks for the firearms without photos and shows them in list and tile views", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({}, backend);
+    await user.click(await screen.findByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Without photos" }));
+
+    expect(changes.at(-1)?.photos).toBe("without");
+    await waitFor(() =>
+      expect(listFirearms).toHaveBeenLastCalledWith(expect.objectContaining({ photos: "without" })),
+    );
+    expect(await screen.findByRole("button", { name: "Filter, 1 on" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Colt M1911A1")).not.toBeInTheDocument());
+    expect(screen.getByText("Colt Python")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Tiles" }));
+    expect(await screen.findByText("Colt Python")).toBeInTheDocument();
+    expect(screen.queryByText("Colt M1911A1")).not.toBeInTheDocument();
+  });
+});
+
+describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
+  it("is absent while there is no search and every filter is at its default", async () => {
+    renderFiltered({ includeDisposed: false, photos: "any" }, backend);
+    await screen.findByText("Colt Python");
+    expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
+  });
+
+  it.each([
+    ["a search alone", { query: "colt" }],
+    ["a photo filter alone", { photos: "without" as const }],
+    ["shown disposed firearms alone", { includeDisposed: true }],
+    ["a search and filters", { query: "colt", photos: "with" as const, includeDisposed: true }],
+  ])("clears %s in one click, keeping the grouping and view", async (_, initial) => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ ...initial, groupBy: "make", view: "tile" }, backend);
+    await user.click(await screen.findByRole("button", { name: "Reset all" }));
+
+    expect(changes.at(-1)).toEqual({
+      query: "",
+      groupBy: "make",
+      includeDisposed: false,
+      photos: "any",
+      view: "tile",
+    });
+    expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
+  });
+
+  it("leaves the filters on when only the search is cleared", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ query: "colt", photos: "with" }, backend);
+    await user.click(await screen.findByRole("button", { name: "Clear search" }));
+    expect(changes.at(-1)).toMatchObject({ query: "", photos: "with" });
+  });
+});
+
+describe("an empty filtered list (021 FR-007, US3-7, contracts/ui-filters.md §5)", () => {
+  it("says no firearms match the filters and offers to reset them and to include disposed ones", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ photos: "with" }, () => ({ groups: [], shownValue: 0 }));
+
+    expect(await screen.findByText("No firearms match the filters.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Include 1 disposed firearm" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(changes.at(-1)).toMatchObject({ query: "", includeDisposed: false, photos: "any" });
+  });
+
+  it("adds Reset filters under a search's own text while a filter is on", async () => {
+    renderFiltered({ query: "zzz", photos: "with" }, () => ({ groups: [], shownValue: 0 }));
+    expect(await screen.findByText(/Search looks through every field/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reset filters" })).toBeInTheDocument();
+  });
+});
+
+describe("the heading follows a narrowed list (021 FR-009, US4)", () => {
+  // 021 US4-1
+  it("counts the active firearms shown and their value, of the collection's", async () => {
+    renderFiltered({ photos: "with" }, backend);
+    await waitFor(() =>
+      expect(heading()).toBe(
+        "1 of 2 firearms · $2,400 of $16,735 estimated replacement value · 1 disposed",
+      ),
+    );
+  });
+
+  // 021 US4-2
+  it("follows a search the same way", async () => {
+    renderFiltered({ query: "Python" }, backend);
+    await waitFor(() =>
+      expect(heading()).toBe(
+        "1 of 2 firearms · $1,250 of $16,735 estimated replacement value · 1 disposed",
+      ),
+    );
+  });
+
+  // 021 US4-3, US4-4
+  it("reads as today with no search and Photos: Any, disposed firearms shown or not", async () => {
+    renderFiltered({ includeDisposed: true }, backend);
+    await screen.findByText("Mossberg 500");
+    expect(heading()).toBe("2 firearms · $16,735 estimated replacement value · 1 disposed");
+  });
+
+  // 021 US4-4
+  it("counts no disposed firearm shown in the shown count", async () => {
+    renderFiltered({ includeDisposed: true, photos: "without" }, backend);
+    await screen.findByText("Mossberg 500");
+    expect(heading()).toBe(
+      "1 of 2 firearms · $1,250 of $16,735 estimated replacement value · 1 disposed",
+    );
+  });
+
+  // 021 US4-5, FR-011
+  it("keeps the insurance banner's count of the whole collection", async () => {
+    const uninsured = { ...summary, insuranceWarning: "uninsured" as const };
+    renderFiltered({ photos: "with" }, backend, {
+      ...filtered,
+      firearms: [uninsured, photographed, sold],
+    });
+    await waitFor(() => expect(heading()).toMatch(/^1 of 2 firearms/));
+    expect(document.querySelector(".hd-attention")).toHaveTextContent(
+      "1 firearm is uninsured or under-insured",
+    );
   });
 });

@@ -17,10 +17,25 @@ export type GroupBy =
 
 export type InsuranceWarning = "none" | "uninsured" | "under_insured";
 
+/** Which records a list keeps by their own photos (021 FR-001, FR-013). */
+export type PhotoFilter = "any" | "with" | "without";
+
+/** What a list page's filters hold (021 data-model.md "Browse state"). */
+export interface Filters {
+  includeDisposed: boolean;
+  photos: PhotoFilter;
+}
+
+/** How many filters differ from their defaults (021 FR-006). */
+export function filtersOn({ includeDisposed, photos }: Filters): number {
+  return (includeDisposed ? 1 : 0) + (photos !== "any" ? 1 : 0);
+}
+
 export interface ListFirearmsInput {
   query?: string;
   groupBy?: GroupBy;
   includeDisposed?: boolean;
+  photos?: PhotoFilter;
   view?: "list" | "tile";
 }
 
@@ -67,6 +82,9 @@ export interface VisibleGroup extends FirearmGroup {
 
 export interface ListFirearmsOutput {
   groups: FirearmGroup[];
+  /** 021 FR-010: the value of the active firearms listed and of the active
+   * records mounted on them, each once. */
+  shownValue: number;
 }
 
 /** Which heading the grouping menu puts an option under (specs/005
@@ -102,5 +120,6 @@ export interface BrowseState {
   query: string;
   groupBy: GroupBy | undefined;
   includeDisposed: boolean;
+  photos: PhotoFilter;
   view: "list" | "tile";
 }

@@ -54,7 +54,14 @@
 
 **Decision**: the release-only rows of `tests/performance_test.rs` gain `list_firearms` and `list_accessories` with each photo choice at 10,000 records of which 5,000 have one photo, with and without a search and grouped, held to the 500 ms budget (SC-002). Timings are recorded here and in the pull request.
 
-**Measured**: _to be filled in from the release run._
+**Measured** (release build, the Linux dev container, 10,000 firearms and 10,000 accessories with their mounts, half of each with one photo, `the_photo_filter_lists_within_budget_at_10k_plus_10k_records`):
+
+| Choice | `list_firearms` alone / search / two-character search / grouped | `list_accessories` alone / search / two-character search / grouped |
+|---|---|---|
+| With photos | 63 / 49 / 50 / 55 ms | 54 / 34 / 36 / 50 ms |
+| Without photos | 56 / 54 / 56 / 65 ms | 51 / 40 / 36 / 81 ms |
+
+Every row is far inside the 500 ms budget; `shownValue`'s walk of the mounts below 5,000 listed firearms is included in the firearm rows.
 
 ## §9 Attack surface
 

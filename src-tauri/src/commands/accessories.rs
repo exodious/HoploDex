@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
 use crate::commands::firearms::{
-    DeleteResult, DisposeInput, Disposition, HistoryChoice, UNSPECIFIED,
+    DeleteResult, DisposeInput, Disposition, HistoryChoice, PhotoFilter, UNSPECIFIED,
 };
 use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_input};
 use crate::models::disposition_history::DispositionHistoryEntry;
@@ -68,6 +68,9 @@ pub struct ListAccessoriesInput {
     pub group_by: Option<AccessoryGroupBy>,
     #[serde(default)]
     pub include_disposed: bool,
+    /// 021 FR-013: by the accessory's own photos; `Any` when left out.
+    #[serde(default)]
+    pub photos: PhotoFilter,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -498,6 +501,9 @@ pub mod ops {
                  FROM accessories a
                  JOIN accessory_kinds k ON k.id = a.accessory_kind_id
                  WHERE (:include_disposed = 1 OR a.status = 'active')
+                   -- 021 research.md §1, as list_firearms.
+                   AND (:photos = 'any'
+                        OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.accessory_id = a.id))
                    AND (:has_query = 0
                         OR (:short_query = 0 AND a.id IN
                               (SELECT rowid FROM accessories_fts WHERE accessories_fts MATCH :query))
@@ -521,6 +527,7 @@ pub mod ops {
             .query_map(
                 named_params! {
                     ":include_disposed": input.include_disposed,
+                    ":photos": input.photos.as_sql(),
                     ":has_query": has_query,
                     ":short_query": short_query,
                     ":query": fts_query,

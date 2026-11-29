@@ -23,7 +23,13 @@ async function chooseFolder(user: ReturnType<typeof userEvent.setup>, path: stri
   await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
 }
 
-const browse = { query: "", groupBy: undefined, includeDisposed: false, view: "list" } as const;
+const browse = {
+  query: "",
+  groupBy: undefined,
+  includeDisposed: false,
+  photos: "any",
+  view: "list",
+} as const;
 
 /** 006 contracts/tauri-commands.md `get_export_scope`'s output. */
 function scope(overrides: Partial<ExportScope> = {}): ExportScope {
@@ -559,7 +565,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false },
+      filter: { query: "glock", includeDisposed: false, photos: "any" },
     });
   });
 
@@ -671,5 +677,39 @@ describe("ExportDialog opens at the size it keeps (#116)", () => {
       screen.getByText("Exports 4 firearms, 2 accessories and 0 insurance policies."),
     ).toBeInTheDocument();
     expect(importExportService.getExportScope).toHaveBeenCalledTimes(2);
+  });
+});
+
+// 021 FR-012, contracts/ui-filters.md §6: "Current results" follows the photo filter.
+describe("ExportDialog with the photo filter (021 US3-9)", () => {
+  const description = async () => {
+    const option = await screen.findByRole("radio", { name: /Current results/ });
+    return option.closest("label")?.textContent ?? "";
+  };
+
+  it("offers the current results for a photo filter alone and sends it", async () => {
+    await renderDialog({ ...browse, photos: "without" });
+    expect(await description()).toContain("Active firearms without photos.");
+    expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
+      scope: "filtered",
+      filter: { query: undefined, includeDisposed: false, photos: "without" },
+    });
+  });
+
+  it.each([
+    [{ photos: "with" as const }, "Active firearms with photos."],
+    [{ photos: "with" as const, includeDisposed: true }, "Firearms with photos."],
+    [{ query: "colt" }, "Firearms matching “colt”, not counting disposed ones."],
+    [
+      { query: "colt", photos: "with" as const },
+      "Firearms matching “colt” with photos, not counting disposed ones.",
+    ],
+    [
+      { query: "colt", photos: "without" as const, includeDisposed: true },
+      "Firearms matching “colt” without photos.",
+    ],
+  ])("describes %o as %s", async (state, text) => {
+    await renderDialog({ ...browse, ...state });
+    expect(await description()).toContain(text);
   });
 });
