@@ -344,7 +344,7 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
     return render(
       <CollectionContext.Provider value={collectionWith(accessories)}>
         <AccessoriesPage
-          browse={{ query: "", groupBy: undefined, includeDisposed: false, view, sort }}
+          browse={{ query: "", groupBy: undefined, includeDisposed: false, photos: "any", view, sort }}
           onBrowseChange={() => {}}
         />
       </CollectionContext.Provider>,

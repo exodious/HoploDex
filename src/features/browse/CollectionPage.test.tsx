@@ -265,7 +265,7 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
     return render(
       <CollectionContext.Provider value={collection}>
         <CollectionPage
-          browse={{ query: "", groupBy: undefined, includeDisposed: false, view, sort }}
+          browse={{ query: "", groupBy: undefined, includeDisposed: false, photos: "any", view, sort }}
           onBrowseChange={() => {}}
         />
       </CollectionContext.Provider>,
