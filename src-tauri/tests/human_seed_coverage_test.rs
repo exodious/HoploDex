@@ -488,6 +488,59 @@ fn the_seeded_pending_changes_name_the_version_that_kept_them() {
     }
 }
 
+/// The 018 import samples do what their comment in the seed says, so a person
+/// trying File > Import sees date cells read, a skipped sheet, the ambiguous
+/// and two-digit-year messages, and the stop for a workbook with no table.
+#[test]
+fn the_date_and_sheet_import_samples_show_each_part_of_the_report() {
+    use hoplodex_lib::commands::import_export::ops as import_export_ops;
+    use hoplodex_lib::commands::import_export::{ImportFile, ImportSessionStore};
+    use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
+
+    let dir = TempDir::new().unwrap();
+    let samples = human_seed::write_import_samples(dir.path());
+    let import = |name: &str| {
+        let format =
+            if name.ends_with(".xlsx") { SpreadsheetFormat::Xlsx } else { SpreadsheetFormat::Csv };
+        let db = support::TestDb::new();
+        let files = [ImportFile { file_path: samples.join(name), format }];
+        let result = support::try_read_files(&files).and_then(|tables| {
+            import_export_ops::import_collection(
+                &db.conn,
+                tables,
+                &ImportSessionStore::new(),
+                &mut |_, _| {},
+            )
+        });
+        (db, result)
+    };
+
+    let (db, result) = import("import-dates-and-sheets.xlsx");
+    let result = result.unwrap();
+    assert_eq!(result.imported_count, 4, "{:?}", result.row_errors);
+    assert_eq!(result.row_errors.len(), 1);
+    assert!(result.row_errors[0].message.contains("could be 3 April 2024 or March 4, 2024"));
+    let skipped: Vec<_> = result.skipped_sheets.iter().map(|s| s.sheet.as_str()).collect();
+    assert_eq!(skipped, ["Notes"]);
+    let acquired: String = db
+        .conn
+        .query_row("SELECT acquisition_date FROM firearms WHERE model = 'Cell'", [], |row| {
+            row.get(0)
+        })
+        .unwrap();
+    assert_eq!(acquired, "2024-03-01");
+
+    let (_, result) = import("import-written-dates.csv");
+    let result = result.unwrap();
+    assert_eq!(result.imported_count, 4, "{:?}", result.row_errors);
+    assert_eq!(result.row_errors.len(), 2);
+
+    let (_, result) = import("import-no-table.xlsx");
+    assert!(
+        result.unwrap_err().message.contains("no sheet is a HoploDex firearm or accessory table")
+    );
+}
+
 /// 008 FR-006: `import-refused-too-many-sheets.xlsx` is over the import's
 /// sheet limit, so a person trying File > Import sees the refusal, and the
 /// reader names the file and the limit.

@@ -150,6 +150,15 @@ export interface ImportResult {
   derivedCalibers: DerivedCaliber[];
   /** Rows imported or awaiting a decision, never failed ones. */
   snappedValues: SnappedValue[];
+  /** 018 FR-009, FR-011: each workbook sheet that is no table, in file order. */
+  skippedSheets: SkippedSheet[];
+}
+
+/** A workbook's sheet the import skipped, and why (018 FR-011). */
+export interface SkippedSheet {
+  file: string;
+  sheet: string;
+  message: string;
 }
 
 export type ConflictAction = "skip" | "overwrite" | "duplicate";

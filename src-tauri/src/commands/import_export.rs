@@ -32,7 +32,7 @@ use crate::services::record_id;
 use crate::services::sandbox::{Need, Reach};
 use crate::services::spreadsheet::{
     self, AccessoryExportRow, FirearmExportRow, RawAccessoryRow, RawImportRow, ReadTable,
-    SpreadsheetFormat, TableKind, TableRows, dollars_to_string, parse_scaled_decimal,
+    SpreadsheetFormat, TableRows, dollars_to_string, parse_import_date, parse_scaled_decimal,
     parse_whole_dollars, scaled_to_string, write_accessory_csv, write_firearm_csv, write_workbook,
 };
 use crate::services::suggestions::{FieldVocabulary, SheetSpellings, snap_for_import};
@@ -161,6 +161,18 @@ pub struct ImportResult {
     /// 004 FR-026, SC-007: every value the import changed to a spelling already
     /// in use. Imported and conflict rows only.
     pub snapped_values: Vec<SnappedValue>,
+    /// 018 FR-009, FR-011: each workbook sheet that is no table, in the order
+    /// the files hold them. Nothing on them was read as a record.
+    pub skipped_sheets: Vec<SkippedSheet>,
+}
+
+/// A workbook's sheet the import skipped, and why (018 FR-011).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SkippedSheet {
+    pub file: String,
+    pub sheet: String,
+    pub message: String,
 }
 
 /// A caliber worked out from the row's cartridge (004 FR-025).
@@ -1551,11 +1563,11 @@ pub mod ops {
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
             acquisition_source: raw.acquisition_source.clone(),
-            acquisition_date: raw.acquisition_date.clone(),
+            acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
             disposition_recipient: raw.disposition_recipient.clone(),
-            disposition_date: raw.disposition_date.clone(),
+            disposition_date: parse_import_date("disposition_date", &raw.disposition_date)?,
             disposition_price: parse_whole_dollars("disposition_price", &raw.disposition_price)?,
             insurance_policy_id,
             scheduled_coverage_amount: parse_whole_dollars(
@@ -1582,9 +1594,12 @@ pub mod ops {
             action_type_id,
             registration_class_id,
             registration_form: raw.registration_form.clone(),
-            // Read as `acquisition_date` is: the cell as text, then
+            // Read as `acquisition_date` is (018 FR-001), then checked by
             // `validate_firearm_input`'s `checked_date`.
-            registration_approved: raw.registration_approved.clone(),
+            registration_approved: parse_import_date(
+                "registration_approved",
+                &raw.registration_approved,
+            )?,
             registered_to: raw.registered_to.clone(),
             // The row's mounted_on is resolved once every row is settled
             // (006 research.md §18), never while it is parsed.
@@ -1652,11 +1667,11 @@ pub mod ops {
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
             acquisition_source: raw.acquisition_source.clone(),
-            acquisition_date: raw.acquisition_date.clone(),
+            acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
             disposition_recipient: raw.disposition_recipient.clone(),
-            disposition_date: raw.disposition_date.clone(),
+            disposition_date: parse_import_date("disposition_date", &raw.disposition_date)?,
             disposition_price: parse_whole_dollars("disposition_price", &raw.disposition_price)?,
             insurance_policy_id,
             scheduled_coverage_amount: parse_whole_dollars(
@@ -2289,15 +2304,18 @@ pub mod ops {
     /// A table's rows and where they were read from.
     type Named<T> = Option<(Place, Vec<T>)>;
 
+    /// The tables of one import, and the sheets it skipped.
+    type Collected = (Named<RawImportRow>, Named<RawAccessoryRow>, Vec<SkippedSheet>);
+
     /// 006 FR-022: the tables read from the files (`import_reader::read_files`),
     /// as the firearm table and the accessory table, each with its source's
-    /// name; stops with `VALIDATION_ERROR` naming the file (and the sheet)
-    /// when two sheets hold the same table.
-    fn collect_tables(
-        tables: Vec<ReadTable>,
-    ) -> Result<(Named<RawImportRow>, Named<RawAccessoryRow>), CommandError> {
+    /// name, and the workbook sheets that were no table (018 FR-011); stops
+    /// with `VALIDATION_ERROR` naming the file (and the sheet) when two sheets
+    /// hold the same table.
+    fn collect_tables(tables: Vec<ReadTable>) -> Result<Collected, CommandError> {
         let mut firearms: Named<RawImportRow> = None;
         let mut accessories: Named<RawAccessoryRow> = None;
+        let mut skipped = Vec::new();
         let same_table = |(file, sheet): &Place, second: &ReadTable, noun: &str| {
             CommandError::new(
                 "VALIDATION_ERROR",
@@ -2310,10 +2328,6 @@ pub mod ops {
             )
         };
         for table in tables {
-            debug_assert!(matches!(
-                table.rows.kind(),
-                TableKind::Firearms | TableKind::Accessories
-            ));
             match (&table.rows, &firearms, &accessories) {
                 (TableRows::Firearms(_), Some((first, _)), _) => {
                     return Err(same_table(first, &table, "firearms"));
@@ -2327,9 +2341,14 @@ pub mod ops {
             match table.rows {
                 TableRows::Firearms(rows) => firearms = Some((place, rows)),
                 TableRows::Accessories(rows) => accessories = Some((place, rows)),
+                TableRows::Skipped(reason) => skipped.push(SkippedSheet {
+                    file: place.0,
+                    sheet: place.1.unwrap_or_default(),
+                    message: reason.notice().to_owned(),
+                }),
             }
         }
-        Ok((firearms, accessories))
+        Ok((firearms, accessories, skipped))
     }
 
     /// The record identifier `record` has now (`NOT_FOUND` when it is gone).
@@ -2485,7 +2504,7 @@ pub mod ops {
         record_imported: &dyn Fn(u64),
     ) -> Result<ImportResult, CommandError> {
         log::debug!("import: matching and saving what was read");
-        let (firearm_table, accessory_table) = collect_tables(tables)?;
+        let (firearm_table, accessory_table, skipped_sheets) = collect_tables(tables)?;
         let (firearm_place, firearm_rows) = firearm_table.unwrap_or_default();
         let (accessory_place, accessory_rows) = accessory_table.unwrap_or_default();
         let snapping = Snapping::new(conn, &firearm_rows, &accessory_rows)?;
@@ -2578,6 +2597,7 @@ pub mod ops {
             warnings: run.warnings,
             derived_calibers: run.derived_calibers,
             snapped_values: run.snapped_values,
+            skipped_sheets,
         })
     }
 

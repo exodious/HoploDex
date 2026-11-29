@@ -53,6 +53,7 @@ const result: ImportResult = {
   warnings: [],
   derivedCalibers: [],
   snappedValues: [],
+  skippedSheets: [],
   conflicts: [
     {
       conflictId: "c1",
@@ -1177,5 +1178,96 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     expect(importExportService.importCollection).not.toHaveBeenCalled();
     expect(screen.getByText("/data/firearms.csv")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+});
+
+describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
+  const notes = {
+    file: "inventory.xlsx",
+    sheet: "Notes",
+    message: "Its header has neither a firearm_type nor a kind column.",
+  };
+  const both = {
+    file: "inventory.xlsx",
+    sheet: "Summary",
+    message: "Its header has both a firearm_type and a kind column.",
+  };
+
+  async function importWith(overrides: Partial<ImportResult>) {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.importCollection).mockResolvedValue({
+      ...result,
+      conflicts: [],
+      ...overrides,
+    });
+    render(
+      <CollectionContext.Provider value={collection}>
+        <ImportDialog open onOpenChange={vi.fn()} />
+      </CollectionContext.Provider>,
+    );
+    await chooseFile(user, "/tmp/inventory.xlsx");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    return user;
+  }
+
+  it("names each skipped sheet and why, before the rows that failed (018 US2-1, US2-7, FR-011)", async () => {
+    await importWith({
+      skippedSheets: [notes, both],
+      rowErrors: [{ table: "firearms", row: 7, message: "Unknown firearm type: Pistols" }],
+    });
+
+    const section = (await screen.findByRole("heading", { name: "Sheets that weren’t imported" }))
+      .parentElement!;
+    expect(section).toHaveTextContent("so nothing on them was read");
+    const rows = within(section)
+      .getAllByRole("listitem")
+      .map((item) => [...item.querySelectorAll("span")].map((part) => part.textContent));
+    expect(rows).toEqual([
+      ["inventory.xlsx, sheet “Notes”", notes.message],
+      ["inventory.xlsx, sheet “Summary”", both.message],
+    ]);
+    // Above the row errors, and counted in no tally box.
+    const failed = screen.getByRole("heading", { name: "Rows that couldn’t be imported" });
+    expect(section.compareDocumentPosition(failed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      [...document.querySelectorAll(".hd-tally__label")].map((label) => label.textContent),
+    ).toEqual(["added", "updated", "skipped", "failed"]);
+    // The summary a screen reader hears says so (018 US2-7).
+    expect(screen.getByText(/2 sheets weren’t imported\./)).toHaveClass("hd-sr-only");
+  });
+
+  it("says one sheet in the singular, and nothing when no sheet was skipped (018 FR-011)", async () => {
+    await importWith({ skippedSheets: [notes] });
+    expect(await screen.findByText(/1 sheet wasn’t imported\./)).toBeInTheDocument();
+  });
+
+  it("shows no section when every sheet was a table (018 FR-011)", async () => {
+    await importWith({});
+    await screen.findByRole("button", { name: "Done" });
+    expect(screen.queryByRole("heading", { name: "Sheets that weren’t imported" })).toBeNull();
+    expect(screen.queryByText(/imported\.$/)).toBeNull();
+  });
+
+  it("keeps the skipped sheets while the matching rows are decided (018 FR-012)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.importCollection).mockResolvedValue({
+      ...result,
+      conflicts: [result.conflicts[0]],
+      skippedSheets: [notes],
+    });
+    vi.mocked(importExportService.resolveImportConflicts).mockResolvedValue({
+      resolvedCount: 1,
+      unresolved: [],
+      warnings: [],
+    });
+    await importTheFile(user);
+    expect(screen.getByRole("heading", { name: "Sheets that weren’t imported" })).toBeVisible();
+
+    await user.click(screen.getByRole("radio", { name: "Keep existing" }));
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+
+    await screen.findByText(/Resolved 1 matching row/);
+    expect(screen.getByRole("heading", { name: "Sheets that weren’t imported" })).toBeVisible();
+    expect(screen.getByText("inventory.xlsx, sheet “Notes”")).toBeVisible();
   });
 });

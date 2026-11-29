@@ -491,6 +491,8 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
             accessories: result.importedAccessoryCount,
           })}
           . {count(result.rowErrors.length, "row", "rows")} failed.
+          {result.skippedSheets.length > 0 &&
+            ` ${count(result.skippedSheets.length, "sheet wasn’t", "sheets weren’t")} imported.`}
         </p>
 
         <ReportDisclosure
@@ -513,6 +515,28 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
             text: `${SNAPPED_FIELD_LABELS[snapped.field] ?? snapped.field}: “${snapped.sheetValue}” → “${snapped.recordedValue}”`,
           }))}
         />
+
+        {result.skippedSheets.length > 0 && (
+          <section className="hd-io-section" aria-labelledby="skipped-sheets-title">
+            <h3 className="hd-io-section__title" id="skipped-sheets-title">
+              Sheets that weren’t imported
+            </h3>
+            <p className="hd-form-note">
+              These sheets aren’t firearm or accessory tables, so nothing on them was read. The
+              other sheets were imported.
+            </p>
+            <ul className="hd-row-errors hd-row-errors--info">
+              {result.skippedSheets.map((skipped) => (
+                <li key={`${skipped.file}-${skipped.sheet}`}>
+                  <span className="hd-row-errors__row hd-num">
+                    {skipped.file}, sheet “{skipped.sheet}”
+                  </span>
+                  <span>{skipped.message}</span>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
 
         {result.rowErrors.length > 0 && (
           <section className="hd-io-section" aria-labelledby="row-errors-title">

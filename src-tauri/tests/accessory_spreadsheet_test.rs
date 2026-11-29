@@ -2234,7 +2234,9 @@ fn a_workbook_holding_two_firearm_sheets_stops_the_import_naming_the_file() {
 }
 
 #[test]
-fn a_non_blank_sheet_that_is_neither_table_stops_the_import_naming_the_file_and_the_sheet() {
+fn a_non_blank_sheet_that_is_neither_table_is_skipped_naming_the_file_and_the_sheet() {
+    // Amended by 018 FR-009, FR-011: a workbook's sheet that is no table no
+    // longer stops the import; it is skipped and named in the report.
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
     let path = dir.path().join("book.xlsx");
@@ -2246,10 +2248,12 @@ fn a_non_blank_sheet_that_is_neither_table_stops_the_import_naming_the_file_and_
         ],
     );
 
-    let err = import_err(&db, &[&path]);
+    let result = import(&db, &ImportSessionStore::new(), &[&path]);
 
-    assert_stopped_with(&err, &db);
-    assert!(err.message.contains("book.xlsx") && err.message.contains("Notes"), "{}", err.message);
+    assert_eq!(result.imported_count, 1, "{:?}", result.row_errors);
+    let skipped: Vec<_> =
+        result.skipped_sheets.iter().map(|s| (s.file.as_str(), s.sheet.as_str())).collect();
+    assert_eq!(skipped, [("book.xlsx", "Notes")]);
 }
 
 #[test]

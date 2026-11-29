@@ -295,6 +295,7 @@ fn makes(table: &ReadTable) -> Vec<String> {
     match &table.rows {
         TableRows::Firearms(rows) => rows.iter().map(|r| r.make.clone().unwrap()).collect(),
         TableRows::Accessories(rows) => rows.iter().map(|r| r.make.clone().unwrap()).collect(),
+        TableRows::Skipped(_) => Vec::new(),
     }
 }
 
