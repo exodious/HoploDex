@@ -414,6 +414,21 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
 
 const POLICY = "E2E Collector Rider";
 
+/** Waits for an open alert dialog whose text holds `text`. */
+async function waitForAlertText(text: string) {
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (wanted: string) =>
+          [...document.querySelectorAll('[role="alertdialog"]')].some((dialog) =>
+            dialog.textContent?.includes(wanted),
+          ),
+        text,
+      ),
+    { timeout: 10000, timeoutMsg: `no dialog says "${text}"` },
+  );
+}
+
 describe("019 US1 - Keep a policy's paperwork with the policy", () => {
   const PHOTO_REFUSED =
     "wasn't attached. A policy has no photos; documents can be PDF, TIFF, text, CSV, RTF, Word, spreadsheet or OpenDocument files.";
@@ -476,8 +491,12 @@ describe("019 US1 - Keep a policy's paperwork with the policy", () => {
     // In another app, after the native confirmation, which the E2E build
     // answers "open" (wdio.conf.ts): the copy is the stored bytes.
     await chooseRowAction("declarations.pdf", "Open in another app…");
-    await settle();
-    await expect($$(".hd-toast--error")).toBeElementsArrayOfSize(0);
+    await browser.waitUntil(
+      async () =>
+        (await toasts()).some((t) => t.includes("Opened declarations.pdf in another app.")),
+      { timeout: 10000, timeoutMsg: "the policy's document never opened in another app" },
+    );
+    expect((await toasts()).filter((t) => t.includes("couldn't be opened"))).toEqual([]);
     if (openedRoot) {
       const copies = filesUnder(openedRoot).filter((file) => file.endsWith("declarations.pdf"));
       expect(copies.length).toBe(1);
@@ -490,7 +509,7 @@ describe("019 US1 - Keep a policy's paperwork with the policy", () => {
       return Boolean(button);
     }, "Delete letter from the insurer.txt");
     expect(asked).toBe(true);
-    await $("[role=alertdialog]*=removed from this policy").waitForExist();
+    await waitForAlertText("removed from this policy");
     await clickButton("Delete document");
     await $(".hd-doc__name=letter from the insurer.txt").waitForExist({ reverse: true });
     await expect($$(".hd-doc")).toBeElementsArrayOfSize(1);
@@ -510,9 +529,7 @@ describe("019 US2 - Delete a policy and its documents together", () => {
       return Boolean(button);
     }, `Delete ${POLICY}`);
     expect(opened).toBe(true);
-    await $(
-      "[role=alertdialog]*=Its document is deleted with it, and can't be recovered.",
-    ).waitForExist();
+    await waitForAlertText("Its document is deleted with it, and can't be recovered.");
     await shot("019-policy-delete-dialog");
     await clickButton("Delete policy");
 

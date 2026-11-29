@@ -810,11 +810,19 @@ for (const theme of ["Light", "Dark"] as const) {
       await clickEl("button.hd-policy__open=Collector Schedule");
       await $(".hd-backlink").waitForExist();
       // 019 FR-002, FR-013: its documents in the column beside the card.
-      await $(".hd-record__side .hd-doc").waitForExist();
+      await $(".hd-record__side .hd-docs").waitForExist();
       await shot(`10-policy-${suffix}`, { fullPage: true });
       // 019 FR-006: the delete dialog says how many documents go with it.
       await clickEl('.hd-policy__actions button[aria-label="Delete Collector Schedule"]');
-      await $("[role=alertdialog]*=deleted with it, and can't be recovered").waitForExist();
+      await browser.waitUntil(
+        () =>
+          browser.execute(() =>
+            [...document.querySelectorAll('[role="alertdialog"]')].some((dialog) =>
+              dialog.textContent?.includes("deleted with it, and can't be recovered"),
+            ),
+          ),
+        { timeout: 10000, timeoutMsg: "the policy's delete dialog never named its documents" },
+      );
       await shot(`10a-policy-delete-${suffix}`);
       await closeDialog();
       await back();
