@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers remain, each a decision for the owner: which written date forms count as "within reason" (FR-005), how an ambiguous written date is handled (FR-006), and whether a two-digit year is read (Edge Cases). They go to the owner with clarify's questions, before `/speckit-plan`.
+- The three [NEEDS CLARIFICATION] markers (written date forms, ambiguous dates, two-digit years) were settled by the owner with clarify's four other questions on 2026-11-28 (spec.md, Clarifications).
 - The spec names column headers (`firearm_type`, `kind`, `acquisition_date`) because they are what the user writes in their spreadsheet, not implementation.
