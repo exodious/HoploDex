@@ -26,6 +26,7 @@ const SAVED: BackupSettingsSaved = {
       location: { kind: "custom", path: NEW, available: true },
     },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+    review: { valueMonths: 12, verificationMonths: 12 },
   },
   existingBackups: { action: "move", movedCount: 3, leftBehind: null },
 };

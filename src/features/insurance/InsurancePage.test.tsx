@@ -712,3 +712,54 @@ describe("The Insurance page's search (024)", () => {
     expect(box()).toHaveValue("optics");
   });
 });
+
+// 023 FR-017 (023 contracts/ui-review-dates.md §8).
+describe("InsurancePage values not updated within the period (023 US2-3)", () => {
+  const dated = (id: number, overrides: Partial<FirearmSummary> = {}): FirearmSummary => ({
+    ...colt,
+    id,
+    serialNumber: `OD-${id}`,
+    ...overrides,
+  });
+  function renderWith(
+    firearms: FirearmSummary[],
+    accessories: AccessorySummary[],
+    valueMonths = 12,
+  ) {
+    renderPage({
+      ...collectionWith(summaryWith(), accessories),
+      firearms,
+      firearmsById: new Map(firearms.map((f) => [f.id, f])),
+      reviewPeriods: { valueMonths, verificationMonths: 12 },
+    });
+  }
+  const line = () => document.querySelector<HTMLElement>(".hd-overview__stale");
+
+  it("counts the out-of-date values by kind, worded with the period, in the neutral style", () => {
+    renderWith(
+      [dated(1, { valueOverdue: true }), dated(2, { valueOverdue: true }), dated(3)],
+      [accessory(11, { valueOverdue: true })],
+    );
+    expect(line()).toHaveTextContent(
+      "2 firearms and 1 accessory have values not updated in over a year, so these totals may be out of date.",
+    );
+    expect(line()!.className).toBe("hd-overview__stale");
+    expect(
+      within(screen.getByRole("region", { name: "Coverage of the collection's value" })).getByText(
+        /not updated in over a year/,
+      ),
+    ).toBe(line());
+  });
+
+  it("says it in the singular, with the database's period", () => {
+    renderWith([dated(1, { valueOverdue: true })], [], 24);
+    expect(line()).toHaveTextContent(
+      "1 firearm has a value not updated in over 2 years, so these totals may be out of date.",
+    );
+  });
+
+  it("leaves out disposed records, and shows nothing when no value is out of date", () => {
+    renderWith([dated(1, { status: "disposed", valueOverdue: true }), dated(2)], []);
+    expect(line()).toBeNull();
+  });
+});

@@ -37,6 +37,7 @@ const status = {
       },
     },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+    review: { valueMonths: 12, verificationMonths: 12 },
   },
   pendingChanges: null,
   notes: {

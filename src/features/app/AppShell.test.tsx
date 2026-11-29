@@ -272,6 +272,7 @@ const session = {
         location: { kind: "default", path: "/tmp/HoploDex backups", available: true },
       },
       lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+      review: { valueMonths: 12, verificationMonths: 12 },
     },
   },
 } as unknown as SessionState;

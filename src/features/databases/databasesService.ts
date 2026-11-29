@@ -1,5 +1,6 @@
 import { CommandFailure, invoke, listen } from "../../services/tauriClient";
 import type { ChosenPath } from "../import-export/types";
+import type { ReviewPeriods } from "../review/types";
 import type { SessionScope } from "../session/sessionScope";
 import type {
   BackupCheck,
@@ -128,6 +129,14 @@ export function updateLockSettings(
   input: LockSettingsInput,
 ): Promise<CollectionSettings> {
   return scope.invoke<CollectionSettings>("update_lock_settings", { ...input });
+}
+
+/** Saves the open database's review periods (023 FR-013), in months. */
+export function updateReviewSettings(
+  scope: SessionScope,
+  input: ReviewPeriods,
+): Promise<CollectionSettings> {
+  return scope.invoke<CollectionSettings>("update_review_settings", { ...input });
 }
 
 /** Notices came for a chooser already showing, such as the operation a
