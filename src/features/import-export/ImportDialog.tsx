@@ -605,8 +605,8 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               Sheets that weren’t imported
             </h3>
             <p className="hd-form-note">
-              These sheets aren’t firearm, accessory or policy tables, so nothing on them was
-              read. The other sheets were imported.
+              These sheets aren’t firearm, accessory or policy tables, so nothing on them was read.
+              The other sheets were imported.
             </p>
             <ul className="hd-row-errors hd-row-errors--info">
               {/* Two picked files can share a name, and their sheets too. */}
