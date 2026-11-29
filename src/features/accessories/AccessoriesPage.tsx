@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Icon, SegmentedControl } from "../../components";
+import { Button, Icon, SegmentedControl } from "../../components";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
@@ -7,11 +7,14 @@ import { useNavigation } from "../app/navigation";
 import { CoverageCell } from "../browse/CoverageCell";
 import { FirearmThumbnail } from "../browse/FirearmThumbnail";
 import { MountLines } from "../browse/MountLines";
+import { FilterMenu, ResetAllButton } from "../browse/FilterMenu";
 import { GroupByMenu } from "../browse/GroupByMenu";
 import { GroupedTable } from "../browse/GroupedTable";
 import type { TableColumn } from "../browse/GroupedTable";
 import type { GroupByOption } from "../browse/GroupByMenu";
 import { useRenderLimit } from "../browse/renderLimit";
+import { filtersOn } from "../browse/types";
+import type { PhotoFilter } from "../browse/types";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { hasAny } from "../mounts/recordCounts";
@@ -29,6 +32,7 @@ export interface AccessoryBrowseState {
   query: string;
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
+  photos: PhotoFilter;
   view: "list" | "tile";
 }
 
@@ -85,7 +89,12 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const scope = useSessionScope();
   const { accessories, loaded, revision } = useCollection();
   const { open, openDialog } = useNavigation();
-  const [groups, setGroups] = useState<AccessoryGroup[] | null>(null);
+  // The list as fetched, with whether its search or photo choice narrowed it
+  // (021 FR-009, FR-013: the heading follows the list it describes).
+  const [listing, setListing] = useState<{ groups: AccessoryGroup[]; narrowed: boolean } | null>(
+    null,
+  );
+  const groups = listing?.groups ?? null;
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -94,7 +103,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed]),
+    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.photos]),
   );
 
   function update(patch: Partial<AccessoryBrowseState>) {
@@ -109,10 +118,11 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         query: query || undefined,
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
+        photos: browse.photos,
       })
       .then((result) => {
         if (cancelled) return;
-        setGroups(result.groups);
+        setListing({ groups: result.groups, narrowed: query !== "" || browse.photos !== "any" });
         setError(null);
       })
       .catch((e) => {
@@ -126,13 +136,18 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, revision]);
+  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.photos, revision]);
 
   useSearchShortcut(searchRef);
 
   const activeCount = accessories.filter((a) => a.status === "active").length;
   const disposedCount = accessories.length - activeCount;
   const shown = useMemo(() => groups?.flatMap((group) => group.accessories) ?? [], [groups]);
+  const filters = { includeDisposed: browse.includeDisposed, photos: browse.photos };
+  const anyFilterOn = filtersOn(filters) > 0;
+  const shownCount = listing?.narrowed
+    ? shown.filter((a) => a.status === "active").length
+    : undefined;
   const visibleGroups = useMemo(
     () => truncateGroups(groups ?? [], renderLimit),
     [groups, renderLimit],
@@ -181,7 +196,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
 
   return (
     <>
-      <PageHeader activeCount={activeCount} disposedCount={disposedCount}>
+      <PageHeader activeCount={activeCount} disposedCount={disposedCount} shownCount={shownCount}>
         {addButton}
       </PageHeader>
 
@@ -200,12 +215,12 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           options={GROUP_BY_OPTIONS}
           noneLabel="No grouping"
         />
+        <FilterMenu noun="accessories" {...filters} onChange={update} />
+        <ResetAllButton
+          visible={browse.query.trim() !== "" || anyFilterOn}
+          onReset={() => update({ query: "", includeDisposed: false, photos: "any" })}
+        />
         <div className="hd-toolbar__end">
-          <Checkbox
-            label="Show disposed"
-            checked={browse.includeDisposed}
-            onCheckedChange={(checked) => update({ includeDisposed: checked })}
-          />
           <SegmentedControl<AccessoryBrowseState["view"]>
             label="View"
             hideLabel
@@ -244,8 +259,19 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           <p className="hd-empty__text">
             {query
               ? "Search looks through every field, including notes and serial numbers. Try a shorter or different term."
-              : "No accessories to show."}
+              : anyFilterOn
+                ? "No accessories match the filters."
+                : "No accessories to show."}
           </p>
+          {anyFilterOn && (
+            <button
+              type="button"
+              className="hd-link"
+              onClick={() => update({ includeDisposed: false, photos: "any" })}
+            >
+              Reset filters
+            </button>
+          )}
           {!browse.includeDisposed && disposedCount > 0 && (
             <button
               type="button"
@@ -273,7 +299,11 @@ function PageHeader({
   activeCount,
   disposedCount,
   children,
+  shownCount,
 }: {
+  /** While a search or the photo filter narrows the list: the active
+   * accessories it shows (021 FR-013). */
+  shownCount?: number;
   activeCount: number;
   disposedCount: number;
   children?: React.ReactNode;
@@ -285,7 +315,14 @@ function PageHeader({
         <p className="hd-page-sub">
           {activeCount + disposedCount === 0 ? null : (
             <>
-              <strong className="hd-num">{activeCount}</strong>{" "}
+              {shownCount === undefined ? (
+                <strong className="hd-num">{activeCount}</strong>
+              ) : (
+                <>
+                  <strong className="hd-num">{shownCount}</strong> of{" "}
+                  <span className="hd-num">{activeCount}</span>
+                </>
+              )}{" "}
               {activeCount === 1 ? "accessory" : "accessories"}
               {disposedCount > 0 && (
                 <>

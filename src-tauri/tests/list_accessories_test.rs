@@ -702,3 +702,58 @@ mod document_names {
         assert_eq!(firearms_found(&db, "bill of sale"), [firearm_id]);
     }
 }
+
+// --- 021: the photo filter (021 FR-013) ---------------------------------------------------
+
+fn photograph(db: &TestDb, record: RecordRef) {
+    hoplodex_lib::commands::photos::ops::add_photo(
+        &db.conn,
+        record,
+        &support::sample_png_bytes(),
+        "photo.png",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_photo_choice_keeps_the_accessories_with_or_without_photos_of_their_own() {
+    // 021 US5-1, US5-2, FR-013
+    let db = TestDb::new();
+    let with = create(&db, &accessory(OPTIC, "Aimpoint", "CompM4"));
+    photograph(&db, RecordRef::Accessory(with));
+    let without = create(&db, &accessory(SLING, "Magpul", "MS1"));
+    // Mounted on a firearm with photos, without one of its own.
+    let on_photographed = create(&db, &accessory(MAGAZINE, "Magpul", "PMAG"));
+    let host = firearm_ops::create_firearm(&db.conn, &firearm("Colt", "M4", "PH-1"), false, None)
+        .unwrap()
+        .id;
+    photograph(&db, RecordRef::Firearm(host));
+    mount(&db, RecordRef::Accessory(on_photographed), RecordRef::Firearm(host));
+
+    let mut listed = ids(&all(&list(&db, json!({ "photos": "with" }))));
+    listed.sort();
+    assert_eq!(listed, [with]);
+    let mut listed = ids(&all(&list(&db, json!({ "photos": "without" }))));
+    listed.sort();
+    assert_eq!(listed, [without, on_photographed]);
+    assert_eq!(all(&list(&db, json!({ "photos": "any" }))).len(), 3);
+    assert_eq!(all(&list(&db, json!({}))).len(), 3);
+}
+
+#[test]
+fn the_accessory_photo_choice_combines_with_search_and_disposed_accessories() {
+    // 021 FR-003, FR-013
+    let db = TestDb::new();
+    let kept = create(&db, &accessory(OPTIC, "Trijicon", "ACOG"));
+    let gone = create(&db, &accessory(OPTIC, "Trijicon", "RMR"));
+    photograph(&db, RecordRef::Accessory(gone));
+    create(&db, &accessory(SLING, "Blue Force", "Vickers"));
+    dispose(&db, gone);
+
+    let found = list(&db, json!({ "query": "Trijicon", "photos": "without" }));
+    assert_eq!(ids(&all(&found)), [kept]);
+    let found = list(&db, json!({ "query": "Tr", "photos": "with" }));
+    assert!(groups(&found).is_empty(), "the one with a photo is disposed: {found}");
+    let found = list(&db, json!({ "query": "Tr", "photos": "with", "includeDisposed": true }));
+    assert_eq!(ids(&all(&found)), [gone]);
+}

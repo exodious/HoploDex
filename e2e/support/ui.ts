@@ -430,6 +430,26 @@ export async function groupBy(label: string) {
   await settle();
 }
 
+/** Chooses a filter in a list page's "Filter" menu (021 contracts/ui-filters.md
+ * §2): opens it as `groupBy` does and picks the radio item named `choice`:
+ * "Hide" or "Show" for disposed records, "Any", "With photos" or "Without
+ * photos". */
+export async function filter(choice: string) {
+  await openMenu('button[aria-haspopup="menu"][aria-label^="Filter"]');
+  await browser.waitUntil(
+    () =>
+      browser.execute((text: string) => {
+        const found = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+          (m) => (m.textContent ?? "").trim() === text,
+        );
+        found?.click();
+        return Boolean(found);
+      }, choice),
+    { timeout: 5000, timeoutMsg: `no filter "${choice}"` },
+  );
+  await settle();
+}
+
 /** Toggles a checkbox by its visible label. */
 export async function toggle(label: string) {
   const found = await browser.execute(

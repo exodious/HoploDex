@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Button, Checkbox, Icon, SegmentedControl } from "../../components";
+import { Button, Icon, SegmentedControl } from "../../components";
 import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
@@ -9,12 +9,13 @@ import { useSessionScope } from "../session/sessionScope";
 import { BrowseList } from "./BrowseList";
 import { BrowseTiles } from "./BrowseTiles";
 import * as browseService from "./browseService";
+import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { GroupByMenu } from "./GroupByMenu";
 import { useRenderLimit } from "./renderLimit";
 import { SearchBar } from "./SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "./searchHooks";
-import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS } from "./types";
-import type { BrowseState, FirearmGroup, VisibleGroup } from "./types";
+import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS, filtersOn } from "./types";
+import type { BrowseState, FirearmGroup, PhotoFilter, VisibleGroup } from "./types";
 import "./collection.css";
 
 /** Rows rendered per step; more mount as the end of the list nears, so a
@@ -26,12 +27,22 @@ export interface CollectionPageProps {
   onBrowseChange: (next: BrowseState) => void;
 }
 
+/** A list as fetched, with the search and photo choice it was fetched for,
+ * so the heading never pairs a newer filter with an older list (021
+ * research.md §6). */
+interface Listing {
+  groups: FirearmGroup[];
+  shownValue: number;
+  narrowed: boolean;
+}
+
 /** Browse, search, and group the collection (001 US2). */
 export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) {
   const scope = useSessionScope();
   const { firearms, summary, loaded, revision } = useCollection();
   const { open, openDialog } = useNavigation();
-  const [groups, setGroups] = useState<FirearmGroup[] | null>(null);
+  const [listing, setListing] = useState<Listing | null>(null);
+  const groups = listing?.groups ?? null;
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -40,7 +51,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed]),
+    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.photos]),
   );
 
   function update(patch: Partial<BrowseState>) {
@@ -55,10 +66,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         query: query || undefined,
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
+        photos: browse.photos,
       })
       .then((result) => {
         if (cancelled) return;
-        setGroups(result.groups);
+        setListing({
+          groups: result.groups,
+          shownValue: result.shownValue,
+          narrowed: narrows(query, browse.photos),
+        });
         setError(null);
       })
       .catch((e) => {
@@ -72,7 +88,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, revision]);
+  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.photos, revision]);
 
   useSearchShortcut(searchRef);
 
@@ -99,6 +115,20 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   }, [renderLimit, total, setRenderLimit]);
 
   const activeCount = firearms.filter((f) => f.status === "active").length;
+  const filters = { includeDisposed: browse.includeDisposed, photos: browse.photos };
+  const anyFilterOn = filtersOn(filters) > 0;
+  // 021 FR-009: the active firearms the fetched list holds, while it is narrowed.
+  const shown =
+    listing?.narrowed === true
+      ? {
+          count: listing.groups.reduce(
+            (n, g) => n + g.firearms.filter((f) => f.status === "active").length,
+            0,
+          ),
+          value: listing.shownValue,
+        }
+      : undefined;
+  const resetFilters = () => update({ includeDisposed: false, photos: "any" });
   const disposedCount = firearms.length - activeCount;
   const grouped = browse.groupBy !== undefined;
   const openRecord = useCallback(
@@ -136,6 +166,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         activeCount={activeCount}
         valueDollars={summary?.collectionTotal ?? 0}
         disposedCount={disposedCount}
+        shown={shown}
       />
 
       <AttentionBanner />
@@ -153,12 +184,12 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           options={GROUP_BY_OPTIONS}
           sections={GROUP_BY_SECTIONS}
         />
+        <FilterMenu noun="firearms" {...filters} onChange={update} />
+        <ResetAllButton
+          visible={browse.query.trim() !== "" || anyFilterOn}
+          onReset={() => update({ query: "", includeDisposed: false, photos: "any" })}
+        />
         <div className="hd-toolbar__end">
-          <Checkbox
-            label="Show disposed"
-            checked={browse.includeDisposed}
-            onCheckedChange={(checked) => update({ includeDisposed: checked })}
-          />
           <SegmentedControl<BrowseState["view"]>
             label="View"
             hideLabel
@@ -197,8 +228,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           <p className="hd-empty__text">
             {query
               ? "Search looks through every field, including notes and accessories. Try a shorter or different term."
-              : "No firearms to show."}
+              : anyFilterOn
+                ? "No firearms match the filters."
+                : "No firearms to show."}
           </p>
+          {anyFilterOn && (
+            <button type="button" className="hd-link" onClick={resetFilters}>
+              Reset filters
+            </button>
+          )}
           {!browse.includeDisposed && disposedCount > 0 && (
             <button
               type="button"
@@ -226,10 +264,14 @@ function PageHeader({
   activeCount,
   valueDollars,
   disposedCount,
+  shown,
 }: {
   activeCount: number;
   valueDollars: number;
   disposedCount: number;
+  /** While a search or the photo filter narrows the list: what it shows
+   * (021 FR-009). */
+  shown?: { count: number; value: number };
 }) {
   const { openDialog } = useNavigation();
   return (
@@ -239,6 +281,21 @@ function PageHeader({
         <p className="hd-page-sub">
           {activeCount + disposedCount === 0 ? (
             "No firearms recorded yet."
+          ) : shown ? (
+            <>
+              <strong className="hd-num">{shown.count}</strong> of{" "}
+              <span className="hd-num">{activeCount}</span>{" "}
+              {activeCount === 1 ? "firearm" : "firearms"} ·{" "}
+              <strong className="hd-num">{formatDollars(shown.value)}</strong> of{" "}
+              <span className="hd-num">{formatDollars(valueDollars)}</span> estimated replacement
+              value
+              {disposedCount > 0 && (
+                <>
+                  {" "}
+                  · <span className="hd-num">{disposedCount}</span> disposed
+                </>
+              )}
+            </>
           ) : (
             <>
               <strong className="hd-num">{activeCount}</strong>{" "}
@@ -314,6 +371,12 @@ function sentence(parts: string[]): string {
       ? parts.join(" and ")
       : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** A search or the photo filter narrows the list; showing disposed firearms
+ * only widens it (021 FR-009). */
+function narrows(query: string, photos: PhotoFilter): boolean {
+  return query !== "" || photos !== "any";
 }
 
 function truncateGroups(groups: FirearmGroup[], limit: number): VisibleGroup[] {

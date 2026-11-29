@@ -63,10 +63,33 @@ type ScopeState = ExportScope | "unknown" | null;
  * narrow the collection, which is what offers "Current results". */
 function exportFilter(browse: BrowseState, firearms: { status: string }[]) {
   const query = browse.query.trim();
-  const filter = { query: query || undefined, includeDisposed: browse.includeDisposed };
+  const filter = {
+    query: query || undefined,
+    includeDisposed: browse.includeDisposed,
+    photos: browse.photos,
+  };
   const disposedCount = firearms.filter((f) => f.status === "disposed").length;
-  const filterActive = query !== "" || (!browse.includeDisposed && disposedCount > 0);
+  const filterActive =
+    query !== "" || browse.photos !== "any" || (!browse.includeDisposed && disposedCount > 0);
   return { query, filter, filterActive };
+}
+
+/** "Current results"' description (021 contracts/ui-filters.md §6). */
+function currentResults({
+  query,
+  includeDisposed,
+  photos,
+}: {
+  query: string;
+  includeDisposed: boolean;
+  photos: BrowseState["photos"];
+}): string {
+  const withPhotos =
+    photos === "with" ? " with photos" : photos === "without" ? " without photos" : "";
+  const notDisposed = includeDisposed ? "" : ", not counting disposed ones";
+  if (query) return `Firearms matching “${query}”${withPhotos}${notDisposed}.`;
+  if (withPhotos) return `${includeDisposed ? "Firearms" : "Active firearms"}${withPhotos}.`;
+  return "Active firearms only.";
 }
 
 /** Export to a spreadsheet plus a sibling folder of original photos in a
@@ -111,7 +134,7 @@ export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) 
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionScope, open, filterActive, query, browse.includeDisposed]);
+  }, [sessionScope, open, filterActive, query, browse.includeDisposed, browse.photos]);
 
   const shown = useShownOnceLoaded(
     open,
@@ -298,9 +321,7 @@ function ExportForm({
                 {
                   value: "filtered",
                   label: `Current results${countsOf(filteredScope)}`,
-                  description: query
-                    ? `Firearms matching “${query}”${browse.includeDisposed ? "" : ", not counting disposed ones"}.`
-                    : "Active firearms only.",
+                  description: currentResults({ ...browse, query }),
                 },
               ]}
             />

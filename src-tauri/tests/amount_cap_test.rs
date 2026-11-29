@@ -370,11 +370,8 @@ fn rows_above_the_cap_from_an_older_database_still_list_and_value() {
 
     let firearms = firearm_ops::list_firearms(&db.conn, &Default::default()).unwrap();
     assert_eq!(firearms.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), 4);
-    let accessories = accessory_ops::list_accessories(
-        &db.conn,
-        &ListAccessoriesInput { query: None, group_by: None, include_disposed: false },
-    )
-    .unwrap();
+    let accessories =
+        accessory_ops::list_accessories(&db.conn, &ListAccessoriesInput::default()).unwrap();
     assert_eq!(accessories.groups.iter().map(|g| g.accessories.len()).sum::<usize>(), 3);
 
     // Individual records stay reachable for repair, and an over-cap value can

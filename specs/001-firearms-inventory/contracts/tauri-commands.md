@@ -144,6 +144,7 @@ _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#fir
 ### `list_firearms`
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#firearms-amended): `FirearmSummary` gains `mountedOn` and `mountedCounts`; search and `groupBy` are unchanged._
+_Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): the input gains `photos` (`"any" | "with" | "without"`, the firearm's own photos) and the output `shownValue` (the listed active firearms and the active records mounted on them, each once)._
 _Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#search-content-only): the search term also matches the names of the firearm's documents._
 
 - **Input**:
@@ -422,6 +423,8 @@ _Amended 2026-11-21: also `ATTACHMENT_TOO_LARGE` for a document over 31 MiB stor
 ## Export / Import (User Story 5)
 
 ### `export_collection`
+
+_Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): the `filter` carries `list_firearms`'s `photos`, so "filtered" follows the collection page's photo filter too._
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#export-and-import-amended): the record set comes from the added `get_export_scope`, and `ExportResult` gains `accessorySpreadsheetPath` and `exportedAccessoryCount`._
 

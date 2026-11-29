@@ -34,12 +34,24 @@ function initialView(): BrowseState["view"] {
 }
 
 function initialBrowseState(): BrowseState {
-  return { query: "", groupBy: undefined, includeDisposed: false, view: initialView() };
+  return {
+    query: "",
+    groupBy: undefined,
+    includeDisposed: false,
+    photos: "any",
+    view: initialView(),
+  };
 }
 
 /** The Accessories page starts in the layout the collection page does. */
 function initialAccessoryBrowseState(): AccessoryBrowseState {
-  return { query: "", groupBy: undefined, includeDisposed: false, view: initialView() };
+  return {
+    query: "",
+    groupBy: undefined,
+    includeDisposed: false,
+    photos: "any",
+    view: initialView(),
+  };
 }
 
 /** A page left behind by following a link, with how far it was scrolled. */

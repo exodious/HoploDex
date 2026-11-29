@@ -135,6 +135,7 @@ type Browse = {
   query: string;
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
+  photos: "any" | "with" | "without";
   view: "list" | "tile";
 };
 
@@ -165,6 +166,7 @@ function renderPage(
       query: "",
       groupBy: undefined,
       includeDisposed: false,
+      photos: "any",
       view: "list",
       ...initial,
     });
@@ -207,7 +209,8 @@ beforeEach(() => {
 });
 
 describe("AccessoriesPage controls (006 contracts/ui-accessories.md §2)", () => {
-  it("has the collection page's List | Tiles switch, Show disposed box and an Add accessory button", async () => {
+  // 021 FR-013: the disposed toggle is the Filter menu's, as on the collection page.
+  it("has the collection page's List | Tiles switch, Filter menu and an Add accessory button", async () => {
     renderPage();
 
     await screen.findByText(NAMES.optic);
@@ -219,7 +222,8 @@ describe("AccessoriesPage controls (006 contracts/ui-accessories.md §2)", () =>
         .map((r) => r.closest("label")?.textContent),
     ).toEqual(["List", "Tiles"]);
     expect(within(view).getByRole("radio", { name: "List" })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: "Show disposed" })).not.toBeChecked();
+    expect(screen.queryByRole("checkbox", { name: "Show disposed" })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Filter, None" })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Add accessory" })).toBeInTheDocument();
   });
 
@@ -249,7 +253,7 @@ describe("AccessoriesPage controls (006 contracts/ui-accessories.md §2)", () =>
     expect(changes.at(-1)?.view).toBe("tile");
   });
 
-  it("asks for disposed accessories only with Show disposed", async () => {
+  it("asks for disposed accessories only with Disposed accessories: Show", async () => {
     const user = userEvent.setup();
     const changes = renderPage();
 
@@ -259,7 +263,9 @@ describe("AccessoriesPage controls (006 contracts/ui-accessories.md §2)", () =>
     );
     expect(screen.queryByText(NAMES.light)).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole("checkbox", { name: "Show disposed" }));
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    const disposed = await screen.findByRole("group", { name: "Disposed accessories" });
+    await user.click(within(disposed).getByRole("menuitemradio", { name: "Show" }));
 
     expect(changes.at(-1)?.includeDisposed).toBe(true);
     expect(await screen.findByText(NAMES.light)).toBeInTheDocument();
@@ -423,7 +429,7 @@ describe("AccessoriesPage tiles (006 contracts/ui-accessories.md §2, FR-007a)",
     expect(within(tile).getByText("Under-insured")).toBeInTheDocument();
   });
 
-  it("shows disposed accessories on tiles only with Show disposed", async () => {
+  it("shows disposed accessories on tiles only with Disposed accessories: Show", async () => {
     renderPage({ view: "tile" });
     await screen.findByText(NAMES.optic);
     expect(screen.queryByText(NAMES.light)).not.toBeInTheDocument();
@@ -930,7 +936,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
     expect(screen.getByRole("searchbox", { name: "Search accessories" })).toHaveValue("vx");
     expect(screen.getByRole("button", { name: "Group by, Caliber" })).toHaveTextContent("Caliber");
     // A change keeps the rest of the remembered state.
-    await user.click(screen.getByRole("checkbox", { name: "Show disposed" }));
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Show" }));
     expect(changes.at(-1)).toMatchObject({
       query: "vx",
       groupBy: "caliber",
@@ -1001,5 +1008,66 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       expect(tableRows()).toBe(2 + 150);
       expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(150);
     });
+  });
+});
+
+// ------------------------------------------------------------- 021 filters
+
+describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => {
+  const photographedOptic = { ...optic, thumbnailPhotoId: 9 };
+  const answer = (input: ListAccessoriesInput) =>
+    groupOf(
+      [photographedOptic, magazine, sling, disposedLight].filter(
+        (a) =>
+          (input.includeDisposed || a.status === "active") &&
+          (!input.photos ||
+            input.photos === "any" ||
+            (input.photos === "with") === (a.thumbnailPhotoId !== null)),
+      ),
+    );
+  const heading = () =>
+    (document.querySelector(".hd-page-sub")?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+  // 021 US5-1
+  it("asks for the accessories without photos and counts them in the heading", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage({}, { respond: answer });
+    await screen.findByText(NAMES.optic);
+    expect(heading()).toBe("3 accessories");
+
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    const photos = await screen.findByRole("group", { name: "Photos" });
+    await user.click(within(photos).getByRole("menuitemradio", { name: "Without photos" }));
+
+    expect(changes.at(-1)?.photos).toBe("without");
+    expect(listAccessories).toHaveBeenLastCalledWith(
+      expect.objectContaining({ photos: "without" }),
+    );
+    await waitFor(() => expect(heading()).toBe("2 of 3 accessories"));
+    expect(screen.queryByText(NAMES.optic)).not.toBeInTheDocument();
+  });
+
+  it("clears its search and filters with Reset all, keeping the grouping", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage(
+      { query: "vx", photos: "with", includeDisposed: true, groupBy: "kind" },
+      { respond: answer },
+    );
+    await user.click(await screen.findByRole("button", { name: "Reset all" }));
+    expect(changes.at(-1)).toEqual({
+      query: "",
+      groupBy: "kind",
+      includeDisposed: false,
+      photos: "any",
+      view: "list",
+    });
+  });
+
+  it("says no accessories match the filters, with Reset filters", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage({ photos: "with" }, { respond: () => groupOf([]) });
+    expect(await screen.findByText("No accessories match the filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(changes.at(-1)).toMatchObject({ includeDisposed: false, photos: "any" });
   });
 });

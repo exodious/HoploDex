@@ -7,6 +7,7 @@ import {
   back,
   browser,
   choose,
+  filter,
   groupBy,
   clickButton,
   clickEl,
@@ -415,6 +416,21 @@ for (const theme of ["Light", "Dark"] as const) {
       await search("12 gauge");
       await shot(`03-collection-search-${suffix}`);
       await search("");
+
+      // 021: the Filter menu, and a list it narrows, with the heading that
+      // follows it and Reset all.
+      await openMenu('button[aria-haspopup="menu"][aria-label^="Filter"]');
+      await shot(`107-collection-filter-menu-${suffix}`);
+      await pressEscape();
+      await filter("Without photos");
+      await shot(`108-collection-filtered-${suffix}`);
+      await clickButton("Reset all");
+
+      await goTo("Accessories");
+      await filter("Without photos");
+      await shot(`109-accessories-filtered-${suffix}`);
+      await clickButton("Reset all");
+      await goTo("Collection");
     });
 
     it("firearm record and its dialogs", async () => {

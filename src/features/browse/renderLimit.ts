@@ -3,7 +3,7 @@ import type { Dispatch, SetStateAction } from "react";
 
 /** How many rows a list page has rendered so far (progressive rendering: more
  * mount as the end of the list nears), starting from `step` again whenever
- * `resetKey` changes: a new search, grouping or disposed filter.
+ * `resetKey` changes: a new search, grouping or filter.
  *
  * The reset happens in the render that sees the new key, not in an effect
  * after it. An effect would let that render draw every row mounted so far

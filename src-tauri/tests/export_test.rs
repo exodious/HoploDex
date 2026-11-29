@@ -1234,3 +1234,34 @@ fn an_export_writes_nothing_of_a_policys_document() {
     let csv = std::fs::read_to_string(&result.spreadsheet_path).unwrap();
     assert!(csv.contains("Rider"), "{csv}");
 }
+
+// 021 US3-9, FR-012: "Current results" follows the photo filter.
+#[test]
+fn the_filtered_export_follows_the_photo_filter_with_what_is_mounted() {
+    let db = TestDb::new();
+    let photographed = new_firearm(&db, &rifle("Photographed"));
+    hoplodex_lib::commands::photos::ops::add_photo(
+        &db.conn,
+        photographed,
+        &sample_png_bytes(),
+        "photo.png",
+    )
+    .unwrap();
+    let bare = new_firearm(&db, &rifle("Bare"));
+    new_accessory(&db, &on(accessory(OPTIC, "Leupold", "VX-5HD"), bare));
+
+    let filter: ListFirearmsInput = serde_json::from_value(json!({ "photos": "without" })).unwrap();
+    let counted: Value = serde_json::to_value(
+        import_export_ops::get_export_scope(&db.conn, "filtered", Some(&filter)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(counted["firearmCount"], 1);
+    assert_eq!(counted["accessoryCount"], 1);
+    let records = import_export_ops::export_records(&db.conn, "filtered", Some(&filter)).unwrap();
+    assert_eq!(records.firearm_ids, [bare.id()]);
+
+    let filter: ListFirearmsInput = serde_json::from_value(json!({ "photos": "with" })).unwrap();
+    let records = import_export_ops::export_records(&db.conn, "filtered", Some(&filter)).unwrap();
+    assert_eq!(records.firearm_ids, [photographed.id()]);
+    assert!(records.accessory_ids.is_empty());
+}
