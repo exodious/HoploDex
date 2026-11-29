@@ -18,6 +18,7 @@ import {
   search,
   selectOption,
   settle,
+  sortBy,
   toggle,
 } from "../support/ui";
 import {
@@ -415,6 +416,16 @@ for (const theme of ["Light", "Dark"] as const) {
       await search("12 gauge");
       await shot(`03-collection-search-${suffix}`);
       await search("");
+
+      // 022 contracts/ui-sort.md §3, §4: the open menu, then the list sorted
+      // by Date acquired, its date under each serial.
+      await openMenu('button[aria-haspopup="menu"][aria-label^="Sort by"]');
+      await settle();
+      await shot(`110-collection-sort-menu-${suffix}`);
+      await pressEscape();
+      await sortBy("Date acquired");
+      await shot(`111-collection-sorted-by-date-acquired-${suffix}`);
+      await sortBy("Make & model");
     });
 
     it("firearm record and its dialogs", async () => {
@@ -686,6 +697,12 @@ for (const theme of ["Light", "Dark"] as const) {
       await resizeWindow(800, SCREENSHOT_WINDOW.height);
       await shot(`90-accessories-list-minimum-width-${suffix}`);
       await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
+
+      // 022 FR-013: the same Sort by menu, less Year of manufacture.
+      await openMenu('button[aria-haspopup="menu"][aria-label^="Sort by"]');
+      await settle();
+      await shot(`112-accessories-sort-menu-${suffix}`);
+      await pressEscape();
     });
 
     it("the accessory form", async () => {

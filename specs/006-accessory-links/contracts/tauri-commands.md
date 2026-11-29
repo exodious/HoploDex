@@ -132,6 +132,8 @@ type RecordCounts = { firearms: number; accessories: number };
 
 _Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#search-content-only): `list_accessories` also matches the names of the accessory's documents._
 
+_Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#list_accessories): `ListAccessoriesInput` gains `sort` (no `year_of_manufacture`), and `AccessorySummary` gains `sortValue`._
+
 Each mirrors its firearm counterpart, with the same session gating, error
 codes and transaction behavior.
 

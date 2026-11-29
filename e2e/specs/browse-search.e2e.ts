@@ -13,7 +13,14 @@ import {
   sortBy,
   sortName,
 } from "../support/ui";
-import { createDatabase, invokeCommand, search } from "../support/ui";
+import {
+  E2E_PASSPHRASE,
+  createDatabase,
+  invokeCommand,
+  search,
+  switchDatabase,
+  unlock,
+} from "../support/ui";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -501,6 +508,12 @@ describe("022 US5 - Sort the Accessories Page the Same Way", () => {
         input: { accessoryKindId: 1, make: "Sortacc", model, status: "active", estimatedValue },
       });
     }
+    // Locking and opening again loads the accessories made through the
+    // backend; the open starts the collection's sort over (022 US4-3, FR-009).
+    await sortBy("Est. value");
+    await switchDatabase();
+    await unlock(E2E_PASSPHRASE);
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
     await goTo("Accessories");
     await choose("List");
     await search("Sortacc");
