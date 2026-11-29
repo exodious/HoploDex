@@ -79,6 +79,7 @@ const collection: CollectionState = {
 function renderPage(
   groupBy: BrowseState["groupBy"] = undefined,
   state: CollectionState = collection,
+  more: Partial<BrowseState> = {},
 ) {
   const changes: BrowseState[] = [];
   const browse: BrowseState = {
@@ -88,6 +89,7 @@ function renderPage(
     photos: "any",
     view: "list",
     sort: DEFAULT_SORT,
+    ...more,
   };
   render(
     <CollectionContext.Provider value={state}>
@@ -193,6 +195,85 @@ describe("the Group by menu (specs/005 contracts/ui-registration.md §6, FR-016)
 // 001 US3-7 and US3-14: the collection's attention banner names a policy
 // the backend flags as expiring, and leaves out one whose warning is
 // suppressed because another blanket policy takes over.
+describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
+  const glock = { ...summary, id: 2, make: "Glock", model: "19", estimatedValue: 550 };
+  const sortedByDate = [
+    { ...glock, sortValue: "2024-11-15" },
+    { ...summary, sortValue: "2019-03-02" },
+    { ...summary, id: 3, make: "Ruger", model: "10/22" },
+  ];
+
+  beforeEach(() => {
+    listFirearms
+      .mockReset()
+      .mockResolvedValue({ groups: [{ key: "All", firearms: [summary, glock] }] });
+  });
+
+  it("follows Group by and starts at Make & model, A to Z", async () => {
+    renderPage();
+    const sortBy = await screen.findByRole("button", { name: "Sort by, Make & model, a to z" });
+    const groupBy = screen.getByRole("button", { name: "Group by, None" });
+    expect(groupBy.compareDocumentPosition(sortBy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  // 022 US1-1: the page asks for the chosen order and keeps it in its state.
+  it("sends the sort and changes the browse state when one is chosen", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage(undefined, collection, {
+      sort: { by: "estimated_value", direction: "asc" },
+    });
+    await waitFor(() =>
+      expect(listFirearms).toHaveBeenCalledWith(
+        expect.objectContaining({ sort: { by: "estimated_value", direction: "asc" } }),
+      ),
+    );
+    await user.click(screen.getByRole("button", { name: "Sort by, Est. value, lowest first" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Date acquired" }));
+    expect(changes.at(-1)?.sort).toEqual({ by: "acquisition_date", direction: "desc" });
+  });
+
+  // 022 US3-4, FR-010
+  it("keeps the sort when the grouping, the view or the search changes", async () => {
+    const user = userEvent.setup();
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    const changes = renderPage(undefined, collection, { sort });
+    await user.click(await screen.findByRole("button", { name: "Group by, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Type" }));
+    await user.click(screen.getByRole("radio", { name: "Tiles" }));
+    await user.type(screen.getByRole("searchbox"), "c");
+    expect(changes.length).toBeGreaterThanOrEqual(3);
+    for (const change of changes) expect(change.sort).toEqual(sort);
+  });
+
+  // 022 US1-4, US2-7, FR-007, FR-011: both layouts show the same order and line.
+  it("shows the fetched order and its line alike in the list and in tiles", async () => {
+    listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: sortedByDate }] });
+    const sort = { by: "acquisition_date", direction: "desc" } as const;
+    for (const view of ["list", "tile"] as const) {
+      const { unmount } = renderWith(view, sort);
+      await screen.findByText("Acquired Nov 15, 2024");
+      expect(screen.getByText("Acquired Mar 2, 2019")).toBeVisible();
+      const names = screen
+        .getAllByText(/^(Glock 19|Colt Python|Ruger 10\/22)$/)
+        .map((name) => name.textContent);
+      expect(names).toEqual(["Glock 19", "Colt Python", "Ruger 10/22"]);
+      expect(screen.queryAllByText(/^Acquired/)).toHaveLength(2);
+      unmount();
+    }
+  });
+
+  function renderWith(view: BrowseState["view"], sort: BrowseState["sort"]) {
+    return render(
+      <CollectionContext.Provider value={collection}>
+        <CollectionPage
+          browse={{ query: "", groupBy: undefined, includeDisposed: false, view, sort }}
+          onBrowseChange={() => {}}
+        />
+      </CollectionContext.Provider>,
+    );
+  }
+});
+
 describe("the attention banner's expiring policies (001 FR-028)", () => {
   beforeEach(() => {
     listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: [summary] }] });
