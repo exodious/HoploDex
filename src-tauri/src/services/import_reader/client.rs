@@ -31,7 +31,7 @@ use crate::commands::import_export::ImportFile;
 use crate::models::database::OperationKind;
 use crate::services::helper::handle::{HelperProcess, Stdin};
 use crate::services::spreadsheet::{
-    ReadTable, SpreadsheetFormat, TableKind, TableReader, unprotect_csv_cell,
+    ReadTable, SpreadsheetFormat, TableKind, TableReader, TableRows, unprotect_csv_cell,
 };
 
 /// How often the watcher looks at the cancel flag and the session (008 SC-004).
@@ -86,7 +86,8 @@ enum Event {
 
 /// Reads and recognises every non-blank sheet of the files, without saving
 /// anything (006 FR-022: the files are read whole, and pass, before a row is
-/// saved).
+/// saved). A workbook's sheet that is no table comes back as
+/// `TableRows::Skipped`, for the import's report (018 FR-009, FR-011).
 ///
 /// - `helper_exe` is the executable started again as `--import-helper`: the
 ///   app's own, or in a test `CARGO_BIN_EXE_hoplodex`.
@@ -256,12 +257,33 @@ impl Sheets {
 
     /// The tables, once the child has finished: a sheet with no header is
     /// dropped, and the rest are named by the file, and by the sheet if there
-    /// are several.
+    /// are several. A workbook's sheet whose header makes no table is passed
+    /// on as skipped, by its name (018 FR-009); a workbook with no table at
+    /// all stops the import (018 FR-013). A CSV file is as before (018 FR-015).
     fn tables(self, file: &str) -> Result<Vec<ReadTable>, CommandError> {
         let several = self.sheets.iter().filter(|(_, table)| table.has_header()).count() > 1;
         let mut tables = Vec::new();
         for (sheet, reader) in self.sheets {
+            if let (Some(name), Some(reason)) = (&sheet, reader.not_a_table()) {
+                tables.push(ReadTable {
+                    file: file.to_owned(),
+                    sheet: Some(name.clone()),
+                    rows: TableRows::Skipped(reason),
+                });
+                continue;
+            }
             tables.extend(reader.finish(file.to_owned(), sheet.filter(|_| several))?);
+        }
+        if self.format == SpreadsheetFormat::Xlsx
+            && tables.iter().all(|table| matches!(table.rows, TableRows::Skipped(_)))
+        {
+            return Err(CommandError::new(
+                "VALIDATION_ERROR",
+                format!(
+                    "{file}: no sheet is a HoploDex firearm or accessory table. \
+                     A table's header needs a firearm_type or a kind column."
+                ),
+            ));
         }
         Ok(tables)
     }

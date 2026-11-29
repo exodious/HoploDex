@@ -74,9 +74,34 @@ function columnLetters(index: number): string {
   return letters;
 }
 
-/** A workbook file of `sheets`, each a list of rows of text cells, written to
- * `file`. */
-function writeWorkbook(file: string, sheets: string[][][]): void {
+/** A cell: text, or a date cell (018 FR-002), a day number shown with a date
+ * format, as a spreadsheet program stores a typed date. */
+export type Cell = string | { date: [number, number, number]; format: "m/d/yyyy" | "d-mmm-yy" };
+
+/** A named sheet of rows of cells; no rows is an empty sheet. */
+export interface Sheet {
+  name: string;
+  rows: Cell[][];
+}
+
+/** The day number of `y-m-d` counted from 1900, as a workbook stores it
+ * (correct from 1 March 1900). */
+function excelSerial([year, month, day]: [number, number, number]): number {
+  return (Date.UTC(year, month - 1, day) - Date.UTC(1899, 11, 30)) / 86_400_000;
+}
+
+/** A cell's XML at `ref`: an inline string, or a number in a date style
+ * (`styles.xml` below: 1 is the built-in `m/d/yyyy`, 2 a custom `d-mmm-yy`). */
+function cellXml(ref: string, cell: Cell): string {
+  if (typeof cell === "string") {
+    return `<c r="${ref}" t="inlineStr"><is><t>${escapeXml(cell)}</t></is></c>`;
+  }
+  const style = cell.format === "m/d/yyyy" ? 1 : 2;
+  return `<c r="${ref}" s="${style}"><v>${excelSerial(cell.date)}</v></c>`;
+}
+
+/** A workbook file of `sheets` written to `file`. */
+function writeWorkbook(file: string, sheets: Sheet[]): void {
   const main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
   const rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
   const decl = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
@@ -87,6 +112,7 @@ function writeWorkbook(file: string, sheets: string[][][]): void {
       '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
       '<Default Extension="xml" ContentType="application/xml"/>' +
       '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
       numbers
         .map(
           (n) =>
@@ -99,7 +125,11 @@ function writeWorkbook(file: string, sheets: string[][][]): void {
       `<Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
     "xl/workbook.xml":
       `${decl}<workbook xmlns="${main}" xmlns:r="${rel}"><sheets>` +
-      numbers.map((n) => `<sheet name="Sheet${n}" sheetId="${n}" r:id="rId${n}"/>`).join("") +
+      numbers
+        .map(
+          (n) => `<sheet name="${escapeXml(sheets[n - 1].name)}" sheetId="${n}" r:id="rId${n}"/>`,
+        )
+        .join("") +
       "</sheets></workbook>",
     "xl/_rels/workbook.xml.rels":
       `${decl}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
@@ -109,19 +139,22 @@ function writeWorkbook(file: string, sheets: string[][][]): void {
             `<Relationship Id="rId${n}" Type="${rel}/worksheet" Target="worksheets/sheet${n}.xml"/>`,
         )
         .join("") +
+      `<Relationship Id="rId${sheets.length + 1}" Type="${rel}/styles" Target="styles.xml"/>` +
       "</Relationships>",
+    "xl/styles.xml":
+      `${decl}<styleSheet xmlns="${main}">` +
+      '<numFmts count="1"><numFmt numFmtId="164" formatCode="d-mmm-yy"/></numFmts>' +
+      '<fonts count="1"><font/></fonts><fills count="1"><fill/></fills>' +
+      '<borders count="1"><border/></borders><cellStyleXfs count="1"><xf/></cellStyleXfs>' +
+      '<cellXfs count="3"><xf numFmtId="0"/><xf numFmtId="14" applyNumberFormat="1"/>' +
+      '<xf numFmtId="164" applyNumberFormat="1"/></cellXfs></styleSheet>',
   };
   for (const n of numbers) {
-    const rows = sheets[n - 1]
+    const rows = sheets[n - 1].rows
       .map(
         (cells, r) =>
           `<row r="${r + 1}">` +
-          cells
-            .map(
-              (text, c) =>
-                `<c r="${columnLetters(c)}${r + 1}" t="inlineStr"><is><t>${escapeXml(text)}</t></is></c>`,
-            )
-            .join("") +
+          cells.map((cell, c) => cellXml(`${columnLetters(c)}${r + 1}`, cell)).join("") +
           "</row>",
       )
       .join("");
@@ -139,7 +172,7 @@ function writeWorkbook(file: string, sheets: string[][][]): void {
 export function writeSheetsWorkbook(file: string, sheetCount: number): void {
   writeWorkbook(
     file,
-    Array.from({ length: sheetCount }, () => [["x"]]),
+    Array.from({ length: sheetCount }, (_, i) => ({ name: `Sheet${i + 1}`, rows: [["x"]] })),
   );
 }
 
@@ -149,5 +182,11 @@ export function writeSheetsWorkbook(file: string, sheetCount: number): void {
  * spreadsheet program with text cells.
  */
 export function writeTableWorkbook(file: string, rows: string[][]): void {
-  writeWorkbook(file, [rows]);
+  writeWorkbook(file, [{ name: "Sheet1", rows }]);
+}
+
+/** Writes a workbook of named `sheets`, whose cells may be date cells, to
+ * `file` (018 US1, US2). */
+export function writeSheets(file: string, sheets: Sheet[]): void {
+  writeWorkbook(file, sheets);
 }

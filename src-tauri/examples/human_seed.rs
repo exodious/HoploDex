@@ -1135,6 +1135,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
 
     write_accessory_import_samples(dir, &row);
     write_over_limit_import_sample(dir);
+    write_date_and_sheet_import_samples(dir, &row);
 
     // Issue #56: a row matching the seeded "Stripped lower" by make, model
     // and serial number marks it sold, so choosing "Replace existing" asks
@@ -1195,6 +1196,130 @@ fn write_over_limit_import_sample(dir: &Path) {
 
 /// Builds a sample row from named cells.
 type RowBuilder = dyn Fn(&[(&str, &str)]) -> Vec<String>;
+
+/// specs/018-import-dates-and-sheets: dates and sheets on import.
+/// - `import-dates-and-sheets.xlsx`: date cells in every firearm date column
+///   and the accessory's acquisition date, shown in several formats ("Dates
+///   Cell" acquired 2024-03-01, shown as 3/1/2024), a row whose text date
+///   `03/04/2024` is ambiguous, a "Notes" sheet the report names as skipped,
+///   and an empty sheet it doesn't.
+/// - `import-written-dates.csv`: dates written in the accepted forms, one
+///   ambiguous and one with a two-digit year.
+/// - `import-no-table.xlsx`: only a "Notes" sheet, so the import stops.
+fn write_date_and_sheet_import_samples(dir: &Path, firearm_row: &RowBuilder) {
+    use rust_xlsxwriter::{ExcelDateTime, Format, Workbook, Worksheet};
+
+    let firearm = |make: &str, model: &str, serial: &str, extra: &[(&str, &str)]| {
+        let mut cells = vec![
+            ("make", make),
+            ("model", model),
+            ("serial_number", serial),
+            ("no_serial_attested", "FALSE"),
+            ("caliber", "9mm"),
+            ("firearm_type", "Handgun"),
+        ];
+        cells.extend_from_slice(extra);
+        firearm_row(&cells)
+    };
+    let text_row = |sheet: &mut Worksheet, row: u32, cells: &[String]| {
+        for (column, value) in cells.iter().enumerate() {
+            if !value.is_empty() {
+                sheet.write_string(row, column as u16, value).expect("write a cell");
+            }
+        }
+    };
+    let date = |sheet: &mut Worksheet, row: u32, column: &str, ymd: (u16, u8, u8), shown: &str| {
+        let columns: &[&str] = if FIREARM_COLUMNS.contains(&column) && sheet.name() != "Accessories"
+        {
+            FIREARM_COLUMNS
+        } else {
+            ACCESSORY_COLUMNS
+        };
+        let at = columns.iter().position(|c| *c == column).expect("a date column") as u16;
+        let day = ExcelDateTime::from_ymd(ymd.0, ymd.1, ymd.2).expect("a real day");
+        sheet
+            .write_datetime_with_format(row, at, &day, &Format::new().set_num_format(shown))
+            .expect("write a date cell");
+    };
+    let header = |sheet: &mut Worksheet, columns: &[&str]| {
+        for (column, name) in columns.iter().enumerate() {
+            sheet.write_string(0, column as u16, *name).expect("write a header");
+        }
+    };
+
+    let mut workbook = Workbook::new();
+    let sheet = workbook.add_worksheet();
+    sheet.set_name("Firearms").expect("name a sheet");
+    header(sheet, FIREARM_COLUMNS);
+    text_row(sheet, 1, &firearm("Dates", "Cell", "DC-001", &[]));
+    date(sheet, 1, "acquisition_date", (2024, 3, 1), "m/d/yyyy");
+    let disposed = [
+        ("status", "disposed"),
+        ("disposition_type", "sold"),
+        ("disposition_recipient", "Sam Seller"),
+    ];
+    text_row(sheet, 2, &firearm("Dates", "Disposed", "DC-002", &disposed));
+    date(sheet, 2, "acquisition_date", (2019, 5, 4), "d-mmm-yy");
+    date(sheet, 2, "disposition_date", (2024, 2, 10), "dddd, mmmm d, yyyy");
+    let registered = [("registered_as", "Suppressor"), ("registration_form", "Form 4")];
+    text_row(sheet, 3, &firearm("Dates", "Registered", "DC-003", &registered));
+    date(sheet, 3, "registration_approved", (2023, 8, 17), "yyyy-mm-dd");
+    text_row(
+        sheet,
+        4,
+        &firearm("Dates", "Ambiguous", "DC-004", &[("acquisition_date", "03/04/2024")]),
+    );
+    let sheet = workbook.add_worksheet();
+    sheet.set_name("Accessories").expect("name a sheet");
+    header(sheet, ACCESSORY_COLUMNS);
+    let accessory: Vec<String> = ACCESSORY_COLUMNS
+        .iter()
+        .map(|column| {
+            match *column {
+                "kind" => "Optic",
+                "make" => "Dates",
+                "model" => "Scope",
+                "status" => "active",
+                _ => "",
+            }
+            .to_owned()
+        })
+        .collect();
+    text_row(sheet, 1, &accessory);
+    date(sheet, 1, "acquisition_date", (2022, 2, 28), "d mmmm yyyy");
+    let sheet = workbook.add_worksheet();
+    sheet.set_name("Notes").expect("name a sheet");
+    sheet.write_string(0, 0, "Notes").expect("write a cell");
+    sheet
+        .write_string(1, 0, "Typed in a spreadsheet program, dates and all.")
+        .expect("write a cell");
+    workbook.add_worksheet().set_name("Empty").expect("name a sheet");
+    workbook.save(dir.join("import-dates-and-sheets.xlsx")).expect("save the dates sample");
+
+    let mut writer = csv::Writer::from_path(dir.join("import-written-dates.csv"))
+        .expect("create the written dates sample");
+    writer.write_record(FIREARM_COLUMNS).expect("write the header");
+    for (model, serial, written) in [
+        ("Slash", "WD-001", "2024/03/01"),
+        ("Long", "WD-002", "1 March 2024"),
+        ("Month First", "WD-003", "Mar 1, 2024"),
+        ("Day First", "WD-004", "13/04/2024"),
+        ("Ambiguous", "WD-005", "03/04/2024"),
+        ("Short Year", "WD-006", "3/1/24"),
+    ] {
+        writer
+            .write_record(firearm("Written", model, serial, &[("acquisition_date", written)]))
+            .expect("write a row");
+    }
+    writer.flush().expect("flush the written dates sample");
+
+    let mut workbook = Workbook::new();
+    let sheet = workbook.add_worksheet();
+    sheet.set_name("Notes").expect("name a sheet");
+    sheet.write_string(0, 0, "Notes").expect("write a cell");
+    sheet.write_string(1, 0, "No table here.").expect("write a cell");
+    workbook.save(dir.join("import-no-table.xlsx")).expect("save the no-table sample");
+}
 
 /// Record identifiers the accessory samples name each other by. They are
 /// fixed so a sample's rows can be mounted on one another; they exist in no

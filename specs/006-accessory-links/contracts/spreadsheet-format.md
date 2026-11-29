@@ -7,7 +7,7 @@ and two columns to the firearm table. Every rule not named here is
 unchanged:
 - cells are formatted as before;
 - amounts are whole dollars with no separators, and at most $99,999,999 (_amended 2026-10-09 (#67): a larger one is a row error naming the column_);
-- dates are `YYYY-MM-DD`;
+- dates are `YYYY-MM-DD` (_amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): on import, also a workbook date cell and other written forms_);
 - columns are read by header, trimmed and in any letter case;
 - unknown headers are ignored;
 - a duplicate known header stops the import, and the message now names
@@ -92,6 +92,8 @@ sheet of every file is recognised by its header row:
   accessory is imported or changed. With no firearm table, no firearm is.
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognised._
+
+_Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): in a workbook, a sheet whose header has both columns or neither is skipped and named in the report, and only a workbook with no table at all stops the import ("{file}: no sheet is a HoploDex firearm or accessory table. …"); a CSV file is as above._
 
 ## Firearm table: new columns
 

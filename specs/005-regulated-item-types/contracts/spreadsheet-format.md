@@ -56,7 +56,7 @@ Each is a row error. Other rows still import (001 FR-020).
 | `registered_as` not a known classification | `registered_as: unknown classification "Short barrel rifle"` |
 | `registration_form`, `registration_approved` or `registered_to` set and `registered_as` blank | `registered_as: Registration details need a classification.` |
 | `registration_approved` in the future | `registration_approved: Approved date can't be in the future.` |
-| `registration_approved` not a date | `registration_approved: Approved date must be a date in YYYY-MM-DD format.` |
+| `registration_approved` not a date | `registration_approved: Approved date must be a date in YYYY-MM-DD format.` (_amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): a date cell and other written forms are read as dates, and an ambiguous written date or a year of fewer than four digits has its own message_) |
 | `registration_form` / `registered_to` over 100 characters or with control characters | `registered_to: Registered to can be at most 100 characters.` |
 | `firearm_type` Suppressor with an `action_type` | `action_type: Action doesn't apply to a Suppressor.` |
 | … with `barrel_length_in` | `barrel_length_in: Barrel length doesn't apply to a Suppressor.` |

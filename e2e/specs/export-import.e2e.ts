@@ -14,7 +14,8 @@ import { createDatabase, dialogHeightWhenOpened, listedNames } from "../support/
 import { scratchDocuments, search } from "../support/ui";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { saveBlankSpreadsheet } from "../support/importExport";
-import { writeSheetsWorkbook } from "../support/spreadsheets";
+import { writeSheets, writeSheetsWorkbook } from "../support/spreadsheets";
+import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { budgetsChecked } from "../support/budgets";
 
@@ -503,6 +504,254 @@ describe("015 US3 - Guidance that is never imported", () => {
     await importFile(path.join(folder, `${TEMPLATE}.xlsx`));
     expect(await tally("added")).toBe(0);
     expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+  });
+});
+
+// ── Feature 018: dates and sheets on import ─────────────────────────────────
+
+/** The firearm columns the 018 journeys fill; import reads columns by header,
+ * so the rest may be left out. */
+const DATE_FIREARM_HEADER = [
+  "make",
+  "model",
+  "serial_number",
+  "no_serial_attested",
+  "caliber",
+  "firearm_type",
+  "status",
+  "acquisition_date",
+  "disposition_type",
+  "disposition_recipient",
+  "disposition_date",
+  "registered_as",
+  "registration_approved",
+];
+const DATE_ACCESSORY_HEADER = [
+  "kind",
+  "make",
+  "model",
+  "status",
+  "acquisition_date",
+  "disposition_type",
+  "disposition_recipient",
+  "disposition_date",
+];
+
+/** A disposed, registered firearm row of the 018 header with these dates. */
+function datedFirearm(
+  make: string,
+  serial: string,
+  [acquired, disposed, approved]: Cell[],
+): Cell[] {
+  return [
+    make,
+    "D",
+    serial,
+    "FALSE",
+    "9mm",
+    "Handgun",
+    "disposed",
+    acquired,
+    "sold",
+    "Sam",
+    disposed,
+    "Suppressor",
+    approved,
+  ];
+}
+
+/** A disposed accessory row of the 018 header with these dates. */
+function datedAccessory(make: string, [acquired, disposed]: Cell[]): Cell[] {
+  return ["Optic", make, "M", "disposed", acquired, "sold", "Sam", disposed];
+}
+
+/** Every exported row, firearms and accessories, by its make, as header → cell. */
+async function exportedByMake(workDir: string): Promise<Map<string, Record<string, string>>> {
+  const folder = fs.mkdtempSync(path.join(workDir, "out-"));
+  await clickButton("Export");
+  await chooseExportFolder(folder);
+  await clickButton("Export");
+  await $(".hd-outcome__headline*=Exported").waitForExist({
+    timeout: 15000,
+    timeoutMsg: "export never finished",
+  });
+  await clickButton("Done");
+  const rows = new Map<string, Record<string, string>>();
+  for (const file of fs.readdirSync(folder).filter((f) => f.endsWith(".csv"))) {
+    // The 018 rows hold no comma or quote, so a plain split reads them.
+    const [header, ...lines] = fs.readFileSync(path.join(folder, file), "utf-8").trim().split("\n");
+    const names = header.split(",");
+    for (const line of lines.filter((l) => l.includes("E2E018"))) {
+      const cells = line.split(",");
+      const row = Object.fromEntries(names.map((name, i) => [name, cells[i] ?? ""]));
+      rows.set(row.make, row);
+    }
+  }
+  return rows;
+}
+
+/** The report's section with `heading`, as its list items' texts. */
+async function sectionItems(heading: string): Promise<string[]> {
+  return browser.execute((wanted: string) => {
+    const section = [...document.querySelectorAll(".hd-io-section")].find(
+      (s) => s.querySelector("h3")?.textContent?.trim() === wanted,
+    );
+    return [...(section?.querySelectorAll("li") ?? [])].map((li) =>
+      (li.textContent ?? "").replace(/\s+/g, " ").trim(),
+    );
+  }, heading);
+}
+
+function csvOf(header: string[], rows: Cell[][]): string {
+  return `${[header, ...rows].map((row) => row.join(",")).join("\n")}\n`;
+}
+
+let datesWorkDir: string;
+
+async function openDatesDatabase() {
+  // The journeys above leave their database open when the whole file runs.
+  if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  datesWorkDir ??= fs.mkdtempSync(path.join(scratchDocuments(), "dates-"));
+}
+
+describe("018 US1 - Dates Typed into a Spreadsheet Program Import as Dates", () => {
+  before(openDatesDatabase);
+
+  it("imports the day each date cell holds, in every date column of both tables (018 US1-1, US1-2, US1-5)", async () => {
+    const workbook = path.join(datesWorkDir, "date-cells.xlsx");
+    writeSheets(workbook, [
+      {
+        name: "Firearms",
+        rows: [
+          DATE_FIREARM_HEADER,
+          datedFirearm("E2E018Cell", "E018-1", [
+            { date: [2024, 3, 1], format: "m/d/yyyy" },
+            { date: [2024, 6, 15], format: "d-mmm-yy" },
+            { date: [2024, 5, 2], format: "m/d/yyyy" },
+          ]),
+        ],
+      },
+      {
+        name: "Accessories",
+        rows: [
+          DATE_ACCESSORY_HEADER,
+          datedAccessory("E2E018CellOptic", [
+            { date: [2022, 2, 28], format: "d-mmm-yy" },
+            { date: [2024, 10, 1], format: "m/d/yyyy" },
+          ]),
+        ],
+      },
+    ]);
+
+    await importFile(workbook);
+    expect(await tally("added")).toBe(2);
+    expect(await tally("failed")).toBe(0);
+    await expect($("h3=Warnings")).not.toExist();
+    await clickButton("Done");
+
+    const exported = await exportedByMake(datesWorkDir);
+    const firearm = exported.get("E2E018Cell")!;
+    expect([
+      firearm.acquisition_date,
+      firearm.disposition_date,
+      firearm.registration_approved,
+    ]).toEqual(["2024-03-01", "2024-06-15", "2024-05-02"]);
+    const optic = exported.get("E2E018CellOptic")!;
+    expect([optic.acquisition_date, optic.disposition_date]).toEqual(["2022-02-28", "2024-10-01"]);
+  });
+});
+
+describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
+  before(openDatesDatabase);
+
+  it("imports the table and names the sheet it skipped, not the empty one (018 US2-1, US2-2, US2-7)", async () => {
+    const workbook = path.join(datesWorkDir, "with-notes.xlsx");
+    writeSheets(workbook, [
+      { name: "Notes", rows: [["Notes"], ["Bought at the spring show"]] },
+      {
+        name: "Firearms",
+        rows: [
+          DATE_FIREARM_HEADER.slice(0, 7),
+          ["E2E018Sheets", "S", "E018-2", "FALSE", "9mm", "Handgun", "active"],
+        ],
+      },
+      { name: "Empty", rows: [] },
+    ]);
+
+    await importFile(workbook);
+    expect(await tally("added")).toBe(1);
+    expect(await tally("failed")).toBe(0);
+    expect(await sectionItems("Sheets that weren’t imported")).toEqual([
+      "with-notes.xlsx, sheet “Notes”Its header has neither a firearm_type nor a kind column.",
+    ]);
+    await expect($(".hd-sr-only*=1 sheet wasn’t imported.")).toExist();
+    await clickButton("Done");
+  });
+});
+
+describe("018 US3 - Dates Written Out in Other Ways Import", () => {
+  before(openDatesDatabase);
+
+  it("imports each written form in every date column of both tables (018 US3-1)", async () => {
+    const firearms = path.join(datesWorkDir, "written-firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvOf(DATE_FIREARM_HEADER, [
+        datedFirearm("E2E018Written1", "E018-3", ["2024/03/01", "1 March 2024", "Mar 1 2024"]),
+        datedFirearm("E2E018Written2", "E018-4", ["2024.3.1", "1-Mar-2024", "March 1 2024"]),
+      ]),
+    );
+    const accessories = path.join(datesWorkDir, "written-accessories.csv");
+    fs.writeFileSync(
+      accessories,
+      csvOf(DATE_ACCESSORY_HEADER, [
+        datedAccessory("E2E018WrittenOptic", ["13/04/2024", "04/13/2024"]),
+      ]),
+    );
+
+    await clickButton("Import");
+    await chooseImportFiles(firearms, accessories);
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    expect(await tally("added")).toBe(3);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+
+    const exported = await exportedByMake(datesWorkDir);
+    for (const make of ["E2E018Written1", "E2E018Written2"]) {
+      const row = exported.get(make)!;
+      expect([row.acquisition_date, row.disposition_date, row.registration_approved]).toEqual([
+        "2024-03-01",
+        "2024-03-01",
+        "2024-03-01",
+      ]);
+    }
+    const optic = exported.get("E2E018WrittenOptic")!;
+    expect([optic.acquisition_date, optic.disposition_date]).toEqual(["2024-04-13", "2024-04-13"]);
+  });
+});
+
+describe("018 US4 - An Ambiguous Written Date Is Never Guessed Silently", () => {
+  before(openDatesDatabase);
+
+  it("fails an ambiguous date and a two-digit year, saying what to write (018 US4-1, FR-006a)", async () => {
+    const file = path.join(datesWorkDir, "ambiguous.csv");
+    fs.writeFileSync(
+      file,
+      csvOf(DATE_FIREARM_HEADER.slice(0, 8), [
+        ["E2E018Ambiguous", "A", "E018-5", "FALSE", "9mm", "Handgun", "active", "03/04/2024"],
+        ["E2E018Short", "A", "E018-6", "FALSE", "9mm", "Handgun", "active", "3/1/24"],
+      ]),
+    );
+
+    await importFile(file);
+    expect(await tally("added")).toBe(0);
+    expect(await tally("failed")).toBe(2);
+    expect(await sectionItems("Rows that couldn’t be imported")).toEqual([
+      "Firearms, row 1acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04.",
+      "Firearms, row 2acquisition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01.",
+    ]);
     await clickButton("Done");
   });
 });
