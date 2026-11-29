@@ -98,7 +98,7 @@ The column is unchanged. What it resolves to (FR-011, FR-012):
 
 ## Blank spreadsheet (spec 015)
 
-Whichever of 015 and 016 lands second adds the policy table to the blank spreadsheet:
+Spec 015 landed first, so this feature adds the policy table to the blank spreadsheet (`services::import_template`):
 - a "Policies" sheet after "Accessories" in the workbook, or `hoplodex-import-template-policies.csv`;
 - with all of `POLICY_COLUMNS` (none is export-only);
 - with these header notes:
@@ -113,7 +113,7 @@ Whichever of 015 and 016 lands second adds the policy table to the blank spreads
 | `effective_start_date` | Required. The date coverage starts, as YYYY-MM-DD, for example 2024-03-01. |
 | `effective_end_date` | Required. The date coverage ends, as YYYY-MM-DD, after the start date. |
 | `company_contact` | Optional. The insurer's phone number, email or address. |
-| `agent_name` | Optional. |
+| `agent_name` | Optional. The agent's name. |
 | `agent_contact` | Optional. The agent's phone number or email. |
 | `notes` | Optional. Any text. |
 

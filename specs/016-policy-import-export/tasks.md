@@ -289,7 +289,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - specs/009-upgrade-readiness/spec.md FR-003.
 - [X] T045 [P] Check README.md, docs/architecture/frontend.md, docs/development/ and CLAUDE.md for statements that export or import has two tables or two files, or that policies must be entered before an import, and correct them in place (they are current docs, not records).
 - [X] T046 Run `npm test` (citations, attack surface), and check that every new code comment and test name cites `016 …` correctly, and that each cited text says what the code does.
-- [ ] T047 Only if PR #284 (spec 015) has merged (T001, T053): add the policy table to the blank spreadsheet in src-tauri/src/services/import_template.rs (`columns`, `TABLES`, `note`), with the notes and the changed `insurance_policy_name` note in contracts/spreadsheet-format.md "Blank spreadsheet". Add its tests in src-tauri/tests/import_template_test.rs, and an `_Amended by spec 016_` note in specs/015-blank-import-spreadsheet/.
+- [X] T047 Only if PR #284 (spec 015) has merged (T001, T053): add the policy table to the blank spreadsheet in src-tauri/src/services/import_template.rs (`columns`, `TABLES`, `note`), with the notes and the changed `insurance_policy_name` note in contracts/spreadsheet-format.md "Blank spreadsheet". Add its tests in src-tauri/tests/import_template_test.rs, and an `_Amended by spec 016_` note in specs/015-blank-import-spreadsheet/.
 
 ---
 
@@ -305,7 +305,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 
 ## Phase 10: Close-out (at pull request time)
 
-- [ ] T053 Recheck PR #284. If it has merged since T001, rebase onto `origin/main`, do T047, and rerun T048 and T049. If it is still open, note in the report that 015 must add the policy table on its rebase (contracts/spreadsheet-format.md "Blank spreadsheet").
+- [X] T053 Recheck PR #284. If it has merged since T001, rebase onto `origin/main`, do T047, and rerun T048 and T049. If it is still open, note in the report that 015 must add the policy table on its rebase (contracts/spreadsheet-format.md "Blank spreadsheet").
 - [ ] T054 Run `/ai-security-review pr` on the final head and upload its findings. Its three lines are the PR's `## Security review` section.
 - [X] T055 Push the before and after screenshots to an evidence branch and add a `## Screenshots` section linking them.
 - [ ] T056 Write the PR title and description by hand. Include:

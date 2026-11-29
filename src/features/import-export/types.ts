@@ -33,8 +33,10 @@ export interface SaveImportTemplateInput {
  * accessory CSV files, under the names it used (015 FR-007). */
 export interface ImportTemplateResult {
   spreadsheetPath: string;
-  /** Null for a workbook, which holds both sheets. */
+  /** Null for a workbook, which holds every sheet. */
   accessorySpreadsheetPath: string | null;
+  /** Null for a workbook (016 FR-001). */
+  policySpreadsheetPath: string | null;
 }
 
 /** `get_export_scope`'s input (006 FR-020). */

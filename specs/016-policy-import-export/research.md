@@ -164,7 +164,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
 
 ## §11 The blank spreadsheet (spec 015, PR #284)
 
-- **Decision**: whichever of 015 and 016 lands second adds a "Policies" table to the template. Its notes are listed in contracts/spreadsheet-format.md "Blank spreadsheet".
+- **Decision**: whichever of 015 and 016 lands second adds a "Policies" table to the template. 015 landed first (PR #284), so 016 adds it. Its notes are listed in contracts/spreadsheet-format.md "Blank spreadsheet".
   - **Where:** `import_template::columns`, `TABLES` and `note` take `TableKind::Policies`.
   - **One note changes:** `insurance_policy_name`'s note becomes "Optional. The name of an insurance policy in this database or on the Policies sheet, to schedule it under that policy."
 - **Rationale**: 015 FR-002 gives the template every table import reads. The brief asks for coordination through the spec and a rebase onto whichever lands first.

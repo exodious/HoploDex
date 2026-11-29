@@ -6,6 +6,8 @@ Below the "Spreadsheet file" field in the dialog's first step, a note row reads 
 
 ## 2. "Get a blank spreadsheet" dialog (FR-002, FR-008, FR-009, FR-011)
 
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#blank-spreadsheet-spec-015): the format cards read "One file with Firearms, Accessories and Policies sheets, and a note on each column." and "Three plain-text files, firearms, accessories and insurance policies, with headers only.", and the result lists the policy file._
+
 A `Dialog` (size `md`), titled **Get a blank spreadsheet**, described: "A spreadsheet with the columns import reads and no records, to fill in and import. It holds nothing from your collection." It is a `<form>` with these fields:
 
 - **Format**: `ChoiceCards` as Export's, Excel first and selected:

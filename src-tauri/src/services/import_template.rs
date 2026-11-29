@@ -1,6 +1,7 @@
-//! The blank import spreadsheet (015 FR-002 to FR-006): the firearm and
-//! accessory tables' header rows, with the columns import reads and no data
-//! row, for the user to fill in and import. In a workbook each header carries
+//! The blank import spreadsheet (015 FR-002 to FR-006): the firearm,
+//! accessory and policy tables' header rows (016 contracts/spreadsheet-format.md
+//! "Blank spreadsheet"), with the columns import reads and no data row, for the
+//! user to fill in and import. In a workbook each header carries
 //! a note saying what the column takes, and every column is formatted as text
 //! so a spreadsheet tool keeps what is typed as typed (015 research.md §4).
 //! A note is not a cell, and the import reads only cells, so no note is ever
@@ -14,8 +15,8 @@ use rust_xlsxwriter::{Format, Note, Workbook};
 use crate::commands::CommandError;
 use crate::models::firearm::{Condition, Origin};
 use crate::services::spreadsheet::{
-    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, TableKind, export_error,
-    write_csv_table,
+    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, TableKind,
+    export_error, write_csv_table,
 };
 
 /// The fixed lists the notes name, read from the open database so a note
@@ -56,14 +57,18 @@ pub fn columns(table: TableKind) -> Vec<&'static str> {
     let all = match table {
         TableKind::Firearms => FIREARM_COLUMNS,
         TableKind::Accessories => ACCESSORY_COLUMNS,
+        TableKind::Policies => POLICY_COLUMNS,
     };
     all.iter().copied().filter(|column| !EXPORT_ONLY_COLUMNS.contains(column)).collect()
 }
 
-/// The two tables in the order they are written, with the workbook's sheet names
-/// (006 contracts/spreadsheet-format.md "Two tables").
-const TABLES: [(TableKind, &str); 2] =
-    [(TableKind::Firearms, "Firearms"), (TableKind::Accessories, "Accessories")];
+/// The tables in the order they are written, with the workbook's sheet names
+/// (006 contracts/spreadsheet-format.md "Two tables", 016 FR-001).
+const TABLES: [(TableKind, &str); 3] = [
+    (TableKind::Firearms, "Firearms"),
+    (TableKind::Accessories, "Accessories"),
+    (TableKind::Policies, "Policies"),
+];
 
 const DOLLARS: &str =
     "Whole dollars, for example 450. A $ sign and commas are fine; cents are not.";
@@ -82,7 +87,7 @@ fn one_of(values: impl IntoIterator<Item = impl AsRef<str>>) -> String {
 /// contracts/spreadsheet-format.md "The notes"), or `None` for a column the
 /// template doesn't have.
 pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<String> {
-    use TableKind::{Accessories, Firearms};
+    use TableKind::{Accessories, Firearms, Policies};
     let text = match (table, column) {
         (Firearms, "record_id") => "Optional. Leave blank for a new firearm; HoploDex gives it an ID. \
              The ID of a firearm you already have matches that firearm. To mount an accessory on a \
@@ -93,6 +98,30 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
         (Accessories, "record_id") => "Optional. Leave blank for a new accessory; HoploDex gives it an \
              ID. The ID of an accessory you already have matches that accessory."
             .to_owned(),
+        // 016 contracts/spreadsheet-format.md "Blank spreadsheet".
+        (Policies, "record_id") => "Optional. Leave blank for a new policy; HoploDex gives it an \
+             ID. The ID of a policy you already have matches that policy."
+            .to_owned(),
+        (Policies, "name") => "Required. A name of your own for the policy, different from every \
+             other policy's. Firearms and accessories name it in insurance_policy_name."
+            .to_owned(),
+        (Policies, "policy_number") => "Required. As on the policy.".to_owned(),
+        (Policies, "insurance_company") => "Required. The insurer.".to_owned(),
+        (Policies, "blanket_coverage_limit") => format!(
+            "Optional. Leave blank for a policy that covers only what is scheduled under it. \
+             {DOLLARS}"
+        ),
+        (Policies, "effective_start_date") => {
+            "Required. The date coverage starts, as YYYY-MM-DD, for example 2024-03-01.".to_owned()
+        }
+        (Policies, "effective_end_date") => {
+            "Required. The date coverage ends, as YYYY-MM-DD, after the start date.".to_owned()
+        }
+        (Policies, "company_contact") => {
+            "Optional. The insurer's phone number, email or address.".to_owned()
+        }
+        (Policies, "agent_name") => "Optional. The agent's name.".to_owned(),
+        (Policies, "agent_contact") => "Optional. The agent's phone number or email.".to_owned(),
         (_, "make") => "Required. The maker, for example Ruger.".to_owned(),
         (_, "model") => "Required. For example 10/22.".to_owned(),
         (Firearms, "nickname") => {
@@ -146,8 +175,8 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
              and not before acquisition_date."
             .to_owned(),
         (_, "disposition_price") => format!("Optional, even when disposed. {DOLLARS}"),
-        (_, "insurance_policy_name") => "Optional. The name of an insurance policy already in this \
-             database, to schedule it under that policy."
+        (_, "insurance_policy_name") => "Optional. The name of an insurance policy in this database or \
+             on the Policies sheet, to schedule it under that policy."
             .to_owned(),
         (_, "scheduled_coverage_amount") => format!(
             "Required when insurance_policy_name is given; blank otherwise. {DOLLARS}"
@@ -205,7 +234,7 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
     Some(text)
 }
 
-/// The template as a workbook: a "Firearms" and an "Accessories" sheet, each
+/// The template as a workbook: a "Firearms", an "Accessories" and a "Policies" sheet, each
 /// with its header row and no data row, a note on every header, and every
 /// column formatted as text (015 FR-005, FR-006).
 pub fn workbook(lists: &TemplateLists) -> Result<Workbook, CommandError> {
@@ -244,10 +273,15 @@ pub fn write_workbook(
 }
 
 /// Writes the template as CSV: each table's header line, and nothing else
-/// (015 FR-005), to files created new for them.
-pub fn write_csv(firearms: impl Write, accessories: impl Write) -> Result<(), CommandError> {
+/// (015 FR-005), to files created new for them, one per table (016 FR-001).
+pub fn write_csv(
+    firearms: impl Write,
+    accessories: impl Write,
+    policies: impl Write,
+) -> Result<(), CommandError> {
     write_csv_table::<0>(firearms, &columns(TableKind::Firearms), std::iter::empty())?;
-    write_csv_table::<0>(accessories, &columns(TableKind::Accessories), std::iter::empty())
+    write_csv_table::<0>(accessories, &columns(TableKind::Accessories), std::iter::empty())?;
+    write_csv_table::<0>(policies, &columns(TableKind::Policies), std::iter::empty())
 }
 
 #[cfg(test)]
@@ -275,6 +309,8 @@ mod tests {
         let accessories = columns(TableKind::Accessories);
         assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 1);
         assert!(!accessories.contains(&"photo_filenames"));
+        // 016: no policy column is export-only.
+        assert_eq!(columns(TableKind::Policies), POLICY_COLUMNS);
         for (table, all) in
             [(TableKind::Firearms, FIREARM_COLUMNS), (TableKind::Accessories, ACCESSORY_COLUMNS)]
         {
@@ -299,7 +335,8 @@ mod tests {
                 (TableKind::Accessories, TableRows::Accessories(rows)) => {
                     format!("{:?}", rows[0])
                 }
-                _ => panic!("{table:?} read as the other table"),
+                (TableKind::Policies, TableRows::Policies(rows)) => format!("{:?}", rows[0]),
+                _ => panic!("{table:?} read as another table"),
             };
             for (value, column) in values.iter().zip(&headers) {
                 assert!(row.contains(&format!("\"{value}\"")), "{table:?} {column} isn't read");
@@ -318,6 +355,7 @@ mod tests {
         }
         assert_eq!(note(TableKind::Firearms, "photo_filenames", &lists()), None);
         assert_eq!(note(TableKind::Accessories, "firearm_type", &lists()), None);
+        assert_eq!(note(TableKind::Policies, "kind", &lists()), None);
     }
 
     #[test]

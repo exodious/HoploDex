@@ -1177,6 +1177,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     vi.mocked(importExportService.saveImportTemplate).mockResolvedValue({
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
+      policySpreadsheetPath: null,
     });
     renderDialog();
     await chooseFile(user, "/data/firearms.csv");

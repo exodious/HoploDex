@@ -4,6 +4,8 @@ The template is laid out as an export is ([006's "Two tables"](../../006-accesso
 
 ## Files
 
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#blank-spreadsheet-spec-015): a third table, the policies ("Policies" sheet, or `hoplodex-import-template-policies.csv`)._
+
 | Format | Firearm table | Accessory table |
 |---|---|---|
 | Excel | sheet **"Firearms"** of `{base}.xlsx` | sheet **"Accessories"** of the same workbook |
@@ -24,6 +26,8 @@ A CSV template is these header lines only, written by the export's CSV writer.
 - Each column as wide as its header.
 
 ## The notes
+
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#blank-spreadsheet-spec-015): the policy table's columns have notes of their own, and `insurance_policy_name`'s now reads "Optional. The name of an insurance policy in this database or on the Policies sheet, to schedule it under that policy."_
 
 `{…}` is read from the open database (data-model.md). "Whole dollars" notes all add: "A $ sign and commas are fine; cents are not." Where both tables have a column, the note is the same unless the table is named.
 

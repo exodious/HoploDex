@@ -58,6 +58,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     vi.mocked(importExportService.saveImportTemplate).mockResolvedValue({
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
+      policySpreadsheetPath: null,
     });
     const { onOpenChange } = renderDialog();
 
@@ -76,11 +77,12 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("names both CSV files (015 US1-2)", async () => {
+  it("names every CSV file (015 US1-2; the policy file, 016 FR-001)", async () => {
     const user = userEvent.setup();
     vi.mocked(importExportService.saveImportTemplate).mockResolvedValue({
       spreadsheetPath: "/out/hoplodex-import-template.csv",
       accessorySpreadsheetPath: "/out/hoplodex-import-template-accessories.csv",
+      policySpreadsheetPath: "/out/hoplodex-import-template-policies.csv",
     });
     renderDialog();
 
@@ -95,6 +97,8 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     expect(await screen.findByText("Firearms")).toBeInTheDocument();
     expect(screen.getByText("Accessories")).toBeInTheDocument();
     expect(screen.getByText("/out/hoplodex-import-template-accessories.csv")).toBeInTheDocument();
+    expect(screen.getByText("Policies")).toBeInTheDocument();
+    expect(screen.getByText("/out/hoplodex-import-template-policies.csv")).toBeInTheDocument();
   });
 
   it("shows a failure and stays open with the folder kept, for another try (015 FR-009)", async () => {
@@ -116,6 +120,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     vi.mocked(importExportService.saveImportTemplate).mockResolvedValue({
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
+      policySpreadsheetPath: null,
     });
     renderDialog();
     await chooseFolder(user, "/out");

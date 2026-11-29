@@ -141,7 +141,7 @@ Check each issue's state first (`gh issue view <n> --json state`). Comment only 
 
 - **#54**: closed by the pull request's `Closes #54`. Check that `closingIssuesReferences` lists it.
 - **#58 / spec 015** (blank import spreadsheet, PR #284):
-  - If #284 has merged before this PR, this PR rebases onto it and adds the Policies table to the template (contracts/spreadsheet-format.md "Blank spreadsheet"), so no comment is needed.
+  - If #284 has merged before this PR, this PR rebases onto it and adds the Policies table to the template (contracts/spreadsheet-format.md "Blank spreadsheet"), so no comment is needed. #284 merged first, and this PR adds the table.
   - If this PR lands first, say in the PR that 015 must add it on its rebase. Comment on #58 only if it is still open after 015 merges without it.
 - **#118** (documents on policies), if open: comment that 016 settles #54's side of its "Export and import" question: policies have no documents yet, so the export writes none for them (016 FR-004). What is left for #118 is whether policy documents are exported once they exist, decided with the rule that the export writes no documents for any record.
 - **#282** (date cells and formats) and **#283** (skip unrecognised sheets): not settled, even in part, so no comment. The policy table reads dates and sheets the way the other tables do, so both apply to it unchanged (research.md §12).

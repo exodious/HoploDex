@@ -99,6 +99,12 @@ function BlankSpreadsheetForm({ onClose }: { onClose: () => void }) {
                 <dd>{result.accessorySpreadsheetPath}</dd>
               </div>
             )}
+            {result.policySpreadsheetPath && (
+              <div>
+                <dt>Policies</dt>
+                <dd>{result.policySpreadsheetPath}</dd>
+              </div>
+            )}
           </dl>
         </div>
         <footer className="hd-dialog__footer">
@@ -123,12 +129,13 @@ function BlankSpreadsheetForm({ onClose }: { onClose: () => void }) {
               value: "xlsx",
               label: "Excel (.xlsx)",
               description:
-                "One file with a Firearms and an Accessories sheet, and a note on each column.",
+                "One file with Firearms, Accessories and Policies sheets, and a note on each column.",
             },
             {
               value: "csv",
               label: "CSV (.csv)",
-              description: "Two plain-text files, firearms and accessories, with headers only.",
+              description:
+                "Three plain-text files, firearms, accessories and insurance policies, with headers only.",
             },
           ]}
         />

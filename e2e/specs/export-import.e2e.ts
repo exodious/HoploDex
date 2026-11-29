@@ -385,6 +385,11 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
       /^record_id,kind,make,[^\n]*,mounted_on\r?\n$/,
     );
+    // 016 FR-001: and the policy table's file.
+    await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
+    expect(fs.readFileSync(path.join(folder, `${TEMPLATE}-policies.csv`), "utf-8")).toMatch(
+      /^record_id,name,policy_number,[^\n]*,notes\r?\n$/,
+    );
     await clickButton("Done");
 
     // 015 US1-5: the Import dialog is still open beneath it.

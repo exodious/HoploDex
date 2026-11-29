@@ -65,13 +65,16 @@ pub struct ExportResult {
 }
 
 /// What `save_import_template` wrote (015 contracts/tauri-commands.md): the
-/// workbook, or the firearm CSV and the accessory CSV, under the names used.
+/// workbook, or the firearm, accessory and policy CSV files (016 FR-001),
+/// under the names used.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ImportTemplateResult {
     pub spreadsheet_path: PathBuf,
-    /// `None` for a workbook, which holds both sheets.
+    /// `None` for a workbook, which holds every sheet.
     pub accessory_spreadsheet_path: Option<PathBuf>,
+    /// `None` for a workbook (016 FR-001).
+    pub policy_spreadsheet_path: Option<PathBuf>,
 }
 
 /// The records an export writes (006 FR-020, 016 FR-003): `ops::export_records`.
@@ -709,7 +712,9 @@ pub mod ops {
         let files = reserve_template(&folder, format)?;
         let written = match &files[..] {
             [(workbook, _)] => import_template::write_workbook(workbook, &lists),
-            [(firearms, _), (accessories, _)] => import_template::write_csv(firearms, accessories),
+            [(firearms, _), (accessories, _), (policies, _)] => {
+                import_template::write_csv(firearms, accessories, policies)
+            }
             _ => Err(CommandError::new("INTERNAL_ERROR", "The template's files weren't made.")),
         };
         let paths: Vec<PathBuf> = files.into_iter().map(|(_, path)| path).collect();
@@ -723,6 +728,7 @@ pub mod ops {
         Ok(ImportTemplateResult {
             spreadsheet_path: paths[0].clone(),
             accessory_spreadsheet_path: paths.get(1).cloned(),
+            policy_spreadsheet_path: paths.get(2).cloned(),
         })
     }
 
@@ -736,7 +742,7 @@ pub mod ops {
     ) -> Result<Vec<(std::fs::File, PathBuf)>, CommandError> {
         let suffixes: &[&str] = match format {
             SpreadsheetFormat::Xlsx => &[".xlsx"],
-            SpreadsheetFormat::Csv => &[".csv", "-accessories.csv"],
+            SpreadsheetFormat::Csv => &[".csv", "-accessories.csv", "-policies.csv"],
         };
         let remove = |made: Vec<(std::fs::File, PathBuf)>| {
             for (file, path) in made {
