@@ -2116,7 +2116,7 @@ fn a_header_with_both_firearm_type_and_kind_stops_the_import_naming_the_file() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "both.csv: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
+        "both.csv has both firearm_type and kind; a table has only one of them."
     );
 }
 

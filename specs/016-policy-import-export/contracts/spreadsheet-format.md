@@ -39,8 +39,11 @@ Import takes one workbook, one CSV file, or **up to three** files picked togethe
 | `policy_number`, no `firearm_type`, no `kind` | the policy table |
 | any other mix, or none of them | not a table: **the import stops** |
 
+_Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): a workbook's sheet that is not a table is skipped and named in the import report ("Its header has no firearm_type, kind or policy_number column.", or "Its header has both firearm_type and policy_number; a table has only one of them." naming the columns it has); only a CSV file, or a workbook with no table at all ("{file}: no sheet is a HoploDex firearm, accessory or policy table. A table's header needs a firearm_type, a kind or a policy_number column."), stops the import._
+
 **The stop messages:**
-- "{file}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
+- None of them: "{file}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
+- More than one, named in the order firearm_type, kind, policy_number: "{file} has both firearm_type and policy_number; a table has only one of them.", or with all three "{file} has firearm_type, kind and policy_number; a table has only one of them."
 - "{file} and {other file} both hold {firearms \| accessories \| insurance policies}. Pick at most one firearm table, one accessory table and one policy table."
 - More than three files: "Pick at most one firearm table, one accessory table and one policy table: at most three files."
 

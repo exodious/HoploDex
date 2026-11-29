@@ -981,31 +981,46 @@ pub fn source(file: &str, sheet: Option<&str>) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotATable {
     NeitherColumn,
-    BothColumns,
+    /// More than one of the columns that tell the tables apart: the ones it has.
+    Clash(&'static [&'static str]),
 }
 
 impl NotATable {
     /// Why a workbook's sheet was skipped, as the import report says it
     /// (018 FR-011).
-    pub fn notice(self) -> &'static str {
+    pub fn notice(self) -> String {
         match self {
-            Self::NeitherColumn => "Its header has no firearm_type, kind or policy_number column.",
-            Self::BothColumns => {
-                "Its header has more than one of firearm_type, kind and policy_number."
+            Self::NeitherColumn => {
+                "Its header has no firearm_type, kind or policy_number column.".to_owned()
+            }
+            Self::Clash(found) => {
+                format!("Its header has {}; a table has only one of them.", clashing(found))
             }
         }
     }
 
     /// 006 FR-022, 018 FR-015: a CSV file whose header makes no table stops
-    /// the import, naming `source`.
-    fn stop(source: &str) -> CommandError {
-        CommandError::new(
-            "VALIDATION_ERROR",
-            format!(
+    /// the import, naming `source` and the columns that clash.
+    fn stop(self, source: &str) -> CommandError {
+        let message = match self {
+            Self::NeitherColumn => format!(
                 "{source}: this isn't a HoploDex firearm, accessory or policy table. \
                  Its header needs a firearm_type, a kind or a policy_number column."
             ),
-        )
+            Self::Clash(found) => {
+                format!("{source} has {}; a table has only one of them.", clashing(found))
+            }
+        };
+        CommandError::new("VALIDATION_ERROR", message)
+    }
+}
+
+/// "both kind and policy_number", or "firearm_type, kind and policy_number".
+fn clashing(found: &[&str]) -> String {
+    match found {
+        [one, other] => format!("both {one} and {other}"),
+        [first @ .., last] => format!("{} and {last}", first.join(", ")),
+        [] => String::new(),
     }
 }
 
@@ -1021,7 +1036,10 @@ fn recognise(headers: &[String]) -> Result<TableKind, NotATable> {
         (false, true, false) => Ok(TableKind::Accessories),
         (false, false, true) => Ok(TableKind::Policies),
         (false, false, false) => Err(NotATable::NeitherColumn),
-        _ => Err(NotATable::BothColumns),
+        (true, true, false) => Err(NotATable::Clash(&["firearm_type", "kind"])),
+        (true, false, true) => Err(NotATable::Clash(&["firearm_type", "policy_number"])),
+        (false, true, true) => Err(NotATable::Clash(&["kind", "policy_number"])),
+        (true, true, true) => Err(NotATable::Clash(&["firearm_type", "kind", "policy_number"])),
     }
 }
 
@@ -1177,7 +1195,7 @@ impl TableReader {
     ) -> Result<Option<ReadTable>, CommandError> {
         let rows = match self.rows {
             Rows::Waiting | Rows::Blank => return Ok(None),
-            Rows::NotATable(_) => return Err(NotATable::stop(&source(&file, sheet.as_deref()))),
+            Rows::NotATable(reason) => return Err(reason.stop(&source(&file, sheet.as_deref()))),
             Rows::Failed => {
                 let source = source(&file, sheet.as_deref());
                 return Err(
@@ -1343,7 +1361,7 @@ mod tests {
         assert!(neither.has_header());
         let mut both = TableReader::new();
         both.push_row(header(&["firearm_type", "kind", "make"]));
-        assert_eq!(both.not_a_table(), Some(NotATable::BothColumns));
+        assert_eq!(both.not_a_table(), Some(NotATable::Clash(&["firearm_type", "kind"])));
         // A CSV file's stops the import, as before (018 FR-015).
         let err = neither.finish("t.csv".into(), None).unwrap_err();
         assert_eq!(err.code, "VALIDATION_ERROR");
@@ -1421,22 +1439,33 @@ mod tests {
     /// 016 US4-6: a header with two telling columns, or none, is no table.
     #[test]
     fn a_header_with_two_telling_columns_or_none_is_no_table() {
-        for names in [
-            &["policy_number", "firearm_type"][..],
-            &["policy_number", "kind"][..],
-            &["firearm_type", "kind"][..],
-            &["firearm_type", "kind", "policy_number"][..],
-            &["make", "model"][..],
+        for (names, message) in [
+            (
+                &["policy_number", "Firearm_Type"][..],
+                "t.csv has both firearm_type and policy_number; a table has only one of them.",
+            ),
+            (
+                &["policy_number", "kind"][..],
+                "t.csv has both kind and policy_number; a table has only one of them.",
+            ),
+            (
+                &["kind", "firearm_type"][..],
+                "t.csv has both firearm_type and kind; a table has only one of them.",
+            ),
+            (
+                &["firearm_type", "kind", "policy_number"][..],
+                "t.csv has firearm_type, kind and policy_number; a table has only one of them.",
+            ),
+            (
+                &["make", "model"][..],
+                "t.csv: this isn't a HoploDex firearm, accessory or policy table. Its header \
+                 needs a firearm_type, a kind or a policy_number column.",
+            ),
         ] {
             let mut reader = TableReader::new();
             reader.push_row(header(names));
             let err = reader.finish("t.csv".into(), None).unwrap_err();
-            assert_eq!(
-                err.message,
-                "t.csv: this isn't a HoploDex firearm, accessory or policy table. Its header \
-                 needs a firearm_type, a kind or a policy_number column.",
-                "{names:?}"
-            );
+            assert_eq!(err.message, message, "{names:?}");
         }
     }
 

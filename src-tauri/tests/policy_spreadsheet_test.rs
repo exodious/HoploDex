@@ -1194,8 +1194,7 @@ fn us4_6_a_header_with_policy_number_and_firearm_type_stops_the_import() {
 
     assert_eq!(
         err.message,
-        "mixed.csv: this isn't a HoploDex firearm, accessory or policy table. Its header needs a \
-         firearm_type, a kind or a policy_number column."
+        "mixed.csv has both firearm_type and policy_number; a table has only one of them."
     );
     assert_eq!(count(&db.conn, "insurance_policies"), 0);
 }

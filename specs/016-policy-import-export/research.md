@@ -26,7 +26,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
     | no | no | yes | Policies |
     | any other mix | | | not a table |
 
-  - **The stop message** becomes "{source}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
+  - **The stop message** becomes "{source}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column." when the header has none of the three, and names the ones it has when it has more than one: "{source} has both firearm_type and policy_number; a table has only one of them." ("{source} has firearm_type, kind and policy_number; …" with all three).
   - **Files:** `check_files` accepts up to three files ("Pick at most one firearm table, one accessory table and one policy table: at most three files.").
   - **Same table twice:** `collect_tables` returns the third table, and a second copy of a table is the same stop as today, with the new wording.
   - **The helper:** the `--import-helper` frames carry cells, not tables, so the helper doesn't change. `import_reader::client`'s `seen` list and `discard_rows` handle a third kind as they handle two.

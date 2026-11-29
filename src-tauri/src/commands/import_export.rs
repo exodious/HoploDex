@@ -2711,7 +2711,7 @@ pub mod ops {
                 TableRows::Skipped(reason) => collected.skipped.push(SkippedSheet {
                     file: place.0,
                     sheet: place.1.unwrap_or_default(),
-                    message: reason.notice().to_owned(),
+                    message: reason.notice(),
                 }),
             }
         }

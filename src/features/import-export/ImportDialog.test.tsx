@@ -1204,7 +1204,7 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
   const both = {
     file: "inventory.xlsx",
     sheet: "Summary",
-    message: "Its header has more than one of firearm_type, kind and policy_number.",
+    message: "Its header has both firearm_type and kind; a table has only one of them.",
   };
 
   async function importWith(overrides: Partial<ImportResult>) {

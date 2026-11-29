@@ -357,7 +357,7 @@ fn skipped(file: &str, sheet: &str, message: &str) -> SkippedSheet {
 }
 
 const NEITHER: &str = "Its header has no firearm_type, kind or policy_number column.";
-const BOTH: &str = "Its header has more than one of firearm_type, kind and policy_number.";
+const BOTH: &str = "Its header has both firearm_type and kind; a table has only one of them.";
 
 #[test]
 fn a_workbook_imports_its_tables_and_names_each_other_sheet_it_skipped() {

@@ -28,7 +28,7 @@ interface ImportResult {
 - `Its header has neither a firearm_type nor a kind column.`
 - `Its header has both a firearm_type and a kind column.`
 
-_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md): `policy_number` makes a third table, so the messages are `Its header has no firearm_type, kind or policy_number column.` and `Its header has more than one of firearm_type, kind and policy_number.`_
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md): `policy_number` makes a third table, so the messages are `Its header has no firearm_type, kind or policy_number column.` and, naming the clashing columns it has, `Its header has both firearm_type and policy_number; a table has only one of them.` (or `firearm_type, kind and policy_number` when it has all three)_
 
 `resolve_import_conflicts` is unchanged: its result has no `skippedSheets`, and the dialog keeps the import's (018 FR-012).
 
@@ -38,7 +38,7 @@ _Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-form
 
 > `{file}: no sheet is a HoploDex firearm or accessory table. A table's header needs a firearm_type or a kind column.`
 
-_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md): with the policy table, the stop reads "{file}: no sheet is a HoploDex firearm, accessory or policy table. A table's header needs a firearm_type, a kind or a policy_number column.", and a CSV file's "{file}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."_
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md): with the policy table, the stop reads "{file}: no sheet is a HoploDex firearm, accessory or policy table. A table's header needs a firearm_type, a kind or a policy_number column.", and a CSV file's "{file}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column." or, for a header with more than one of those columns, "{file} has both firearm_type and policy_number; a table has only one of them."_
 
 Unchanged stops: a CSV file whose header is neither table ("{file}: this isn't a HoploDex firearm or accessory table. Its header needs a firearm_type or a kind column."), a column named twice, two sheets or files holding the same table (006 FR-022), and every 008 limit.
 
