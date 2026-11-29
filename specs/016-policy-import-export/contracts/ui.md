@@ -48,7 +48,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 ## 4. Screens walk
 
 - **Export:** no new screen. The seeded collection already has policies, so the walk's Export shots (`13-export`, `63-export-accessories-disclosure`) show the policy count and the note's sentence.
-- **Import:** the walk gains one shot of the import report for the policy sample (shot `104-import-report-policies`: `import-policies.csv` with `import-policies-firearms.csv`, from the seed's import samples). It shows:
+- **Import:** the walk gains one shot of the import report for the policy sample (shot `105-import-report-policies`: `import-policies.csv` with `import-policies-firearms.csv`, from the seed's import samples). It shows:
   - a policy row matching a seeded policy, with two choices;
   - a failed policy row;
   - the firearm row that named it.

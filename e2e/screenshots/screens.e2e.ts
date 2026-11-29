@@ -1769,7 +1769,7 @@ describe("Screenshots: the import report with policy rows", () => {
     await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
     for (const theme of ["Light", "Dark"] as const) {
       await chooseTheme(theme);
-      await shot(`104-import-report-policies-${theme.toLowerCase()}`, { fullPage: true });
+      await shot(`105-import-report-policies-${theme.toLowerCase()}`, { fullPage: true });
     }
     await closeDialog();
     await chooseTheme("Light");
