@@ -8,6 +8,7 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
+use crate::commands::list_sort::{ListSort, SortBy, SortValue};
 use crate::commands::firearms::{
     DeleteResult, DisposeInput, Disposition, HistoryChoice, PhotoFilter, UNSPECIFIED,
 };
@@ -71,6 +72,10 @@ pub struct ListAccessoriesInput {
     /// 021 FR-013: by the accessory's own photos; `Any` when left out.
     #[serde(default)]
     pub photos: PhotoFilter,
+    /// 022 FR-013: the order within each group; make and model, A to Z, when
+    /// absent. Accessories have no year of manufacture.
+    #[serde(default)]
+    pub sort: ListSort,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -96,6 +101,10 @@ pub struct AccessorySummary {
     /// 006 FR-016: everything below it, at any depth, by kind, as a firearm's
     /// `mounted_counts` on the collection page (006 FR-016a).
     pub mounted_counts: RecordCounts,
+    /// 022 FR-011, FR-013: the value the list is sorted by, when the list
+    /// doesn't show it and the accessory has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sort_value: Option<SortValue>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -460,8 +469,9 @@ pub mod ops {
     }
 
     /// The list (006 FR-016 to FR-018): searched, then grouped as asked. Within a
-    /// group the order is make, model, then the kind's place in the kind
-    /// list. Disposed accessories only on request.
+    /// group the order is the sort's, ties going by make, model, then the
+    /// kind's place in the kind list (022 FR-013). Disposed accessories only
+    /// on request.
     pub fn list_accessories(
         conn: &Connection,
         input: &ListAccessoriesInput,
@@ -488,16 +498,25 @@ pub mod ops {
             String::new()
         };
 
+        if input.sort.by == SortBy::YearOfManufacture {
+            return Err(CommandError::new(
+                "VALIDATION_ERROR",
+                "Accessories have no year of manufacture.",
+            ));
+        }
+
         let insurance = crate::services::insurance_status::load_context(conn)?;
 
         // Only the columns a summary needs, read by position (as
-        // `list_firearms`, for the same 500 ms budget).
+        // `list_firearms`, for the same 500 ms budget). The order and the
+        // sorted value are fixed text chosen by `input.sort`'s enum, never
+        // text from the input (022 research.md §2).
         let mut stmt = conn
-            .prepare(
+            .prepare(&format!(
                 "SELECT a.id, a.accessory_kind_id, k.name, k.generic_thumbnail_key,
                         a.make, a.model, a.serial_number, a.caliber, a.cartridge, a.status,
                         a.thumbnail_photo_id, a.estimated_value, a.insurance_policy_id,
-                        a.scheduled_coverage_amount, k.sort_order
+                        a.scheduled_coverage_amount, k.sort_order, {sort_value}
                  FROM accessories a
                  JOIN accessory_kinds k ON k.id = a.accessory_kind_id
                  WHERE (:include_disposed = 1 OR a.status = 'active')
@@ -520,8 +539,10 @@ pub mod ops {
                             OR a.cartridge LIKE :like ESCAPE '\\'
                             OR a.acquisition_source LIKE :like ESCAPE '\\'
                             OR a.notes LIKE :like ESCAPE '\\')))
-                 ORDER BY a.make, a.model, k.sort_order, a.id",
-            )
+                 ORDER BY {order_by}",
+                sort_value = input.sort.sorted_value("a"),
+                order_by = input.sort.order_by("a", "a.make, a.model, k.sort_order, a.id"),
+            ))
             .map_err(CommandError::from_db)?;
         let rows = stmt
             .query_map(
@@ -560,6 +581,7 @@ pub mod ops {
                         scheduled_coverage_amount,
                         mounted_on: None,
                         mounted_counts: RecordCounts::default(),
+                        sort_value: SortValue::from_sql(row.get(15)?),
                     };
                     let kind_order: i64 = row.get(14)?;
                     Ok((summary, kind_order))
