@@ -917,7 +917,10 @@ async function resumePendingNotes(expected: string) {
   await clickButton("Resume editing");
   await dialogTitled(`Edit ${guard.make} ${guard.model}`);
   expect(await fieldValue("Notes")).toBe(expected);
+  // The form holds unsaved input, so Cancel asks first (014 FR-021a).
   await clickButton("Cancel");
+  await $('[role="alertdialog"]*=Discard changes?').waitForExist({ timeout: 5000 });
+  await clickButton("Discard");
   await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
     timeout: 5000,
     timeoutMsg: "the edit form never closed",
