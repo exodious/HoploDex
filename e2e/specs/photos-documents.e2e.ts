@@ -21,7 +21,9 @@ import {
   listedNames,
   scratchDocuments,
   search,
+  selectOption,
   settle,
+  switchDatabase,
 } from "../support/ui";
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createAccessory } from "../support/accessories";
@@ -544,8 +546,8 @@ describe("019 US2 - Delete a policy and its documents together", () => {
 });
 
 // 021: the Filter menu's photo choice, the heading that follows the list, and
-// Reset all, on the records these journeys add (021 plan.md Test Levels). The
-// describes share their records, in order.
+// Reset all, on the records these journeys add to a database of their own
+// (021 plan.md Test Levels). The describes share their records, in order.
 const PHOTO = { name: "photo.png", type: "image/png", base64: SAMPLE_PNG_BASE64 };
 
 async function addPhotoHere() {
@@ -562,7 +564,10 @@ async function heading(): Promise<string> {
 }
 
 async function listedWithPrefix(prefix: string): Promise<string[]> {
-  return (await listedNames()).filter((name) => name.startsWith(prefix)).sort();
+  return (await listedNames())
+    .map((name) => name.replace(/\s+/g, " "))
+    .filter((name) => name.startsWith(prefix))
+    .sort();
 }
 
 async function waitForListed(prefix: string, expected: string[], what: string) {
@@ -574,7 +579,8 @@ async function waitForListed(prefix: string, expected: string[], what: string) {
 
 describe("021 US1 - See Which Firearms Still Need Photos", () => {
   before(async () => {
-    await goTo("Collection");
+    await switchDatabase();
+    await createDatabase({ name: "Photo filter" });
     await addFirearm({
       make: "E2EPhotoFilter",
       model: "Shot",
@@ -646,9 +652,7 @@ describe("021 US4 - See the Count and Value of What Is Shown", () => {
       timeout: 8000,
       timeoutMsg: "the heading never counted the two shown",
     });
-    expect(await heading()).toMatch(
-      /^2 of \d+ firearms · \$1,500 of \$[\d,]+ estimated replacement value/,
-    );
+    expect(await heading()).toBe("2 of 3 firearms · $1,500 of $2,000 estimated replacement value");
   });
 });
 
@@ -672,20 +676,20 @@ describe("021 US3 - Combine Filters and Search, and Reset Them in One Click", ()
 
 describe("021 US5 - Filter the Accessories Page the Same Way", () => {
   it("lists only the accessories without photos, counted in the heading, and resets (021 US5-1)", async () => {
-    await createAccessory({ kind: "Optic", make: "E2EPhotoFilter", model: "Optic" });
     await createAccessory({ kind: "Sling", make: "E2EPhotoFilter", model: "Sling" });
+    // The Optic through the dialog: saving refreshes the page's records, the
+    // Sling made above included, and opens the Optic's record.
     await goTo("Accessories");
-    await browser.waitUntil(
-      () =>
-        browser.execute(() => {
-          const name = [...document.querySelectorAll<HTMLElement>(".hd-row__name")].find((b) =>
-            b.textContent?.startsWith("E2EPhotoFilter Optic"),
-          );
-          name?.click();
-          return Boolean(name);
-        }),
-      { timeout: 8000, timeoutMsg: "the Optic was never listed" },
-    );
+    await clickButton("Add accessory");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("Kind", "Optic");
+    await fill("Make", "E2EPhotoFilter");
+    await fill("Model", "Optic");
+    await clickButton("Save");
+    await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
+      timeout: 8000,
+      timeoutMsg: "the Add accessory dialog never closed",
+    });
     await $("#record-name").waitForExist({ timeout: 8000 });
     await addPhotoHere();
     await back();
@@ -693,7 +697,7 @@ describe("021 US5 - Filter the Accessories Page the Same Way", () => {
     await search("E2EPhotoFilter");
     await filter("Without photos");
     await waitForListed("E2EPhotoFilter", ["E2EPhotoFilter Sling · Sling"], "Without photos");
-    await browser.waitUntil(async () => /^1 of \d+ accessories/.test(await heading()), {
+    await browser.waitUntil(async () => (await heading()) === "1 of 2 accessories", {
       timeout: 8000,
       timeoutMsg: "the Accessories heading never counted the one shown",
     });
