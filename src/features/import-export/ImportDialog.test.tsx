@@ -1482,4 +1482,20 @@ describe("016 policy rows in the Import dialog", () => {
 
     expect(screen.getByText(/Imported 2 firearms and 3 insurance policies\./)).toBeInTheDocument();
   });
+
+  // 016 FR-013: with nothing imported, the summary names the tables the import held.
+  it("names firearms and policies when every row needs a decision", async () => {
+    await importWith({
+      importedCount: 0,
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    expect(screen.getByText(/Imported no firearms or policies\./)).toBeInTheDocument();
+  });
+
+  it("keeps naming firearms and accessories when the import held no policy", async () => {
+    await importWith({ importedCount: 0, conflicts: result.conflicts });
+
+    expect(screen.getByText(/Imported no firearms or accessories\./)).toBeInTheDocument();
+  });
 });

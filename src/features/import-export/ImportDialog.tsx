@@ -186,12 +186,23 @@ function tableCounts(rows: { table: ImportTable }[]): Record<ImportTable, number
 }
 
 /** "2 firearms and 1 insurance policy": rows counted by table, in report
- * order (as `describeCounts`, with policies). */
-function describeRows(counts: Record<ImportTable, number>): string {
+ * order (as `describeCounts`, with policies). With none, "no" and the
+ * tables `reported` names once it holds a policy row ("no firearms or
+ * policies"), else "no firearms or accessories". */
+function describeRows(
+  counts: Record<ImportTable, number>,
+  reported: { table: ImportTable }[] = [],
+): string {
   const parts = TABLE_NOUNS.filter(({ table }) => counts[table] > 0).map(({ table, counted }) =>
     count(counts[table], ...counted),
   );
-  return parts.length > 0 ? listed(parts) : "no firearms or accessories";
+  if (parts.length > 0) return listed(parts);
+  const tables = tablesOf(reported);
+  if (!tables.some(({ table }) => table === "policies")) return "no firearms or accessories";
+  return `no ${listed(
+    tables.map(({ many }) => many),
+    "or",
+  )}`;
 }
 
 /** The noun for a set of rows without their count: "policy" for one,
@@ -567,12 +578,15 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
         </div>
         <p className="hd-sr-only">
           Imported{" "}
-          {describeRows({
-            firearms:
-              result.importedCount - result.importedAccessoryCount - result.importedPolicyCount,
-            accessories: result.importedAccessoryCount,
-            policies: result.importedPolicyCount,
-          })}
+          {describeRows(
+            {
+              firearms:
+                result.importedCount - result.importedAccessoryCount - result.importedPolicyCount,
+              accessories: result.importedAccessoryCount,
+              policies: result.importedPolicyCount,
+            },
+            [...conflicts, ...result.rowErrors, ...result.warnings],
+          )}
           . {count(result.rowErrors.length, "row", "rows")} failed.
           {result.skippedSheets.length > 0 &&
             ` ${count(result.skippedSheets.length, "sheet wasn’t", "sheets weren’t")} imported.`}
