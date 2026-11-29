@@ -55,6 +55,8 @@ Requirement IDs refer to [spec.md](../spec.md), and commands to
   bar, `Menu` grouping control and "Show disposed" checkbox as the
   collection page (001 FR-011, FR-025; constitution III). The state is
   remembered for the session as the collection page's is.
+
+  _Amended by [spec 021](../../021-photo-filter/contracts/ui-filters.md): the "Show disposed" checkbox is gone; disposed accessories are shown by the Filter menu's "Disposed accessories: Show", beside a photo filter, with Reset all, and the filters start at their defaults each time a database is opened._
 - **Grouping menu**: "Group by" opens a radio menu with **No grouping**,
   **Kind**, **Make**, **Caliber**, **Cartridge** and **Mounted on** (FR-017).
   - An empty caliber or cartridge is grouped as "Unspecified" (every
@@ -83,6 +85,7 @@ Requirement IDs refer to [spec.md](../spec.md), and commands to
   and the Add accessory button.
 - **Disposed accessories** appear only with "Show disposed", marked as on
   the collection page.
+  _Amended by [spec 021](../../021-photo-filter/contracts/ui-filters.md): with the Filter menu's "Disposed accessories: Show"._
 
 ## 3. The accessory form (US1, FR-001 to FR-005, FR-012, FR-027)
 

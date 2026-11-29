@@ -118,7 +118,7 @@ row stick under the top bar; a column the narrow window drops is named
 `columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its row objects
 the same across batches; otherwise every 150-row batch renders every mounted row
 again (`renderLimit.ts`'s `useRenderLimit` resets the limit in the render that
-sees a new search or grouping, not in an effect).
+sees a new search, grouping or filter, not in an effect).
 
 Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.
