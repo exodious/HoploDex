@@ -1129,6 +1129,7 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       includeDisposed: false,
       photos: "any",
       view: "list",
+      sort: DEFAULT_SORT,
     });
   });
 

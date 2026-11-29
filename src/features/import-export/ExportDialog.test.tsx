@@ -738,7 +738,7 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
     expect(await description()).toContain("Active firearms without photos.");
     expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
       scope: "filtered",
-      filter: { query: undefined, includeDisposed: false, photos: "without" },
+      filter: { query: undefined, includeDisposed: false, photos: "without", sort: DEFAULT_SORT },
     });
   });
 

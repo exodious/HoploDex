@@ -443,6 +443,7 @@ function renderFiltered(
       includeDisposed: false,
       photos: "any",
       view: "list",
+      sort: DEFAULT_SORT,
       ...initial,
     });
     return (
@@ -533,6 +534,7 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       includeDisposed: false,
       photos: "any",
       view: "tile",
+      sort: DEFAULT_SORT,
     });
     expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
   });
