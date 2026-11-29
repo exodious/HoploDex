@@ -32,8 +32,10 @@ The dialog names policies in its note when `policyCount > 0`.
 - **`fileTokens`**: one to **three** tokens.
 - **Before any row is saved**, `VALIDATION_ERROR` with the messages in contracts/spreadsheet-format.md when:
   - two tables of one kind are given;
-  - a header is none of the three tables';
+  - a CSV file's header is none of the three tables', or has more than one of `firearm_type`, `kind` and `policy_number` (018 FR-015);
+  - no sheet of a workbook is one of the three tables (018 FR-013);
   - more than three files are given.
+- **`skippedSheets`**: a workbook sheet whose header is no table (none of the three columns, or more than one) is skipped and named here, and the workbook's other sheets are imported (018 FR-009, FR-011).
 - **`ImportTable`** gains `"policies"`, on every `RowError`, warning and `ImportConflict`.
 - **`ImportConflict`**:
   - `existingRecord: RecordRef | null`: `null` for a policy row (a policy is not a firearm or accessory).
