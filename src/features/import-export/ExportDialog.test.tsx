@@ -569,6 +569,26 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     );
   });
 
+  // 022 FR-012: a grouped page exports group by group.
+  it("sends the page's grouping with its sort", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    await renderDialog({ ...filtered, groupBy: "type", sort });
+    await chooseFolder(user, "/out");
+    await user.click(await screen.findByRole("radio", { name: /Current results/ }));
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    await screen.findByText("/out/hoplodex-export-20261001-120000.csv");
+    expect(importExportService.exportCollection).toHaveBeenCalledWith(SCOPE, {
+      format: "csv",
+      folderToken: "token:/out",
+      scope: "filtered",
+      filter: { query: "glock", includeDisposed: false, groupBy: "type", sort },
+    });
+  });
+
   // 022 contracts/ui-sort.md §6: the sort narrows nothing.
   it("doesn't offer the current results for a sort alone", async () => {
     await renderDialog({ ...browse, sort: { by: "acquisition_date", direction: "desc" } });

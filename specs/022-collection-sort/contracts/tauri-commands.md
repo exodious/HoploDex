@@ -35,4 +35,4 @@ type ListSort = { by: SortBy; direction: SortDirection };  // both required
 
 ## `get_export_scope`, `export_collection`
 
-No change of shape. The `filter` they take is a `ListFirearmsInput`, so it carries `sort`; with `scope: "filtered"`, the spreadsheet lists the matched firearms in that order, followed, as before, by the firearms mounted on them that the filter didn't match, in id order (022 FR-012).
+No change of shape. The `filter` they take is a `ListFirearmsInput`, so it carries the page's `groupBy` as well as its `sort`; with `scope: "filtered"`, the spreadsheet lists the matched firearms in the page's order, group by group when it is grouped, followed, as before, by the firearms mounted on them that the filter didn't match, in id order (022 FR-012).
