@@ -456,6 +456,8 @@ describe("DocumentList: the row's menu and the name (017 contracts/ui-document-o
   it.each(["{Enter}", " ", "{ArrowDown}"])(
     "opens the menu with %s, moves with the arrows and chooses with Enter",
     async (key) => {
+      const answer = deferred<{ opened: boolean }>();
+      openAnswer = () => answer.promise;
       const user = await renderList();
       moreActions("Notes.txt").focus();
 
@@ -468,6 +470,11 @@ describe("DocumentList: the row's menu and the name (017 contracts/ui-document-o
 
       await waitFor(() => expect(calls("open_document")).toEqual([{ id: 3 }]));
       expect(calls("open_preview")).toEqual([]);
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+      // 017 contracts/ui-document-opening.md §1: focus is on the menu's button once it's done.
+      await act(async () => answer.resolve({ opened: true }));
+      await waitFor(() => expect(moreActions("Notes.txt")).toHaveFocus());
     },
   );
 

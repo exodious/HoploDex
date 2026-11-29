@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { useSessionScope } from "../session/sessionScope";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
-import { Button, ConfirmDialog, Icon, Menu, MenuItem, useToast } from "../../components";
+import { Button, ConfirmDialog, Icon, Menu, MenuItem, placeFocus, useToast } from "../../components";
 import { fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
@@ -217,7 +218,10 @@ export function DocumentList({ owner }: DocumentListProps) {
     } catch (e) {
       notify(failureMessage(e, `${doc.originalFilename} couldn't be opened.`), "error");
     } finally {
-      setOpening(null);
+      flushSync(() => setOpening(null));
+      if (document.activeElement === document.body) {
+        placeFocus(document.querySelector<HTMLElement>(`[data-doc-menu="${doc.id}"]`));
+      }
     }
   }
 
@@ -345,6 +349,7 @@ export function DocumentList({ owner }: DocumentListProps) {
                     variant="ghost"
                     icon="more"
                     pending={opening === doc.id}
+                    data-doc-menu={doc.id}
                     aria-label={`More actions for ${doc.originalFilename}`}
                   />
                 }
