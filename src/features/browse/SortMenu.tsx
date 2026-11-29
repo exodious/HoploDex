@@ -11,7 +11,7 @@ export interface SortMenuProps {
 /** The "Sort by" control of the collection and Accessories pages: a button
  * naming the field and its order that opens a menu of what to sort by and
  * the order, worded for the field (022 contracts/ui-sort.md §2, §3;
- * research.md §4). */
+ * 022 research.md §4). */
 export function SortMenu({ value, onChange, options }: SortMenuProps) {
   const option = options.find((candidate) => candidate.value === value.by) ?? options[0];
   const words = option[value.direction];

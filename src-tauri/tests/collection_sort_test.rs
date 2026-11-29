@@ -128,7 +128,7 @@ fn ties_go_by_make_then_model_then_the_order_added_in_both_directions() {
 
 #[test]
 fn no_sort_is_make_then_model_as_before() {
-    // 022 FR-001 (the default), US4-1
+    // 022 FR-001 (the default), 022 US4-1
     let db = TestDb::new();
     valued(&db, "Smith & Wesson", "686", Some(950));
     valued(&db, "Colt", "Python", Some(3200));
