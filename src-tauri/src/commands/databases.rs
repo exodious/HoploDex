@@ -19,7 +19,7 @@ use crate::models::database::{
     BackupLocationChoice, BackupSettingsSaved, ChooserState, CloseOutcome, CloseReason,
     CollectionSettings, DatabaseStatus, Draft, ExistingBackupsChoice, IdlePauseReason,
     LockSettingsInput, NoteKind, PassphraseSaved, PendingAction, PendingResolved, RecentDatabase,
-    RecentRemoved,
+    RecentRemoved, ReviewSettingsInput,
 };
 use crate::models::document_opening::DocumentOpening;
 use crate::services::chooser::{Chooser, ChosenPath, Pick, choose};
@@ -49,9 +49,9 @@ pub mod ops {
         CloseOutcome, CloseReason, CollectionSettings, DatabaseNotes, DatabaseStatus, Draft,
         ExistingBackupsChoice, ExistingBackupsOutcome, IdlePauseReason, LeftBehind, LockSettings,
         LockSettingsInput, NoteKind, OperationKind, PassphraseSaved, PendingAction,
-        PendingResolved, RecentDatabase, RecentRemoved, SuggestedLocation, UnavailableReason,
-        validate_backup_settings_input, validate_create_database_input, validate_create_location,
-        validate_lock_settings_input,
+        PendingResolved, RecentDatabase, RecentRemoved, ReviewSettingsInput, SuggestedLocation,
+        UnavailableReason, validate_backup_settings_input, validate_create_database_input,
+        validate_create_location, validate_lock_settings_input, validate_review_settings_input,
     };
     use crate::models::document_opening::DocumentOpening;
     use crate::services::backups::{self, LocationProblem, MoveJob};
@@ -63,6 +63,7 @@ pub mod ops {
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step,
     };
+    use crate::services::review_dates::ReviewPeriods;
     use crate::services::sandbox::{Need, Reach};
     use crate::session::grants::{PickKind, is_server_or_device, not_a_local_path, not_picked};
     use crate::session::operations::Operations;
@@ -943,7 +944,8 @@ pub mod ops {
         open.conn
             .query_row(
                 "SELECT backups_enabled, backup_keep_count, backup_location, idle_lock_enabled,
-                    idle_lock_minutes, lock_on_screen_lock
+                    idle_lock_minutes, lock_on_screen_lock, value_review_months,
+                    verification_review_months
              FROM collection_settings",
                 [],
                 |row| {
@@ -974,6 +976,10 @@ pub mod ops {
                             idle_enabled: row.get(3)?,
                             idle_minutes: row.get(4)?,
                             on_screen_lock: row.get(5)?,
+                        },
+                        review: ReviewPeriods {
+                            value_months: row.get(6)?,
+                            verification_months: row.get(7)?,
                         },
                     })
                 },
@@ -1338,6 +1344,27 @@ pub mod ops {
             Ok(())
         })?;
         session.idle().start(settings, session.clock().now());
+        session.inspect(id, |open| collection_settings(machine, open, session.reach()))
+    }
+
+    /// Saves the review periods (023 FR-013), a change to the collection, as
+    /// the lock settings are (003 FR-025).
+    pub fn update_review_settings(
+        session: &Session,
+        id: SessionId,
+        machine: &MachineSettings,
+        input: &ReviewSettingsInput,
+    ) -> Result<CollectionSettings, CommandError> {
+        validate_review_settings_input(input)?;
+        session.write(id, |conn| {
+            conn.execute(
+                "UPDATE collection_settings
+                 SET value_review_months = ?1, verification_review_months = ?2",
+                rusqlite::params![input.value_months, input.verification_months],
+            )
+            .map(|_| ())
+            .map_err(CommandError::from_db)
+        })?;
         session.inspect(id, |open| collection_settings(machine, open, session.reach()))
     }
 
@@ -1711,6 +1738,22 @@ pub async fn update_lock_settings(
         session.id,
         &machine,
         &LockSettingsInput { idle_enabled, idle_minutes, on_screen_lock },
+    )
+}
+
+/// 023 FR-013 (023 contracts/tauri-commands.md).
+#[tauri::command]
+pub async fn update_review_settings(
+    value_months: u32,
+    verification_months: u32,
+    session: ScopedSession,
+    machine: State<'_, MachineSettings>,
+) -> Result<CollectionSettings, CommandError> {
+    ops::update_review_settings(
+        &session.session,
+        session.id,
+        &machine,
+        &ReviewSettingsInput { value_months, verification_months },
     )
 }
 

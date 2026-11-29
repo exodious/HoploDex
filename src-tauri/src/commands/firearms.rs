@@ -11,6 +11,7 @@ use crate::models::firearm::{
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::models::rules::{MAX_SHORT_TEXT_CHARS, check_text_length};
 use crate::services::mounts::{self, MountGraph};
+use crate::services::review_dates::{self, ReviewPeriods};
 use crate::session::scoped::ScopedSession;
 
 /// Input for the `dispose_firearm` and `dispose_accessory` commands, per
@@ -236,6 +237,12 @@ pub struct FirearmSummary {
     /// show it and the firearm has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_value: Option<SortValue>,
+    /// 023 FR-001, FR-005: `YYYY-MM-DD`, or `None` (not recorded, never verified).
+    pub value_updated_on: Option<String>,
+    pub verified_on: Option<String>,
+    /// 023 FR-014, FR-017 (023 research.md §5): out of date by the database's periods.
+    pub value_overdue: bool,
+    pub verification_due: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -251,6 +258,8 @@ pub struct ListFirearmsOutput {
     /// 021 FR-010: the value of the active firearms listed and of the active
     /// records mounted on them, each counted once, in whole dollars.
     pub shown_value: i64,
+    /// 023 FR-013: the periods the summaries' flags use, for the page's words.
+    pub review_periods: ReviewPeriods,
 }
 
 /// Pure, `Connection`-based business logic — no `tauri::State`/`AppHandle`
@@ -669,6 +678,7 @@ pub mod ops {
                     action_type_id, nickname, notes, accessories,
                     barrel_length_hundredths, overall_length_hundredths, weight_tenths_oz,
                     capacity, finish, condition, status, estimated_value,
+                    value_updated_on, verified_on,
                     acquisition_source, acquisition_date, acquisition_price,
                     disposition_type, disposition_recipient, disposition_date, disposition_price,
                     insurance_policy_id, scheduled_coverage_amount,
@@ -681,6 +691,7 @@ pub mod ops {
                     :action_type_id, :nickname, :notes, :accessories,
                     :barrel_length_hundredths, :overall_length_hundredths, :weight_tenths_oz,
                     :capacity, :finish, :condition, :status, :estimated_value,
+                    :value_updated_on, :verified_on,
                     :acquisition_source, :acquisition_date, :acquisition_price,
                     :disposition_type, :disposition_recipient, :disposition_date, :disposition_price,
                     :insurance_policy_id, :scheduled_coverage_amount,
@@ -711,6 +722,14 @@ pub mod ops {
                     ":condition": input.condition,
                     ":status": input.status,
                     ":estimated_value": input.estimated_value,
+                    // 023 FR-002: the day sent, or today.
+                    ":value_updated_on": review_dates::value_date_to_store(
+                        None,
+                        input.estimated_value,
+                        input.value_updated_on.as_deref(),
+                        review_dates::today(),
+                    ),
+                    ":verified_on": input.verified_on,
                     ":acquisition_source": input.acquisition_source,
                     ":acquisition_date": input.acquisition_date,
                     ":acquisition_price": input.acquisition_price,
@@ -794,6 +813,8 @@ pub mod ops {
                         condition = :condition,
                         status = :status,
                         estimated_value = :estimated_value,
+                        value_updated_on = :value_updated_on,
+                        verified_on = :verified_on,
                         acquisition_source = :acquisition_source,
                         acquisition_date = :acquisition_date,
                         acquisition_price = :acquisition_price,
@@ -837,6 +858,15 @@ pub mod ops {
                         ":condition": input.condition,
                         ":status": input.status,
                         ":estimated_value": input.estimated_value,
+                        // 023 FR-002, research.md §2: kept, today or the
+                        // day sent, by whether the amount changed.
+                        ":value_updated_on": review_dates::value_date_to_store(
+                            stored.as_ref().map(|f| (f.estimated_value, f.value_updated_on.as_deref())),
+                            input.estimated_value,
+                            input.value_updated_on.as_deref(),
+                            review_dates::today(),
+                        ),
+                        ":verified_on": input.verified_on,
                         ":acquisition_source": input.acquisition_source,
                         ":acquisition_date": input.acquisition_date,
                         ":acquisition_price": input.acquisition_price,
@@ -1062,6 +1092,8 @@ pub mod ops {
         let terms = SearchTerms::new(input.query.as_deref());
 
         let insurance = crate::services::insurance_status::load_context(conn)?;
+        let review_periods = ReviewPeriods::load(conn)?;
+        let (value_cutoff, verify_cutoff) = review_periods.cutoffs(review_dates::today()).as_sql();
 
         // Only the columns a summary needs, read by position: at 10,000
         // records, decoding every column and looking each up by name took
@@ -1074,7 +1106,7 @@ pub mod ops {
                         f.status, f.thumbnail_photo_id, f.estimated_value, f.insurance_policy_id,
                         f.scheduled_coverage_amount, f.origin,
                         ft.name, ft.generic_thumbnail_key, at.name, rc.name, f.registered_to,
-                        {sort_value}
+                        f.value_updated_on, f.verified_on, {sort_value}
                  FROM firearms f
                  JOIN firearm_types ft ON ft.id = f.firearm_type_id
                  LEFT JOIN action_types at ON at.id = f.action_type_id
@@ -1133,6 +1165,8 @@ pub mod ops {
                     let insurance_policy_id = row.get(10)?;
                     let scheduled_coverage_amount = row.get(11)?;
                     let origin: Option<Origin> = row.get(12)?;
+                    let value_updated_on: Option<String> = row.get(18)?;
+                    let verified_on: Option<String> = row.get(19)?;
                     let summary = FirearmSummary {
                         id: row.get(0)?,
                         make: row.get(1)?,
@@ -1158,7 +1192,18 @@ pub mod ops {
                         registered_as: row.get(16)?,
                         mounted_on: None,
                         mounted_counts: RecordCounts::default(),
-                        sort_value: SortValue::from_sql(row.get(18)?),
+                        sort_value: SortValue::from_sql(row.get(20)?),
+                        value_overdue: review_dates::value_overdue(
+                            estimated_value,
+                            value_updated_on.as_deref(),
+                            &value_cutoff,
+                        ),
+                        verification_due: review_dates::verification_due(
+                            verified_on.as_deref(),
+                            &verify_cutoff,
+                        ),
+                        value_updated_on,
+                        verified_on,
                     };
                     let registered_to: Option<String> = row.get(17)?;
                     Ok((summary, origin, registered_to))
@@ -1281,7 +1326,7 @@ pub mod ops {
             _ => groups.sort_by(|a, b| a.key.cmp(&b.key)),
         }
 
-        Ok(ListFirearmsOutput { groups, shown_value })
+        Ok(ListFirearmsOutput { groups, shown_value, review_periods })
     }
 
     /// 021 FR-010 (021 research.md §3): the value of the active firearms listed

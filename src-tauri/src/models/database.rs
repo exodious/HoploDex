@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
 use crate::services::passphrase::{Passphrase, new_passphrase_problem};
+use crate::services::review_dates::{PERIOD_MONTHS, ReviewPeriods};
 use crate::session::SessionId;
 
 /// A database file's extension, for databases and backups alike (003 research.md
@@ -329,6 +330,8 @@ pub struct LockSettings {
 pub struct CollectionSettings {
     pub backups: BackupSettings,
     pub lock: LockSettings,
+    /// 023 FR-013: how old a value or a verification may get.
+    pub review: ReviewPeriods,
 }
 
 /// The pending changes a database holds, as the prompt describes them
@@ -798,6 +801,34 @@ pub fn validate_backup_settings_input(
 
 /// The longest idle duration, in minutes (003 data-model.md).
 const MAX_IDLE_MINUTES: i64 = 240;
+
+/// `update_review_settings`'s input (023 FR-013), in months.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ReviewSettingsInput {
+    pub value_months: u32,
+    pub verification_months: u32,
+}
+
+/// 023 FR-013: each period one of `review_dates::PERIOD_MONTHS`.
+pub fn validate_review_settings_input(input: &ReviewSettingsInput) -> Result<(), CommandError> {
+    let mut errors = std::collections::HashMap::new();
+    for (field, months) in
+        [("valueMonths", input.value_months), ("verificationMonths", input.verification_months)]
+    {
+        if !PERIOD_MONTHS.contains(&months) {
+            errors.insert(
+                field.to_owned(),
+                "Choose 3 months, 6 months, 1 year, 2 years, 3 years or 5 years.".to_owned(),
+            );
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(CommandError::validation("Check the review periods.", errors))
+    }
+}
 
 /// Checks the lock settings (003 data-model.md "Validation rules"):
 /// `idle_lock_minutes` 1–240, whether or not the idle lock is on.

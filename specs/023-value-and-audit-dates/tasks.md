@@ -31,7 +31,7 @@ description: "Tasks for 023 value and verification dates"
 
 ## Phase 1: Setup (the before shots)
 
-- [ ] T001 On Linux (the dev container), with the source as `origin/main` has it, run `npm run build && npm run screenshots` and keep these, light and dark, outside the repository, as the before shots:
+- [x] T001 On Linux (the dev container), with the source as `origin/main` has it, run `npm run build && npm run screenshots` and keep these, light and dark, outside the repository, as the before shots:
   - the firearm record page;
   - the accessory record page;
   - the collection list;

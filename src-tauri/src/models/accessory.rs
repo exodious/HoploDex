@@ -12,6 +12,7 @@ use crate::models::record::RecordRef;
 use crate::models::rules::{
     DispositionFields, MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, check_amounts,
     check_coverage_pair, check_dates_and_disposition, check_optional_text_length,
+    check_review_dates,
 };
 use crate::services::entry_text::{EntryField, check_entry_text, check_optional_entry_text};
 
@@ -33,6 +34,10 @@ pub struct Accessory {
     pub notes: Option<String>,
     pub status: FirearmStatus,
     pub estimated_value: Option<i64>,
+    /// 023 FR-001: as `Firearm::value_updated_on`.
+    pub value_updated_on: Option<String>,
+    /// 023 FR-005: as `Firearm::verified_on`.
+    pub verified_on: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -64,6 +69,8 @@ impl Accessory {
             notes: row.get("notes")?,
             status: row.get("status")?,
             estimated_value: row.get("estimated_value")?,
+            value_updated_on: row.get("value_updated_on")?,
+            verified_on: row.get("verified_on")?,
             acquisition_source: row.get("acquisition_source")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
@@ -100,6 +107,12 @@ pub struct AccessoryInput {
     pub status: FirearmStatus,
     #[serde(default)]
     pub estimated_value: Option<i64>,
+    /// 023 FR-002, FR-004: as `FirearmInput::value_updated_on`.
+    #[serde(default)]
+    pub value_updated_on: Option<String>,
+    /// 023 FR-009: as `FirearmInput::verified_on`.
+    #[serde(default)]
+    pub verified_on: Option<String>,
     #[serde(default)]
     pub acquisition_source: Option<String>,
     #[serde(default)]
@@ -138,6 +151,8 @@ impl From<&Accessory> for AccessoryInput {
             notes: accessory.notes.clone(),
             status: accessory.status,
             estimated_value: accessory.estimated_value,
+            value_updated_on: accessory.value_updated_on.clone(),
+            verified_on: accessory.verified_on.clone(),
             acquisition_source: accessory.acquisition_source.clone(),
             acquisition_date: accessory.acquisition_date.clone(),
             acquisition_price: accessory.acquisition_price,
@@ -170,6 +185,8 @@ impl AccessoryInput {
             acquisition_date: trimmed(&self.acquisition_date),
             disposition_recipient: trimmed(&self.disposition_recipient),
             disposition_date: trimmed(&self.disposition_date),
+            value_updated_on: trimmed(&self.value_updated_on),
+            verified_on: trimmed(&self.verified_on),
             ..self.clone()
         }
     }
@@ -251,6 +268,13 @@ pub fn validate_accessory_input(
             disposition_date: &input.disposition_date,
             disposition_price: input.disposition_price,
         },
+        today,
+        &mut errors,
+    );
+    check_review_dates(
+        input.estimated_value,
+        &input.value_updated_on,
+        &input.verified_on,
         today,
         &mut errors,
     );

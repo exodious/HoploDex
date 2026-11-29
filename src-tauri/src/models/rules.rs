@@ -208,6 +208,24 @@ pub(crate) struct DispositionFields<'a> {
     pub disposition_price: Option<i64>,
 }
 
+/// 023 FR-004, FR-009, FR-010: the value date and the verification date are
+/// past or present days, and a value date needs a value. The day a save stores
+/// is worked out in the command (`services::review_dates::value_date_to_store`).
+pub(crate) fn check_review_dates(
+    estimated_value: Option<i64>,
+    value_updated_on: &Option<String>,
+    verified_on: &Option<String>,
+    today: NaiveDate,
+    errors: &mut FieldErrors,
+) {
+    if checked_date("valueUpdatedOn", "Value updated", value_updated_on, today, errors).is_some()
+        && estimated_value.is_none()
+    {
+        errors.insert("valueUpdatedOn".into(), "Value updated needs an estimated value.".into());
+    }
+    checked_date("verifiedOn", "Last verified", verified_on, today, errors);
+}
+
 /// 001 FR-003/FR-004: both dates are judged against the user's local date, and
 /// the disposition date is not before the acquisition date. A disposed
 /// record needs its type, recipient and date, and an active one none of

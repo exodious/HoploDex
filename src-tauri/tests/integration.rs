@@ -94,6 +94,7 @@ mod record_identifier_test;
 mod registration_test;
 mod released_migrations_test;
 mod restore_test;
+mod review_dates_test;
 mod sandbox_reach_test;
 mod scratch_ownership_test;
 mod seed_sandbox_test;

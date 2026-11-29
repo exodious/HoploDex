@@ -41,11 +41,16 @@ const NEVER_SEEDED: &[(&str, &str)] = &[
 /// - a retained disposition (001 FR-033) uses the values
 ///   `firearms.disposition_type` is checked against;
 /// - `pending_changes` holds at most one row per database (003 FR-039), and the
-///   forms each kind and mode come from are seeded as ordinary records.
+///   forms each kind and mode come from are seeded as ordinary records;
+/// - `collection_settings` holds one row per database, so each review period
+///   can show at most two of its six values (023 FR-013): a year in Main
+///   collection and another in Shared collection.
 const PARTIAL_VALUES_OK: &[(&str, &str)] = &[
     ("disposition_history", "disposition_type"),
     ("pending_changes", "kind"),
     ("pending_changes", "mode"),
+    ("collection_settings", "value_review_months"),
+    ("collection_settings", "verification_review_months"),
 ];
 
 /// Spreadsheet columns no import sample needs: `photo_filenames` and
