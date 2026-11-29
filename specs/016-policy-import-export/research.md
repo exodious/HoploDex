@@ -180,7 +180,7 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
   - **Export:** one query for the filtered policies, one `SELECT *` by ids, one row per policy.
   - **Import:** a `HashMap` lookup per firearm or accessory row before the indexed `POLICY_LOOKUP_SQL`. Each policy row costs the form's three indexed checks.
   - With 100 policies this is negligible next to 20,000 records.
-  - **Tests:** `performance_test` and `import_largest_test` are unchanged.
+  - **Tests:** both gained policies (016 SC-005): `performance_test` times `get_export_scope` with 100 policies, and `import_largest_test` carries 100 policies and imports three CSV files.
 - **Rationale**: SC-005; constitution IV.
 - **Measured** (2026-11-28, the Linux dev container, release build, load average 2 to 6):
   - **`get_export_scope`** at 10,000 firearms, 10,000 accessories and 100 policies, half the firearms scheduled: 21 ms for the whole collection, and 98 ms filtered to every active firearm with what is mounted on them, against the 1 s action budget (`performance_test`'s `the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus_10k_records`). The other 25 performance tests pass unchanged.

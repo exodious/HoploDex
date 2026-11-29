@@ -1392,7 +1392,7 @@ describe("016 policy rows in the Import dialog", () => {
       screen.getByText(/2 rows match firearms and policies already in your collection/),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("columnheader", { name: "Firearm, accessory or policy" }),
+      screen.getByRole("columnheader", { name: "Firearm or policy" }),
     ).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Add as new" }));
 

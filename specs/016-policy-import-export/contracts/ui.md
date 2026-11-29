@@ -38,7 +38,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
   - **Name:** the row's policy name.
   - **Under it:** "{insurance company} · {policy number}", where a firearm's serial number goes.
   - **Choices:** "Keep existing" and "Replace existing" only (`duplicateAllowed: false`).
-  - **Its column heading** (`kindHeading`) becomes "Firearm, accessory or policy" when policies are among the conflicts, and "Policy" when only policies are.
+  - **Its column heading** names only the tables among the conflicts, as `kindHeading` does: "Policy" when only policies are, "Firearm or policy" for firearms and policies, and "Firearm, accessory or policy" when all three are.
 - **Decide-all**: "Add as new" sets every remaining row that allows it, which leaves policy rows undecided (as today for a firearm that can't be duplicated). It is disabled when no remaining row allows it, as when every match is a policy.
 - **Replace confirmation**:
   - **Title:** "Replace {counts}?", with policies counted ("Replace 2 firearms and 1 insurance policy?"), in the order the report counts them. The confirm button names the kinds: "Replace policy", "Replace firearms and policies".

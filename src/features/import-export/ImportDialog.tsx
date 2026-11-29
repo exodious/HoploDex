@@ -19,7 +19,6 @@ import { mountedStatements } from "../mounts/mountedStatements";
 import {
   capitalized,
   countKinds,
-  kindHeading,
   kindNoun,
   type RecordCounts,
 } from "../mounts/recordCounts";
@@ -123,11 +122,11 @@ function conflictDetail(conflict: ImportConflict): string | null {
   return conflict.serialNumber;
 }
 
-/** "a, b and c". */
-function listed(parts: string[]): string {
+/** "a, b and c" (or "a, b or c"). */
+function listed(parts: string[], conjunction = "and"): string {
   return parts.length <= 1
     ? parts.join("")
-    : `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+    : `${parts.slice(0, -1).join(", ")} ${conjunction} ${parts[parts.length - 1]}`;
 }
 
 /** Each table's nouns, in the order the report counts them. A policy is
@@ -176,9 +175,9 @@ function conflictNouns(conflicts: ImportConflict[]): [string, string] {
 /** The conflicts table's column heading over the names (016 contracts/ui.md
  * §3). */
 function conflictHeading(conflicts: ImportConflict[]): string {
-  const policies = conflicts.filter((c) => c.table === "policies").length;
-  if (policies === 0) return kindHeading(rowCounts(conflicts));
-  return policies === conflicts.length ? "Policy" : "Firearm, accessory or policy";
+  const tables = tablesOf(conflicts);
+  if (tables.length === 0) return "Firearm or accessory";
+  return capitalized(listed(tables.map(({ one }) => one), "or"));
 }
 
 function tableCounts(rows: { table: ImportTable }[]): Record<ImportTable, number> {
