@@ -50,6 +50,7 @@ use hoplodex_lib::commands::databases::ops::{self as databases_ops, Unlock};
 use hoplodex_lib::commands::entries::{SuggestEntriesInput, ops as entry_ops};
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::firearms::{DisposeInput, GroupBy, ListFirearmsInput};
+use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::db::upgrade::testing::{self, PHOTOS_REBUILD};
@@ -1279,6 +1280,55 @@ fn mount_and_record_actions_complete_within_the_action_budget_at_10k_plus_10k_re
         .query_row("SELECT count(*) FROM accessories WHERE status = 'disposed'", [], |r| r.get(0))
         .unwrap();
     assert_eq!(disposed, 20);
+}
+
+/// 016 SC-005: the Export dialog's counts and disclosure (`get_export_scope`)
+/// at 10,000 firearms, 10,000 accessories and 100 policies, half of the
+/// firearms scheduled, for the whole collection and for a filtered result
+/// (every active firearm, with what is mounted on them, and their policies):
+/// each within the 1s action budget.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    let policies: Vec<i64> = (0..100)
+        .map(|n| {
+            let limit = (n == 0).then_some(1_000_000);
+            insurance_ops::create_policy(
+                conn,
+                &policy(&format!("Perf policy {n:03}"), "2020-01-01", "2099-01-01", limit),
+            )
+            .unwrap()
+            .id
+        })
+        .collect();
+    {
+        let tx = conn.unchecked_transaction().unwrap();
+        {
+            let mut schedule = tx
+                .prepare(
+                    "UPDATE firearms SET insurance_policy_id = ?1, scheduled_coverage_amount = 100
+                     WHERE id = ?2",
+                )
+                .unwrap();
+            for (index, id) in scale.firearms.iter().enumerate().step_by(2) {
+                schedule.execute(params![policies[1 + index % 99], id]).unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+
+    let all = within("get_export_scope (whole collection, 100 policies)", 1_000, || {
+        import_export_ops::get_export_scope(conn, "all", None).unwrap()
+    });
+    assert_eq!(all.policy_count, 100);
+    let filtered = within("get_export_scope (every active firearm, filtered)", 1_000, || {
+        import_export_ops::get_export_scope(conn, "filtered", Some(&ListFirearmsInput::default()))
+            .unwrap()
+    });
+    assert!(filtered.policy_count > 1, "the named policies and the blanket one");
 }
 
 /// The browse and search operations of 006 FR-026 (006 research.md §22): each within
