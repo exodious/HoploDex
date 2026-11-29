@@ -123,11 +123,13 @@ mod tests {
     #[test]
     fn a_value_sorts_its_missing_ones_last_then_by_the_ties() {
         assert_eq!(
-            sort(SortBy::EstimatedValue, SortDirection::Desc).order_by("f", "f.make, f.model, f.id"),
+            sort(SortBy::EstimatedValue, SortDirection::Desc)
+                .order_by("f", "f.make, f.model, f.id"),
             "f.estimated_value IS NULL, f.estimated_value DESC, f.make, f.model, f.id"
         );
         assert_eq!(
-            sort(SortBy::AcquisitionDate, SortDirection::Asc).order_by("a", "a.make, a.model, a.id"),
+            sort(SortBy::AcquisitionDate, SortDirection::Asc)
+                .order_by("a", "a.make, a.model, a.id"),
             "NULLIF(TRIM(a.acquisition_date), '') IS NULL, NULLIF(TRIM(a.acquisition_date), '') ASC, a.make, a.model, a.id"
         );
     }

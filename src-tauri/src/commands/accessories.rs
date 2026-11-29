@@ -8,10 +8,10 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
-use crate::commands::list_sort::{ListSort, SortBy, SortValue};
 use crate::commands::firearms::{
     DeleteResult, DisposeInput, Disposition, HistoryChoice, PhotoFilter, UNSPECIFIED,
 };
+use crate::commands::list_sort::{ListSort, SortBy, SortValue};
 use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_input};
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::FirearmStatus;

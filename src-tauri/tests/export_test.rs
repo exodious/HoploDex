@@ -829,7 +829,11 @@ fn a_filtered_export_lists_the_firearms_in_the_pages_sort() {
     let db = TestDb::new();
     let cheap = new_firearm(
         &db,
-        &FirearmInput { model: "Cheap".into(), estimated_value: Some(300), ..firearm_with_photo("Sortco") },
+        &FirearmInput {
+            model: "Cheap".into(),
+            estimated_value: Some(300),
+            ..firearm_with_photo("Sortco")
+        },
     );
     new_firearm(
         &db,
@@ -840,7 +844,13 @@ fn a_filtered_export_lists_the_firearms_in_the_pages_sort() {
             ..firearm_with_photo("Sortco")
         },
     );
-    new_firearm(&db, &firearm_on(FirearmInput { firearm_type_id: SUPPRESSOR, ..firearm_with_photo("Quiet") }, cheap));
+    new_firearm(
+        &db,
+        &firearm_on(
+            FirearmInput { firearm_type_id: SUPPRESSOR, ..firearm_with_photo("Quiet") },
+            cheap,
+        ),
+    );
     let filter: ListFirearmsInput = serde_json::from_value(json!({
         "query": "Sortco",
         "sort": { "by": "estimated_value", "direction": "desc" },

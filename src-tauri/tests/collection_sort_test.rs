@@ -32,7 +32,9 @@ fn valued(db: &TestDb, make: &str, model: &str, value: Option<i64>) -> i64 {
 fn stamp(db: &TestDb, table: &str, id: i64, created: &str, updated: &str) {
     db.conn
         .execute(
-            &format!("UPDATE {table} SET created_at = :created, updated_at = :updated WHERE id = :id"),
+            &format!(
+                "UPDATE {table} SET created_at = :created, updated_at = :updated WHERE id = :id"
+            ),
             named_params! { ":created": created, ":updated": updated, ":id": id },
         )
         .unwrap();
@@ -177,7 +179,10 @@ fn a_blank_stored_acquisition_date_counts_as_none() {
     let db = TestDb::new();
     let blank = add(&db, "Blank", "Date", |_| {});
     db.conn
-        .execute("UPDATE firearms SET acquisition_date = ' ' WHERE id = :id", named_params! { ":id": blank })
+        .execute(
+            "UPDATE firearms SET acquisition_date = ' ' WHERE id = :id",
+            named_params! { ":id": blank },
+        )
         .unwrap();
     add(&db, "Dated", "2020", |f| f.acquisition_date = Some("2020-01-01".into()));
 
@@ -197,7 +202,10 @@ fn price_paid_counts_zero_as_a_price_and_carries_a_number() {
     assert_eq!(names(&output), ["A 1100", "C 640", "B 0", "D none"]);
     assert_eq!(rows(&output)[0]["sortValue"], 1100);
     assert_eq!(rows(&output)[2]["sortValue"], 0);
-    assert_eq!(order(&db, sorted("acquisition_price", "asc")), ["B 0", "C 640", "A 1100", "D none"]);
+    assert_eq!(
+        order(&db, sorted("acquisition_price", "asc")),
+        ["B 0", "C 640", "A 1100", "D none"]
+    );
 }
 
 #[test]
@@ -379,7 +387,8 @@ const OPTIC: i64 = 1;
 const MAGAZINE: i64 = 3;
 
 fn accessory(db: &TestDb, kind: i64, make: &str, model: &str, more: Value) -> i64 {
-    let mut input = json!({ "accessoryKindId": kind, "make": make, "model": model, "status": "active" });
+    let mut input =
+        json!({ "accessoryKindId": kind, "make": make, "model": model, "status": "active" });
     input.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
     let input: AccessoryInput = serde_json::from_value(input).unwrap();
     accessory_ops::create_accessory(&db.conn, &input, None).unwrap().id
@@ -485,7 +494,8 @@ fn accessory_ties_go_by_make_model_then_kind_then_the_order_added() {
     }
     // No sort is today's order.
     let output = list_accessories(&db, json!({})).unwrap();
-    let ids: Vec<i64> = accessory_rows(&output)[..3].iter().map(|a| a["id"].as_i64().unwrap()).collect();
+    let ids: Vec<i64> =
+        accessory_rows(&output)[..3].iter().map(|a| a["id"].as_i64().unwrap()).collect();
     assert_eq!(ids, [optic, second_optic, magazine]);
 }
 

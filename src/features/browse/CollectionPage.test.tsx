@@ -247,7 +247,9 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
 
   // 022 US1-4, US2-7, FR-007, FR-011: both layouts show the same order and line.
   it("shows the fetched order and its line alike in the list and in tiles", async () => {
-    listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: sortedByDate }] });
+    listFirearms
+      .mockReset()
+      .mockResolvedValue({ groups: [{ key: "All", firearms: sortedByDate }] });
     const sort = { by: "acquisition_date", direction: "desc" } as const;
     for (const view of ["list", "tile"] as const) {
       const { unmount } = renderWith(view, sort);
