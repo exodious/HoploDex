@@ -1,5 +1,5 @@
 import { $, $$, browser, expect } from "../support/ui";
-import { clickButton, createDatabase, goTo, titleBlock } from "../support/ui";
+import { addFirearm, clickButton, createDatabase, goTo, titleBlock } from "../support/ui";
 import {
   createDatedOptic,
   isoDaysFromNow,
@@ -123,8 +123,17 @@ describe("023 US5 - The Same on the Accessories Page", () => {
       estimatedValue: 700,
       valueUpdatedOn: isoDaysFromNow(-500),
     });
-    // The list reloads when the page is shown again.
+    // A firearm added through the dialog reloads the collection, which a record
+    // made through the backend doesn't: without real input the story above
+    // skips, and this one starts on an empty Accessories page.
     await goTo("Collection");
+    await addFirearm({
+      make: "FiveE2E",
+      model: "Host",
+      serial: "FIVE-F-1",
+      caliber: "9mm",
+      type: "Handgun",
+    });
     await goTo("Accessories");
     await (await selectionBox("FiveE2E Scope · Optic")).click();
     expect(await selectionStatus()).toBe("1 selected");
