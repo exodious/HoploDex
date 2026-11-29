@@ -233,6 +233,44 @@ let openAnswer: (args: Record<string, unknown>) => unknown;
 /** The list item for the document named `name`. */
 const row = (name: string) => screen.getByRole("button", { name }).closest("li") as HTMLElement;
 
+/** The list item for `name`, whether its name is a button or plain text. */
+const rowOf = (name: string) =>
+  screen.getByText(name, { selector: ".hd-doc__name" }).closest("li") as HTMLElement;
+
+/** A row's "More actions for {name}" button (017 FR-001). */
+const moreActions = (name: string) =>
+  screen.getByRole("button", { name: `More actions for ${name}` });
+
+/** The open menu's item whose label is `label` (an item's text is its label, then its note). */
+const menuItem = (label: string) => {
+  const item = screen.getAllByRole("menuitem").find((m) => m.textContent?.startsWith(label));
+  if (!item) throw new Error(`no menu item "${label}"`);
+  return item;
+};
+
+/** Opens the row's "More actions" menu. */
+async function openRowMenu(user: ReturnType<typeof userEvent.setup>, name: string) {
+  await user.click(moreActions(name));
+  return screen.findByRole("menu");
+}
+
+/** Chooses `label` from the row's "More actions" menu. */
+async function chooseFromRow(
+  user: ReturnType<typeof userEvent.setup>,
+  name: string,
+  label: string,
+) {
+  await openRowMenu(user, name);
+  await user.click(menuItem(label));
+}
+
+/** The open menu's items: each label with its note, and whether it can be used. */
+const menuItems = () =>
+  screen.getAllByRole("menuitem").map((item) => ({
+    text: item.textContent,
+    usable: item.getAttribute("aria-disabled") !== "true",
+  }));
+
 describe("DocumentList: kind labels and the meta line (007 contracts/ui-document-preview.md §1)", () => {
   it("takes the kind label from list_document_types, and a pre-007 row's from its extension", async () => {
     await renderList();
@@ -270,29 +308,102 @@ describe("DocumentList: kind labels and the meta line (007 contracts/ui-document
   });
 });
 
-describe("DocumentList: the Preview button and the name (007 contracts/ui-document-preview.md §1)", () => {
-  it("shows a ghost Preview button for every previewable kind, and none for the rest", async () => {
+describe("DocumentList: the row's menu and the name (017 contracts/ui-document-opening.md §1)", () => {
+  const PDF_OFF = "PDFs can't be previewed on this computer.";
+  const NOT_OPENABLE = "This can't be opened: it is not a document type.";
+
+  /** Renders the list with this computer's setting loaded as `value`. */
+  async function renderListWith(value: "preview" | "external") {
+    opening = value;
+    await loadDocumentOpening();
+    return renderList();
+  }
+
+  // 017 US1-1 to US1-6, 017 FR-001, 017 SC-001
+  it.each(["preview", "external"] as const)(
+    "with '%s', every row has exactly its name, More actions and Delete",
+    async (value) => {
+      docs = [
+        ...docs,
+        { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false },
+      ];
+      await renderListWith(value);
+
+      for (const d of docs) {
+        const name = d.originalFilename;
+        const controls = within(rowOf(name))
+          .getAllByRole("button")
+          .map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim());
+        // With "Open in another app", a row that can't be opened shows its name as text.
+        const nameButton = value === "external" && !d.openable ? [] : [name];
+        expect(controls).toEqual([...nameButton, `More actions for ${name}`, `Delete ${name}`]);
+        expect(moreActions(name)).toHaveClass("hd-button--ghost");
+        expect(moreActions(name)).toHaveAttribute("aria-haspopup", "menu");
+      }
+      expect(screen.queryByRole("button", { name: "Preview" })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "Open in another app…" }),
+      ).not.toBeInTheDocument();
+    },
+  );
+
+  // 017 FR-001, FR-003, US1-5, US1-6
+  it.each(["preview", "external"] as const)(
+    "with '%s', the menu lists Preview for a previewable kind, then Open in another app…, with each unavailable one's reason",
+    async (value) => {
+      docs = [
+        ...docs,
+        { ...receipt(), id: 6, originalFilename: "Off.pdf", previewAvailable: false },
+      ];
+      const user = await renderListWith(value);
+      const expected: Record<string, { text: string; usable: boolean }[]> = {
+        "Purchase receipt.pdf": [
+          { text: "Preview", usable: true },
+          { text: "Open in another app…", usable: true },
+        ],
+        "Appraisal scan.tif": [
+          { text: "Preview", usable: true },
+          { text: "Open in another app…", usable: true },
+        ],
+        "Notes.txt": [
+          { text: "Preview", usable: true },
+          { text: "Open in another app…", usable: true },
+        ],
+        "Bill of sale.docx": [{ text: "Open in another app…", usable: true }],
+        "Old scan.jpg": [{ text: `Open in another app…${NOT_OPENABLE}`, usable: false }],
+        "Off.pdf": [
+          { text: `Preview${PDF_OFF}`, usable: false },
+          { text: "Open in another app…", usable: true },
+        ],
+      };
+
+      for (const [name, items] of Object.entries(expected)) {
+        await openRowMenu(user, name);
+        expect(menuItems(), name).toEqual(items);
+        await user.keyboard("{Escape}");
+        await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+      }
+    },
+  );
+
+  it("keeps the meta line beside the menu (017 FR-004)", async () => {
     await renderList();
 
-    for (const name of ["Purchase receipt.pdf", "Appraisal scan.tif", "Notes.txt"]) {
-      const button = within(row(name)).getByRole("button", { name: "Preview" });
-      expect(button).toBeEnabled();
-      expect(button).toHaveClass("hd-button--ghost");
-    }
-    expect(within(row("Bill of sale.docx")).queryByRole("button", { name: "Preview" })).toBeNull();
-    expect(within(row("Old scan.jpg")).queryByRole("button", { name: "Preview" })).toBeNull();
+    expect(row("Bill of sale.docx")).toHaveTextContent("· opens in another app");
+    expect(row("Old scan.jpg")).toHaveTextContent("· can't be opened: not a document type");
   });
 
-  it("disables Preview for a PDF while PDF preview is off, with the reason as its title", async () => {
+  it("does nothing when Preview is chosen while PDF preview is off (017 US1-5)", async () => {
     docs = [{ ...receipt(), previewAvailable: false }];
-    await renderList();
+    const user = await renderList();
 
-    const button = within(row("Purchase receipt.pdf")).getByRole("button", { name: "Preview" });
-    expect(button).toBeDisabled();
-    expect(button.getAttribute("title")).toMatch(/this computer/i);
+    await chooseFromRow(user, "Purchase receipt.pdf", "Preview");
+
+    expect(calls("open_preview")).toEqual([]);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  // 007 US3-1
+  // 007 US3-1, 017 US1-1
   it("titles the name for what it does, and opens the viewer on it", async () => {
     const user = await renderList();
     const name = screen.getByRole("button", { name: "Purchase receipt.pdf" });
@@ -305,14 +416,78 @@ describe("DocumentList: the Preview button and the name (007 contracts/ui-docume
     expect(dialog).toHaveAccessibleDescription(/Document 1 of 5/);
   });
 
-  it("opens the viewer from the Preview button too, on the document it belongs to", async () => {
+  // 017 FR-002
+  it("opens the viewer from the menu's Preview too, on the document it belongs to", async () => {
     const user = await renderList();
 
-    await user.click(within(row("Notes.txt")).getByRole("button", { name: "Preview" }));
+    await chooseFromRow(user, "Notes.txt", "Preview");
 
     const dialog = await screen.findByRole("dialog", { name: "Notes.txt" });
     expect(dialog).toHaveAccessibleDescription(/Document 3 of 5/);
     expect(await screen.findByText("Contents of Notes.txt")).toBeInTheDocument();
+    expect(calls("open_document")).toEqual([]);
+  });
+
+  // 017 US1-7, 017 FR-005
+  it("works by keyboard: Tab reaches the name, More actions and Delete; the menu opens on its first usable item", async () => {
+    docs = [{ ...receipt(), previewAvailable: false }, notes()];
+    const user = await renderList();
+    screen.getByRole("button", { name: "Purchase receipt.pdf" }).focus();
+
+    await user.tab();
+    expect(moreActions("Purchase receipt.pdf")).toHaveFocus();
+    await user.tab();
+    expect(screen.getByRole("button", { name: "Delete Purchase receipt.pdf" })).toHaveFocus();
+
+    await user.tab({ shift: true });
+    await user.keyboard("{Enter}");
+    await screen.findByRole("menu");
+    // "Preview" can't be used while PDF preview is off, so it is skipped.
+    await waitFor(() => expect(menuItem("Open in another app…")).toHaveFocus());
+    await user.keyboard("{ArrowDown}");
+    expect(menuItem("Open in another app…")).toHaveFocus();
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+    expect(moreActions("Purchase receipt.pdf")).toHaveFocus();
+    expect(calls("open_document")).toEqual([]);
+  });
+
+  // 017 FR-005
+  it.each(["{Enter}", " ", "{ArrowDown}"])(
+    "opens the menu with %s, moves with the arrows and chooses with Enter",
+    async (key) => {
+      const answer = deferred<{ opened: boolean }>();
+      openAnswer = () => answer.promise;
+      const user = await renderList();
+      moreActions("Notes.txt").focus();
+
+      await user.keyboard(key);
+      await screen.findByRole("menu");
+      await waitFor(() => expect(menuItem("Preview")).toHaveFocus());
+      await user.keyboard("{ArrowDown}");
+      expect(menuItem("Open in another app…")).toHaveFocus();
+      await user.keyboard("{Enter}");
+
+      await waitFor(() => expect(calls("open_document")).toEqual([{ id: 3 }]));
+      expect(calls("open_preview")).toEqual([]);
+      await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
+
+      // 017 contracts/ui-document-opening.md §1: focus is on the menu's button once it's done.
+      await act(async () => answer.resolve({ opened: true }));
+      await waitFor(() => expect(moreActions("Notes.txt")).toHaveFocus());
+    },
+  );
+
+  // 017 contracts/ui-document-opening.md §1 ("After Preview")
+  it("gives focus back to the row's More actions button when the viewer opened from it closes", async () => {
+    const user = await renderList();
+
+    await chooseFromRow(user, "Notes.txt", "Preview");
+    await screen.findByRole("dialog", { name: "Notes.txt" });
+    await user.keyboard("{Escape}");
+
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    await waitFor(() => expect(moreActions("Notes.txt")).toHaveFocus());
   });
 
   it("opens the viewer on a document that can't be previewed, on the matching state", async () => {
@@ -735,43 +910,34 @@ describe("DocumentList: the empty state (007 contracts/ui-document-preview.md §
   });
 });
 
-describe("DocumentList: Open in another app… (007 contracts/ui-document-preview.md §1)", () => {
+describe("DocumentList: Open in another app… (007 contracts/ui-document-preview.md §1, 017 contracts/ui-document-opening.md §1)", () => {
   const OPEN = "Open in another app…";
-  const openButton = (name: string) => within(row(name)).getByRole("button", { name: OPEN });
+  /** Chooses "Open in another app…" from the row's menu. */
+  const openFromRow = (user: ReturnType<typeof userEvent.setup>, name: string) =>
+    chooseFromRow(user, name, OPEN);
 
-  it("is a ghost button on every row, replacing Open", async () => {
-    await renderList();
-
-    for (const name of ["Purchase receipt.pdf", "Appraisal scan.tif", "Bill of sale.docx"]) {
-      const button = openButton(name);
-      expect(button).toBeEnabled();
-      expect(button).toHaveClass("hd-button--ghost");
-    }
-    expect(screen.queryByRole("button", { name: "Open" })).not.toBeInTheDocument();
-  });
-
-  it("calls open_document with just the id, and shows pending while the dialog is up", async () => {
+  it("calls open_document with just the id, and the row's menu button shows pending while the dialog is up", async () => {
     const answer = deferred<{ opened: boolean }>();
     openAnswer = () => answer.promise;
     const user = await renderList();
 
-    await user.click(openButton("Bill of sale.docx"));
+    await openFromRow(user, "Bill of sale.docx");
 
     expect(calls("open_document")).toEqual([{ id: 4 }]);
-    expect(openButton("Bill of sale.docx")).toBeDisabled();
-    expect(openButton("Bill of sale.docx")).toHaveAttribute("aria-busy", "true");
-    // Another row's button is not held up by it.
-    expect(openButton("Purchase receipt.pdf")).toBeEnabled();
+    expect(moreActions("Bill of sale.docx")).toBeDisabled();
+    expect(moreActions("Bill of sale.docx")).toHaveAttribute("aria-busy", "true");
+    // Another row's menu is not held up by it.
+    expect(moreActions("Purchase receipt.pdf")).toBeEnabled();
 
     await act(async () => answer.resolve({ opened: true }));
-    await waitFor(() => expect(openButton("Bill of sale.docx")).toBeEnabled());
-    expect(openButton("Bill of sale.docx")).not.toHaveAttribute("aria-busy");
+    await waitFor(() => expect(moreActions("Bill of sale.docx")).toBeEnabled());
+    expect(moreActions("Bill of sale.docx")).not.toHaveAttribute("aria-busy");
   });
 
   it("toasts 'Opened {name} in another app.' on success", async () => {
     const user = await renderList();
 
-    await user.click(openButton("Bill of sale.docx"));
+    await openFromRow(user, "Bill of sale.docx");
 
     const toast = await toastWith("Opened Bill of sale.docx in another app.");
     expect(toast).not.toHaveClass("hd-toast--error");
@@ -781,8 +947,8 @@ describe("DocumentList: Open in another app… (007 contracts/ui-document-previe
     openAnswer = () => ({ opened: false });
     const user = await renderList();
 
-    await user.click(openButton("Bill of sale.docx"));
-    await waitFor(() => expect(openButton("Bill of sale.docx")).toBeEnabled());
+    await openFromRow(user, "Bill of sale.docx");
+    await waitFor(() => expect(moreActions("Bill of sale.docx")).toBeEnabled());
     await act(async () => {});
 
     expect(calls("open_document")).toEqual([{ id: 4 }]);
@@ -797,10 +963,10 @@ describe("DocumentList: Open in another app… (007 contracts/ui-document-previe
     };
     const user = await renderList();
 
-    await user.click(openButton("Bill of sale.docx"));
+    await openFromRow(user, "Bill of sale.docx");
 
     expect(await toastWith(message)).toHaveClass("hd-toast--error");
-    await waitFor(() => expect(openButton("Bill of sale.docx")).toBeEnabled());
+    await waitFor(() => expect(moreActions("Bill of sale.docx")).toBeEnabled());
   });
 
   it.each(["DOCUMENT_TYPE_NOT_ALLOWED", "DOCUMENT_CONTENT_MISMATCH"])(
@@ -812,21 +978,22 @@ describe("DocumentList: Open in another app… (007 contracts/ui-document-previe
       };
       const user = await renderList();
 
-      await user.click(openButton("Bill of sale.docx"));
+      await openFromRow(user, "Bill of sale.docx");
 
       expect(await toastWith(message)).toHaveClass("hd-toast--error");
     },
   );
 
-  // 007 US2-7 (007 FR-017)
-  it("is disabled, with its reason as the title, for a row that isn't a document type", async () => {
+  // 007 US2-7 (007 FR-017), 017 FR-003
+  it("is unavailable, with its reason beneath it, for a row that isn't a document type", async () => {
     const user = await renderList();
 
-    const button = openButton("Old scan.jpg");
-    expect(button).toBeDisabled();
-    expect(button.getAttribute("title")).toMatch(/not a document type/i);
+    await openRowMenu(user, "Old scan.jpg");
+    const item = menuItem(OPEN);
+    expect(item).toHaveAttribute("aria-disabled", "true");
+    expect(item).toHaveTextContent(/not a document type/i);
 
-    await user.click(button);
+    await user.click(item);
     expect(calls("open_document")).toEqual([]);
   });
 });
@@ -865,14 +1032,14 @@ describe("DocumentList: the name follows the setting (007 contracts/ui-document-
     }
   });
 
-  it("with 'external', the name of a previewable document opens it in another app, and 'Preview' still previews it (007 US3-5)", async () => {
+  it("with 'external', the name of a previewable document opens it in another app, and the menu's 'Preview' still previews it (007 US3-5, 017 US1-3, US1-4)", async () => {
     const user = await renderListWith("external");
 
     await user.click(screen.getByRole("button", { name: "Purchase receipt.pdf" }));
     await waitFor(() => expect(calls("open_document")).toEqual([{ id: 1 }]));
     expect(calls("open_preview")).toEqual([]);
 
-    await user.click(within(row("Purchase receipt.pdf")).getByRole("button", { name: "Preview" }));
+    await chooseFromRow(user, "Purchase receipt.pdf", "Preview");
 
     const dialog = await screen.findByRole("dialog", { name: "Purchase receipt.pdf" });
     expect(dialog).toHaveAccessibleDescription(/Document 1 of 5/);
@@ -880,19 +1047,17 @@ describe("DocumentList: the name follows the setting (007 contracts/ui-document-
     expect(calls("open_document")).toEqual([{ id: 1 }]);
   });
 
-  it("with 'external', keeps both buttons on a previewable row and only 'Open in another app…' on the rest", async () => {
-    await renderListWith("external");
+  // 017 research.md §1 ("Busy state")
+  it("with 'external', the row's menu button shows pending while an open started from the name waits", async () => {
+    const answer = deferred<{ opened: boolean }>();
+    openAnswer = () => answer.promise;
+    const user = await renderListWith("external");
 
-    for (const name of ["Purchase receipt.pdf", "Appraisal scan.tif", "Notes.txt"]) {
-      const buttons = within(row(name))
-        .getAllByRole("button")
-        .map((b) => b.textContent?.trim());
-      expect(buttons).toContain("Preview");
-      expect(buttons).toContain("Open in another app…");
-    }
-    const word = within(row("Bill of sale.docx"));
-    expect(word.queryByRole("button", { name: "Preview" })).toBeNull();
-    expect(word.getByRole("button", { name: "Open in another app…" })).toBeEnabled();
+    await user.click(screen.getByRole("button", { name: "Bill of sale.docx" }));
+
+    expect(moreActions("Bill of sale.docx")).toHaveAttribute("aria-busy", "true");
+    await act(async () => answer.resolve({ opened: false }));
+    await waitFor(() => expect(moreActions("Bill of sale.docx")).not.toHaveAttribute("aria-busy"));
   });
 
   it("with 'external', the name of a row that can't be opened is plain text with the reason as its title", async () => {
@@ -902,12 +1067,10 @@ describe("DocumentList: the name follows the setting (007 contracts/ui-document-
     const name = screen.getByText("Old scan.jpg");
     expect(name.tagName).toBe("SPAN");
     expect(name.getAttribute("title")).toMatch(/not a document type/i);
-    // Like the disabled button beside it, which gives the same reason.
-    const button = within(name.closest("li") as HTMLElement).getByRole("button", {
-      name: "Open in another app…",
-    });
-    expect(button).toBeDisabled();
-    expect(button.getAttribute("title")).toBe(name.getAttribute("title"));
+    // Like the menu's unavailable item, which gives the same reason (017 FR-003).
+    await openRowMenu(user, "Old scan.jpg");
+    expect(menuItem("Open in another app…")).toHaveTextContent(name.getAttribute("title")!);
+    await user.keyboard("{Escape}");
 
     await user.click(name);
     expect(calls("open_document")).toEqual([]);

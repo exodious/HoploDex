@@ -71,6 +71,8 @@ A collector opens a firearm's record and chooses its attached purchase receipt, 
 
 The collector wants to print an appraisal, or open a Word document the application cannot preview. They choose "Open in another app…". Before anything is written to disk, the computer's own confirmation dialog explains what that means: a readable copy of the document is put on this computer where other programs and anyone using this computer account can read it; the other program may keep copies of its own (recent-files lists, autosaves, caches, cloud sync) that HoploDex cannot remove; the other program may connect to the internet if the document asks it to; and HoploDex deletes its own copy when the database closes or locks or the application quits, so the other program may lose the file then. The collector confirms, and the document opens in the computer's default program for its type. Had they cancelled, nothing would have been written.
 
+_Amended by [spec 017](../017-calmer-document-opening/spec.md): the confirmation now says only that a copy is put on this computer, where other apps can read it, and that HoploDex deletes it when the database is closed or locked, so changes saved to it aren't kept (017 FR-006)._
+
 **Why this priority**: The request requires that opening externally "has an extra step and notify the users of the potential consequences". It is also the only way to see a document type the preview cannot show, and the only way to print, edit or fill in a document, so it must remain available. Because a confirmation shown only inside the application could be skipped by a compromised interface, the confirmation is the operating system's own dialog (issue #13's security findings).
 
 **Independent Test**: Choose "Open in another app…" on a PDF; confirm the consequences are shown and nothing is written to disk until the user confirms; cancel and confirm nothing was written; repeat and confirm, and check the document opens in the default program and that its copy is deleted when the database is closed.
@@ -78,6 +80,7 @@ The collector wants to print an appraisal, or open a Word document the applicati
 **Acceptance Scenarios**:
 
 1. **Given** any attached document, **When** the user chooses "Open in another app…", **Then** the operating system's confirmation dialog names the document and states the consequences (FR-009) before any copy is written.
+   _Amended by [spec 017](../017-calmer-document-opening/spec.md): "Open in another app…" is chosen from the row's "More actions" menu, and the dialog, now informational, states 017 FR-006's two consequences._
 2. **Given** that confirmation, **When** the user cancels, **Then** no copy of the document is written anywhere and no other program is started.
 3. **Given** that confirmation, **When** the user confirms, **Then** the document opens in the computer's default program for its type, and its copy is handled exactly as today: deleted when the database is closed, switched or locked, when the application quits, and at the next launch after a crash (001 FR-035, 003 FR-022).
 4. **Given** a document of a type the preview cannot show (for example a Word document or a spreadsheet), **When** the user opens it from the record, **Then** the application says it can't be previewed here and offers "Open in another app…", which asks for the same confirmation.
@@ -91,6 +94,8 @@ The collector wants to print an appraisal, or open a Word document the applicati
 
 A collector who always prints their documents, or simply prefers their own PDF reader, sets the application to open documents in another program. Changing the setting shows the same consequences and asks them to confirm. From then on, opening a document hands it to the other program; the first one after each time the database is opened or unlocked asks for confirmation again, and later ones in that session don't. They can still preview any previewable document by choosing "Preview" explicitly, and can switch the setting back at any time.
 
+_Amended by [spec 017](../017-calmer-document-opening/spec.md): the setting's confirmation uses the same short wording (017 FR-008), and "Preview" is in each row's "More actions" menu (017 FR-001)._
+
 **Why this priority**: The request says "the user should be able to say what it is they want". Stories 1 and 2 already give the user both choices for each document; this story only makes one of them the default, so it is the least essential.
 
 **Independent Test**: Change the setting to open documents in another app; confirm the consequences are shown and the change takes effect only on confirmation; open a document and confirm it goes to the other program; choose "Preview" on a PDF and confirm it is previewed; set the setting back.
@@ -99,9 +104,12 @@ A collector who always prints their documents, or simply prefers their own PDF r
 
 1. **Given** the default settings, **When** the user views how documents open, **Then** it is set to "Preview in HoploDex".
 2. **Given** that setting, **When** the user changes it to "Open in another app", **Then** the operating system's confirmation dialog shows the consequences (FR-009) and the setting changes only if the user confirms; cancelling leaves it at "Preview in HoploDex".
+   _Amended by [spec 017](../017-calmer-document-opening/spec.md): the dialog shows 017 FR-008's wording._
 3. **Given** the setting is "Open in another app", **When** the user opens a document from a record, **Then** it is opened in the default program for its type; the first such open after the database was opened or unlocked asks for confirmation (FR-009), and later opens in the same session do not.
+   _Amended by [spec 017](../017-calmer-document-opening/spec.md): the confirmation says 017 FR-006's two sentences, with its once-per-session line._
 4. **Given** the setting is "Open in another app" and a document was already opened in another app this session, **When** the database is locked and unlocked, closed and reopened, or switched, **Then** the next document opened asks for confirmation again.
 5. **Given** the setting is "Open in another app", **When** the user chooses "Preview" on a previewable document, **Then** it is previewed inside the application.
+   _Amended by [spec 017](../017-calmer-document-opening/spec.md): "Preview" is chosen from the row's "More actions" menu (017 FR-001, FR-002)._
 6. **Given** the setting is "Open in another app", **When** the user changes it back to "Preview in HoploDex", **Then** it changes without a confirmation, and documents open in the preview again.
 
 ---
@@ -146,14 +154,18 @@ A collector who always prints their documents, or simply prefers their own PDF r
 **Opening in another program**
 
 - **FR-008**: "Open in another app…" MUST be available for every attached document, from the record's document list and from the preview. Before any copy is written, it MUST show a confirmation that names the document and states the consequences (FR-009), with confirming and cancelling as the choices; cancelling MUST write nothing and start nothing. The confirmation MUST be shown by the operating system, from the application's trusted side rather than its interface, and only the user's answer in it may let a copy be written, so a compromised interface can neither show a different document's name nor confirm on the user's behalf.
+  _Amended by [spec 017](../017-calmer-document-opening/spec.md): on the record's document list it is in each row's "More actions" menu (017 FR-001); the confirmation states 017 FR-006's consequences, as the operating system's informational dialog (017 FR-007)._
 - **FR-009**: The consequences shown MUST say, in plain words: (a) a readable, unprotected copy of the document will be put on this computer, where other programs and anyone using this computer account can read it; (b) the other program may keep its own copies or records of it (for example recent-files lists, autosaves, caches, or cloud sync) that HoploDex cannot find or delete; (c) the other program may connect to the internet if the document asks it to (for example to load a picture or follow a link), which can reveal that the document was opened; (d) HoploDex deletes its own copy when the database is closed or locked or the application quits, so the other program may lose access to the file then, and changes saved to that copy are not kept in the collection.
+  _Amended by [spec 017](../017-calmer-document-opening/spec.md): the confirmation says only (a) and (d), in two sentences (017 FR-006); (b) and (c) are no longer said, in the dialog or anywhere else._
 - **FR-010**: Once the user confirms, the document MUST open in the computer's default program for its type, and its copy MUST be handled as today (001 FR-010, FR-035; 003 FR-022, FR-037), readable only by the user's own account and, where the operating system supports it, marked as coming from elsewhere so the other program treats it as untrusted. If the computer has no program for the type, the application MUST say so and delete the copy at once.
 
 **Choosing how documents open**
 
 - **FR-011**: The user MUST be able to choose how documents open: "Preview in HoploDex" (the default) or "Open in another app". The setting MUST be kept on each computer, outside every database, and apply to all databases opened on that computer (003 FR-013); it does not travel with a database.
 - **FR-012**: Changing the setting to "Open in another app" MUST first show the consequences (FR-009) in the operating system's confirmation, as FR-008 does, and change only if the user confirms there. Changing it back MUST NOT ask. While it is "Open in another app", opening a document MUST hand it to the other program as in FR-010, asking for the confirmation of FR-008 only for the first document opened in another app in each session, a session being the time from opening or unlocking a database until it is closed, switched or locked. With "Preview in HoploDex", every "Open in another app…" MUST ask.
+  _Amended by [spec 017](../017-calmer-document-opening/spec.md): the setting's confirmation uses 017 FR-008's wording; when it is asked is unchanged._
 - **FR-013**: Opening a document from a record MUST follow the setting: with "Preview in HoploDex", a previewable document is previewed and an unpreviewable one shows that it can't be previewed with "Open in another app…" (FR-006, FR-008); with "Open in another app", it is opened as FR-012 says. Whatever the setting, each previewable document MUST also offer "Preview", and each document "Open in another app…", so either is one choice away. The document list MUST show which documents can be previewed.
+  _Amended by [spec 017](../017-calmer-document-opening/spec.md): "Preview" and "Open in another app…" are in each row's "More actions" menu, two steps away, whatever the setting (017 FR-001 to FR-003)._
 
 **Locking and data removal**
 

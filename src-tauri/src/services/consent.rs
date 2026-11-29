@@ -1,5 +1,5 @@
 //! The native confirmation's text and the session's consent rule
-//! (007 research.md §16, §17; 007 contracts/ui-document-preview.md §4).
+//! (007 research.md §16, §17; 017 contracts/ui-document-opening.md §2).
 //!
 //! Handing a document to another app, or an export to a folder that may be on
 //! another computer, is decided by the user in a native dialog that Rust
@@ -8,6 +8,8 @@
 //! name in front of the user. [`Consent`] is the seam: the app's
 //! [`DialogConsent`] shows the dialog, an E2E build's `E2eConsent` answers
 //! from the environment, and the tests' fake records what it was asked.
+
+use tauri_plugin_dialog::MessageDialogKind;
 
 use crate::models::document_opening::DocumentOpening;
 
@@ -50,18 +52,6 @@ pub enum ConsentRequest {
 /// The longest file name the dialog's title shows, in characters.
 const NAME_LIMIT: usize = 120;
 
-/// The four consequences every confirmation lists (007 FR-009).
-const CONSEQUENCES: [&str; 4] = [
-    "Other apps, and anyone who can use this computer account, can read the copy while it is there.",
-    "The other app may keep its own copies or records of the document, such as recent-files lists, \
-     autosaves, caches or cloud sync. HoploDex can't find or delete those.",
-    "The other app may connect to the internet if the document asks it to, for example to load a \
-     picture or follow a link, which can show that the document was opened.",
-    "HoploDex deletes its copy when this database is closed or locked or HoploDex quits, so the \
-     other app may lose the document then. Changes saved to the copy are not kept in your \
-     collection.",
-];
-
 impl ConsentRequest {
     /// The dialog's title.
     pub fn title(&self) -> String {
@@ -84,14 +74,30 @@ impl ConsentRequest {
         }
     }
 
-    /// The dialog's text.
+    /// The dialog's kind: informational to open in another app, so it reads as
+    /// information rather than an alarm (017 FR-007); a warning for an export
+    /// to another computer, as before (017 FR-010).
+    pub fn dialog_kind(&self) -> MessageDialogKind {
+        match self {
+            Self::Document { .. } | Self::Setting => MessageDialogKind::Info,
+            Self::NetworkExport { .. } => MessageDialogKind::Warning,
+        }
+    }
+
+    /// The dialog's text (017 contracts/ui-document-opening.md §2): 007
+    /// FR-009's (a), where the copy goes and who can read it, and (d), that it
+    /// goes away with the changes saved to it (017 FR-006, FR-008). The other
+    /// app's own copies and its internet access are true of any file opened in
+    /// any app, so they aren't said.
     pub fn body(&self) -> String {
-        let bullets = CONSEQUENCES.map(|line| format!("\u{2022} {line}")).join("\n");
         match self {
             Self::Document { kind, first_of_session_with_external, .. } => {
                 let mut body = format!(
-                    "HoploDex will put an unprotected copy of this document on this computer and \
-                     open it in the app this computer uses for {kind} documents.\n\n{bullets}"
+                    "HoploDex will put a copy of this document on this computer, where other apps \
+                     can read it, and open it in the app this computer uses for {} documents.\n\n\
+                     HoploDex deletes its copy when this database is closed or locked, so changes \
+                     saved to it aren't kept.",
+                    kind_in_sentence(kind)
                 );
                 if *first_of_session_with_external {
                     body.push_str(
@@ -100,12 +106,12 @@ impl ConsentRequest {
                 }
                 body
             }
-            Self::Setting => format!(
-                "Each document you open will be copied, unprotected, to this computer and opened \
-                 in the app this computer uses for its type. This applies to every database on \
-                 this computer.\n\n{bullets}\n\nYou'll be asked once each time a database is \
-                 opened or unlocked."
-            ),
+            Self::Setting => "Each document you open will be copied to this computer, where \
+                 other apps can read it, and opened in the app this computer uses for its type. \
+                 HoploDex deletes its copies when the database is closed or locked, so changes \
+                 saved to them aren't kept.\n\nThis applies to every database on this computer. \
+                 You'll be asked once each time a database is opened or unlocked."
+                .to_owned(),
             Self::NetworkExport { folder, records } => {
                 let records = match records {
                     1 => "1 record".to_owned(),
@@ -119,6 +125,28 @@ impl ConsentRequest {
                 )
             }
         }
+    }
+}
+
+/// A kind label inside a sentence, by the page's rule (007
+/// contracts/ui-document-preview.md §3, `kindInSentence` in
+/// src/features/media/documentKind.ts): "Plain text" and "Spreadsheet" are
+/// lower-cased; the acronyms, an extension in capitals, the OpenDocument names
+/// and the product name Word keep their case.
+fn kind_in_sentence(label: &str) -> String {
+    let mut chars = label.chars();
+    let starts_as_a_word = matches!(
+        (chars.next(), chars.next()),
+        (Some(first), Some(second)) if first.is_ascii_uppercase() && second.is_ascii_lowercase()
+    );
+    let kept = ["OpenDocument", "Word"].iter().any(|name| {
+        label.strip_prefix(name).is_some_and(|rest| rest.is_empty() || rest.starts_with(' '))
+    });
+    if starts_as_a_word && !kept {
+        let mut chars = label.chars();
+        chars.next().map(|first| first.to_ascii_lowercase()).into_iter().chain(chars).collect()
+    } else {
+        label.to_owned()
     }
 }
 
@@ -153,8 +181,8 @@ pub trait Consent: Send + Sync {
     fn ask(&self, request: ConsentRequest) -> ConsentAnswer;
 }
 
-/// The app's confirmation: a native warning dialog on `tauri-plugin-dialog`,
-/// parented to the main window.
+/// The app's confirmation: a native message dialog on `tauri-plugin-dialog`, of
+/// the request's kind, parented to the main window.
 pub struct DialogConsent<R: tauri::Runtime> {
     app: tauri::AppHandle<R>,
 }
@@ -168,7 +196,7 @@ impl<R: tauri::Runtime> DialogConsent<R> {
 impl<R: tauri::Runtime> Consent for DialogConsent<R> {
     fn ask(&self, request: ConsentRequest) -> ConsentAnswer {
         use tauri::Manager;
-        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
 
         let (answered, answer) = std::sync::mpsc::channel();
         let mut dialog = self
@@ -176,7 +204,7 @@ impl<R: tauri::Runtime> Consent for DialogConsent<R> {
             .dialog()
             .message(request.body())
             .title(request.title())
-            .kind(MessageDialogKind::Warning)
+            .kind(request.dialog_kind())
             .buttons(MessageDialogButtons::OkCancelCustom(
                 request.confirm_label().to_owned(),
                 "Cancel".to_owned(),

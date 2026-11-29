@@ -17,7 +17,7 @@ import {
 } from "../support/app";
 import {
   closeViewer,
-  clickRowButton,
+  chooseRowAction,
   eventMark,
   logLines,
   openDocument,
@@ -648,7 +648,7 @@ describe("011 US1 - A Linux User Installs HoploDex as a Flatpak and Keeps Their 
     const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;
     const calls = openUriCalls().length;
 
-    await clickRowButton("notes.txt", "Open in another app…");
+    await chooseRowAction("notes.txt", "Open in another app…");
 
     // The check variant keeps the real portal route (011 research.md §6): the
     // scripted OpenURI on the run's bus is what logs the copy, from the
@@ -1126,7 +1126,7 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
       await unlock(E2E_PASSPHRASE);
       await openFirearm(GUARD_NAME);
       const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;
-      await clickRowButton("notes.txt", "Open in another app…");
+      await chooseRowAction("notes.txt", "Open in another app…");
       await browser.waitUntil(() => logLines("HOPLODEX_E2E_OPENED_LOG").length > opened, {
         timeout: 15000,
         timeoutMsg: "the opener never logged the copy",

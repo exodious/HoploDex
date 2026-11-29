@@ -153,9 +153,9 @@
 
 .hd-doc {
   display: flex;
-  /* The record page's Documents column is narrow: with Preview and "Open in
-     another app…" beside the name, the buttons wrap onto a line of their own
-     rather than squeezing the name to nothing. */
+  /* The record page's Documents column is narrow: the row's two icon buttons
+     fit beside the name there (017 SC-001), and in a narrower column they wrap
+     onto a line of their own rather than squeezing the name to nothing. */
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-2);

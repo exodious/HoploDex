@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import {
-  clickRowButton,
+  chooseRowAction,
   closeViewer,
   logLines,
   openDocument,
@@ -19,7 +19,8 @@ import { $$, browser, expect, settle } from "../support/ui";
  * has for the confirmation and for the other app log what they were asked; the
  * helpers are in `support/documentPreview.ts`. Its sibling specs are the
  * preview itself (`document-preview`) and the setting
- * (`document-open-setting`).
+ * (`document-open-setting`). 017 US2 checks the confirmation's shorter text
+ * (017 FR-006) in the line the seam logs.
  */
 
 function filesUnder(dir: string): string[] {
@@ -59,7 +60,7 @@ describe("007 US2 - Open a Document in Another Program, Knowingly (was us13-docu
     const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
     const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;
 
-    await clickRowButton("Purchase receipt.pdf", "Open in another app…");
+    await chooseRowAction("Purchase receipt.pdf", "Open in another app…");
 
     // The seam logged the confirmation it answered, with the document's name.
     await browser.waitUntil(() => logLines("HOPLODEX_E2E_CONSENT_LOG").length > asked, {
@@ -84,7 +85,7 @@ describe("007 US2 - Open a Document in Another Program, Knowingly (was us13-docu
     const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
     const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;
 
-    await clickRowButton("Purchase receipt.pdf", "Open in another app…");
+    await chooseRowAction("Purchase receipt.pdf", "Open in another app…");
 
     await browser.waitUntil(() => logLines("HOPLODEX_E2E_OPENED_LOG").length > opened, {
       timeout: 10000,
@@ -151,5 +152,27 @@ describe("007 US2 - Open a Document in Another Program, Knowingly (was us13-docu
     );
     await settle();
     expect(await documentNames()).toEqual(before);
+  });
+});
+
+describe("017 US2 - A short, calm confirmation before opening in another app", () => {
+  // 017 US2-1, 017 FR-006: the seam logs the title, then the text with its line
+  // breaks as spaces.
+  it("names the document and says only where the copy goes and when it is deleted", async () => {
+    const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
+
+    await chooseRowAction("Purchase receipt.pdf", "Open in another app…");
+
+    await browser.waitUntil(() => logLines("HOPLODEX_E2E_CONSENT_LOG").length > asked, {
+      timeout: 10000,
+      timeoutMsg: "the consent seam never logged the confirmation",
+    });
+    expect(logLines("HOPLODEX_E2E_CONSENT_LOG").slice(asked)).toEqual([
+      "Open \u201CPurchase receipt.pdf\u201D in another app? HoploDex will put a copy of this " +
+        "document on this computer, where other apps can read it, and open it in the app this " +
+        "computer uses for PDF documents.  HoploDex deletes its copy when this database is " +
+        "closed or locked, so changes saved to it aren't kept.",
+    ]);
+    await settle();
   });
 });

@@ -958,85 +958,113 @@ fn a_shown_pdf_surface_is_hidden_while_the_dialog_is_up() {
     assert!(!surface.is_closed(), "hidden, not closed: the viewer stays");
 }
 
-// --- The text (007 contracts/ui-document-preview.md §4) ---------------------------
+// --- The text (017 contracts/ui-document-opening.md §2) ---------------------------
 
-/// `needles` all appear in `text`, in this order.
-fn assert_in_order(text: &str, needles: &[&str]) {
-    let mut from = 0;
-    for needle in needles {
-        match text[from..].find(needle) {
-            Some(at) => from += at + needle.len(),
-            None => panic!("{needle:?} is missing, or out of order, in:\n{text}"),
+/// 017 FR-006's two sentences for a document of `kind` (as the sentence writes it).
+fn document_body(kind: &str) -> String {
+    format!(
+        "HoploDex will put a copy of this document on this computer, where other apps can read \
+         it, and open it in the app this computer uses for {kind} documents.\n\nHoploDex \
+         deletes its copy when this database is closed or locked, so changes saved to it aren't \
+         kept."
+    )
+}
+
+const SESSION_LINE: &str = "You won't be asked again until this database is closed or locked.";
+
+fn asking_for(kind: &str, first: bool) -> ConsentRequest {
+    ConsentRequest::Document {
+        name: "Bill of sale.docx".into(),
+        kind: kind.into(),
+        first_of_session_with_external: first,
+    }
+}
+
+fn words(text: &str) -> usize {
+    text.split_whitespace().count()
+}
+
+// 017 US2-1, US2-3, 017 FR-006, 017 contracts/ui-document-opening.md §2
+#[test]
+fn the_text_for_a_document_is_the_contracts_word_for_word() {
+    let request = asking_for("Word", false);
+
+    assert_eq!(request.title(), "Open \u{201C}Bill of sale.docx\u{201D} in another app?");
+    assert_eq!(request.body(), document_body("Word"));
+    assert!(!request.body().contains(SESSION_LINE), "only the session's first external open");
+
+    let first = asking_for("Word", true);
+    assert_eq!(first.body(), format!("{}\n\n{SESSION_LINE}", document_body("Word")));
+    assert_eq!(first.confirm_label(), "Open in another app");
+}
+
+// 017 FR-006: 007 FR-009's (b) and (c), and "unprotected", are no longer said.
+#[test]
+fn the_text_for_a_document_says_only_the_two_consequences() {
+    for body in [asking_for("PDF", true).body(), ConsentRequest::Setting.body()] {
+        for gone in ["unprotected", "internet", "recent-files", "cloud", "anyone who can use"] {
+            assert!(!body.contains(gone), "{gone:?} in:\n{body}");
         }
     }
 }
 
-const FOUR_CONSEQUENCES: [&str; 4] = [
-    "Other apps, and anyone who can use this computer account, can read the copy while it is there.",
-    "The other app may keep its own copies or records of the document, such as recent-files \
-     lists, autosaves, caches or cloud sync. HoploDex can't find or delete those.",
-    "The other app may connect to the internet if the document asks it to, for example to load \
-     a picture or follow a link, which can show that the document was opened.",
-    "HoploDex deletes its copy when this database is closed or locked or HoploDex quits, so the \
-     other app may lose the document then. Changes saved to the copy are not kept in your \
-     collection.",
-];
-
+// 017 FR-006, 007 contracts/ui-document-preview.md §3 ("Kind in a sentence")
 #[test]
-fn the_text_for_a_document_is_the_contracts_word_for_word() {
-    let request = ConsentRequest::Document {
-        name: "Bill of sale.docx".into(),
-        kind: "Word".into(),
-        first_of_session_with_external: false,
-    };
-
-    assert_eq!(request.title(), "Open \u{201C}Bill of sale.docx\u{201D} in another app?");
-    let body = request.body();
-    assert_in_order(
-        &body,
-        &[
-            "HoploDex will put an unprotected copy of this document on this computer and open it \
-             in the app this computer uses for Word documents.",
-            FOUR_CONSEQUENCES[0],
-            FOUR_CONSEQUENCES[1],
-            FOUR_CONSEQUENCES[2],
-            FOUR_CONSEQUENCES[3],
-        ],
-    );
-    assert!(!body.contains("You won't be asked again"), "only the session's first external open");
-
-    let first = ConsentRequest::Document {
-        name: "Bill of sale.docx".into(),
-        kind: "Word".into(),
-        first_of_session_with_external: true,
-    };
-    assert_in_order(
-        &first.body(),
-        &[
-            FOUR_CONSEQUENCES[3],
-            "You won't be asked again until this database is closed or locked.",
-        ],
-    );
+fn the_kind_is_written_as_a_sentence_writes_it() {
+    for (label, in_sentence) in [
+        ("Plain text", "plain text"),
+        ("Spreadsheet", "spreadsheet"),
+        ("PDF", "PDF"),
+        ("TIFF", "TIFF"),
+        ("CSV", "CSV"),
+        ("RTF", "RTF"),
+        ("Word", "Word"),
+        ("OpenDocument text", "OpenDocument text"),
+        ("OpenDocument spreadsheet", "OpenDocument spreadsheet"),
+        // A pre-007 row's extension in capitals.
+        ("JPG", "JPG"),
+    ] {
+        assert_eq!(asking_for(label, false).body(), document_body(in_sentence), "{label}");
+    }
 }
 
+// 017 SC-002
+#[test]
+fn the_text_for_a_document_is_at_most_60_words() {
+    for document_type in hoplodex_lib::services::document_types::all() {
+        let body = asking_for(document_type.label, true).body();
+        assert!(words(&body) <= 60, "{} words for {}:\n{body}", words(&body), document_type.label);
+    }
+}
+
+// 017 US2-4, 017 FR-007, FR-010
+#[test]
+fn opening_and_the_setting_ask_in_an_informational_dialog_and_the_export_in_a_warning() {
+    use tauri_plugin_dialog::MessageDialogKind;
+
+    assert!(matches!(asking_for("PDF", false).dialog_kind(), MessageDialogKind::Info));
+    assert!(matches!(asking_for("PDF", true).dialog_kind(), MessageDialogKind::Info));
+    assert!(matches!(ConsentRequest::Setting.dialog_kind(), MessageDialogKind::Info));
+    let export = ConsentRequest::NetworkExport { folder: "Shared".into(), records: 2 };
+    assert!(matches!(export.dialog_kind(), MessageDialogKind::Warning));
+}
+
+// 017 US3-1, 017 FR-008, SC-002
 #[test]
 fn the_text_for_the_setting_is_the_contracts_word_for_word() {
     let request = ConsentRequest::Setting;
 
     assert_eq!(request.title(), "Open documents in another app?");
-    assert_in_order(
-        &request.body(),
-        &[
-            "Each document you open will be copied, unprotected, to this computer and opened in \
-             the app this computer uses for its type. This applies to every database on this \
-             computer.",
-            FOUR_CONSEQUENCES[0],
-            FOUR_CONSEQUENCES[1],
-            FOUR_CONSEQUENCES[2],
-            FOUR_CONSEQUENCES[3],
-            "You'll be asked once each time a database is opened or unlocked.",
-        ],
+    assert_eq!(
+        request.body(),
+        "Each document you open will be copied to this computer, where other apps can read it, \
+         and opened in the app this computer uses for its type. HoploDex deletes its copies when \
+         the database is closed or locked, so changes saved to them aren't kept.\n\nThis \
+         applies to every database on this computer. You'll be asked once each time a database \
+         is opened or unlocked."
     );
+    assert!(words(&request.body()) <= 70, "{} words", words(&request.body()));
+    assert_eq!(request.confirm_label(), "Open in another app");
 }
 
 // --- The setting (007 US3-1, US3-2, US3-6, FR-011, FR-012) ------------------------

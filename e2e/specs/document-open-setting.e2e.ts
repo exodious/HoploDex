@@ -1,6 +1,6 @@
 import {
   GLOCK,
-  clickRowButton,
+  chooseRowAction,
   closeViewer,
   logLines,
   openDocument,
@@ -12,6 +12,7 @@ import {
   viewerTitle,
   chooseMainCollection,
   openRecord,
+  rowMenuButton,
 } from "../support/documentPreview";
 import {
   $,
@@ -33,7 +34,9 @@ import {
  * collection for this spec, wdio.conf.ts). The helpers are in
  * `support/documentPreview.ts`. Its sibling specs are the preview itself
  * (`document-preview`) and opening in another app
- * (`document-open-elsewhere`).
+ * (`document-open-elsewhere`). 017 US1 (the row's menu) and 017 US3 (the
+ * setting's shorter confirmation) share this setup: both settings, on the
+ * Glock's documents.
  */
 
 /** Opens Database settings, and closes them again with Cancel. */
@@ -164,7 +167,7 @@ describe("007 US3 - Choose How Documents Open (was us13-document-preview-setting
 
     await recordPreviewEvents();
     const mark = await eventMark();
-    await clickRowButton("Purchase receipt.pdf", "Preview");
+    await chooseRowAction("Purchase receipt.pdf", "Preview");
 
     await browser.waitUntil(async () => (await viewerTitle()) === "Purchase receipt.pdf", {
       timeout: 5000,
@@ -218,5 +221,107 @@ describe("007 US3 - Choose How Documents Open (was us13-document-preview-setting
     const consent = logLines("HOPLODEX_E2E_CONSENT_LOG");
     expect(consent).toHaveLength(asked + 1);
     expect(consent.at(-1)).toContain("Bill of sale.docx");
+  });
+});
+
+/** Each document row's controls, by accessible name or text, and whether its
+ * menu and delete buttons sit on its name's line (017 FR-001, SC-001). */
+async function rowControls(): Promise<{ controls: string[]; oneLine: boolean }[]> {
+  return browser.execute(() =>
+    [...document.querySelectorAll<HTMLElement>("li.hd-doc")].map((row) => {
+      const name = row.querySelector<HTMLElement>(".hd-doc__name")!.getBoundingClientRect();
+      const buttons = [...row.querySelectorAll<HTMLElement>("button")];
+      const onNameLine = (b: HTMLElement) => {
+        const r = b.getBoundingClientRect();
+        return r.top < name.bottom && r.bottom > name.top;
+      };
+      return {
+        controls: buttons.map((b) => b.getAttribute("aria-label") ?? b.textContent?.trim() ?? ""),
+        oneLine: buttons.filter((b) => !b.classList.contains("hd-doc__name")).every(onNameLine),
+      };
+    }),
+  );
+}
+
+describe("017 US1 - Open a document from its row without a crowd of controls", () => {
+  before(async () => {
+    await relaunchAnswering("open");
+  });
+
+  after(async () => {
+    await invokeCommand("set_document_opening", { value: "preview" });
+  });
+
+  it("017 US1-1 to US1-4, US1-7: every row has three controls on one line; by keyboard its menu opens the PDF in another app, and its Preview asks nothing", async () => {
+    // 017 SC-001: the name (a button here), More actions and Delete, on one line.
+    for (const row of await rowControls()) {
+      expect(row.controls).toHaveLength(3);
+      expect(row.controls[1]).toBe(`More actions for ${row.controls[0]}`);
+      expect(row.controls[2]).toBe(`Delete ${row.controls[0]}`);
+      expect(row.oneLine).toBe(true);
+    }
+
+    // 017 US1-2, US1-7: with Preview in HoploDex, the menu's Open in another app…
+    // asks the confirmation every time; reached by the keyboard alone.
+    const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
+    await browser.execute((selector: string) => {
+      document.querySelector<HTMLElement>(selector)!.focus();
+    }, rowMenuButton("Purchase receipt.pdf"));
+    await browser.keys(["Enter"]);
+    await $('[role="menu"]').waitForExist({ timeout: 5000 });
+    await browser.keys(["ArrowDown"]);
+    expect(await browser.execute(() => document.activeElement?.textContent?.trim() ?? "")).toBe(
+      "Open in another app…",
+    );
+    await browser.keys(["Enter"]);
+    await browser.waitUntil(() => logLines("HOPLODEX_E2E_CONSENT_LOG").length > asked, {
+      timeout: 10000,
+      timeoutMsg: "choosing Open in another app… never asked",
+    });
+    expect(logLines("HOPLODEX_E2E_CONSENT_LOG").slice(asked).join("\n")).toContain(
+      "Purchase receipt.pdf",
+    );
+    await settle();
+
+    // 017 US1-3, US1-4: with Open in another app, the menu's Preview previews and
+    // asks nothing; a row that can't be opened shows its name as text.
+    await setOpening("Open in another app");
+    for (const row of await rowControls()) {
+      expect(row.controls.slice(-2).map((c) => c.split(" ")[0])).toEqual(["More", "Delete"]);
+      expect(row.oneLine).toBe(true);
+    }
+    const before = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
+    await chooseRowAction("Purchase receipt.pdf", "Preview");
+    await browser.waitUntil(async () => (await viewerTitle()) === "Purchase receipt.pdf", {
+      timeout: 5000,
+      timeoutMsg: "the menu's Preview never opened the viewer",
+    });
+    expect(logLines("HOPLODEX_E2E_CONSENT_LOG")).toHaveLength(before);
+    await closeViewer();
+
+    await setOpening("Preview in HoploDex");
+  });
+});
+
+describe("017 US3 - Choosing the setting asks with the same short wording", () => {
+  after(async () => {
+    await invokeCommand("set_document_opening", { value: "preview" });
+  });
+
+  // 017 US3-1, 017 FR-008: the seam logs the title, then the text with its line
+  // breaks as spaces.
+  it("017 US3-1: changing to Open in another app asks with the shared short wording", async () => {
+    const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
+
+    await setOpening("Open in another app");
+
+    expect(logLines("HOPLODEX_E2E_CONSENT_LOG").slice(asked)).toEqual([
+      "Open documents in another app? Each document you open will be copied to this computer, " +
+        "where other apps can read it, and opened in the app this computer uses for its type. " +
+        "HoploDex deletes its copies when the database is closed or locked, so changes saved to " +
+        "them aren't kept.  This applies to every database on this computer. You'll be asked " +
+        "once each time a database is opened or unlocked.",
+    ]);
+    await setOpening("Preview in HoploDex");
   });
 });

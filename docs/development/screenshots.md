@@ -93,6 +93,29 @@ the images, flat at the top, named `before-<shot>.png` and `after-<shot>.png`.
 
 The evidence branches are kept after the merge, so the links keep working.
 
+## The native confirmation
+
+The screenshot walk can't show the confirmation before a document opens in
+another app, or before an export to another computer: the web view doesn't
+draw it, and an E2E build answers it without showing it. For a pull request
+that changes it, `src-tauri/examples/consent_dialog.rs` shows one request
+through the app's own `DialogConsent`, over a blank window, and opens no
+database, setting or keyring (017 research.md §4):
+
+```bash
+cd src-tauri && cargo build --profile e2e --example consent_dialog --features custom-protocol,e2e
+target/e2e/examples/consent_dialog document        # or document-first, setting, export
+```
+
+Run it as `scripts/window-controls-check.sh` runs its example: on Linux under
+`xvfb-run` with `HOME` and every `XDG_*` folder in a throwaway folder, on macOS
+in the desktop session (`scripts/tart-vm.sh gui`) with a throwaway `HOME`, and
+on Windows through `scripts\windows\gui.ps1` with `--scratch <folder>` for its
+web view's data. Save the dialog's window alone, never the screen:
+`import -window <id>` under Xvfb, `screencapture -l <window id>` on macOS,
+`PrintWindow` on the dialog's window on Windows. For the before shots, build
+it again with `main`'s `src-tauri/src/services/consent.rs`.
+
 ## The Flatpak's store shots
 
 The five images the Flatpak's AppStream metadata points at

@@ -38,7 +38,7 @@ import {
 } from "../support/ui";
 import { appPid, killApp, launchApp, relaunchApp, waitForAppToQuit } from "../support/app";
 import { logOnByDefault, repoRoot } from "../support/build";
-import { logLines } from "../support/documentPreview";
+import { chooseRowAction, logLines } from "../support/documentPreview";
 import { copyReleaseFixture, sha256Of } from "../support/sandbox";
 import {
   chooseMenuBarItem,
@@ -1224,7 +1224,7 @@ describe("013 US2 - The log is designed to hold nothing sensitive", () => {
     });
     await $(`.hd-doc__name=${planted.document}.pdf`).waitForExist();
     const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;
-    await clickButton("Open in another app…");
+    await chooseRowAction(`${planted.document}.pdf`, "Open in another app…");
     await browser.waitUntil(() => logLines("HOPLODEX_E2E_OPENED_LOG").length > opened);
     expect(logLines("HOPLODEX_E2E_OPENED_LOG").at(-1)).toContain(planted.document);
     await switchDatabase();

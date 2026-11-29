@@ -10,7 +10,6 @@ import {
   attachFile,
   back,
   browser,
-  clickButton,
   dropFiles,
   expect,
   invokeCommand,
@@ -21,6 +20,7 @@ import {
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createDatabase } from "../support/ui";
 import { relaunchApp } from "../support/app";
+import { chooseRowAction } from "../support/documentPreview";
 import { shot } from "../support/screenshots";
 
 /**
@@ -114,7 +114,7 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
     });
 
     await expect($(".hd-doc__name=receipt.pdf")).toExist();
-    await clickButton("Open in another app…");
+    await chooseRowAction("receipt.pdf", "Open in another app…");
     // The native confirmation is answered "Open in another app" by the E2E
     // build (HOPLODEX_E2E_CONSENT, set to `open` for every spec by
     // wdio.conf.ts); `open_document` has answered (and any failure toast is up) once the

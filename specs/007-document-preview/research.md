@@ -924,6 +924,8 @@ _Amended by [spec 008](../008-hardening-batch/research.md): the helper's core (c
   - **The dialog's text**: for a document, the title names the document;
     for the setting change, the title states the setting; the body is the
     four FR-009 consequences (ui contract §4).
+
+    _Amended by [spec 017](../017-calmer-document-opening/contracts/ui-document-opening.md): the dialog is `Info` for a document or the setting (`Warning` stays for an export to another computer), and its body is FR-009's (a) and (d) in two sentences (017 FR-006 to FR-008, FR-010)._
   - **The PDF surface** is hidden while the dialog is up, so it can't sit
     over the dialog's parent window in a way that hides what it is
     confirming.

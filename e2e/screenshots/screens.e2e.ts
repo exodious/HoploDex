@@ -940,6 +940,17 @@ for (const theme of ["Light", "Dark"] as const) {
       // The whole record: all eight rows of the list, down to the pre-007 JPEG.
       await shot(`67-document-list-${suffix}`, { fullPage: true });
 
+      // 017 contracts/ui-document-opening.md §3: a row's "More actions" menu, open.
+      const rowMenu = 'button[aria-label="More actions for Purchase receipt.pdf"]';
+      await browser.execute((selector: string) => {
+        document.querySelector(selector)?.scrollIntoView({ block: "center" });
+      }, rowMenu);
+      await openMenu(rowMenu);
+      await settle();
+      await shot(`104-document-row-menu-${suffix}`);
+      await pressEscape();
+      await $('[role="menu"]').waitForExist({ reverse: true });
+
       const ready = await pdfReadyCount();
       await openDocument("Purchase receipt.pdf");
       await browser.waitUntil(async () => (await pdfReadyCount()) > ready, {

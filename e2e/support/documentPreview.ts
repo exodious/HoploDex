@@ -5,6 +5,7 @@ import {
   $,
   browser,
   expect,
+  openMenu,
   pressEscape,
   settle,
   unlock,
@@ -215,21 +216,42 @@ export async function relaunchAnswering(answer: "open" | "cancel") {
   await openRecord(GLOCK);
 }
 
-/** Presses a button of a document's row in the list by its text. */
-export async function clickRowButton(documentName: string, label: string) {
-  const clicked = await browser.execute(
-    (wanted: string, text: string) => {
-      const row = [...document.querySelectorAll<HTMLElement>("li.hd-doc")].find(
-        (li) => li.querySelector("button.hd-doc__name")?.textContent?.trim() === wanted,
-      );
-      const button = [...(row?.querySelectorAll<HTMLButtonElement>("button") ?? [])].find(
-        (b) => b.textContent?.trim() === text,
-      );
-      button?.click();
-      return Boolean(button && !button.disabled);
-    },
-    documentName,
-    label,
+/** The selector of a document's "More actions for {name}" button (017 FR-001). */
+export const rowMenuButton = (documentName: string) =>
+  `button[aria-label="More actions for ${documentName}"]`;
+
+/** Chooses an action from a document's row menu, "Preview" or "Open in another
+ * app…", by the start of its text (an unavailable item's note follows its
+ * label), failing if the menu has no such item or it can't be used
+ * (017 contracts/ui-document-opening.md §1). */
+export async function chooseRowAction(documentName: string, item: string) {
+  await openMenu(rowMenuButton(documentName));
+  const chosen = await browser.execute((label: string) => {
+    const found = [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].find((m) =>
+      (m.textContent ?? "").trim().startsWith(label),
+    );
+    if (!found) return "missing";
+    if (found.getAttribute("aria-disabled") === "true") return "unavailable";
+    found.click();
+    return "chosen";
+  }, item);
+  expect(chosen).toBe("chosen");
+  await settle();
+}
+
+/** A document's row menu items, each its text (label, then any note) and
+ * whether it can be used; the menu is closed again. */
+export async function rowMenuItems(
+  documentName: string,
+): Promise<{ text: string; usable: boolean }[]> {
+  await openMenu(rowMenuButton(documentName));
+  const items = await browser.execute(() =>
+    [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((m) => ({
+      text: (m.textContent ?? "").trim(),
+      usable: m.getAttribute("aria-disabled") !== "true",
+    })),
   );
-  expect(clicked).toBe(true);
+  await pressEscape();
+  await $('[role="menu"]').waitForExist({ reverse: true, timeout: 5000 });
+  return items;
 }
