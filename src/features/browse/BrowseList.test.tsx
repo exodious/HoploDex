@@ -382,7 +382,14 @@ describe("BrowseList sorted value line", () => {
   const groups: VisibleGroup[] = [{ key: "All", firearms: sorted, total: sorted.length }];
 
   it("shows the line under the serial of a firearm that has the value", () => {
-    render(<BrowseList groups={groups} groupBy={undefined} sortBy="acquisition_date" onSelect={vi.fn()} />);
+    render(
+      <BrowseList
+        groups={groups}
+        groupBy={undefined}
+        sortBy="acquisition_date"
+        onSelect={vi.fn()}
+      />,
+    );
     const glock = screen.getByRole("row", { name: /Glock 17/ });
     expect(within(glock).getByText("Acquired Nov 15, 2024")).toHaveClass("hd-mountline");
     const ruger = screen.getByRole("row", { name: /Ruger SR9/ });

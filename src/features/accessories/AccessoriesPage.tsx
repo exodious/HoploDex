@@ -497,12 +497,7 @@ function accessoryColumns(
   return columns.filter((column) => column !== false);
 }
 
-function AccessoryTiles({
-  groups,
-  grouped,
-  sortBy,
-  onSelect,
-}: LayoutProps & { grouped: boolean }) {
+function AccessoryTiles({ groups, grouped, sortBy, onSelect }: LayoutProps & { grouped: boolean }) {
   const shared = sharedHostNames(groups);
   return (
     <div className="hd-browse">

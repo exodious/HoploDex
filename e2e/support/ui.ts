@@ -430,6 +430,35 @@ export async function groupBy(label: string) {
   await settle();
 }
 
+/** Sorts the page through its "Sort by" menu (022 contracts/ui-sort.md §3):
+ * opens it and picks the radio item named `label`, a field ("Est. value") or
+ * an order ("Lowest first"). */
+export async function sortBy(label: string) {
+  await openMenu('button[aria-haspopup="menu"][aria-label^="Sort by"]');
+  await browser.waitUntil(
+    () =>
+      browser.execute((text: string) => {
+        const found = [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')].find(
+          (m) => (m.textContent ?? "").trim() === text,
+        );
+        found?.click();
+        return Boolean(found);
+      }, label),
+    { timeout: 5000, timeoutMsg: `no sort "${label}"` },
+  );
+  await settle();
+}
+
+/** The Sort by button's accessible name, as "Sort by, Est. value, highest first". */
+export async function sortName(): Promise<string> {
+  return browser.execute(
+    () =>
+      document
+        .querySelector('button[aria-haspopup="menu"][aria-label^="Sort by"]')
+        ?.getAttribute("aria-label") ?? "",
+  );
+}
+
 /** Toggles a checkbox by its visible label. */
 export async function toggle(label: string) {
   const found = await browser.execute(
