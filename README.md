@@ -20,7 +20,8 @@ what your insurance covers. It all stays on your computer, encrypted with your
 passphrase.
 
 - **Your whole collection:** search it, group it, and see what it's worth.
-- **Insurance:** spot anything uninsured, under-insured or about to expire.
+- **Insurance:** spot anything uninsured, under-insured or about to expire, and
+  keep each policy's documents with it.
 - **Paperwork:** photos and documents (PDF, TIFF, Word, Excel and more) with
   each record: bills of sale, receipts, manuals.
 - **Accessories:** optics, lights, suppressors, etc., and what they're mounted on.
