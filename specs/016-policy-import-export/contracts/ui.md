@@ -28,6 +28,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 
 - **Places**: `TABLE_NAMES.policies = "Policies"`, so every row error, warning, unresolved decision and conflict reads "Policies, row 4".
 - **Screen-reader summary**: "Imported {counts}." names policies with the firearms and accessories ("Imported 2 firearms and 3 insurance policies.").
+  - With nothing imported, it names the tables the import first reported, once they include policies ("Imported no firearms or policies."), and keeps that after decisions are applied; without a policy table it reads "Imported no firearms or accessories." as before.
 - **Conflicts heading**:
   - "{n} {row matches | rows match} {nouns} already in your collection".
   - The nouns name the kinds among the conflicts: "a firearm", "an accessory", "a policy"; "firearms and policies"; "firearms, accessories and policies".
