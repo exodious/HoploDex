@@ -11,6 +11,7 @@ import {
   ACCESSORY_KINDS,
 } from "../../test/collectionFixtures";
 import { CollectionPage } from "./CollectionPage";
+import { DEFAULT_SORT } from "./types";
 import type { BrowseState, FirearmSummary } from "./types";
 import type { InsurancePolicy } from "../insurance/types";
 import { toIso } from "../../lib/dates";
@@ -86,6 +87,7 @@ function renderPage(
     includeDisposed: false,
     photos: "any",
     view: "list",
+    sort: DEFAULT_SORT,
   };
   render(
     <CollectionContext.Provider value={state}>
@@ -267,6 +269,7 @@ describe("with thousands of firearms", () => {
         groupBy: undefined,
         includeDisposed: false,
         photos: "any",
+        sort: DEFAULT_SORT,
         view: "list",
       });
       regroup = (groupBy) => setBrowse((current) => ({ ...current, groupBy }));

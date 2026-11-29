@@ -1,7 +1,7 @@
 // Mirrors "Accessories (new)" in specs/006-accessory-links/contracts/tauri-commands.md
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
-import type { PhotoFilter } from "../browse/types";
+import type { ListSort, PhotoFilter } from "../browse/types";
 import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
@@ -68,6 +68,8 @@ export type ListAccessoriesInput = {
   includeDisposed?: boolean;
   /** 021 FR-013: default "any". */
   photos?: PhotoFilter;
+  /** 022 FR-013: no year of manufacture. */
+  sort?: ListSort;
 };
 
 export type AccessorySummary = {
@@ -90,6 +92,9 @@ export type AccessorySummary = {
   mountedOn: RecordLabel | null;
   /** 006 FR-016: everything below it, at any depth, by kind. */
   mountedCounts: RecordCounts;
+  /** 022 FR-011: the value the list is sorted by, when the list doesn't
+   * show it and the accessory has one. */
+  sortValue?: number | string;
 };
 
 export type AccessoryGroup = {

@@ -6,23 +6,29 @@ import { FirearmThumbnail } from "./FirearmThumbnail";
 import { GroupedTable } from "./GroupedTable";
 import type { TableColumn } from "./GroupedTable";
 import { MountLines } from "./MountLines";
+import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
-import type { FirearmSummary, GroupBy, VisibleGroup } from "./types";
+import type { FirearmSummary, GroupBy, SortBy, VisibleGroup } from "./types";
 
 export interface BrowseListProps {
   groups: VisibleGroup[];
   groupBy: GroupBy | undefined;
+  /** 022 FR-011: what the rows were sorted by, for the line under each. */
+  sortBy?: SortBy;
   onSelect: (id: number) => void;
 }
 
 /** Row/list layout for browsing the collection (001 US2-1): one
  * table for every group, with the serial number under each name so firearms
  * sharing a make and model stay distinguishable. */
-export function BrowseList({ groups, groupBy, onSelect }: BrowseListProps) {
+export function BrowseList({ groups, groupBy, sortBy, onSelect }: BrowseListProps) {
   // The columns and the click handler stay the same while the grouping and
   // `onSelect` do, so rows already mounted are not rendered again when more
   // rows are added (GroupedTable, issue #51).
-  const columns = useMemo(() => firearmColumns(groupBy, onSelect), [groupBy, onSelect]);
+  const columns = useMemo(
+    () => firearmColumns(groupBy, sortBy, onSelect),
+    [groupBy, sortBy, onSelect],
+  );
   const onRowClick = useCallback((firearm: FirearmSummary) => onSelect(firearm.id), [onSelect]);
   return (
     <GroupedTable
@@ -50,6 +56,7 @@ const isDisposed = (firearm: FirearmSummary) => firearm.status === "disposed";
  * (004 FR-027). Type is what a narrow window drops. */
 function firearmColumns(
   groupBy: GroupBy | undefined,
+  sortBy: SortBy | undefined,
   onSelect: (id: number) => void,
 ): TableColumn<FirearmSummary>[] {
   const columns: (TableColumn<FirearmSummary> | false)[] = [
@@ -81,6 +88,7 @@ function firearmColumns(
                 "No serial number"
               )}
             </span>
+            <SortLine sortBy={sortBy} value={firearm.sortValue} />
             <MountLines mountedOn={firearm.mountedOn} mountedCounts={firearm.mountedCounts} />
           </div>
         </div>
@@ -127,6 +135,12 @@ function firearmColumns(
     },
   ];
   return columns.filter((column) => column !== false);
+}
+
+/** 022 FR-011: the sorted value's line under the serial number, if any. */
+export function SortLine({ sortBy, value }: { sortBy?: SortBy; value?: number | string }) {
+  const line = sortBy ? sortLine(sortBy, value) : null;
+  return line ? <p className="hd-mountline">{line}</p> : null;
 }
 
 export function GroupHeading({ group }: { group: VisibleGroup }) {

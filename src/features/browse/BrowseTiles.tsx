@@ -5,19 +5,22 @@ import { CoverageCell } from "./CoverageCell";
 import { FirearmThumbnail } from "./FirearmThumbnail";
 import { hasAny } from "../mounts/recordCounts";
 import { MountLines } from "./MountLines";
+import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
-import type { VisibleGroup } from "./types";
+import type { SortBy, VisibleGroup } from "./types";
 
 export interface BrowseTilesProps {
   groups: VisibleGroup[];
   grouped: boolean;
+  /** 022 FR-011: what the tiles were sorted by, for the line on each. */
+  sortBy?: SortBy;
   onSelect: (id: number) => void;
 }
 
 /** Tile/thumbnail layout for browsing the collection (001 US2-1).
  * Shows a firearm's own photo thumbnail, or its type's generic drawing when
  * it has none (001 FR-009, US4-3). */
-export function BrowseTiles({ groups, grouped, onSelect }: BrowseTilesProps) {
+export function BrowseTiles({ groups, grouped, sortBy, onSelect }: BrowseTilesProps) {
   return (
     <div className="hd-browse">
       {groups.map((group) => (
@@ -54,6 +57,7 @@ export function BrowseTiles({ groups, grouped, onSelect }: BrowseTilesProps) {
                           "No serial"
                         )}
                       </span>
+                      <TileSortLine sortBy={sortBy} value={firearm.sortValue} />
                       <span className="hd-tile__foot">
                         <span className="hd-tile__value hd-num">
                           {formatDollars(firearm.estimatedValue)}
@@ -78,4 +82,11 @@ export function BrowseTiles({ groups, grouped, onSelect }: BrowseTilesProps) {
       ))}
     </div>
   );
+}
+
+/** 022 FR-011: the sorted value's line under the caliber and serial, if any;
+ * phrasing content, since the tile is a button. */
+export function TileSortLine({ sortBy, value }: { sortBy?: SortBy; value?: number | string }) {
+  const line = sortBy ? sortLine(sortBy, value) : null;
+  return line ? <span className="hd-tile__meta">{line}</span> : null;
 }
