@@ -12,6 +12,7 @@ import {
 import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } from "../support/ui";
 import { titleBlock } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened } from "../support/ui";
+import { createAccessory } from "../support/accessories";
 
 /**
  * End-to-end coverage of 001 US3 (001 spec.md), driven against the real
@@ -493,3 +494,163 @@ async function clickInPolicyCard(policyName: string, button: string) {
   if (!clicked) throw new Error(`no "${button}" button on the ${policyName} card`);
   await settle();
 }
+
+/** The coverage overview's line on the records with no estimated value, or ""
+ * when it isn't shown (020 FR-002). */
+async function unvaluedLine(): Promise<string> {
+  return browser.execute(
+    () => document.querySelector(".hd-overview__unvalued")?.textContent?.trim() ?? "",
+  );
+}
+
+/** Waits for the Insurance page's line to read `text` ("" for none): the
+ * collection reloads after each change, then the page follows it. */
+async function waitForUnvaluedLine(text: string) {
+  await goTo("Insurance");
+  await $(".hd-page-title=Insurance").waitForExist();
+  await browser.waitUntil(async () => (await unvaluedLine()) === text, {
+    timeoutMsg: `the no-value line never read "${text}" (it read "${await unvaluedLine()}")`,
+  });
+}
+
+const UNVALUED_SECTION = 'section[aria-labelledby="unvalued-title"]';
+
+/** The text of the "No estimated value" section, or "" when it isn't shown. */
+async function unvaluedSection(): Promise<string> {
+  return browser.execute(
+    (selector: string) =>
+      (document.querySelector<HTMLElement>(selector)?.innerText ?? "").replace(/\s+/g, " "),
+    UNVALUED_SECTION,
+  );
+}
+
+/** Opens the record named `name` from the "No estimated value" section. */
+async function openUnvalued(name: string) {
+  const clicked = await browser.execute(
+    (selector: string, wanted: string) => {
+      const button = [...document.querySelectorAll<HTMLElement>(`${selector} button`)].find(
+        (b) => b.textContent?.trim() === wanted,
+      );
+      button?.click();
+      return Boolean(button);
+    },
+    UNVALUED_SECTION,
+    name,
+  );
+  if (!clicked) throw new Error(`no "${name}" under No estimated value`);
+  await $("#record-name").waitForExist();
+  await settle();
+}
+
+describe("020 US1 - See that the totals leave out records with no value", () => {
+  before(async () => {
+    // The journeys above leave their database open when the whole file runs.
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  });
+
+  it("counts and lists the current records with no estimated value, and follows each change (020 US1-1 to US1-4, US1-6)", async () => {
+    // 020 US1-4: every record the stories above added has a value.
+    await waitForUnvaluedLine("");
+    expect(await unvaluedSection()).toBe("");
+
+    // Setup: an accessory recorded through the backend, then a firearm through
+    // the dialog, whose save reloads the collection.
+    await createAccessory({
+      kind: "Optic",
+      make: "UnvE2E",
+      model: "Scope",
+      serialNumber: "UNV-A-1",
+    });
+    await goTo("Collection");
+    await addFirearm({
+      make: "UnvE2E",
+      model: "Pistol",
+      serial: "UNV-F-1",
+      caliber: "9mm",
+      type: "Handgun",
+    });
+
+    // 020 US1-1, US1-2: counted under the bar, and listed with their serials.
+    await waitForUnvaluedLine(
+      "1 firearm and 1 accessory have no estimated value, so these totals leave them out.",
+    );
+    const listed = await unvaluedSection();
+    expect(listed).toContain("No estimated value");
+    expect(listed).toContain("UnvE2E Pistol");
+    expect(listed).toContain("UNV-F-1");
+    expect(listed).toContain("UnvE2E Scope · Optic");
+    expect(listed).toContain("UNV-A-1");
+
+    // 020 US1-3, US1-6: a disposed firearm leaves the count and the list.
+    await goTo("Collection");
+    await openFirearm("UnvE2E Pistol");
+    await clickButton("Mark disposed");
+    await choose("Sold");
+    await fill("Transferred to", "Jane Doe");
+    await fill("Date", "2025-01-01");
+    await fill("Price received", "250");
+    await clickButton("Mark as disposed");
+    await waitForUnvaluedLine("1 accessory has no estimated value, so these totals leave it out.");
+    expect(await unvaluedSection()).not.toContain("UnvE2E Pistol");
+
+    // 020 US1-2: the list links to the record; 020 US1-4, US1-6: once it has a
+    // value, nothing about missing values is shown.
+    await openUnvalued("UnvE2E Scope · Optic");
+    expect(await $("#record-name").getText()).toContain("UnvE2E Scope");
+    await clickButton("Edit");
+    await fill("Estimated value", "50");
+    await clickButton("Save");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await waitForUnvaluedLine("");
+    expect(await unvaluedSection()).toBe("");
+  });
+});
+
+describe("020 US2 - A record valued at $0 on purpose", () => {
+  before(async () => {
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  });
+
+  it("neither counts nor lists an accessory valued at $0, and shows it as Valued at $0 (020 US2-1 to US2-3)", async () => {
+    // Setup: the $0 accessory through the backend, then a valued firearm
+    // through the dialog to reload the collection.
+    await createAccessory({
+      kind: "Sling",
+      make: "UnvE2E",
+      model: "Factory sling",
+      estimatedValue: 0,
+    });
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "UnvE2E",
+      model: "Carbine",
+      serial: "UNV-F-2",
+      valueDollars: "300",
+    });
+
+    // 020 US2-1, US2-3: $0 is a value, so nothing is missing.
+    await goTo("Insurance");
+    await browser.waitUntil(async () => await $(".hd-overview").isExisting(), {
+      timeoutMsg: "the coverage overview never showed",
+    });
+    expect(await unvaluedLine()).toBe("");
+    expect(await unvaluedSection()).toBe("");
+
+    // 020 US2-2: the Accessories list and the record say so.
+    await goTo("Accessories");
+    const row = await $(".hd-row*=Factory sling");
+    await row.waitForExist();
+    expect(await row.getText()).toContain("Valued at $0");
+    expect(await row.getText()).not.toContain("No value set");
+    await browser.execute(() =>
+      [...document.querySelectorAll<HTMLElement>(".hd-row__name")]
+        .find((b) => b.textContent?.includes("Factory sling"))!
+        .click(),
+    );
+    await $("#record-name").waitForExist();
+    await settle();
+    await expect(
+      $(".hd-coverage*=Valued at $0, so there's nothing to check coverage against."),
+    ).toExist();
+  });
+});

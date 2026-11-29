@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, within } from "@testing-library/react";
+import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ACCESSORY_KINDS, FIREARM_TYPES } from "../../test/collectionFixtures";
 import type { AccessorySummary } from "../accessories/types";
@@ -423,5 +423,148 @@ describe("InsurancePage coverage overview legend", () => {
       .textContent!.replace(/\s+/g, "");
     expect(legend).toContain("Under-insured$4,500short");
     expect(legend).toContain("Uninsured$600");
+  });
+});
+
+// 020 US1, US2-1, US2-3, US3-4: the records with no estimated value, counted in
+// a quiet line under the coverage bar and listed in a section of their own
+// (020 FR-001 to FR-003, FR-005, FR-009, contracts/ui-insurance-overview.md).
+describe("InsurancePage records with no estimated value (020 US1)", () => {
+  const firearm = (id: number, overrides: Partial<FirearmSummary> = {}): FirearmSummary => ({
+    ...colt,
+    id,
+    make: "Unvalued",
+    model: `Firearm ${id}`,
+    serialNumber: `UV-${id}`,
+    estimatedValue: null,
+    ...overrides,
+  });
+  const unvaluedAccessory = (id: number, overrides: Partial<AccessorySummary> = {}) =>
+    accessory(id, {
+      make: "Unvalued",
+      model: `Accessory ${id}`,
+      estimatedValue: null,
+      ...overrides,
+    });
+
+  function renderWith(firearms: FirearmSummary[], accessories: AccessorySummary[]) {
+    renderPage({
+      ...collectionWith(summaryWith(), accessories),
+      firearms,
+      firearmsById: new Map(firearms.map((f) => [f.id, f])),
+    });
+  }
+  const overview = () => screen.getByRole("region", { name: "Coverage of the collection's value" });
+  const line = () => document.querySelector<HTMLElement>(".hd-overview__unvalued");
+  const section = () => screen.queryByRole("region", { name: /^No estimated value/ });
+
+  it("counts them by kind under the bar, in the neutral style (020 US1-1)", () => {
+    renderWith([colt, firearm(2), firearm(3)], [optic, magazine, unvaluedAccessory(11)]);
+
+    const text =
+      "2 firearms and 1 accessory have no estimated value, so these totals leave them out.";
+    expect(within(overview()).getByText(text)).toBe(line());
+    expect(line()!.className).toBe("hd-overview__unvalued");
+    expect(line()!.previousElementSibling).toHaveClass("hd-overview__legend");
+  });
+
+  it("names only the kind that has any, in the singular for one (020 US1-1)", () => {
+    renderWith([colt], [optic, unvaluedAccessory(11)]);
+    expect(line()).toHaveTextContent(
+      /^1 accessory has no estimated value, so these totals leave it out\.$/,
+    );
+    cleanup();
+
+    renderWith([colt, firearm(2)], [optic]);
+    expect(line()).toHaveTextContent(
+      /^1 firearm has no estimated value, so these totals leave it out\.$/,
+    );
+  });
+
+  it("lists them in their own section, by name and serial, each opening its record (020 US1-2)", async () => {
+    const user = userEvent.setup();
+    renderWith(
+      [colt, firearm(2)],
+      [optic, unvaluedAccessory(11, { serialNumber: "UA-11", insurancePolicyId: rider.id })],
+    );
+
+    const list = section()!;
+    expect(within(list).getByRole("heading", { name: /No estimated value/ })).toHaveTextContent(
+      "No estimated value2",
+    );
+    expect(list).toHaveTextContent("Coverage can't be checked until a value is set.");
+    expect(list).toHaveTextContent("UV-2");
+    expect(list).toHaveTextContent("UA-11");
+    await user.click(within(list).getByRole("button", { name: "Unvalued Accessory 11 · Optic" }));
+    expect(open).toHaveBeenCalledWith({ page: "accessory", id: 11, from: "insurance" });
+    await user.click(within(list).getByRole("button", { name: /Unvalued Firearm 2/ }));
+    expect(open).toHaveBeenCalledWith({ page: "firearm", id: 2, from: "insurance" });
+    // Nothing is uninsured, so there is no "Not covered" section.
+    expect(screen.queryByRole("heading", { name: "Not covered" })).not.toBeInTheDocument();
+  });
+
+  it("keeps only the uninsured records under Not covered (020 FR-003)", () => {
+    const bare = { ...magazine, insuranceWarning: "uninsured" as const };
+    renderWith([colt, firearm(2)], [bare]);
+
+    const notCovered = screen.getByRole("region", { name: "Not covered" });
+    expect(within(notCovered).getByRole("heading", { name: /Uninsured/ })).toBeInTheDocument();
+    expect(notCovered).not.toHaveTextContent("Unvalued Firearm 2");
+    expect(within(section()!).getByRole("button", { name: /Unvalued Firearm 2/ })).toBeVisible();
+  });
+
+  it("neither counts nor lists a disposed record (020 US1-3)", () => {
+    renderWith([colt, firearm(2), firearm(3, { status: "disposed" })], [optic]);
+
+    expect(line()).toHaveTextContent(/^1 firearm has/);
+    expect(within(section()!).queryByRole("button", { name: /Unvalued Firearm 3/ })).toBeNull();
+  });
+
+  it("shows nothing about missing values when every record has one (020 US1-4)", () => {
+    renderWith([colt], [optic, magazine, disposed]);
+
+    expect(line()).toBeNull();
+    expect(section()).toBeNull();
+  });
+
+  it("asks for values, and lists the records, when none has a value (020 US1-5)", () => {
+    renderWith([firearm(2)], [unvaluedAccessory(11)]);
+
+    expect(
+      screen.getByText(
+        "Set estimated replacement values on your firearms and accessories to see how much of the collection is covered.",
+      ),
+    ).toBeInTheDocument();
+    expect(line()).toBeNull();
+    expect(within(section()!).getAllByRole("button")).toHaveLength(2);
+  });
+
+  it("treats $0 as a value: neither counted nor listed (020 US2-1, US2-3)", () => {
+    const zero = accessory(12, { make: "Henry", model: "Factory sling", estimatedValue: 0 });
+    renderWith([colt], [optic, zero, unvaluedAccessory(11)]);
+
+    expect(line()).toHaveTextContent(/^1 accessory has/);
+    expect(within(section()!).queryByRole("button", { name: /Factory sling/ })).toBeNull();
+    cleanup();
+
+    renderWith([colt], [optic, zero]);
+    expect(line()).toBeNull();
+    expect(section()).toBeNull();
+  });
+
+  it("leaves the bar and its legend as they are (020 US3-4)", () => {
+    const shape = () => ({
+      bar: [...document.querySelectorAll<HTMLElement>(".hd-overview__seg")].map(
+        (s) => `${s.className} ${s.style.width}`,
+      ),
+      legend: document.querySelector(".hd-overview__legend")!.textContent,
+    });
+    const bare = { ...magazine, insuranceWarning: "uninsured" as const };
+    renderWith([colt], [optic, bare]);
+    const without = shape();
+    cleanup();
+
+    renderWith([colt, firearm(2)], [optic, bare, unvaluedAccessory(11)]);
+    expect(shape()).toEqual(without);
   });
 });

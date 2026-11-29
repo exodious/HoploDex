@@ -35,7 +35,8 @@ export function InsurancePage() {
   const covered = valued.filter((r) => r.insuranceWarning === "none");
   const under = valued.filter((r) => r.insuranceWarning === "under_insured");
   const uninsured = valued.filter((r) => r.insuranceWarning === "uninsured");
-  const unvalued = active.filter((r) => !r.estimatedValue);
+  // 020 FR-001: only an unset value is missing; $0 is a value.
+  const unvalued = active.filter((r) => r.estimatedValue == null);
 
   const { add, edit, remove, dialogs } = usePolicyEditors();
   const firearmsOn = (policy: InsurancePolicy) =>
@@ -83,7 +84,7 @@ export function InsurancePage() {
         underMissing={coverageShortfall(summary)}
         uninsured={sum(uninsured)}
         counts={{ covered: kinds(covered), under: kinds(under), uninsured: kinds(uninsured) }}
-        unvaluedCount={unvalued.length}
+        unvalued={kinds(unvalued)}
       />
 
       <section className="hd-insurance-section" aria-labelledby="policies-title">
@@ -123,28 +124,33 @@ export function InsurancePage() {
         )}
       </section>
 
-      {(uninsured.length > 0 || unvalued.length > 0) && (
+      {uninsured.length > 0 && (
         <section className="hd-insurance-section" aria-labelledby="gaps-title">
           <h2 className="hd-section-title" id="gaps-title">
             Not covered
           </h2>
           <div className="hd-gaps">
-            {uninsured.length > 0 && (
-              <RecordLinkList
-                title="Uninsured"
-                note="No blanket policy is in force for them, or the policy they're scheduled on has expired."
-                records={uninsured}
-                showValue
-              />
-            )}
-            {unvalued.length > 0 && (
-              <RecordLinkList
-                title="No estimated value"
-                note="Coverage can't be checked until a value is set."
-                records={unvalued}
-              />
-            )}
+            <RecordLinkList
+              title="Uninsured"
+              note="No blanket policy is in force for them, or the policy they're scheduled on has expired."
+              records={uninsured}
+              showValue
+            />
           </div>
+        </section>
+      )}
+
+      {/* 020 FR-003: its own section, since some are on a policy or the blanket. */}
+      {unvalued.length > 0 && (
+        <section className="hd-insurance-section" aria-labelledby="unvalued-title">
+          <h2 className="hd-section-title" id="unvalued-title">
+            No estimated value
+            <span className="hd-section-title__count hd-num">{unvalued.length}</span>
+          </h2>
+          <RecordLinkList
+            note="Coverage can't be checked until a value is set."
+            records={unvalued}
+          />
         </section>
       )}
 
@@ -159,7 +165,7 @@ function CoverageOverview({
   underMissing,
   uninsured,
   counts,
-  unvaluedCount,
+  unvalued,
 }: {
   covered: number;
   /** Combined value of the under-insured records — sizes the bar. */
@@ -168,8 +174,10 @@ function CoverageOverview({
   underMissing: number;
   uninsured: number;
   counts: { covered: RecordCounts; under: RecordCounts; uninsured: RecordCounts };
-  unvaluedCount: number;
+  /** Current records with no estimated value, which the totals leave out (020 FR-002). */
+  unvalued: RecordCounts;
 }) {
+  const unvaluedCount = unvalued.firearms + unvalued.accessories;
   const total = covered + under + uninsured;
   if (total === 0) {
     return (
@@ -225,6 +233,12 @@ function CoverageOverview({
           </li>
         ))}
       </ul>
+      {unvaluedCount > 0 && (
+        <p className="hd-overview__unvalued">
+          {describeCounts(unvalued)} {unvaluedCount === 1 ? "has" : "have"} no estimated value, so
+          these totals leave {unvaluedCount === 1 ? "it" : "them"} out.
+        </p>
+      )}
     </section>
   );
 }

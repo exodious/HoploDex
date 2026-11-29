@@ -425,3 +425,91 @@ fn the_wire_format_of_the_summary_names_the_records_and_both_subtotals() {
         json!([{ "record": { "kind": "accessory", "id": accessory }, "estimatedValue": 1000 }])
     );
 }
+
+/// The browse summary with `id` in a `list_firearms` or `list_accessories`
+/// output, as the frontend receives it.
+fn summary_of(output: &Value, key: &str, id: i64) -> Value {
+    output["groups"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|g| g[key].as_array().unwrap())
+        .find(|s| s["id"] == id)
+        .unwrap_or_else(|| panic!("{key} {id} listed: {output}"))
+        .clone()
+}
+
+// 020 US2-4, US3-1 to US3-3, FR-004: a record with no estimated value, or
+// valued at $0, is never warned about and adds nothing to a total, with or
+// without a blanket policy in force. The browse summaries the Insurance page
+// counts from keep an unset value (null) apart from $0 (020 FR-001,
+// research.md §3).
+#[test]
+fn records_with_no_value_or_zero_add_nothing_and_are_never_warned_about() {
+    let db = TestDb::new();
+    let add_firearm = |make: &str, value: Option<i64>| {
+        let input =
+            FirearmInput { estimated_value: value, ..firearm(make, "M", &format!("{make}-SN")) };
+        firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id
+    };
+    let valued = add_firearm("Glock", Some(500));
+    let unset = add_firearm("Sig", None);
+    let zero = add_firearm("Ruger", Some(0));
+    let valued_accessory = create_accessory(&db, "Valued", Some(200));
+    let unset_accessory = create_accessory(&db, "Unset", None);
+    let zero_accessory = create_accessory(&db, "Zero", Some(0));
+
+    let check = |blanket_in_force: bool| {
+        let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
+        assert_eq!(
+            (summary.collection_total, summary.firearms_total, summary.accessories_total),
+            (700, 500, 200),
+            "only the valued records add to the totals (020 US3-3)"
+        );
+        let mut uninsured: Vec<_> = summary
+            .uninsured
+            .iter()
+            .map(|u| (matches!(u.record, RecordRef::Firearm(_)), u.record.id(), u.estimated_value))
+            .collect();
+        uninsured.sort();
+        if blanket_in_force {
+            assert!(uninsured.is_empty());
+            let blanket = summary.blanket.unwrap();
+            assert_eq!(blanket.total, 700, "nothing added to the blanket total (020 US3-2)");
+            assert!(!blanket.under_insured);
+        } else {
+            assert_eq!(
+                uninsured,
+                vec![(false, valued_accessory, 200), (true, valued, 500)],
+                "only the valued records are uninsured (020 US3-1, US2-4)"
+            );
+        }
+
+        let firearms = serde_json::to_value(
+            firearm_ops::list_firearms(&db.conn, &Default::default()).unwrap(),
+        )
+        .unwrap();
+        let accessories = serde_json::to_value(
+            accessory_ops::list_accessories(&db.conn, &parse(json!({}))).unwrap(),
+        )
+        .unwrap();
+        for (output, key, id, value) in [
+            (&firearms, "firearms", unset, Value::Null),
+            (&firearms, "firearms", zero, json!(0)),
+            (&accessories, "accessories", unset_accessory, Value::Null),
+            (&accessories, "accessories", zero_accessory, json!(0)),
+        ] {
+            let summary = summary_of(output, key, id);
+            assert_eq!(summary["estimatedValue"], value, "{key} {id}");
+            assert_eq!(summary["insuranceWarning"], "none", "{key} {id}");
+        }
+    };
+
+    check(false);
+    insurance_ops::create_policy(
+        &db.conn,
+        &policy("Blanket", "2026-01-01", "2026-12-31", Some(100_000)),
+    )
+    .unwrap();
+    check(true);
+}
