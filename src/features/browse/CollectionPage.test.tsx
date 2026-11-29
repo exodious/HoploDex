@@ -192,9 +192,6 @@ describe("the Group by menu (specs/005 contracts/ui-registration.md §6, FR-016)
   });
 });
 
-// 001 US3-7 and US3-14: the collection's attention banner names a policy
-// the backend flags as expiring, and leaves out one whose warning is
-// suppressed because another blanket policy takes over.
 describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
   const glock = { ...summary, id: 2, make: "Glock", model: "19", estimatedValue: 550 };
   const sortedByDate = [
@@ -276,6 +273,9 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
   }
 });
 
+// 001 US3-7 and US3-14: the collection's attention banner names a policy
+// the backend flags as expiring, and leaves out one whose warning is
+// suppressed because another blanket policy takes over.
 describe("the attention banner's expiring policies (001 FR-028)", () => {
   beforeEach(() => {
     listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: [summary] }] });
