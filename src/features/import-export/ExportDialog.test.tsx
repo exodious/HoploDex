@@ -551,6 +551,30 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     policySpreadsheetPath: null,
   };
 
+  // 022 US3-5, FR-012: the spreadsheet lists them in the page's order.
+  it("sends the page's sort with the current results", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    await renderDialog({ ...filtered, sort });
+    await chooseFolder(user, "/out");
+    await user.click(await screen.findByRole("radio", { name: /Current results/ }));
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    await screen.findByText("/out/hoplodex-export-20261001-120000.csv");
+    expect(importExportService.exportCollection).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({ scope: "filtered", filter: expect.objectContaining({ sort }) }),
+    );
+  });
+
+  // 022 contracts/ui-sort.md §6: the sort narrows nothing.
+  it("doesn't offer the current results for a sort alone", async () => {
+    await renderDialog({ ...browse, sort: { by: "acquisition_date", direction: "desc" } });
+    expect(screen.queryByRole("radio", { name: /Current results/ })).not.toBeInTheDocument();
+  });
+
   it("sends scope filtered with the page's search when the current results are chosen", async () => {
     const user = userEvent.setup();
     vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);

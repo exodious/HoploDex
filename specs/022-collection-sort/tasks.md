@@ -48,7 +48,7 @@ description: "Task list for feature 022, Sort the Collection"
 
 - [X] T005 [P] [US1] In `src-tauri/tests/collection_sort_test.rs`, tests citing `022 US1-1`, `US1-2`, `US1-3`, `FR-003`, `FR-004`: five firearms valued 3200, 450, 1300, none, 350 list in that value order highest first with the unvalued last, and lowest first with the unvalued still last; two with the same value are in make, then model order in both directions; two with the same make and model and value are in the order added; the default input (no `sort`) is make, then model
 - [X] T006 [P] [US1] Create `src/features/browse/SortMenu.test.tsx`: with `{ by: "estimated_value", direction: "desc" }` the button reads "Sort by" "Est. value" with the accessible name "Sort by, Est. value, highest first"; the menu has the groups "Sort by" (the options given, the current one checked) and "Order" ("Highest first" checked, "Lowest first"); choosing "Date acquired" calls back with `{ by: "acquisition_date", direction: "desc" }` (its usual order), choosing "Lowest first" with `{ by: "estimated_value", direction: "asc" }`; Make & model reads "A to Z" / "Z to A" and its name "Sort by, Make & model, a to z"; an item chosen by keyboard (ArrowDown, Enter) calls back (022 FR-002, FR-008, SC-004)
-- [ ] T007 [P] [US1] In `src/features/browse/CollectionPage.test.tsx`: the Sort by button follows "Group by"; choosing Est. value calls `list_firearms` with `sort: { by: "estimated_value", direction: "desc" }` and changes `BrowseState.sort`; list and tile views render the same groups in the same order (022 US1-1, US1-4)
+- [X] T007 [P] [US1] In `src/features/browse/CollectionPage.test.tsx`: the Sort by button follows "Group by"; choosing Est. value calls `list_firearms` with `sort: { by: "estimated_value", direction: "desc" }` and changes `BrowseState.sort`; list and tile views render the same groups in the same order (022 US1-1, US1-4)
 
 ### Implementation for User Story 1
 
@@ -71,7 +71,7 @@ description: "Task list for feature 022, Sort the Collection"
 
 - [X] T012 [P] [US2] In `src-tauri/tests/collection_sort_test.rs`, tests citing `022 US2-1` to `US2-6`, `FR-003`, `FR-005`: Date acquired both ways with a firearm without a date last, and `sortValue` the stored `YYYY-MM-DD` (absent for the one without); Price paid with 1100, 0 and 640 and one without, $0 before the missing one in both directions and `sortValue` a number; Date added newest first, Last changed moving an edited firearm (edited with `ops::update_firearm`) first while Date added keeps it last (set `created_at`/`updated_at` directly with distinct seconds, since tests run within one second); firearms sharing one `created_at` order by make, then model; Year of manufacture 1943, 1978, 2024 and none both ways; `sortValue` absent under Make & model and Est. value
 - [X] T013 [P] [US2] Create `src/features/browse/sortLine.test.ts`: `sortLine("acquisition_price", 1100)` is "Paid $1,100", `("acquisition_date", "2024-11-15")` "Acquired Nov 15, 2024", `("year_of_manufacture", 1978)` "Made in 1978", `("created_at", "2026-11-16 12:00:51")` "Added Nov 16, 2026", `("updated_at", …)` "Changed …", and `null` for `make_model`, `estimated_value` and an absent value (contracts/ui-sort.md §4)
-- [ ] T014 [P] [US2] In `src/features/browse/BrowseList.test.tsx` and `src/features/browse/BrowseTiles.test.tsx`: with `sortBy="acquisition_date"` a firearm with `sortValue` shows "Acquired …" under its serial number (in the row) and under its caliber and serial (on the tile); one without shows no such line; with no `sortBy` or `estimated_value` neither does (022 FR-011, US2-7)
+- [X] T014 [P] [US2] In `src/features/browse/BrowseList.test.tsx` and `src/features/browse/BrowseTiles.test.tsx`: with `sortBy="acquisition_date"` a firearm with `sortValue` shows "Acquired …" under its serial number (in the row) and under its caliber and serial (on the tile); one without shows no such line; with no `sortBy` or `estimated_value` neither does (022 FR-011, US2-7)
 
 ### Implementation for User Story 2
 
@@ -92,8 +92,8 @@ description: "Task list for feature 022, Sort the Collection"
 
 - [X] T017 [P] [US3] In `src-tauri/tests/collection_sort_test.rs`, tests citing `022 US3-1` to `US3-3`, `FR-006`: grouped by type and sorted by value, the groups are in their usual order and each holds its firearms highest value first; a search's results follow the sort; with `include_disposed` a disposed firearm sits among the active ones by its value
 - [X] T018 [P] [US3] In `src-tauri/tests/export_test.rs`, a test citing `022 US3-5`, `FR-012`: `export_records` with `scope "filtered"` and a filter sorted by value lists the matched firearms highest value first, then a firearm mounted on one of them that the filter didn't match
-- [ ] T019 [P] [US3] In `src/features/browse/CollectionPage.test.tsx`: with a sort chosen, clearing the search, changing the grouping and switching the view leave `BrowseState.sort` unchanged (022 US3-4, FR-010)
-- [ ] T020 [P] [US3] In `src/features/import-export/ExportDialog.test.tsx`: with a search and a sort in `BrowseState`, `get_export_scope` and `export_collection` receive the filter with that `sort`; with only a sort, "Current results" is not offered (022 FR-012, contracts/ui-sort.md §6)
+- [X] T019 [P] [US3] In `src/features/browse/CollectionPage.test.tsx`: with a sort chosen, clearing the search, changing the grouping and switching the view leave `BrowseState.sort` unchanged (022 US3-4, FR-010)
+- [X] T020 [P] [US3] In `src/features/import-export/ExportDialog.test.tsx`: with a search and a sort in `BrowseState`, `get_export_scope` and `export_collection` receive the filter with that `sort`; with only a sort, "Current results" is not offered (022 FR-012, contracts/ui-sort.md §6)
 
 ### Implementation for User Story 3
 
@@ -112,11 +112,11 @@ description: "Task list for feature 022, Sort the Collection"
 ### Tests for User Story 4
 
 - [X] T022 [P] [US4] In `src-tauri/tests/collection_sort_test.rs`, tests citing `022 US4-1`, `US4-2`: `make_model` `asc` is the default input's order; `desc` reverses make and model, firearms sharing both still in the order added
-- [ ] T023 [P] [US4] In `src/features/app/AppShell.test.tsx`: the collection page and the Accessories page start with Sort by "Make & model" (the button's accessible name "Sort by, Make & model, a to z") (022 US4-3, FR-009)
+- [X] T023 [P] [US4] In `src/features/app/AppShell.test.tsx`: the collection page and the Accessories page start with Sort by "Make & model" (the button's accessible name "Sort by, Make & model, a to z") (022 US4-3, FR-009)
 
 ### Implementation for User Story 4
 
-- [ ] T024 [US4] Nothing beyond T002, T004 and T010 if T022 and T023 pass; fix what they show otherwise
+- [X] T024 [US4] Nothing beyond T002, T004 and T010 if T022 and T023 pass; fix what they show otherwise
 
 ---
 
@@ -129,7 +129,7 @@ description: "Task list for feature 022, Sort the Collection"
 ### Tests for User Story 5
 
 - [X] T025 [P] [US5] In `src-tauri/tests/collection_sort_test.rs`, tests citing `022 US5-1`, `FR-013`: accessories valued 800, 1450 and none sort 1450, 800, none; each other field both ways with `sortValue`; two with the same make and model and value order by the kind's place in the kinds list, then the order added; `year_of_manufacture` is `VALIDATION_ERROR`; the default input is today's order
-- [ ] T026 [P] [US5] In `src/features/accessories/AccessoriesPage.test.tsx`: the Sort by button follows "Group by"; the menu offers Make & model, Value, Price paid, Date acquired, Date added and Last changed, and no Year of manufacture; choosing Value calls `list_accessories` with `sort: { by: "estimated_value", direction: "desc" }`; with Date acquired an accessory with `sortValue` shows "Acquired …" in the list and on its tile (022 US5-2, FR-013)
+- [X] T026 [P] [US5] In `src/features/accessories/AccessoriesPage.test.tsx`: the Sort by button follows "Group by"; the menu offers Make & model, Value, Price paid, Date acquired, Date added and Last changed, and no Year of manufacture; choosing Value calls `list_accessories` with `sort: { by: "estimated_value", direction: "desc" }`; with Date acquired an accessory with `sortValue` shows "Acquired …" in the list and on its tile (022 US5-2, FR-013)
 
 ### Implementation for User Story 5
 
