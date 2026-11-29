@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The draft takes the recommended answer to each of the owner's twelve decisions (D1 to D12, put to the owner with mockups before `/speckit-clarify` records them); the spec is revised to the owner's answers.
-- Spreadsheet column names (FR-017) are part of the user-visible file format, so they are named, as earlier specs name theirs.
+- The owner answered the twelve decisions (D1 to D12) on 2026-11-29; the answers are recorded under Clarifications.
+- Spreadsheet column names (FR-020) are part of the user-visible file format, so they are named, as earlier specs name theirs.
