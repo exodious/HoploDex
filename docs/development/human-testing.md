@@ -50,9 +50,11 @@ script prints; two backups of "Main collection" in `Backups/`, its custom
 backup folder; the `machine.json` listing both databases; and a set of
 spreadsheets in `import-samples/` to try the top bar's Import with: clean,
 conflicting and invalid rows, sheets exported before a column existed, mounts,
-accessories and registrations, and one the import refuses as a whole,
+accessories and registrations, date cells and written dates with a sheet
+the import skips, and two the import refuses as a whole,
 `import-refused-too-many-sheets.xlsx` (20 sheets, where an import takes at
-most 16), to see the refusal in the dialog's banner. The app is pointed at it, so your real collections are never opened:
+most 16) and `import-no-table.xlsx` (no firearm or accessory sheet), to see
+the refusal in the dialog's banner. The app is pointed at it, so your real collections are never opened:
 on Linux through `XDG_*_HOME` and a `user-dirs.dirs` whose documents folder
 is the sandbox; on macOS through a `HOME` of its own, `.human-testing/home/`,
 whose `Library/Application Support` is `config/` and whose `Documents` is the
