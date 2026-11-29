@@ -19,8 +19,11 @@ use std::sync::Arc;
 use hoplodex_lib::APP_VERSION;
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
+use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearms};
+use hoplodex_lib::db;
 use hoplodex_lib::db::cipher::CIPHER_SETTINGS;
 use hoplodex_lib::db::upgrade::testing;
+use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::record_id;
@@ -361,9 +364,8 @@ fn awaiting_id(err: &CommandError) -> u64 {
         .expect("UPGRADE_NEEDED carries an awaitingId")
 }
 
-/// The test-only steps every test program shares (009 research.md §14): there
-/// is no step after 0.1.0 yet, and these stand in for the kinds a later
-/// release will have.
+/// The test-only steps every test program shares (009 research.md §14), which
+/// stand in for the kinds a later release will have.
 fn test_steps() -> [(&'static str, &'static str); 2] {
     [testing::PHOTOS_REBUILD, testing::HISTORY_UID_FILL]
 }
@@ -376,7 +378,18 @@ fn test_steps() -> [(&'static str, &'static str); 2] {
 fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
     match step {
         // Released steps go here, each with the change it makes to the rows
-        // (none yet: 0001 to 0003 are what the fixture was made with).
+        // (0001 to 0003 are what the fixtures were made with).
+        //
+        // 019 FR-008, 019 research.md §2: the rebuild of `document_attachments`
+        // gives every document a `policy_id`, NULL, and changes nothing else.
+        "0004_policy_documents" => {
+            let rows = expected.tables.get_mut("document_attachments").unwrap();
+            assert!(!rows.is_empty(), "the fixture has documents");
+            for row in rows.iter_mut() {
+                assert!(row.insert("policy_id".into(), Cell::Null).is_none());
+            }
+            rows.sort_by_key(|row| format!("{row:?}"));
+        }
         //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.
@@ -485,9 +498,16 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
             .into_iter()
             .filter(|name| !step_names(&before).contains(name))
             .collect();
+        // This build's own steps the stored database doesn't have, then the
+        // test-only ones.
+        let due: Vec<&str> = db::MIGRATIONS
+            .iter()
+            .map(|(name, _)| *name)
+            .filter(|name| !step_names(&before).contains(name))
+            .chain(test_steps().iter().map(|(name, _)| *name))
+            .collect();
         assert_eq!(
-            new_steps,
-            test_steps().iter().map(|(name, _)| *name).collect::<Vec<_>>(),
+            new_steps, due,
             "{}: the steps this build applied to the stored database",
             release.version
         );
@@ -529,7 +549,55 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
             assert!(!uids(&before).is_empty(), "{table} has no row in the fixture");
             assert_eq!(uids(&upgraded), uids(&before), "{table}: a uid changed");
         }
+
+        // 019 US3-2: the document-names index reads the rebuilt table, and a
+        // firearm is still found by its document's name.
+        names_index_still_finds(&world, &before, release);
     }
+}
+
+/// 019 US3-2, 019 research.md §2: the external-content index over document
+/// names passes its integrity check against the rebuilt table, and searching
+/// for each firearm document's name finds its firearm.
+fn names_index_still_finds(world: &World, before: &Picture, release: &Release) {
+    let id = world.session.current_id();
+    // `inspect`: the stored databases keep pending changes, which hold back
+    // collection commands until they are resumed or discarded.
+    world
+        .session
+        .inspect(id, |open| {
+            open.conn
+                .execute(
+                    "INSERT INTO document_names_fts (document_names_fts) VALUES ('integrity-check')",
+                    [],
+                )
+                .map_err(CommandError::from_db)
+        })
+        .unwrap_or_else(|err| panic!("{}: the names index: {err:?}", release.version));
+    let mut checked = 0;
+    for row in &before.tables["document_attachments"] {
+        let (Cell::Integer(firearm), Cell::Text(name)) =
+            (&row["firearm_id"], &row["original_filename"])
+        else {
+            continue;
+        };
+        let found = world
+            .session
+            .inspect(id, |open| {
+                firearms::list_firearms(
+                    &open.conn,
+                    &ListFirearmsInput { query: Some(name.clone()), ..Default::default() },
+                )
+            })
+            .unwrap();
+        assert!(
+            found.groups.iter().flat_map(|g| &g.firearms).any(|f| f.id == *firearm),
+            "{}: searching for {name} no longer finds its firearm",
+            release.version
+        );
+        checked += 1;
+    }
+    assert!(checked > 0, "{}: the fixture has no firearm document", release.version);
 }
 
 /// The backup stamp fields of the stored database.
@@ -546,24 +614,41 @@ fn conn_stamp(conn: &Connection) -> Vec<Cell> {
         .collect()
 }
 
-/// 009 US4-3, 009 research.md §12: with no step due, as today for 0.1.0's
-/// database, the stored database opens at once, with no question and no backup,
-/// and keeps every row.
+/// 009 US4-3, 009 research.md §12: with no step due, a database opens at once,
+/// with no question and no backup before an upgrade, and keeps every row. Since
+/// 019's step no stored release is at this build's layout, so each copy is
+/// upgraded and closed first.
 #[test]
-fn a_stored_release_with_nothing_to_upgrade_opens_unchanged() {
+fn a_database_with_nothing_to_upgrade_opens_unchanged() {
     let _serial = one_at_a_time();
     for release in RELEASES {
         let world = World::new();
+        let path = world.copy_of(release);
+        let refused = world.open(&path, release).expect_err("steps are due, so it must ask");
+        databases::upgrade_database(&world.session, &world.machine, awaiting_id(&refused), None)
+            .unwrap_or_else(|err| panic!("{}: the upgrade failed: {err:?}", release.version));
+        databases::close_database(
+            &world.session,
+            world.session.current_id(),
+            &world.machine,
+            CloseReason::Closed,
+        )
+        .unwrap();
         let before = {
             let dir = TempDir::new().unwrap();
             let copy = dir.path().join(release.file);
-            fs::copy(fixture_path(release), &copy).unwrap();
+            fs::copy(&path, &copy).unwrap();
             picture(&raw_connection(&copy, release.passphrase))
         };
-        let path = world.copy_of(release);
+        let upgrade_backups = before_upgrade_backups(&world.backups_folder());
+
         world.open(&path, release).expect("nothing is due, so it opens");
         assert!(world.session.is_open());
-        assert!(!world.backups_folder().exists(), "an open with nothing due made a backup");
+        assert_eq!(
+            before_upgrade_backups(&world.backups_folder()),
+            upgrade_backups,
+            "an open with nothing due made a backup before an upgrade"
+        );
         let opened = world.open_picture();
         assert_eq!(opened.tables, before.tables);
         assert_eq!(opened.app_state, before.app_state);

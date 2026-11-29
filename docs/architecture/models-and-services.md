@@ -9,8 +9,10 @@ _Part of the [architecture docs](../architecture.md)._
 
 `models/record.rs` has `RecordRef` (firearm or accessory by id) and
 `RecordLabel`, the one shape for "a record" in a mount, a list or a link;
-photos, documents and disposition history take an `owner: RecordRef` rather than
-a firearm id.
+photos and disposition history take an `owner: RecordRef` rather than a
+firearm id. Documents take a `DocumentOwner`, which is a firearm, an accessory
+or an insurance policy (019), so a policy can own documents without reaching
+anything that takes a `RecordRef`; a `RecordRef` converts into one.
 
 `models/rules.rs` holds the amount, date, disposition and insurance rules a
 firearm and an accessory share, so the two can't judge them differently, and the

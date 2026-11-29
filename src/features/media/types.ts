@@ -5,6 +5,11 @@
 
 import type { RecordRef } from "../mounts/types";
 
+/** What owns a document: a firearm, an accessory or an insurance policy
+ * (019 FR-001; 019 contracts/tauri-commands.md `DocumentOwner`). Photos stay a
+ * firearm's or an accessory's (`RecordRef`). */
+export type DocumentOwner = { kind: "firearm" | "accessory" | "policy"; id: number };
+
 export interface PhotoSummary {
   id: number;
   owner: RecordRef;
@@ -19,7 +24,7 @@ export type PreviewKind = "pdf" | "tiff" | "text";
 
 export interface DocumentSummary {
   id: number;
-  owner: RecordRef;
+  owner: DocumentOwner;
   originalFilename: string;
   /** Always the canonical type found by the content check (007 FR-016). */
   mimeType: string;

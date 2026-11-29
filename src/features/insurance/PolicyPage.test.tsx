@@ -17,6 +17,12 @@ import { FIREARM_TYPES, ACCESSORY_KINDS } from "../../test/collectionFixtures";
 import { render } from "../../test/sessionScope";
 
 vi.mock("./insuranceService");
+// 019 FR-002: the page's documents are DocumentList's, tested on their own.
+vi.mock("../media/DocumentList", () => ({
+  DocumentList: ({ owner }: { owner: { kind: string; id: number } }) => (
+    <section aria-label="Documents" data-owner={`${owner.kind}:${owner.id}`} />
+  ),
+}));
 
 const policy: InsurancePolicy = {
   id: 7,
@@ -115,6 +121,7 @@ describe("PolicyPage pinned strip (001 FR-041, US3-17)", () => {
       blanketCounts: { firearms: 0, accessories: 0 },
       unscheduleOutcome: "uninsured",
       otherPolicies: [],
+      documentCount: 0,
     });
   });
 
@@ -161,4 +168,30 @@ describe("PolicyPage pinned strip (001 FR-041, US3-17)", () => {
       expect(openDialogTitle()).toBe(fromHeading);
     },
   );
+});
+
+describe("019 US1 - Keep a policy's paperwork with the policy", () => {
+  beforeEach(() => {
+    stubIntersectionObserver();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  // 019 FR-002, 019 contracts/ui-policy-documents.md §1: the card in the main
+  // column and the policy's own documents in the side column, as a record page.
+  it("puts the policy's documents in a column beside its card", () => {
+    renderPage();
+    const card = screen.getByRole("article", { name: policy.name });
+    const documents = screen.getByRole("region", { name: "Documents" });
+    expect(documents).toHaveAttribute("data-owner", `policy:${policy.id}`);
+    const grid = card.closest(".hd-record__grid")!;
+    expect(grid).toHaveClass("hd-policy-page__grid");
+    expect(card.closest(".hd-record__main")?.parentElement).toBe(grid);
+    expect(documents.closest(".hd-record__side")?.parentElement).toBe(grid);
+    // The side column follows the card in reading and Tab order
+    // (019 contracts/ui-policy-documents.md §5).
+    expect(card.compareDocumentPosition(documents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
 });

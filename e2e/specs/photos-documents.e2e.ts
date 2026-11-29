@@ -10,8 +10,11 @@ import {
   attachFile,
   back,
   browser,
+  clickButton,
   dropFiles,
   expect,
+  fill,
+  goTo,
   invokeCommand,
   invokeFailure,
   scratchDocuments,
@@ -20,7 +23,7 @@ import {
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createDatabase } from "../support/ui";
 import { relaunchApp } from "../support/app";
-import { chooseRowAction } from "../support/documentPreview";
+import { chooseRowAction, closeViewer, openDocument } from "../support/documentPreview";
 import { shot } from "../support/screenshots";
 
 /**
@@ -406,5 +409,115 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
     expect(seen.ipcRequests.length).toBeGreaterThan(0);
     expect(seen.rejected).toEqual([]);
     expect(seen.warnings.filter((w) => w.includes("IPC custom protocol failed"))).toEqual([]);
+  });
+});
+
+const POLICY = "E2E Collector Rider";
+
+describe("019 US1 - Keep a policy's paperwork with the policy", () => {
+  const PHOTO_REFUSED =
+    "wasn't attached. A policy has no photos; documents can be PDF, TIFF, text, CSV, RTF, Word, spreadsheet or OpenDocument files.";
+  const toasts = () =>
+    browser.execute(() =>
+      [...document.querySelectorAll(".hd-toast")].map((el) => el.textContent?.trim() ?? ""),
+    );
+
+  // The story before ends with the app relaunched to the chooser.
+  before(async () => {
+    await createDatabase({ name: "Policy papers" });
+    await goTo("Insurance");
+    await clickButton("Add policy");
+    await fill("Policy name", POLICY);
+    await fill("Policy number", "E2E-118");
+    await fill("Insurance company", "Acme Insurance");
+    await fill("Coverage starts", "2020-01-01");
+    await fill("Coverage ends", "2099-01-01");
+    await clickButton("Add policy");
+    await $(`article.hd-policy*=${POLICY}`).waitForExist();
+  });
+
+  // 019 US1-1 to US1-6 as one journey on the policy's own page: the Documents
+  // column beside the card, a file by the chooser and one by a native drop, a
+  // photo refused, preview, open in another app, and delete.
+  it("attaches, previews, opens elsewhere and deletes a policy's documents (019 US1-1 to US1-6)", async () => {
+    await clickButton(POLICY);
+    await $(".hd-policy-page__grid .hd-record__side .hd-panel").waitForExist();
+    await expect($("button*=Drop the policy, declarations pages")).toExist();
+
+    await attachFile('input[aria-label="Attach documents"]', {
+      name: "declarations.pdf",
+      type: "application/pdf",
+      base64: SAMPLE_PDF_BASE64,
+    });
+    await $(".hd-doc__name=declarations.pdf").waitForExist();
+
+    const dir = path.join(scratchDocuments(), "policy-drops");
+    fs.mkdirSync(dir, { recursive: true });
+    const letter = path.join(dir, "letter from the insurer.txt");
+    fs.writeFileSync(letter, "Your renewal is enclosed.");
+    const photo = path.join(dir, "scan.png");
+    fs.writeFileSync(photo, Buffer.from(SAMPLE_PNG_BASE64, "base64"));
+    await dropFiles([photo, letter]);
+    await $(".hd-doc__name=letter from the insurer.txt").waitForExist({
+      timeout: 10000,
+      timeoutMsg: "the dropped letter was never attached",
+    });
+    await browser.waitUntil(
+      async () => (await toasts()).some((t) => t.includes(`scan.png ${PHOTO_REFUSED}`)),
+      { timeout: 10000, timeoutMsg: "the dropped photo was never refused" },
+    );
+    await expect($$(".hd-doc")).toBeElementsArrayOfSize(2);
+    await shot("019-policy-documents");
+
+    // Preview inside HoploDex (the text viewer needs no PDF surface).
+    await openDocument("letter from the insurer.txt");
+    await closeViewer();
+
+    // In another app, after the native confirmation, which the E2E build
+    // answers "open" (wdio.conf.ts): the copy is the stored bytes.
+    await chooseRowAction("declarations.pdf", "Open in another app…");
+    await settle();
+    await expect($$(".hd-toast--error")).toBeElementsArrayOfSize(0);
+    if (openedRoot) {
+      const copies = filesUnder(openedRoot).filter((file) => file.endsWith("declarations.pdf"));
+      expect(copies.length).toBe(1);
+      expect(fs.readFileSync(copies[0], "utf-8")).toBe("%PDF-1.4 sample receipt contents");
+    }
+
+    const asked = await browser.execute((wanted: string) => {
+      const button = document.querySelector<HTMLButtonElement>(`button[aria-label="${wanted}"]`);
+      button?.click();
+      return Boolean(button);
+    }, "Delete letter from the insurer.txt");
+    expect(asked).toBe(true);
+    await $("[role=alertdialog]*=removed from this policy").waitForExist();
+    await clickButton("Delete document");
+    await $(".hd-doc__name=letter from the insurer.txt").waitForExist({ reverse: true });
+    await expect($$(".hd-doc")).toBeElementsArrayOfSize(1);
+  });
+});
+
+describe("019 US2 - Delete a policy and its documents together", () => {
+  // 019 US2-1 and US2-2: the dialog says the document goes with the policy,
+  // and confirming deletes both (the wipe from the file is deletion_wipe_test.rs).
+  it("says its documents go with it, and deletes the policy (019 US2-1, US2-2)", async () => {
+    await expect($(".hd-doc__name=declarations.pdf")).toExist();
+    const opened = await browser.execute((wanted: string) => {
+      const button = document.querySelector<HTMLButtonElement>(
+        `.hd-policy__actions button[aria-label="${wanted}"]`,
+      );
+      button?.click();
+      return Boolean(button);
+    }, `Delete ${POLICY}`);
+    expect(opened).toBe(true);
+    await $(
+      "[role=alertdialog]*=Its document is deleted with it, and can't be recovered.",
+    ).waitForExist();
+    await shot("019-policy-delete-dialog");
+    await clickButton("Delete policy");
+
+    await $("h1=Insurance").waitForExist();
+    await settle();
+    await expect($(`article.hd-policy*=${POLICY}`)).not.toExist();
   });
 });

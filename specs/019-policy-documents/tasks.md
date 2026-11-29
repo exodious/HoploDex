@@ -63,8 +63,8 @@ description: "Task list for spec 019, documents on an insurance policy"
 - [ ] T009 [P] [US1] Add Vitest tests for `US1-1`, `US1-4`, `US1-7` (the note) and `US1-9`:
   - in `src/features/media/DocumentList.test.tsx`: the policy empty-state wording, a dropped photo refused with the policy message and no command, a chooser photo's backend refusal shown with the same message, and the full note saying "policy";
   - in `src/features/insurance/PolicyPage.test.tsx`: the card and the Documents section in `hd-record__grid`'s main and side columns.
-- [ ] T010 [P] [US1] Add the E2E journey as `describe("019 US1 - Keep a policy's paperwork with the policy")` in `e2e/specs/photos-documents.e2e.ts`. Create a policy by IPC, open its page, attach a PDF by the chooser and a text file by a native drop, check both rows, drop a JPEG and see the refusal, and delete one document.
-- [ ] T011 [P] [US1] Add one test each in `e2e/specs/document-preview.e2e.ts` (preview the seeded Collector Schedule policy's PDF in the viewer) and `e2e/specs/document-open-elsewhere.e2e.ts` (open the seeded policy's document in another app through the native consent seam, and check the copy is made). Name them `019 US1-5`.
+- [ ] T010 [P] [US1] Add the E2E journey as `describe("019 US1 - Keep a policy's paperwork with the policy")` in `e2e/specs/photos-documents.e2e.ts`. Add a policy through the Insurance page, open its page, attach a PDF by the chooser and a text file by a native drop, check both rows, drop a photo and see the refusal, preview the text file, open the PDF in another app (checking its copy), and delete one document.
+- [ ] T011 [P] [US1] Cover `019 US1-5` (preview and open in another app) in T010's journey rather than in `document-preview.e2e.ts` and `document-open-elsewhere.e2e.ts`: the viewer and consent seam are a record's, and a separate test would only add start-up time (plan.md Test Levels).
 
 ### Implementation for User Story 1
 

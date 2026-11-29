@@ -53,6 +53,7 @@ const impact: PolicyDeletionImpact = {
     { id: 4, name: "Homeowner's rider", isExpired: false },
     { id: 5, name: "Old rider", isExpired: true },
   ],
+  documentCount: 0,
 };
 
 function renderDialog(overrides: Partial<PolicyDeletionImpact> = {}) {
@@ -349,5 +350,57 @@ describe("PolicyDeleteDialog opens at the size it keeps (#116)", () => {
 
     const dialog = await screen.findByRole("alertdialog");
     expect(within(dialog).getByRole("alert")).toHaveTextContent("This policy couldn't be checked.");
+  });
+});
+
+describe("019 US2 - Delete a policy and its documents together", () => {
+  const LINE = /deleted with it, and can't be recovered/;
+
+  // 019 US2-1, 019 FR-006: how many documents go, beside the scheduling choices.
+  it("says how many of its documents are deleted with it", async () => {
+    renderDialog({ documentCount: 2 });
+
+    expect(
+      await screen.findByText("Its 2 documents are deleted with it, and can't be recovered."),
+    ).toBeInTheDocument();
+    // The choices for what is scheduled under it are still there.
+    expect(screen.getByRole("radio", { name: /Leave unscheduled/ })).toBeInTheDocument();
+  });
+
+  it("says 'Its document' for one", async () => {
+    renderDialog({
+      documentCount: 1,
+      scheduledCounts: { firearms: 0, accessories: 0 },
+      scheduledRecords: [],
+    });
+
+    expect(
+      await screen.findByText("Its document is deleted with it, and can't be recovered."),
+    ).toBeInTheDocument();
+  });
+
+  // 019 FR-006: a policy without documents says nothing about them.
+  it("says nothing about documents when the policy has none", async () => {
+    renderDialog({ documentCount: 0 });
+
+    await deleteButton();
+    expect(screen.queryByText(LINE)).not.toBeInTheDocument();
+  });
+
+  // 019 US2-4: cancelling deletes nothing.
+  it("deletes nothing when cancelled", async () => {
+    vi.mocked(insuranceService.deleteInsurancePolicy).mockClear();
+    const user = userEvent.setup();
+    const { onOpenChange } = renderDialog({
+      documentCount: 2,
+      scheduledCounts: { firearms: 0, accessories: 0 },
+      scheduledRecords: [],
+    });
+
+    await screen.findByText(LINE);
+    await user.click(screen.getByRole("button", { name: "Cancel" }));
+
+    expect(onOpenChange).toHaveBeenCalledWith(false);
+    expect(insuranceService.deleteInsurancePolicy).not.toHaveBeenCalled();
   });
 });

@@ -1388,3 +1388,113 @@ describe("DocumentList: size limits (001 FR-010, amended 2026-11-04)", () => {
     expect(calls("add_document")).toEqual([]);
   });
 });
+
+describe("019 US1 - Keep a policy's paperwork with the policy (DocumentList)", () => {
+  const POLICY = { kind: "policy", id: 7 } as const;
+  const PHOTO_REFUSED = (name: string) =>
+    `${name} wasn't attached. A policy has no photos; documents can be PDF, TIFF, text, CSV, RTF, Word, spreadsheet or OpenDocument files.`;
+
+  async function renderPolicyList(options?: Parameters<typeof userEvent.setup>[0]) {
+    const user = userEvent.setup(options);
+    render(
+      <ToastProvider>
+        <DocumentList owner={POLICY} />
+      </ToastProvider>,
+    );
+    await waitFor(() => expect(calls("list_document_types").length).toBeGreaterThan(0));
+    await act(async () => {});
+    return user;
+  }
+
+  // 019 US1-1, 019 FR-004: the empty section suggests a policy's paperwork, and
+  // the list is the policy's own.
+  it("lists the policy's documents and, with none, suggests what belongs there", async () => {
+    docs = [];
+    await renderPolicyList();
+
+    expect(calls("list_documents")[0]).toMatchObject({ owner: POLICY });
+    expect(
+      await screen.findByText(
+        /Drop the policy, declarations pages, riders, schedules or letters from the insurer here/,
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/receipts, bills of sale/)).not.toBeInTheDocument();
+  });
+
+  // 019 US1-4, 019 FR-007: a policy has no photos, so a dropped photo is
+  // refused here, with no command, and a document beside it still attaches.
+  it("refuses a dropped photo, saying a policy has no photos, and attaches the document beside it", async () => {
+    await renderPolicyList();
+
+    act(() => backend.drop(["/a/Range day.jpg", "/a/Declarations.pdf"]));
+
+    await waitFor(() => expect(calls("add_document_from_path")).toHaveLength(1));
+    expect(calls("add_document_from_path")[0]).toMatchObject({
+      owner: POLICY,
+      path: "/a/Declarations.pdf",
+    });
+    const toast = await toastWith(PHOTO_REFUSED("Range day.jpg"));
+    expect(toast).toHaveClass("hd-toast--error");
+  });
+
+  // 019 FR-007, 019 contracts/ui-policy-documents.md §2: the backend's refusal of
+  // a photo picked in the chooser says the same, not "Add it under Photos".
+  it("says a policy has no photos when the backend refuses a chosen photo", async () => {
+    backend.invoke.mockImplementation(async (command: string, args = {}) => {
+      if (command === "add_document") {
+        throw new CommandFailure({
+          code: "DOCUMENT_TYPE_NOT_ALLOWED",
+          message: "That isn't a document type HoploDex keeps.",
+        });
+      }
+      if (command === "list_documents") return docs.map((d) => ({ ...d }));
+      if (command === "list_document_types") return types;
+      throw new Error(`unexpected command ${command} ${JSON.stringify(args)}`);
+    });
+    const user = await renderPolicyList({ applyAccept: false });
+
+    await user.upload(
+      screen.getByLabelText("Attach documents"),
+      new File(["x"], "Range day.jpg", { type: "image/jpeg" }),
+    );
+
+    expect(await toastWith(PHOTO_REFUSED("Range day.jpg"))).toBeInTheDocument();
+    expect(screen.queryByText(/Add it under Photos/)).not.toBeInTheDocument();
+  });
+
+  // 019 US1-7: the full note names a policy.
+  it("says the policy is full once it has 50 documents", async () => {
+    docs = [
+      receipt(),
+      ...Array.from({ length: 49 }, (_, n) =>
+        doc(100 + n, `Page ${n}.pdf`, "application/pdf", "pdf"),
+      ),
+    ];
+    await renderPolicyList();
+
+    const note = "This policy has 50 documents, the most it can have. Delete one to add another.";
+    expect(screen.getByRole("button", { name: "Attach" })).toHaveAttribute("title", note);
+    expect(screen.getByRole("note")).toHaveTextContent(note);
+  });
+
+  // 019 US1-6: deleting asks first, saying it leaves the policy.
+  it("asks before deleting a policy's document, naming the policy", async () => {
+    const user = await renderPolicyList();
+
+    await user.click(await screen.findByRole("button", { name: "Delete Purchase receipt.pdf" }));
+
+    expect(
+      await screen.findByText("Purchase receipt.pdf will be permanently removed from this policy."),
+    ).toBeInTheDocument();
+  });
+
+  // 019 US1-9: the rows' controls are named for their documents, as on a firearm.
+  it("names each row's controls after its document", async () => {
+    await renderPolicyList();
+
+    expect(
+      await screen.findByRole("button", { name: "More actions for Purchase receipt.pdf" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Delete Purchase receipt.pdf" })).toBeInTheDocument();
+  });
+});

@@ -591,3 +591,68 @@ fn the_wire_format_of_the_impact_names_the_records() {
     assert!(wire.get("scheduledFirearmCount").is_none());
     assert!(wire.get("blanketFirearmCount").is_none());
 }
+
+// --- 019: a policy's documents --------------------------------------------------
+
+/// 019 US2-2, 019 FR-005, FR-006: the impact counts the policy's documents,
+/// and deleting it, after moving what is scheduled on it as before, deletes
+/// them with it and no one else's.
+#[test]
+fn deleting_a_policy_deletes_its_documents_and_no_others() {
+    use hoplodex_lib::commands::documents::ops as document_ops;
+    use hoplodex_lib::models::record::DocumentOwner;
+
+    let db = TestDb::new();
+    let doomed = rider(&db, "Doomed", FAR_FUTURE);
+    let kept = rider(&db, "Kept", FAR_FUTURE);
+    let firearm = schedule(&db, "Colt", doomed, 40_000);
+    let add = |owner: DocumentOwner, name: &str| {
+        document_ops::add_document(&db.conn, owner, b"%PDF-1.4 policy paper", name).unwrap().id
+    };
+    add(DocumentOwner::Policy(doomed), "Declarations.pdf");
+    add(DocumentOwner::Policy(doomed), "Rider.pdf");
+    let kept_doc = add(DocumentOwner::Policy(kept), "Kept.pdf");
+    let firearm_doc = add(RecordRef::Firearm(firearm).into(), "Receipt.pdf");
+
+    assert_eq!(
+        insurance_ops::get_policy_deletion_impact(&db.conn, doomed).unwrap().document_count,
+        2
+    );
+    assert_eq!(
+        insurance_ops::get_policy_deletion_impact(&db.conn, kept).unwrap().document_count,
+        1
+    );
+    // Over IPC it is `documentCount` (019 contracts/tauri-commands.md).
+    let impact = insurance_ops::get_policy_deletion_impact(&db.conn, doomed).unwrap();
+    assert_eq!(serde_json::to_value(&impact).unwrap()["documentCount"], json!(2));
+
+    let result =
+        insurance_ops::delete_policy(&db.conn, doomed, true, Some(&move_to(kept))).unwrap();
+    assert_eq!(result.moved_count, 1);
+    assert!(!policy_exists(&db, doomed));
+    assert!(
+        document_ops::list_documents(&db.conn, DocumentOwner::Policy(doomed)).unwrap().is_empty()
+    );
+    let left: Vec<i64> = db
+        .conn
+        .prepare("SELECT id FROM document_attachments ORDER BY id")
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    assert_eq!(left, vec![kept_doc, firearm_doc]);
+    // What was scheduled moved as before (001 FR-034).
+    assert_eq!(
+        firearm_ops::get_firearm(&db.conn, firearm).unwrap().insurance_policy_id,
+        Some(kept)
+    );
+}
+
+/// 019 FR-006: a policy without documents counts none.
+#[test]
+fn a_policy_without_documents_counts_none() {
+    let db = TestDb::new();
+    let id = rider(&db, "Empty", FAR_FUTURE);
+    assert_eq!(insurance_ops::get_policy_deletion_impact(&db.conn, id).unwrap().document_count, 0);
+}

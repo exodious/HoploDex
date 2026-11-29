@@ -1186,3 +1186,51 @@ fn a_workbook_export_holds_50_photos_with_the_longest_names() {
     assert_eq!(cell.split(';').count(), 50);
     assert!(cell.chars().count() <= 32_767);
 }
+
+/// Every file under `dir`, at any depth.
+fn files_below(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
+    for entry in std::fs::read_dir(dir).unwrap() {
+        let path = entry.unwrap().path();
+        if path.is_dir() {
+            files_below(&path, found);
+        } else {
+            found.push(path);
+        }
+    }
+}
+
+/// 019 US4-2, 019 FR-010: export writes no document yet, a policy's included
+/// (#291): neither its name nor its content is in anything it writes.
+#[test]
+fn an_export_writes_nothing_of_a_policys_document() {
+    use hoplodex_lib::commands::documents::ops as document_ops;
+    use hoplodex_lib::commands::insurance::ops as insurance_ops;
+    use hoplodex_lib::models::record::DocumentOwner;
+
+    const NAME: &str = "Zqv rider letter.txt";
+    const CONTENT: &str = "POLICY-DOCUMENT-CONTENT-019";
+    let db = TestDb::new();
+    let dest = TempDir::new().unwrap();
+    let input = support::policy("Rider", "2001-01-01", "2098-01-01", None);
+    let policy = insurance_ops::create_policy(&db.conn, &input).unwrap().id;
+    let scheduled = new_firearm(&db, &firearm_with_photo("Glock"));
+    insurance_ops::assign_firearm_coverage(&db.conn, scheduled.id(), Some(policy), Some(500))
+        .unwrap();
+    document_ops::add_document(&db.conn, DocumentOwner::Policy(policy), CONTENT.as_bytes(), NAME)
+        .unwrap();
+
+    let result = export_all(&db, &dest, "policy-docs", SpreadsheetFormat::Csv);
+    assert_eq!(result.exported_firearm_count, 1);
+    let mut written = Vec::new();
+    files_below(dest.path(), &mut written);
+    assert!(!written.is_empty());
+    for path in &written {
+        let bytes = std::fs::read(path).unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(!text.contains(NAME) && !text.contains("Zqv"), "{path:?} holds the name");
+        assert!(!text.contains(CONTENT), "{path:?} holds the content");
+    }
+    // Not vacuous: the export names the policy the firearm is scheduled under.
+    let csv = std::fs::read_to_string(&result.spreadsheet_path).unwrap();
+    assert!(csv.contains("Rider"), "{csv}");
+}

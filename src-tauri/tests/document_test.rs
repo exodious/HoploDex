@@ -7,10 +7,11 @@ use crate::support;
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
+use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::document_attachment::{DocumentAttachment, DocumentSummary, PreviewKind};
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::services::preview::availability::{PdfAvailability, UnavailableReason};
 use hoplodex_lib::services::sandbox::Reach;
 use serde::de::DeserializeOwned;
@@ -301,7 +302,7 @@ fn attaches_and_reopens_a_document_on_an_accessory() {
     )
     .unwrap();
 
-    assert_eq!(attached.owner, RecordRef::Accessory(id));
+    assert_eq!(attached.owner, DocumentOwner::Accessory(id));
     assert_eq!(attached.original_filename, "warranty.pdf");
     // `open_document` reads it back by id.
     let reopened = document_ops::get_document(&db.conn, attached.id).unwrap();
@@ -325,7 +326,7 @@ fn attaches_a_document_dropped_on_an_accessory_as_a_file_path() {
     )
     .unwrap();
 
-    assert_eq!(attached.owner, RecordRef::Accessory(id));
+    assert_eq!(attached.owner, DocumentOwner::Accessory(id));
     assert_eq!(attached.original_filename, "Manual.pdf");
     assert_eq!(attached.mime_type, "application/pdf");
     assert_eq!(attached.file_bytes, SAMPLE_PDF_BYTES);
@@ -742,4 +743,135 @@ fn the_document_limit_is_each_records_own_and_apart_from_photos() {
         "a.png",
     )
     .unwrap();
+}
+
+// --- 019: documents on an insurance policy ------------------------------------
+
+fn new_policy(db: &TestDb, name: &str) -> DocumentOwner {
+    let input = support::policy(name, "2001-01-01", "2098-01-01", None);
+    DocumentOwner::Policy(insurance_ops::create_policy(&db.conn, &input).unwrap().id)
+}
+
+/// 019 US1-2, US1-6: a policy takes, lists and deletes its own documents, and
+/// they are nobody else's.
+#[test]
+fn a_policy_takes_lists_and_deletes_its_own_documents() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let rider = new_policy(&db, "Rider");
+    let other = new_policy(&db, "Other rider");
+
+    let declarations =
+        document_ops::add_document(&db.conn, rider, SAMPLE_PDF_BYTES, "Declarations.pdf").unwrap();
+    assert_eq!(declarations.owner, rider);
+    assert_eq!(declarations.mime_type, "application/pdf");
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Letter.txt");
+    std::fs::write(&path, b"Dear policyholder").unwrap();
+    let letter =
+        document_ops::add_document_from_path(&db.conn, rider, &path, &Reach::Unconfined).unwrap();
+
+    let listed: Vec<i64> =
+        document_ops::list_documents(&db.conn, rider).unwrap().iter().map(|d| d.id).collect();
+    assert_eq!(listed, vec![declarations.id, letter.id]);
+    assert!(document_ops::list_documents(&db.conn, other).unwrap().is_empty());
+    assert!(
+        document_ops::list_documents(&db.conn, RecordRef::Firearm(firearm.id)).unwrap().is_empty()
+    );
+
+    // Over IPC a policy is `{ kind: "policy", id }` (019 contracts/tauri-commands.md).
+    let summary = DocumentSummary::new(declarations, &PdfAvailability::Available);
+    assert_eq!(
+        serde_json::to_value(&summary).unwrap()["owner"],
+        json!({ "kind": "policy", "id": rider.id() })
+    );
+    let wire: DocumentOwner = serde_json::from_value(json!({ "kind": "policy", "id": 4 })).unwrap();
+    assert_eq!(wire, DocumentOwner::Policy(4));
+    assert!(serde_json::from_value::<DocumentOwner>(json!({ "kind": "mount", "id": 4 })).is_err());
+
+    document_ops::delete_document(&db.conn, letter.id, true).unwrap();
+    assert_eq!(document_ops::list_documents(&db.conn, rider).unwrap().len(), 1);
+}
+
+/// 019 US1-3: 007's checks are a policy's too, and a policy that isn't there
+/// takes nothing.
+#[test]
+fn a_policy_refuses_what_is_not_a_document_and_a_missing_policy_takes_nothing() {
+    let db = TestDb::new();
+    let rider = new_policy(&db, "Rider");
+    for (file, code) in [
+        (hostile::jpg(), "DOCUMENT_TYPE_NOT_ALLOWED"),
+        (hostile::exe(), "DOCUMENT_TYPE_NOT_ALLOWED"),
+        (hostile::html_named_pdf(), "DOCUMENT_CONTENT_MISMATCH"),
+        (hostile::docm(), "DOCUMENT_TYPE_NOT_ALLOWED"),
+    ] {
+        let err = document_ops::add_document(&db.conn, rider, &file.bytes, &file.name)
+            .expect_err(&file.name);
+        assert_eq!(err.code, code, "{}", file.name);
+    }
+    assert_eq!(document_count(&db), 0);
+
+    let err = document_ops::add_document(
+        &db.conn,
+        DocumentOwner::Policy(rider.id() + 100),
+        SAMPLE_PDF_BYTES,
+        "a.pdf",
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "NOT_FOUND");
+    assert_eq!(err.message, "No policy was found with that id.");
+    assert_eq!(document_count(&db), 0);
+}
+
+/// 019 US1-7: a policy has room for 50 documents, as a record does.
+#[test]
+fn a_policy_with_50_documents_refuses_another() {
+    let db = TestDb::new();
+    let rider = new_policy(&db, "Rider");
+    for n in 0..50 {
+        document_ops::add_document(&db.conn, rider, SAMPLE_PDF_BYTES, &format!("{n}.pdf")).unwrap();
+    }
+
+    let err = document_ops::add_document(&db.conn, rider, SAMPLE_PDF_BYTES, "51.pdf")
+        .expect_err("a 51st document is refused");
+    assert_eq!(err.code, "ATTACHMENT_LIMIT_REACHED");
+    assert_eq!(err.message, "This policy has 50 documents, the most it can have.");
+    assert_eq!(err.details.as_deref(), Some(&json!({ "limit": 50 })));
+    assert_eq!(count(&db, "document_attachments"), 50);
+}
+
+/// 019 FR-001: the database itself holds a document to exactly one owner.
+#[test]
+fn the_database_refuses_a_document_with_no_owner_or_two() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let rider = new_policy(&db, "Rider");
+    let insert = |firearm_id: Option<i64>, policy_id: Option<i64>| {
+        db.conn.execute(
+            "INSERT INTO document_attachments
+                (uid, firearm_id, policy_id, file_bytes, original_filename, mime_type, created_at)
+             VALUES (?1, ?2, ?3, x'00', 'a.pdf', 'application/pdf', datetime('now'))",
+            rusqlite::params![support::uid(), firearm_id, policy_id],
+        )
+    };
+    assert!(insert(None, None).is_err(), "no owner");
+    assert!(insert(Some(firearm.id), Some(rider.id())).is_err(), "two owners");
+    insert(None, Some(rider.id())).unwrap();
+    assert_eq!(document_count(&db), 1);
+}
+
+/// 019 FR-011: a policy's document is saved at once and marks a backup due.
+#[test]
+fn adding_or_removing_a_policy_document_marks_a_backup_due() {
+    let db = TestDb::new();
+    let rider = new_policy(&db, "Rider");
+    let waiting = || -> bool {
+        db.conn.query_row("SELECT changes_waiting FROM app_state", [], |r| r.get(0)).unwrap()
+    };
+    db.conn.execute("UPDATE app_state SET changes_waiting = 0", []).unwrap();
+    let added = document_ops::add_document(&db.conn, rider, SAMPLE_PDF_BYTES, "a.pdf").unwrap();
+    assert!(waiting());
+    db.conn.execute("UPDATE app_state SET changes_waiting = 0", []).unwrap();
+    document_ops::delete_document(&db.conn, added.id, true).unwrap();
+    assert!(waiting());
 }

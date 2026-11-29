@@ -100,8 +100,9 @@ text), `MountChooser` (the "Mounted on" combobox),
 `MountedList`/`MountedSection` (the flat depth-first Mounted list and its Mount
 menu), `MountedOnChain` and `DeleteMountedNote`.
 
-`features/media/` holds photos and documents: `DocumentList`, `DocumentPreview`
-(the viewer, a dialog over the record), `PreviewSurface` (the page area the
+`features/media/` holds photos and documents: `DocumentList` (a firearm's,
+an accessory's or, on `PolicyPage` beside the policy card, a policy's
+documents, 019), `DocumentPreview` (the viewer, a dialog over the record), `PreviewSurface` (the page area the
 backend lays the PDF's child web view over, reporting its bounds),
 `mediaService.ts` and, for the per-computer "Open documents" setting,
 `documentOpening.ts`.

@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 
 use crate::db::{DbError, OpenError};
 use crate::models::database::OperationKind;
-use crate::models::record::RecordRef;
+use crate::models::record::DocumentOwner;
 use crate::services::disk_space;
 use crate::services::import_reader::limits::ImportLimit;
 use crate::services::sandbox::Grant;
@@ -493,7 +493,7 @@ impl CommandError {
     /// 001 FR-007 and FR-010 (amended 2026-10-11): `owner` already has
     /// `limit` photos or documents (`what`, plural), the most a record may
     /// have (`ATTACHMENT_LIMIT_REACHED`, 001 contracts/tauri-commands.md).
-    pub fn attachment_limit_reached(owner: RecordRef, what: &str, limit: u32) -> Self {
+    pub fn attachment_limit_reached(owner: DocumentOwner, what: &str, limit: u32) -> Self {
         Self::new(
             "ATTACHMENT_LIMIT_REACHED",
             format!("This {} has {limit} {what}, the most it can have.", owner.noun()),

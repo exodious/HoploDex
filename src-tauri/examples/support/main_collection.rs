@@ -24,7 +24,7 @@ use hoplodex_lib::models::firearm::{
     Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
 };
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use rusqlite::Connection;
 
 // Ids seeded by migration 0003_seed_firearm_types.
@@ -278,6 +278,27 @@ pub fn seed_blanket(conn: &Connection, limit: i64) {
 /// `pub` so `tests/human_seed_coverage_test.rs` can run it.
 pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let policies = seed_policies(conn);
+    // 019 FR-013: the Collector Schedule's own paperwork, on its page.
+    for (name, bytes) in [
+        (
+            "Collector Schedule declarations.pdf",
+            simple_pdf(&[&["Declarations page", "Policy CS-771204", "Heritage Fine Arts"]]),
+        ),
+        (
+            "Letter from Heritage Fine Arts.txt",
+            b"Your renewal quote for the Collector Schedule is enclosed.\n".to_vec(),
+        ),
+    ] {
+        must(
+            document_ops::add_document(
+                conn,
+                DocumentOwner::Policy(policies.collector),
+                &bytes,
+                name,
+            ),
+            name,
+        );
+    }
     let extras = generated_firearms(extra);
     let extras_value: i64 = extras.iter().filter_map(|f| f.estimated_value).sum();
     seed_blanket(conn, 12_000 + extras_value + ACCESSORY_BLANKET_ALLOWANCE);

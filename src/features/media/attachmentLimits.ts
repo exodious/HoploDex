@@ -1,5 +1,5 @@
 import { CommandFailure } from "../../services/tauriClient";
-import type { RecordRef } from "../mounts/types";
+import type { DocumentOwner } from "./types";
 
 /**
  * The most photos, and the most documents, one firearm or accessory may have,
@@ -60,7 +60,7 @@ export function isLimitReached(e: unknown): e is CommandFailure {
 }
 
 /** What the panel says in place of its drop strip once the record is full. */
-export function fullNote(owner: RecordRef, limit: number, plural: string): string {
+export function fullNote(owner: DocumentOwner, limit: number, plural: string): string {
   return `This ${owner.kind} has ${limit} ${plural}, the most it can have. Delete one to add another.`;
 }
 

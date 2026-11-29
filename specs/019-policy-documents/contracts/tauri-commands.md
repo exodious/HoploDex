@@ -29,7 +29,7 @@ The owner's documents in the order they were added. An owner with no documents, 
 Everything 007 says still applies: the size check, the content check, the type allowlist, the drop grant and reach. Two additions:
 
 - `NOT_FOUND`, "No policy was found with that id.", when `owner` is a policy that doesn't exist (as for a firearm or an accessory).
-- `ATTACHMENT_LIMIT_REACHED`, "This policy has 50 documents, the most it can have.", and `ATTACHMENT_TOO_LARGE`, "This policy's photos and documents can total at most 1 GiB.", worded for a policy. The second counts only documents, because a policy has no photos.
+- `ATTACHMENT_LIMIT_REACHED`, "This policy has 50 documents, the most it can have.", and `ATTACHMENT_TOO_LARGE`, "This policy's documents can total at most 1 GiB.", worded for a policy. The second counts only documents, because a policy has no photos.
 
 ### `delete_document`, `open_document`, `open_preview` and the other preview commands
 

@@ -11,7 +11,7 @@ use std::path::Path;
 use rusqlite::{Connection, named_params};
 
 use crate::commands::CommandError;
-use crate::models::record::RecordRef;
+use crate::models::record::DocumentOwner;
 use crate::models::rules::{MAX_ATTACHMENT_BYTES_PER_RECORD, size_label};
 use crate::services::document_types::HEADER_BYTES;
 
@@ -82,19 +82,30 @@ pub fn require_size(what: &str, size: u64, limit: u64) -> Result<(), CommandErro
 /// together would then hold more than `MAX_ATTACHMENT_BYTES_PER_RECORD`, as
 /// `ATTACHMENT_TOO_LARGE` (001 FR-007 and FR-010, amended 2026-11-04). What is
 /// stored counts whatever its size, so a record already past the total takes
-/// no more, while what it holds stays.
+/// no more, while what it holds stays. A policy has no photos, so only its
+/// documents count (019 research.md §3).
 pub fn require_total_room(
     conn: &Connection,
-    owner: RecordRef,
+    owner: impl Into<DocumentOwner>,
     adding: u64,
 ) -> Result<(), CommandError> {
+    let owner = owner.into();
     let column = owner.owner_column();
+    let (photos, what) = if owner.has_photos() {
+        (
+            format!(
+                "(SELECT COALESCE(SUM(length(original_bytes)), 0) FROM photos WHERE {column} = :id)"
+            ),
+            "photos and documents",
+        )
+    } else {
+        ("0".to_owned(), "documents")
+    };
     // `length()` of a blob reads no content (SQLite's OPFLAG_LENGTHARG).
     let stored: i64 = conn
         .query_row(
             &format!(
-                "SELECT (SELECT COALESCE(SUM(length(original_bytes)), 0) FROM photos
-                         WHERE {column} = :id)
+                "SELECT {photos}
                       + (SELECT COALESCE(SUM(length(file_bytes)), 0) FROM document_attachments
                          WHERE {column} = :id)"
             ),
@@ -105,7 +116,7 @@ pub fn require_total_room(
     if (stored as u64).saturating_add(adding) > MAX_ATTACHMENT_BYTES_PER_RECORD {
         Err(CommandError::attachment_too_large(
             format!(
-                "This {}'s photos and documents can total at most {}.",
+                "This {}'s {what} can total at most {}.",
                 owner.noun(),
                 size_label(MAX_ATTACHMENT_BYTES_PER_RECORD)
             ),
@@ -122,11 +133,12 @@ pub fn require_total_room(
 /// before it is decoded, so a full record costs no thumbnail.
 pub fn require_room(
     conn: &Connection,
-    owner: RecordRef,
+    owner: impl Into<DocumentOwner>,
     table: &str,
     what: &str,
     limit: u32,
 ) -> Result<(), CommandError> {
+    let owner = owner.into();
     let count: u32 = conn
         .query_row(
             &format!("SELECT COUNT(*) FROM {table} WHERE {} = :id", owner.owner_column()),

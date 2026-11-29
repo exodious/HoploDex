@@ -11,7 +11,7 @@ use crate::commands::firearms::DeleteResult;
 use crate::models::database::IdlePauseReason;
 use crate::models::document_attachment::{DocumentAttachment, DocumentInfo, DocumentSummary};
 use crate::models::document_opening::DocumentOpening;
-use crate::models::record::RecordRef;
+use crate::models::record::DocumentOwner;
 use crate::models::rules::{MAX_DOCUMENT_BYTES, MAX_DOCUMENTS_PER_RECORD};
 use crate::services::attachments::{
     read_attachment_file, require_room, require_size, require_total_room, safe_basename,
@@ -91,8 +91,9 @@ pub mod ops {
     /// preview or reopen one.
     pub fn list_documents(
         conn: &Connection,
-        owner: RecordRef,
+        owner: impl Into<DocumentOwner>,
     ) -> Result<Vec<DocumentInfo>, CommandError> {
+        let owner = owner.into();
         let mut stmt = conn
             .prepare(&format!(
                 "SELECT {} FROM document_attachments WHERE {} = :id ORDER BY created_at, id",
@@ -115,10 +116,11 @@ pub mod ops {
 
     pub fn add_document(
         conn: &Connection,
-        owner: RecordRef,
+        owner: impl Into<DocumentOwner>,
         file_bytes: &[u8],
         original_filename: &str,
     ) -> Result<DocumentAttachment, CommandError> {
+        let owner = owner.into();
         // A document over its size is refused before its content is looked at
         // (001 FR-010, amended 2026-11-04).
         require_size("document", file_bytes.len() as u64, MAX_DOCUMENT_BYTES)?;
@@ -131,19 +133,21 @@ pub mod ops {
         // (issue #68; the copy for another app uses `safe_stem` as well).
         let original_filename = safe_basename(original_filename, "document");
         admit_document(conn, owner, file_bytes.len() as u64)?;
-        let (firearm_id, accessory_id) = owner.owner_columns();
+        let (firearm_id, accessory_id, policy_id) = owner.owner_columns();
         conn.execute(
             "INSERT INTO document_attachments (
-                uid, firearm_id, accessory_id, file_bytes, original_filename, mime_type, created_at
+                uid, firearm_id, accessory_id, policy_id, file_bytes, original_filename, mime_type,
+                created_at
             ) VALUES (
-                :uid, :firearm_id, :accessory_id, :file_bytes, :original_filename, :mime_type,
-                datetime('now')
+                :uid, :firearm_id, :accessory_id, :policy_id, :file_bytes, :original_filename,
+                :mime_type, datetime('now')
             )",
             named_params! {
                 // 009 FR-001: the record's identifier, never sent over IPC.
                 ":uid": crate::services::record_id::generate(),
                 ":firearm_id": firearm_id,
                 ":accessory_id": accessory_id,
+                ":policy_id": policy_id,
                 ":file_bytes": file_bytes,
                 ":original_filename": original_filename,
                 ":mime_type": document_type.mime_type,
@@ -157,7 +161,11 @@ pub mod ops {
     /// Whether `owner` takes one more document of `size` bytes: it exists, it
     /// has room for another (001 FR-010, amended 2026-10-11), and the document
     /// is small enough on its own and with the rest (amended 2026-11-04).
-    fn admit_document(conn: &Connection, owner: RecordRef, size: u64) -> Result<(), CommandError> {
+    fn admit_document(
+        conn: &Connection,
+        owner: DocumentOwner,
+        size: u64,
+    ) -> Result<(), CommandError> {
         let exists: bool = conn
             .query_row(
                 &format!("SELECT EXISTS (SELECT 1 FROM {} WHERE id = :id)", owner.table()),
@@ -187,10 +195,11 @@ pub mod ops {
     /// chooser and a drop alike (011 FR-007, 011 US1-5).
     pub fn add_document_from_path(
         conn: &Connection,
-        owner: RecordRef,
+        owner: impl Into<DocumentOwner>,
         path: &Path,
         reach: &Reach,
     ) -> Result<DocumentAttachment, CommandError> {
+        let owner = owner.into();
         let path = reach.check(path, Need::AttachDocument)?;
         let file = read_attachment_file(
             &path,
@@ -208,10 +217,11 @@ pub mod ops {
     pub fn add_dropped_document(
         session: &Session,
         id: SessionId,
-        owner: RecordRef,
+        owner: impl Into<DocumentOwner>,
         path: &Path,
         reach: &Reach,
     ) -> Result<DocumentAttachment, CommandError> {
+        let owner = owner.into();
         let path = session.take_drop(id, path)?;
         session.write(id, |conn| add_document_from_path(conn, owner, &path, reach))
     }
@@ -1187,7 +1197,7 @@ fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
 
 #[tauri::command]
 pub async fn list_documents(
-    owner: RecordRef,
+    owner: DocumentOwner,
     session: ScopedSession,
     pdf: State<'_, PdfAvailabilityState>,
 ) -> Result<Vec<DocumentSummary>, CommandError> {
@@ -1208,7 +1218,7 @@ pub async fn list_document_types() -> Result<&'static [DocumentType], CommandErr
 
 #[tauri::command]
 pub async fn add_document(
-    owner: RecordRef,
+    owner: DocumentOwner,
     file_bytes: Vec<u8>,
     original_filename: String,
     session: ScopedSession,
@@ -1225,7 +1235,7 @@ pub async fn add_document(
 /// delivered; only a file the user dropped (`ops::add_dropped_document`).
 #[tauri::command]
 pub async fn add_document_from_path(
-    owner: RecordRef,
+    owner: DocumentOwner,
     path: String,
     session: ScopedSession,
     pdf: State<'_, PdfAvailabilityState>,

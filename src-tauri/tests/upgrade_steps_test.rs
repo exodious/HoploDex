@@ -342,8 +342,8 @@ fn the_steps_due_apply_in_one_transaction_with_a_row_each() {
     result.expect("the upgrade");
 
     let applied = layout(&conn).applied;
-    assert_eq!(applied.len(), 5, "{applied:?}");
-    assert_eq!(&applied[3..], ["9001_test_a", "9002_test_b"]);
+    assert_eq!(applied.len(), db::MIGRATIONS.len() + 2, "{applied:?}");
+    assert_eq!(&applied[db::MIGRATIONS.len()..], ["9001_test_a", "9002_test_b"]);
     let rows: i64 = conn.query_row("SELECT count(*) FROM t_b", [], |row| row.get(0)).unwrap();
     assert_eq!(rows, 1);
     assert!(foreign_keys_are_on(&conn), "foreign keys must be on again after success");
@@ -542,14 +542,18 @@ fn a_scope_reaches_only_databases_in_its_folder() {
     let conn =
         db::create_database(&other_path, &support::passphrase(), &support::test_machine()).unwrap();
     let names = layout(&conn).applied;
-    assert_eq!(names.len(), 3, "an extra step reached a database in another folder: {names:?}");
+    assert_eq!(
+        names.len(),
+        db::MIGRATIONS.len(),
+        "an extra step reached a database in another folder: {names:?}"
+    );
     assert!(upgrade::steps_due(&conn, &other_path).unwrap().is_empty());
     drop(conn);
     let reopened =
         db::open_database(&other_path, &support::passphrase(), &support::test_machine(), false)
             .unwrap()
             .expect_ready();
-    assert_eq!(layout(&reopened).applied.len(), 3);
+    assert_eq!(layout(&reopened).applied.len(), db::MIGRATIONS.len());
     drop(reopened);
 
     // The folder it names is asked about them on open (009 T046): the open
@@ -560,13 +564,17 @@ fn a_scope_reaches_only_databases_in_its_folder() {
         panic!("an open with steps due must not apply them");
     };
     assert_eq!(steps_due, ["9001_test_a", "9002_test_b"]);
-    assert_eq!(layout(&conn).applied.len(), 3);
+    assert_eq!(layout(&conn).applied.len(), db::MIGRATIONS.len());
     upgrade::upgrade(&conn, &upgrade::build_steps(&path), None, &mut |_, _| {}).unwrap();
-    assert_eq!(layout(&conn).applied.len(), 5);
+    assert_eq!(layout(&conn).applied.len(), db::MIGRATIONS.len() + 2);
     drop(conn);
 
     drop(scope);
-    assert_eq!(upgrade::build_steps(&path).len(), 3, "the scope's steps outlived it");
+    assert_eq!(
+        upgrade::build_steps(&path).len(),
+        db::MIGRATIONS.len(),
+        "the scope's steps outlived it"
+    );
 }
 
 #[test]
