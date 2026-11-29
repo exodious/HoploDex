@@ -11,7 +11,7 @@ function renderMenu(value: ListSort) {
   return onChange;
 }
 
-describe("the Sort by menu (022 contracts/ui-sort.md §2, §3; FR-002, FR-008, SC-004)", () => {
+describe("the Sort by menu (022 contracts/ui-sort.md §2, §3; 022 FR-002, FR-008, SC-004)", () => {
   it("names the field and its order on screen and in its accessible name", () => {
     renderMenu({ by: "estimated_value", direction: "desc" });
     const trigger = screen.getByRole("button", { name: "Sort by, Est. value, highest first" });
