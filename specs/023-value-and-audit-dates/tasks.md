@@ -47,7 +47,7 @@ description: "Tasks for 023 value and verification dates"
 
 ### Tests (write first, expect them to fail)
 
-- [ ] T002 [P] In src-tauri/tests/release_upgrade_test.rs, add the `declared_change` arm for `0004_review_dates`:
+- [ ] T002 [P] In src-tauri/tests/release_upgrade_test.rs, add the `declared_change` arm for `0005_review_dates`:
   - every `firearms` and `accessories` row gains `value_updated_on` and `verified_on`, both NULL;
   - the `collection_settings` row gains `value_review_months` 12 and `verification_review_months` 12;
   - nothing else changes.
@@ -71,7 +71,7 @@ description: "Tasks for 023 value and verification dates"
 
 ### Implementation
 
-- [ ] T004 Create src-tauri/src/db/migrations/0004_review_dates.sql (data-model.md, research.md §1) with `ALTER TABLE … ADD COLUMN`:
+- [ ] T004 Create src-tauri/src/db/migrations/0005_review_dates.sql (data-model.md, research.md §1) with `ALTER TABLE … ADD COLUMN`:
   - On `firearms` and `accessories`:
     - `value_updated_on TEXT CHECK (value_updated_on IS NULL OR (length(value_updated_on) = 10 AND value_updated_on GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]')) CHECK (value_updated_on IS NULL OR estimated_value IS NOT NULL)`
     - `verified_on TEXT` with the same shape `CHECK`.
@@ -204,7 +204,7 @@ description: "Tasks for 023 value and verification dates"
   - every id is checked in the open database first.
 
   Make T019 pass.
-- [ ] T024 [US3] In src-tauri/tests/performance_test.rs, measure `mark_verified` and `restore_verified` on 10,000 firearms and 10,000 accessories against 1 s (FR-022). If over, narrow the full-text update triggers in 0004_review_dates.sql (research.md §4) and add a test that editing each indexed column still updates the search.
+- [ ] T024 [US3] In src-tauri/tests/performance_test.rs, measure `mark_verified` and `restore_verified` on 10,000 firearms and 10,000 accessories against 1 s (FR-022). If over, narrow the full-text update triggers in 0005_review_dates.sql (research.md §4) and add a test that editing each indexed column still updates the search.
 - [ ] T025 [US3] Create src/features/browse/selection.ts (`useSelection`, research.md §7).
 - [ ] T026 [US3] Create src/features/browse/SelectionBar.tsx (contracts/ui-review-dates.md §4), with the `ConfirmDialog` before Mark verified, styled in src/features/browse/collection.css with the banner's layout and the shared buttons.
 - [ ] T027 [US3] Add the optional `selection` prop to src/features/browse/GroupedTable.tsx (a narrow first column of `Checkbox`es whose click doesn't reach the row) and the tile checkbox to src/features/browse/BrowseTiles.tsx.

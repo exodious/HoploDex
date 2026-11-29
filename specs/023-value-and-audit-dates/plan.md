@@ -152,7 +152,7 @@ specs/023-value-and-audit-dates/
 ### Source Code
 
 ```text
-src-tauri/src/db/migrations/0004_review_dates.sql   # the step (research.md §1 on its number)
+src-tauri/src/db/migrations/0005_review_dates.sql   # the step (research.md §1 on its number)
 src-tauri/src/db/migrations/README.md
 src-tauri/src/db/mod.rs                             # MIGRATIONS
 src-tauri/src/models/firearm.rs                     # input fields, validation, Firearm
