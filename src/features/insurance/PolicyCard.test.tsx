@@ -349,7 +349,7 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
 
     expect(screen.getByText("Expired Mar 1, 2026")).toBeInTheDocument();
     expect(
-      screen.getByText(/scheduled on an expired policy counts as uninsured/i),
+      screen.getByText(/with an estimated value scheduled on an expired policy counts as uninsured/i),
     ).toBeInTheDocument();
   });
 
@@ -430,5 +430,34 @@ describe("PolicyCard scheduled record with no value or $0 (020 US2-2)", () => {
     expect(rows[0]).toHaveTextContent("No value set");
     expect(rows[1]).toHaveTextContent("Valued at $0");
     expect(rows[1]).not.toHaveTextContent("No value set");
+  });
+});
+
+// 020 FR-004, FR-007: a record with no value or valued at $0 is never flagged
+// uninsured, on an expired policy's card too; a valued one still is.
+describe("PolicyCard expired policy with unvalued records (020 FR-004, FR-007)", () => {
+  it("shows No value set and Valued at $0 without an Uninsured badge, beside a valued record that is uninsured", () => {
+    const valued = firearmSummary(4, { insurancePolicyId: 1, insuranceWarning: "uninsured" });
+    const unset = firearmSummary(5, { estimatedValue: null, insurancePolicyId: 1 });
+    const zero = accessorySummary(9, { estimatedValue: 0, insurancePolicyId: 1 });
+    renderCard(
+      {
+        ...base,
+        blanketCoverageLimit: null,
+        isInForce: false,
+        isExpired: true,
+        expiredWarning: true,
+        effectiveEndDate: "2026-03-01",
+      },
+      { firearms: [valued, unset], accessories: [zero] },
+    );
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    const row = (text: string) => rows.find((r) => r.textContent?.includes(text))!;
+    expect(row("Model 4")).toHaveTextContent("Uninsured");
+    expect(row("Model 5")).toHaveTextContent("No value set");
+    expect(row("Model 5")).not.toHaveTextContent("Uninsured");
+    expect(row("VX-5HD")).toHaveTextContent("Valued at $0");
+    expect(row("VX-5HD")).not.toHaveTextContent("Uninsured");
   });
 });

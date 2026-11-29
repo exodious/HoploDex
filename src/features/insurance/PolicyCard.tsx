@@ -94,7 +94,7 @@ export function PolicyCard({
       {policy.isExpired && policy.expiredWarning && (
         <p className="hd-policy__alert">
           {scheduled.length > 0
-            ? "Every firearm or accessory scheduled on an expired policy counts as uninsured. If it has been renewed, edit the end date."
+            ? "Every firearm or accessory with an estimated value scheduled on an expired policy counts as uninsured. If it has been renewed, edit the end date."
             : "If it has been renewed, edit the end date."}
         </p>
       )}
@@ -273,19 +273,19 @@ function ScheduledTable({
                 {formatDollars(entry?.scheduledAmount ?? null)}
               </td>
               <td className="hd-mini-table__status">
-                {expired ? (
+                {!record.estimatedValue ? (
+                  <span className="hd-muted">
+                    {record.estimatedValue === 0 ? "Valued at $0" : "No value set"}
+                  </span>
+                ) : expired ? (
                   <InsuranceWarningBadge kind="uninsured" />
                 ) : record.insuranceWarning === "under_insured" ? (
                   <InsuranceWarningBadge
                     kind="under_insured"
                     label={`${formatDollars(shortfall)} short`}
                   />
-                ) : record.estimatedValue ? (
-                  <Badge tone="ok">Covered</Badge>
                 ) : (
-                  <span className="hd-muted">
-                    {record.estimatedValue === 0 ? "Valued at $0" : "No value set"}
-                  </span>
+                  <Badge tone="ok">Covered</Badge>
                 )}
               </td>
             </tr>
