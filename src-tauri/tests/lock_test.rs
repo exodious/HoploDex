@@ -221,9 +221,13 @@ impl World {
     /// step has asked the operation to stop.
     fn sleep_from_another_thread(&self) -> JoinHandle<()> {
         let (session, machine) = (Arc::clone(&self.session), Arc::clone(&self.machine));
+        let open = self.session.current_id();
         let sleeper = thread::spawn(move || lifecycle::will_sleep(&session, &machine));
         let deadline = Instant::now() + Duration::from_secs(10);
-        while !self.session.closing_immediately() {
+        // The close shows as immediate only until it ends, which it can do
+        // between two looks from a thread that isn't the operation's; the
+        // session it closed stays gone.
+        while !self.session.closing_immediately() && self.session.current_id() == open {
             assert!(Instant::now() < deadline, "the sleep never began");
             thread::sleep(Duration::from_millis(1));
         }
