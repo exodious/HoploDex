@@ -4,7 +4,7 @@
 
 **Created**: 2026-11-28
 
-**Status**: Draft
+**Status**: Clarified
 
 **Input**: GitHub issue #118, "Attach documents to an insurance policy": attach documents to an insurance policy as a firearm or an accessory can have them (the policy itself, declarations pages, riders or endorsements, schedules, appraisals sent to the insurer, correspondence), reusing spec 007's document handling unchanged.
 
@@ -49,6 +49,16 @@ Settled by investigation (facts about the code, not choices):
 - Q: Does adding or removing a policy's document change how a policy form's unsaved input is kept at a lock (003 FR-039)? → A: No. Documents are on the policy's page, not in its form, and each one is saved (or deleted) the moment it is added (or removed), as on a firearm's or accessory's page. The form's draft is kept exactly as before.
 - Q: Who owns a document now? → A: Exactly one of a firearm, an accessory or an insurance policy, never none and never two (FR-001).
 
+The owner's answers, to the options and recommendations put to them:
+
+- Q: Where does a policy's Documents section go on its page? → A: In a column beside the policy card, as the Documents column on a firearm's or accessory's page, moving below the card where the window is too narrow for two columns, as those pages do; chosen for consistency (FR-002).
+- Q: How does the policy's delete dialog say its documents go too? → A: A line below the dialog's description, shown only when the policy has documents, giving how many: "Its 5 documents are deleted with it, and can't be recovered." ("Its document is…" for one). A policy without documents says nothing about them (FR-006).
+- Q: Does the Insurance page's list of policies show how many documents each has? → A: No. The policy cards on the Insurance page are unchanged; the policy's name already opens its page (FR-014).
+- Q: Can a policy's documents be found by a search, and where? → A: Not in this feature. No search finds a policy's documents, and they never make a firearm or an accessory match the collection or Accessories search. A search on the Insurance page is its own issue, #290 (FR-009).
+- Q: Does export write a policy's documents? → A: Not yet. Export writes no documents today for any owner, and a policy's are no exception; exporting documents, a policy's with the other records', is tracked by #291 (FR-010).
+
+The owner gave all five answers together on 2026-11-29 ("D1 B (for consistency), D2 A, D3 A, D4 A, D5 A"), and the points settled by investigation stand.
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Keep a policy's paperwork with the policy (Priority: P1)
@@ -83,7 +93,7 @@ The collector deletes an old policy they replaced years ago. Its documents go wi
 
 **Acceptance Scenarios**:
 
-1. **Given** a policy with documents, **When** the user opens its delete dialog, **Then** the dialog says its documents are deleted with it, permanently.
+1. **Given** a policy with documents, **When** the user opens its delete dialog, **Then** the dialog says how many documents are deleted with it and that they can't be recovered (FR-006); a policy with no documents says nothing about documents.
 2. **Given** that dialog, **When** the user confirms, **Then** the policy and every one of its documents are deleted in one step, and the firearms and accessories scheduled under it are moved or unscheduled as the user chose (001 FR-034, 006 FR-009, unchanged).
 3. **Given** a deleted policy's documents, **When** the database file is examined, **Then** none of their content or file names can be found in it (as 004 SC-005 and 007 research.md §19 hold for a deleted firearm).
 4. **Given** the user cancels the delete dialog, **When** they look at the policy's page, **Then** the policy and all its documents are still there.
@@ -106,9 +116,18 @@ The collector updates HoploDex and opens their database, made with 0.1.x. The ap
 
 ---
 
-### User Story 4 - Find and carry a policy's documents (Priority: P3)
+### User Story 4 - A policy's documents stay out of search and export, for now (Priority: P3)
 
-The collector remembers a letter from the insurer but not which policy it came with, or moves the collection to another computer through an export. What a search finds and what an export carries for a policy's documents is settled by FR-009 and FR-010.
+The collector searches the collection for a word that is only in the name of a policy's letter, and exports the collection to a spreadsheet. Neither brings up the policy's documents: the search finds no firearm or accessory through them, and the export writes none of them, as it writes no firearm's or accessory's documents. A search on the Insurance page (#290) and exporting documents with every record's (#291) are their own issues.
+
+**Why this priority**: It keeps a policy's documents from leaking into results where they don't belong; the features that would use them are tracked separately.
+
+**Independent Test**: Give a policy a document whose name has a word no record has; search the collection and the Accessories page for it; export the collection; check nothing is found and nothing of the document is in the export.
+
+**Acceptance Scenarios**:
+
+1. **Given** a policy's document whose name holds a word no firearm or accessory has, **When** the user searches the collection or the Accessories page for that word, **Then** nothing is found (FR-009).
+2. **Given** a database with a policy's document, **When** the user exports the collection, **Then** neither the document's name nor its content is in anything the export writes (FR-010).
 
 ---
 
@@ -129,18 +148,19 @@ The collector remembers a letter from the insurer but not which policy it came w
 ### Functional Requirements
 
 - **FR-001**: Each document MUST belong to exactly one owner: a firearm, an accessory or an insurance policy. The database MUST refuse a document with no owner or more than one.
-- **FR-002**: A policy's page MUST have a Documents section that lists the policy's documents and lets the user attach (by the file chooser or by dropping files on the window), preview, open in another app and delete them, using the same list, rows, menu, viewer and dialogs as a firearm's and an accessory's pages, as specs 007 and 017 left them. [NEEDS CLARIFICATION: where the section goes on the policy's page].
+- **FR-002**: A policy's page MUST have a Documents section that lists the policy's documents and lets the user attach (by the file chooser or by dropping files on the window), preview, open in another app and delete them, using the same list, rows, menu, viewer and dialogs as a firearm's and an accessory's pages, as specs 007 and 017 left them. The section is a column beside the policy card, laid out as a firearm's page lays out its Documents column, and moves below the card at the same narrow window widths.
 - **FR-003**: Every rule 007 and 001 set for a document MUST apply to a policy's document unchanged: the document types and the content check at attaching and again before opening (007 FR-016, FR-017), the most one document may be (30 MiB), the most documents one owner may have (50), and the most one owner's attachments may total (1 GiB) (001 FR-010, as amended), the preview (007), and the operating system's own confirmation before a copy is written for another app, with the copy deleted when the database is closed or locked (007 FR-008 to FR-012; 017 FR-005 to FR-008). Messages that name the owner MUST call it a policy ("This policy has 50 documents, the most one can have").
 - **FR-004**: The policy's empty Documents section MUST suggest what belongs there in a policy's terms (for example the policy, declarations pages, riders, schedules and correspondence), where a firearm's suggests receipts and bills of sale.
 - **FR-005**: Deleting a policy MUST delete all its documents in the same step, and MUST leave none of their content or file names readable in the database file, as deleting a firearm does for its own (001 FR-010; 004 SC-005; 007 research.md §19). Moving or unscheduling the records scheduled under it is unchanged (001 FR-034, 006 FR-009).
-- **FR-006**: The policy's delete dialog MUST say, before the user confirms, that the policy's documents are deleted with it and can't be recovered.
+- **FR-006**: When the policy has documents, its delete dialog MUST say, before the user confirms, how many documents are deleted with it and that they can't be recovered, in a line below the dialog's description ("Its 5 documents are deleted with it, and can't be recovered."; "Its document is deleted with it, and can't be recovered." for one), whether or not records are scheduled under it. A policy without documents says nothing about documents.
 - **FR-007**: A photo dropped on a policy's page MUST be refused with a message saying it wasn't attached and which document types a policy takes; a policy has no photos, and nothing is stored.
 - **FR-008**: Opening a database made by an earlier release MUST upgrade it with a backup made first, in one step that keeps every existing document's owner, name, type, date, identifier and content, and that either completes or leaves the file unchanged (009 FR-013, FR-020, FR-023). The firearm and accessory searches MUST find the same records by document names after the upgrade as before.
-- **FR-009**: A policy's document MUST NOT make any firearm or accessory appear in the collection or Accessories search results; those searches keep finding a record only by its own documents' names (007 FR-015). [NEEDS CLARIFICATION: whether, and where, a policy's documents are themselves searchable].
-- **FR-010**: Export MUST NOT write a policy's documents [NEEDS CLARIFICATION: or should a policy's documents be exported?], and import MUST keep a policy's documents when it changes the policy's details.
+- **FR-009**: A policy's document MUST NOT make any firearm or accessory appear in the collection or Accessories search results; those searches keep finding a record only by its own documents' names (007 FR-015). No search finds a policy's documents in this feature; a search on the Insurance page is #290..
+- **FR-010**: Export MUST NOT write a policy's documents yet, as it writes no firearm's or accessory's; exporting documents, a policy's with every other record's, is tracked by #291. Import MUST keep a policy's documents when it changes the policy's details.
 - **FR-011**: Adding or removing a policy's document MUST be saved at once and MUST mark the database as having changes since its last backup, as a firearm's document does (003). A policy form's unsaved input kept at a lock (003 FR-039) is unchanged.
 - **FR-012**: Nothing in a log line about a policy's document may name the document, the policy or its content (013 FR-016, unchanged).
 - **FR-013**: The human-testing seed MUST include a policy with at least one document, and the screenshot walk MUST include a policy's page with its Documents section.
+- **FR-014**: The Insurance page's policy cards MUST stay as they are: they show no documents and no count of them.
 
 ### Key Entities
 
@@ -159,7 +179,7 @@ The collector remembers a letter from the insurer but not which policy it came w
 
 ## Assumptions
 
-- A policy's page is where its documents live; the Insurance page's cards, the policy's edit form and a firearm's coverage section stay as they are, apart from the link a firearm's page already has to its policy.
+- A policy's page is where its documents live; the Insurance page's cards (FR-014), the policy's edit form and a firearm's coverage section stay as they are, apart from the link a firearm's page already has to its policy.
 - The document types stay as 007 set them. A scan sent as a JPEG or PNG is not a document type and can't be attached to a policy, as it can't be attached to a firearm as a document; a policy has no photos.
 - Spec 016 (policy import and export, #54) is expected to merge first; where it says policies have no documents, it gets a one-line amendment note pointing here.
-- Restoring individual records (#30) is not part of this feature.
+- Restoring individual records (#30), a search on the Insurance page (#290) and exporting documents (#291) are not part of this feature.

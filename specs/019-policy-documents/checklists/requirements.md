@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -32,4 +32,4 @@
 ## Notes
 
 - The Source Request quotes the issue verbatim, so it names tables and types; the requirements themselves don't.
-- Three markers remain (FR-002 placement, FR-009 search, FR-010 export). They go to the owner with clarify's questions in one decisions document, as the task brief requires, before `/speckit-plan`.
+- The three markers (FR-002 placement, FR-009 search, FR-010 export) went to the owner with clarify's other two questions; all five answers are in the spec's Clarifications (2026-11-29).
