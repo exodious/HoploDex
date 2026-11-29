@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers remain (FR-001 further attributes, FR-011 showing the sorted attribute, FR-013 the Accessories page). They go to the owner with clarify's questions in one decisions document; the spec is updated with the answers before `/speckit-plan`.
+- The three [NEEDS CLARIFICATION] markers and clarify's three questions went to the owner in one decisions document; the answers ("all recommended", 2026-11-29) are in the spec's Clarifications.
 - The Source Request quotes the issue's text, which names code (`list_firearms`, `FirearmSummary`); it is a quotation, not a requirement.

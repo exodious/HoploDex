@@ -4,9 +4,22 @@
 
 **Created**: 2026-11-29
 
-**Status**: Draft
+**Status**: Clarified
 
-**Input**: GitHub issue #45, "Sort the collection by value, price paid, date acquired, date added, date edited and more": let users sort the collection by different attributes, such as replacement value, price paid, date acquired, date added and date edited, and possibly others, within the search budget of 500 ms at 10,000 items. The issue is reproduced under [Source Request](#source-request) so this spec stands on its own.
+**Input**: GitHub issue #45, "Sort the collection by value, price paid, date acquired, date added, date edited and more": let users sort the collection by different attributes, such as replacement value, price paid, date acquired, date added and date edited, and possibly others, within the search budget of 500 ms at 10,000 items. The issue and the owner's answers are reproduced under [Source Request](#source-request) and [Clarifications](#clarifications) so this spec stands on its own.
+
+## Clarifications
+
+### Session 2026-11-29
+
+The owner was given six questions with a recommendation each and mockups in the application's own styles, and answered "all recommended".
+
+- Q: What can the list be sorted by? → A: Make & model (the default), Est. value, Price paid, Date acquired, Year of manufacture, Date added and Last changed (FR-001).
+- Q: How is the direction chosen? → A: One **Sort by** menu button holding what to sort by and an "Order" part worded for that choice ("Highest first / Lowest first", "Newest first / Oldest first", "A to Z / Z to A"). Choosing what to sort by applies its usual order. The button names the choice and shows an arrow for the order (FR-002, FR-008).
+- Q: When the list is sorted by something it doesn't show, is it shown? → A: Yes, as a quiet line under the serial number in the list ("Acquired Nov 15, 2024") and the same line on each tile. Nothing is added for Est. value or Make & model, which the list already shows, and a record with nothing recorded gets no line (FR-011).
+- Q: Is the sort remembered when the database is opened again? → A: No. It is kept while moving between pages and starts at Make & model each time a database is opened, like the search, the grouping and the filters (FR-009).
+- Q: Does the Accessories page get the same Sort by menu? → A: Yes, with the same choices less Year of manufacture, which accessories don't record, and its value choice called "Value", as its column is. Each page keeps its own sort (FR-013).
+- Q: Does Export's "Current results" follow the sort? → A: Yes: the spreadsheet lists the firearms in the order the page shows them, the firearms mounted on them that aren't in the results following, as today (FR-012).
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -20,7 +33,7 @@ A collector reviewing their insurance wants to see which firearms are worth the 
 
 **Acceptance Scenarios**:
 
-1. **Given** five active firearms valued $3,200, $450, $1,300, none and $350, **When** the user chooses Sort by: Est. value, **Then** the list shows them in the order $3,200, $1,300, $450, $350, then the one with no value, and the Sort by button reads that the list is sorted by Est. value, highest first.
+1. **Given** five active firearms valued $3,200, $450, $1,300, none and $350, **When** the user chooses Sort by: Est. value, **Then** the list shows them in the order $3,200, $1,300, $450, $350, then the one with no value, and the Sort by button reads "Est. value" with a downward arrow, its accessible name "Sort by, Est. value, highest first".
 2. **Given** that sort, **When** the user chooses "Lowest first", **Then** the order is $350, $450, $1,300, $3,200, then the one with no value.
 3. **Given** two firearms with the same value, **When** the list is sorted by Est. value in either direction, **Then** those two are listed by make, then model, A to Z, in both directions.
 4. **Given** that sort, **When** the user switches between list and tile views, **Then** both show the firearms in the same order.
@@ -30,19 +43,21 @@ A collector reviewing their insurance wants to see which firearms are worth the 
 
 ### User Story 2 - Find What Was Bought, Added or Changed Most Recently (Priority: P1)
 
-A collector wants to see what they bought most recently, what they added to the record last, or which records they touched last. They choose Sort by: Date acquired, Price paid, Date added or Last changed, and the list orders itself by that, newest or highest first by default.
+A collector wants to see what they bought most recently, what they added to the record last, which records they touched last, or which firearms are oldest. They choose Sort by: Date acquired, Price paid, Year of manufacture, Date added or Last changed, and the list orders itself by that, newest or highest first by default, each firearm showing the value it is sorted by under its serial number.
 
 **Why this priority**: The other questions the issue names ("what did I buy most recently", "what did I touch last"); together with User Story 1 these are the five attributes the owner asked for.
 
-**Independent Test**: For each of Price paid, Date acquired, Date added and Last changed, choose it, confirm the default direction (highest or newest first) and the reverse, and confirm the firearms with nothing recorded are last both ways.
+**Independent Test**: For each of Price paid, Date acquired, Year of manufacture, Date added and Last changed, choose it, confirm the default direction (highest or newest first) and the reverse, that each firearm shows the value it is sorted by, and that the firearms with nothing recorded are last both ways, with no line.
 
 **Acceptance Scenarios**:
 
-1. **Given** firearms acquired on 2019-03-02, 2024-11-15 and 2021-06-30, and one with no acquisition date, **When** the user chooses Sort by: Date acquired, **Then** the order is 2024-11-15, 2021-06-30, 2019-03-02, then the one with no date; **and When** they choose "Oldest first", **Then** it is 2019-03-02, 2021-06-30, 2024-11-15, then the one with no date.
+1. **Given** firearms acquired on 2019-03-02, 2024-11-15 and 2021-06-30, and one with no acquisition date, **When** the user chooses Sort by: Date acquired, **Then** the order is 2024-11-15, 2021-06-30, 2019-03-02, then the one with no date, the first reading "Acquired Nov 15, 2024" under its serial number and the last with no such line; **and When** they choose "Oldest first", **Then** it is 2019-03-02, 2021-06-30, 2024-11-15, then the one with no date.
 2. **Given** firearms bought for $1,100, $0 and $640, and one with no price recorded, **When** the user chooses Sort by: Price paid, **Then** the order is $1,100, $640, $0, then the one with no price: a price of $0 is a price, not a missing one.
 3. **Given** three firearms added to the collection one after another, **When** the user chooses Sort by: Date added, **Then** the one added last is first.
 4. **Given** that sort and a firearm added first, **When** the user edits that firearm and saves it, **Then** under Sort by: Last changed it is listed first, and under Sort by: Date added it stays last.
 5. **Given** firearms added in one import, all in the same second, **When** the list is sorted by Date added, **Then** they are listed by make, then model, A to Z, after any firearm added later.
+6. **Given** firearms made in 1943, 1978 and 2024, and one with no year of manufacture, **When** the user chooses Sort by: Year of manufacture, **Then** the order is 2024, 1978, 1943, then the one with no year; **and When** they choose "Oldest first", **Then** it is 1943, 1978, 2024, then the one with no year.
+7. **Given** the list sorted by Date acquired, **When** the user switches to tiles, **Then** each tile shows the same "Acquired …" line.
 
 ---
 
@@ -82,16 +97,17 @@ After sorting, the collector wants the familiar order back: make, then model, A 
 
 ### User Story 5 - Sort the Accessories Page the Same Way (Priority: P3)
 
-A collector with optics, lights and suppressors wants the same sorting on the Accessories page: the most valuable accessory first, or the one bought most recently.
+A collector with optics, lights and suppressors wants the same sorting on the Accessories page: the most valuable accessory first, or the one bought most recently. The owner chose to give the Accessories page the same Sort by menu.
 
 **Why this priority**: The issue asks to carry the pattern to any other list that gets sorting. The Accessories page has the same toolbar and the same value, price and date fields.
 
-**Independent Test**: On the Accessories page, choose each sort; confirm the order, the default direction and missing values last, as on the collection page.
+**Independent Test**: On the Accessories page, choose each sort; confirm the order, the default direction, the line under the name and missing values last, as on the collection page.
 
 **Acceptance Scenarios**:
 
-1. **Given** accessories valued $800, $1,450 and none, **When** the user chooses Sort by: Est. value on the Accessories page, **Then** the order is $1,450, $800, then the one with no value.
-2. **Given** the Accessories page's sort, **When** the user goes to the collection page, **Then** the collection page's sort is its own, unchanged.
+1. **Given** accessories valued $800, $1,450 and none, **When** the user chooses Sort by: Value on the Accessories page, **Then** the order is $1,450, $800, then the one with no value.
+2. **Given** the Accessories page, **When** the user opens the Sort by menu, **Then** it offers Make & model, Value, Price paid, Date acquired, Date added and Last changed, and no Year of manufacture.
+3. **Given** the Accessories page's sort, **When** the user goes to the collection page, **Then** the collection page's sort is its own, unchanged.
 
 ---
 
@@ -110,27 +126,27 @@ A collector with optics, lights and suppressors wants the same sorting on the Ac
 
 ### Functional Requirements
 
-- **FR-001**: The collection page MUST have a **Sort by** control beside "Group by" that lets the user choose what the list is ordered by and in which direction. The choices MUST include at least: Make & model (the default), Est. value (the estimated replacement value), Price paid, Date acquired, Date added and Last changed. [NEEDS CLARIFICATION: which further attributes, if any, does the menu offer (the issue's candidates: year of manufacture, nickname, caliber, condition, status, disposition date and price, barrel length, capacity, coverage amount)?]
-- **FR-002**: Each choice MUST have a default direction applied when it is chosen: highest first for amounts, newest first for dates, A to Z for Make & model. The user MUST be able to reverse it.
+- **FR-001**: The collection page MUST have a **Sort by** menu button beside "Group by" that lets the user choose what the list is ordered by and in which direction. The choices MUST be, in this order: Make & model (the default), Est. value (the estimated replacement value), Price paid, Date acquired, Year of manufacture, Date added and Last changed.
+- **FR-002**: Each choice MUST have a usual direction, applied when it is chosen: highest first for amounts, newest first for dates and the year of manufacture, A to Z for Make & model. The menu's "Order" part MUST offer that direction and its reverse, worded for the choice: "Highest first" and "Lowest first", "Newest first" and "Oldest first", or "A to Z" and "Z to A".
 - **FR-003**: Firearms with nothing recorded for the chosen attribute MUST be listed after all the others in both directions. A recorded $0 MUST count as a value.
 - **FR-004**: Firearms that tie on the chosen attribute, and those with nothing recorded, MUST be ordered by make, then model, A to Z, then the order in which they were added, in both directions. Under Make & model, firearms with the same make and model MUST be in the order in which they were added.
 - **FR-005**: Dates MUST sort by their calendar order; "Date added" and "Last changed" MUST sort by the time, to the second, the record was added and last changed.
 - **FR-006**: The sort MUST apply within each group, leaving the groups in their usual order, and MUST apply to search results and to disposed firearms when they are shown, which are placed among the active ones by their own value of the attribute.
 - **FR-007**: The sort MUST apply alike to the list and tile views.
-- **FR-008**: The control MUST say the current attribute and direction on screen and in its accessible name, and MUST be operable by keyboard alone, following the pattern of the "Group by" control.
+- **FR-008**: The Sort by button MUST name the current choice and show an arrow for the direction on screen, and its accessible name MUST state both ("Sort by, Est. value, highest first"). The button and menu MUST be operable by keyboard alone and follow the "Group by" menu's pattern.
 - **FR-009**: The sort MUST be kept while the user moves between pages and records, as the search, grouping and filters are, and MUST start at Make & model, A to Z, each time a database is opened. It is not stored in the database or the machine's settings.
 - **FR-010**: Clearing the search, resetting the filters, changing the grouping and switching the view MUST NOT change the sort.
-- **FR-011**: When the list is sorted by an attribute the list layout doesn't show, the list MUST show that attribute's value for each firearm. [NEEDS CLARIFICATION: does the list show the sorted attribute (a column in the list, a line on each tile) when it isn't already shown, or only reorder?]
-- **FR-012**: Export's "Current results" MUST list the firearms in the order the page shows them.
-- **FR-013**: The Accessories page MUST have the same Sort by control, with the same choices that apply to accessories, the same defaults, missing-values and tie rules (ties by make, then model, then kind, then the order in which they were added), independent of the collection page's sort. [NEEDS CLARIFICATION: does the Accessories page get sorting now, or only the collection page?]
+- **FR-011**: When the list is sorted by Price paid, Date acquired, Year of manufacture, Date added or Last changed, each firearm MUST show that value as a quiet line under its serial number in the list layout, and the same line on its tile ("Paid $1,100", "Acquired Nov 15, 2024", "Made in 1978", "Added Nov 16, 2026", "Changed Nov 28, 2026"). A firearm with nothing recorded for it MUST show no line. Sorting by Est. value or Make & model, which the list already shows, MUST add no line.
+- **FR-012**: Export's "Current results" MUST list the firearms in the order the page shows them, followed, as today, by the firearms mounted on them that the results don't hold.
+- **FR-013**: The Accessories page MUST have the same Sort by menu with the same choices less Year of manufacture, its value choice named "Value" as its column is, the same usual directions, the same line (FR-011), under the serial number or, for an accessory with none, under its name, and the same missing-value and tie rules, ties falling back to make, then model, then kind (in the kinds list's order), then the order in which they were added, as the page orders accessories today. Its sort MUST be its own, independent of the collection page's, and MUST follow FR-009 and FR-010.
 - **FR-014**: Sorting MUST stay within the search budget: the sorted list returns within 500 ms at 10,000 records, for every attribute and direction, with and without a search and a grouping.
 - **FR-015**: The order of the Insurance page's lists, the value summary, the attention banner and the record pages MUST be unchanged.
 
 ### Key Entities
 
 - **Sort choice** (per list page): an attribute and a direction, beside the search, the grouping, the filters and the view in the page's browse state. Not stored.
-- **Firearm** (existing, 001): the sortable attributes are already recorded on it: estimated value, acquisition price, acquisition date, when it was added and when it was last changed.
-- **Accessory** (existing, 006): the same attributes.
+- **Firearm** (existing, 001): the sortable attributes are already recorded on it: make and model, estimated value, acquisition price, acquisition date, year of manufacture, when it was added and when it was last changed.
+- **Accessory** (existing, 006): the same attributes, less the year of manufacture, which it doesn't record.
 
 ## Success Criteria *(mandatory)*
 
@@ -144,7 +160,8 @@ A collector with optics, lights and suppressors wants the same sorting on the Ac
 
 ## Assumptions
 
-- "Replacement value" is the estimated replacement value the list shows as "Est. value"; "date added" is when the record was created and "date edited" is when it was last changed, which the record page already shows as "Record added" and "last changed". The control uses the list's and record page's words.
+- "Replacement value" is the estimated replacement value the list shows as "Est. value"; "date added" is when the record was created and "date edited" is when it was last changed, which the record page already shows as "Record added" and "last changed". The menu uses the list's, the form's and the record page's words: "Est. value" (the list's column), "Price paid", "Date acquired" and "Year of manufacture" (the form's labels), "Date added" and "Last changed".
+- The toolbar reads, in order: the search box, Group by, Sort by, Filter, Reset all (021), then the List/Tiles switch.
 - Every recorded acquisition date is a whole date (the form and the import accept only full dates), so dates compare correctly in calendar order.
 - Money is in whole dollars, as everywhere in the app.
 - The sort reorders the list; it never hides a firearm. The filters (spec 021, issue #14) choose which firearms are listed and the sort their order, so the two are independent and "Reset all" leaves the sort alone, as it leaves the grouping.
@@ -207,3 +224,5 @@ This feature was filed as GitHub issue #45, "Sort the collection by value, price
 Approving that pull, including this issue:
 
 > yes but there are still the 5 hour usage windows to deal with no matter what, so maintain the number of concurrent workers limit (4)
+
+**The owner's answers, 2026-11-29**, are quoted under [Clarifications](#clarifications).
