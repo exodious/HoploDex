@@ -182,6 +182,17 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
   - With 100 policies this is negligible next to 20,000 records.
   - **Tests:** `performance_test` and `import_largest_test` are unchanged.
 - **Rationale**: SC-005; constitution IV.
+- **Measured** (2026-11-28, the Linux dev container, release build, load average 2 to 6):
+  - **`get_export_scope`** at 10,000 firearms, 10,000 accessories and 100 policies, half the firearms scheduled: 21 ms for the whole collection, and 98 ms filtered to every active firearm with what is mounted on them, against the 1 s action budget (`performance_test`'s `the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus_10k_records`). The other 25 performance tests pass unchanged.
+  - **`import_largest_test`**, now with 100 policies at their maximum text, imported into an empty database:
+
+    | Run | Workbook import | CSV import | Reading | Memory rise |
+    |---|---|---|---|---|
+    | `main`, before this feature (two CSV files, the policy made beforehand) | 199.1 s | 200.7 s | 1.3 s / 0.84 s | 35 MB / 34 MB |
+    | This feature (three CSV files) | 208.5 s | 217.0 s | 1.4 s / 0.93 s | 35 MB / 2 MB |
+    | This feature, an earlier run (load average falling from 9) | 257.9 s | 198.3 s | 1.9 s / 0.86 s | 34 MB / 3 MB |
+
+    The runs vary by about 10% from one to the next, and the change shows no difference beyond that. The import has no budget (008 research.md); it runs in the background with progress, as before.
 
 ## §14 Attack surface and logging
 

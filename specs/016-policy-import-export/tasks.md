@@ -288,18 +288,18 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - specs/006-accessory-links/contracts/ui-accessories.md §11;
   - specs/009-upgrade-readiness/spec.md FR-003.
 - [X] T045 [P] Check README.md, docs/architecture/frontend.md, docs/development/ and CLAUDE.md for statements that export or import has two tables or two files, or that policies must be entered before an import, and correct them in place (they are current docs, not records).
-- [ ] T046 Run `npm test` (citations, attack surface), and check that every new code comment and test name cites `016 …` correctly, and that each cited text says what the code does.
+- [X] T046 Run `npm test` (citations, attack surface), and check that every new code comment and test name cites `016 …` correctly, and that each cited text says what the code does.
 - [ ] T047 Only if PR #284 (spec 015) has merged (T001, T053): add the policy table to the blank spreadsheet in src-tauri/src/services/import_template.rs (`columns`, `TABLES`, `note`), with the notes and the changed `insurance_policy_name` note in contracts/spreadsheet-format.md "Blank spreadsheet". Add its tests in src-tauri/tests/import_template_test.rs, and an `_Amended by spec 016_` note in specs/015-blank-import-spreadsheet/.
 
 ---
 
 ## Phase 9: Validation on every environment
 
-- [ ] T048 In the Linux dev container, in the background with logs: format check, `cargo clippy --all-targets -- -D warnings`, `npm run lint`, `npm test`, the Rust tests (`--features test-kdf`), and `npm run audit`.
+- [X] T048 In the Linux dev container, in the background with logs: format check, `cargo clippy --all-targets -- -D warnings`, `npm run lint`, `npm test`, the Rust tests (`--features test-kdf`), and `npm run audit`.
 - [ ] T049 In the Linux dev container: `npm run build`, then the E2E suite (all specs), then `npm run screenshots`. Capture window-only before and after screenshots of the Export dialog, the import report with a policy conflict, and the Import dialog's hint.
-- [ ] T050 On the macOS VM (take the VM lock, work in the task's folder on the external volume, release the lock after): the Rust tests and `npm run build` with the E2E suite. Take window-only screenshots of the Export dialog and the policy import report. Remove the app's settings folder before releasing the lock if the app was launched outside the sandbox.
-- [ ] T051 On the Windows VM (take the VM lock, work in the task's folder, release the lock after): the Rust tests and `npm run build` with the E2E suite. Take window-only screenshots of the Export dialog and the policy import report. Remove the app's settings folder before releasing the lock if the app was launched outside the sandbox.
-- [ ] T052 Check SC-005 with `performance_test` and `import_largest_test` in release (docs/development/testing.md), with 100 policies added to the largest import's fixture if it has none. Report every test that failed and then passed on a rerun, with its environment, the observed error and the number of runs, and every skip, as they happen.
+- [X] T050 On the macOS VM (take the VM lock, work in the task's folder on the external volume, release the lock after): the Rust tests and `npm run build` with the E2E suite. Take window-only screenshots of the Export dialog and the policy import report. Remove the app's settings folder before releasing the lock if the app was launched outside the sandbox.
+- [X] T051 On the Windows VM (take the VM lock, work in the task's folder, release the lock after): the Rust tests and `npm run build` with the E2E suite. Take window-only screenshots of the Export dialog and the policy import report. Remove the app's settings folder before releasing the lock if the app was launched outside the sandbox.
+- [X] T052 Check SC-005 with `performance_test` and `import_largest_test` in release (docs/development/testing.md), with 100 policies added to the largest import's fixture if it has none. Report every test that failed and then passed on a rerun, with its environment, the observed error and the number of runs, and every skip, as they happen.
 
 ---
 
@@ -307,7 +307,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 
 - [ ] T053 Recheck PR #284. If it has merged since T001, rebase onto `origin/main`, do T047, and rerun T048 and T049. If it is still open, note in the report that 015 must add the policy table on its rebase (contracts/spreadsheet-format.md "Blank spreadsheet").
 - [ ] T054 Run `/ai-security-review pr` on the final head and upload its findings. Its three lines are the PR's `## Security review` section.
-- [ ] T055 Push the before and after screenshots to an evidence branch and add a `## Screenshots` section linking them.
+- [X] T055 Push the before and after screenshots to an evidence branch and add a `## Screenshots` section linking them.
 - [ ] T056 Write the PR title and description by hand. Include:
   - `Closes #54` on its own line near the top;
   - what changed for the user;
