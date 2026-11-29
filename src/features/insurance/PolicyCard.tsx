@@ -283,7 +283,9 @@ function ScheduledTable({
                 ) : record.estimatedValue ? (
                   <Badge tone="ok">Covered</Badge>
                 ) : (
-                  <span className="hd-muted">No value set</span>
+                  <span className="hd-muted">
+                    {record.estimatedValue === 0 ? "Valued at $0" : "No value set"}
+                  </span>
                 )}
               </td>
             </tr>
@@ -294,8 +296,8 @@ function ScheduledTable({
   );
 }
 
-/** A titled list of records that link to their pages; the Insurance page's
- * "Not covered" lists. */
+/** A list of records that link to their pages, with an optional title; the
+ * Insurance page's "Uninsured" and "No estimated value" lists. */
 export function RecordLinkList({
   records,
   title,

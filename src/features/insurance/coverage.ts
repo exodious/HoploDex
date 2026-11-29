@@ -101,7 +101,11 @@ export function coverageStatus(
         : blanket
           ? "Blanket-covered"
           : "Not insured",
-      detail: "Add an estimated value to check coverage.",
+      // 020 FR-001: $0 is a value, with nothing to cover.
+      detail:
+        firearm.estimatedValue == null
+          ? "Add an estimated value to check coverage."
+          : "Valued at $0, so there's nothing to check coverage against.",
     };
   }
   return {

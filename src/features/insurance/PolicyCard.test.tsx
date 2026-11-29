@@ -383,3 +383,52 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
     expect(screen.queryByText("Notes")).not.toBeInTheDocument();
   });
 });
+
+// 020 US2-2, FR-007: a scheduled record valued at $0 reads "Valued at $0",
+// one with no value "No value set".
+describe("PolicyCard scheduled record with no value or $0 (020 US2-2)", () => {
+  it("reads No value set when unset and Valued at $0 at $0", () => {
+    const unset = firearmSummary(5, {
+      estimatedValue: null,
+      insurancePolicyId: 1,
+      scheduledCoverageAmount: 100,
+    });
+    const zero = accessorySummary(9, {
+      estimatedValue: 0,
+      insurancePolicyId: 1,
+      scheduledCoverageAmount: 100,
+    });
+    renderCard(
+      { ...base, blanketCoverageLimit: null },
+      {
+        firearms: [unset],
+        accessories: [zero],
+        summary: {
+          policyId: 1,
+          policyName: base.name,
+          isExpired: false,
+          isExpiringSoon: false,
+          individuallyScheduled: [
+            {
+              record: { kind: "firearm", id: 5 },
+              estimatedValue: 0,
+              scheduledAmount: 100,
+              underInsured: false,
+            },
+            {
+              record: { kind: "accessory", id: 9 },
+              estimatedValue: 0,
+              scheduledAmount: 100,
+              underInsured: false,
+            },
+          ],
+        },
+      },
+    );
+
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("No value set");
+    expect(rows[1]).toHaveTextContent("Valued at $0");
+    expect(rows[1]).not.toHaveTextContent("No value set");
+  });
+});

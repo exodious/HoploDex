@@ -97,6 +97,14 @@
   font-size: var(--text-lg);
 }
 
+/* 020 FR-002: a quiet note that the totals leave records with no value out. */
+.hd-overview__unvalued {
+  margin: var(--space-4) 0 0;
+  padding-top: var(--space-3);
+  border-top: 1px dashed var(--rule-strong);
+  color: var(--ink-2);
+}
+
 /* The firearms and accessories subtotals under the collection total. */
 .hd-value-split {
   display: flex;

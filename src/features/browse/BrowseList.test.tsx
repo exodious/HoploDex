@@ -349,3 +349,26 @@ describe("BrowseList mount details (006 US2-11)", () => {
     expect(cell).toHaveTextContent("G-1");
   });
 });
+
+// 020 US2-2, US3-1, FR-007: the coverage cell the Collection and Accessories
+// lists share tells a value left unset from a value of $0.
+describe("BrowseList coverage cell for a record with no value or $0 (020 US2-2)", () => {
+  it("reads No value set when unset and Valued at $0 at $0, never as a warning", () => {
+    const groups: VisibleGroup[] = [
+      {
+        key: "All",
+        firearms: [
+          summary({ id: 1, model: "Unset", estimatedValue: null }),
+          summary({ id: 2, model: "Zero", estimatedValue: 0 }),
+        ],
+        total: 2,
+      },
+    ];
+    render(<BrowseList groups={groups} groupBy={undefined} onSelect={vi.fn()} />);
+
+    const row = (model: string) => screen.getByText(`Glock ${model}`).closest("tr")!;
+    expect(within(row("Unset")).getByText("No value set")).toHaveClass("hd-muted");
+    expect(within(row("Zero")).getByText("Valued at $0")).toHaveClass("hd-muted");
+    expect(within(row("Zero")).queryByText("No value set")).toBeNull();
+  });
+});

@@ -19,8 +19,12 @@ export function CoverageCell({
   if (firearm.insuranceWarning !== "none") {
     return <InsuranceWarningBadge kind={firearm.insuranceWarning} />;
   }
-  if (!firearm.estimatedValue) {
+  // 020 FR-001: $0 is a value, so it isn't "No value set".
+  if (firearm.estimatedValue == null) {
     return <span className="hd-muted hd-coverage-note">No value set</span>;
+  }
+  if (firearm.estimatedValue === 0) {
+    return <span className="hd-muted hd-coverage-note">Valued at $0</span>;
   }
   return <Badge tone="ok">Covered</Badge>;
 }

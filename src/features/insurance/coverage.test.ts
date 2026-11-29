@@ -176,7 +176,15 @@ describe("coverageStatus", () => {
   it("stays neutral when there is no value to check", () => {
     const status = coverageStatus(firearm({ estimatedValue: null }), "none", undefined, blanket);
     expect(status.tone).toBe("neutral");
-    expect(status.detail).toMatch(/estimated value/i);
+    expect(status.detail).toBe("Add an estimated value to check coverage.");
+  });
+
+  // 020 US2-2, US3-1, FR-007: $0 is a value, with nothing to check coverage against.
+  it("says a record valued at $0 has nothing to check, with the same label and tone", () => {
+    const zero = coverageStatus(firearm({ estimatedValue: 0 }), "none", undefined, blanket);
+    const unset = coverageStatus(firearm({ estimatedValue: null }), "none", undefined, blanket);
+    expect(zero.detail).toBe("Valued at $0, so there's nothing to check coverage against.");
+    expect(zero).toMatchObject({ tone: unset.tone, label: unset.label });
   });
 
   it("does not track disposed firearms", () => {

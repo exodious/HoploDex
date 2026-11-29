@@ -1388,6 +1388,12 @@ pub fn seed_mounts(conn: &Connection) {
         ..base("Midwest Industries", "40 mm launcher", "MI-L-2210", "40 mm", OTHER)
     });
     add_accessory(accessory(KIND_LIGHT, "Streamlight", "TLR-1 HL", launcher));
+    // 020 US2: a sling that came with the carbine, whose value is counted in
+    // the carbine's, entered as $0: a value, shown as "Valued at $0".
+    add_accessory(AccessoryInput {
+        estimated_value: Some(0),
+        ..accessory(KIND_SLING, "Aero Precision", "Factory sling", carbine)
+    });
 
     // A rifle disposed of with its optic, which went with it and has no
     // price of its own (006 FR-014); its light was kept, so it is active and
