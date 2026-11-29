@@ -89,8 +89,8 @@ None: each story touches its own code. US1 (the helper), US2 (recognition and th
 
 ### Implementation for User Story 3
 
-- [X] T014 [US3] In `src-tauri/src/services/spreadsheet.rs` add `pub enum WrittenDate { Date(NaiveDate), Ambiguous(NaiveDate, NaiveDate), TwoDigitYear, NotADate }` and `pub fn read_written_date(text: &str) -> WrittenDate`, trying research.md §3's 16 `chrono` patterns in its order (day first before month first) with `NaiveDate::parse_from_str` on the trimmed text: no reading is `NotADate`; all readings below year 100 is `TwoDigitYear`; else drop those below 100 and one distinct date is `Date`, two `Ambiguous(day_first, month_first)`. No date-reading code of its own (owner, 2026-11-28)
-- [X] T015 [US3] In `src-tauri/src/commands/import_export.rs` add `fn import_date(column: &str, value: &Option<String>) -> Result<Option<String>, String>` (blank → as is; `Date` → `YYYY-MM-DD`; `NotADate` → the text unchanged, for the existing validation's message) and read `acquisition_date`, `disposition_date` and `registration_approved` in `parse_row`, and `acquisition_date` and `disposition_date` in `parse_accessory_row`, through it (018 FR-001, FR-005, FR-007)
+- [X] T014 [US3] In `src-tauri/src/services/spreadsheet.rs` add `pub enum WrittenDate { Date(NaiveDate), Ambiguous(NaiveDate, NaiveDate), ShortYear(usize), NotADate }` and `pub fn read_written_date(text: &str) -> WrittenDate`, trying research.md §3's 16 `chrono` patterns in its order (day first before month first) with `NaiveDate::parse_from_str` on the trimmed text: no reading is `NotADate`; all readings below year 1000, with no run of digits over three long, is `ShortYear(digits of the year)`; else drop those below 1000 and one distinct date is `Date`, two `Ambiguous(day_first, month_first)`. No date-reading code of its own (owner, 2026-11-28)
+- [X] T015 [US3] In `src-tauri/src/services/spreadsheet.rs` add `pub fn parse_import_date(column: &str, value: &Option<String>) -> Result<Option<String>, String>` (blank → as is; `Date` → `YYYY-MM-DD`; `NotADate` → the text unchanged, for the existing validation's message) and, in `src-tauri/src/commands/import_export.rs`, read `acquisition_date`, `disposition_date` and `registration_approved` in `parse_row`, and `acquisition_date` and `disposition_date` in `parse_accessory_row`, through it (018 FR-001, FR-005, FR-007)
 
 **Checkpoint**: written dates import (T012, T013 pass)
 
@@ -98,18 +98,18 @@ None: each story touches its own code. US1 (the helper), US2 (recognition and th
 
 ## Phase 6: User Story 4 - An Ambiguous Written Date Is Never Guessed Silently (Priority: P3)
 
-**Goal**: ambiguous dates and two-digit years fail their row with a message saying what to write.
+**Goal**: ambiguous dates and years of fewer than four digits fail their row with a message saying what to write.
 
 **Independent Test**: import a CSV with an ambiguous date, the same date both ways, a date only one way can read, and a two-digit year in each date column; the messages are as contracts/tauri-commands.md gives them.
 
 ### Tests for User Story 4
 
-- [X] T016 [P] [US4] Unit tests in `src-tauri/src/services/spreadsheet.rs` (018 US4-1 to US4-3, FR-006, FR-006a): `03/04/2024`, `03-04-2024`, `03.04.2024` are `Ambiguous(2024-04-03, 2024-03-04)`; `04/04/2024` is `Date(2024-04-04)`; `13/04/2024` and `04/13/2024` are `Date(2024-04-13)`; `3/1/24`, `1-Mar-24`, `24-03-01`, `Mar 1, 24` are `TwoDigitYear`
+- [X] T016 [P] [US4] Unit tests in `src-tauri/src/services/spreadsheet.rs` (018 US4-1 to US4-3, FR-006, FR-006a): `03/04/2024`, `03-04-2024`, `03.04.2024` are `Ambiguous(2024-04-03, 2024-03-04)`; `04/04/2024` is `Date(2024-04-04)`; `13/04/2024` and `04/13/2024` are `Date(2024-04-13)`; `3/1/24`, `1-Mar-24`, `24-03-01`, `Mar 1, 24` are `ShortYear(2)`, `13/04/202` `ShortYear(3)` and `13/04/2` `ShortYear(1)`
 - [X] T017 [P] [US4] Integration tests in `src-tauri/tests/import_dates_sheets_test.rs` (018 US4-1, FR-006, FR-006a): in every date column of both tables, `03/04/2024` fails the row with "{column}: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04." and `3/1/24` with "{column}: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01."; `04/04/2024` and `13/04/2024` import
 
 ### Implementation for User Story 4
 
-- [X] T018 [US4] With T015 (its `match` is exhaustive), in `import_date` (`src-tauri/src/commands/import_export.rs`), `Ambiguous(a, b)` → `Err("{column}: {text} could be {a:%-d %B %Y} or {b:%B %-d, %Y}. Write it as {a:%Y-%m-%d} or {b:%Y-%m-%d}.")` and `TwoDigitYear` → `Err("{column}: {text} has a two-digit year. Write the year in full, as in 2024-03-01.")`, `{text}` trimmed (018 FR-006, FR-006a, contracts/tauri-commands.md)
+- [X] T018 [US4] With T015 (its `match` is exhaustive), in `parse_import_date` (`src-tauri/src/services/spreadsheet.rs`), `Ambiguous(a, b)` → `Err("{column}: {text} could be {a:%-d %B %Y} or {b:%B %-d, %Y}. Write it as {a:%Y-%m-%d} or {b:%Y-%m-%d}.")` and `ShortYear(digits)` → `Err("{column}: {text} has a {one, two or three}-digit year. Write the year in full, as in 2024-03-01.")`, `{text}` trimmed (018 FR-006, FR-006a, contracts/tauri-commands.md)
 
 **Checkpoint**: ambiguous dates fail clearly (T016, T017 pass)
 
