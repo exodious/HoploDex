@@ -1132,7 +1132,7 @@ describe("Screenshots: the import report with a skipped sheet and an ambiguous d
     await settle();
     for (const theme of ["Light", "Dark"] as const) {
       await chooseTheme(theme);
-      await shot(`98-import-report-skipped-sheet-${theme.toLowerCase()}`);
+      await shot(`106-import-report-skipped-sheet-${theme.toLowerCase()}`);
     }
     await closeDialog();
     await chooseTheme("Light");
