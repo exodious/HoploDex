@@ -464,10 +464,11 @@ fn set_last_opened(config: &Path, moment: &str) {
 
 /// Copies the stored 0.1.0 database into `<dir>/Older/` and lists it first in
 /// the recent list, with the backup folder the app would choose for it
-/// (009 quickstart.md S1). `dir` is a checked sandbox. This build has no
-/// upgrade step to apply (the E2E build's extra step makes the copy need one,
-/// 009 research.md §14), so reading the copy's id opens it, which sets this
-/// computer's open marker; the marker is cleared again, as the fixture had it.
+/// (009 quickstart.md S1). `dir` is a checked sandbox. The copy has steps
+/// due (019's, and the E2E build's extra one, 009 research.md §14), so
+/// reading its id stops at the upgrade question and writes nothing; were none
+/// due, the open would set this computer's open marker, which is then cleared
+/// again, as the fixture had it.
 pub fn seed_older(dir: &Path) -> PathBuf {
     let paths = SandboxPaths::new(dir);
     let fixture = Path::new(env!("CARGO_MANIFEST_DIR")).join(OLDER_FIXTURE);

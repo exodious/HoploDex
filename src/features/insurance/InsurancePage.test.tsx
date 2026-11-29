@@ -214,6 +214,7 @@ beforeEach(() => {
     blanketCounts: { firearms: 0, accessories: 0 },
     unscheduleOutcome: "uninsured",
     otherPolicies: [],
+    documentCount: 0,
   });
 });
 

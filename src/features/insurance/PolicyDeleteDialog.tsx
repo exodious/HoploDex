@@ -14,6 +14,7 @@ import { useSessionScope } from "../session/sessionScope";
 import * as insuranceService from "./insuranceService";
 import type { InsurancePolicy, PolicyDeletionImpact, ScheduledFirearmsAction } from "./types";
 import "../firearms/forms.css";
+import "./insurance.css";
 
 export interface PolicyDeleteDialogProps {
   open: boolean;
@@ -133,6 +134,18 @@ function PolicyDeleteBody({
           </p>
         )}
         {!impact && !loadError && <p className="hd-form-note">Checking what this policy covers…</p>}
+
+        {/* 019 FR-006: only when it has documents, and how many. */}
+        {impact && impact.documentCount > 0 && (
+          <p className="hd-form-note hd-policy-delete__documents">
+            <Icon name="file" />
+            <span>
+              {impact.documentCount === 1
+                ? "Its document is deleted with it, and can't be recovered."
+                : `Its ${impact.documentCount} documents are deleted with it, and can't be recovered.`}
+            </span>
+          </p>
+        )}
 
         {impact?.isBlanketInForce && (
           <p className="hd-banner" role="note">

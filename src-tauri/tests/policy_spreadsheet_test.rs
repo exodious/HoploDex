@@ -21,6 +21,7 @@ use std::path::{Path, PathBuf};
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
+use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearm_ops};
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::import_export::{
@@ -30,7 +31,7 @@ use hoplodex_lib::commands::insurance::ops as insurance;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{DispositionType, FirearmInput, FirearmStatus};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::services::record_id;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::{POLICY_COLUMNS, SpreadsheetFormat};
@@ -688,6 +689,44 @@ fn us2_3_keep_leaves_the_policy_and_replace_takes_the_row_keeping_its_identifier
     assert_eq!(policy_of(&db.conn, "firearms", "Ruger"), Some(schedule));
     assert_eq!(policy_of(&db.conn, "accessories", "Leupold"), Some(schedule));
     assert_eq!(count(&db.conn, "insurance_policies"), 5);
+}
+
+/// 019 FR-010: replacing a policy's details through an import keeps its
+/// documents, since the policy is changed, never deleted and added again.
+#[test]
+fn replacing_a_policy_through_an_import_keeps_its_documents() {
+    let db = TestDb::new();
+    let ids = sample_collection(&db);
+    let schedule = ids["Collector Schedule"];
+    let content: &[u8] = b"%PDF-1.4 declarations page";
+    let attached = document_ops::add_document(
+        &db.conn,
+        DocumentOwner::Policy(schedule),
+        content,
+        "declarations.pdf",
+    )
+    .unwrap();
+    let dir = TempDir::new().unwrap();
+    let (path, _) = edited_policy_csv(
+        &db,
+        dir.path(),
+        "Collector Schedule",
+        &[("agent_contact", "agent@example.com")],
+    );
+
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&path]);
+    let replaced = resolve_all(&db, &store, &result, "overwrite");
+
+    assert!(replaced.unresolved.is_empty(), "{:?}", replaced.unresolved);
+    let policy = insurance::get_policy(&db.conn, schedule).unwrap();
+    assert_eq!(policy.agent_contact.as_deref(), Some("agent@example.com"));
+    let listed = document_ops::list_documents(&db.conn, DocumentOwner::Policy(schedule)).unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].id, attached.id);
+    let kept = document_ops::get_document(&db.conn, attached.id).unwrap();
+    assert_eq!(kept.file_bytes, content);
+    assert_eq!(kept.original_filename, "declarations.pdf");
 }
 
 /// 016 US2-4, Edge Cases: a replacement the policy form refuses (another

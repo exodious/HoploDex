@@ -665,3 +665,63 @@ fn deleting_the_record_that_owned_a_document_wipes_its_filename_too() {
         assert_eq!(freelist_count(&db.conn), 0, "freed pages were left in the file");
     }
 }
+
+/// 019 US2-3, 019 FR-005, 019 research.md §4: deleting a policy deletes its
+/// documents, and neither their content nor their names (in the table or in
+/// the document-names index's trigram pieces) stay in the file.
+#[test]
+fn deleting_a_policy_wipes_its_documents_and_their_names() {
+    use hoplodex_lib::commands::insurance::ops as insurance_ops;
+    use hoplodex_lib::models::record::DocumentOwner;
+
+    const NAME: &str = "Qzvkw rider letter.pdf";
+    // Lowercased trigram pieces of the name (0002_fts5.sql).
+    const INDEX_TOKENS: [&str; 3] = ["qzv", "zvk", "vkw"];
+    let contains = |haystack: &[u8], needle: &str| {
+        haystack.windows(needle.len()).any(|window| window == needle.as_bytes())
+    };
+    let db = TestDb::new();
+    let scratch = tempfile::TempDir::new().unwrap();
+    let policy = insurance_ops::create_policy(
+        &db.conn,
+        &support::policy("Rider", "2001-01-01", "2098-01-01", None),
+    )
+    .unwrap();
+    let kept = insurance_ops::create_policy(
+        &db.conn,
+        &support::policy("Kept", "2001-01-01", "2098-01-01", None),
+    )
+    .unwrap();
+    let owner = DocumentOwner::Policy(policy.id);
+    document_ops::add_document(&db.conn, owner, &marker_document(), NAME).unwrap();
+    document_ops::add_document(&db.conn, owner, &marker_document(), "second.pdf").unwrap();
+    let other = document_ops::add_document(
+        &db.conn,
+        DocumentOwner::Policy(kept.id),
+        b"%PDF-1.4 kept",
+        "kept.pdf",
+    )
+    .unwrap();
+    // Guard: the search sees the content, the name and its index pieces.
+    let before = decrypted_export(&db.conn, scratch.path());
+    assert!(count_marker(&before) > 0);
+    assert!(contains(&before, NAME));
+    for token in INDEX_TOKENS {
+        assert!(contains(&before, token), "the full-text index holds {token:?}");
+    }
+    let size_before = file_size(&db.conn);
+
+    insurance_ops::delete_policy(&db.conn, policy.id, true, None).unwrap();
+
+    assert_wiped(&db.conn, size_before, scratch.path());
+    let after = decrypted_export(&db.conn, scratch.path());
+    assert!(!contains(&after, NAME), "the name is still in the database");
+    for token in INDEX_TOKENS {
+        assert!(!contains(&after, token), "the index kept {token:?}");
+    }
+    // Another policy's document is untouched.
+    assert_eq!(
+        document_ops::get_document(&db.conn, other.id).unwrap().file_bytes,
+        b"%PDF-1.4 kept"
+    );
+}

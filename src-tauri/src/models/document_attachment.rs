@@ -1,7 +1,7 @@
 use rusqlite::Row;
 use serde::Serialize;
 
-use crate::models::record::RecordRef;
+use crate::models::record::DocumentOwner;
 use crate::services::document_types::from_recorded;
 use crate::services::preview::availability::PdfAvailability;
 
@@ -18,7 +18,7 @@ pub enum PreviewKind {
 #[derive(Debug, Clone)]
 pub struct DocumentAttachment {
     pub id: i64,
-    pub owner: RecordRef,
+    pub owner: DocumentOwner,
     pub file_bytes: Vec<u8>,
     pub original_filename: String,
     pub mime_type: String,
@@ -29,7 +29,7 @@ impl DocumentAttachment {
     pub fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,
-            owner: RecordRef::from_owner_row(row)?,
+            owner: DocumentOwner::from_owner_row(row)?,
             file_bytes: row.get("file_bytes")?,
             original_filename: row.get("original_filename")?,
             mime_type: row.get("mime_type")?,
@@ -45,7 +45,7 @@ impl DocumentAttachment {
 #[derive(Debug, Clone)]
 pub struct DocumentInfo {
     pub id: i64,
-    pub owner: RecordRef,
+    pub owner: DocumentOwner,
     pub original_filename: String,
     pub mime_type: String,
     pub created_at: String,
@@ -54,12 +54,12 @@ pub struct DocumentInfo {
 impl DocumentInfo {
     /// The columns [`DocumentInfo::from_row`] reads.
     pub const COLUMNS: &str =
-        "id, firearm_id, accessory_id, original_filename, mime_type, created_at";
+        "id, firearm_id, accessory_id, policy_id, original_filename, mime_type, created_at";
 
     pub fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,
-            owner: RecordRef::from_owner_row(row)?,
+            owner: DocumentOwner::from_owner_row(row)?,
             original_filename: row.get("original_filename")?,
             mime_type: row.get("mime_type")?,
             created_at: row.get("created_at")?,
@@ -87,7 +87,7 @@ impl From<DocumentAttachment> for DocumentInfo {
 #[serde(rename_all = "camelCase")]
 pub struct DocumentSummary {
     pub id: i64,
-    pub owner: RecordRef,
+    pub owner: DocumentOwner,
     pub original_filename: String,
     pub mime_type: String,
     pub created_at: String,

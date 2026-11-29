@@ -25,6 +25,7 @@ Not in the table:
 - in-force status (worked out from the dates);
 - the records scheduled under the policy (they name it in their own rows);
 - documents (none exist, #118).
+  _Amended by [spec 019](../019-policy-documents/data-model.md): policies can have documents now (`document_attachments.policy_id`); the table still holds none of them (019 FR-010)._
 
 ## Rust shapes (services/spreadsheet.rs)
 

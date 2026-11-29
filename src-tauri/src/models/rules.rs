@@ -34,8 +34,8 @@ pub const MAX_LONG_TEXT_CHARS: usize = 4_000;
 /// `src/features/media/attachmentLimits.ts`.
 pub const MAX_PHOTOS_PER_RECORD: u32 = 50;
 
-/// The most documents one firearm or accessory may have (001 FR-010,
-/// amended 2026-10-11). Mirrored as `MAX_DOCUMENTS_PER_RECORD` in
+/// The most documents one firearm, accessory or insurance policy may have
+/// (001 FR-010, amended 2026-10-11; 019 US1-7). Mirrored as `MAX_DOCUMENTS_PER_RECORD` in
 /// `src/features/media/attachmentLimits.ts`.
 pub const MAX_DOCUMENTS_PER_RECORD: u32 = 50;
 
@@ -52,7 +52,8 @@ pub const MAX_PHOTO_BYTES: u64 = 15 * MIB;
 pub const MAX_DOCUMENT_BYTES: u64 = 30 * MIB;
 
 /// The most bytes one firearm's or accessory's photos and documents may hold
-/// together (001 FR-007 and FR-010, amended 2026-11-04).
+/// together, or one policy's documents (001 FR-007 and FR-010, amended
+/// 2026-11-04; 019 research.md §3).
 pub const MAX_ATTACHMENT_BYTES_PER_RECORD: u64 = GIB;
 
 /// `15 MiB`, `1 GiB`: a size limit as the app's messages write it.

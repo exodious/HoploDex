@@ -20,6 +20,7 @@ Every rule not named here is unchanged:
 
 - `{base}` and the reservation are as before (#68, #74): an export reserves every file it writes as new, and a name is free only if all of them are.
 - Policies have no photos and no documents (FR-004), so `{base}_photos/` holds none of theirs.
+  _Amended by [spec 019](../../019-policy-documents/spec.md): policies can have documents now; the export writes none of them, as for every record (019 FR-010)._
 
 **Which policies** (FR-003):
 - **Whole collection**: every policy (current, expired, future, and one no record names).

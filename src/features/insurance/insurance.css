@@ -386,3 +386,16 @@
 .hd-policy__name:focus {
   outline: none;
 }
+
+/* 019 FR-002: the policy page lays its card and documents out as a record
+   page does, but starts with the grid, so it has no space above it. */
+.hd-record__grid.hd-policy-page__grid {
+  margin-top: 0;
+}
+
+/* 019 FR-006: the delete dialog's line about the policy's documents. */
+.hd-policy-delete__documents {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+}

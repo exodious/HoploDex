@@ -90,6 +90,139 @@ impl RecordRef {
     }
 }
 
+/// What owns a document: a firearm, an accessory or an insurance policy
+/// (019 FR-001, 019 research.md §1). Its own type, so a policy can't reach
+/// what takes a [`RecordRef`] (mounts, lists, links, photos, history). Named
+/// over IPC as `{ kind, id }`, as a `RecordRef` is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum DocumentOwner {
+    Firearm(i64),
+    Accessory(i64),
+    Policy(i64),
+}
+
+/// [`DocumentOwner`]'s kinds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DocumentOwnerKind {
+    Firearm,
+    Accessory,
+    Policy,
+}
+
+impl From<RecordRef> for DocumentOwner {
+    fn from(record: RecordRef) -> Self {
+        match record {
+            RecordRef::Firearm(id) => Self::Firearm(id),
+            RecordRef::Accessory(id) => Self::Accessory(id),
+        }
+    }
+}
+
+impl DocumentOwner {
+    pub fn new(kind: DocumentOwnerKind, id: i64) -> Self {
+        match kind {
+            DocumentOwnerKind::Firearm => Self::Firearm(id),
+            DocumentOwnerKind::Accessory => Self::Accessory(id),
+            DocumentOwnerKind::Policy => Self::Policy(id),
+        }
+    }
+
+    pub fn kind(&self) -> DocumentOwnerKind {
+        match self {
+            Self::Firearm(_) => DocumentOwnerKind::Firearm,
+            Self::Accessory(_) => DocumentOwnerKind::Accessory,
+            Self::Policy(_) => DocumentOwnerKind::Policy,
+        }
+    }
+
+    pub fn id(&self) -> i64 {
+        match self {
+            Self::Firearm(id) | Self::Accessory(id) | Self::Policy(id) => *id,
+        }
+    }
+
+    /// The `(firearm_id, accessory_id, policy_id)` columns that hold this
+    /// owner on `document_attachments`: exactly one is set.
+    pub fn owner_columns(&self) -> (Option<i64>, Option<i64>, Option<i64>) {
+        match self {
+            Self::Firearm(id) => (Some(*id), None, None),
+            Self::Accessory(id) => (None, Some(*id), None),
+            Self::Policy(id) => (None, None, Some(*id)),
+        }
+    }
+
+    /// Reads a `document_attachments` row's owner; the table's `CHECK`
+    /// allows exactly one of the three to be set.
+    pub fn from_owner_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Self> {
+        let firearm_id: Option<i64> = row.get("firearm_id")?;
+        let accessory_id: Option<i64> = row.get("accessory_id")?;
+        let policy_id: Option<i64> = row.get("policy_id")?;
+        match (firearm_id, accessory_id, policy_id) {
+            (Some(id), None, None) => Ok(Self::Firearm(id)),
+            (None, Some(id), None) => Ok(Self::Accessory(id)),
+            (None, None, Some(id)) => Ok(Self::Policy(id)),
+            _ => Err(rusqlite::Error::InvalidQuery),
+        }
+    }
+
+    /// What the user calls it: "firearm", "accessory" or "policy".
+    pub fn noun(&self) -> &'static str {
+        match self {
+            Self::Firearm(_) => "firearm",
+            Self::Accessory(_) => "accessory",
+            Self::Policy(_) => "policy",
+        }
+    }
+
+    /// The table the owner lives in.
+    pub fn table(&self) -> &'static str {
+        match self {
+            Self::Firearm(_) => "firearms",
+            Self::Accessory(_) => "accessories",
+            Self::Policy(_) => "insurance_policies",
+        }
+    }
+
+    /// The owner column on `document_attachments` (and, for a firearm or an
+    /// accessory, on `photos`).
+    pub fn owner_column(&self) -> &'static str {
+        match self {
+            Self::Firearm(_) => "firearm_id",
+            Self::Accessory(_) => "accessory_id",
+            Self::Policy(_) => "policy_id",
+        }
+    }
+
+    /// Whether it can have photos: a policy can't (019 FR-007).
+    pub fn has_photos(&self) -> bool {
+        !matches!(self, Self::Policy(_))
+    }
+}
+
+/// The IPC form of [`DocumentOwner`].
+#[derive(Deserialize)]
+struct DocumentOwnerWire {
+    kind: DocumentOwnerKind,
+    id: i64,
+}
+
+impl Serialize for DocumentOwner {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut state = serializer.serialize_struct("DocumentOwner", 2)?;
+        state.serialize_field("kind", &self.kind())?;
+        state.serialize_field("id", &self.id())?;
+        state.end()
+    }
+}
+
+impl<'de> Deserialize<'de> for DocumentOwner {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let wire = DocumentOwnerWire::deserialize(deserializer)?;
+        Ok(Self::new(wire.kind, wire.id))
+    }
+}
+
 /// The IPC form of [`RecordRef`].
 #[derive(Deserialize)]
 struct RecordRefWire {

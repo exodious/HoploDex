@@ -19,7 +19,7 @@ throwaway sandbox, shoots it and the create dialog, unlocks "Main collection"
 with the seed's passphrase, and walks the main screens and dialogs
 (collection list and tiles, a full record, the record scrolled so its pinned
 strip shows, the edit/coverage/dispose dialogs, the unsaved-changes question,
-add firearm, insurance, a policy, import and export), then the database menu's
+add firearm, insurance, a policy and its delete dialog, import and export), then the database menu's
 dialogs (settings, change passphrase, restore from a backup, the guide), the
 pending-changes question after a lock, the closing screen with its backup
 bar, and "Shared collection" refused as open on another computer. Then `e2e/screenshots/first-run.e2e.ts`, in an

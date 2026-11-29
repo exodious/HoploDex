@@ -9,20 +9,23 @@ _Part of the [architecture docs](../architecture.md)._
 
 `models/record.rs` has `RecordRef` (firearm or accessory by id) and
 `RecordLabel`, the one shape for "a record" in a mount, a list or a link;
-photos, documents and disposition history take an `owner: RecordRef` rather than
-a firearm id.
+photos and disposition history take an `owner: RecordRef` rather than a
+firearm id. Documents take a `DocumentOwner`, which is a firearm, an accessory
+or an insurance policy (019), so a policy can own documents without reaching
+anything that takes a `RecordRef`; a `RecordRef` converts into one.
 
 `models/rules.rs` holds the amount, date, disposition and insurance rules a
 firearm and an accessory share, so the two can't judge them differently, and the
 free-text maximums (`MAX_SHORT_TEXT_CHARS` 200, `MAX_LONG_TEXT_CHARS` 4,000,
 `check_text_length`; the entry fields keep `MAX_ENTRY_CHARS` 100) that save and
 import both check, mirrored in `src/lib/textLimits.ts`, and the most photos and
-documents one record may have (`MAX_PHOTOS_PER_RECORD`,
+documents one record, or one policy's documents, may have (`MAX_PHOTOS_PER_RECORD`,
 `MAX_DOCUMENTS_PER_RECORD`, 50 each; `ATTACHMENT_LIMIT_REACHED`) mirrored in
 `src/features/media/attachmentLimits.ts`, and the most bytes (`MAX_PHOTO_BYTES`
 15 MiB and `MAX_DOCUMENT_BYTES` 30 MiB a file, the two mirrored there too, and
 `MAX_ATTACHMENT_BYTES_PER_RECORD` 1 GiB for a record's photos and documents
-together, which only the backend holds; `ATTACHMENT_TOO_LARGE`).
+together, or a policy's documents, which only the backend holds;
+`ATTACHMENT_TOO_LARGE`).
 
 ## `services/`
 

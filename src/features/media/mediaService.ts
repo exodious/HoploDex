@@ -3,6 +3,7 @@ import type { RecordRef } from "../mounts/types";
 import type { SessionScope } from "../session/sessionScope";
 import type {
   DocumentOpening,
+  DocumentOwner,
   DocumentSummary,
   DocumentType,
   PdfEndReason,
@@ -59,7 +60,10 @@ export function getPhotoOriginal(scope: SessionScope, photoId: number): Promise<
   return scope.invoke<ArrayBuffer>("get_photo_original", { photoId });
 }
 
-export function listDocuments(scope: SessionScope, owner: RecordRef): Promise<DocumentSummary[]> {
+export function listDocuments(
+  scope: SessionScope,
+  owner: DocumentOwner,
+): Promise<DocumentSummary[]> {
   return scope.invoke<DocumentSummary[]>("list_documents", { owner });
 }
 
@@ -72,7 +76,7 @@ export function listDocumentTypes(scope: SessionScope): Promise<DocumentType[]> 
 /** The type recorded is the one the backend's content check finds, so none is sent. */
 export function addDocument(
   scope: SessionScope,
-  owner: RecordRef,
+  owner: DocumentOwner,
   fileBytes: number[],
   originalFilename: string,
 ): Promise<DocumentSummary> {
@@ -82,7 +86,7 @@ export function addDocument(
 /** Attaches a document from a file on disk — what a drop onto the window delivers. */
 export function addDocumentFromPath(
   scope: SessionScope,
-  owner: RecordRef,
+  owner: DocumentOwner,
   path: string,
 ): Promise<DocumentSummary> {
   return scope.invoke<DocumentSummary>("add_document_from_path", { owner, path });

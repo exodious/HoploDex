@@ -279,6 +279,8 @@ from one scan of `mounts`. It answers `host_of`, `chain`, `below`
 
 Each of `photos`, `document_attachments` and `disposition_history`:
 
+_Amended by [spec 019](../019-policy-documents/data-model.md#entity-document-document_attachments-changed): `document_attachments` also has `policy_id`, and its check holds exactly one of the three owners; the Rust model's owner is a `DocumentOwner`._
+
 ```sql
 firearm_id INTEGER REFERENCES firearms (id) ON DELETE CASCADE,        -- was NOT NULL
 accessory_id INTEGER REFERENCES accessories (id) ON DELETE CASCADE,   -- new

@@ -75,6 +75,7 @@ Before exporting, the collector reads what the export dialog says will be writte
 2. **Given** a collection of 49 firearms, 24 accessories and 6 policies, **When** the user opens the export dialog with no filter active, **Then** it says what it exports with the policy count ("Exports 49 firearms, 24 accessories and 6 insurance policies.").
 3. **Given** a filtered collection page, **When** the user chooses "Current results", **Then** the export holds the policies its firearm and accessory rows name plus every blanket policy (a blanket policy covers every unscheduled item while it is in force, so the exported unscheduled items keep their coverage in another database), and the dialog counts them.
 4. **Given** a policy with documents, **When** documents on policies exist (issue #118), **Then** this feature exports none: policies have no documents yet, and the export writes no documents for any record.
+   _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record (019 FR-010), and #291 tracks exporting them._
 
 ---
 
@@ -121,6 +122,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 - **FR-002**: The policy table MUST hold every field of a policy (001 FR-027): its record identifier (009 FR-001), name, policy number, insurance company, blanket coverage limit (blank for a policy with none), effective start and end dates, company contact, agent name, agent contact and notes. Nothing worked out from the dates (in force, expired, expiring) is written. Column names and positions are set in the spreadsheet contract.
 - **FR-003**: An export of the whole collection MUST include every policy: current, expired and future, whether or not any record names it. An export of the collection page's filtered results MUST include the policies its firearm and accessory rows name plus every blanket policy, and no other (US3-3).
 - **FR-004**: Policies have no documents yet (issue #118), so the export writes no policy documents; when #118 adds them, whether they are exported is decided with the rule that the export writes no documents for any record.
+  _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record, and an import that changes a policy's details keeps them (019 FR-010). Exporting them is #291._
 - **FR-005**: When the export includes a policy, the export dialog's statement of what leaves the encrypted database MUST name insurance policies, with their policy numbers and the company's and agent's contacts (constitution V; as 005 FR-020 and 006 FR-021). The statement MUST be its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts." The dialog's counts MUST include the number of policies the chosen scope exports, and the export's success message MUST count the policies it wrote.
 - **FR-006**: The CSV export's result MUST name the policy file when one is written, as it names the accessory file.
 
@@ -159,6 +161,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 - **No schema change**: policies already carry a record identifier (009 FR-001) and unique names (009 FR-007), so the policy table needs only spreadsheet and import logic.
 - **The policy form's rules are the import's rules**: a policy row is saved through the same checks as the form, so no import can leave the collection in a state the form wouldn't allow, including overlapping blanket policies (001 FR-036).
 - **Policies have no photos or documents** (issue #118), so the export's photos folder holds none of theirs.
+  _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now, still no photos; the export writes no documents for any record (019 FR-010)._
 - **Policy names stay the link**: firearm and accessory rows keep naming their policy by name (009 FR-006); this feature doesn't add a policy identifier column to them.
 - **Few policies**: a collection has a handful of policies, so the policy table adds little to an export's or import's time.
 
@@ -244,5 +247,6 @@ Issue comment, 2026-10-18:
 - *Order and validation* → policy rows first, through the policy form's rules; a firearm or accessory row whose policy row failed fails too (FR-008, FR-011, FR-012).
 - *Blanket coverage* → the form's rule, at most one blanket policy in force on any day, applied in file order (FR-008, Assumptions).
 - *Documents* → none: policies have none yet (FR-004).
+  _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record (019 FR-010), and #291 tracks exporting them._
 - *Export dialog disclosure* → its own sentence naming policy numbers and contacts, and policy counts (FR-005).
 - *Scope* → a filtered export takes the policies its rows name plus the blanket policies (FR-003).

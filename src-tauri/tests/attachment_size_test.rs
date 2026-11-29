@@ -340,7 +340,7 @@ fn a_crafted_view_of_a_huge_zeroblob_is_refused_at_open_and_never_made() {
             "DROP TABLE document_attachments;
              CREATE VIEW document_attachments AS
                  SELECT 1 AS id, 'crafted' AS uid, {firearm_id} AS firearm_id,
-                        NULL AS accessory_id, zeroblob(900000000) AS file_bytes,
+                        NULL AS accessory_id, NULL AS policy_id, zeroblob(900000000) AS file_bytes,
                         'crafted.pdf' AS original_filename, 'application/pdf' AS mime_type,
                         '2026-01-01T00:00:00Z' AS created_at;"
         ))
@@ -424,4 +424,38 @@ fn a_photo_takes_the_type_its_first_bytes_show_and_a_non_photo_is_refused() {
         photo_ops::add_photo(&db.conn, owner, b"%PDF-1.4 a receipt", "photo.png").unwrap_err();
     assert_eq!(err.message, "photo.png isn't a JPEG or PNG photo.");
     assert_eq!(count(&db, "photos"), 2);
+}
+
+/// 019 US1-8, 019 research.md §3: a policy's documents can total 1 GiB, as a
+/// record's photos and documents can; a policy has no photos, so the message
+/// names only documents.
+#[test]
+fn a_policy_takes_documents_up_to_1_gib_and_refuses_one_past_it() {
+    use hoplodex_lib::commands::insurance::ops as insurance_ops;
+    use hoplodex_lib::models::record::DocumentOwner;
+
+    let db = TestDb::new();
+    let input = support::policy("Rider", "2001-01-01", "2098-01-01", None);
+    let policy_id = insurance_ops::create_policy(&db.conn, &input).unwrap().id;
+    let owner = DocumentOwner::Policy(policy_id);
+    let mut filler = MAX_ATTACHMENT_BYTES_PER_RECORD - 100;
+    while filler > 0 {
+        let size = filler.min(MAX_DOCUMENT_BYTES);
+        db.conn
+            .execute(
+                "INSERT INTO document_attachments
+                    (uid, policy_id, file_bytes, original_filename, mime_type, created_at)
+                 VALUES (?1, ?2, zeroblob(?3), 'stored.pdf', 'application/pdf', datetime('now'))",
+                rusqlite::params![support::uid(), policy_id, size as i64],
+            )
+            .unwrap();
+        filler -= size;
+    }
+
+    let err = document_ops::add_document(&db.conn, owner, &[b'a'; 101], "over.txt")
+        .expect_err("a document past the policy's total is refused");
+    assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
+    assert_eq!(err.message, "This policy's documents can total at most 1 GiB.");
+    assert_eq!(err.details.as_deref(), Some(&json!({ "limit": MAX_ATTACHMENT_BYTES_PER_RECORD })));
+    document_ops::add_document(&db.conn, owner, &[b'a'; 100], "at.txt").unwrap();
 }

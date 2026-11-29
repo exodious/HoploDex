@@ -72,6 +72,8 @@ pub struct PolicyDeletionImpact {
     /// blanket policy is in force once this one is gone, else `"uninsured"`.
     pub unschedule_outcome: &'static str,
     pub other_policies: Vec<OtherPolicy>,
+    /// The policy's documents, deleted with it (019 FR-006).
+    pub document_count: usize,
 }
 
 /// A policy as listed: its record plus derived status (in force, expiring,
@@ -372,6 +374,13 @@ pub mod ops {
             .map(|p| OtherPolicy { id: p.id, name: p.name.clone(), is_expired: p.is_expired })
             .collect();
         other_policies.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+        let document_count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM document_attachments WHERE policy_id = :id",
+                named_params! { ":id": id },
+                |row| row.get(0),
+            )
+            .map_err(CommandError::from_db)?;
 
         Ok(PolicyDeletionImpact {
             is_expired: status.is_expired,
@@ -384,6 +393,7 @@ pub mod ops {
             }),
             unschedule_outcome: if another_blanket_in_force { "blanket" } else { "uninsured" },
             other_policies,
+            document_count: document_count as usize,
         })
     }
 
@@ -476,9 +486,16 @@ pub mod ops {
             }
         }
 
+        // ON DELETE CASCADE takes the policy's documents with it (019 FR-005).
         conn.execute("DELETE FROM insurance_policies WHERE id = :id", named_params! { ":id": id })
             .map_err(CommandError::from_db)?;
         tx.commit().map_err(CommandError::from_db)?;
+        // Their names were in the document-names index: merge it and return
+        // their space, leaving none of them behind, as deleting a firearm
+        // does (019 research.md §4).
+        if impact.document_count > 0 {
+            crate::db::reclaim_deleted_record(conn);
+        }
         Ok(DeletePolicyResult { deleted: true, moved_count, unscheduled_count })
     }
 

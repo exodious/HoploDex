@@ -18,11 +18,12 @@ use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::import_export::{ExportRecords, ImportSessionStore};
+use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db::upgrade::{self, UpgradeError};
 use hoplodex_lib::logging::{self, file};
 use hoplodex_lib::models::database::{CloseReason, Draft, DraftKind, DraftMode};
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::models::troubleshooting_log::LogState;
 use hoplodex_lib::services::backups;
 use hoplodex_lib::services::machine_settings::MachineSettings;
@@ -255,7 +256,7 @@ fn an_upgrades_broken_links_are_logged_once_for_each_table() {
 /// What the journey plants: a user name in the home folder, and text in the
 /// database's folder and name, a record, a photo's and a document's names, a
 /// draft and two passphrases. 013 US2-1 to US2-5.
-const PLANTED: [&str; 12] = [
+const PLANTED: [&str; 13] = [
     "USERNAME-PLANTED",
     "FOLDER-PLANTED",
     "DBNAME-PLANTED",
@@ -268,6 +269,7 @@ const PLANTED: [&str; 12] = [
     "DRAFT-PLANTED",
     "PASSPHRASE-PLANTED",
     "EXPORT-PLANTED",
+    "POLICY-PLANTED",
 ];
 
 fn all_text_below(folder: &Path, found: &mut Vec<PathBuf>) {
@@ -361,6 +363,16 @@ fn journey(root: &Path) {
             // second record with the same serial.
             let _ = document_ops::add_document(conn, on, b"not a pdf", "DOCUMENT-PLANTED.pdf");
             let _ = firearm_ops::create_firearm(conn, &record, false, None);
+            // 019 FR-012: a policy's document, one refused, and the policy
+            // deleted with it, name neither.
+            let policy = insurance_ops::create_policy(
+                conn,
+                &support::policy("POLICY-PLANTED", "2001-01-01", "2098-01-01", None),
+            )?;
+            let of = DocumentOwner::Policy(policy.id);
+            document_ops::add_document(conn, of, b"%PDF-1.4 sample", "POLICY-PLANTED letter.pdf")?;
+            let _ = document_ops::add_document(conn, of, b"not a pdf", "POLICY-PLANTED.pdf");
+            insurance_ops::delete_policy(conn, policy.id, true, None)?;
             Ok(firearm)
         })
         .unwrap();

@@ -137,7 +137,7 @@ function readmeLicenseSection(): string {
   return section[1];
 }
 
-describe("010 FR-019 research.md §15 - the README's license notice", () => {
+describe("010 FR-019, 010 research.md §15 - the README's license notice", () => {
   it("has a License section with the copyright line and the GPL-3.0-only notice", () => {
     const section = joinLines(readmeLicenseSection());
     expect(section).toContain("Copyright (C) 2026 exodious and the HoploDex contributors");

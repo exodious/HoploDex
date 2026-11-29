@@ -47,6 +47,7 @@ use hoplodex_lib::commands::accessories::{
 };
 use hoplodex_lib::commands::backups::ops as backups_ops;
 use hoplodex_lib::commands::databases::ops::{self as databases_ops, Unlock};
+use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::entries::{SuggestEntriesInput, ops as entry_ops};
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::firearms::{DisposeInput, GroupBy, ListFirearmsInput};
@@ -59,7 +60,7 @@ use hoplodex_lib::models::database::{
     BackupLocationInput, BackupOutcome, BackupSettingsInput, CloseReason, ExistingBackupsChoice,
 };
 use hoplodex_lib::models::firearm::{FirearmInput, Origin};
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::services::backups;
 use hoplodex_lib::services::entry_text::EntryField;
 use hoplodex_lib::services::insurance_status::InsuranceWarning;
@@ -655,6 +656,42 @@ fn deleting_a_firearm_completes_within_the_interactive_budget_at_10k_records() {
     assert!(
         elapsed.as_millis() < 1_000,
         "delete (with vacuum) took {}ms at {RECORD_COUNT} records; budget is 1000ms",
+        elapsed.as_millis()
+    );
+}
+
+/// 019 SC-004: a policy's 50 documents list within the action budget at
+/// 10,000 firearms, and deleting the policy with them, which vacuums the file,
+/// stays within it too.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn a_policys_documents_list_and_delete_within_the_interactive_budget_at_10k_records() {
+    let _alone = one_at_a_time();
+    let db = seeded_firearms();
+    let input = policy("Perf rider", "2020-01-01", "2099-01-01", None);
+    let policy_id = insurance_ops::create_policy(&db.conn, &input).unwrap().id;
+    let owner = DocumentOwner::Policy(policy_id);
+    for n in 0..50 {
+        document_ops::add_document(&db.conn, owner, b"%PDF-1.4 perf", &format!("Page {n}.pdf"))
+            .unwrap();
+    }
+
+    let started = Instant::now();
+    let listed = document_ops::list_documents(&db.conn, owner).unwrap();
+    let elapsed = started.elapsed();
+    assert_eq!(listed.len(), 50);
+    assert!(
+        elapsed.as_millis() < 1_000,
+        "a policy's 50 documents listed in {}ms at {RECORD_COUNT} records; budget is 1000ms",
+        elapsed.as_millis()
+    );
+
+    let started = Instant::now();
+    insurance_ops::delete_policy(&db.conn, policy_id, true, None).unwrap();
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed.as_millis() < 1_000,
+        "deleting a policy with 50 documents took {}ms at {RECORD_COUNT} records; budget is 1000ms",
         elapsed.as_millis()
     );
 }

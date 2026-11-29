@@ -74,7 +74,15 @@ Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
 keys, `secure_delete` and `locking_mode = EXCLUSIVE`.
 
 `db::reclaim_deleted_record` merges both search indexes after any delete (a
-delete cascades through a mount, so either record's words may be in either).
+delete cascades through a mount, so either record's words may be in either),
+and the document-names index, which a deleted document's name is in: deleting a
+policy calls it too when the policy had documents, which go with it (019).
+
+`document_attachments` holds each document to exactly one owner, a firearm, an
+accessory or an insurance policy (`firearm_id`, `accessory_id`, `policy_id`,
+each `ON DELETE CASCADE`, and a `CHECK` that one is set). The policy column came
+in `0004_policy_documents`, the first step after 0.1.0 and the first to rebuild
+a table the way `db/migrations/README.md` shows.
 
 `app_state.last_saved_version` records the build (`APP_VERSION` in `lib.rs`,
 kept equal to `tauri.conf.json` and `package.json` by

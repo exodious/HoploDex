@@ -15,9 +15,8 @@ import {
 import { fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
-import type { RecordRef } from "../mounts/types";
 import * as mediaService from "./mediaService";
-import type { DocumentSummary, DocumentType, PdfEndReason } from "./types";
+import type { DocumentOwner, DocumentSummary, DocumentType, PdfEndReason } from "./types";
 import { DocumentPreview } from "./DocumentPreview";
 import type { ViewerMessage } from "./DocumentPreview";
 import { documentKindLabel } from "./documentKind";
@@ -37,8 +36,9 @@ import {
 import "./media.css";
 
 export interface DocumentListProps {
-  /** The firearm or accessory the documents belong to (006 FR-007a). */
-  owner: RecordRef;
+  /** The firearm, accessory (006 FR-007a) or insurance policy (019 FR-002) the documents
+   * belong to. */
+  owner: DocumentOwner;
 }
 
 function failureMessage(e: unknown, fallback: string): string {
@@ -48,9 +48,21 @@ function failureMessage(e: unknown, fallback: string): string {
 const PDF_OFF = "PDFs can't be previewed on this computer.";
 const NOT_OPENABLE = "This can't be opened: it is not a document type.";
 
+const DOCUMENT_TYPES = "PDF, TIFF, text, CSV, RTF, Word, spreadsheet or OpenDocument files";
+
 /** A dropped file that isn't a document type (007 contracts/ui-document-preview.md §6). */
-const refusal = (name: string) =>
-  `${name} wasn't attached. Documents can be PDF, TIFF, text, CSV, RTF, Word, spreadsheet or OpenDocument files.`;
+const refusal = (name: string) => `${name} wasn't attached. Documents can be ${DOCUMENT_TYPES}.`;
+
+/** A photo given to a policy, which has no photos (019 FR-007). */
+const policyPhotoRefusal = (name: string) =>
+  `${name} wasn't attached. A policy has no photos; documents can be ${DOCUMENT_TYPES}.`;
+
+/** What the empty section suggests dropping there (019 FR-004). */
+function emptyPrompt(owner: DocumentOwner): string {
+  return owner.kind === "policy"
+    ? "Drop the policy, declarations pages, riders, schedules or letters from the insurer here"
+    : "Drop receipts, bills of sale, registration forms or service records here";
+}
 
 /** What the meta line adds after the kind and date, where it applies
  * (007 contracts/ui-document-preview.md §1; 007 FR-013: the list shows which documents
@@ -62,7 +74,8 @@ function metaSuffix(doc: DocumentSummary): string {
   return "";
 }
 
-/** Documents attached to a firearm or an accessory — receipts, appraisals, manuals — that
+/** Documents attached to a firearm, an accessory or a policy (019) — receipts, appraisals,
+ * manuals, a policy's declarations pages — that
  * open in the computer's default app for their type (001 US4, 001 FR-010), and that the viewer
  * previews inside HoploDex (007). */
 export function DocumentList({ owner }: DocumentListProps) {
@@ -71,6 +84,7 @@ export function DocumentList({ owner }: DocumentListProps) {
   // What the name does follows this computer's setting (007 FR-013); "Preview" and
   // "Open in another app…" stay in the row's menu either way (017 FR-001, FR-002).
   const nameOpensExternally = useDocumentOpening() === "external";
+  const hasPhotos = owner.kind !== "policy";
   const [documents, setDocuments] = useState<DocumentSummary[] | null>(null);
   const [adding, setAdding] = useState(0);
   const [opening, setOpening] = useState<number | null>(null);
@@ -167,7 +181,9 @@ export function DocumentList({ owner }: DocumentListProps) {
         // The backend's message says a photo isn't a document type; here it can say where it goes.
         failure ??=
           e instanceof CommandFailure && e.code === "DOCUMENT_TYPE_NOT_ALLOWED" && isPhotoPath(name)
-            ? `${name} is a photo. Add it under Photos instead.`
+            ? hasPhotos
+              ? `${name} is a photo. Add it under Photos instead.`
+              : policyPhotoRefusal(name)
             : failureMessage(e, `${name} couldn't be attached.`);
       }
     }
@@ -202,8 +218,9 @@ export function DocumentList({ owner }: DocumentListProps) {
     );
   }
 
-  /** Routes a drop: documents attach, photos are Photos' (so nothing is said),
-   * and anything else is refused before any command (007 contracts/ui-document-preview.md §6).
+  /** Routes a drop: documents attach, photos are Photos' (so nothing is said) or, on a
+   * policy, which has none, refused (019 FR-007), and anything else is refused before any
+   * command (007 contracts/ui-document-preview.md §6).
    * It waits for the document types; if they couldn't be loaded, nothing can be refused by
    * extension here, so every non-photo goes to the backend, whose content check is
    * the authority and which refuses what isn't a document type. */
@@ -212,7 +229,9 @@ export function DocumentList({ owner }: DocumentListProps) {
     const isDocument = (path: string) =>
       known.length === 0 ? !isPhotoPath(path) : isDocumentPath(path, known);
     for (const path of paths) {
-      if (!isPhotoPath(path) && !isDocument(path)) notify(refusal(fileName(path)), "error");
+      if (isPhotoPath(path)) {
+        if (!hasPhotos) notify(policyPhotoRefusal(fileName(path)), "error");
+      } else if (!isDocument(path)) notify(refusal(fileName(path)), "error");
     }
     await addPaths(paths.filter(isDocument));
   }
@@ -267,8 +286,9 @@ export function DocumentList({ owner }: DocumentListProps) {
     if (reason === "copyCaught" || reason === "noViewer") void load();
   }
 
+  // A record's photos are its PhotoGallery's; a policy's page has none, so it takes them all.
   const dragging = useFileDrop(
-    (path) => !isPhotoPath(path),
+    (path) => !hasPhotos || !isPhotoPath(path),
     (paths) => void routeDrop(paths),
   );
   const accept = documentAccept(types);
@@ -311,8 +331,8 @@ export function DocumentList({ owner }: DocumentListProps) {
         <button type="button" className="hd-dropzone hd-dropzone--compact" onClick={pick}>
           <Icon name="file" size={22} />
           <span>
-            Drop receipts, bills of sale, registration forms or service records here (PDF, TIFF,
-            text, Word or spreadsheet), or <span className="hd-link">choose files</span>
+            {emptyPrompt(owner)} (PDF, TIFF, text, Word or spreadsheet), or{" "}
+            <span className="hd-link">choose files</span>
           </span>
         </button>
       )}
@@ -433,7 +453,7 @@ export function DocumentList({ owner }: DocumentListProps) {
         open={deleting != null}
         onOpenChange={(isOpen) => !isOpen && setDeleting(null)}
         title="Delete this document?"
-        description={`${deleting?.originalFilename ?? "The document"} will be permanently removed from this record.`}
+        description={`${deleting?.originalFilename ?? "The document"} will be permanently removed from this ${hasPhotos ? "record" : "policy"}.`}
         confirmLabel="Delete document"
         onConfirm={() => (deleting ? remove(deleting) : undefined)}
       />

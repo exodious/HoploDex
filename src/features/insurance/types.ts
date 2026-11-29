@@ -114,6 +114,8 @@ export interface PolicyDeletionImpact {
   /** What becomes of firearms left unscheduled. */
   unscheduleOutcome: "blanket" | "uninsured";
   otherPolicies: { id: number; name: string; isExpired: boolean }[];
+  /** The policy's documents, deleted with it (019 FR-006). */
+  documentCount: number;
 }
 
 /** How the firearms and accessories scheduled under a deleted policy are resolved (001 FR-034). */

@@ -779,4 +779,54 @@ mod document_names {
         assert!(ids_found(&db, "zebra").is_empty());
         assert!(ids_found(&db, "ze").is_empty());
     }
+
+    /// 019 US4-1, 019 FR-009: a policy's document makes no firearm or
+    /// accessory match, by a long query (the names index) or a short one
+    /// (`LIKE`), while the record searches still find their own documents.
+    #[test]
+    fn a_policys_document_makes_no_firearm_or_accessory_match() {
+        use hoplodex_lib::commands::insurance::ops as insurance_ops;
+        use hoplodex_lib::models::record::DocumentOwner;
+
+        let db = TestDb::new();
+        let firearm = firearm_with_no_other_text(&db, "Colt", "CO-1");
+        let accessory: hoplodex_lib::models::accessory::AccessoryInput = serde_json::from_value(
+            serde_json::json!({ "accessoryKindId": 1, "make": "Trijicon", "model": "ACOG", "status": "active" }),
+        )
+        .unwrap();
+        let accessory = accessory_ops::create_accessory(&db.conn, &accessory, None).unwrap().id;
+        // Scheduled under the policy, so nothing else ties them to it.
+        let input = support::policy("Rider", "2001-01-01", "2098-01-01", None);
+        let policy = insurance_ops::create_policy(&db.conn, &input).unwrap().id;
+        insurance_ops::assign_firearm_coverage(&db.conn, firearm, Some(policy), Some(100)).unwrap();
+        document_ops::add_document(
+            &db.conn,
+            DocumentOwner::Policy(policy),
+            PDF,
+            "Qx declarations.pdf",
+        )
+        .unwrap();
+        attach(&db, RecordRef::Firearm(firearm), "receipt.pdf");
+
+        let accessories_found = |query: &str| -> Vec<i64> {
+            let output = accessory_ops::list_accessories(
+                &db.conn,
+                &serde_json::from_value(serde_json::json!({ "query": query })).unwrap(),
+            )
+            .unwrap();
+            serde_json::to_value(output).unwrap()["groups"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .flat_map(|group| group["accessories"].as_array().unwrap().iter())
+                .map(|summary| summary["id"].as_i64().unwrap())
+                .collect()
+        };
+        for query in ["declarations", "Qx"] {
+            assert!(ids_found(&db, query).is_empty(), "the collection found {query:?}");
+            assert!(accessories_found(query).is_empty(), "Accessories found {query:?}");
+        }
+        assert_eq!(ids_found(&db, "receipt"), [firearm], "a record's own document still finds it");
+        assert_eq!(accessories_found("ACOG"), [accessory], "the Accessories search works");
+    }
 }
