@@ -80,14 +80,13 @@ src-tauri/src/models/document_attachment.rs              # owner: DocumentOwner,
 src-tauri/src/services/attachments.rs                    # helpers take DocumentOwner
 src-tauri/src/commands/error.rs                          # attachment_limit_reached(DocumentOwner…)
 src-tauri/src/commands/documents.rs                      # ops and commands take DocumentOwner
-src-tauri/src/commands/photos.rs                         # passes owner.into()
 src-tauri/src/commands/insurance.rs                      # documentCount, reclaim after delete
 src-tauri/examples/support/main_collection.rs            # policy documents in the seed
 src-tauri/tests/{document,policy_deletion,deletion_wipe,release_upgrade,upgrade_steps,fts_search,export}_test.rs
 src/features/media/{types.ts,mediaService.ts,attachmentLimits.ts,DocumentList.tsx}   # DocumentOwner, policy wording
 src/features/insurance/{PolicyPage.tsx,PolicyDeleteDialog.tsx,types.ts,insurance.css}
 src/features/**/*.test.tsx
-e2e/specs/{photos-documents,document-preview,document-open-elsewhere}.e2e.ts
+e2e/specs/photos-documents.e2e.ts
 e2e/screenshots/screens.e2e.ts
 docs/attack-surface.md; docs/architecture/ (documents' owner and the step)
 ```

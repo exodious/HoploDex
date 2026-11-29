@@ -9,7 +9,7 @@ Run them through the dev container, as `docs/development/testing.md` says:
 ```bash
 scripts/dev-container.sh bash -c 'cd src-tauri && cargo test --features upgrade-test-steps --test document_test --test policy_deletion_test --test deletion_wipe_test --test release_upgrade_test --test upgrade_steps_test --test fts_search_test --test export_test --test human_seed_coverage_test'
 scripts/dev-container.sh npx vitest run src/features/media/DocumentList.test.tsx src/features/insurance/PolicyPage.test.tsx src/features/insurance/PolicyDeleteDialog.test.tsx
-scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/photos-documents.e2e.ts --spec e2e/specs/document-preview.e2e.ts --spec e2e/specs/document-open-elsewhere.e2e.ts'
+scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/photos-documents.e2e.ts'
 ```
 
 What each check shows:
@@ -26,8 +26,8 @@ What each check shows:
 | The seed fills `policy_id`. | `human_seed_coverage_test.rs` |
 | The policy page's two columns, the policy wording, a photo drop refused, the delete dialog's line | Vitest |
 | Attach by chooser and drop, delete a document, delete the policy | E2E `photos-documents.e2e.ts` |
-| Preview a policy's document | E2E `document-preview.e2e.ts` |
-| Open a policy's document in another app after the native confirmation | E2E `document-open-elsewhere.e2e.ts` |
+| Preview a policy's document | E2E `photos-documents.e2e.ts` (`019 US1`) |
+| Open a policy's document in another app after the native confirmation | E2E `photos-documents.e2e.ts` (`019 US1`) |
 | The policy page with documents, and its delete dialog | Screenshot walk (`npm run screenshots`) |
 
 ## Manual
