@@ -56,6 +56,12 @@ _Amended by [spec 004](../../004-cartridges-action-types/contracts/spreadsheet-f
 `cartridge` and `action_type` are inserted directly after `caliber`, and import
 reads columns by header._
 
+_Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md):
+on import, `acquisition_date` and `disposition_date` are also read from a
+workbook date cell, as the day it holds, and from text in other written forms
+(`2024/03/01`, `1 March 2024`, `Mar 1, 2024`); an ambiguous written date or a
+two-digit year is a row error. Export still writes `YYYY-MM-DD`._
+
 ## Amounts (FR-037)
 
 `estimated_value`, `acquisition_price`, `disposition_price` and

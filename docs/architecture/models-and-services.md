@@ -30,7 +30,12 @@ together, which only the backend holds; `ATTACHMENT_TOO_LARGE`).
 (`FIREARM_COLUMNS` and `ACCESSORY_COLUMNS` are the canonical column lists, one
 per table; import recognises each sheet's table by its header and reads columns
 by header, so a sheet exported before a column existed still imports, and one
-file or two can carry both tables; import passes a row's `record_id` to
+file or two can carry both tables; a workbook's sheet that is no table comes
+through as `TableRows::Skipped` and is named in the report, and a workbook with
+no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
+date column's text by trying a fixed list of `chrono` patterns, and
+`parse_import_date` fails an ambiguous one or a two-digit year (018 FR-005 to
+FR-006a); import passes a row's `record_id` to
 `create_firearm` and `create_accessory`, whose `uid` argument is `None`
 everywhere else, so the identifier and `mounted_on` survive), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
@@ -138,6 +143,7 @@ insurance status, valuation, attachment storage, secure delete,
   spawn/kill plumbing that `--render-helper` and `--import-helper` share; the
   memory cap is a parameter) and `import_reader/` (the import reads CSV and XLSX
   in `--import-helper`, never in the app: `reader.rs` is the child's side,
+  which sends a date cell as the day it holds, `YYYY-MM-DD` (018 FR-002),
   `client.rs` the app's, which feeds the file in chunks and turns the rows into
   import rows as they arrive; `limits.rs` holds the file, unpacked-size, entry,
   sheet, row, column, cell, text and shared-string maximums, measured by

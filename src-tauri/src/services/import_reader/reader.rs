@@ -21,7 +21,8 @@
 //!    reserves what the shared strings declare;
 //! 3. more than [`MAX_SHEETS`] sheets are refused;
 //! 4. each sheet is read cell by cell with `worksheet_cells_reader`, which
-//!    builds no dense grid, under the row, column, cell and text limits.
+//!    builds no dense grid, under the row, column, cell and text limits. A
+//!    date cell is sent as the day it holds, `YYYY-MM-DD` (018 FR-002).
 //!
 //! Progress follows the same stages (008 research.md §11): the bytes arriving, the
 //! parts inflated in step 2, and the parts `calamine` reads in step 4, the last
@@ -31,7 +32,7 @@ use std::cell::Cell;
 use std::io::{self, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
-use calamine::{Data, DataRef, Reader, Xlsx, XlsxError};
+use calamine::{Data, DataRef, ExcelDateTime, Reader, Xlsx, XlsxError};
 
 use super::frames::{
     BATCH_SOFT_BYTES, Format, FromHelper, MAX_BATCH_ROWS, ToHelper, read_to_helper,
@@ -676,6 +677,13 @@ fn read_sheet<'a, RS: Read + Seek, W: Write>(
         let text: std::borrow::Cow<'_, str> = match value {
             DataRef::SharedString(s) => std::borrow::Cow::Borrowed(*s),
             DataRef::String(s) => std::borrow::Cow::Borrowed(s.as_str()),
+            // 018 FR-002 to FR-004: a date cell as the day it holds.
+            DataRef::DateTime(cell) => {
+                std::borrow::Cow::Owned(date_cell_text(cell).unwrap_or_else(|| cell.to_string()))
+            }
+            DataRef::DateTimeIso(text) => {
+                std::borrow::Cow::Owned(iso_date_cell_text(text).unwrap_or_else(|| text.clone()))
+            }
             other => std::borrow::Cow::Owned(Data::from(other.clone()).to_string()),
         };
         let column = column as usize;
@@ -720,10 +728,70 @@ fn read_sheet<'a, RS: Read + Seek, W: Write>(
     Ok(())
 }
 
+/// 018 FR-002, FR-003 (018 research.md §1): a date cell as the day it holds,
+/// `YYYY-MM-DD`, counted in the workbook's own date system (1900 or 1904).
+/// A time of day alone (under one day), a duration, a value that isn't a
+/// number and Excel's 29 February 1900 are no day: `None`, and the cell goes
+/// as the number it holds, as before.
+fn date_cell_text(cell: &ExcelDateTime) -> Option<String> {
+    let value = cell.as_f64();
+    if !cell.is_datetime() || value.is_nan() || value < 1.0 {
+        return None;
+    }
+    let (year, month, day, ..) = cell.to_ymd_hms_milli();
+    let date = chrono::NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())?;
+    Some(date.format("%Y-%m-%d").to_string())
+}
+
+/// 018 FR-002: an ISO date cell (`t="d"`) as its date, whatever time follows.
+fn iso_date_cell_text(text: &str) -> Option<String> {
+    let (date, rest) = chrono::NaiveDate::parse_and_remainder(text, "%Y-%m-%d").ok()?;
+    (rest.is_empty() || rest.starts_with('T')).then(|| date.format("%Y-%m-%d").to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::services::import_reader::frames::{read_from_helper, write_chunk, write_to_helper};
+    use calamine::ExcelDateTimeType;
+
+    fn date_cell(value: f64, is_1904: bool) -> Option<String> {
+        date_cell_text(&ExcelDateTime::new(value, ExcelDateTimeType::DateTime, is_1904))
+    }
+
+    #[test]
+    fn a_date_cell_is_the_day_it_holds_in_either_date_system() {
+        // 018 FR-002, US1-3, US1-4.
+        assert_eq!(date_cell(45352.0, false).as_deref(), Some("2024-03-01"));
+        assert_eq!(date_cell(43890.0, true).as_deref(), Some("2024-03-01"));
+        assert_eq!(date_cell(45352.6, false).as_deref(), Some("2024-03-01"));
+        assert_eq!(date_cell(1.0, false).as_deref(), Some("1900-01-01"));
+        assert_eq!(date_cell(61.0, false).as_deref(), Some("1900-03-01"));
+        // Past Excel's last day, the conversion stops at it.
+        assert_eq!(date_cell(1e12, false).as_deref(), Some("9999-12-31"));
+    }
+
+    #[test]
+    fn a_time_a_duration_and_excels_29_february_1900_are_no_day() {
+        // 018 FR-003, US1-6.
+        assert_eq!(date_cell(0.5, false), None);
+        assert_eq!(date_cell(f64::NAN, false), None);
+        assert_eq!(date_cell(-3.0, false), None);
+        assert_eq!(date_cell(60.0, false), None);
+        let duration = ExcelDateTime::new(45352.0, ExcelDateTimeType::TimeDelta, false);
+        assert_eq!(date_cell_text(&duration), None);
+    }
+
+    #[test]
+    fn an_iso_date_cell_is_its_date() {
+        // 018 FR-002.
+        assert_eq!(iso_date_cell_text("2024-03-01T00:00:00").as_deref(), Some("2024-03-01"));
+        assert_eq!(iso_date_cell_text("2024-03-01T14:30:00Z").as_deref(), Some("2024-03-01"));
+        assert_eq!(iso_date_cell_text("2024-03-01").as_deref(), Some("2024-03-01"));
+        for not_a_date in ["T10:00:00", "soon", "2024-03-01 10:00", "2024-02-30", ""] {
+            assert_eq!(iso_date_cell_text(not_a_date), None, "{not_a_date:?}");
+        }
+    }
 
     /// A CSV file sent in chunks of `chunk` bytes, and every frame the reader
     /// answers with.

@@ -50,6 +50,7 @@ mod human_seed_coverage_test;
 mod identification_test;
 mod identity_uniqueness_test;
 mod import_binding_test;
+mod import_dates_sheets_test;
 mod import_export_test;
 mod import_matching_test;
 mod import_reader_test;

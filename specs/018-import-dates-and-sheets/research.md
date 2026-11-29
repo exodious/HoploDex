@@ -27,7 +27,7 @@ Fixtures: no second spreadsheet program is available to the tests. The workbooks
 
   `%m` and `%d` take one or two digits. `%B` takes a full English month name or its three-letter abbreviation in any letter case. A space in a pattern matches any run of spaces. The result:
   - no reading: **not a date**; the text goes on to the column's validation unchanged, so its message is today's ("Acquisition date must be a date in YYYY-MM-DD format.");
-  - every reading has a year below 100: **a two-digit year** (§5);
+  - every reading has a year below 100, and no run of digits in the text is longer than two: **a two-digit year** (§5). The second condition is there because a space in a `chrono` pattern also matches no space, so `%B %d %Y` reads `March 2024` as day 20 of the year 24, which is no date;
   - otherwise, readings with a year below 100 are dropped; one date left: **that date**; two: **ambiguous** (§4).
 - **Rationale**: the owner asked for library parsing, not a date reader of our own (2026-11-28). `chrono` is already a dependency and these patterns cover every recommended form. `%Y` reads one to four digits (and a sign), which is why a two-digit year shows up as year 24 rather than as no reading; checking the year turns that into FR-006a's message.
 - **Dropped, as the owner asked, because `chrono` can't read it through a pattern**: `Sept` (its abbreviations are only the three-letter ones; `Sep` works). Nothing else recommended was dropped.

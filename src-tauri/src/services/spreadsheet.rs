@@ -6,6 +6,7 @@
 //! real SQLCipher DB — matching, validation, conflict resolution — never
 //! crosses the IPC boundary mid-computation.
 
+use chrono::{Datelike, NaiveDate};
 use rust_xlsxwriter::Workbook;
 use std::borrow::Cow;
 
@@ -544,6 +545,97 @@ pub fn parse_whole_dollars(column: &str, value: &Option<String>) -> Result<Optio
         .map_err(|_| format!("{column}: {raw:?} is too large to be an amount"))
 }
 
+/// The `chrono` patterns a written date is tried against (018 FR-005,
+/// 018 research.md §3): the date library reads it, not code of our own (owner,
+/// 2026-11-28). Day first comes before month first, so an ambiguous date's
+/// first reading is its day-first one (018 research.md §4).
+const WRITTEN_DATE_PATTERNS: [&str; 16] = [
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%Y.%m.%d",
+    "%d %B %Y",
+    "%d-%B-%Y",
+    "%d %B. %Y",
+    "%B %d, %Y",
+    "%B %d %Y",
+    "%B. %d, %Y",
+    "%B. %d %Y",
+    "%d/%m/%Y",
+    "%m/%d/%Y",
+    "%d-%m-%Y",
+    "%m-%d-%Y",
+    "%d.%m.%Y",
+    "%m.%d.%Y",
+];
+
+/// What a date column's text reads as (018 FR-005 to FR-007).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WrittenDate {
+    Date(NaiveDate),
+    /// Two real, different readings: day first, then month first.
+    Ambiguous(NaiveDate, NaiveDate),
+    /// Read only with a year below 100 (018 FR-006a).
+    TwoDigitYear,
+    NotADate,
+}
+
+/// Reads a written date (018 FR-005): `text`, without its surrounding spaces,
+/// tried against every pattern of [`WRITTEN_DATE_PATTERNS`]. `chrono`'s `%Y`
+/// takes one to four digits, so a two-digit year reads as a year below 100
+/// (018 FR-006a).
+pub fn read_written_date(text: &str) -> WrittenDate {
+    let text = text.trim();
+    let mut readings: Vec<NaiveDate> = Vec::new();
+    let mut short_year = false;
+    for pattern in WRITTEN_DATE_PATTERNS {
+        let Ok(date) = NaiveDate::parse_from_str(text, pattern) else {
+            continue;
+        };
+        if date.year() < 100 {
+            short_year = true;
+        } else if !readings.contains(&date) {
+            readings.push(date);
+        }
+    }
+    // A space in a pattern also matches no space, so `%B %d %Y` reads
+    // `March 2024` as day 20 of the year 24: only text whose every run of
+    // digits is one or two long holds a two-digit year.
+    let short_year =
+        short_year && text.split(|c: char| !c.is_ascii_digit()).all(|run| run.len() <= 2);
+    match readings[..] {
+        [] if short_year => WrittenDate::TwoDigitYear,
+        [] => WrittenDate::NotADate,
+        [date] => WrittenDate::Date(date),
+        [day_first, month_first, ..] => WrittenDate::Ambiguous(day_first, month_first),
+    }
+}
+
+/// Reads a date column's cell for import (018 FR-001, FR-005 to FR-007): a
+/// written date becomes `YYYY-MM-DD`; text that is no date is left as it is,
+/// for the column's validation to refuse with its usual message; an ambiguous
+/// date or a two-digit year is an `Err` naming `column` (018 FR-006, FR-006a).
+/// A blank cell is `None`.
+pub fn parse_import_date(column: &str, value: &Option<String>) -> Result<Option<String>, String> {
+    let Some(raw) = value.as_deref() else {
+        return Ok(None);
+    };
+    let text = raw.trim();
+    match read_written_date(text) {
+        WrittenDate::Date(date) => Ok(Some(date.format("%Y-%m-%d").to_string())),
+        WrittenDate::NotADate => Ok(value.clone()),
+        WrittenDate::Ambiguous(day_first, month_first) => Err(format!(
+            "{column}: {text} could be {} or {}. Write it as {} or {}.",
+            day_first.format("%-d %B %Y"),
+            month_first.format("%B %-d, %Y"),
+            day_first.format("%Y-%m-%d"),
+            month_first.format("%Y-%m-%d"),
+        )),
+        WrittenDate::TwoDigitYear => Err(format!(
+            "{column}: {text} has a two-digit year. Write the year in full, as in 2024-03-01."
+        )),
+    }
+}
+
 /// Formats a stored scaled integer (`1625` hundredths, `405` tenths) as a
 /// plain decimal with no trailing zeros (`16.25`, `18`, `40.5`), or `""` when
 /// absent — the 001 contracts/spreadsheet-format.md "Physical details" convention (001 FR-039).
@@ -730,20 +822,13 @@ pub fn write_workbook(
     workbook.save_to_writer(out).map_err(|e| export_error("Failed saving the export file", e))
 }
 
-/// The rows of one recognised table.
+/// The rows of one recognised table, or a workbook's sheet that is no table
+/// and was skipped (018 FR-009).
 #[derive(Debug)]
 pub enum TableRows {
     Firearms(Vec<RawImportRow>),
     Accessories(Vec<RawAccessoryRow>),
-}
-
-impl TableRows {
-    pub fn kind(&self) -> TableKind {
-        match self {
-            Self::Firearms(_) => TableKind::Firearms,
-            Self::Accessories(_) => TableKind::Accessories,
-        }
-    }
+    Skipped(NotATable),
 }
 
 /// Which table a sheet is (006 contracts/spreadsheet-format.md "Recognising a
@@ -779,22 +864,47 @@ pub fn source(file: &str, sheet: Option<&str>) -> String {
     }
 }
 
-/// 006 FR-022: the header row decides. `firearm_type` without `kind` is the
-/// firearm table, `kind` without `firearm_type` the accessory table; both or
-/// neither is not a table, and stops the import naming `source`.
-fn recognise(headers: &[String], source: &str) -> Result<TableKind, CommandError> {
-    let names: Vec<String> = headers.iter().map(|h| header_name(h)).collect();
-    let has = |wanted: &str| names.iter().any(|name| name == wanted);
-    match (has("firearm_type"), has("kind")) {
-        (true, false) => Ok(TableKind::Firearms),
-        (false, true) => Ok(TableKind::Accessories),
-        _ => Err(CommandError::new(
+/// Why a header row makes no table (006 FR-022, 018 FR-009).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NotATable {
+    NeitherColumn,
+    BothColumns,
+}
+
+impl NotATable {
+    /// Why a workbook's sheet was skipped, as the import report says it
+    /// (018 FR-011).
+    pub fn notice(self) -> &'static str {
+        match self {
+            Self::NeitherColumn => "Its header has neither a firearm_type nor a kind column.",
+            Self::BothColumns => "Its header has both a firearm_type and a kind column.",
+        }
+    }
+
+    /// 006 FR-022, 018 FR-015: a CSV file whose header makes no table stops
+    /// the import, naming `source`.
+    fn stop(source: &str) -> CommandError {
+        CommandError::new(
             "VALIDATION_ERROR",
             format!(
                 "{source}: this isn't a HoploDex firearm or accessory table. \
                  Its header needs a firearm_type or a kind column."
             ),
-        )),
+        )
+    }
+}
+
+/// 006 FR-022: the header row decides. `firearm_type` without `kind` is the
+/// firearm table, `kind` without `firearm_type` the accessory table; both or
+/// neither is not a table.
+fn recognise(headers: &[String]) -> Result<TableKind, NotATable> {
+    let names: Vec<String> = headers.iter().map(|h| header_name(h)).collect();
+    let has = |wanted: &str| names.iter().any(|name| name == wanted);
+    match (has("firearm_type"), has("kind")) {
+        (true, false) => Ok(TableKind::Firearms),
+        (false, true) => Ok(TableKind::Accessories),
+        (false, false) => Err(NotATable::NeitherColumn),
+        (true, true) => Err(NotATable::BothColumns),
     }
 }
 
@@ -824,7 +934,10 @@ enum Rows {
     Waiting,
     /// A header with no name in it: the sheet is ignored.
     Blank,
-    /// The header is no table, or names a column twice. The reason is made
+    /// The header is no table: a workbook's sheet is skipped (018 FR-009), a
+    /// CSV file stops the import. No row is kept.
+    NotATable(NotATable),
+    /// The header is a table's but names a column twice. The reason is made
     /// by `finish`, which knows the source's name, and no row is kept.
     Failed,
     Firearms(HeaderMap, Vec<RawImportRow>),
@@ -834,10 +947,10 @@ enum Rows {
     Discarded(TableKind),
 }
 
-/// The table a header row makes, or why it makes none.
-fn start(headers: &[String], source: &str) -> Result<Rows, CommandError> {
+/// The table a header row of `kind` makes, or why it can't.
+fn start(kind: TableKind, headers: &[String], source: &str) -> Result<Rows, CommandError> {
     let header_refs = || headers.iter().map(String::as_str);
-    Ok(match recognise(headers, source)? {
+    Ok(match kind {
         TableKind::Firearms => {
             Rows::Firearms(HeaderMap::new(FIREARM_COLUMNS, header_refs(), source)?, Vec::new())
         }
@@ -880,13 +993,16 @@ impl TableReader {
                 self.rows = if is_blank_header(&cells) {
                     Rows::Blank
                 } else {
-                    // The error, if any, is made again by `finish`, with the
-                    // real source.
-                    start(&cells, "").unwrap_or(Rows::Failed)
+                    match recognise(&cells) {
+                        Err(reason) => Rows::NotATable(reason),
+                        // The error, if any, is made again by `finish`, with
+                        // the real source.
+                        Ok(kind) => start(kind, &cells, "").unwrap_or(Rows::Failed),
+                    }
                 };
                 self.headers = cells;
             }
-            Rows::Blank | Rows::Failed | Rows::Discarded(_) => {}
+            Rows::Blank | Rows::NotATable(_) | Rows::Failed | Rows::Discarded(_) => {}
             Rows::Firearms(map, rows) => rows.push(RawImportRow::from_cells(map.cells(&cells))),
             Rows::Accessories(map, rows) => {
                 rows.push(RawAccessoryRow::from_cells(map.cells(&cells)));
@@ -900,7 +1016,15 @@ impl TableReader {
             Rows::Firearms(..) => Some(TableKind::Firearms),
             Rows::Accessories(..) => Some(TableKind::Accessories),
             Rows::Discarded(kind) => Some(*kind),
-            Rows::Waiting | Rows::Blank | Rows::Failed => None,
+            Rows::Waiting | Rows::Blank | Rows::NotATable(_) | Rows::Failed => None,
+        }
+    }
+
+    /// Why the header makes no table, once there is one that makes none.
+    pub fn not_a_table(&self) -> Option<NotATable> {
+        match self.rows {
+            Rows::NotATable(reason) => Some(reason),
+            _ => None,
         }
     }
 
@@ -920,7 +1044,9 @@ impl TableReader {
     }
 
     /// The table, read from `file` and `sheet`; `None` for a sheet with no
-    /// header; an error naming them for a header that is no table.
+    /// header; an error naming them for a header that is no table (a CSV
+    /// file's: a workbook's sheet is skipped before this, 018 FR-009) or that
+    /// names a column twice.
     pub fn finish(
         self,
         file: String,
@@ -928,11 +1054,15 @@ impl TableReader {
     ) -> Result<Option<ReadTable>, CommandError> {
         let rows = match self.rows {
             Rows::Waiting | Rows::Blank => return Ok(None),
+            Rows::NotATable(_) => return Err(NotATable::stop(&source(&file, sheet.as_deref()))),
             Rows::Failed => {
-                return match start(&self.headers, &source(&file, sheet.as_deref())) {
-                    Err(err) => Err(err),
-                    Ok(_) => Err(CommandError::new("INTERNAL_ERROR", "A table's header changed.")),
-                };
+                let source = source(&file, sheet.as_deref());
+                return Err(
+                    match recognise(&self.headers).map(|kind| start(kind, &self.headers, &source)) {
+                        Ok(Err(err)) => err,
+                        _ => CommandError::new("INTERNAL_ERROR", "A table's header changed."),
+                    },
+                );
             }
             Rows::Discarded(TableKind::Firearms) => TableRows::Firearms(Vec::new()),
             Rows::Discarded(TableKind::Accessories) => TableRows::Accessories(Vec::new()),
@@ -946,6 +1076,153 @@ impl TableReader {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn day(year: i32, month: u32, day: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    }
+
+    #[test]
+    fn every_accepted_written_form_reads_as_its_date() {
+        // 018 US3-1, US3-2, FR-005.
+        for text in [
+            "2024-03-01",
+            "2024-3-1",
+            "2024/03/01",
+            "2024.3.1",
+            "1 March 2024",
+            "1 Mar 2024",
+            "01 Mar 2024",
+            "1-Mar-2024",
+            "1-March-2024",
+            "1 Mar. 2024",
+            "March 1, 2024",
+            "Mar 1, 2024",
+            "Mar 1 2024",
+            "Mar. 1, 2024",
+            "Mar. 1 2024",
+            "1 MARCH 2024",
+            "march 1, 2024",
+            "  1 mar 2024  ",
+        ] {
+            assert_eq!(read_written_date(text), WrittenDate::Date(day(2024, 3, 1)), "{text:?}");
+        }
+        // Day and month as numbers: read when only one order makes a day.
+        for text in ["13/04/2024", "04/13/2024", "13-04-2024", "4.13.2024"] {
+            assert_eq!(read_written_date(text), WrittenDate::Date(day(2024, 4, 13)), "{text:?}");
+        }
+        assert_eq!(read_written_date("1 September 2024"), WrittenDate::Date(day(2024, 9, 1)));
+        assert_eq!(read_written_date("1 Sep 2024"), WrittenDate::Date(day(2024, 9, 1)));
+    }
+
+    #[test]
+    fn what_no_accepted_form_reads_is_not_a_date() {
+        // 018 US3-3, FR-005, FR-007; `Sept` is dropped, since chrono doesn't
+        // know it (018 research.md §3).
+        for text in [
+            "",
+            "2024-02-30",
+            "31 April 2024",
+            "Marchember 1, 2024",
+            "March 2024",
+            "45352",
+            "20240301",
+            "1 Sept 2024",
+            "Friday, March 1, 2024",
+            "2024-03-01 14:30",
+            "2024-03-01T14:30:00",
+            "1st March 2024",
+            "1 mars 2024",
+            "soon",
+        ] {
+            assert_eq!(read_written_date(text), WrittenDate::NotADate, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn a_date_two_orders_read_differently_is_ambiguous() {
+        // 018 US4-1 to US4-3, FR-006.
+        for text in ["03/04/2024", "03-04-2024", "03.04.2024", "3/4/2024"] {
+            assert_eq!(
+                read_written_date(text),
+                WrittenDate::Ambiguous(day(2024, 4, 3), day(2024, 3, 4)),
+                "{text:?}"
+            );
+        }
+        assert_eq!(read_written_date("04/04/2024"), WrittenDate::Date(day(2024, 4, 4)));
+    }
+
+    #[test]
+    fn a_two_digit_year_is_never_read() {
+        // 018 FR-006a.
+        for text in ["3/1/24", "1-Mar-24", "24-03-01", "Mar 1, 24", "1 March 99", "13/04/24"] {
+            assert_eq!(read_written_date(text), WrittenDate::TwoDigitYear, "{text:?}");
+        }
+        // A year below 100 split out of a longer run of digits is no date.
+        for text in ["March 2024", "March 12024", "0024-03-01"] {
+            assert_eq!(read_written_date(text), WrittenDate::NotADate, "{text:?}");
+        }
+    }
+
+    #[test]
+    fn an_import_date_cell_becomes_yyyy_mm_dd_or_a_message_naming_its_column() {
+        // 018 FR-006, FR-006a, FR-007, contracts/tauri-commands.md.
+        let cell = |text: &str| Some(text.to_owned());
+        assert_eq!(parse_import_date("acquisition_date", &None), Ok(None));
+        assert_eq!(
+            parse_import_date("acquisition_date", &cell(" Mar 1, 2024 ")),
+            Ok(cell("2024-03-01"))
+        );
+        assert_eq!(parse_import_date("acquisition_date", &cell("soon")), Ok(cell("soon")));
+        assert_eq!(
+            parse_import_date("acquisition_date", &cell(" 03/04/2024 ")),
+            Err("acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. \
+                 Write it as 2024-04-03 or 2024-03-04."
+                .to_owned())
+        );
+        assert_eq!(
+            parse_import_date("disposition_date", &cell("3/1/24")),
+            Err("disposition_date: 3/1/24 has a two-digit year. \
+                 Write the year in full, as in 2024-03-01."
+                .to_owned())
+        );
+    }
+
+    fn header(names: &[&str]) -> Vec<String> {
+        names.iter().map(|name| (*name).to_owned()).collect()
+    }
+
+    #[test]
+    fn a_header_with_neither_or_both_table_columns_is_no_table() {
+        // 018 FR-009, FR-011.
+        let mut neither = TableReader::new();
+        neither.push_row(header(&["Notes", "make"]));
+        assert_eq!(neither.not_a_table(), Some(NotATable::NeitherColumn));
+        assert_eq!(neither.kind(), None);
+        assert!(neither.has_header());
+        let mut both = TableReader::new();
+        both.push_row(header(&["firearm_type", "kind", "make"]));
+        assert_eq!(both.not_a_table(), Some(NotATable::BothColumns));
+        // A CSV file's stops the import, as before (018 FR-015).
+        let err = neither.finish("t.csv".into(), None).unwrap_err();
+        assert_eq!(err.code, "VALIDATION_ERROR");
+        assert!(
+            err.message.starts_with("t.csv: this isn't a HoploDex firearm or accessory table.")
+        );
+    }
+
+    #[test]
+    fn a_table_whose_header_names_a_column_twice_still_stops_and_a_blank_one_is_ignored() {
+        // 018 FR-010, FR-014.
+        let mut twice = TableReader::new();
+        twice.push_row(header(&["make", "firearm_type", "make"]));
+        assert_eq!(twice.not_a_table(), None);
+        let err = twice.finish("t.xlsx".into(), Some("Firearms".into())).unwrap_err();
+        assert!(err.message.contains("two \"make\" columns"), "{}", err.message);
+        let mut blank = TableReader::new();
+        blank.push_row(header(&["", " "]));
+        assert_eq!(blank.not_a_table(), None);
+        assert!(blank.finish("t.xlsx".into(), None).unwrap().is_none());
+    }
 
     const TRIGGERS: [&str; 6] = ["=", "+", "-", "@", "\t", "\r"];
 

@@ -1114,6 +1114,31 @@ describe("Screenshots: the import report with mount warnings", () => {
   });
 });
 
+// specs/018-import-dates-and-sheets: the import report naming a sheet it
+// skipped and a row whose written date could be read two ways, in both
+// themes, with the report left open.
+describe("Screenshots: the import report with a skipped sheet and an ambiguous date", () => {
+  it("names the skipped sheet above the rows that failed", async () => {
+    await goTo("Collection");
+    await chooseTheme("Light");
+    const samples = path.join(
+      path.dirname(process.env.HOPLODEX_E2E_CONFIG_HOME!),
+      "import-samples",
+    );
+    await clickButton("Import");
+    await chooseImportFiles(path.join(samples, "import-dates-and-sheets.xlsx"));
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    await settle();
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`98-import-report-skipped-sheet-${theme.toLowerCase()}`);
+    }
+    await closeDialog();
+    await chooseTheme("Light");
+  });
+});
+
 // Issue #56: replacing a record with a row that marks it disposed asks which
 // of the records mounted on it go with it. The seeded "Stripped lower"
 // carries an upper (with a scope that carries a red dot, and a light). The
