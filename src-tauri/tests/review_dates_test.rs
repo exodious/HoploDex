@@ -627,3 +627,67 @@ mod spreadsheet {
         assert_eq!(by_serial(&db, "X2"), (None, None), "an undated value stays undated");
     }
 }
+
+// --- The search index after the step's narrowed triggers (023 research.md §4) ---
+
+#[test]
+fn the_search_triggers_still_fire_for_every_column_they_index() {
+    let db = TestDb::new();
+    for (trigger, table) in
+        [("firearms_fts_after_update", "firearms"), ("accessories_fts_after_update", "accessories")]
+    {
+        let sql: String = db
+            .conn
+            .query_row("SELECT sql FROM sqlite_schema WHERE name = ?1", [trigger], |r| r.get(0))
+            .unwrap();
+        let (head, body) = sql.split_once("BEGIN").unwrap();
+        let listed: Vec<&str> = head
+            .split_once("UPDATE OF")
+            .unwrap()
+            .1
+            .split_once(&format!("ON {table}"))
+            .unwrap()
+            .0
+            .split(',')
+            .map(str::trim)
+            .collect();
+        let mut read: Vec<&str> = body
+            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
+            .filter_map(|word| word.strip_prefix("old.").or_else(|| word.strip_prefix("new.")))
+            .filter(|column| *column != "id")
+            .collect();
+        read.sort_unstable();
+        read.dedup();
+        let mut listed_sorted = listed.clone();
+        listed_sorted.sort_unstable();
+        assert_eq!(listed_sorted, read, "{trigger} must fire for every column it indexes");
+    }
+}
+
+#[test]
+fn an_edit_still_reindexes_and_marking_verified_leaves_the_index_whole() {
+    let db = TestDb::new();
+    let created =
+        firearm_ops::create_firearm(&db.conn, &valued("IX1", Some(5)), false, None).unwrap();
+    let edited = FirearmInput { notes: Some("zebrawood stock".into()), ..valued("IX1", Some(5)) };
+    firearm_ops::update_firearm(&db.conn, created.id, &edited, false).unwrap();
+    let found = |query: &str| {
+        firearm_ops::list_firearms(
+            &db.conn,
+            &ListFirearmsInput { query: Some(query.into()), ..Default::default() },
+        )
+        .unwrap()
+        .groups
+        .iter()
+        .flat_map(|g| &g.firearms)
+        .any(|f| f.id == created.id)
+    };
+    assert!(found("zebrawood"), "an edit re-indexes the record");
+    review::mark_verified(&db.conn, &[RecordRef::Firearm(created.id)]).unwrap();
+    assert!(found("zebrawood"));
+    for index in ["firearms_fts", "accessories_fts"] {
+        db.conn
+            .execute(&format!("INSERT INTO {index} ({index}) VALUES ('integrity-check')"), [])
+            .unwrap_or_else(|err| panic!("{index}: {err}"));
+    }
+}

@@ -92,6 +92,8 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 
 **Rationale**: measure first. Narrowing a trigger risks leaving a search column behind, so it is done only if it is needed, and then with the test.
 
+**Measured** (Linux dev container, release build): with the triggers as 0002 made them, `mark_verified` over 20,000 records fit the budget but `restore_verified` took 1,112 ms. So the step narrows both full-text update triggers. `review_dates_test` checks that each trigger's column list is every column its body reads, and that an edit still re-indexes.
+
 ## §5 Out-of-date is worked out in Rust, once
 
 **Decision**: a new `services/review_dates.rs`:

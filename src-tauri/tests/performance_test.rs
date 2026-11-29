@@ -59,6 +59,7 @@ use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::list_sort::{ListSort, SortBy, SortDirection};
 use hoplodex_lib::commands::mounts::ops as mount_ops;
+use hoplodex_lib::commands::review::ops as review;
 use hoplodex_lib::db::upgrade::testing::{self, PHOTOS_REBUILD};
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::database::{
@@ -2220,4 +2221,38 @@ fn the_photo_filter_lists_within_budget_at_10k_plus_10k_records() {
             }
         }
     }
+
+// --- Feature 023: Mark verified and its Undo ------------------------------------
+
+/// 023 FR-022, SC-003: marking every one of 10,000 firearms and 10,000
+/// accessories verified (with their mounts), and undoing it, each within the
+/// 1s action budget (023 research.md §4).
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn mark_verified_and_its_undo_complete_within_budget_at_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let records: Vec<RecordRef> = (0..RECORD_COUNT)
+        .map(|i| scale.firearm(i))
+        .chain((0..ACCESSORY_COUNT).map(|i| scale.accessory(i)))
+        .collect();
+
+    let started = Instant::now();
+    let marked = review::mark_verified(&scale.db.conn, &records).unwrap();
+    let elapsed = started.elapsed();
+    assert_eq!(marked.changes.len(), RECORD_COUNT + ACCESSORY_COUNT);
+    assert!(
+        elapsed.as_millis() < 1_000,
+        "mark_verified over 20,000 records took {}ms, over the 1s action budget",
+        elapsed.as_millis()
+    );
+
+    let started = Instant::now();
+    review::restore_verified(&scale.db.conn, &marked.changes).unwrap();
+    let elapsed = started.elapsed();
+    assert!(
+        elapsed.as_millis() < 1_000,
+        "restore_verified over 20,000 records took {}ms, over the 1s action budget",
+        elapsed.as_millis()
+    );
 }
