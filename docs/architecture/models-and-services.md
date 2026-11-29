@@ -34,7 +34,7 @@ file or two can carry both tables; a workbook's sheet that is no table comes
 through as `TableRows::Skipped` and is named in the report, and a workbook with
 no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
 date column's text by trying a fixed list of `chrono` patterns, and
-`parse_import_date` fails an ambiguous one or a two-digit year (018 FR-005 to
+`parse_import_date` fails an ambiguous one or a year short of four digits (018 FR-005 to
 FR-006a); import passes a row's `record_id` to
 `create_firearm` and `create_accessory`, whose `uid` argument is `None`
 everywhere else, so the identifier and `mounted_on` survive), the blank import

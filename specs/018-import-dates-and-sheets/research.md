@@ -27,9 +27,9 @@ Fixtures: no second spreadsheet program is available to the tests. The workbooks
 
   `%m` and `%d` take one or two digits. `%B` takes a full English month name or its three-letter abbreviation in any letter case. A space in a pattern matches any run of spaces. The result:
   - no reading: **not a date**; the text goes on to the column's validation unchanged, so its message is today's ("Acquisition date must be a date in YYYY-MM-DD format.");
-  - every reading has a year below 100, and no run of digits in the text is longer than two: **a two-digit year** (§5). The second condition is there because a space in a `chrono` pattern also matches no space, so `%B %d %Y` reads `March 2024` as day 20 of the year 24, which is no date;
-  - otherwise, readings with a year below 100 are dropped; one date left: **that date**; two: **ambiguous** (§4).
-- **Rationale**: the owner asked for library parsing, not a date reader of our own (2026-11-28). `chrono` is already a dependency and these patterns cover every recommended form. `%Y` reads one to four digits (and a sign), which is why a two-digit year shows up as year 24 rather than as no reading; checking the year turns that into FR-006a's message.
+  - every reading has a year below 1000, and no run of digits in the text is longer than three: **a short year** (§5). The second condition is there because a space in a `chrono` pattern also matches no space, so `%B %d %Y` reads `March 2024` as day 20 of the year 24, which is no date;
+  - otherwise, readings with a year below 1000 are dropped; one date left: **that date**; two: **ambiguous** (§4).
+- **Rationale**: the owner asked for library parsing, not a date reader of our own (2026-11-28). `chrono` is already a dependency and these patterns cover every recommended form. `%Y` reads one to four digits (and a sign), which is why a two-digit year shows up as year 24, and `202` for a year with a digit dropped as year 202, rather than as no reading; checking the year turns that into FR-006a's message.
 - **Dropped, as the owner asked, because `chrono` can't read it through a pattern**: `Sept` (its abbreviations are only the three-letter ones; `Sep` works). Nothing else recommended was dropped.
 - **Left out by the owner's choice** (no pattern added): a weekday in front, a date with a time, ordinals.
 - **Checked**: `2024-02-30`, `31 April 2024`, `Marchember 1, 2024`, `March 2024`, `45352`, `20240301` give no reading.
@@ -41,9 +41,9 @@ Only the day-and-month-as-numbers patterns can read one text two ways, as day fi
 
 The reading order comes from the pattern order: day-first patterns come before month-first ones, so the first distinct date is the day-first reading.
 
-## §5 Two-digit years
+## §5 Years of fewer than four digits
 
-A collection can hold firearms from more than one century (owner, 2026-11-28), so a two-digit year fails its row: "disposition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01." A date cell shown as `1-Mar-24` is not affected: it holds its full year (§1).
+A collection can hold firearms from more than one century (owner, 2026-11-28), so a two-digit year fails its row: "disposition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01." The same reason covers a year with a digit dropped (owner, 2026-11-28, at review): `13/04/202` would otherwise import as the year 202, so a year of one or three digits fails the same way, the message counting the longest run of digits in the text ("has a three-digit year"). A date cell shown as `1-Mar-24` is not affected: it holds its full year (§1).
 
 ## §6 Sheets that aren't tables
 

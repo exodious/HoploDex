@@ -574,15 +574,15 @@ pub enum WrittenDate {
     Date(NaiveDate),
     /// Two real, different readings: day first, then month first.
     Ambiguous(NaiveDate, NaiveDate),
-    /// Read only with a year below 100 (018 FR-006a).
-    TwoDigitYear,
+    /// Read only with a year of this many digits, below four (018 FR-006a).
+    ShortYear(usize),
     NotADate,
 }
 
 /// Reads a written date (018 FR-005): `text`, without its surrounding spaces,
 /// tried against every pattern of [`WRITTEN_DATE_PATTERNS`]. `chrono`'s `%Y`
-/// takes one to four digits, so a two-digit year reads as a year below 100
-/// (018 FR-006a).
+/// takes one to four digits, so a year written short reads as a year below
+/// 1000 (018 FR-006a).
 pub fn read_written_date(text: &str) -> WrittenDate {
     let text = text.trim();
     let mut readings: Vec<NaiveDate> = Vec::new();
@@ -591,7 +591,7 @@ pub fn read_written_date(text: &str) -> WrittenDate {
         let Ok(date) = NaiveDate::parse_from_str(text, pattern) else {
             continue;
         };
-        if date.year() < 100 {
+        if date.year() < 1000 {
             short_year = true;
         } else if !readings.contains(&date) {
             readings.push(date);
@@ -599,11 +599,11 @@ pub fn read_written_date(text: &str) -> WrittenDate {
     }
     // A space in a pattern also matches no space, so `%B %d %Y` reads
     // `March 2024` as day 20 of the year 24: only text whose every run of
-    // digits is one or two long holds a two-digit year.
-    let short_year =
-        short_year && text.split(|c: char| !c.is_ascii_digit()).all(|run| run.len() <= 2);
+    // digits is at most three long holds a short year.
+    let longest_run =
+        text.split(|c: char| !c.is_ascii_digit()).map(str::len).max().unwrap_or_default();
     match readings[..] {
-        [] if short_year => WrittenDate::TwoDigitYear,
+        [] if short_year && longest_run <= 3 => WrittenDate::ShortYear(longest_run),
         [] => WrittenDate::NotADate,
         [date] => WrittenDate::Date(date),
         [day_first, month_first, ..] => WrittenDate::Ambiguous(day_first, month_first),
@@ -613,7 +613,8 @@ pub fn read_written_date(text: &str) -> WrittenDate {
 /// Reads a date column's cell for import (018 FR-001, FR-005 to FR-007): a
 /// written date becomes `YYYY-MM-DD`; text that is no date is left as it is,
 /// for the column's validation to refuse with its usual message; an ambiguous
-/// date or a two-digit year is an `Err` naming `column` (018 FR-006, FR-006a).
+/// date or a year of fewer than four digits is an `Err` naming `column` (018
+/// FR-006, FR-006a).
 /// A blank cell is `None`.
 pub fn parse_import_date(column: &str, value: &Option<String>) -> Result<Option<String>, String> {
     let Some(raw) = value.as_deref() else {
@@ -630,8 +631,9 @@ pub fn parse_import_date(column: &str, value: &Option<String>) -> Result<Option<
             day_first.format("%Y-%m-%d"),
             month_first.format("%Y-%m-%d"),
         )),
-        WrittenDate::TwoDigitYear => Err(format!(
-            "{column}: {text} has a two-digit year. Write the year in full, as in 2024-03-01."
+        WrittenDate::ShortYear(digits) => Err(format!(
+            "{column}: {text} has a {}-digit year. Write the year in full, as in 2024-03-01.",
+            ["one", "two", "three"][digits - 1]
         )),
     }
 }
@@ -1152,12 +1154,16 @@ mod tests {
     }
 
     #[test]
-    fn a_two_digit_year_is_never_read() {
+    fn a_year_of_fewer_than_four_digits_is_never_read() {
         // 018 FR-006a.
         for text in ["3/1/24", "1-Mar-24", "24-03-01", "Mar 1, 24", "1 March 99", "13/04/24"] {
-            assert_eq!(read_written_date(text), WrittenDate::TwoDigitYear, "{text:?}");
+            assert_eq!(read_written_date(text), WrittenDate::ShortYear(2), "{text:?}");
         }
-        // A year below 100 split out of a longer run of digits is no date.
+        for text in ["13/04/202", "1 Mar 202", "Mar 1, 202", "202-03-01"] {
+            assert_eq!(read_written_date(text), WrittenDate::ShortYear(3), "{text:?}");
+        }
+        assert_eq!(read_written_date("1/3/4"), WrittenDate::ShortYear(1));
+        // A year below 1000 split out of a longer run of digits is no date.
         for text in ["March 2024", "March 12024", "0024-03-01"] {
             assert_eq!(read_written_date(text), WrittenDate::NotADate, "{text:?}");
         }
@@ -1185,6 +1191,16 @@ mod tests {
                  Write the year in full, as in 2024-03-01."
                 .to_owned())
         );
+        for text in ["13/04/202", "1 Mar 202", "Mar 1, 202"] {
+            assert_eq!(
+                parse_import_date("acquisition_date", &cell(text)),
+                Err(format!(
+                    "acquisition_date: {text} has a three-digit year. \
+                     Write the year in full, as in 2024-03-01."
+                )),
+                "{text:?}"
+            );
+        }
     }
 
     fn header(names: &[&str]) -> Vec<String> {

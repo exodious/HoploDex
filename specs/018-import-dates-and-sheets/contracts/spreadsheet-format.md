@@ -19,7 +19,7 @@ Every date column (`acquisition_date`, `disposition_date`, `registration_approve
 
 - A month name is English, its full name or three-letter abbreviation, in any letter case. `Sept` is not read.
 - **Ambiguous**: when day first and month first both give real, different dates (`03/04/2024`), the row fails, naming both readings (contracts/tauri-commands.md).
-- **Two-digit year**: `3/1/24`, `1-Mar-24`, `24-03-01` written as text fail the row, asking for the year in full.
+- **A year of fewer than four digits**: `3/1/24`, `1-Mar-24`, `24-03-01`, `13/04/202` written as text fail the row, asking for the year in full.
 - **Not read**: a weekday (`Friday, March 1, 2024`), a time (`2024-03-01 14:30`), an ordinal (`1st March 2024`), a month and year alone, other languages' month names, a day number (`45352`), a day that doesn't exist (`2024-02-30`). Each fails the row with the column's usual message.
 
 A date once read is checked as before: no future acquisition or disposition date, no disposition before the acquisition.

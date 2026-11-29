@@ -564,7 +564,7 @@ fn every_written_form_imports_from_a_workbooks_text_cells() {
 }
 
 #[test]
-fn an_ambiguous_date_or_a_two_digit_year_fails_its_row_in_every_date_column() {
+fn an_ambiguous_date_or_a_short_year_fails_its_row_in_every_date_column() {
     // 018 US3-3, US3-5, US4-1 to US4-3, FR-006, FR-006a, FR-007.
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
@@ -607,6 +607,9 @@ fn an_ambiguous_date_or_a_two_digit_year_fails_its_row_in_every_date_column() {
         ("disposition_date", ambiguous),
         ("acquisition_date", short),
         ("disposition_date", short),
+        ("acquisition_date", "13/04/202"),
+        ("disposition_date", "1 Mar 202"),
+        ("acquisition_date", "Mar 1, 202"),
     ]
     .into_iter()
     .enumerate()
@@ -653,7 +656,23 @@ fn an_ambiguous_date_or_a_two_digit_year_fails_its_row_in_every_date_column() {
             [two_digit(column)]
         );
     }
-    assert_eq!(result.row_errors.len(), 11, "{:?}", result.row_errors);
+    for (row, (column, value)) in [
+        ("acquisition_date", "13/04/202"),
+        ("disposition_date", "1 Mar 202"),
+        ("acquisition_date", "Mar 1, 202"),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        assert_eq!(
+            messages_for(&result.row_errors, "accessories", row as u64 + 5),
+            [format!(
+                "{column}: {value} has a three-digit year. \
+                 Write the year in full, as in 2024-03-01."
+            )]
+        );
+    }
+    assert_eq!(result.row_errors.len(), 14, "{:?}", result.row_errors);
     assert_eq!(result.imported_count, 2);
     assert_eq!(firearm_dates(&db, "Fine0")[0], day("2024-04-04"));
     assert_eq!(firearm_dates(&db, "Fine1")[0], day("2024-04-13"));
