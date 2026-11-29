@@ -9,7 +9,7 @@ Run every command from the repository root, inside the dev container (`scripts/d
 | What | Command | Expect |
 |---|---|---|
 | Each field in both directions, missing values last, $0, ties, groups, search, disposed, the summary's `sortValue`, and the Accessories page's sorts (022 US1 to US5, FR-001 to FR-006, FR-013) | `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf -E 'test(/^collection_sort_test::/)'` | all pass |
-| "Current results" exports in the sort's order (022 US3-5, FR-012) | `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf -E 'test(/^export_test::/)'` | all pass |
+| "Current results" exports in the page's order (022 US3-5, FR-012) | `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf -E 'test(/^export_test::/)'` | all pass |
 | Every sort within 500 ms at 10,000 records (022 FR-014, SC-002) | `CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml --release --features upgrade-test-steps --test performance_test -- --ignored --nocapture --test-threads=1` ([testing.md](../../docs/development/testing.md)) | all pass; the times printed go in research.md §7 |
 | The menu, the line, the pages' state and the export's filter (022 FR-002, FR-007 to FR-011, US3-4, US4-3, US5-2) | `npx vitest run src/features/browse src/features/accessories/AccessoriesPage.test.tsx src/features/app/AppShell.test.tsx src/features/import-export/ExportDialog.test.tsx` | all pass |
 | The journeys in the real app (022 US1 to US5) | `npm run build && npm run test:e2e -- --spec e2e/specs/browse-search.e2e.ts` | all pass |

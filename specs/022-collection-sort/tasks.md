@@ -97,7 +97,7 @@ description: "Task list for feature 022, Sort the Collection"
 
 ### Implementation for User Story 3
 
-- [X] T021 [US3] In `src/features/import-export/ExportDialog.tsx`, `exportFilter` adds `sort: browse.sort` to the filter, leaving `filterActive` and the description as they are (research.md §6)
+- [X] T021 [US3] In `src/features/import-export/ExportDialog.tsx`, `exportFilter` adds `groupBy: browse.groupBy` and `sort: browse.sort` to the filter, leaving `filterActive` and the description as they are (research.md §6)
 
 **Checkpoint**: grouping, search, disposed and export follow the sort (the backend needed no change beyond T008).
 
@@ -150,7 +150,7 @@ description: "Task list for feature 022, Sort the Collection"
 
 - [X] T032 [P] In `src-tauri/tests/performance_test.rs`, release-only rows (FR-014, SC-002): on the seeded 10,000 firearms, after giving two thirds of them an estimated value, a price, an acquisition date and a year (one `UPDATE`), `list_firearms` with each `SortBy` in both directions, alone, with a search and grouped by type, within 500 ms; at 10,000 accessories, `list_accessories` with each of its sorts; record the timings in research.md §7
 - [X] T033 [P] In `e2e/screenshots/screens.e2e.ts`, after `03-collection-search`, shoot `110-collection-sort-menu-${suffix}` (the Sort by menu open) and `111-collection-sorted-by-date-acquired-${suffix}` (the "Acquired …" lines), and on the Accessories page `112-accessories-sort-menu-${suffix}`; put the sort back to Make & model after
-- [X] T034 [P] `_Amended by_` notes (CLAUDE.md, one italic line each, linking to `specs/022-collection-sort/`): `specs/001-firearms-inventory/spec.md` FR-012 (the order inside each group follows the Sort by menu) and FR-013 (search results too); `specs/001-firearms-inventory/contracts/tauri-commands.md` `list_firearms` (`sort`, `sortValue`) and `export_collection` (the filter's `sort` orders "Current results"); `specs/006-accessory-links/spec.md` FR-016 (the Accessories page has the Sort by menu); `specs/006-accessory-links/contracts/tauri-commands.md` `list_accessories` (`sort`, `sortValue`)
+- [X] T034 [P] `_Amended by_` notes (CLAUDE.md, one italic line each, linking to `specs/022-collection-sort/`): `specs/001-firearms-inventory/spec.md` FR-012 (the order inside each group follows the Sort by menu) and FR-013 (search results too); `specs/001-firearms-inventory/contracts/tauri-commands.md` `list_firearms` (`sort`, `sortValue`) and `export_collection` (the filter's `groupBy` and `sort` order "Current results"); `specs/006-accessory-links/spec.md` FR-016 (the Accessories page has the Sort by menu); `specs/006-accessory-links/contracts/tauri-commands.md` `list_accessories` (`sort`, `sortValue`)
 - [X] T035 [P] In `docs/architecture/frontend.md`, name `SortMenu` and `sortLine` among `features/browse/`'s shared parts; in `docs/architecture/commands-and-session.md` (or wherever the commands' modules are listed), `commands/list_sort.rs`
 - [X] T036 Confirm `docs/attack-surface.md` is unchanged (research.md §8); `npm test` runs its check and the citation check
 - [X] T037 On Linux, in the dev container: `npm test`, lint, format check, `cargo nextest` (lib and integration), the dependency and license audit, `npm run build` then the E2E files of T030 and T031 and the screenshot walk; the release-only performance rows of T032
