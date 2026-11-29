@@ -60,6 +60,9 @@ export async function startDisplay() {
     });
   } catch (error) {
     await stopDisplay();
+    if ((error as Error).name === "AbortError") {
+      throw new Error("Xvfb didn't report its display within 10 s", { cause: error });
+    }
     throw error;
   } finally {
     lines.close();

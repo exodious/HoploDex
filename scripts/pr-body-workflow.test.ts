@@ -65,7 +65,9 @@ const description = (over: Partial<typeof lines> = {}, extra = "") =>
     .filter(Boolean)
     .join("\r\n")}\r\n${extra}`;
 
-describe("PR description check", () => {
+// Every check spawns bash, which spawns a dozen more: about half a second on a
+// Windows runner, and a first one once took 7.5 s under the full run's load.
+describe("PR description check", { timeout: 30_000 }, () => {
   it("passes a description with the review's lines", () => {
     expect(check(description())).toEqual({ status: 0, notes: [] });
   });

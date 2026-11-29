@@ -23,7 +23,8 @@ print(x11.XInternAtom(display, b"HOPLODEX_DISPLAY_TEST", ${create ? 0 : 1}))
 const saved = { ...process.env };
 
 describe.runIf(process.platform === "linux")("the E2E worker's display", () => {
-  beforeAll(startDisplay);
+  // Past startDisplay's own 10 s wait, so a slow Xvfb fails with its message.
+  beforeAll(startDisplay, 15_000);
   afterAll(async () => {
     await stopDisplay();
     process.env = { ...saved };

@@ -782,7 +782,9 @@ fn it_exits_when_its_parent_dies() {
 #[cfg(target_os = "macos")]
 #[test]
 fn on_macos_it_is_gone_within_a_second_of_its_parent_being_killed() {
-    it_exits_within(Duration::from_secs(1));
+    // Within a second is a budget, skipped under CI; it still has to go, as on Linux.
+    let budget = if crate::support::budgets_checked() { 1 } else { 5 };
+    it_exits_within(Duration::from_secs(budget));
 }
 
 /// An intermediate process stands in for HoploDex: it starts the helper on its
