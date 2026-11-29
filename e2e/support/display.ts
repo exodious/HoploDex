@@ -50,7 +50,7 @@ export async function startDisplay() {
   const lines = createInterface({ input: child.stdio[3] as Readable });
   try {
     const [display] = await Promise.race([
-      once(lines, "line", { signal: AbortSignal.timeout(10000) }),
+      once(lines, "line", { signal: AbortSignal.timeout(30000) }),
       failed,
     ]);
     Object.assign(process.env, {
@@ -60,6 +60,9 @@ export async function startDisplay() {
     });
   } catch (error) {
     await stopDisplay();
+    if ((error as Error).name === "AbortError") {
+      throw new Error("Xvfb didn't report its display within 30 s", { cause: error });
+    }
     throw error;
   } finally {
     lines.close();

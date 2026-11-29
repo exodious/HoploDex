@@ -6,6 +6,7 @@ import {
   tickAcknowledgement,
   typeInDialog,
   waitForLog,
+  waitForRetry,
   waitForView,
 } from "../support/dialogInput";
 import { HAS_MEMORY_SCAN, copiesIn, webProcesses } from "../support/memoryScan";
@@ -168,11 +169,9 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
 
     await typeInDialog(WRONG);
     await pressInDialog("Return");
-    const retry = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
-    expect(retry.retry).toMatchObject({ field: "passphrase" });
-    expect((retry.retry as { message: string }).message).toMatch(
-      new RegExp(`^That passphrase didn't open ${QUOTED}\\.`),
-    );
+    const retry = await waitForRetry(mark);
+    expect(retry.field).toBe("passphrase");
+    expect(retry.message).toMatch(new RegExp(`^That passphrase didn't open ${QUOTED}\\.`));
     // Asked again in place: one dialog, its field emptied.
     expect(
       passphraseLog()
@@ -254,8 +253,7 @@ describe("003 US4 - Change My Passphrase Safely", () => {
     await waitForView(mark, (v) => v.ready, "the button enabled");
     await shotScreen("dialog-change");
     await pressInDialog("Return");
-    const retry = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
-    expect(retry.retry).toMatchObject({
+    expect(await waitForRetry(mark)).toEqual({
       field: "current",
       message: "That isn't the current passphrase.",
     });

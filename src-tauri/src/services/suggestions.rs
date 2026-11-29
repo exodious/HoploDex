@@ -746,7 +746,7 @@ mod tests {
         let started = Instant::now();
         let chosen =
             SheetSpellings::from_cells(EntryField::Make, cells.iter().map(String::as_str)).chosen;
-        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+        assert_budget!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
         assert_eq!(chosen.len(), 1);
     }
 }

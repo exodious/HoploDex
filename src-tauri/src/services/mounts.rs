@@ -736,7 +736,7 @@ mod tests {
             graph.place(firearm, None);
             graph.place(firearm, Some(below));
         }
-        assert!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
+        assert_budget!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
         assert_eq!(graph.height(wide), 2);
     }
 
@@ -798,7 +798,7 @@ mod tests {
         for id in 0..50_000 {
             graph.place(RecordRef::Accessory(id), Some(other));
         }
-        assert!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
+        assert_budget!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
         assert!(items(&graph, wide).is_empty());
         assert_eq!(items(&graph, other), (0..50_000).map(RecordRef::Accessory).collect::<Vec<_>>());
     }

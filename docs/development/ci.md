@@ -95,9 +95,10 @@ here; [Test](testing.md) says when to run them.
 timing budget to mean anything, so under CI, when the `CI` variable is `true`
 (GitHub sets it), the budget assertions are skipped and the tests still run
 and make every other check. Rust tests write one as
-`support::assert_budget!(took < budget, ...)` (`src-tauri/tests/support/mod.rs`),
-and E2E specs as `if (budgetsChecked()) expect(took).toBeLessThan(budget)`
-(`e2e/support/budgets.ts`). Both look at `CI` the same way; everywhere else
+`support::assert_budget!(took < budget, ...)` (`src-tauri/tests/support/mod.rs`;
+unit tests in `src-tauri/src/` as `assert_budget!(...)`, from `lib.rs`),
+and E2E specs and Vitest tests as `if (budgetsChecked()) expect(took).toBeLessThan(budget)`
+(`e2e/support/budgets.ts`). They all look at `CI` the same way; everywhere else
 (your machine, the dev container, the VMs) the budgets are enforced. A budget
 is an upper bound on how fast the code must be, such as an SC's (`007 SC-001`,
 `010 SC-004`, `006 SC-001`, `005 SC-001`, `011 SC-002`, `011 SC-006`) or a

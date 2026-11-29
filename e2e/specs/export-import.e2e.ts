@@ -16,6 +16,7 @@ import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../sup
 import { saveBlankSpreadsheet } from "../support/importExport";
 import { writeSheetsWorkbook } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
+import { budgetsChecked } from "../support/budgets";
 
 /**
  * End-to-end coverage of 001 US5's acceptance scenarios (001 spec.md),
@@ -293,7 +294,11 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
 
     await clickButton("Stop reading", { settles: false });
     const banner = await $('[role="alert"]');
-    await banner.waitForExist({ timeout: 1000, timeoutMsg: "the reading didn't stop within 1 s" });
+    // Within a second is a budget, skipped under CI; it still has to stop.
+    await banner.waitForExist({
+      timeout: budgetsChecked() ? 1000 : 15000,
+      timeoutMsg: "the reading didn't stop within its time",
+    });
     expect(await banner.getText()).toContain("The import was cancelled. Nothing was imported.");
     await clickButton("Cancel");
 

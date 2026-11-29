@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { budgetsChecked } from "../../e2e/support/budgets";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { ChoiceCards } from "./ChoiceCards";
@@ -36,7 +37,7 @@ describe("changedFields (014 research.md §1)", () => {
     for (let i = 0; i < 100; i++) {
       changedFields(saved, current, fields, (field, state) => state[field].trim());
     }
-    expect((performance.now() - start) / 100).toBeLessThan(10);
+    if (budgetsChecked()) expect((performance.now() - start) / 100).toBeLessThan(10);
   });
 
   it("names an empty saved value and shortens a long one (014 FR-010)", () => {

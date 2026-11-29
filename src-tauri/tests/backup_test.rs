@@ -906,7 +906,7 @@ fn the_first_progress_arrives_at_once_and_says_whether_to_show_the_bar() {
     world.close();
 
     let waited = first_progress.lock().unwrap().expect("a backup:progress event");
-    assert!(waited.as_millis() < 100, "003 SC-005: {waited:?}");
+    support::assert_budget!(waited.as_millis() < 100, "003 SC-005: {waited:?}");
     let first = &world.events.payloads("backup:progress")[0];
     let total = fs::metadata(world.path()).unwrap().len();
     assert_eq!(first, &json!({ "processed": 0, "total": total, "showNow": false }));

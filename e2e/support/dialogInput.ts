@@ -148,21 +148,39 @@ export async function waitForLog(
   timeout = 15000,
 ): Promise<Record<string, unknown>> {
   let found: Record<string, unknown> | undefined;
-  await browser.waitUntil(
-    () => {
-      found = passphraseLog().slice(mark).find(matches);
-      return found !== undefined;
-    },
-    {
-      timeout,
-      interval: 100,
-      timeoutMsg: `the passphrase dialog's log never showed ${what}; its last lines were:\n${passphraseLog()
+  await browser
+    .waitUntil(
+      () => {
+        found = passphraseLog().slice(mark).find(matches);
+        return found !== undefined;
+      },
+      { timeout, interval: 100 },
+    )
+    .catch((error: unknown) => {
+      // The lines when the wait ran out, not when it began.
+      const last = passphraseLog()
         .slice(-6)
         .map((line) => JSON.stringify(line))
-        .join("\n")}`,
-    },
-  );
+        .join("\n");
+      throw new Error(
+        `the passphrase dialog's log never showed ${what}; its last lines were:\n${last}`,
+        {
+          cause: error,
+        },
+      );
+    });
   return found!;
+}
+
+/** Waits for the dialog to ask again after a refused try, and returns the
+ * refusal. The log has it as soon as the backend sends it; the dialog
+ * empties and focuses the field, and shows the refusal under it, a moment
+ * later on its own thread, and keys sent before then are lost. */
+export async function waitForRetry(mark: number): Promise<{ field: string; message: string }> {
+  const line = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
+  const retry = line.retry as { field: "current" | "passphrase" | "confirmation"; message: string };
+  await waitForView(mark, (v) => v[retry.field] === retry.message, "the refusal under its field");
+  return retry;
 }
 
 /** What the dialog showed last after `mark`: its button, the line under each

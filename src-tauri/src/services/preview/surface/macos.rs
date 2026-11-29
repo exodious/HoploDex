@@ -738,7 +738,7 @@ mod tests {
         let (paths, announce) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
         assert!(paths.is_empty());
         assert!(!announce);
-        assert!(stopped.elapsed() < POLL_BOUND, "the last sweep waits for nothing");
+        assert_budget!(stopped.elapsed() < POLL_BOUND, "the last sweep waits for nothing");
     }
 
     #[test]

@@ -946,6 +946,9 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
     const many = Array.from({ length: 400 }, (_, i) =>
       summary({ id: 100 + i, make: "Make", model: `Model ${i}` }),
     );
+    // The rows and tiles counted as elements: a role query on hundreds of
+    // rows is most of these tests' time, and waitFor repeats it.
+    const tableRows = () => document.querySelectorAll("tr").length;
 
     it.each(["list", "tile"] as const)(
       "mounts a batch of rows at a time in the %s view, and the count is still the whole group",
@@ -956,8 +959,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
         const rows = () =>
           view === "list"
             ? // Less the heading row and the group's title row.
-              screen.getAllByRole("row").length - 2
-            : screen.getAllByRole("listitem").length;
+              tableRows() - 2
+            : document.querySelectorAll("li").length;
         expect(rows()).toBe(150);
         expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("All400");
 
@@ -977,7 +980,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       thumbnailRendered.mockClear();
 
       scrollAnchorTo(500);
-      await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(2 + 300));
+      await waitFor(() => expect(tableRows()).toBe(2 + 300));
 
       expect(thumbnailRendered).toHaveBeenCalledTimes(150);
     });
@@ -987,7 +990,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
       await screen.findByText("Make Model 0 · Optic");
       scrollAnchorTo(500);
-      await waitFor(() => expect(screen.getAllByRole("row")).toHaveLength(2 + 300));
+      await waitFor(() => expect(tableRows()).toBe(2 + 300));
       // The new list is still being fetched.
       listAccessories.mockReturnValue(new Promise(() => {}));
       thumbnailRendered.mockClear();
@@ -995,7 +998,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       await user.click(screen.getByRole("button", { name: /^Group by/ }));
       await user.click(screen.getByRole("menuitemradio", { name: "Make" }));
 
-      expect(screen.getAllByRole("row")).toHaveLength(2 + 150);
+      expect(tableRows()).toBe(2 + 150);
       expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(150);
     });
   });

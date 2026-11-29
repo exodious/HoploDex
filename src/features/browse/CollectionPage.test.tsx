@@ -248,7 +248,9 @@ describe("with thousands of firearms", () => {
     id: 100 + i,
     model: `Model ${i}`,
   }));
-  const rowCount = () => screen.getAllByRole("row").length - 1; // less the heading row
+  // Less the heading row. Counted as elements: a role query on hundreds of
+  // rows is most of these tests' time, and waitFor repeats it.
+  const rowCount = () => document.querySelectorAll("tr").length - 1;
 
   function renderMany() {
     listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: many }] });

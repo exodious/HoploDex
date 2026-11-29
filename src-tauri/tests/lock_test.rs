@@ -1704,7 +1704,7 @@ fn a_preview_ends_with_every_way_the_collection_goes(kind: Shown) {
         assert!(!announced.is_empty(), "{kind:?}, {way}: the close was never announced");
         for (event, over, after) in &announced {
             assert!(over, "{kind:?}, {way}: the preview was still up at {event}");
-            assert!(
+            support::assert_budget!(
                 *after < Duration::from_secs(2),
                 "{kind:?}, {way}: the close was held up ({after:?} to {event})"
             );
