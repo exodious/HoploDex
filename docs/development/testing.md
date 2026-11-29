@@ -66,7 +66,7 @@ use a `ManualClock` and move it on, rather than sleeping.
 ## Vitest
 
 Vitest runs every test file in its own worker thread, one worker per CPU up
-to 4 and one per two CPUs past that (`pool` and `maxWorkers` in
+to 4, then half the CPUs, never fewer than 4 (`pool` and `maxWorkers` in
 `vite.config.ts`, #77): a worker on each of a 24-thread host's CPUs ran no
 faster and made the slowest tests time out under load. A run's wall time is
 about the slowest file plus the rest divided by the worker count. Keep a file

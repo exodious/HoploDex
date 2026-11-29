@@ -121,11 +121,16 @@ async function toastCount(): Promise<number> {
 /** How long an error toast stays up (src/components/Toast.tsx), in ms. */
 const ERROR_TOAST_MS = 8000;
 
+/** How long raiseToast's toast stays up instead, in ms, so a slow runner's
+ * lock and open still finish within its life. */
+const STRETCHED_TOAST_MS = 30000;
+
 /** Raises a toast the way the app does: opens `name`'s record and drops a
  * file that isn't a document type on it, which DocumentList refuses with an
  * error toast (the native drop event, since WebDriver can't drag from the
- * desktop; the file needn't exist). Returns when the toast showed, so the
- * caller can tell whether it could still be up. */
+ * desktop; the file needn't exist). The toast stays up for STRETCHED_TOAST_MS
+ * rather than ERROR_TOAST_MS; no other timer changes. Returns when the toast
+ * showed, so the caller can tell whether it could still be up. */
 async function raiseToast(name: string): Promise<number> {
   await browser.waitUntil(
     () =>
@@ -140,21 +145,40 @@ async function raiseToast(name: string): Promise<number> {
   );
   await $("#record-name").waitForExist();
   await settle();
-  await browser.execute(() => {
-    const internals = (
-      window as unknown as {
-        __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
-      }
-    ).__TAURI_INTERNALS__;
-    void internals.invoke("plugin:event|emit", {
-      event: "tauri://drag-drop",
-      payload: { paths: ["/tmp/hoplodex-e2e-setup.exe"], position: { x: 10, y: 10 } },
+  await browser.execute(
+    (from: number, to: number) => {
+      const page = window as unknown as { __hdSetTimeout?: typeof window.setTimeout };
+      const original = window.setTimeout;
+      page.__hdSetTimeout = original;
+      window.setTimeout = ((handler: TimerHandler, ms?: number, ...rest: unknown[]) =>
+        original(handler, ms === from ? to : ms, ...rest)) as typeof window.setTimeout;
+    },
+    ERROR_TOAST_MS,
+    STRETCHED_TOAST_MS,
+  );
+  try {
+    await browser.execute(() => {
+      const internals = (
+        window as unknown as {
+          __TAURI_INTERNALS__: { invoke: (cmd: string, args: unknown) => Promise<unknown> };
+        }
+      ).__TAURI_INTERNALS__;
+      void internals.invoke("plugin:event|emit", {
+        event: "tauri://drag-drop",
+        payload: { paths: ["/tmp/hoplodex-e2e-setup.exe"], position: { x: 10, y: 10 } },
+      });
     });
-  });
-  await $(".hd-toast--error").waitForExist({
-    timeout: 5000,
-    timeoutMsg: "the dropped .exe never raised its toast",
-  });
+    await $(".hd-toast--error").waitForExist({
+      timeout: 5000,
+      timeoutMsg: "the dropped .exe never raised its toast",
+    });
+  } finally {
+    await browser.execute(() => {
+      const page = window as unknown as { __hdSetTimeout?: typeof window.setTimeout };
+      if (page.__hdSetTimeout) window.setTimeout = page.__hdSetTimeout;
+      delete page.__hdSetTimeout;
+    });
+  }
   return Date.now();
 }
 
@@ -225,7 +249,7 @@ describe("008 US1 - Each Database's Data Stays With Its Own Session (was us14-se
     await pressLockShortcut();
     await openShared();
     const elapsed = Date.now() - raised;
-    expect(elapsed).toBeLessThan(ERROR_TOAST_MS - 1000);
+    expect(elapsed).toBeLessThan(STRETCHED_TOAST_MS - 1000);
     expect(await toastCount()).toBe(0);
 
     expect(await photoOneThumbnail()).not.toBe(mainPhotoOne);

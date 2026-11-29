@@ -23,7 +23,7 @@ export default defineConfig(async () => ({
     setupFiles: ["./src/test/setup.ts"],
     // #77 step 10: the suite is jsdom-bound, so wall time follows the worker
     // count. Vitest's default leaves one CPU idle (availableParallelism() - 1,
-    // 3 workers on 4 CPUs); use them all, up to 4. Past 4, one per two CPUs:
+    // 3 workers on 4 CPUs); use them all, up to 4, then half the CPUs, never fewer than 4:
     // on 24 (12 cores), 24 workers were no faster than 12 and made the slowest
     // tests three times slower, past the 5 s test time-out. Threads start
     // faster than forks, which counts most on Windows. Each file still gets
