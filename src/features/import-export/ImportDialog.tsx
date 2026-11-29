@@ -526,8 +526,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               other sheets were imported.
             </p>
             <ul className="hd-row-errors hd-row-errors--info">
-              {result.skippedSheets.map((skipped) => (
-                <li key={`${skipped.file}-${skipped.sheet}`}>
+              {/* Two picked files can share a name, and their sheets too. */}
+              {result.skippedSheets.map((skipped, index) => (
+                <li key={index}>
                   <span className="hd-row-errors__row hd-num">
                     {skipped.file}, sheet “{skipped.sheet}”
                   </span>

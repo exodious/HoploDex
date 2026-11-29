@@ -1241,6 +1241,15 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
     expect(await screen.findByText(/1 sheet wasn’t imported\./)).toBeInTheDocument();
   });
 
+  it("lists a sheet of each of two files that share a name (018 FR-011)", async () => {
+    // Two files picked from different folders can have the same name, and
+    // each a "Notes" sheet: both are listed.
+    await importWith({ skippedSheets: [notes, notes] });
+    const section = (await screen.findByRole("heading", { name: "Sheets that weren’t imported" }))
+      .parentElement!;
+    expect(within(section).getAllByRole("listitem")).toHaveLength(2);
+  });
+
   it("shows no section when every sheet was a table (018 FR-011)", async () => {
     await importWith({});
     await screen.findByRole("button", { name: "Done" });
