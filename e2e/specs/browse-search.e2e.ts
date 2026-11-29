@@ -385,10 +385,12 @@ describe("022 US1 - See the Most Valuable Firearms First", () => {
         },
       });
     }
-    // The collection page loads its list when it opens.
+    // The collection page loads its list when it opens. The real-input test
+    // above, which skips without real input, is what ungroups it on Linux.
     await goTo("Accessories");
     await goTo("Collection");
     await choose("List");
+    await groupBy("None");
     await search("Sortco");
   });
 
