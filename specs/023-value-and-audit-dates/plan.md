@@ -94,7 +94,7 @@ This covers the forms and both kinds of import with one rule (research.md §2).
   - the selection bar uses the banner's layout and the shared buttons;
   - the Insurance line copies 020's.
 
-  The owner's "Mark verified" and "Still current" are `hd-link` buttons, as the record page's other in-panel actions ("Edit", "Add") are. Destructive actions: none (Undo restores). PASS.
+  The owner's "Mark verified" and "Still current" are `hd-link` buttons, as the record page's other in-panel actions ("Edit", "Add") are. Bulk edits confirm (constitution III): a selection's Mark verified asks first with `ConfirmDialog`, a non-destructive question since Undo restores (research.md §7). PASS.
 - **IV. Performance:**
   - the list statement gains comparisons on rows it already reads (research.md §6);
   - bulk marking is one statement per kind in one transaction, measured at 10,000, with the trigger narrowing ready if needed (research.md §4).

@@ -81,7 +81,6 @@ description: "Tasks for 023 value and verification dates"
 
   Then:
   - register it in `MIGRATIONS` (src-tauri/src/db/mod.rs);
-  - note in src-tauri/src/db/migrations/README.md's worked examples nothing new (the step needs no rebuild);
   - run src-tauri/tests/upgrade_steps_test.rs.
 - [ ] T005 In src-tauri/src/models/firearm.rs and src-tauri/src/models/accessory.rs:
   - add `value_updated_on: Option<String>` and `verified_on: Option<String>` (serde camelCase) to `FirearmInput`/`AccessoryInput`, normalized (trimmed, blank = None);
@@ -116,7 +115,8 @@ description: "Tasks for 023 value and verification dates"
 - [ ] T010 [P] [US1] In src-tauri/tests/review_dates_test.rs, test `confirm_value`:
   - an active valued record gets today;
   - a disposed record, or one with no value, is refused with `VALIDATION_ERROR`;
-  - an unknown id gets `NOT_FOUND`.
+  - an unknown id gets `NOT_FOUND`;
+  - the write marks a backup due (`app_state.changes_waiting`, FR-018).
 - [ ] T011 [P] [US1] In src/features/firearms/FirearmRecordPage.test.tsx and src/features/accessories/AccessoryRecordPage.test.tsx, test:
   - the Replacement value cell's note for each state of contracts/ui-review-dates.md §2;
   - Still current is a button named "Mark the value of <name> as still current", calls `confirm_value` and refreshes;
@@ -181,6 +181,7 @@ description: "Tasks for 023 value and verification dates"
   - the writes mark a backup due (`app_state.changes_waiting`).
 - [ ] T020 [P] [US3] Create src/features/browse/selection.test.ts and src/features/browse/SelectionBar.test.tsx, testing:
   - the count;
+  - Mark verified opens the confirmation (contracts/ui-review-dates.md §4) and marks nothing on Cancel;
   - Mark verified disabled when only disposed records are selected;
   - Select all <N> selects every record the list holds, including undrawn rows;
   - a reload that no longer holds a record drops it;
@@ -205,7 +206,7 @@ description: "Tasks for 023 value and verification dates"
   Make T019 pass.
 - [ ] T024 [US3] In src-tauri/tests/performance_test.rs, measure `mark_verified` and `restore_verified` on 10,000 firearms and 10,000 accessories against 1 s (FR-022). If over, narrow the full-text update triggers in 0004_review_dates.sql (research.md §4) and add a test that editing each indexed column still updates the search.
 - [ ] T025 [US3] Create src/features/browse/selection.ts (`useSelection`, research.md §7).
-- [ ] T026 [US3] Create src/features/browse/SelectionBar.tsx (contracts/ui-review-dates.md §4), styled in src/features/browse/collection.css with the banner's layout and the shared buttons.
+- [ ] T026 [US3] Create src/features/browse/SelectionBar.tsx (contracts/ui-review-dates.md §4), with the `ConfirmDialog` before Mark verified, styled in src/features/browse/collection.css with the banner's layout and the shared buttons.
 - [ ] T027 [US3] Add the optional `selection` prop to src/features/browse/GroupedTable.tsx (a narrow first column of `Checkbox`es whose click doesn't reach the row) and the tile checkbox to src/features/browse/BrowseTiles.tsx.
 - [ ] T028 [US3] Wire the selection and the bar into src/features/browse/CollectionPage.tsx and src/features/browse/BrowseList.tsx. Make T020 and T021 pass.
 - [ ] T029 [US3] Wire the same into src/features/accessories/AccessoriesPage.tsx (list and `AccessoryTiles`).
@@ -260,7 +261,8 @@ description: "Tasks for 023 value and verification dates"
   - undated values counted;
   - records with no value and disposed ones left out;
   - hidden at zero;
-  - under 020's line in the neutral style.
+  - under 020's line in the neutral style;
+  - the bar, its legend and 020's line unchanged (FR-024).
 - [ ] T037 [P] [US2] In e2e/specs/value-insurance.e2e.ts, add `describe("023 US2 - Find the Values Most in Need of a Fresh Look")` with the Insurance line (US2-3). The filter and sort join in T051.
 - [ ] T038 [US2] Add the line to src/features/insurance/InsurancePage.tsx from the summaries' `valueOverdue` and `reviewPeriods`, and make T036 pass.
 
@@ -269,7 +271,7 @@ description: "Tasks for 023 value and verification dates"
 ## Phase 7: User Story 5 - The Same on the Accessories Page (Priority: P2)
 
 - [ ] T039 [P] [US5] In e2e/specs/accessories-browse.e2e.ts, add `describe("023 US5 - The Same on the Accessories Page")` per plan.md's Test Levels (the filter joins in T053).
-- [ ] T040 [US5] Check every Phase 2 to 4 Rust and Vitest test covers accessories as firearms (T003, T010, T011, T012, T019, T021). Add any missing case to the same files.
+- [ ] T040 [US5] Check every Phase 2 to 4 Rust and Vitest test covers accessories as firearms (src-tauri/tests/review_dates_test.rs, src/features/accessories/AccessoryRecordPage.test.tsx, src/features/accessories/AccessoryForm.test.tsx, src/features/accessories/AccessoriesPage.test.tsx; T003, T010 to T012, T019, T021). Add any missing case to those files.
 
 ---
 

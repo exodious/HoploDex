@@ -141,6 +141,7 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 - **The hook:** a `useSelection` hook (`src/features/browse/selection.ts`) holds the selected records as a `Set` of `kind:id` keys for its page. It keeps only the keys of records the latest list still holds (spec FR-007), and it is dropped with the page component when the page is left.
 - **The list:** `GroupedTable` gains an optional `selection` prop. When given, the table has a first, narrow column with a `Checkbox` per row, named "Select <record name>", whose click doesn't open the record.
 - **The tiles:** `BrowseTiles` and `AccessoryTiles` put the same checkbox in each tile's top corner.
+- **Confirmation:** a selection's Mark verified is a bulk edit, so it asks first with `ConfirmDialog` (constitution III), as a non-destructive question since Undo restores. A record page's Mark verified changes one record and asks nothing.
 - **The bar:** `SelectionBar` (`src/features/browse/SelectionBar.tsx`) sits between the toolbar and the list while anything is selected. It holds:
   - the count;
   - **Mark verified**, unavailable when no active record is selected;

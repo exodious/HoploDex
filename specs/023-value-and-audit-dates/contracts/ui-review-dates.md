@@ -70,6 +70,7 @@ The form keeps the same widths and grid as the forms' other date fields (`DateFi
   - **Mark verified** (primary, small, check icon), disabled with the title "Only disposed records are selected" when every selected record is disposed;
   - **Select all <N>**, when not all the list's records are selected;
   - **Clear selection** (ghost).
+- **Confirmation:** Mark verified first opens `ConfirmDialog` (a bulk edit, constitution III): the title "Mark <n> records verified today?", the text "Their Last verified becomes today, and so does that of anything mounted on them. You can undo this right after.", and the buttons **Mark verified** and **Cancel**. It is not destructive, since Undo restores, so it opens with focus on Mark verified and Enter confirms (#44).
 - **After Mark verified:**
   - The selection clears.
   - The bar reads "Marked 3 verified." or "Marked 3 verified, with 2 records mounted on them.", and adds "1 disposed record was left out." when one was.
