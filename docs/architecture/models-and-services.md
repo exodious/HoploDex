@@ -27,21 +27,24 @@ together, which only the backend holds; `ATTACHMENT_TOO_LARGE`).
 ## `services/`
 
 `services/` holds pure/domain logic: spreadsheet import/export
-(`FIREARM_COLUMNS` and `ACCESSORY_COLUMNS` are the canonical column lists, one
-per table; import recognises each sheet's table by its header and reads columns
-by header, so a sheet exported before a column existed still imports, and one
-file or two can carry both tables; a workbook's sheet that is no table comes
+(`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS` and `POLICY_COLUMNS` are the canonical
+column lists, one per table; import recognises each sheet's table by its header
+(`firearm_type`, `kind` or `policy_number`) and reads columns by header, so a
+sheet exported before a column existed still imports, and one file to three can
+carry the tables; a workbook's sheet that is no table comes
 through as `TableRows::Skipped` and is named in the report, and a workbook with
 no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
 date column's text by trying a fixed list of `chrono` patterns, and
 `parse_import_date` fails an ambiguous one or a year short of four digits (018 FR-005 to
-FR-006a); import passes a row's `record_id` to
-`create_firearm` and `create_accessory`, whose `uid` argument is `None`
-everywhere else, so the identifier and `mounted_on` survive), the blank import
+FR-006a); import saves the policy rows first, through
+`insurance::ops`, so the firearm and accessory rows find the policies they name;
+it passes a row's `record_id` to `create_firearm`, `create_accessory` and
+`create_policy_with_uid`, whose `uid` argument is `None` everywhere else, so the
+identifier and `mounted_on` survive), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
 `EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
-as text; 015), import matching,
+as text; 015, with the policy table 016), import matching,
 insurance status, valuation, attachment storage, secure delete,
 
 - and for 003 `passphrase` (NFC-normalized, zeroized) and `passphrase_dialog`
@@ -124,7 +127,8 @@ insurance status, valuation, attachment storage, secure delete,
   bounded, the descendants of a record; `atomically` runs a multi-write change in one savepoint) and
   `record_id` (the random UUID that names a record across export and import;
   insurance policies, photos and documents carry a `uid` too since 009, in the
-  file only: no IPC type, export or import has it);
+  file only: no IPC type has it, and no export or import either, apart from a
+  policy's, which the policy table carries as `record_id` since 016);
 - and for 007 `document_types` (the one allowlist: `classify` checks a file's
   content at attach, preview and open), `consent` (`Consent`, `needs_consent`,
   the native confirmation's text and kind, informational before a document

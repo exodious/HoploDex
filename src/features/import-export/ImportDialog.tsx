@@ -16,14 +16,7 @@ import { CommandFailure, listen } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
 import { MountedChoices } from "../mounts/MountedChoices";
 import { mountedStatements } from "../mounts/mountedStatements";
-import {
-  capitalized,
-  countKinds,
-  describeCounts,
-  kindHeading,
-  kindNoun,
-  type RecordCounts,
-} from "../mounts/recordCounts";
+import { capitalized, countKinds, kindNoun, type RecordCounts } from "../mounts/recordCounts";
 import { recordKey } from "../mounts/recordKey";
 import { accessoryNameText } from "../mounts/recordNames";
 import { BlankSpreadsheetDialog } from "./BlankSpreadsheetDialog";
@@ -92,6 +85,7 @@ const CONFLICT_OPTIONS: { value: ConflictAction; label: string }[] = [
 const TABLE_NAMES: Record<ImportTable, string> = {
   firearms: "Firearms",
   accessories: "Accessories",
+  policies: "Policies",
 };
 
 /** "Accessories, row 4": every report entry names its table (006 FR-022). */
@@ -100,8 +94,10 @@ function place(entry: { table: ImportTable; row: number }): string {
 }
 
 /** A conflict's record as the report names it: an accessory by its name
- * (006 FR-005), a firearm by make and model. */
+ * (006 FR-005), a policy by its name (016 FR-013), a firearm by make and
+ * model. */
 function conflictName(conflict: ImportConflict): string {
+  if (conflict.policy) return conflict.policy.name;
   if (conflict.table === "accessories") {
     return accessoryNameText(conflict.make, conflict.model, conflict.kindName ?? "Accessory");
   }
@@ -112,19 +108,114 @@ function conflictKey(entry: { table: ImportTable; row: number }): string {
   return `${entry.table}-${entry.row}`;
 }
 
-/** The conflicts heading's nouns: "row matches a firearm", and so on. */
+/** What a conflict row shows under its name: a firearm's or accessory's
+ * serial number, or a policy's insurer and number (016 contracts/ui.md §3). */
+function conflictDetail(conflict: ImportConflict): string | null {
+  if (conflict.policy) {
+    return `${conflict.policy.insuranceCompany} · ${conflict.policy.policyNumber}`;
+  }
+  return conflict.serialNumber;
+}
+
+/** "a, b and c" (or "a, b or c"). */
+function listed(parts: string[], conjunction = "and"): string {
+  return parts.length <= 1
+    ? parts.join("")
+    : `${parts.slice(0, -1).join(", ")} ${conjunction} ${parts[parts.length - 1]}`;
+}
+
+/** Each table's nouns, in the order the report counts them. A policy is
+ * counted as an insurance policy, as the Export dialog counts it. */
+const TABLE_NOUNS: {
+  table: ImportTable;
+  one: string;
+  many: string;
+  counted: [string, string];
+}[] = [
+  { table: "firearms", one: "firearm", many: "firearms", counted: ["firearm", "firearms"] },
+  {
+    table: "accessories",
+    one: "accessory",
+    many: "accessories",
+    counted: ["accessory", "accessories"],
+  },
+  {
+    table: "policies",
+    one: "policy",
+    many: "policies",
+    counted: ["insurance policy", "insurance policies"],
+  },
+];
+
+/** The tables among `rows`, in report order. */
+function tablesOf(rows: { table: ImportTable }[]) {
+  return TABLE_NOUNS.filter(({ table }) => rows.some((row) => row.table === table));
+}
+
+function withArticle(noun: string): string {
+  return /^[aeiou]/.test(noun) ? `an ${noun}` : `a ${noun}`;
+}
+
+/** The conflicts heading's nouns: "row matches a firearm", "rows match
+ * firearms and policies", and so on. */
 function conflictNouns(conflicts: ImportConflict[]): [string, string] {
-  const accessories = conflicts.filter((c) => c.table === "accessories").length;
-  if (accessories === 0) return ["row matches a firearm", "rows match firearms"];
-  if (accessories === conflicts.length)
-    return ["row matches an accessory", "rows match accessories"];
-  return ["row matches a firearm or accessory", "rows match firearms and accessories"];
+  const tables = tablesOf(conflicts);
+  if (tables.length === 0) return ["row matches a firearm", "rows match firearms"];
+  return [
+    `row matches ${tables.map(({ one }) => withArticle(one)).join(" or ")}`,
+    `rows match ${listed(tables.map(({ many }) => many))}`,
+  ];
+}
+
+/** The conflicts table's column heading over the names (016 contracts/ui.md
+ * §3). */
+function conflictHeading(conflicts: ImportConflict[]): string {
+  const tables = tablesOf(conflicts);
+  if (tables.length === 0) return "Firearm or accessory";
+  return capitalized(
+    listed(
+      tables.map(({ one }) => one),
+      "or",
+    ),
+  );
+}
+
+function tableCounts(rows: { table: ImportTable }[]): Record<ImportTable, number> {
+  const of = (table: ImportTable) => rows.filter((row) => row.table === table).length;
+  return { firearms: of("firearms"), accessories: of("accessories"), policies: of("policies") };
+}
+
+/** "2 firearms and 1 insurance policy": rows counted by table, in report
+ * order (as `describeCounts`, with policies). With none, "no" and the
+ * tables `reported` names once it holds a policy row ("no firearms or
+ * policies"), else "no firearms or accessories". */
+function describeRows(
+  counts: Record<ImportTable, number>,
+  reported: { table: ImportTable }[] = [],
+): string {
+  const parts = TABLE_NOUNS.filter(({ table }) => counts[table] > 0).map(({ table, counted }) =>
+    count(counts[table], ...counted),
+  );
+  if (parts.length > 0) return listed(parts);
+  const tables = tablesOf(reported);
+  if (!tables.some(({ table }) => table === "policies")) return "no firearms or accessories";
+  return `no ${listed(
+    tables.map(({ many }) => many),
+    "or",
+  )}`;
+}
+
+/** The noun for a set of rows without their count: "policy" for one,
+ * "firearms and policies" for several (as `kindNoun`, with policies). */
+function rowsNoun(rows: { table: ImportTable }[]): string {
+  const tables = tablesOf(rows);
+  return rows.length === 1 ? tables[0].one : listed(tables.map(({ many }) => many));
 }
 
 /** The firearms and accessories the rows are about, by their tables. */
 function rowCounts(rows: { table: ImportTable }[]): RecordCounts {
-  const accessories = rows.filter((row) => row.table === "accessories").length;
-  return { firearms: rows.length - accessories, accessories };
+  const counts = tableCounts(rows);
+  return { firearms: counts.firearms, accessories: counts.accessories };
 }
 
 /** The last part of a path, whichever separator it uses. */
@@ -184,7 +275,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Import from a spreadsheet"
-      description="Adds firearm and accessory records from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards."
+      description="Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards."
       size="lg"
       bare
     >
@@ -193,18 +284,19 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
   );
 }
 
-/** One firearm table and one accessory table (006 FR-022): the backend stops on
- * a third file, so the picker never offers one. */
-const MAX_IMPORT_FILES = 2;
+/** One firearm table, one accessory table and one policy table (006 FR-022,
+ * 016 FR-007): the backend stops on a fourth file, so the picker never offers
+ * one. */
+const MAX_IMPORT_FILES = 3;
 const TOO_MANY_FILES =
-  "An import takes at most two files, one of firearms and one of accessories. Nothing was added.";
+  "An import takes at most three files: one of firearms, one of accessories and one of insurance policies. Nothing was added.";
 
 function ImportFlow({ onClose }: { onClose: () => void }) {
   const sessionScope = useSessionScope();
   const { refresh } = useCollection();
   const notify = useToast();
-  // The files picked in the backend's chooser (one, or the firearm and
-  // accessory files together), by the tokens the import takes them by. An
+  // The files picked in the backend's chooser (one, or the firearm, accessory
+  // and policy files together), by the tokens the import takes them by. An
   // import that finishes uses them up, as does one that fails or is stopped
   // after saving rows; one that fails before then leaves them chosen.
   const [files, setFiles] = useState<ChosenPath[]>([]);
@@ -214,6 +306,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
   // the rows are saved (they may not). `progress` is the last event heard.
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  // The rows the import first reported: applying decisions shrinks
+  // `result.conflicts`, but the headline still names the tables they held.
+  const [reported, setReported] = useState<{ table: ImportTable }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Record<string, ConflictAction>>({});
   const [resolving, setResolving] = useState(false);
@@ -244,7 +339,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
     }
     if (picked.length === 0) return;
     // A second pick adds to the first. A pick that would take the import
-    // past its two files adds nothing and says so (006 contracts/ui-accessories.md
+    // past its three files adds nothing and says so (006 contracts/ui-accessories.md
     // §11, issue #56).
     const added = picked.filter((chosen) => !files.some((file) => file.path === chosen.path));
     if (files.length + added.length > MAX_IMPORT_FILES) {
@@ -269,6 +364,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
         fileTokens: files.map((file) => file.token),
       });
       setResult(imported);
+      setReported([...imported.conflicts, ...imported.rowErrors, ...imported.warnings]);
       await refresh();
     } catch (e) {
       const saved = savedBefore(e);
@@ -384,8 +480,8 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               disabled={full || importing}
               hint={
                 full
-                  ? "Two files chosen, the most one import takes. Remove one to choose another."
-                  : "Choose one file, or the firearm and accessory files together. Rows that match a firearm or accessory you already have are held for you to decide on."
+                  ? "Three files chosen, the most one import takes. Remove one to choose another."
+                  : "Choose one file, or the firearm, accessory and policy files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on."
               }
             />
             {files.length > 0 && (
@@ -486,10 +582,15 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
         </div>
         <p className="hd-sr-only">
           Imported{" "}
-          {describeCounts({
-            firearms: result.importedCount - result.importedAccessoryCount,
-            accessories: result.importedAccessoryCount,
-          })}
+          {describeRows(
+            {
+              firearms:
+                result.importedCount - result.importedAccessoryCount - result.importedPolicyCount,
+              accessories: result.importedAccessoryCount,
+              policies: result.importedPolicyCount,
+            },
+            reported,
+          )}
           . {count(result.rowErrors.length, "row", "rows")} failed.
           {result.skippedSheets.length > 0 &&
             ` ${count(result.skippedSheets.length, "sheet wasn’t", "sheets weren’t")} imported.`}
@@ -522,8 +623,8 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               Sheets that weren’t imported
             </h3>
             <p className="hd-form-note">
-              These sheets aren’t firearm or accessory tables, so nothing on them was read. The
-              other sheets were imported.
+              These sheets aren’t firearm, accessory or policy tables, so nothing on them was read.
+              The other sheets were imported.
             </p>
             <ul className="hd-row-errors hd-row-errors--info">
               {/* Two picked files can share a name, and their sheets too. */}
@@ -602,9 +703,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               {count(conflicts.length, ...conflictNouns(conflicts))} already in your collection
             </h3>
             <p className="hd-form-note">
-              Same record ID, or for a firearm the same make, model, and serial number. Choose what
-              to do with each one. A firearm can’t be added as new while an active one has the same
-              make, model, and serial number.
+              {conflicts.some((c) => c.table === "policies")
+                ? "Same record ID, a firearm with the same make, model, and serial number, or a policy with the same name. Choose what to do with each one. A firearm can’t be added as new while an active one has the same make, model, and serial number. A policy is kept or replaced, never added as new."
+                : "Same record ID, or for a firearm the same make, model, and serial number. Choose what to do with each one. A firearm can’t be added as new while an active one has the same make, model, and serial number."}
             </p>
             <div className="hd-bulk">
               <span className="hd-bulk__label">
@@ -616,7 +717,12 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
                 <Button
                   key={option.value}
                   size="sm"
-                  disabled={undecided.length === 0}
+                  disabled={
+                    undecided.length === 0 ||
+                    // Nothing for "Add as new" to set: every remaining row is a
+                    // policy (016 FR-010) or a firearm 001 FR-032 blocks.
+                    (option.value === "duplicate" && !undecided.some((c) => c.duplicateAllowed))
+                  }
                   onClick={() =>
                     setChoices((prev) => ({
                       ...prev,
@@ -638,7 +744,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               <thead>
                 <tr>
                   <th scope="col">Row</th>
-                  <th scope="col">{kindHeading(rowCounts(conflicts))}</th>
+                  <th scope="col">{conflictHeading(conflicts)}</th>
                   <th scope="col">Decision</th>
                 </tr>
               </thead>
@@ -648,9 +754,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
                     <td className="hd-num">{place(conflict)}</td>
                     <td>
                       <span className="hd-conflicts__name">{conflictName(conflict)}</span>
-                      {conflict.serialNumber && (
+                      {conflictDetail(conflict) && (
                         <span className="hd-serial hd-conflicts__serial">
-                          {conflict.serialNumber}
+                          {conflictDetail(conflict)}
                         </span>
                       )}
                     </td>
@@ -716,9 +822,13 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       <ConfirmDialog
         open={confirmingReplace}
         onOpenChange={setConfirmingReplace}
-        title={`Replace ${describeCounts(rowCounts(replacingRows))}?`}
-        description="Their details will be overwritten with the spreadsheet's values. Their photos and documents are kept."
-        confirmLabel={`Replace ${kindNoun(rowCounts(replacingRows))}`}
+        title={`Replace ${describeRows(tableCounts(replacingRows))}?`}
+        description={
+          replacingRows.some((c) => c.table !== "policies")
+            ? "Their details will be overwritten with the spreadsheet's values. Their photos and documents are kept."
+            : "Their details will be overwritten with the spreadsheet's values."
+        }
+        confirmLabel={`Replace ${rowsNoun(replacingRows)}`}
         onConfirm={() => applyChoices(conflicts)}
       >
         {disposing.length > 0 && (

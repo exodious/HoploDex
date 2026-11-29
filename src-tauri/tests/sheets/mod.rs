@@ -18,7 +18,7 @@ use calamine::{Reader, Xlsx, open_workbook};
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::import_export::{ImportFile, ImportResult, ImportSessionStore, ops};
 use hoplodex_lib::services::spreadsheet::{
-    ACCESSORY_COLUMNS, FIREARM_COLUMNS, ReadTable, SpreadsheetFormat,
+    ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, ReadTable, SpreadsheetFormat,
 };
 use rusqlite::Connection;
 use serde::Serialize;
@@ -80,6 +80,30 @@ pub fn accessory_cells(kind: &str, extra: &[(&str, &str)]) -> Vec<String> {
         vec![("kind", kind), ("make", "Make"), ("model", "Model"), ("status", "active")];
     cells.extend_from_slice(extra);
     accessory_row(&cells)
+}
+
+pub fn policy_row(cells: &[(&str, &str)]) -> Vec<String> {
+    row_of(POLICY_COLUMNS, cells)
+}
+
+/// A complete, valid schedule-only policy row named `name` (016
+/// contracts/spreadsheet-format.md "Policy table: columns"), with `extra`
+/// cells layered on top.
+pub fn policy_cells(name: &str, extra: &[(&str, &str)]) -> Vec<String> {
+    let number = format!("{name}-1");
+    let mut cells = vec![
+        ("name", name),
+        ("policy_number", number.as_str()),
+        ("insurance_company", "Acme Insurance"),
+        ("effective_start_date", "2020-01-01"),
+        ("effective_end_date", "2099-01-01"),
+    ];
+    cells.extend_from_slice(extra);
+    policy_row(&cells)
+}
+
+pub fn policy_table(rows: &[Vec<String>]) -> Table {
+    table_of(POLICY_COLUMNS, rows)
 }
 
 pub fn firearm_table(rows: &[Vec<String>]) -> Table {
@@ -184,7 +208,7 @@ pub fn read_import(path: &Path) -> Vec<ReadTable> {
     crate::support::read_files(&[import_file(path)])
 }
 
-/// `import_collection` on one or two files (006 contracts/tauri-commands.md:
+/// `import_collection` on one to three files (006 contracts/tauri-commands.md:
 /// `files: { filePath, format }[]`), read in the import helper first, as the
 /// app does.
 pub fn import(

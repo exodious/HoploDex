@@ -559,3 +559,38 @@ fn the_database_itself_refuses_a_clashing_policy_name() {
     let one = insurance_ops::list_policies(&db.conn).unwrap();
     assert_eq!(one.len(), 1);
 }
+
+/// 016 FR-009, research.md §7: an imported row's identifier is kept, and the
+/// form's rules still apply to a policy created with one.
+#[test]
+fn a_policy_created_with_an_identifier_keeps_it_under_the_forms_rules() {
+    let db = TestDb::new();
+    let uid = hoplodex_lib::services::record_id::generate();
+    let created = insurance_ops::create_policy_with_uid(
+        &db.conn,
+        &blanket("Homeowners", "2025-01-01", "2026-01-01"),
+        Some(&uid),
+    )
+    .unwrap();
+    let stored: String = db
+        .conn
+        .query_row("SELECT uid FROM insurance_policies WHERE id = ?1", [created.id], |r| r.get(0))
+        .unwrap();
+    assert_eq!(stored, uid);
+
+    let other = hoplodex_lib::services::record_id::generate();
+    let same_name = insurance_ops::create_policy_with_uid(
+        &db.conn,
+        &policy(" homeowners ", "2030-01-01", "2031-01-01", None),
+        Some(&other),
+    )
+    .unwrap_err();
+    assert_eq!(same_name.code, "VALIDATION_ERROR");
+    let overlapping = insurance_ops::create_policy_with_uid(
+        &db.conn,
+        &blanket("Umbrella", "2025-06-01", "2026-06-01"),
+        Some(&other),
+    )
+    .unwrap_err();
+    assert!(overlapping.field_errors.unwrap().contains_key("effectiveStartDate"));
+}

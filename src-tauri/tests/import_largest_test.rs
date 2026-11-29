@@ -1,7 +1,8 @@
 //! The largest export the app can write, imported back (008 T053, research.md
 //! §9, §10 and SC-003): 10,000 firearms and 10,000 accessories, every
-//! text field at its maximum, in ASCII. It is exported through the app's own
-//! export as one workbook and as two CSV files; each is read through
+//! text field at its maximum, in ASCII, and 100 insurance policies, which the
+//! export carries too (016 SC-005). It is exported through the app's own
+//! export as one workbook and as CSV files, one per table; each is read through
 //! `import_reader::read_files` (the real import helper) and imported into a
 //! fresh database through `import_collection_stoppable`. Nothing may be refused
 //! and every row must import. The reading time, the import time and this
@@ -89,16 +90,21 @@ fn from_pool(tag: &str, n: usize, pool: usize, len: usize) -> String {
 
 // ---------------------------------------------------------------- records
 
-/// A policy name at its maximum, and the same policy in both databases: an
-/// import finds a policy by name.
-fn policy_input() -> hoplodex_lib::models::insurance_policy::InsurancePolicyInput {
-    let mut policy = support::policy(
-        &text("policy-", 7, MAX_SHORT_TEXT_CHARS),
-        "2020-01-01",
-        "2099-01-01",
-        None,
-    );
-    policy.policy_number = text("number-", 8, MAX_SHORT_TEXT_CHARS);
+/// The policies of the largest collection (016 SC-005): every record is
+/// scheduled under the first; the rest are named by nothing.
+const POLICIES: usize = 100;
+
+/// Policy `n`, every text field at its maximum: an import finds the
+/// policies the export carries by name (016 FR-011).
+fn policy_input(n: usize) -> hoplodex_lib::models::insurance_policy::InsurancePolicyInput {
+    let short = |tag: &str| text(&format!("{tag}{n:03}-"), 7 + n as u64, MAX_SHORT_TEXT_CHARS);
+    let mut policy = support::policy(&short("policy-"), "2020-01-01", "2099-01-01", None);
+    policy.policy_number = short("number-");
+    policy.insurance_company = short("company-");
+    policy.company_contact = Some(short("contact-"));
+    policy.agent_name = Some(short("agent-"));
+    policy.agent_contact = Some(short("agentcontact-"));
+    policy.notes = Some(text(&format!("pnotes{n:03}-"), n as u64, MAX_LONG_TEXT_CHARS));
     policy
 }
 
@@ -174,7 +180,10 @@ fn accessory_input(n: usize, policy_id: i64) -> AccessoryInput {
 /// A database holding the largest collection, in one transaction.
 fn largest_collection(count: usize) -> TestDb {
     let db = TestDb::new();
-    let policy = insurance_ops::create_policy(&db.conn, &policy_input()).unwrap();
+    let policy = insurance_ops::create_policy(&db.conn, &policy_input(0)).unwrap();
+    for n in 1..POLICIES {
+        insurance_ops::create_policy(&db.conn, &policy_input(n)).unwrap();
+    }
     let began = Instant::now();
     let transaction = db.conn.unchecked_transaction().unwrap();
     for n in 0..count {
@@ -295,10 +304,9 @@ fn size_of(path: &Path) -> u64 {
 
 /// Reads `files` and imports them into a fresh database, asserting that
 /// nothing is refused and every row imports, and printing what 008 SC-003 asks.
+/// The export carries its policies, so the database starts empty (016 SC-001).
 fn read_and_import(label: &str, files: &[ImportFile], count: usize) {
     let db = TestDb::new();
-    // An import finds the policy by name.
-    insurance_ops::create_policy(&db.conn, &policy_input()).unwrap();
 
     let memory = PeakMemory::start();
     let before = resident_bytes();
@@ -335,13 +343,15 @@ fn read_and_import(label: &str, files: &[ImportFile], count: usize) {
     assert!(result.conflicts.is_empty(), "{label}: conflicts");
     assert_eq!(result.skipped_count, 0, "{label}");
     assert_eq!(result.updated_count, 0, "{label}");
-    assert_eq!(result.imported_count, 2 * count, "{label}: every row imports");
+    assert_eq!(result.imported_count, 2 * count + POLICIES, "{label}: every row imports");
     assert_eq!(result.imported_accessory_count, count, "{label}");
+    assert_eq!(result.imported_policy_count, POLICIES, "{label}");
     let saved = |table: &str| -> i64 {
         db.conn.query_row(&format!("SELECT COUNT(*) FROM {table}"), [], |r| r.get(0)).unwrap()
     };
     assert_eq!(saved("firearms"), count as i64, "{label}");
     assert_eq!(saved("accessories"), count as i64, "{label}");
+    assert_eq!(saved("insurance_policies"), POLICIES as i64, "{label}");
 }
 
 #[test]
@@ -349,11 +359,15 @@ fn read_and_import(label: &str, files: &[ImportFile], count: usize) {
 fn import_largest_export_as_a_workbook_and_as_two_csv_files() {
     let count = rows();
     let dir = TempDir::new().unwrap();
-    let (mut workbook, mut firearms_csv, mut accessories_csv) = (None, None, None);
+    let (mut workbook, mut firearms_csv, mut accessories_csv, mut policies_csv) =
+        (None, None, None, None);
     {
         let source = largest_collection(count);
         let records = import_export_ops::export_records(&source.conn, "all", None).unwrap();
-        assert_eq!((records.firearm_ids.len(), records.accessory_ids.len()), (count, count));
+        assert_eq!(
+            (records.firearm_ids.len(), records.accessory_ids.len(), records.policy_ids.len()),
+            (count, count, POLICIES)
+        );
         for (format, base) in
             [(SpreadsheetFormat::Xlsx, "workbook"), (SpreadsheetFormat::Csv, "csv")]
         {
@@ -370,20 +384,22 @@ fn import_largest_export_as_a_workbook_and_as_two_csv_files() {
                 &Reach::Unconfined,
             )
             .unwrap();
+            let also = |path: &Option<PathBuf>| {
+                path.as_ref().map_or(String::new(), |p| format!(" + {} KB", size_of(p) / 1024))
+            };
             println!(
-                "exported as {base} in {:.1?}: {} KB{}",
+                "exported as {base} in {:.1?}: {} KB{}{}",
                 began.elapsed(),
                 size_of(&exported.spreadsheet_path) / 1024,
-                exported
-                    .accessory_spreadsheet_path
-                    .as_ref()
-                    .map_or(String::new(), |p| format!(" + {} KB", size_of(p) / 1024)),
+                also(&exported.accessory_spreadsheet_path),
+                also(&exported.policy_spreadsheet_path),
             );
             match format {
                 SpreadsheetFormat::Xlsx => workbook = Some(exported.spreadsheet_path),
                 SpreadsheetFormat::Csv => {
                     firearms_csv = Some(exported.spreadsheet_path);
                     accessories_csv = exported.accessory_spreadsheet_path;
+                    policies_csv = exported.policy_spreadsheet_path;
                 }
             }
         }
@@ -391,13 +407,15 @@ fn import_largest_export_as_a_workbook_and_as_two_csv_files() {
     let workbook: PathBuf = workbook.expect("a workbook");
     let firearms_csv: PathBuf = firearms_csv.expect("the firearm CSV file");
     let accessories_csv: PathBuf = accessories_csv.expect("the accessory CSV file");
+    let policies_csv: PathBuf = policies_csv.expect("the policy CSV file");
 
     read_and_import("workbook", &[import_file(&workbook, SpreadsheetFormat::Xlsx)], count);
     read_and_import(
-        "two CSV files",
+        "three CSV files",
         &[
             import_file(&firearms_csv, SpreadsheetFormat::Csv),
             import_file(&accessories_csv, SpreadsheetFormat::Csv),
+            import_file(&policies_csv, SpreadsheetFormat::Csv),
         ],
         count,
     );

@@ -66,32 +66,37 @@ fn row(table: TableKind, cells: &[(&str, &str)]) -> Vec<String> {
 // --- 015 US1: the files ------------------------------------------------------------------------
 
 #[test]
-fn a_workbook_template_holds_the_two_tables_headers_only() {
-    // 015 US1-3, FR-002, FR-003.
+fn a_workbook_template_holds_the_tables_headers_only() {
+    // 015 US1-3, FR-002, FR-003; the policy table, 016 FR-001.
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
     let saved = save(&db, dir.path(), SpreadsheetFormat::Xlsx);
     assert_eq!(file_name(&saved.spreadsheet_path), "hoplodex-import-template.xlsx");
     assert_eq!(saved.accessory_spreadsheet_path, None);
+    assert_eq!(saved.policy_spreadsheet_path, None);
 
     let sheets = sheets::read_workbook(&saved.spreadsheet_path);
     let names: Vec<&str> = sheets.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Firearms", "Accessories"]);
+    assert_eq!(names, ["Firearms", "Accessories", "Policies"]);
     assert_eq!(sheets[0].1, vec![header(TableKind::Firearms)]);
     assert_eq!(sheets[1].1, vec![header(TableKind::Accessories)]);
+    assert_eq!(sheets[2].1, vec![header(TableKind::Policies)]);
 }
 
 #[test]
-fn a_csv_template_is_the_two_files_header_lines() {
-    // 015 US1-3, FR-002, FR-003.
+fn a_csv_template_is_the_files_header_lines() {
+    // 015 US1-3, FR-002, FR-003; the policy file, 016 FR-001.
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
     let saved = save(&db, dir.path(), SpreadsheetFormat::Csv);
     let accessories = saved.accessory_spreadsheet_path.unwrap();
+    let policies = saved.policy_spreadsheet_path.unwrap();
     assert_eq!(file_name(&saved.spreadsheet_path), "hoplodex-import-template.csv");
     assert_eq!(file_name(&accessories), "hoplodex-import-template-accessories.csv");
+    assert_eq!(file_name(&policies), "hoplodex-import-template-policies.csv");
     assert_eq!(sheets::read_csv(&saved.spreadsheet_path), vec![header(TableKind::Firearms)]);
     assert_eq!(sheets::read_csv(&accessories), vec![header(TableKind::Accessories)]);
+    assert_eq!(sheets::read_csv(&policies), vec![header(TableKind::Policies)]);
 }
 
 #[test]
@@ -110,6 +115,9 @@ fn a_second_save_takes_a_new_name_and_leaves_the_first_as_it_was() {
         );
         if let Some(accessories) = &second.accessory_spreadsheet_path {
             assert_eq!(file_name(accessories), format!("{TEMPLATE_BASE_NAME}-2-accessories.csv"));
+        }
+        if let Some(policies) = &second.policy_spreadsheet_path {
+            assert_eq!(file_name(policies), format!("{TEMPLATE_BASE_NAME}-2-policies.csv"));
         }
         assert_eq!(std::fs::read(&first.spreadsheet_path).unwrap(), before);
     }
@@ -134,6 +142,7 @@ fn a_name_partly_taken_is_skipped_and_what_was_there_is_untouched() {
         names,
         [
             "hoplodex-import-template-2-accessories.csv",
+            "hoplodex-import-template-2-policies.csv",
             "hoplodex-import-template-2.csv",
             "hoplodex-import-template-accessories.csv",
         ]
@@ -152,6 +161,7 @@ fn saving_changes_nothing_in_the_database_and_carries_nothing_of_it() {
 
     let mut text = std::fs::read_to_string(&csv.spreadsheet_path).unwrap();
     text += &std::fs::read_to_string(csv.accessory_spreadsheet_path.unwrap()).unwrap();
+    text += &std::fs::read_to_string(csv.policy_spreadsheet_path.unwrap()).unwrap();
     text += &parts_text(&xlsx.spreadsheet_path);
     assert!(!text.contains("PrivateMake"));
     assert!(!text.contains("PM-1"));
@@ -178,9 +188,11 @@ fn a_blank_template_imports_nothing_in_either_format() {
         assert_nothing_imported(&import(&db, &[&xlsx.spreadsheet_path]));
         let csv = save(&db, dir.path(), SpreadsheetFormat::Csv);
         let accessories = csv.accessory_spreadsheet_path.unwrap();
-        assert_nothing_imported(&import(&db, &[&csv.spreadsheet_path, &accessories]));
+        let policies = csv.policy_spreadsheet_path.unwrap();
+        assert_nothing_imported(&import(&db, &[&csv.spreadsheet_path, &accessories, &policies]));
         assert_eq!(count(&db.conn, "firearms"), firearms);
         assert_eq!(count(&db.conn, "accessories"), 0);
+        assert_eq!(count(&db.conn, "insurance_policies"), 0);
     }
 }
 
@@ -267,6 +279,59 @@ fn a_filled_workbook_template_imports_its_rows_and_makes_the_mount() {
 
     let result = import(&db, &[&path]);
     assert_filled_import(&db, &result, &uid);
+}
+
+/// 016 contracts/spreadsheet-format.md "Blank spreadsheet": a policy filled in
+/// on the template's Policies sheet schedules a firearm filled in beside it.
+#[test]
+fn a_filled_policies_sheet_schedules_the_firearm_that_names_it() {
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let mut workbook = import_template::workbook(&TemplateLists::read(&db.conn).unwrap()).unwrap();
+    let policy = row(
+        TableKind::Policies,
+        &[
+            ("name", "Template Rider"),
+            ("policy_number", "TR-1"),
+            ("insurance_company", "Acme Insurance"),
+            ("effective_start_date", "2020-01-01"),
+            ("effective_end_date", "2099-01-01"),
+        ],
+    );
+    let firearm = row(
+        TableKind::Firearms,
+        &[
+            ("make", "TemplateMake"),
+            ("model", "T1"),
+            ("serial_number", "00123"),
+            ("caliber", "9mm"),
+            ("firearm_type", "Handgun"),
+            ("insurance_policy_name", "Template Rider"),
+            ("scheduled_coverage_amount", "500"),
+        ],
+    );
+    for (name, cells) in [("Policies", &policy), ("Firearms", &firearm)] {
+        let sheet = workbook.worksheet_from_name(name).unwrap();
+        for (c, value) in cells.iter().enumerate().filter(|(_, v)| !v.is_empty()) {
+            sheet.write_string(1, c as u16, value).unwrap();
+        }
+    }
+    let path = dir.path().join("filled-policies.xlsx");
+    workbook.save(&path).unwrap();
+
+    let result = import(&db, &[&path]);
+
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!((result.imported_count, result.imported_policy_count), (2, 1));
+    let scheduled: String = db
+        .conn
+        .query_row(
+            "SELECT p.name FROM firearms f JOIN insurance_policies p ON p.id = f.insurance_policy_id",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(scheduled, "Template Rider");
 }
 
 #[test]

@@ -11,6 +11,7 @@ import {
   invokeFailure,
 } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened, listedNames } from "../support/ui";
+import { goTo, openFirearm, policyCardText, settle, switchDatabase } from "../support/ui";
 import { scratchDocuments, search } from "../support/ui";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { saveBlankSpreadsheet } from "../support/importExport";
@@ -18,6 +19,7 @@ import { writeSheets, writeSheetsWorkbook } from "../support/spreadsheets";
 import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { budgetsChecked } from "../support/budgets";
+import { shot } from "../support/screenshots";
 
 /**
  * End-to-end coverage of 001 US5's acceptance scenarios (001 spec.md),
@@ -383,6 +385,11 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
       /^record_id,kind,make,[^\n]*,mounted_on\r?\n$/,
     );
+    // 016 FR-001: and the policy table's file.
+    await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
+    expect(fs.readFileSync(path.join(folder, `${TEMPLATE}-policies.csv`), "utf-8")).toMatch(
+      /^record_id,name,policy_number,[^\n]*,notes\r?\n$/,
+    );
     await clickButton("Done");
 
     // 015 US1-5: the Import dialog is still open beneath it.
@@ -683,7 +690,7 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
     expect(await tally("added")).toBe(1);
     expect(await tally("failed")).toBe(0);
     expect(await sectionItems("Sheets that weren’t imported")).toEqual([
-      "with-notes.xlsx, sheet “Notes”Its header has neither a firearm_type nor a kind column.",
+      "with-notes.xlsx, sheet “Notes”Its header has no firearm_type, kind or policy_number column.",
     ]);
     await expect($(".hd-sr-only*=1 sheet wasn’t imported.")).toExist();
     await clickButton("Done");
@@ -753,5 +760,310 @@ describe("018 US4 - An Ambiguous Written Date Is Never Guessed Silently", () => 
       "Firearms, row 2acquisition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01.",
     ]);
     await clickButton("Done");
+  });
+});
+
+// --- 016: insurance policies through the spreadsheet ----------------------------------------
+
+/** The policy table's columns, in export order (016 contracts/spreadsheet-format.md). */
+const POLICY_COLUMNS = [
+  "record_id",
+  "name",
+  "policy_number",
+  "insurance_company",
+  "blanket_coverage_limit",
+  "effective_start_date",
+  "effective_end_date",
+  "company_contact",
+  "agent_name",
+  "agent_contact",
+  "notes",
+];
+
+/** A policy table: the header, then one row per named-cells object. */
+function policyCsv(...rows: Record<string, string>[]): string {
+  const line = (cells: Record<string, string>) =>
+    POLICY_COLUMNS.map((column) => cells[column] ?? "").join(",");
+  return `${[POLICY_COLUMNS.join(","), ...rows.map(line)].join("\n")}\n`;
+}
+
+/** A complete schedule-only policy row named `name`, with any extra cells. */
+function policyRow(name: string, extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    name,
+    policy_number: `${name.replace(/\s+/g, "-")}-1`,
+    insurance_company: "Acme Insurance",
+    effective_start_date: "2020-01-01",
+    effective_end_date: "2099-01-01",
+    ...extra,
+  };
+}
+
+/** Leaves whatever is open for a new, empty database named `name`. */
+async function freshDatabase(name: string) {
+  if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+  await createDatabase({ name });
+}
+
+/** Imports `files`, picked together, and waits for the tally. */
+async function importFiles(...files: string[]) {
+  await clickButton("Import");
+  await chooseImportFiles(...files);
+  await clickButton("Import");
+  await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+}
+
+/** The choices offered on the conflict row at `place` ("Policies, row 1"). */
+async function choicesFor(place: string): Promise<string[]> {
+  return browser.execute((wanted: string) => {
+    const row = [...document.querySelectorAll(".hd-conflicts tbody tr")].find(
+      (r) => r.querySelector("td")?.textContent?.trim() === wanted,
+    );
+    return [...(row?.querySelectorAll(".hd-segmented__face") ?? [])].map(
+      (face) => face.textContent?.trim() ?? "",
+    );
+  }, place);
+}
+
+/** The place ("Policies, row 2") of the conflict row naming `name`. */
+async function placeOf(name: string): Promise<string> {
+  const place = await browser.execute((wanted: string) => {
+    const row = [...document.querySelectorAll(".hd-conflicts tbody tr")].find(
+      (r) => r.querySelector(".hd-conflicts__name")?.textContent?.trim() === wanted,
+    );
+    return row?.querySelector("td")?.textContent?.trim() ?? null;
+  }, name);
+  if (!place) throw new Error(`no conflict row names ${name}`);
+  return place;
+}
+
+/** Picks `choice` on the conflict row at `place`. */
+async function decide(place: string, choice: string) {
+  const picked = await browser.execute(
+    (wanted: string, label: string) => {
+      const row = [...document.querySelectorAll(".hd-conflicts tbody tr")].find(
+        (r) => r.querySelector("td")?.textContent?.trim() === wanted,
+      );
+      const input = [...(row?.querySelectorAll('input[type="radio"]') ?? [])].find(
+        (radio) =>
+          radio.closest("label")?.querySelector(".hd-segmented__face")?.textContent?.trim() ===
+          label,
+      ) as HTMLInputElement | undefined;
+      input?.click();
+      return Boolean(input);
+    },
+    place,
+    choice,
+  );
+  if (!picked) throw new Error(`no "${choice}" on ${place}`);
+  await settle();
+}
+
+// 016 US1 leaves its target database open with what it imported, and 016 US2 brings
+// the export's policy file back into it.
+let policyWorkDir: string;
+let policyExport: string[];
+
+describe("016 US1 - Move a Collection With Its Policies", () => {
+  before(async () => {
+    policyWorkDir = fs.mkdtempSync(path.join(scratchDocuments(), "policies-"));
+    const workDir = policyWorkDir;
+    await freshDatabase("Policy source");
+    const policies = path.join(workDir, "policies.csv");
+    fs.writeFileSync(
+      policies,
+      policyCsv(
+        policyRow("PolE2E Blanket", { blanket_coverage_limit: "5000" }),
+        policyRow("PolE2E Rider", { agent_contact: "agent@example.com" }),
+      ),
+    );
+    const firearms = path.join(workDir, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("PolE2EGlock", "19", "POL-001", {
+          insurance_policy_name: "PolE2E Rider",
+          scheduled_coverage_amount: "800",
+        }),
+      ),
+    );
+    await importFiles(firearms, policies);
+    expect(await tally("added")).toBe(3);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+  });
+
+  it("exports the policies as a third CSV file and imports all three into an empty database (016 US1-2, US1-3)", async () => {
+    const out = fs.mkdtempSync(path.join(policyWorkDir, "out-"));
+    await clickButton("Export");
+    await chooseExportFolder(out);
+    await clickButton("Export");
+    await $(".hd-outcome__headline*=Exported").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "export never finished",
+    });
+    await expect($(".hd-outcome__headline*=2 insurance policies")).toExist();
+    await expect($(".hd-paths").$("dt=Policies")).toExist();
+    await clickButton("Done");
+
+    const files = fs.readdirSync(out);
+    const policyFile = files.find((f) => f.endsWith("-policies.csv"));
+    expect(policyFile).toBeDefined();
+    policyExport = files.filter((f) => f.endsWith(".csv")).map((f) => path.join(out, f));
+    expect(policyExport).toHaveLength(2);
+
+    await freshDatabase("Policy target");
+    await importFiles(...policyExport);
+    expect(await tally("added")).toBe(3);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+
+    await goTo("Insurance");
+    expect(await policyCardText("PolE2E Rider")).toContain("PolE2EGlock 19");
+    expect(await policyCardText("PolE2E Rider")).toContain("agent@example.com");
+    expect(await policyCardText("PolE2E Blanket")).toContain("PolE2E-Blanket-1");
+    await goTo("Collection");
+    await openFirearm("PolE2EGlock 19");
+    await expect($(".hd-coverage*=PolE2E Rider")).toExist();
+    await back();
+  });
+});
+
+describe("016 US2 - Bring Edited Policies Back", () => {
+  it("asks to keep or replace each matching policy row, and replaces one (016 US2-1, US2-3, US2-6)", async () => {
+    const policyFile = policyExport.find((f) => f.endsWith("-policies.csv"))!;
+    const edited = path.join(policyWorkDir, "edited-policies.csv");
+    fs.writeFileSync(
+      edited,
+      fs.readFileSync(policyFile, "utf-8").replace("agent@example.com", "new-agent@example.com"),
+    );
+
+    await importFiles(edited);
+    expect(await tally("added")).toBe(0);
+    expect(await tally("need a decision")).toBe(2);
+    for (const place of ["Policies, row 1", "Policies, row 2"]) {
+      expect(await choicesFor(place)).toEqual(["Keep existing", "Replace existing"]);
+    }
+    // Saved only in a run with --screenshots (016 contracts/ui.md §3).
+    await shot("016-import-policy-conflicts", { fullPage: true });
+    const riderRow = await placeOf("PolE2E Rider");
+    const blanketRow = riderRow === "Policies, row 1" ? "Policies, row 2" : "Policies, row 1";
+    await decide(riderRow, "Replace existing");
+    await decide(blanketRow, "Keep existing");
+    await clickButton("Apply decisions");
+    const confirm = await $('[role="alertdialog"]');
+    await confirm.waitForExist();
+    await expect(confirm.$("h2*=Replace 1 insurance policy?")).toExist();
+    await clickButton("Replace policy");
+    await $('[role="alertdialog"]').waitForExist({ reverse: true });
+    await clickButton("Done");
+
+    await goTo("Insurance");
+    expect(await policyCardText("PolE2E Rider")).toContain("new-agent@example.com");
+    expect(await policyCardText("PolE2E Rider")).toContain("PolE2EGlock 19");
+    await goTo("Collection");
+  });
+});
+
+describe("016 US3 - Know What Leaves the Database", () => {
+  let workDir: string;
+
+  before(async () => {
+    workDir = fs.mkdtempSync(path.join(scratchDocuments(), "disclosure-"));
+    await freshDatabase("Policy disclosure");
+  });
+
+  const POLICY_SENTENCE =
+    "Insurance policies go too, with their policy numbers and the company’s and agent’s contacts.";
+
+  it("names policy numbers and contacts only when the export holds a policy (016 US3-1, US3-3)", async () => {
+    await clickButton("Export");
+    await expect($('[role="note"]')).not.toHaveText(expect.stringContaining("Insurance policies"));
+    await clickButton("Cancel");
+
+    const policies = path.join(workDir, "policies.csv");
+    fs.writeFileSync(
+      policies,
+      policyCsv(
+        policyRow("DiscE2E Blanket", { blanket_coverage_limit: "5000" }),
+        policyRow("DiscE2E Rider"),
+        policyRow("DiscE2E Other"),
+      ),
+    );
+    const firearms = path.join(workDir, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("DiscE2EGlock", "19", "DSC-001", {
+          insurance_policy_name: "DiscE2E Rider",
+          scheduled_coverage_amount: "500",
+        }),
+        firearmRow("DiscE2ESig", "P226", "DSC-002", {
+          insurance_policy_name: "DiscE2E Other",
+          scheduled_coverage_amount: "400",
+        }),
+      ),
+    );
+    await importFiles(policies, firearms);
+    expect(await tally("added")).toBe(5);
+    await clickButton("Done");
+
+    await search("DiscE2EGlock");
+    await clickButton("Export");
+    await expect(
+      $("label*=Entire collection (2 firearms, 0 accessories and 3 insurance policies)"),
+    ).toExist();
+    await expect(
+      $("label*=Current results (1 firearm, 0 accessories and 2 insurance policies)"),
+    ).toExist();
+    await expect($('[role="note"]')).toHaveText(expect.stringContaining(POLICY_SENTENCE));
+    // Saved only in a run with --screenshots (016 contracts/ui.md §1).
+    await shot("016-export-dialog-policies");
+    await clickButton("Cancel");
+    await search("");
+  });
+});
+
+describe("016 US4 - Bad Policy Rows Fail Cleanly", () => {
+  it("reports each bad policy row, and the firearm row that named one, by table and row (016 US4-1, US4-2, US4-4)", async () => {
+    const workDir = fs.mkdtempSync(path.join(scratchDocuments(), "bad-policies-"));
+    await freshDatabase("Policy errors");
+    const policies = path.join(workDir, "policies.csv");
+    fs.writeFileSync(
+      policies,
+      policyCsv(
+        policyRow("BadE2E Rider", { policy_number: "" }),
+        policyRow("BadE2E First", { blanket_coverage_limit: "1000" }),
+        policyRow("BadE2E Second", { blanket_coverage_limit: "1000" }),
+      ),
+    );
+    const firearms = path.join(workDir, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("BadE2EGlock", "19", "BAD-001", {
+          insurance_policy_name: "BadE2E Rider",
+          scheduled_coverage_amount: "500",
+        }),
+      ),
+    );
+
+    await importFiles(policies, firearms);
+
+    expect(await tally("added")).toBe(1);
+    expect(await tally("failed")).toBe(3);
+    const errors = $(".hd-row-errors");
+    await expect(errors.$("li*=policy_number: Policy number is required.")).toExist();
+    await expect(errors.$("li*=These dates overlap the blanket policy BadE2E First")).toExist();
+    await expect(
+      errors.$(
+        "li*=BadE2E Rider wasn't imported (Policies, row 1), so this firearm wasn't either.",
+      ),
+    ).toExist();
+    await clickButton("Done");
+    await goTo("Insurance");
+    await expect($("article.hd-policy*=BadE2E First")).toExist();
+    await expect($("article.hd-policy*=BadE2E Second")).not.toExist();
+    await goTo("Collection");
   });
 });

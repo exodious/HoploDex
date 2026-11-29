@@ -11,20 +11,36 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use crate::commands::CommandError;
 use crate::models::record::RecordRef;
 
-/// The record, of either kind, that holds this identifier (already parsed,
-/// lowercase), active or disposed. The caller decides what a record of the
-/// other kind means: for a firearm row it is a row error, never a match.
-pub fn find_by_record_id(conn: &Connection, uid: &str) -> Result<Option<RecordRef>, CommandError> {
+/// What holds a record identifier: a firearm or accessory, or (016 FR-009) an
+/// insurance policy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RecordIdOwner {
+    Record(RecordRef),
+    Policy(i64),
+}
+
+/// The record, of any kind, that holds this identifier (already parsed,
+/// lowercase), active or disposed. The caller decides what a record of
+/// another kind means: for a firearm row it is a row error, never a match.
+/// Policies are searched too, so no row of one kind can take another kind's
+/// identifier (016 research.md §6).
+pub fn find_by_record_id(
+    conn: &Connection,
+    uid: &str,
+) -> Result<Option<RecordIdOwner>, CommandError> {
     conn.query_row(
         "SELECT 0, id FROM firearms WHERE uid = :uid
          UNION ALL
-         SELECT 1, id FROM accessories WHERE uid = :uid",
+         SELECT 1, id FROM accessories WHERE uid = :uid
+         UNION ALL
+         SELECT 2, id FROM insurance_policies WHERE uid = :uid",
         named_params! { ":uid": uid },
         |row| {
             let id = row.get(1)?;
             Ok(match row.get::<_, i64>(0)? {
-                0 => RecordRef::Firearm(id),
-                _ => RecordRef::Accessory(id),
+                0 => RecordIdOwner::Record(RecordRef::Firearm(id)),
+                1 => RecordIdOwner::Record(RecordRef::Accessory(id)),
+                _ => RecordIdOwner::Policy(id),
             })
         },
     )

@@ -37,6 +37,8 @@ tab or a carriage return as a formula. The two formats differ:
 
 ## Two tables
 
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#three-tables): a third table, the insurance policies (sheet "Policies", or `{base}-policies.csv`), written when the export holds a policy._
+
 An export writes firearms and accessories as **separate tables** (FR-020):
 
 | Format | Firearm table | Accessory table (only when the export includes an accessory) |
@@ -67,6 +69,8 @@ A row's `mounted_on` names its host even when the host is not in the
 export (US5-9).
 
 ## Recognising a table on import (FR-022)
+
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#recognising-a-table-on-import-fr-007): `policy_number` marks the policy table, an import takes up to three files, and the stop messages name all three tables._
 
 Import takes one workbook, one CSV file, or two files picked together (two
 single-sheet workbooks, two CSV files, or one of each). Every non-blank

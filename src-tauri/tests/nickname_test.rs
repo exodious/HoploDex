@@ -313,5 +313,5 @@ fn nickname_plays_no_part_in_import_matching() {
 
     assert_eq!(result.imported_count, 0);
     assert_eq!(result.conflicts.len(), 1);
-    assert_eq!(result.conflicts[0].existing_record, RecordRef::Firearm(existing.id));
+    assert_eq!(result.conflicts[0].existing_record, Some(RecordRef::Firearm(existing.id)));
 }

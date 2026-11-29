@@ -9,7 +9,7 @@ import type { CollectionState } from "../app/collectionStore";
 import { ImportDialog } from "./ImportDialog";
 import * as importExportService from "./importExportService";
 import type { RecordLabel } from "../mounts/types";
-import type { ImportResult } from "./types";
+import type { ImportConflict, ImportResult } from "./types";
 
 /** The scope a mocked service receives: the test render's. */
 const SCOPE = expect.objectContaining({ id: TEST_SESSION_ID });
@@ -47,6 +47,7 @@ const result: ImportResult = {
   sessionId: "import-1",
   importedCount: 1,
   importedAccessoryCount: 0,
+  importedPolicyCount: 0,
   updatedCount: 0,
   skippedCount: 0,
   rowErrors: [],
@@ -61,6 +62,7 @@ const result: ImportResult = {
       row: 2,
       existingRecord: { kind: "firearm", id: 10 },
       kindName: null,
+      policy: null,
       mounted: [],
       duplicateAllowed: false,
       make: "Glock",
@@ -73,6 +75,7 @@ const result: ImportResult = {
       row: 3,
       existingRecord: { kind: "firearm", id: 11 },
       kindName: null,
+      policy: null,
       mounted: [],
       duplicateAllowed: true,
       make: "Glock",
@@ -463,6 +466,7 @@ describe("ImportDialog report of derived and matched values (004 US4, FR-025, FR
 describe("ImportDialog files and the two tables (006 US5)", () => {
   const FIREARMS = "/data/firearms.csv";
   const ACCESSORIES = "/data/accessories.xlsx";
+  const POLICIES = "/data/policies.csv";
 
   function renderDialog() {
     render(
@@ -478,11 +482,11 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     vi.mocked(importExportService.resolveImportConflicts).mockReset();
   });
 
-  it("says that one file, or the firearm and accessory files together, may be chosen", () => {
+  it("says that one file, or the firearm, accessory and policy files together, may be chosen", () => {
     renderDialog();
 
     expect(
-      screen.getByText(/Choose one file, or the firearm and accessory files together/),
+      screen.getByText(/Choose one file, or the firearm, accessory and policy files together/),
     ).toBeInTheDocument();
   });
 
@@ -544,45 +548,53 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     expect(screen.getByText("/data/accessories.csv")).toBeInTheDocument();
   });
 
-  // Issue #56: the picker never takes the import past its two files.
-  it("offers no more files once two are chosen, until one is removed", async () => {
+  // Issue #56, 016 FR-007: the picker never takes the import past its three files.
+  it("offers no more files once three are chosen, until one is removed", async () => {
     const user = userEvent.setup();
-    picks(FIREARMS, ACCESSORIES);
+    picks(FIREARMS, ACCESSORIES, POLICIES);
     renderDialog();
 
     await choose(user);
 
     expect(screen.getByRole("button", { name: "Choose a file…" })).toBeDisabled();
-    expect(screen.getByText(/Two files chosen, the most one import takes/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Three files chosen, the most one import takes. Remove one to choose another.",
+      ),
+    ).toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: `Remove ${ACCESSORIES}` }));
 
     expect(screen.getByRole("button", { name: "Choose a file…" })).toBeEnabled();
   });
 
-  it("adds nothing, and says so, when a pick would make more than two files", async () => {
+  it("adds nothing, and says so, when a pick would make more than three files", async () => {
     const user = userEvent.setup();
     picks(FIREARMS);
-    picks(ACCESSORIES, "/data/other.csv");
+    picks(ACCESSORIES, POLICIES, "/data/other.csv");
     renderDialog();
 
     await choose(user);
     await choose(user);
 
-    expect(screen.getByText(/An import takes at most two files/)).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "An import takes at most three files: one of firearms, one of accessories and one of insurance policies. Nothing was added.",
+      ),
+    ).toBeInTheDocument();
     expect(screen.getByText(FIREARMS)).toBeInTheDocument();
     expect(screen.queryByText(ACCESSORIES)).not.toBeInTheDocument();
     expect(screen.queryByText("/data/other.csv")).not.toBeInTheDocument();
   });
 
-  it("adds nothing when three files are picked at once", async () => {
+  it("adds nothing when four files are picked at once", async () => {
     const user = userEvent.setup();
-    picks(FIREARMS, ACCESSORIES, "/data/other.csv");
+    picks(FIREARMS, ACCESSORIES, POLICIES, "/data/other.csv");
     renderDialog();
 
     await choose(user);
 
-    expect(screen.getByText(/An import takes at most two files/)).toBeInTheDocument();
+    expect(screen.getByText(/An import takes at most three files/)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Files to import" })).not.toBeInTheDocument();
   });
 
@@ -745,6 +757,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
           model: "VX-5HD",
           serialNumber: null,
           kindName: "Optic",
+          policy: null,
           mounted: [],
         },
       ],
@@ -1164,6 +1177,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     vi.mocked(importExportService.saveImportTemplate).mockResolvedValue({
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
+      policySpreadsheetPath: null,
     });
     renderDialog();
     await chooseFile(user, "/data/firearms.csv");
@@ -1185,12 +1199,12 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
   const notes = {
     file: "inventory.xlsx",
     sheet: "Notes",
-    message: "Its header has neither a firearm_type nor a kind column.",
+    message: "Its header has no firearm_type, kind or policy_number column.",
   };
   const both = {
     file: "inventory.xlsx",
     sheet: "Summary",
-    message: "Its header has both a firearm_type and a kind column.",
+    message: "Its header has both firearm_type and kind; a table has only one of them.",
   };
 
   async function importWith(overrides: Partial<ImportResult>) {
@@ -1278,5 +1292,229 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
     await screen.findByText(/Resolved 1 matching row/);
     expect(screen.getByRole("heading", { name: "Sheets that weren’t imported" })).toBeVisible();
     expect(screen.getByText("inventory.xlsx, sheet “Notes”")).toBeVisible();
+  });
+});
+
+// 016 contracts/ui.md §2 and §3 (016 FR-007, FR-010, FR-013).
+describe("016 policy rows in the Import dialog", () => {
+  function policyConflict(overrides: Partial<ImportConflict> = {}): ImportConflict {
+    return {
+      conflictId: "p1",
+      table: "policies",
+      row: 1,
+      existingRecord: null,
+      duplicateAllowed: false,
+      policy: {
+        name: "Collector Schedule",
+        insuranceCompany: "Heritage Fine Arts",
+        policyNumber: "CS-771204",
+      },
+      make: "",
+      model: "",
+      serialNumber: null,
+      kindName: null,
+      mounted: [],
+      ...overrides,
+    };
+  }
+
+  function renderDialog() {
+    render(
+      <CollectionContext.Provider value={collection}>
+        <ImportDialog open onOpenChange={vi.fn()} />
+      </CollectionContext.Provider>,
+    );
+  }
+
+  async function importWith(overrides: Partial<ImportResult>) {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.importCollection).mockResolvedValue({
+      ...result,
+      conflicts: [],
+      ...overrides,
+    });
+    renderDialog();
+    await chooseFile(user, "/data/policies.csv");
+    await user.click(screen.getByRole("button", { name: "Import" }));
+    await screen.findByRole("status");
+    return user;
+  }
+
+  beforeEach(() => {
+    vi.mocked(importExportService.resolveImportConflicts).mockReset();
+    vi.mocked(importExportService.resolveImportConflicts).mockResolvedValue({
+      resolvedCount: 1,
+      unresolved: [],
+      warnings: [],
+    });
+  });
+
+  it("names policies in the description and the hint", () => {
+    renderDialog();
+
+    expect(
+      screen.getByText(
+        "Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards.",
+      ),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(
+        "Choose one file, or the firearm, accessory and policy files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on.",
+      ),
+    ).toBeInTheDocument();
+  });
+
+  // 016 US2-1, US2-6
+  it("shows a policy row by its name, insurer and number, with Keep and Replace only", async () => {
+    await importWith({ conflicts: [policyConflict()] });
+
+    expect(screen.getByText("Collector Schedule")).toBeInTheDocument();
+    expect(screen.getByText("Heritage Fine Arts · CS-771204")).toBeInTheDocument();
+    expect(
+      screen.getByText(/1 row matches a policy already in your collection/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Policy" })).toBeInTheDocument();
+    const group = screen.getByRole("radiogroup", { name: "Policies, row 1: Collector Schedule" });
+    expect(within(group).getByRole("radio", { name: "Keep existing" })).toBeInTheDocument();
+    expect(within(group).getByRole("radio", { name: "Replace existing" })).toBeInTheDocument();
+    expect(within(group).queryByRole("radio", { name: "Add as new" })).not.toBeInTheDocument();
+    expect(
+      screen.getByText(/A policy is kept or replaced, never added as new\./),
+    ).toBeInTheDocument();
+  });
+
+  it("leaves policy rows undecided when Add as new is applied to every row", async () => {
+    const user = await importWith({
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    expect(
+      screen.getByText(/2 rows match firearms and policies already in your collection/),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("columnheader", { name: "Firearm or policy" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Add as new" }));
+
+    const policy = screen.getByRole("radiogroup", { name: "Policies, row 1: Collector Schedule" });
+    expect(within(policy).getByRole("radio", { name: "Keep existing" })).not.toBeChecked();
+    expect(within(policy).getByRole("radio", { name: "Replace existing" })).not.toBeChecked();
+    expect(screen.getByRole("button", { name: "Apply decisions" })).toBeDisabled();
+  });
+
+  it("offers no Add as new for every row when no remaining row can be added as new", async () => {
+    await importWith({ conflicts: [policyConflict()] });
+
+    expect(screen.getByRole("button", { name: "Add as new" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Keep existing" })).toBeEnabled();
+  });
+
+  it("says nothing of policies in the conflicts note when no policy row matches", async () => {
+    await importWith({ conflicts: [result.conflicts[1]] });
+
+    expect(screen.queryByText(/A policy is kept or replaced/)).not.toBeInTheDocument();
+  });
+
+  // 016 US2-3
+  it("asks before replacing a policy, counting it, without promising to keep photos", async () => {
+    const user = await importWith({ conflicts: [policyConflict()] });
+
+    const group = screen.getByRole("radiogroup", { name: "Policies, row 1: Collector Schedule" });
+    await user.click(within(group).getByRole("radio", { name: "Replace existing" }));
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+    const confirm = await screen.findByRole("alertdialog");
+
+    expect(
+      within(confirm).getByRole("heading", { name: "Replace 1 insurance policy?" }),
+    ).toBeInTheDocument();
+    expect(confirm).toHaveTextContent(
+      "Their details will be overwritten with the spreadsheet's values.",
+    );
+    expect(confirm).not.toHaveTextContent(/photos and documents/);
+    await user.click(within(confirm).getByRole("button", { name: "Replace policy" }));
+
+    expect(importExportService.resolveImportConflicts).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({ resolutions: [{ conflictId: "p1", action: "overwrite" }] }),
+    );
+  });
+
+  it("counts firearms and policies together in the replace question", async () => {
+    const user = await importWith({
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    for (const name of ["Policies, row 1: Collector Schedule", "Firearms, row 3: Glock 26"]) {
+      const group = screen.getByRole("radiogroup", { name });
+      await user.click(within(group).getByRole("radio", { name: "Replace existing" }));
+    }
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+    const confirm = await screen.findByRole("alertdialog");
+
+    expect(
+      within(confirm).getByRole("heading", { name: "Replace 1 firearm and 1 insurance policy?" }),
+    ).toBeInTheDocument();
+    expect(confirm).toHaveTextContent("Their photos and documents are kept.");
+    expect(
+      within(confirm).getByRole("button", { name: "Replace firearms and policies" }),
+    ).toBeInTheDocument();
+  });
+
+  // 016 US4-1, US4-4, FR-013
+  it("names a failed policy row, and the firearm row that named it, by table and row", async () => {
+    await importWith({
+      rowErrors: [
+        { table: "policies", row: 4, message: "policy_number: Policy number is required." },
+        {
+          table: "firearms",
+          row: 6,
+          message:
+            "insurance_policy_name: Gun Show Rider wasn't imported (Policies, row 4), so this firearm wasn't either.",
+        },
+      ],
+    });
+
+    expect(screen.getByText("Policies, row 4")).toBeInTheDocument();
+    expect(screen.getByText("policy_number: Policy number is required.")).toBeInTheDocument();
+    expect(screen.getByText("Firearms, row 6")).toBeInTheDocument();
+  });
+
+  it("counts imported policies in the summary a screen reader hears", async () => {
+    await importWith({ importedCount: 5, importedAccessoryCount: 0, importedPolicyCount: 3 });
+
+    expect(screen.getByText(/Imported 2 firearms and 3 insurance policies\./)).toBeInTheDocument();
+  });
+
+  // 016 FR-013: with nothing imported, the summary names the tables the import held.
+  it("names firearms and policies when every row needs a decision", async () => {
+    await importWith({
+      importedCount: 0,
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    expect(screen.getByText(/Imported no firearms or policies\./)).toBeInTheDocument();
+  });
+
+  it("still names firearms and policies once every row is decided and applied", async () => {
+    vi.mocked(importExportService.resolveImportConflicts).mockResolvedValue({
+      resolvedCount: 2,
+      unresolved: [],
+      warnings: [],
+    });
+    const user = await importWith({
+      importedCount: 0,
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Keep existing" }));
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+
+    await screen.findByRole("button", { name: "Done" });
+    expect(screen.queryByRole("button", { name: "Apply decisions" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Imported no firearms or policies\./)).toBeInTheDocument();
+  });
+
+  it("keeps naming firearms and accessories when the import held no policy", async () => {
+    await importWith({ importedCount: 0, conflicts: result.conflicts });
+
+    expect(screen.getByText(/Imported no firearms or accessories\./)).toBeInTheDocument();
   });
 });
