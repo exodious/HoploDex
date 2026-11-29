@@ -311,8 +311,8 @@ scanning finding.
   - Originals are shown in the main web view, which holds IPC. Is the type checked by content, not by name?
   - Does a list of photos, or a thumbnail, read no original (`PhotoSummary::COLUMNS`), so only the photo viewer, the record pages' plate (`PlateFigure`) and export read one? Is every original the page shows given the type stored when it was checked by content, not left to the web view to guess?
   - Is every stored thumbnail one HoploDex made (`generate_thumbnail`, at most `THUMBNAIL_MAX_DIMENSION` a side), whatever photo it was made from, and does `get_photo_thumbnail` send the bytes as binary IPC, fetched once per photo however many browse tiles show it (`src/features/browse/FirearmThumbnail.tsx`)?
-  - Beside the 50-per-record cap (#98), is every photo and document judged against its byte cap (15 MiB, 30 MiB) and the record's 1 GiB total from the opened file's size before any of it is read, on every path (a drop's path, the picker's bytes), and is the read bounded at the size admitted (`services::attachments::read_attachment_file`)? Is a photo's type taken from its first bytes, not its name, and anything but JPEG or PNG refused before it is decoded?
-- **Since:** 001 (in the baseline review's scope, but on no list until this one).
+  - Beside the 50-per-owner cap (#98), is every photo and document judged against its byte cap (15 MiB, 30 MiB) and its owner's 1 GiB total (a firearm's or an accessory's photos and documents together, a policy's documents alone: `require_total_room`, 019 research.md §3) from the opened file's size before any of it is read, on every path (a drop's path, the picker's bytes), and is the read bounded at the size admitted (`services::attachments::read_attachment_file`)? Is a photo's type taken from its first bytes, not its name, and anything but JPEG or PNG refused before it is decoded?
+- **Since:** 001 (in the baseline review's scope, but on no list until this one); a policy's documents under the same caps, 019.
 
 ## database-files: opening, upgrading and restoring database files
 
