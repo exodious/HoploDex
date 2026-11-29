@@ -100,8 +100,9 @@ debug assertions, and the budgets must be timed in a release build.
 
 The import has a release-only test of its own, `import_largest_test.rs`
 (008 research.md §9, SC-003). It writes the largest
-export the app can make, 10,000 firearms and 10,000 accessories with every
-text field at its maximum, as one workbook and as two CSV files, then reads
+export the app can make, 10,000 firearms, 10,000 accessories and 100
+insurance policies with every text field at its maximum, as one workbook and
+as three CSV files (one per table), then reads
 each through `import_reader::read_files` and imports it into a fresh database.
 Nothing may be refused and every row must import; it prints the reading time,
 the import time and the process's peak memory. It takes minutes and a few

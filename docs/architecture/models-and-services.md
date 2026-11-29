@@ -127,7 +127,8 @@ insurance status, valuation, attachment storage, secure delete,
   bounded, the descendants of a record; `atomically` runs a multi-write change in one savepoint) and
   `record_id` (the random UUID that names a record across export and import;
   insurance policies, photos and documents carry a `uid` too since 009, in the
-  file only: no IPC type, export or import has it);
+  file only: no IPC type has it, and no export or import either, apart from a
+  policy's, which the policy table carries as `record_id` since 016);
 - and for 007 `document_types` (the one allowlist: `classify` checks a file's
   content at attach, preview and open), `consent` (`Consent`, `needs_consent`,
   the native confirmation's text and kind, informational before a document

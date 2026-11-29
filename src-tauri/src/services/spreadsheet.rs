@@ -450,7 +450,7 @@ impl HeaderMap {
     /// Fails, naming the column, when two headers are the same known column
     /// (004 contracts/spreadsheet-format.md "Columns are read by header"), and
     /// naming `source` (the file, and the sheet of a workbook that holds
-    /// several), since one import can take two files (006 FR-022).
+    /// several), since one import can take several files (006 FR-022).
     fn new<'a>(
         columns: &'static [&'static str],
         headers: impl Iterator<Item = &'a str>,
