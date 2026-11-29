@@ -1,3 +1,4 @@
+pub mod budget;
 pub mod hostile_documents;
 pub mod hostile_spreadsheets;
 #[cfg(target_os = "linux")]
@@ -18,6 +19,9 @@ use hoplodex_lib::session::clock::Clock;
 use hoplodex_lib::session::{Session, SessionEvents};
 use rusqlite::Connection;
 use tempfile::TempDir;
+
+#[allow(unused_imports)]
+pub use budget::assert_budget;
 
 /// The fixed passphrase of every test database (003 research.md §20).
 #[allow(dead_code)]
@@ -40,28 +44,6 @@ pub fn test_machine() -> MachineIdentity {
 pub fn other_machine() -> MachineIdentity {
     MachineIdentity { id: "2".repeat(32), display_name: "Workshop PC".into() }
 }
-
-/// Whether timing budgets are checked: everywhere but under CI (`CI=true`,
-/// which GitHub Actions sets), where shared runners' speed varies too much for
-/// a budget to mean anything (#25). The same rule as `budgetsChecked()` in
-/// `e2e/support/budgets.ts`; docs/development/ci.md.
-#[allow(dead_code)]
-pub fn budgets_checked() -> bool {
-    std::env::var_os("CI").is_none_or(|ci| ci != "true")
-}
-
-/// `assert!` for a timing budget, skipped under CI ([`budgets_checked`]). Only
-/// the time comparison goes through it; every other assertion of the test stays.
-#[allow(unused_macros)]
-macro_rules! assert_budget {
-    ($($arg:tt)+) => {
-        if $crate::support::budgets_checked() {
-            assert!($($arg)+);
-        }
-    };
-}
-#[allow(unused_imports)]
-pub(crate) use assert_budget;
 
 /// Held for the whole of a test in a test program of its own that needs the
 /// pinned KDF (`portability_test`, `release_upgrade_test`: a file a shipped

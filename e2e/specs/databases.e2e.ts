@@ -2,7 +2,7 @@ import { randomBytes } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { budgetsChecked } from "../support/budgets";
+import { expectWithinBudget } from "../support/budgets";
 import {
   $,
   E2E_PASSPHRASE,
@@ -811,9 +811,9 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
   }
 
   /** Types `query` into the filter in one input event, as a paste would, and
-   * returns the milliseconds until the count line shows the result (010
-   * SC-004), measured in the page, or -1 when it never did. */
-  async function filterBy(query: string): Promise<number> {
+   * returns the milliseconds until the count line shows the result, measured
+   * in the page. */
+  async function typeFilter(query: string): Promise<number> {
     const elapsed = await browser.execute(
       async (query: string, expected: string, field: string) => {
         const label = [...document.querySelectorAll('[role="dialog"] label')].find(
@@ -842,7 +842,17 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     );
     await settle();
     expect(elapsed).toBeGreaterThanOrEqual(0);
-    if (budgetsChecked()) expect(elapsed).toBeLessThan(500);
+    return elapsed;
+  }
+
+  /** Filters by `query`, the result shown within 500 ms of typing (010
+   * SC-004). A retry filters by something else first, so that `query` is a
+   * change again. */
+  async function filterBy(query: string): Promise<number> {
+    const elapsed = await expectWithinBudget(`010 SC-004: filter "${query}"`, 500, async (n) => {
+      if (n > 0) await typeFilter(query === "" ? "zzzz" : "");
+      return typeFilter(query);
+    });
     console.log(`010 SC-004: filter "${query}" shown ${elapsed.toFixed(0)} ms after typing`);
     return elapsed;
   }
@@ -904,7 +914,9 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
       });
     });
     expect(opened).toBeGreaterThanOrEqual(0);
-    if (budgetsChecked()) expect(opened).toBeLessThan(1000); // 010 SC-004
+    // 010 SC-004. Measured once, not best of three (docs/development/ci.md):
+    // the first open loads the notices, and a second would find them loaded.
+    expect(opened).toBeLessThan(1000);
     console.log(`010 SC-004: About's list shown ${opened.toFixed(0)} ms after the click`);
     await waitForAbout();
     await expect($('[role="dialog"] .hd-dialog__title')).toHaveText("About HoploDex");
@@ -1013,31 +1025,39 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
   it("scrolls the whole list with no frame over 100 ms (010 SC-004)", async () => {
     await filterBy("");
     expect((await listed()).length).toBe(total);
-    // One viewport height per animation frame, from the top to the bottom.
-    const { longest, frames } = await browser.execute(async () => {
-      const body = document.querySelector<HTMLElement>(".hd-dialog__body")!;
-      body.scrollTop = 0;
-      return new Promise<{ longest: number; frames: number }>((resolve) => {
-        let last = performance.now();
-        let longest = 0;
-        let frames = 0;
-        const step = () => {
-          const now = performance.now();
-          longest = Math.max(longest, now - last);
-          last = now;
-          frames += 1;
-          if (body.scrollTop + body.clientHeight >= body.scrollHeight - 1) {
-            resolve({ longest, frames });
-            return;
-          }
-          body.scrollTop += body.clientHeight;
-          requestAnimationFrame(step);
-        };
-        requestAnimationFrame(step);
-      });
-    });
-    expect(frames).toBeGreaterThan(1);
-    if (budgetsChecked()) expect(longest).toBeLessThan(100);
+    let frames = 0;
+    const longest = await expectWithinBudget(
+      "010 SC-004: the longest scroll frame",
+      100,
+      async () => {
+        // One viewport height per animation frame, from the top to the bottom.
+        const scrolled = await browser.execute(async () => {
+          const body = document.querySelector<HTMLElement>(".hd-dialog__body")!;
+          body.scrollTop = 0;
+          return new Promise<{ longest: number; frames: number }>((resolve) => {
+            let last = performance.now();
+            let longest = 0;
+            let frames = 0;
+            const step = () => {
+              const now = performance.now();
+              longest = Math.max(longest, now - last);
+              last = now;
+              frames += 1;
+              if (body.scrollTop + body.clientHeight >= body.scrollHeight - 1) {
+                resolve({ longest, frames });
+                return;
+              }
+              body.scrollTop += body.clientHeight;
+              requestAnimationFrame(step);
+            };
+            requestAnimationFrame(step);
+          });
+        });
+        frames = scrolled.frames;
+        expect(frames).toBeGreaterThan(1);
+        return scrolled.longest;
+      },
+    );
     console.log(`010 SC-004: longest of ${frames} scroll frames ${longest.toFixed(0)} ms`);
   });
 

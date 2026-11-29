@@ -91,26 +91,47 @@ here; [Test](testing.md) says when to run them.
   checks set the same screen size on both, since the default 1024×768 is shorter
   than their window.
 
-**Timing budgets under CI.** Shared runners' speed varies too much for a
-timing budget to mean anything, so under CI, when the `CI` variable is `true`
-(GitHub sets it), the budget assertions are skipped and the tests still run
-and make every other check. Rust tests write one as
-`support::assert_budget!(took < budget, ...)` (`src-tauri/tests/support/mod.rs`;
-unit tests in `src-tauri/src/` as `assert_budget!(...)`, from `lib.rs`),
-and E2E specs and Vitest tests as `if (budgetsChecked()) expect(took).toBeLessThan(budget)`
-(`e2e/support/budgets.ts`). They all look at `CI` the same way; everywhere else
-(your machine, the dev container, the VMs) the budgets are enforced. A budget
-is an upper bound on how fast the code must be, such as an SC's (`007 SC-001`,
-`010 SC-004`, `006 SC-001`, `005 SC-001`, `011 SC-002`, `011 SC-006`) or a
-named one (`import_reader_test`'s refusal and stop budgets). A bound that
-tells waiting out a time-out from not waiting (`portal_opener_test`), and a
-lower bound, are behavior, and stay checked. Put a new budget through the
-helper, so CI stays quiet about it and your own runs don't.
+**Timing budgets.** A budget is an upper bound on how fast the code must
+be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,
+`011 SC-002`, `011 SC-006`, `014 SC-001`) or a named one
+(`import_reader_test`'s refusal and stop budgets). It is checked everywhere,
+CI included, best of three: a time over its budget is measured again, up to
+twice more, and the fastest kept, so a test fails only when all three tries
+are over. A burst of load on a shared machine (the dev container's host, a
+VM's host, a runner) then doesn't fail a budget the code meets, while code
+that is too slow is over in every try. Rust tests write one as
+`support::assert_budget("what", budget, || { ...; took })`
+(`src-tauri/tests/support/budget.rs`; unit tests in `src-tauri/src/` as
+`crate::budget::assert_budget`, from the same file), and E2E specs and Vitest
+tests as `await expectWithinBudget("what", ms, async (attempt) => { ...; return took; })`
+(`e2e/support/budgets.ts`). The closure does the timed work and returns how
+long it took, and it must be able to run again from the same start, so a
+measurement that uses something up (closes a database, ends a process) makes
+a fresh one each try. Put a new budget through the helper.
+
+A budget that needed a retry is logged with each try's time: on stderr or the
+console, which a test runner shows with a failure (nextest shows every test's
+with `--no-capture`; Vitest and WebdriverIO show it for passing tests too),
+and under GitHub Actions in the job's summary (the file `GITHUB_STEP_SUMMARY`
+names), so a budget that keeps needing retries shows up on the run's page.
+
+A few budgets are measured once, because a second try wouldn't measure the
+same thing: the whole-journey limits of the accessory and regulated-item
+specs (`TASK_LIMIT_MS`, a guard against a flow that became slow; the journey
+changes the collection the next story starts from), About's first open in
+`databases.e2e.ts` (a second open finds the notices loaded), and the
+Flatpak's sleep letting logind's delay inhibitor go within 5 s
+(`flatpak.e2e.ts`; the journey goes on from the locked database).
+
+A budget that exists to catch work growing faster than its input, such as
+the mount graph's moves or the import's spelling vote, counts the work
+instead of timing it, which holds on any machine at any load: see
+[Counted work](testing.md#counted-work). A bound that tells waiting out a
+time-out from not waiting (`portal_opener_test`), and a lower bound, are
+behavior, and are plain assertions.
 
 **Reproducing a job locally.** Each step is a command from these documents, so run
-it in the dev container (Linux), the macOS VM or on Windows. To see a test
-as CI does, with its budgets skipped, set `CI=true` for that run
-(`CI=true cargo nextest run ...`). The Windows jobs' OpenSSL is the pinned
+it in the dev container (Linux), the macOS VM or on Windows. The Windows jobs' OpenSSL is the pinned
 one: [Windows](windows.md) says how to build against it.
 
 **The vcpkg pin.** `scripts/windows/vcpkg/vcpkg.json` pins the vcpkg commit

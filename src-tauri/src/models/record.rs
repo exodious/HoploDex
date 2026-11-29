@@ -15,10 +15,37 @@ pub enum RecordKind {
 }
 
 /// A record of either kind, named over IPC as `{ kind, id }`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy)]
+#[cfg_attr(not(test), derive(PartialEq, Eq, Hash))]
 pub enum RecordRef {
     Firearm(i64),
     Accessory(i64),
+}
+
+// In the unit tests each comparison and hash of a record is a step of work
+// (`crate::steps`), so a test can tell a walk over the mount graph's records
+// from a lookup without timing it. Otherwise these are the derived ones.
+#[cfg(test)]
+impl PartialEq for RecordRef {
+    fn eq(&self, other: &Self) -> bool {
+        crate::steps::count(1);
+        matches!(
+            (self, other),
+            (Self::Firearm(a), Self::Firearm(b)) | (Self::Accessory(a), Self::Accessory(b)) if a == b
+        )
+    }
+}
+
+#[cfg(test)]
+impl Eq for RecordRef {}
+
+#[cfg(test)]
+impl std::hash::Hash for RecordRef {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        crate::steps::count(1);
+        std::mem::discriminant(self).hash(state);
+        self.id().hash(state);
+    }
 }
 
 impl RecordRef {

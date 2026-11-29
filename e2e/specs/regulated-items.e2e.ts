@@ -1,4 +1,3 @@
-import { budgetsChecked } from "../support/budgets";
 import {
   $,
   browser,
@@ -22,7 +21,9 @@ import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
  */
 
 /** The whole task must take well under two minutes (005 SC-001); this is a guard
- * against a flow that became slow or needs the mouse, not a benchmark. */
+ * against a flow that became slow or needs the mouse, not a benchmark. It is
+ * measured once, not best of three (docs/development/ci.md): the task changes
+ * the collection the next story starts from. */
 const TASK_LIMIT_MS = 120_000;
 
 /** Types one character with a real key press. */
@@ -157,7 +158,7 @@ describe("005 US2 - Record an Item's Registration (was us11-regulated-items)", (
     // Enter in the last field saves.
     await realKey("Return");
     await $("#record-name").waitForExist({ timeout: 8000 });
-    if (budgetsChecked()) expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
 
     // Reopened: the registration is on the record, and the fields a suppressor
     // omits were never offered.

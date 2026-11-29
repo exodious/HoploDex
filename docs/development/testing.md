@@ -74,6 +74,28 @@ well under ten seconds: `FirearmForm`'s tests are four files by topic
 (`FirearmForm.*.test.tsx`, sharing `firearmFormTestSupport.tsx`) for that
 reason. Vitest's end-of-run summary shows each file's time.
 
+## Counted work
+
+A test that guards against work growing faster than its input (a walk over
+every mounted record on each move, a search through every spelling for each
+cell) counts the work instead of timing it, so it fails on any machine at any
+load and passes on a busy one. A test of how fast something must be is a
+timing budget instead ([Timing budgets](ci.md)).
+
+The counter is `crate::steps` in `src-tauri/src/lib.rs`, for the unit tests in
+`src/`. `steps::count(n)` counts `n` steps where the work is done (outside the
+tests it is nothing), `steps::of(|| ...)` returns the steps a piece of work
+counted, and `steps::assert_linear(what, size, steps_at)` fails when the steps
+at twice `size` are three or more times those at `size`: work that grows with
+the input doubles, and work that grows with its square quadruples. In the unit
+tests each comparison and hash of a `RecordRef` is a step (`models/record.rs`),
+so the mount graph's tests (`services/mounts.rs`) count any walk over records
+without a counter of their own. The import's spelling vote counts its one
+lookup a cell (`services/suggestions.rs`), and
+`the_count_catches_the_search_the_vote_replaced` checks that the count fails
+the search the vote replaced. A new loop over the work such a test guards
+counts its steps too.
+
 ## Release-only tests
 
 The performance budgets (search 500 ms, actions 1 s, suggestions 50 ms at

@@ -4,7 +4,6 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { budgetsChecked } from "../support/budgets";
 import {
   appPid,
   application,
@@ -15,6 +14,7 @@ import {
   waitForAppToQuit,
   type Launcher,
 } from "../support/app";
+import { expectWithinBudget } from "../support/budgets";
 import {
   closeViewer,
   chooseRowAction,
@@ -158,7 +158,9 @@ describe("011 US5 - The Flatpak Is Tested in Its Sandbox, Away From Real Data", 
     expect(fs.existsSync(path.join(os.homedir(), ".var", "app", FLATPAK_APP_ID))).toBe(false);
   });
 
-  it("011 SC-006: a cold start reaches the chooser within a second of the same build outside the sandbox", async () => {
+  it("011 SC-006: a cold start reaches the chooser within a second of the same build outside the sandbox", async function () {
+    // Three tries at most (expectWithinBudget).
+    this.timeout(180000);
     // The outside build is `cargo build --profile e2e` of the same sources;
     // scripts/flatpak/check.sh builds it for this comparison.
     if (!fs.existsSync(application)) {
@@ -196,21 +198,23 @@ describe("011 US5 - The Flatpak Is Tested in Its Sandbox, Away From Real Data", 
     }
     const flatpak = flatpakLauncher();
     // One start of each, not timed, so both find the programs and libraries
-    // in the file cache; then one of each, timed.
+    // in the file cache; then one of each, timed, in each try.
     await startToChooser(binaryLauncher);
     await startToChooser(flatpak);
-    // The probe runs before the app starts, so outside the sandbox it adds to
-    // the start as a `.deb` would have it (011 research.md §18).
-    const probe = probeMilliseconds();
-    const outside = (await startToChooser(binaryLauncher)) + probe;
-    const inside = await startToChooser(flatpak);
-    console.log(
-      `cold start to the chooser: Flatpak ${Math.round(inside)} ms, ` +
-        `outside the sandbox ${Math.round(outside)} ms ` +
-        `(including a ${Math.round(probe)} ms WebKit sandbox probe), ` +
-        `difference ${Math.round(inside - outside)} ms`,
-    );
-    if (budgetsChecked()) expect(inside - outside).toBeLessThanOrEqual(1000);
+    await expectWithinBudget("011 SC-006: the Flatpak's cold start over", 1000, async () => {
+      // The probe runs before the app starts, so outside the sandbox it adds to
+      // the start as a `.deb` would have it (011 research.md §18).
+      const probe = probeMilliseconds();
+      const outside = (await startToChooser(binaryLauncher)) + probe;
+      const inside = await startToChooser(flatpak);
+      console.log(
+        `cold start to the chooser: Flatpak ${Math.round(inside)} ms, ` +
+          `outside the sandbox ${Math.round(outside)} ms ` +
+          `(including a ${Math.round(probe)} ms WebKit sandbox probe), ` +
+          `difference ${Math.round(inside - outside)} ms`,
+      );
+      return inside - outside;
+    });
     // The last start was the Flatpak's, which the tests that follow use.
   });
 });
@@ -882,15 +886,22 @@ const outsideLauncher: Launcher = {
   },
 };
 
-/** Records both times of a comparison and fails when the Flatpak's is more than a
- * second over the one outside the sandbox (011 SC-002). */
-function compareTimes(what: string, inside: number, outside: number) {
-  console.log(
-    `011 SC-002: ${what}: ${inside} ms in the Flatpak and ${outside} ms outside it, ` +
-      `difference ${inside - outside} ms`,
-  );
-  noteTime(`${what}, difference between the Flatpak and outside the sandbox`, inside - outside);
-  if (budgetsChecked()) expect(inside - outside).toBeLessThanOrEqual(1000);
+/** Records both times of a comparison, which `measure` makes from the same start
+ * each time, and fails when the Flatpak's is more than a second over the one
+ * outside the sandbox in each of three tries (011 SC-002). */
+async function compareTimes(
+  what: string,
+  measure: () => Promise<{ inside: number; outside: number }>,
+) {
+  await expectWithinBudget(`011 SC-002: ${what}`, 1000, async () => {
+    const { inside, outside } = await measure();
+    console.log(
+      `011 SC-002: ${what}: ${inside} ms in the Flatpak and ${outside} ms outside it, ` +
+        `difference ${inside - outside} ms`,
+    );
+    noteTime(`${what}, difference between the Flatpak and outside the sandbox`, inside - outside);
+    return inside - outside;
+  });
 }
 
 /** Opens `GUARD_NAME`'s edit form in the open database and types into it, the
@@ -985,9 +996,11 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
 
     expect(await chooserSays(`HoploDex locked “${PROTECTED}”.`)).toBe(true);
     // The lock released the file and closed the descriptor within logind's own
-    // limit on how long a delay inhibitor may hold sleep back (5 s).
+    // limit on how long a delay inhibitor may hold sleep back (5 s). Measured
+    // once, not best of three (docs/development/ci.md): the journey goes on
+    // from the locked database.
     expect(lockProbe(database())).toBe(false);
-    if (budgetsChecked()) expect(releasedMs).toBeLessThan(5000);
+    expect(releasedMs).toBeLessThan(5000);
     // Only the sleep inhibitor was let go.
     expect(holdsInhibitor("shutdown")).toBe(true);
 
@@ -1024,102 +1037,110 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
   });
 
   it("011 SC-002: a sleep locks as fast in the sandbox as outside it", async function () {
-    this.timeout(180000);
-    // Both locks are of a database that has been backed up today, so neither
-    // pays for a backup the other doesn't. Outside the sandbox first.
-    await relaunchApp(outsideLauncher);
-    await waitForChooser();
-    await unlock(E2E_PASSPHRASE);
-    const outside = await timedLock("outside the sandbox: PrepareForSleep", () =>
-      emitPrepareForSleep(true),
-    );
-    emitPrepareForSleep(false);
+    // Three tries at most (compareTimes).
+    this.timeout(540000);
+    await compareTimes("a sleep locked the database after", async () => {
+      // Both locks are of a database that has been backed up today, so neither
+      // pays for a backup the other doesn't. Outside the sandbox first.
+      await relaunchApp(outsideLauncher);
+      await waitForChooser();
+      await unlock(E2E_PASSPHRASE);
+      const outside = await timedLock("outside the sandbox: PrepareForSleep", () =>
+        emitPrepareForSleep(true),
+      );
+      emitPrepareForSleep(false);
 
-    await relaunchApp(flatpakLauncher());
-    await waitForChooser();
-    await unlock(E2E_PASSPHRASE);
-    const inside = await timedLock("in the Flatpak: PrepareForSleep", () =>
-      emitPrepareForSleep(true),
-    );
-    emitPrepareForSleep(false);
-
-    compareTimes("a sleep locked the database after", inside.lockedMs, outside.lockedMs);
+      await relaunchApp(flatpakLauncher());
+      await waitForChooser();
+      await unlock(E2E_PASSPHRASE);
+      const inside = await timedLock("in the Flatpak: PrepareForSleep", () =>
+        emitPrepareForSleep(true),
+      );
+      emitPrepareForSleep(false);
+      return { inside: inside.lockedMs, outside: outside.lockedMs };
+    });
   });
 
   it("011 SC-002: a screen lock locks as fast in the sandbox as outside it", async function () {
-    this.timeout(180000);
-    // The screen-lock setting is on in this database (the 011 US2-2 test saved it).
-    await relaunchApp(outsideLauncher);
-    await waitForChooser();
-    await unlock(E2E_PASSPHRASE);
-    const outside = await timedLock("outside the sandbox: ActiveChanged(true)", () =>
-      emitActiveChanged(true),
-    );
-    emitActiveChanged(false);
+    // Three tries at most (compareTimes).
+    this.timeout(540000);
+    await compareTimes("a screen lock locked the database after", async () => {
+      // The screen-lock setting is on in this database (the 011 US2-2 test saved it).
+      await relaunchApp(outsideLauncher);
+      await waitForChooser();
+      await unlock(E2E_PASSPHRASE);
+      const outside = await timedLock("outside the sandbox: ActiveChanged(true)", () =>
+        emitActiveChanged(true),
+      );
+      emitActiveChanged(false);
 
-    await relaunchApp(flatpakLauncher());
-    await waitForChooser();
-    await unlock(E2E_PASSPHRASE);
-    const inside = await timedLock("in the Flatpak: ActiveChanged(true)", () =>
-      emitActiveChanged(true),
-    );
-    emitActiveChanged(false);
-
-    compareTimes("a screen lock locked the database after", inside.lockedMs, outside.lockedMs);
+      await relaunchApp(flatpakLauncher());
+      await waitForChooser();
+      await unlock(E2E_PASSPHRASE);
+      const inside = await timedLock("in the Flatpak: ActiveChanged(true)", () =>
+        emitActiveChanged(true),
+      );
+      emitActiveChanged(false);
+      return { inside: inside.lockedMs, outside: outside.lockedMs };
+    });
   });
 
   it("011 US2-3, 011 FR-013, 011 SC-002: logind's PrepareForShutdown closes the database and ends the app, keeping the open form's input as pending changes, as fast as outside the sandbox", async function () {
-    this.timeout(240000);
-    // Outside the sandbox first: the same input left in the same form.
-    await relaunchApp(outsideLauncher);
-    await waitForChooser();
-    await typeUnsavedNotes("typed before the shutdown");
-    const outsideStarted = performance.now();
-    emitPrepareForShutdown(true);
-    await waitForAppToQuit(20000);
-    const outside = Math.round(performance.now() - outsideStarted);
-    noteTime("outside the sandbox: PrepareForShutdown ended the app after", outside);
-    await relaunchApp(outsideLauncher);
-    await resumePendingNotes("typed before the shutdown");
-    await switchDatabase();
+    // Three tries at most (compareTimes).
+    this.timeout(720000);
+    await compareTimes("a shutdown ended the app after", async () => {
+      // Outside the sandbox first: the same input left in the same form.
+      await relaunchApp(outsideLauncher);
+      await waitForChooser();
+      await typeUnsavedNotes("typed before the shutdown");
+      const outsideStarted = performance.now();
+      emitPrepareForShutdown(true);
+      await waitForAppToQuit(20000);
+      const outside = Math.round(performance.now() - outsideStarted);
+      noteTime("outside the sandbox: PrepareForShutdown ended the app after", outside);
+      await relaunchApp(outsideLauncher);
+      await resumePendingNotes("typed before the shutdown");
+      await switchDatabase();
 
-    await relaunchApp(flatpakLauncher());
-    await waitForChooser();
-    await typeUnsavedNotes("typed before the shutdown");
+      await relaunchApp(flatpakLauncher());
+      await waitForChooser();
+      await typeUnsavedNotes("typed before the shutdown");
 
-    const app = sandboxProcesses().find(
-      (p) => p.command[0] === "hoplodex" && p.command.length === 1,
-    );
-    expect(app).toBeDefined();
-    const started = performance.now();
-    emitPrepareForShutdown(true);
-    await browser.waitUntil(() => processGone(app!.pid), {
-      timeout: 20000,
-      interval: 5,
-      timeoutMsg: "the app did not end for the shutdown",
+      const app = sandboxProcesses().find(
+        (p) => p.command[0] === "hoplodex" && p.command.length === 1,
+      );
+      expect(app).toBeDefined();
+      const started = performance.now();
+      emitPrepareForShutdown(true);
+      await browser.waitUntil(() => processGone(app!.pid), {
+        timeout: 20000,
+        interval: 5,
+        timeoutMsg: "the app did not end for the shutdown",
+      });
+      const inside = Math.round(performance.now() - started);
+      noteTime("in the Flatpak: PrepareForShutdown ended the app after", inside);
+      // The rest of the sandbox follows it.
+      await waitForAppToQuit(20000);
+      await browser.waitUntil(() => sandboxProcesses().length === 0, {
+        timeout: 20000,
+        timeoutMsg: "the sandbox was still running after the app ended",
+      });
+
+      // Nothing of the app is left holding the file or a descriptor.
+      expect(lockProbe(database())).toBe(false);
+      expect(holdsInhibitor("shutdown")).toBe(false);
+      expect(holdsInhibitor("sleep")).toBe(false);
+
+      await relaunchApp();
+      await resumePendingNotes("typed before the shutdown");
+      await switchDatabase();
+      return { inside, outside };
     });
-    const inside = Math.round(performance.now() - started);
-    noteTime("in the Flatpak: PrepareForShutdown ended the app after", inside);
-    compareTimes("a shutdown ended the app after", inside, outside);
-    // The rest of the sandbox follows it.
-    await waitForAppToQuit(20000);
-    await browser.waitUntil(() => sandboxProcesses().length === 0, {
-      timeout: 20000,
-      timeoutMsg: "the sandbox was still running after the app ended",
-    });
-
-    // Nothing of the app is left holding the file or a descriptor.
-    expect(lockProbe(database())).toBe(false);
-    expect(holdsInhibitor("shutdown")).toBe(false);
-    expect(holdsInhibitor("sleep")).toBe(false);
-
-    await relaunchApp();
-    await resumePendingNotes("typed before the shutdown");
-    await switchDatabase();
   });
 
   it("011 US2-3, 011 FR-013, 011 SC-002: a log-out's SIGTERM ends the app at once, keeping the open form's input, and the opened document's copy is gone, as fast as outside the sandbox", async function () {
-    this.timeout(240000);
+    // Three tries at most (compareTimes).
+    this.timeout(720000);
     /** A document opened in another application leaves a copy on disk; the form
      * then holds input the log-out must keep. Returns the copy's path. */
     async function openCopyAndType(): Promise<string> {
@@ -1138,38 +1159,40 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
       return copy;
     }
 
-    // Outside the sandbox first: SIGTERM to the app's own process.
-    await relaunchApp(outsideLauncher);
-    await waitForChooser();
-    const outsideCopy = await openCopyAndType();
-    const outsideStarted = performance.now();
-    process.kill(appPid(), "SIGTERM");
-    await waitForAppToQuit(15000);
-    const outside = Math.round(performance.now() - outsideStarted);
-    noteTime("outside the sandbox: SIGTERM ended the app after", outside);
-    expect(fs.existsSync(outsideCopy)).toBe(false);
-    expect(filesUnder(copiesDir())).toEqual([]);
-    await relaunchApp(outsideLauncher);
-    await resumePendingNotes("typed before the log-out");
-    await switchDatabase();
+    await compareTimes("a log-out's SIGTERM ended the app after", async () => {
+      // Outside the sandbox first: SIGTERM to the app's own process.
+      await relaunchApp(outsideLauncher);
+      await waitForChooser();
+      const outsideCopy = await openCopyAndType();
+      const outsideStarted = performance.now();
+      process.kill(appPid(), "SIGTERM");
+      await waitForAppToQuit(15000);
+      const outside = Math.round(performance.now() - outsideStarted);
+      noteTime("outside the sandbox: SIGTERM ended the app after", outside);
+      expect(fs.existsSync(outsideCopy)).toBe(false);
+      expect(filesUnder(copiesDir())).toEqual([]);
+      await relaunchApp(outsideLauncher);
+      await resumePendingNotes("typed before the log-out");
+      await switchDatabase();
 
-    await relaunchApp(flatpakLauncher());
-    await waitForChooser();
-    const copy = await openCopyAndType();
+      await relaunchApp(flatpakLauncher());
+      await waitForChooser();
+      const copy = await openCopyAndType();
 
-    const started = performance.now();
-    await terminateApp();
-    const inside = Math.round(performance.now() - started);
-    noteTime("in the Flatpak: SIGTERM ended the app after", inside);
-    compareTimes("a log-out's SIGTERM ended the app after", inside, outside);
+      const started = performance.now();
+      await terminateApp();
+      const inside = Math.round(performance.now() - started);
+      noteTime("in the Flatpak: SIGTERM ended the app after", inside);
 
-    expect(fs.existsSync(copy)).toBe(false);
-    expect(filesUnder(copiesDir())).toEqual([]);
-    expect(lockProbe(database())).toBe(false);
+      expect(fs.existsSync(copy)).toBe(false);
+      expect(filesUnder(copiesDir())).toEqual([]);
+      expect(lockProbe(database())).toBe(false);
 
-    await relaunchApp();
-    await resumePendingNotes("typed before the log-out");
-    await switchDatabase();
+      await relaunchApp();
+      await resumePendingNotes("typed before the log-out");
+      await switchDatabase();
+      return { inside, outside };
+    });
   });
 
   it("011 US2-6, 011 FR-012, 011 FR-011: the TIFF preview's helper is confined and gone once the app is killed, and WebKit's sandbox is on", async function () {

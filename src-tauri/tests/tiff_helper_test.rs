@@ -773,7 +773,7 @@ fn core_dumps_are_off() {
 #[cfg(unix)]
 #[test]
 fn it_exits_when_its_parent_dies() {
-    it_exits_within(Duration::from_secs(5));
+    time_to_exit_after_its_parent();
 }
 
 /// If HoploDex exits, everything it spawned goes with it at once, with its
@@ -782,18 +782,21 @@ fn it_exits_when_its_parent_dies() {
 #[cfg(target_os = "macos")]
 #[test]
 fn on_macos_it_is_gone_within_a_second_of_its_parent_being_killed() {
-    // Within a second is a budget, skipped under CI; it still has to go, as on Linux.
-    let budget = if crate::support::budgets_checked() { 1 } else { 5 };
-    it_exits_within(Duration::from_secs(budget));
+    // Within a second is a budget; it has to go within five, as on Linux.
+    crate::support::assert_budget(
+        "the helper gone after its parent",
+        Duration::from_secs(1),
+        time_to_exit_after_its_parent,
+    );
 }
 
 /// An intermediate process stands in for HoploDex: it starts the helper on its
 /// own stdin, prints the helper's PID and waits. The test kills it with
-/// SIGKILL and times the helper's end. Its stdin stays open (`shell.stdin` is
-/// held), so only the death of the parent can end the helper, not the end of
-/// its input.
+/// SIGKILL and times the helper's end, which has to come within five seconds.
+/// Its stdin stays open (`shell.stdin` is held), so only the death of the
+/// parent can end the helper, not the end of its input.
 #[cfg(unix)]
-fn it_exits_within(limit: Duration) {
+fn time_to_exit_after_its_parent() -> Duration {
     use std::io::BufRead;
     use std::process::{Command, Stdio};
 
@@ -815,8 +818,14 @@ fn it_exits_within(limit: Duration) {
     shell.kill().unwrap();
     shell.wait().unwrap();
 
-    assert!(wait_until_gone(helper, limit), "the helper outlived its parent by {limit:?}");
+    let killed = std::time::Instant::now();
+    assert!(
+        wait_until_gone(helper, Duration::from_secs(5)),
+        "the helper outlived its parent by 5 s"
+    );
+    let took = killed.elapsed();
     drop(shell.stdin.take());
+    took
 }
 
 /// The environment variable that makes `the_parent_stub` act as HoploDex.
@@ -860,48 +869,60 @@ fn the_helper_dies_with_hoplodex_even_if_it_is_killed() {
         OpenProcess, PROCESS_SYNCHRONIZE, WaitForSingleObject,
     };
 
-    let mut parent = Command::new(std::env::current_exe().unwrap())
-        .args(["--exact", "tiff_helper_test::the_parent_stub", "--nocapture", "--test-threads=1"])
-        .env(STUB, "1")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .unwrap();
-    let mut lines = std::io::BufReader::new(parent.stdout.take().unwrap()).lines();
-    let helper = loop {
-        let line = lines.next().expect("the parent stub ended before it started a helper");
-        // libtest starts the line with the test's name.
-        let line = line.unwrap();
-        if let Some((_, pid)) = line.split_once("HELPER_PID=") {
-            break pid.trim().parse::<u32>().unwrap();
-        }
-    };
-    // SAFETY: a plain system call; the handle is closed below.
-    let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, helper) };
-    assert!(!handle.is_null(), "the helper {helper} is not there to watch");
-    assert!(
+    // Within a second is a budget; it has to go within five. A parent of its
+    // own each try, so a slow try can be measured again.
+    crate::support::assert_budget("the helper gone after HoploDex", Duration::from_secs(1), || {
+        let mut parent = Command::new(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "tiff_helper_test::the_parent_stub",
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(STUB, "1")
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut lines = std::io::BufReader::new(parent.stdout.take().unwrap()).lines();
+        let helper = loop {
+            let line = lines.next().expect("the parent stub ended before it started a helper");
+            // libtest starts the line with the test's name.
+            let line = line.unwrap();
+            if let Some((_, pid)) = line.split_once("HELPER_PID=") {
+                break pid.trim().parse::<u32>().unwrap();
+            }
+        };
+        // SAFETY: a plain system call; the handle is closed below.
+        let handle = unsafe { OpenProcess(PROCESS_SYNCHRONIZE, 0, helper) };
+        assert!(!handle.is_null(), "the helper {helper} is not there to watch");
+        assert!(
+            // SAFETY: the handle is open.
+            unsafe { WaitForSingleObject(handle, 0) } != WAIT_OBJECT_0,
+            "the helper exited on its own"
+        );
+
+        // `Child::kill` is `TerminateProcess`: nothing of the parent runs again.
+        parent.kill().unwrap();
+        let killed = Instant::now();
         // SAFETY: the handle is open.
-        unsafe { WaitForSingleObject(handle, 0) } != WAIT_OBJECT_0,
-        "the helper exited on its own"
-    );
+        let waited = unsafe { WaitForSingleObject(handle, 5000) };
+        let took = killed.elapsed();
+        // SAFETY: the handle is open and not used again.
+        unsafe { CloseHandle(handle) };
+        // A killed parent can't delete its helper's profile, so this does.
+        let profile: Vec<u16> =
+            format!("HoploDex.Helper.{}.0\0", parent.id()).encode_utf16().collect();
+        // SAFETY: a NUL-terminated name that outlives the call.
+        unsafe {
+            windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile(profile.as_ptr())
+        };
+        parent.wait().unwrap();
 
-    // `Child::kill` is `TerminateProcess`: nothing of the parent runs again.
-    parent.kill().unwrap();
-    let killed = Instant::now();
-    // SAFETY: the handle is open.
-    let waited = unsafe { WaitForSingleObject(handle, 1000) };
-    let took = killed.elapsed();
-    // SAFETY: the handle is open and not used again.
-    unsafe { CloseHandle(handle) };
-    // A killed parent can't delete its helper's profile, so this does.
-    let profile: Vec<u16> = format!("HoploDex.Helper.{}.0\0", parent.id()).encode_utf16().collect();
-    // SAFETY: a NUL-terminated name that outlives the call.
-    unsafe { windows_sys::Win32::Security::Isolation::DeleteAppContainerProfile(profile.as_ptr()) };
-    parent.wait().unwrap();
-
-    assert_eq!(waited, WAIT_OBJECT_0, "the helper outlived its parent by more than a second");
-    crate::support::assert_budget!(took < Duration::from_secs(1), "the helper took {took:?} to go");
+        assert_eq!(waited, WAIT_OBJECT_0, "the helper outlived its parent by more than 5 s");
+        took
+    });
 }
 
 #[cfg(unix)]

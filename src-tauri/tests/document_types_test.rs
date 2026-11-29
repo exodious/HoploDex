@@ -268,20 +268,24 @@ fn text_may_mention_markup_but_not_start_with_it() {
 #[test]
 fn a_zip_declaring_gigabytes_is_classified_from_its_directory() {
     let bomb = hostile::docx_declaring_gigabytes();
-    let started = Instant::now();
-    let result = classify(&bomb.name, &bomb.bytes);
-    let took = started.elapsed();
-    assert!(result.is_ok(), "{result:?}");
-    crate::support::assert_budget!(took < Duration::from_millis(50), "took {took:?}");
+    crate::support::assert_budget(&bomb.name, Duration::from_millis(50), || {
+        let started = Instant::now();
+        let result = classify(&bomb.name, &bomb.bytes);
+        let took = started.elapsed();
+        assert!(result.is_ok(), "{result:?}");
+        took
+    });
 }
 
 /// Refused, and quickly: what a hostile file costs before it is refused.
 fn refused_within(document: &hostile::Generated, budget: Duration) {
-    let started = Instant::now();
-    let result = classify(&document.name, &document.bytes);
-    let took = started.elapsed();
-    assert_eq!(result.unwrap_err().code(), "DOCUMENT_CONTENT_MISMATCH", "{}", document.name);
-    crate::support::assert_budget!(took < budget, "{} took {took:?}", document.name);
+    crate::support::assert_budget(&document.name, budget, || {
+        let started = Instant::now();
+        let result = classify(&document.name, &document.bytes);
+        let took = started.elapsed();
+        assert_eq!(result.unwrap_err().code(), "DOCUMENT_CONTENT_MISMATCH", "{}", document.name);
+        took
+    });
 }
 
 /// A 1 MiB DOC whose DIFAT lists one sector as every FAT sector took 1 GiB
@@ -308,10 +312,11 @@ fn a_doc_listing_one_fat_sector_over_and_over_is_refused_from_its_header() {
 fn a_doc_is_judged_only_within_its_entry_and_depth_limits() {
     // The root, `WordDocument` and `ObjectPool`, then the storages.
     let at_limit = hostile::doc_with_storages(4096 - 3);
-    let started = Instant::now();
-    assert_eq!(classify(&at_limit.name, &at_limit.bytes).unwrap().canonical_extension, "doc");
-    let took = started.elapsed();
-    crate::support::assert_budget!(took < Duration::from_millis(100), "took {took:?}");
+    crate::support::assert_budget(&at_limit.name, Duration::from_millis(100), || {
+        let started = Instant::now();
+        assert_eq!(classify(&at_limit.name, &at_limit.bytes).unwrap().canonical_extension, "doc");
+        started.elapsed()
+    });
     refused_within(&hostile::doc_with_storages(4096 - 2), Duration::from_millis(50));
 
     let deepest = hostile::doc_with_nested_storages("Nested", 32);

@@ -18,7 +18,7 @@ import { saveBlankSpreadsheet } from "../support/importExport";
 import { writeSheets, writeSheetsWorkbook } from "../support/spreadsheets";
 import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
-import { budgetsChecked } from "../support/budgets";
+import { expectWithinBudget } from "../support/budgets";
 import { shot } from "../support/screenshots";
 
 /**
@@ -268,7 +268,9 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
     await clickButton("Cancel");
   });
 
-  it("stops reading a large file when asked, and imports nothing (008 US2, Stop reading)", async () => {
+  it("stops reading a large file when asked, and imports nothing (008 US2, Stop reading)", async function () {
+    // Three tries at most (expectWithinBudget).
+    this.timeout(180000);
     // 100,000 rows with a long note each: about 180 MB, under the 256 MB file
     // limit, and slow enough to read that the button can be pressed.
     const large = path.join(workDir, "large.csv");
@@ -285,25 +287,28 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
     }
     fs.closeSync(fd);
 
-    await clickButton("Import");
-    await chooseImportFiles(large);
-    // The reading is one request in flight, so the app stays busy until it ends.
-    await clickButton("Import", { settles: false });
-    // The bar names the file and shows how much is read.
-    await browser.waitUntil(
-      async () => /Reading large\.csv… [1-9]\d*%/.test(await $(".hd-progress__label").getText()),
-      { timeout: 15000, timeoutMsg: "the reading never showed a percentage" },
-    );
+    // Within a second is a budget; it has to stop within 15. Each try reads
+    // the file again.
+    await expectWithinBudget("008 US2: the reading stopped", 1000, async () => {
+      await clickButton("Import");
+      await chooseImportFiles(large);
+      // The reading is one request in flight, so the app stays busy until it ends.
+      await clickButton("Import", { settles: false });
+      // The bar names the file and shows how much is read.
+      await browser.waitUntil(
+        async () => /Reading large\.csv… [1-9]\d*%/.test(await $(".hd-progress__label").getText()),
+        { timeout: 15000, timeoutMsg: "the reading never showed a percentage" },
+      );
 
-    await clickButton("Stop reading", { settles: false });
-    const banner = await $('[role="alert"]');
-    // Within a second is a budget, skipped under CI; it still has to stop.
-    await banner.waitForExist({
-      timeout: budgetsChecked() ? 1000 : 15000,
-      timeoutMsg: "the reading didn't stop within its time",
+      await clickButton("Stop reading", { settles: false });
+      const stopped = Date.now();
+      const banner = await $('[role="alert"]');
+      await banner.waitForExist({ timeout: 15000, timeoutMsg: "the reading didn't stop" });
+      const took = Date.now() - stopped;
+      expect(await banner.getText()).toContain("The import was cancelled. Nothing was imported.");
+      await clickButton("Cancel");
+      return took;
     });
-    expect(await banner.getText()).toContain("The import was cancelled. Nothing was imported.");
-    await clickButton("Cancel");
 
     await search("StopE2E");
     expect(await listedNames()).toEqual([]);

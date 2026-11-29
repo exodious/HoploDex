@@ -24,7 +24,9 @@ import { realClick, realKey } from "./realInput";
 
 /** The whole path must take well under a minute (006 SC-001 asks for the first
  * part, an accessory recorded and mounted, in under one); this is a guard
- * against a flow that became slow or needs the mouse, not a benchmark. */
+ * against a flow that became slow or needs the mouse, not a benchmark. It is
+ * measured once, not best of three (docs/development/ci.md): the path changes
+ * the collection the next story starts from. */
 export const TASK_LIMIT_MS = 60_000;
 
 /** Types one character with a real key press. */

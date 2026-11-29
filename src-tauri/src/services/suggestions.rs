@@ -294,6 +294,8 @@ impl SheetSpellings {
                 continue;
             }
             let spellings = by_key.entry(key).or_default();
+            // One lookup a cell, which the tests count (`crate::steps`).
+            crate::steps::count(1);
             match at.get(text) {
                 Some(&i) => spellings[i].count += 1,
                 None => {
@@ -665,7 +667,7 @@ pub fn suggest(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use crate::steps;
 
     /// The vote as it was before code scanning alert 82: each cell searched
     /// its key's spellings one by one.
@@ -681,7 +683,11 @@ mod tests {
                 continue;
             }
             let spellings = by_key.entry(key).or_default();
-            match spellings.iter_mut().find(|spelling| spelling.text == text) {
+            match spellings
+                .iter_mut()
+                .inspect(|_| steps::count(1))
+                .find(|spelling| spelling.text == text)
+            {
                 Some(spelling) => spelling.count += 1,
                 None => {
                     spellings.push(SheetSpelling { text: text.to_owned(), count: 1, first: index })
@@ -729,24 +735,48 @@ mod tests {
         assert_eq!(chosen[&words_key("smith & wesson")], "smith & wesson");
     }
 
-    #[test]
-    fn many_spellings_of_one_value_are_counted_in_linear_time() {
-        // 100,000 spellings of one 21-letter word, each its own (the first 17
-        // letters' case spells `n`): the search made 5 × 10^9 comparisons,
-        // 12 s in a release build.
+    /// `n` spellings of one 21-letter word, each its own (the first 17
+    /// letters' case spells the cell's number).
+    fn spellings_of_one_word(n: usize) -> Vec<String> {
         let word = "abcdefghijklmnopqrstu";
-        let cells: Vec<String> = (0..100_000u32)
-            .map(|n| {
+        (0..n)
+            .map(|cell| {
                 word.chars()
                     .enumerate()
-                    .map(|(i, c)| if n >> (i % 17) & 1 == 1 { c.to_ascii_uppercase() } else { c })
+                    .map(
+                        |(i, c)| if cell >> (i % 17) & 1 == 1 { c.to_ascii_uppercase() } else { c },
+                    )
                     .collect()
             })
-            .collect();
-        let started = Instant::now();
-        let chosen =
-            SheetSpellings::from_cells(EntryField::Make, cells.iter().map(String::as_str)).chosen;
-        assert_budget!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
-        assert_eq!(chosen.len(), 1);
+            .collect()
+    }
+
+    #[test]
+    fn many_spellings_of_one_value_are_counted_in_linear_time() {
+        // 100,000 spellings of one value: the search made 5 × 10^9
+        // comparisons, 12 s in a release build. Counted, not timed, so it
+        // holds on any machine.
+        steps::assert_linear("the vote", 20_000, |n| {
+            let cells = spellings_of_one_word(n);
+            steps::of(|| {
+                let chosen =
+                    SheetSpellings::from_cells(EntryField::Make, cells.iter().map(String::as_str))
+                        .chosen;
+                assert_eq!(chosen.len(), 1);
+            })
+        });
+    }
+
+    #[test]
+    fn the_count_catches_the_search_the_vote_replaced() {
+        // The search compared each cell with every spelling before it.
+        let quadratic = std::panic::catch_unwind(|| {
+            steps::assert_linear("the search", 2_000, |n| {
+                let cells = spellings_of_one_word(n);
+                let cells: Vec<&str> = cells.iter().map(String::as_str).collect();
+                steps::of(|| assert_eq!(chosen_by_search(EntryField::Make, &cells).len(), 1))
+            })
+        });
+        assert!(quadratic.is_err(), "the search's steps grew no faster than the vote's");
     }
 }

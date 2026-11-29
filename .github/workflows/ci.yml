@@ -11,9 +11,9 @@
 # request, so each one tests the release's builds.
 #
 # The jobs run natively on pinned runner images, not in the dev container,
-# whose image would have to be built every run. Under CI (`CI=true`, which
-# GitHub sets) the timing budgets are skipped and the tests still make every
-# other check (src-tauri/tests/support/mod.rs `budgets_checked`,
+# whose image would have to be built every run. The timing budgets are
+# checked here as everywhere, best of three, and a budget that needed a retry
+# is noted in the job's summary (src-tauri/tests/support/budget.rs,
 # e2e/support/budgets.ts). macOS E2E runs on every pull request without
 # failing it: the runner's 7 GB leaves the suite little room, so its failures
 # are recorded in the run's summary instead.

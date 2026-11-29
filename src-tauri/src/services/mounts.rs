@@ -711,33 +711,41 @@ pub fn mounted_entries(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::time::{Duration, Instant};
+    use crate::steps;
+
+    /// The steps of `n` moves of a record carrying `n` others, back and forth
+    /// between two hosts, with a firearm below it moved off and back between
+    /// each: a change below the wide record, which a cache of heights would
+    /// forget.
+    fn steps_moving_a_wide_record(n: usize) -> u64 {
+        let (wide, left, right) =
+            (RecordRef::Firearm(1), RecordRef::Accessory(1), RecordRef::Accessory(2));
+        let mut graph = MountGraph::default();
+        for id in 10..10 + n as i64 {
+            graph.place(RecordRef::Accessory(id), Some(wide));
+        }
+        let (below, firearm) = (RecordRef::Accessory(10), RecordRef::Firearm(2));
+        graph.place(firearm, Some(below));
+        let steps = steps::of(|| {
+            for m in 0..n {
+                let host = if m % 2 == 0 { left } else { right };
+                assert!(!graph.too_deep(wide, host));
+                graph.place(wide, Some(host));
+                graph.place(firearm, None);
+                graph.place(firearm, Some(below));
+            }
+        });
+        assert_eq!(graph.height(wide), 2);
+        steps
+    }
 
     #[test]
     fn a_wide_record_moved_again_and_again_is_measured_once() {
         // A conflict resolution can mount one record many times (code
         // scanning alert 83's review): with 50,000 records on it, walking
-        // them on every move was 2.5 × 10^9 steps.
-        let (wide, left, right) =
-            (RecordRef::Firearm(1), RecordRef::Accessory(1), RecordRef::Accessory(2));
-        let mut graph = MountGraph::default();
-        for id in 10..50_010 {
-            graph.place(RecordRef::Accessory(id), Some(wide));
-        }
-        // And a firearm on one of them, moved off and back between each:
-        // a change below the wide record, which a cache of heights would forget.
-        let (below, firearm) = (RecordRef::Accessory(10), RecordRef::Firearm(2));
-        graph.place(firearm, Some(below));
-        let started = Instant::now();
-        for n in 0..50_000 {
-            let host = if n % 2 == 0 { left } else { right };
-            assert!(!graph.too_deep(wide, host));
-            graph.place(wide, Some(host));
-            graph.place(firearm, None);
-            graph.place(firearm, Some(below));
-        }
-        assert_budget!(started.elapsed() < Duration::from_secs(10), "{:?}", started.elapsed());
-        assert_eq!(graph.height(wide), 2);
+        // them on every move was 2.5 × 10^9 steps. Counted, not timed, so it
+        // holds on any machine.
+        steps::assert_linear("moving a wide record", 2_000, steps_moving_a_wide_record);
     }
 
     /// `host`'s items in order.
@@ -788,19 +796,26 @@ mod tests {
     #[test]
     fn moving_items_off_a_wide_host_is_constant_time() {
         // #233: 50,000 items moved off a host carrying 50,000, each move
-        // shifted the rest of the list (1.25 × 10^9 steps).
-        let (wide, other) = (RecordRef::Firearm(1), RecordRef::Firearm(2));
-        let mut graph = MountGraph::default();
-        for id in 0..50_000 {
-            graph.place(RecordRef::Accessory(id), Some(wide));
-        }
-        let started = Instant::now();
-        for id in 0..50_000 {
-            graph.place(RecordRef::Accessory(id), Some(other));
-        }
-        assert_budget!(started.elapsed() < Duration::from_secs(1), "{:?}", started.elapsed());
-        assert!(items(&graph, wide).is_empty());
-        assert_eq!(items(&graph, other), (0..50_000).map(RecordRef::Accessory).collect::<Vec<_>>());
+        // shifted the rest of the list (1.25 × 10^9 steps). Counted, not
+        // timed: a move in constant time makes them all linear.
+        steps::assert_linear("moving items off a wide host", 5_000, |n| {
+            let (wide, other) = (RecordRef::Firearm(1), RecordRef::Firearm(2));
+            let mut graph = MountGraph::default();
+            for id in 0..n as i64 {
+                graph.place(RecordRef::Accessory(id), Some(wide));
+            }
+            let steps = steps::of(|| {
+                for id in 0..n as i64 {
+                    graph.place(RecordRef::Accessory(id), Some(other));
+                }
+            });
+            assert!(items(&graph, wide).is_empty());
+            assert_eq!(
+                items(&graph, other),
+                (0..n as i64).map(RecordRef::Accessory).collect::<Vec<_>>()
+            );
+            steps
+        });
     }
 
     #[test]

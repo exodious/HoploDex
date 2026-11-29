@@ -199,43 +199,45 @@ fn run_case(name: &str) {
     let dir = TempDir::new().unwrap();
     let paths = case.build(dir.path());
     let files = files(&paths);
-
-    let memory = PeakMemory::start();
-    let began = Instant::now();
-    let outcome = read(&files);
-    let took = began.elapsed();
-    let rise = memory.finish();
-    println!("{name}: refused in {took:?}, memory rose {} MB", rise / (1024 * 1024));
-
-    let error = outcome.expect_err("the file is refused");
-    match case.expect {
-        Expect::Refused { file, .. } => {
-            let (named, sheet, limit) = limit_of(&error);
-            assert_eq!(named, file_name(&paths[file]), "{error:?}");
-            assert!(
-                case.expect.accepts_refusal(file, limit, sheet.as_deref()),
-                "{name}: refused for {limit:?} in {sheet:?}, expected {:?}: {error:?}",
-                case.expect
-            );
-            assert_eq!(error.message, limit.message(&named, sheet.as_deref()));
-        }
-        Expect::Unreadable => {
-            assert_eq!(error.code, "VALIDATION_ERROR", "{error:?}");
-            assert_eq!(
-                error.message,
-                format!("{}: could not read the file.", file_name(&paths[0])),
-                "no parser detail is shown"
-            );
-        }
-    }
     let budget = if cfg!(debug_assertions) && SLOW_IN_DEBUG.contains(&name) {
         REFUSAL_BUDGET * DEBUG_FACTOR
     } else {
         REFUSAL_BUDGET
     };
-    support::assert_budget!(took < budget, "{name}: refused in {took:?}, over {budget:?}");
-    assert!(rise <= MEMORY_BUDGET, "{name}: memory rose {} MB", rise / (1024 * 1024));
-    assert!(no_helper_runs(), "{name}: the helper is still running");
+
+    support::assert_budget(name, budget, || {
+        let memory = PeakMemory::start();
+        let began = Instant::now();
+        let outcome = read(&files);
+        let took = began.elapsed();
+        let rise = memory.finish();
+        println!("{name}: refused in {took:?}, memory rose {} MB", rise / (1024 * 1024));
+
+        let error = outcome.expect_err("the file is refused");
+        match case.expect {
+            Expect::Refused { file, .. } => {
+                let (named, sheet, limit) = limit_of(&error);
+                assert_eq!(named, file_name(&paths[file]), "{error:?}");
+                assert!(
+                    case.expect.accepts_refusal(file, limit, sheet.as_deref()),
+                    "{name}: refused for {limit:?} in {sheet:?}, expected {:?}: {error:?}",
+                    case.expect
+                );
+                assert_eq!(error.message, limit.message(&named, sheet.as_deref()));
+            }
+            Expect::Unreadable => {
+                assert_eq!(error.code, "VALIDATION_ERROR", "{error:?}");
+                assert_eq!(
+                    error.message,
+                    format!("{}: could not read the file.", file_name(&paths[0])),
+                    "no parser detail is shown"
+                );
+            }
+        }
+        assert!(rise <= MEMORY_BUDGET, "{name}: memory rose {} MB", rise / (1024 * 1024));
+        assert!(no_helper_runs(), "{name}: the helper is still running");
+        took
+    });
 }
 
 macro_rules! corpus_cases {
@@ -328,16 +330,18 @@ fn a_workbook_behind_a_crafted_compound_file_header_reads() {
     let _serial = serial();
     let dir = TempDir::new().unwrap();
     for path in [hostile::cfb_short_directory(dir.path()), hostile::cfb_difat_loop(dir.path())] {
-        let memory = PeakMemory::start();
-        let began = Instant::now();
-        let tables =
-            read(&[import_file(&path)]).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
-        let took = began.elapsed();
-        let rise = memory.finish();
-        assert_eq!(makes(&tables[0]), ["Springfield"; 3], "{}", path.display());
-        support::assert_budget!(took < REFUSAL_BUDGET, "{}: read in {took:?}", path.display());
-        assert!(rise <= MEMORY_BUDGET, "{}: memory rose {} MB", path.display(), rise >> 20);
-        assert!(no_helper_runs(), "{}: the helper is still running", path.display());
+        support::assert_budget(&file_name(&path), REFUSAL_BUDGET, || {
+            let memory = PeakMemory::start();
+            let began = Instant::now();
+            let tables =
+                read(&[import_file(&path)]).unwrap_or_else(|e| panic!("{}: {e:?}", path.display()));
+            let took = began.elapsed();
+            let rise = memory.finish();
+            assert_eq!(makes(&tables[0]), ["Springfield"; 3], "{}", path.display());
+            assert!(rise <= MEMORY_BUDGET, "{}: memory rose {} MB", path.display(), rise >> 20);
+            assert!(no_helper_runs(), "{}: the helper is still running", path.display());
+            took
+        });
     }
 }
 
@@ -565,13 +569,15 @@ fn ended_after(
 fn cancelling_stops_the_reading_within_a_second_wherever_it_is() {
     let _serial = serial();
     for percent in [1, 25, 60] {
-        let (outcome, took) = ended_after(percent, true, true);
-        let error = outcome.expect_err("stopped");
-        assert_eq!(error.code, "OPERATION_STOPPED", "at {percent}%: {error:?}");
-        assert_eq!(error.details.as_deref().unwrap()["importedCount"], json!(0));
-        println!("stopped at {percent}%: {took:?}");
-        support::assert_budget!(took < STOP_BUDGET, "stopped at {percent}% in {took:?}");
-        assert!(no_helper_runs(), "the helper is gone after a stop at {percent}%");
+        support::assert_budget(&format!("stopped at {percent}%"), STOP_BUDGET, || {
+            let (outcome, took) = ended_after(percent, true, true);
+            let error = outcome.expect_err("stopped");
+            assert_eq!(error.code, "OPERATION_STOPPED", "at {percent}%: {error:?}");
+            assert_eq!(error.details.as_deref().unwrap()["importedCount"], json!(0));
+            println!("stopped at {percent}%: {took:?}");
+            assert!(no_helper_runs(), "the helper is gone after a stop at {percent}%");
+            took
+        });
     }
 }
 
@@ -579,12 +585,14 @@ fn cancelling_stops_the_reading_within_a_second_wherever_it_is() {
 fn a_session_that_ends_goes_ahead_at_once_and_the_reading_ends_within_a_second() {
     let _serial = serial();
     for percent in [1, 25, 60] {
-        let (outcome, took) = ended_after(percent, false, false);
-        let error = outcome.expect_err("closed");
-        assert_eq!(error.code, "DATABASE_CLOSED", "at {percent}%: {error:?}");
-        println!("closed at {percent}%: {took:?}");
-        support::assert_budget!(took < STOP_BUDGET, "closed at {percent}% in {took:?}");
-        assert!(no_helper_runs(), "the helper is gone after a close at {percent}%");
+        support::assert_budget(&format!("closed at {percent}%"), STOP_BUDGET, || {
+            let (outcome, took) = ended_after(percent, false, false);
+            let error = outcome.expect_err("closed");
+            assert_eq!(error.code, "DATABASE_CLOSED", "at {percent}%: {error:?}");
+            println!("closed at {percent}%: {took:?}");
+            assert!(no_helper_runs(), "the helper is gone after a close at {percent}%");
+            took
+        });
     }
 }
 
@@ -593,10 +601,12 @@ fn a_stop_made_by_the_session_ending_is_never_the_users_stop() {
     let _serial = serial();
     // A sleep stops the operation and begins the close: both are seen, and
     // the answer is the session's.
-    let (outcome, took) = ended_after(10, true, false);
-    let error = outcome.expect_err("closed");
-    assert_eq!(error.code, "DATABASE_CLOSED", "{error:?}");
-    support::assert_budget!(took < STOP_BUDGET, "{took:?}");
+    support::assert_budget("closed at 10% with a stop", STOP_BUDGET, || {
+        let (outcome, took) = ended_after(10, true, false);
+        let error = outcome.expect_err("closed");
+        assert_eq!(error.code, "DATABASE_CLOSED", "{error:?}");
+        took
+    });
 }
 
 #[test]
