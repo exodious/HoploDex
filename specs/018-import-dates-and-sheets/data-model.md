@@ -24,7 +24,7 @@ What a date column's text reads as (research.md §3 to §5):
 |---|---|---|
 | A date | one real reading with a year of 1000 or more | the column takes it, written `YYYY-MM-DD`; no report line |
 | Ambiguous | two different real readings (day first and month first) | the row fails: "{column}: {text} could be {day-first} or {month-first}. Write it as {ISO} or {ISO}." |
-| Short year | readings exist, all with a year below 1000, and no run of digits is longer than three | the row fails: "{column}: {text} has a {one, two or three}-digit year. Write the year in full, as in 2024-03-01." |
+| Short year | readings exist, all with a year below 1000, and no run of digits is longer than three | the row fails: "{column}: {text} has a {one, two or three}-digit year. Write the year in full, as in 2024-03-01.", counting the year's own digits |
 | Not a date | no reading | the text goes to validation unchanged, which fails it with today's message |
 | Blank | the cell is empty | no date, as today |
 

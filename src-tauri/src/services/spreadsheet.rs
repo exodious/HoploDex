@@ -585,14 +585,17 @@ pub enum WrittenDate {
 /// 1000 (018 FR-006a).
 pub fn read_written_date(text: &str) -> WrittenDate {
     let text = text.trim();
+    let runs: Vec<&str> =
+        text.split(|c: char| !c.is_ascii_digit()).filter(|run| !run.is_empty()).collect();
     let mut readings: Vec<NaiveDate> = Vec::new();
-    let mut short_year = false;
+    let mut short_year = None;
     for pattern in WRITTEN_DATE_PATTERNS {
         let Ok(date) = NaiveDate::parse_from_str(text, pattern) else {
             continue;
         };
         if date.year() < 1000 {
-            short_year = true;
+            let year = if pattern.starts_with("%Y") { runs.first() } else { runs.last() };
+            short_year = year.map(|run| run.len()).or(short_year);
         } else if !readings.contains(&date) {
             readings.push(date);
         }
@@ -600,13 +603,12 @@ pub fn read_written_date(text: &str) -> WrittenDate {
     // A space in a pattern also matches no space, so `%B %d %Y` reads
     // `March 2024` as day 20 of the year 24: only text whose every run of
     // digits is at most three long holds a short year.
-    let longest_run =
-        text.split(|c: char| !c.is_ascii_digit()).map(str::len).max().unwrap_or_default();
-    match readings[..] {
-        [] if short_year && longest_run <= 3 => WrittenDate::ShortYear(longest_run),
-        [] => WrittenDate::NotADate,
-        [date] => WrittenDate::Date(date),
-        [day_first, month_first, ..] => WrittenDate::Ambiguous(day_first, month_first),
+    let short_year = short_year.filter(|_| runs.iter().all(|run| run.len() <= 3));
+    match (&readings[..], short_year) {
+        ([], Some(digits)) => WrittenDate::ShortYear(digits),
+        ([], None) => WrittenDate::NotADate,
+        ([date], _) => WrittenDate::Date(*date),
+        ([day_first, month_first, ..], _) => WrittenDate::Ambiguous(*day_first, *month_first),
     }
 }
 
@@ -1162,7 +1164,10 @@ mod tests {
         for text in ["13/04/202", "1 Mar 202", "Mar 1, 202", "202-03-01"] {
             assert_eq!(read_written_date(text), WrittenDate::ShortYear(3), "{text:?}");
         }
-        assert_eq!(read_written_date("1/3/4"), WrittenDate::ShortYear(1));
+        for text in ["1/3/4", "13/04/2", "25 March 5", "Mar 15, 2"] {
+            assert_eq!(read_written_date(text), WrittenDate::ShortYear(1), "{text:?}");
+        }
+        assert_eq!(read_written_date("02/02/02"), WrittenDate::ShortYear(2));
         // A year below 1000 split out of a longer run of digits is no date.
         for text in ["March 2024", "March 12024", "0024-03-01"] {
             assert_eq!(read_written_date(text), WrittenDate::NotADate, "{text:?}");

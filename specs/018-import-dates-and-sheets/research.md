@@ -43,7 +43,7 @@ The reading order comes from the pattern order: day-first patterns come before m
 
 ## §5 Years of fewer than four digits
 
-A collection can hold firearms from more than one century (owner, 2026-11-28), so a two-digit year fails its row: "disposition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01." The same reason covers a year with a digit dropped (owner, 2026-11-28, at review): `13/04/202` would otherwise import as the year 202, so a year of one or three digits fails the same way, the message counting the longest run of digits in the text ("has a three-digit year"). A date cell shown as `1-Mar-24` is not affected: it holds its full year (§1).
+A collection can hold firearms from more than one century (owner, 2026-11-28), so a two-digit year fails its row: "disposition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01." The same reason covers a year with a digit dropped (owner, 2026-11-28, at review): `13/04/202` would otherwise import as the year 202, so a year of one or three digits fails the same way, the message counting the digits of the year as written: the last run of digits, or the first when only a year-first form reads it ("has a three-digit year"; `13/04/2` "has a one-digit year"). A date cell shown as `1-Mar-24` is not affected: it holds its full year (§1).
 
 ## §6 Sheets that aren't tables
 

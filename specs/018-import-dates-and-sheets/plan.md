@@ -8,7 +8,7 @@
 
 Two changes to how import reads a spreadsheet, neither touching export, the blank template or any form:
 
-- **Dates.** The import helper turns a workbook date cell into its day, written `YYYY-MM-DD`, with `calamine`'s own conversion (it already knows the workbook's 1900 or 1904 date system), instead of the day number it sends today. In the app, each date column's text is read by trying a fixed list of `chrono` format patterns (owner, 2026-11-28: library parsing, no date-reading code of our own): one real reading is the date; two different ones fail the row as ambiguous; readings whose year is below 100 fail the row asking for the year in full; none leaves the text for the existing validation, whose message is unchanged.
+- **Dates.** The import helper turns a workbook date cell into its day, written `YYYY-MM-DD`, with `calamine`'s own conversion (it already knows the workbook's 1900 or 1904 date system), instead of the day number it sends today. In the app, each date column's text is read by trying a fixed list of `chrono` format patterns (owner, 2026-11-28: library parsing, no date-reading code of our own): one real reading is the date; two different ones fail the row as ambiguous; readings whose year is below 1000 (a year of fewer than four digits) fail the row asking for the year in full; none leaves the text for the existing validation, whose message is unchanged.
 - **Sheets.** A workbook sheet whose header makes no table is passed on as a skipped sheet instead of stopping the import, and the report lists it under "Sheets that weren't imported". A workbook with no table at all stops, naming the file. A CSV file, a sheet that is a table but can't be used, and two sheets of the same table stop as today.
 
 ## Technical Context

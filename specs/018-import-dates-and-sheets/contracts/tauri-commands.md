@@ -41,6 +41,6 @@ Unchanged stops: a CSV file whose header is neither table ("{file}: this isn't a
 ## New row messages (`rowErrors[].message`)
 
 - Ambiguous written date (018 FR-006): `{column}: {text} could be {d MMMM yyyy} or {MMMM d, yyyy}. Write it as {yyyy-mm-dd} or {yyyy-mm-dd}.`, for example `acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04.`
-- A year of fewer than four digits (018 FR-006a): `{column}: {text} has a {one, two or three}-digit year. Write the year in full, as in 2024-03-01.`, the count being the longest run of digits in the text, for example `disposition_date: 3/1/24 has a two-digit year. …` or `acquisition_date: 13/04/202 has a three-digit year. …`
+- A year of fewer than four digits (018 FR-006a): `{column}: {text} has a {one, two or three}-digit year. Write the year in full, as in 2024-03-01.`, the count being the digits of the year as written (the last run of digits, or the first when only a year-first form reads it), for example `disposition_date: 3/1/24 has a two-digit year. …` or `acquisition_date: 13/04/202 has a three-digit year. …`
 
 `{column}` is the column's header as the spreadsheet format names it; `{text}` the cell as written, without surrounding spaces. A value that isn't a date keeps today's message, for example `acquisition_date: Acquisition date must be a date in YYYY-MM-DD format.`

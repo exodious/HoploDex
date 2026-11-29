@@ -60,7 +60,7 @@ _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-f
 on import, `acquisition_date` and `disposition_date` are also read from a
 workbook date cell, as the day it holds, and from text in other written forms
 (`2024/03/01`, `1 March 2024`, `Mar 1, 2024`); an ambiguous written date or a
-two-digit year is a row error. Export still writes `YYYY-MM-DD`._
+year of fewer than four digits is a row error. Export still writes `YYYY-MM-DD`._
 
 ## Amounts (FR-037)
 
