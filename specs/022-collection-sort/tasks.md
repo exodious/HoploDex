@@ -154,9 +154,9 @@ description: "Task list for feature 022, Sort the Collection"
 - [X] T035 [P] In `docs/architecture/frontend.md`, name `SortMenu` and `sortLine` among `features/browse/`'s shared parts; in `docs/architecture/commands-and-session.md` (or wherever the commands' modules are listed), `commands/list_sort.rs`
 - [X] T036 Confirm `docs/attack-surface.md` is unchanged (research.md §8); `npm test` runs its check and the citation check
 - [X] T037 On Linux, in the dev container: `npm test`, lint, format check, `cargo nextest` (lib and integration), the dependency and license audit, `npm run build` then the E2E files of T030 and T031 and the screenshot walk; the release-only performance rows of T032
-- [ ] T038 On macOS, on the macOS VM: the Rust tests and the E2E files of T030 and T031; screenshots of the Sort by menu and a sorted list capture the app window only
-- [ ] T039 On Windows, on the Windows VM: the Rust tests and the E2E files of T030 and T031; screenshots of the Sort by menu and a sorted list capture the app window only
-- [ ] T040 Run quickstart.md's automated checks; record that its manual checks M1 to M5 are for a release
+- [X] T038 On macOS, on the macOS VM: the Rust tests and the E2E files of T030 and T031; screenshots of the Sort by menu and a sorted list capture the app window only
+- [X] T039 On Windows, on the Windows VM: the Rust tests and the E2E files of T030 and T031; screenshots of the Sort by menu and a sorted list capture the app window only
+- [X] T040 Run quickstart.md's automated checks; record that its manual checks M1 to M5 are for a release
 - [ ] T041 Close-out at pull request time (plan.md "Close-out"): `Closes #45` in the description and checked in `closingIssuesReferences`
 
 ---
