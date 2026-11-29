@@ -247,5 +247,6 @@ Issue comment, 2026-10-18:
 - *Order and validation* → policy rows first, through the policy form's rules; a firearm or accessory row whose policy row failed fails too (FR-008, FR-011, FR-012).
 - *Blanket coverage* → the form's rule, at most one blanket policy in force on any day, applied in file order (FR-008, Assumptions).
 - *Documents* → none: policies have none yet (FR-004).
+  _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record (019 FR-010), and #291 tracks exporting them._
 - *Export dialog disclosure* → its own sentence naming policy numbers and contacts, and policy counts (FR-005).
 - *Scope* → a filtered export takes the policies its rows name plus the blanket policies (FR-003).
