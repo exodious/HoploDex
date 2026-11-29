@@ -306,6 +306,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
   // the rows are saved (they may not). `progress` is the last event heard.
   const [progress, setProgress] = useState<ImportProgress | null>(null);
   const [result, setResult] = useState<ImportResult | null>(null);
+  // The rows the import first reported: applying decisions shrinks
+  // `result.conflicts`, but the headline still names the tables they held.
+  const [reported, setReported] = useState<{ table: ImportTable }[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [choices, setChoices] = useState<Record<string, ConflictAction>>({});
   const [resolving, setResolving] = useState(false);
@@ -361,6 +364,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
         fileTokens: files.map((file) => file.token),
       });
       setResult(imported);
+      setReported([...imported.conflicts, ...imported.rowErrors, ...imported.warnings]);
       await refresh();
     } catch (e) {
       const saved = savedBefore(e);
@@ -585,7 +589,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               accessories: result.importedAccessoryCount,
               policies: result.importedPolicyCount,
             },
-            [...conflicts, ...result.rowErrors, ...result.warnings],
+            reported,
           )}
           . {count(result.rowErrors.length, "row", "rows")} failed.
           {result.skippedSheets.length > 0 &&

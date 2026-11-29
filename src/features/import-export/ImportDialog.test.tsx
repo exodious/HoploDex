@@ -1493,6 +1493,25 @@ describe("016 policy rows in the Import dialog", () => {
     expect(screen.getByText(/Imported no firearms or policies\./)).toBeInTheDocument();
   });
 
+  it("still names firearms and policies once every row is decided and applied", async () => {
+    vi.mocked(importExportService.resolveImportConflicts).mockResolvedValue({
+      resolvedCount: 2,
+      unresolved: [],
+      warnings: [],
+    });
+    const user = await importWith({
+      importedCount: 0,
+      conflicts: [policyConflict(), { ...result.conflicts[1], conflictId: "f3" }],
+    });
+
+    await user.click(screen.getByRole("button", { name: "Keep existing" }));
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+
+    await screen.findByRole("button", { name: "Done" });
+    expect(screen.queryByRole("button", { name: "Apply decisions" })).not.toBeInTheDocument();
+    expect(screen.getByText(/Imported no firearms or policies\./)).toBeInTheDocument();
+  });
+
   it("keeps naming firearms and accessories when the import held no policy", async () => {
     await importWith({ importedCount: 0, conflicts: result.conflicts });
 
