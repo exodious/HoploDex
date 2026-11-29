@@ -86,6 +86,17 @@ async function submitAndWaitForCollection() {
   await waitForCollection();
 }
 
+/** Waits for the dialog to ask again after `mark`, and returns the refusal.
+ * Its log line comes before the dialog has emptied and re-enabled the field,
+ * so this also waits for the view showing the refusal under that field, the
+ * last thing the dialog does, before anything is typed into it. */
+async function waitForRetry(mark: number): Promise<{ field: keyof DialogView; message: string }> {
+  const line = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
+  const retry = line.retry as { field: keyof DialogView; message: string };
+  await waitForView(mark, (v) => v[retry.field] === retry.message, "the refusal under its field");
+  return retry;
+}
+
 describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
   before(async () => {
     process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG = "native";
@@ -168,11 +179,9 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
 
     await typeInDialog(WRONG);
     await pressInDialog("Return");
-    const retry = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
-    expect(retry.retry).toMatchObject({ field: "passphrase" });
-    expect((retry.retry as { message: string }).message).toMatch(
-      new RegExp(`^That passphrase didn't open ${QUOTED}\\.`),
-    );
+    const retry = await waitForRetry(mark);
+    expect(retry.field).toBe("passphrase");
+    expect(retry.message).toMatch(new RegExp(`^That passphrase didn't open ${QUOTED}\\.`));
     // Asked again in place: one dialog, its field emptied.
     expect(
       passphraseLog()
@@ -254,8 +263,8 @@ describe("003 US4 - Change My Passphrase Safely", () => {
     await waitForView(mark, (v) => v.ready, "the button enabled");
     await shotScreen("dialog-change");
     await pressInDialog("Return");
-    const retry = await waitForLog(mark, (l) => "retry" in l, "the dialog asking again", 30000);
-    expect(retry.retry).toMatchObject({
+    const retry = await waitForRetry(mark);
+    expect(retry).toMatchObject({
       field: "current",
       message: "That isn't the current passphrase.",
     });
