@@ -207,6 +207,8 @@ also matches both._
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#insurance-amended): `scheduledFirearms` becomes `scheduledRecords`, and the counts cover firearms and accessories together._
 
+_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#get_policy_deletion_impact-id---policydeletionimpact-amended): the output also has `documentCount`, the policy's documents deleted with it._
+
 - **Input**: `id: number`.
 - **Output**: `{ isExpired: boolean, isBlanketInForce: boolean, scheduledFirearmCount: number, scheduledFirearms: { id: number; make: string; model: string; nickname: string | null }[], blanketFirearmCount: number, unscheduleOutcome: "blanket" | "uninsured", otherPolicies: { id: number; name: string; isExpired: boolean }[] }`.
 - **Errors**: `NOT_FOUND`.
@@ -221,6 +223,8 @@ _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#ins
 ### `delete_insurance_policy`
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#insurance-amended): moving or unscheduling covers the policy's accessories as well as its firearms._
+
+_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#delete_insurance_policy-id-confirmed-scheduledfirearms---deletepolicyresult-amended-behaviour): the policy's documents are deleted with it, in the same transaction._
 
 - **Input**: `id: number`, `confirmed: true`, and, when the policy has
   scheduled firearms, `scheduledFirearms`:

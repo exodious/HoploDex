@@ -82,6 +82,8 @@ CREATE VIRTUAL TABLE document_names_fts USING fts5(
 -- document_attachments, in the same external-content pattern as firearms_fts.
 ```
 
+_Amended by [spec 019](../019-policy-documents/data-model.md#entity-document-document_attachments-changed): a document may also belong to an insurance policy (`policy_id`); neither list joins it, so a policy's document finds no record (019 FR-009). Deleting a policy deletes its documents the same way._
+
 - **Owner**: none. A match is joined back to `document_attachments` for
   its `firearm_id` or `accessory_id`. `list_firearms` joins only
   `firearm_id` and `list_accessories` only `accessory_id`, so a record is

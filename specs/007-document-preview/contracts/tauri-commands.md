@@ -43,6 +43,8 @@ Each is defined in research.md §21.
 
 ## Shapes
 
+_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#documentsummary-amended): `owner` is a `DocumentOwner`, a firearm, an accessory or an insurance policy._
+
 ```ts
 type PreviewKind = "pdf" | "tiff" | "text";
 
@@ -94,6 +96,8 @@ type DocumentOpening = "preview" | "external";
   `classify` stays the authority.
 
 ### `add_document`
+
+_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#document-commands-amended-owner): `owner` is a `DocumentOwner` here, in `add_document_from_path` and in `list_documents`, so a policy can own documents._
 
 - **Input**: `{ owner: RecordRef, fileBytes: number[], originalFilename: string }`.
   The **`mimeType` argument is removed**: the type is the one the content

@@ -55,7 +55,7 @@ have (#16). The `CHECK` on `kind` changes, so the table is rebuilt (the
 real table's columns are in `0001_initial.sql`; this is the pattern):
 
 ```sql
--- 0004_pending_changes_location.sql
+-- NNNN_pending_changes_location.sql
 CREATE TABLE new_pending_changes (
     id INTEGER PRIMARY KEY CHECK (id = 1),
     kind TEXT NOT NULL CHECK (kind IN ('firearm', 'policy', 'accessory', 'location')),
