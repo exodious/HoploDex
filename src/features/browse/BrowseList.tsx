@@ -4,7 +4,7 @@ import { FirearmName } from "../app/FirearmName";
 import { CoverageCell } from "./CoverageCell";
 import { FirearmThumbnail } from "./FirearmThumbnail";
 import { GroupedTable } from "./GroupedTable";
-import type { TableColumn } from "./GroupedTable";
+import type { RowSelection, TableColumn } from "./GroupedTable";
 import { MountLines } from "./MountLines";
 import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
@@ -16,12 +16,14 @@ export interface BrowseListProps {
   /** 022 FR-011: what the rows were sorted by, for the line under each. */
   sortBy?: SortBy;
   onSelect: (id: number) => void;
+  /** 023 FR-007: the rows' selection boxes. */
+  selection?: RowSelection<FirearmSummary>;
 }
 
 /** Row/list layout for browsing the collection (001 US2-1): one
  * table for every group, with the serial number under each name so firearms
  * sharing a make and model stay distinguishable. */
-export function BrowseList({ groups, groupBy, sortBy, onSelect }: BrowseListProps) {
+export function BrowseList({ groups, groupBy, sortBy, onSelect, selection }: BrowseListProps) {
   // The columns and the click handler stay the same while the grouping and
   // `onSelect` do, so rows already mounted are not rendered again when more
   // rows are added (GroupedTable, issue #51).
@@ -43,6 +45,7 @@ export function BrowseList({ groups, groupBy, sortBy, onSelect }: BrowseListProp
       rowKey={firearmKey}
       isMuted={isDisposed}
       onRowClick={onRowClick}
+      selection={selection}
     />
   );
 }

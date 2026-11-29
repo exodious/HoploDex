@@ -874,7 +874,9 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
     );
 
     await screen.findByText(NAMES.optic);
+    // 023 FR-007: the selection column comes first.
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Select",
       "Accessory",
       "Mounted on",
       "Value",
@@ -973,6 +975,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
 
       await screen.findByText(NAMES.magazine);
       expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+        "Select",
         "Accessory",
         "Value",
         "Coverage",
@@ -986,7 +989,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
 
       await screen.findByText(NAMES.magazine);
       expect(screen.getAllByRole("table")).toHaveLength(1);
-      expect(screen.getAllByRole("columnheader")).toHaveLength(3);
+      // The three columns, after the selection column (023 FR-007).
+      expect(screen.getAllByRole("columnheader")).toHaveLength(4);
       const notMounted = screen.getByRole("rowgroup", { name: "Not mounted" });
       expect(within(notMounted).getAllByRole("row")[0]).toHaveTextContent("Not mounted2");
       expect(

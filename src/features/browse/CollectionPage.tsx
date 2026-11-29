@@ -3,7 +3,7 @@ import { Button, Icon, SegmentedControl } from "../../components";
 import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
-import { useCollection } from "../app/collectionStore";
+import { firearmName, useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { useSessionScope } from "../session/sessionScope";
 import { BrowseList } from "./BrowseList";
@@ -11,12 +11,23 @@ import { BrowseTiles } from "./BrowseTiles";
 import * as browseService from "./browseService";
 import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { GroupByMenu } from "./GroupByMenu";
+import type { RowSelection } from "./GroupedTable";
+import type { RecordRef } from "../mounts/types";
 import { useRenderLimit } from "./renderLimit";
 import { SearchBar } from "./SearchBar";
+import { SelectionBar } from "./SelectionBar";
+import { useSelection } from "./selection";
 import { SortMenu } from "./SortMenu";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "./searchHooks";
 import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS, SORT_OPTIONS, filtersOn } from "./types";
-import type { BrowseState, FirearmGroup, PhotoFilter, SortBy, VisibleGroup } from "./types";
+import type {
+  BrowseState,
+  FirearmGroup,
+  FirearmSummary,
+  PhotoFilter,
+  SortBy,
+  VisibleGroup,
+} from "./types";
 import "./collection.css";
 
 /** Rows rendered per step; more mount as the end of the list nears, so a
@@ -40,7 +51,7 @@ interface Listing {
 /** Browse, search, and group the collection (001 US2). */
 export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) {
   const scope = useSessionScope();
-  const { firearms, summary, loaded, revision } = useCollection();
+  const { firearms, summary, loaded, revision, refresh } = useCollection();
   const { open, openDialog } = useNavigation();
   const [listing, setListing] = useState<Listing | null>(null);
   const groups = listing?.groups ?? null;
@@ -102,6 +113,31 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const visibleGroups = useMemo(
     () => truncateGroups(groups ?? [], renderLimit),
     [groups, renderLimit],
+  );
+
+  // 023 FR-007: every firearm the list holds, drawn or not, can be selected.
+  const listed = useMemo<RecordRef[]>(
+    () => (groups ?? []).flatMap((g) => g.firearms.map((f) => ({ kind: "firearm", id: f.id }))),
+    [groups],
+  );
+  const disposedIds = useMemo(
+    () =>
+      new Set(
+        (groups ?? []).flatMap((g) =>
+          g.firearms.filter((f) => f.status === "disposed").map((f) => f.id),
+        ),
+      ),
+    [groups],
+  );
+  const selection = useSelection(listed);
+  const { isSelected, toggle } = selection;
+  const rowSelection = useMemo<RowSelection<FirearmSummary>>(
+    () => ({
+      isSelected: (f) => isSelected({ kind: "firearm", id: f.id }),
+      toggle: (f, on) => toggle({ kind: "firearm", id: f.id }, on),
+      label: (f) => `Select ${firearmName(f)}`,
+    }),
+    [isSelected, toggle],
   );
 
   // Mount the next batch of rows as the end of the list scrolls into view.
@@ -215,6 +251,13 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         </div>
       </div>
 
+      <SelectionBar
+        selection={selection}
+        listed={listed}
+        isDisposed={(record) => disposedIds.has(record.id)}
+        onChanged={refresh}
+      />
+
       {error && (
         <p className="hd-banner hd-banner--error" role="alert">
           <Icon name="alert" />
@@ -267,6 +310,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             groupBy={browse.groupBy}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
           />
         ) : (
           <BrowseTiles
@@ -274,6 +318,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             grouped={grouped}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
           />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}

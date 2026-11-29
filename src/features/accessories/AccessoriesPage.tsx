@@ -12,7 +12,9 @@ import { MountLines } from "../browse/MountLines";
 import { FilterMenu, ResetAllButton } from "../browse/FilterMenu";
 import { GroupByMenu } from "../browse/GroupByMenu";
 import { GroupedTable } from "../browse/GroupedTable";
-import type { TableColumn } from "../browse/GroupedTable";
+import type { RowSelection, TableColumn } from "../browse/GroupedTable";
+import { SelectionBar } from "../browse/SelectionBar";
+import { useSelection } from "../browse/selection";
 import type { GroupByOption } from "../browse/GroupByMenu";
 import { useRenderLimit } from "../browse/renderLimit";
 import { filtersOn } from "../browse/types";
@@ -24,6 +26,7 @@ import { ACCESSORY_SORT_OPTIONS } from "../browse/types";
 import type { ListSort, SortBy } from "../browse/types";
 import { hasAny } from "../mounts/recordCounts";
 import { RecordName } from "../mounts/RecordName";
+import type { RecordRef } from "../mounts/types";
 import { accessoryNameText, recordNameText } from "../mounts/recordNames";
 import { useSessionScope } from "../session/sessionScope";
 import * as accessoriesService from "./accessoriesService";
@@ -93,7 +96,7 @@ function nameOf(accessory: AccessorySummary): string {
  * 006 contracts/ui-accessories.md §2), laid out as the collection page. */
 export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps) {
   const scope = useSessionScope();
-  const { accessories, loaded, revision } = useCollection();
+  const { accessories, loaded, revision, refresh } = useCollection();
   const { open, openDialog } = useNavigation();
   // The list as fetched, with whether its search or photo choice narrowed it
   // (021 FR-009, FR-013: the heading follows the list it describes).
@@ -161,6 +164,26 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const visibleGroups = useMemo(
     () => truncateGroups(groups ?? [], renderLimit),
     [groups, renderLimit],
+  );
+
+  // 023 FR-007: every accessory the list holds, drawn or not, once each.
+  const listed = useMemo<RecordRef[]>(
+    () => [...new Set(shown.map((a) => a.id))].map((id) => ({ kind: "accessory", id })),
+    [shown],
+  );
+  const disposedIds = useMemo(
+    () => new Set(shown.filter((a) => a.status === "disposed").map((a) => a.id)),
+    [shown],
+  );
+  const selection = useSelection(listed);
+  const { isSelected, toggle } = selection;
+  const rowSelection = useMemo<RowSelection<AccessorySummary>>(
+    () => ({
+      isSelected: (a) => isSelected({ kind: "accessory", id: a.id }),
+      toggle: (a, on) => toggle({ kind: "accessory", id: a.id }, on),
+      label: (a) => `Select ${nameOf(a)}`,
+    }),
+    [isSelected, toggle],
   );
 
   // Mount the next batch of rows as the end of the list scrolls into view.
@@ -250,6 +273,13 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         </div>
       </div>
 
+      <SelectionBar
+        selection={selection}
+        listed={listed}
+        isDisposed={(record) => disposedIds.has(record.id)}
+        onChanged={refresh}
+      />
+
       {error && (
         <p className="hd-banner hd-banner--error" role="alert">
           <Icon name="alert" />
@@ -306,6 +336,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             groupBy={browse.groupBy}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
           />
         ) : (
           <AccessoryTiles
@@ -313,6 +344,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             grouped={grouped}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
           />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
@@ -369,6 +401,8 @@ interface LayoutProps {
   /** 022 FR-011, FR-013: what the records were sorted by, for their line. */
   sortBy: SortBy;
   onSelect: (id: number) => void;
+  /** 023 FR-007: each record's selection box. */
+  selection?: RowSelection<AccessorySummary>;
 }
 
 /** A group's identity: a host's group by its record (two hosts can share a
@@ -423,6 +457,7 @@ function AccessoryList({
   groupBy,
   sortBy,
   onSelect,
+  selection,
 }: LayoutProps & { groupBy: AccessoryGroupBy | undefined }) {
   const shared = sharedHostNames(groups);
   // The columns and the click handler stay the same while the grouping and
@@ -451,6 +486,7 @@ function AccessoryList({
       rowKey={accessoryKey}
       isMuted={isDisposed}
       onRowClick={onRowClick}
+      selection={selection}
     />
   );
 }
@@ -534,7 +570,13 @@ function accessoryColumns(
   return columns.filter((column) => column !== false);
 }
 
-function AccessoryTiles({ groups, grouped, sortBy, onSelect }: LayoutProps & { grouped: boolean }) {
+function AccessoryTiles({
+  groups,
+  grouped,
+  sortBy,
+  onSelect,
+  selection,
+}: LayoutProps & { grouped: boolean }) {
   const shared = sharedHostNames(groups);
   return (
     <div className="hd-browse">
@@ -553,6 +595,16 @@ function AccessoryTiles({ groups, grouped, sortBy, onSelect }: LayoutProps & { g
                   {/* As the collection's tiles: the host is a link, which cannot
                       sit inside the tile's button. */}
                   <div className="hd-tile-card">
+                    {selection && (
+                      <span className="hd-tile__select">
+                        <Checkbox
+                          label={selection.label(accessory)}
+                          hideLabel
+                          checked={selection.isSelected(accessory)}
+                          onCheckedChange={(on) => selection.toggle(accessory, on)}
+                        />
+                      </span>
+                    )}
                     <button
                       type="button"
                       className={

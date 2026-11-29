@@ -4,6 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { scrollAnchorTo, stubIntersectionObserver } from "../../test/intersectionObserver";
 import { CollectionContext } from "../app/collectionStore";
+import { NavigationContext } from "../app/navigation";
 import type { CollectionState } from "../app/collectionStore";
 import {
   FIREARM_TYPES,
@@ -637,5 +638,67 @@ describe("the heading follows a narrowed list (021 FR-009, US4)", () => {
     expect(document.querySelector(".hd-attention")).toHaveTextContent(
       "1 firearm is uninsured or under-insured",
     );
+  });
+});
+
+// 023 FR-007 (023 contracts/ui-review-dates.md §4).
+describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
+  const python = { ...summary, id: 1 };
+  const anaconda = { ...summary, id: 2, model: "Anaconda", serialNumber: "V2" };
+  beforeEach(() => {
+    listFirearms
+      .mockReset()
+      .mockResolvedValue({ groups: [{ key: "All", firearms: [python, anaconda] }] });
+  });
+
+  function Harness({ open }: { open: (route: unknown) => void }) {
+    const [browse, setBrowse] = useState<BrowseState>({
+      query: "",
+      groupBy: undefined,
+      includeDisposed: false,
+      photos: "any",
+      view: "list",
+    });
+    return (
+      <CollectionContext.Provider value={collection}>
+        <NavigationContext.Provider
+          value={{
+            route: { page: "collection" },
+            navigate: () => {},
+            open,
+            back: null,
+            openDialog: () => {},
+          }}
+        >
+          <CollectionPage browse={browse} onBrowseChange={setBrowse} />
+        </NavigationContext.Provider>
+      </CollectionContext.Provider>
+    );
+  }
+
+  it("selects a row from its box, by mouse or Space, without opening the record", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    render(<Harness open={open} />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Colt Python" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 selected");
+
+    screen.getByRole("checkbox", { name: "Select Colt Anaconda" }).focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("2 selected");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selection when the view changes, with a box on each tile (023 US3-8)", async () => {
+    const user = userEvent.setup();
+    render(<Harness open={vi.fn()} />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Colt Python" }));
+    await user.click(screen.getByRole("radio", { name: "Tiles" }));
+    expect(await screen.findByRole("checkbox", { name: "Select Colt Python" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Colt Anaconda" })).not.toBeChecked();
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 selected");
   });
 });

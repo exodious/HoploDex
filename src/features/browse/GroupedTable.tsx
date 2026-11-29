@@ -1,5 +1,6 @@
 import { memo, useId } from "react";
 import type { ReactNode } from "react";
+import { Checkbox } from "../../components";
 
 /** One column of a {@link GroupedTable}. The page chooses the columns, so it
  * drops the ones a grouping makes redundant; the table lays out whatever it
@@ -46,6 +47,18 @@ export interface GroupedTableProps<Row> {
   isMuted?: (row: Row) => boolean;
   onRowClick: (row: Row) => void;
   className?: string;
+  /** 023 FR-007: a first column of boxes that select rows. Keep `toggle` and
+   * `label` the same between renders, as `columns`, so a row renders again
+   * only when its own box changes. */
+  selection?: RowSelection<Row>;
+}
+
+/** What the selection column needs (023 research.md §7). */
+export interface RowSelection<Row> {
+  isSelected: (row: Row) => boolean;
+  toggle: (row: Row, on: boolean) => void;
+  /** The box's accessible name: "Select <record name>". */
+  label: (row: Row) => string;
 }
 
 /** A column's class names, for its heading, cells and `<col>`. */
@@ -60,6 +73,10 @@ interface RowProps<Row> {
   muted: boolean;
   columns: TableColumn<Row>[];
   onRowClick: (row: Row) => void;
+  /** Set when the table has a selection column. */
+  selected?: boolean;
+  toggle?: (row: Row, on: boolean) => void;
+  label?: (row: Row) => string;
 }
 
 /** One row. Memoised, so a batch of rows appended to the list renders only
@@ -72,9 +89,23 @@ const GroupedTableRow = memo(function GroupedTableRow<R>({
   muted,
   columns,
   onRowClick,
+  selected,
+  toggle,
+  label,
 }: RowProps<R>) {
   return (
     <tr className={muted ? "hd-row hd-row--disposed" : "hd-row"} onClick={() => onRowClick(row)}>
+      {toggle && label && (
+        // The box selects without opening the record.
+        <td className="hd-col--select" onClick={(e) => e.stopPropagation()}>
+          <Checkbox
+            label={label(row)}
+            hideLabel
+            checked={selected === true}
+            onCheckedChange={(on) => toggle(row, on)}
+          />
+        </td>
+      )}
       {columns.map((column) => (
         <td
           key={column.id}
@@ -101,13 +132,16 @@ export function GroupedTable<Row>({
   isMuted,
   onRowClick,
   className,
+  selection,
 }: GroupedTableProps<Row>) {
   const idPrefix = useId();
   const hiddenCount = columns.filter((column) => column.narrowHidden).length;
+  const selectable = selection !== undefined;
   return (
     <div className="hd-browse">
       <table className={className ? `hd-table ${className}` : "hd-table"}>
         <colgroup>
+          {selectable && <col className="hd-col--select" />}
           {columns.map((column) => (
             <col
               key={column.id}
@@ -118,6 +152,11 @@ export function GroupedTable<Row>({
         </colgroup>
         <thead>
           <tr>
+            {selectable && (
+              <th scope="col" className="hd-col--select">
+                <span className="hd-sr-only">Select</span>
+              </th>
+            )}
             {columns.map((column) => (
               <th
                 key={column.id}
@@ -135,7 +174,7 @@ export function GroupedTable<Row>({
             <tbody key={group.key} aria-labelledby={grouped ? titleId : undefined}>
               {grouped && (
                 <tr className="hd-group-row">
-                  <td colSpan={columns.length - hiddenCount}>
+                  <td colSpan={columns.length - hiddenCount + (selectable ? 1 : 0)}>
                     <h2 className="hd-group__title">
                       <span id={titleId}>{group.title}</span>
                       <span className="hd-group__count hd-num">{group.total}</span>
@@ -156,6 +195,9 @@ export function GroupedTable<Row>({
                   muted={isMuted?.(row) === true}
                   columns={columns}
                   onRowClick={onRowClick}
+                  selected={selection?.isSelected(row)}
+                  toggle={selection?.toggle}
+                  label={selection?.label}
                 />
               ))}
             </tbody>
