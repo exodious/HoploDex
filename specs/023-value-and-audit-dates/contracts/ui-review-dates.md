@@ -58,6 +58,8 @@ The title block (`TitleCell`) gains an optional `note`: one quiet line under the
 
 The form keeps the same widths and grid as the forms' other date fields (`DateField` in an `hd-form-grid--4` row, as Date acquired).
 
+The row's three inputs stay level when a label wraps, as "Estimated replacement value" does in a quarter column (`hd-form-grid--level`): each label rests on its input, and the hints start on one line.
+
 ## §4 Selection (Collection and Accessories pages, list and tiles)
 
 - **The list:**

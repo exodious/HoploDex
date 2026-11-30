@@ -788,7 +788,7 @@ export function AccessoryForm({
             Value and verification
           </h3>
           {/* 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3), as FirearmForm's. */}
-          <div className="hd-form-grid hd-form-grid--4">
+          <div className="hd-form-grid hd-form-grid--4 hd-form-grid--level">
             <div data-field="estimatedValue">
               <MoneyField
                 label="Estimated value"

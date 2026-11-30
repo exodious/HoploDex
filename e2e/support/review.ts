@@ -144,3 +144,24 @@ export async function listedLines(): Promise<string[]> {
     ),
   );
 }
+
+/** Each labeled field's input box in the open dialog, rounded: the inputs of
+ * one row share a top and a width and keep apart (023
+ * contracts/ui-review-dates.md §3). */
+export async function inputBoxes(
+  labels: string[],
+): Promise<({ top: number; left: number; right: number } | null)[]> {
+  return browser.execute(
+    (wanted: string[]) =>
+      wanted.map((text) => {
+        const label = [
+          ...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] label'),
+        ].find((l) => l.textContent?.trim() === text);
+        const box = label && document.getElementById(label.htmlFor)?.closest(".hd-input");
+        if (!box) return null;
+        const { top, left, right } = box.getBoundingClientRect();
+        return { top: Math.round(top), left: Math.round(left), right: Math.round(right) };
+      }),
+    labels,
+  );
+}

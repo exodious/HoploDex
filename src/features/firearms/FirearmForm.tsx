@@ -2168,7 +2168,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
               Value and verification
             </h3>
             {/* 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3). */}
-            <div className="hd-form-grid hd-form-grid--4">
+            <div className="hd-form-grid hd-form-grid--4 hd-form-grid--level">
               <div data-field="estimatedValue">
                 <MoneyField
                   label="Estimated replacement value"

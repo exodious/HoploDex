@@ -17,8 +17,14 @@ import { titleBlock } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened } from "../support/ui";
 import { createAccessory } from "../support/accessories";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
-import { shot } from "../support/screenshots";
-import { createDatedOptic, openRecordNamed, shownDay, titleNote } from "../support/review";
+import { resizeWindow, shot } from "../support/screenshots";
+import {
+  createDatedOptic,
+  inputBoxes,
+  openRecordNamed,
+  shownDay,
+  titleNote,
+} from "../support/review";
 
 /**
  * End-to-end coverage of 001 US3 (001 spec.md), driven against the real
@@ -780,6 +786,23 @@ describe("024 US3 - The search behaves like the other two", () => {
   });
 });
 
+/** The form's value and date inputs sit level, equally wide and apart, at its
+ * normal width and at the window's smallest (800px), where a label wraps. */
+async function expectInputsLevel(valueLabel: string) {
+  for (const width of [800, 1200]) {
+    await resizeWindow(width, 800);
+    const boxes = await inputBoxes([valueLabel, "Value updated", "Last verified"]);
+    const [value, updated, verified] = boxes.map((box) => box!);
+    expect([updated.top, verified.top]).toEqual([value.top, value.top]);
+    expect(value.right).toBeLessThan(updated.left);
+    expect(updated.right).toBeLessThan(verified.left);
+    // Within a pixel of each other, as the rounded edges of equal columns are.
+    for (const box of [updated, verified]) {
+      expect(Math.abs(box.right - box.left - (value.right - value.left))).toBeLessThanOrEqual(1);
+    }
+  }
+}
+
 describe("023 US1 - See How Old a Value Is", () => {
   before(async () => {
     // The journeys above leave their database open when the whole file runs.
@@ -804,6 +827,7 @@ describe("023 US1 - See How Old a Value Is", () => {
     // day can replace before saving.
     const appraisal = isoDaysFromNow(-30);
     await clickButton("Edit");
+    await expectInputsLevel("Estimated replacement value");
     await fill("Estimated replacement value", "1300");
     expect(await $("aria/Value updated").getValue()).toBe(isoDaysFromNow(0));
     await fill("Value updated", appraisal);
@@ -830,6 +854,10 @@ describe("023 US1 - See How Old a Value Is", () => {
       async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
       { timeoutMsg: "Still current never dated the value today" },
     );
+    await clickButton("Edit");
+    await expectInputsLevel("Estimated value");
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 });
 

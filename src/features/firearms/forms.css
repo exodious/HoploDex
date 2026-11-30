@@ -88,6 +88,37 @@
   grid-template-columns: repeat(4, minmax(0, 1fr));
 }
 
+/* 023: keeps a row's inputs level when one label wraps ("Estimated
+   replacement value" in a quarter column): each field's label, input, hint and
+   error sit on four tracks the row shares, the label resting on its input. */
+.hd-form-grid--level {
+  row-gap: 0;
+}
+
+.hd-form-grid--level > [data-field],
+.hd-form-grid--level .hd-field {
+  display: grid;
+  grid-row: span 4;
+  grid-template-rows: subgrid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.hd-form-grid--level :is(.hd-field__label, .hd-field__label-row) {
+  align-self: end;
+}
+
+.hd-form-grid--level .hd-input {
+  grid-row: 2;
+}
+
+.hd-form-grid--level .hd-field__hint {
+  grid-row: 3;
+}
+
+.hd-form-grid--level .hd-field__error {
+  grid-row: 4;
+}
+
 .hd-form-span-2 {
   grid-column: span 2;
 }
