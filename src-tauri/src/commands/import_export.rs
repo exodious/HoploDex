@@ -2268,13 +2268,14 @@ pub mod ops {
     /// mount that can't be made never fails the row: the record stays
     /// unmounted and a warning names the row and the reason. The graph is
     /// loaded once and kept current, so each mount is checked against the
-    /// ones before it. `stop` is asked before each mount.
+    /// ones before it. `before_each` is called before each mount, and its
+    /// error (a stop) ends the mounting.
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
         outcomes: &HashMap<String, RecordRef>,
         warnings: &mut Vec<RowError>,
-        stop: &dyn Fn() -> Result<(), CommandError>,
+        before_each: &mut dyn FnMut() -> Result<(), CommandError>,
     ) -> Result<(), CommandError> {
         if requests.is_empty() {
             return Ok(());
@@ -2282,7 +2283,7 @@ pub mod ops {
         let mut graph = MountGraph::load(conn)?;
         let (by_uid, active) = record_index(conn)?;
         for request in requests {
-            stop()?;
+            before_each()?;
             let warn = |warnings: &mut Vec<RowError>, message: String| {
                 warnings.push(RowError {
                     table: request.table,
@@ -2409,7 +2410,8 @@ pub mod ops {
     /// How many rows an import, or a resolution of its conflicts, saves in
     /// one transaction (issue #96). A commit is a large part of what saving a
     /// row costs; what isn't committed yet is what a crash or a full disk
-    /// loses. A stop, and so a sleep, waits for no more rows: it commits.
+    /// loses. A stop, and so a sleep, waits for no more rows: it commits. The
+    /// mounts made after the rows are committed as many at a time.
     pub const IMPORT_BATCH_ROWS: usize = 100;
 
     /// The transaction an import's rows are saved in. Each row stands or
@@ -2494,6 +2496,13 @@ pub mod ops {
                 (self.on_commit)(self.committed);
             }
             Ok(())
+        }
+
+        /// Called before each mount: commits a full batch, and sees that one
+        /// is open for the mount.
+        fn next_mount(&mut self) -> Result<(), CommandError> {
+            self.end_row(self.saved)?;
+            self.begin()
         }
 
         /// The run ends on `error`: the rows before it are committed, if the
@@ -3075,11 +3084,20 @@ pub mod ops {
             }
         };
         let saved = |e: CommandError| e.with_imported_count(imported);
-        // The mounts are one batch: each is a single statement's change, so a
-        // stop or a failure keeps whole those made before it.
-        batch.begin().map_err(saved)?;
-        resolve_mounts(conn, &run.mount_requests, &run.outcomes, &mut run.warnings, &stop)
-            .map_err(|e| batch.end_on(e))?;
+        // Batched as the rows are. A mount is a single statement's change, so
+        // it needs no savepoint of its own to stand or fall whole.
+        let mut before_mount = || {
+            stop()?;
+            batch.next_mount()
+        };
+        resolve_mounts(
+            conn,
+            &run.mount_requests,
+            &run.outcomes,
+            &mut run.warnings,
+            &mut before_mount,
+        )
+        .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(saved)?;
         let source = |table| match table {
             ImportTable::Firearms => firearm_place.clone(),
@@ -3324,8 +3342,7 @@ pub mod ops {
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
         let before_mounts = warnings.len();
-        batch.begin().map_err(|e| e.with_imported_count(saved_count))?;
-        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &|| Ok(()))
+        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &mut || batch.next_mount())
             .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {

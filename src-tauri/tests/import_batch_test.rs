@@ -427,10 +427,10 @@ fn a_replace_refused_in_a_batch_is_left_undecided_and_the_others_are_saved() {
 /// How many accessories each mount on one of the first firearms.
 const MOUNTED: usize = 10;
 
-/// `ROWS` firearms with identifiers, and `MOUNTED` accessories, whose rows
+/// `ROWS` firearms with identifiers, and `mounted` accessories, whose rows
 /// come in a later batch than their hosts'. The last firearm is mounted on
 /// the first.
-fn mounted_files(dir: &TempDir) -> (std::path::PathBuf, std::path::PathBuf) {
+fn mounted_files(dir: &TempDir, mounted: usize) -> (std::path::PathBuf, std::path::PathBuf) {
     let firearms = firearms(dir, "firearms.csv", ROWS, |n| {
         let mut cells = vec![("record_id", record_id(n))];
         if n == ROWS {
@@ -439,7 +439,7 @@ fn mounted_files(dir: &TempDir) -> (std::path::PathBuf, std::path::PathBuf) {
         cells
     });
     let rows: Vec<_> =
-        (1..=MOUNTED).map(|n| accessory_cells("Optic", &[("mounted_on", &record_id(n))])).collect();
+        (1..=mounted).map(|n| accessory_cells("Optic", &[("mounted_on", &record_id(n))])).collect();
     (firearms, sheets::csv_in(dir.path(), "accessories.csv", &accessory_table(&rows)))
 }
 
@@ -459,7 +459,7 @@ fn whole_mounts(conn: &Connection) -> (i64, i64) {
 fn mounts_between_rows_of_different_batches_are_made() {
     let mut db = TestDb::new();
     let dir = TempDir::new().unwrap();
-    let (firearms, accessories) = mounted_files(&dir);
+    let (firearms, accessories) = mounted_files(&dir, MOUNTED);
 
     let run =
         import(&db.conn, &ImportSessionStore::new(), &[&firearms, &accessories], &|| false, |_| {});
@@ -477,7 +477,7 @@ fn mounts_between_rows_of_different_batches_are_made() {
 fn a_stop_between_a_host_s_batch_and_its_item_s_leaves_no_mount() {
     let mut db = TestDb::new();
     let dir = TempDir::new().unwrap();
-    let (firearms, accessories) = mounted_files(&dir);
+    let (firearms, accessories) = mounted_files(&dir, MOUNTED);
     let stop = Cell::new(false);
 
     let run = import(
@@ -498,7 +498,7 @@ fn a_stop_while_mounting_keeps_every_row_and_the_mounts_made_before_it() {
     const MADE: i64 = 3;
     let mut db = TestDb::new();
     let dir = TempDir::new().unwrap();
-    let (firearms, accessories) = mounted_files(&dir);
+    let (firearms, accessories) = mounted_files(&dir, MOUNTED);
     // Asked before each row and then before each mount.
     let asked = Cell::new(0);
 
@@ -521,4 +521,29 @@ fn a_stop_while_mounting_keeps_every_row_and_the_mounts_made_before_it() {
     assert_eq!(count(&db.conn, "SELECT count(*) FROM firearms"), ROWS as i64);
     assert_eq!(count(&db.conn, "SELECT count(*) FROM accessories"), MOUNTED as i64);
     assert_eq!(whole_mounts(&db.conn), (MADE, MADE));
+}
+
+#[test]
+fn a_failure_while_mounting_loses_only_the_batch_of_mounts_it_is_in() {
+    // Accessories on as many firearms: more mounts than one batch.
+    const MANY: usize = MID;
+    let mut db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = mounted_files(&dir, MANY);
+    raise_on(
+        &db.conn,
+        "INSERT ON mounts",
+        &format!("(SELECT count(*) FROM mounts) = {MANY}"),
+        "ROLLBACK",
+    );
+
+    let run =
+        import(&db.conn, &ImportSessionStore::new(), &[&firearms, &accessories], &|| false, |_| {});
+
+    assert_eq!(imported_count(&run.result.unwrap_err()), (ROWS + MANY) as u64);
+    assert!(db.conn.is_autocommit());
+    db.reopen();
+    assert_eq!(count(&db.conn, "SELECT count(*) FROM accessories"), MANY as i64);
+    let kept = BATCH as i64 - 1;
+    assert_eq!(whole_mounts(&db.conn), (kept, kept), "the committed batch of mounts stays");
 }

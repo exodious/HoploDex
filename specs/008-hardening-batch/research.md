@@ -1481,7 +1481,7 @@ unchanged.
   are unchanged. What the remaining time goes to was not profiled; committing
   in batches is the follow-up issue.
   _Amended 2026-11-30 (issue #96): an import now commits its rows in batches of
-  100, and its mounts together. Importing the largest export, before and after
+  100, and then its mounts the same way. Importing the largest export, before and after
   (workbook / three CSV files, release builds of the same code but for the
   batching): Linux dev container 195 / 195 s to 177 / 177 s; macOS VM
   352 / 379 s to 188 / 186 s; Windows VM 354 / 356 s to 198 / 198 s. With

@@ -26,8 +26,8 @@ one `write_open` that holds the session. Each row has its own savepoint in the
 batch; a stop or a failure commits the rows before it, so a lock at sleep still
 leaves whole rows (003 FR-037), and `details.importedCount` counts committed
 records only (an error SQLite answers by rolling the transaction back loses the
-batch in progress). The mounts, made after the rows, are one transaction. What
-a process that dies loses is the batch in progress.
+batch in progress). The mounts, made after the rows, are batched the same way.
+What a process that dies, or a failed commit, loses is the batch in progress.
 
 `commands/list_sort.rs` (022) holds what `list_firearms` and
 `list_accessories` take to sort by: a closed set of fields and a direction,
