@@ -88,10 +88,12 @@ function unscheduledNote(
       "The limit per firearm or accessory isn't recorded, so coverage can't be confirmed.",
     );
   } else {
-    const together = blanket.mountedAccessoriesShareLimit
-      ? " (a firearm and its mounted accessories together)"
-      : "";
-    sentences.push(`It pays at most ${formatDollars(each)} for each${together}.`);
+    const together = blanket.mountedAccessoriesShareLimit;
+    sentences.push(
+      together
+        ? `It pays at most ${formatDollars(each)} for a firearm and its mounted accessories together.`
+        : `It pays at most ${formatDollars(each)} for each ${noun}.`,
+    );
     if (!together && value != null && value > each) {
       sentences.push(`That leaves ${formatDollars(value - each)} of this ${noun} uncovered.`);
     }

@@ -122,6 +122,32 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     await user.click(screen.getByRole("button", { name: "Save coverage" }));
   });
 
+  // 026 FR-012: what the unscheduled limits would mean for this record.
+  it("says how the limit per record applies, and what it leaves uncovered", () => {
+    renderDialog(undefined, { ...blanket, limitPerRecord: 1_000 });
+    expect(screen.getByText(/pays at most \$1,000 for each firearm\./)).toHaveTextContent(
+      "That leaves $2,800 of this firearm uncovered.",
+    );
+  });
+
+  // 026 FR-012
+  it("speaks of the pair when a firearm and its mounted accessories share the limit", () => {
+    renderDialog(undefined, {
+      ...blanket,
+      limitPerRecord: 1_000,
+      mountedAccessoriesShareLimit: true,
+    });
+    expect(
+      screen.getByText(/pays at most \$1,000 for a firearm and its mounted accessories together\./),
+    ).not.toHaveTextContent("That leaves");
+  });
+
+  // 026 FR-018
+  it("claims no coverage while the limit per record isn't recorded", () => {
+    renderDialog(undefined, { ...blanket, limitPerRecord: null });
+    expect(screen.getByText(/so coverage can't be confirmed/)).toBeInTheDocument();
+  });
+
   it("unschedules a scheduled firearm with a null policy", async () => {
     const user = userEvent.setup();
     const scheduled = {
