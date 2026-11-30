@@ -51,6 +51,7 @@ mod fts_search_test;
 mod human_seed_coverage_test;
 mod identification_test;
 mod identity_uniqueness_test;
+mod import_batch_test;
 mod import_binding_test;
 mod import_dates_sheets_test;
 mod import_export_test;
