@@ -427,6 +427,8 @@ _Amended 2026-11-21: also `ATTACHMENT_TOO_LARGE` for a document over 31 MiB stor
 
 ### `export_collection`
 
+_Amended by [spec 025](../../025-export-documents/contracts/tauri-commands.md): `ExportResult` gains `documentsFolderPath` and `exportedDocumentCount`, and `ATTACHMENT_TOO_LARGE` also names a document too large to read._
+
 _Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): the `filter` carries `list_firearms`'s `photos`, so "filtered" follows the collection page's photo filter too._
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#export-and-import-amended): the record set comes from the added `get_export_scope`, and `ExportResult` gains `accessorySpreadsheetPath` and `exportedAccessoryCount`._
