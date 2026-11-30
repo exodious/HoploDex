@@ -59,6 +59,7 @@ Requirement IDs refer to [spec.md](../spec.md), and commands to
   _Amended by [spec 021](../../021-photo-filter/contracts/ui-filters.md): the "Show disposed" checkbox is gone; disposed accessories are shown by the Filter menu's "Disposed accessories: Show", beside a photo filter, with Reset all, and the filters start at their defaults each time a database is opened._
 - **Grouping menu**: "Group by" opens a radio menu with **No grouping**,
   **Kind**, **Make**, **Caliber**, **Cartridge** and **Mounted on** (FR-017).
+  _Amended by [spec 027](../../027-acquisition-source/contracts/ui.md): "How acquired" and "Acquired from" come after Cartridge, before Mounted on; a blank one is "Unspecified"._
   - An empty caliber or cartridge is grouped as "Unspecified" (every
     accessory has a make, FR-001), and the unmounted group is "Not
     mounted", always last.
