@@ -640,7 +640,7 @@ describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
     expect(await listedLines()).toContain(`Value updated ${await shownDay(appraised)}`);
 
     // Last verified: those never verified are due; the Mossberg was verified
-    // today in US3.
+    // today in 023 US3.
     await clickButton("Reset all");
     await filterBy("Last verified", "Over a year ago");
     await browser.waitUntil(

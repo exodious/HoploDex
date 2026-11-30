@@ -138,6 +138,13 @@ record pages, the lists, the bar and the Insurance page alike, and
 (`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
 three commands' wrappers.
 
+The Filter menu's two date groups (023 FR-014) are part of `Filters` in
+`browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and
+Reset all count and clear them with the rest; their choices are worded from the
+database's periods (`reviewPeriods`, which `list_firearms` and `list_accessories`
+return). While a date filter is on, `reviewLinesFor` names the lines the lists
+and tiles add under each record (`ReviewLines.tsx`, 023 FR-012).
+
 Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.
 
