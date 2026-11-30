@@ -146,6 +146,7 @@ _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#fir
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#firearms-amended): `FirearmSummary` gains `mountedOn` and `mountedCounts`; search and `groupBy` are unchanged._
 _Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): the input gains `photos` (`"any" | "with" | "without"`, the firearm's own photos) and the output `shownValue` (the listed active firearms and the active records mounted on them, each once)._
 _Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#search-content-only): the search term also matches the names of the firearm's documents._
+_Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#list_firearms): the input gains `sort` (`{ by, direction }`, make and model A to Z when absent), and `FirearmSummary` gains `sortValue`._
 
 - **Input**:
   ```ts
@@ -429,6 +430,8 @@ _Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): the 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#export-and-import-amended): the record set comes from the added `get_export_scope`, and `ExportResult` gains `accessorySpreadsheetPath` and `exportedAccessoryCount`._
 
 _Amended 2026-10-09 (#74, #68): an export's names are reserved fresh and a photo's file name is a basename; see [spec 006's "Two tables"](../../006-accessory-links/contracts/spreadsheet-format.md#two-tables)._
+
+_Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#get_export_scope-export_collection): the filter's `groupBy` and `sort` order a `"filtered"` export's firearms as the page shows them._
 
 _Amended 2026-11-19 (code scanning alert 110): the input is `{ format, folderToken: string, scope, filter? }`, `destinationFolder` gone. `folderToken` is what the new scoped command `choose_export_folder` returned: no input, it opens the system's folder chooser from Rust and returns `{ token: string, path: string } | null` (`null` when cancelled), holding the folder for the open session. A token that isn't a held answer is `VALIDATION_ERROR`; the folder must be absolute and exist (`VALIDATION_ERROR` "That folder isn't there any more…") and is never made; reach is checked as before. An export that finishes uses the token up; one that fails or is stopped leaves it for another try._
 

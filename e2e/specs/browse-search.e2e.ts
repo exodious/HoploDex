@@ -9,8 +9,18 @@ import {
   goTo,
   groupBy,
   listedNames,
+  settle,
+  sortBy,
+  sortName,
 } from "../support/ui";
-import { createDatabase, invokeCommand, search } from "../support/ui";
+import {
+  E2E_PASSPHRASE,
+  createDatabase,
+  invokeCommand,
+  search,
+  switchDatabase,
+  unlock,
+} from "../support/ui";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -311,5 +321,233 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
     } finally {
       await resizeWindow(original.width, original.height);
     }
+  });
+});
+
+/** The quiet lines under each listed record's serial, or on each tile (022
+ * contracts/ui-sort.md §4), in order. */
+const sortLines = () =>
+  browser.execute(() =>
+    [...document.querySelectorAll(".hd-row__names .hd-mountline, .hd-tile__meta")]
+      .map((el) => el.textContent?.trim() ?? "")
+      .filter((text) => /^(Paid|Acquired|Made in|Added|Changed) /.test(text)),
+  );
+
+/** The lines `dates` would show, formatted in the page as the app formats a
+ * date (`formatDate`), so the check holds in any locale. */
+const acquiredLines = (dates: string[]) =>
+  browser.execute(
+    (isoDates: string[]) =>
+      isoDates.map(
+        (iso) =>
+          `Acquired ${new Intl.DateTimeFormat(undefined, {
+            year: "numeric",
+            month: "short",
+            day: "numeric",
+            timeZone: "UTC",
+          }).format(new Date(`${iso}T00:00:00Z`))}`,
+      ),
+    dates,
+  );
+
+/** The firearm type's id by its name. */
+async function typeId(name: string): Promise<number> {
+  const listed = (await invokeCommand("list_firearm_types", {})) as {
+    types: { id: number; name: string }[];
+  };
+  return listed.types.find((type) => type.name === name)!.id;
+}
+
+// 022's journeys share 001 US2's database. The firearms are made through the
+// backend: the form is not under test here.
+describe("022 US1 - See the Most Valuable Firearms First", () => {
+  before(async () => {
+    const handgun = await typeId("Handgun");
+    const rifle = await typeId("Rifle");
+    const firearms: [string, number, number | null, string | null][] = [
+      ["Cheap", handgun, 300, "2019-03-02"],
+      ["Dear", rifle, 2400, "2024-11-15"],
+      ["Mid", handgun, 950, "2021-06-30"],
+      ["Unvalued", rifle, null, null],
+    ];
+    for (const [model, firearmTypeId, estimatedValue, acquisitionDate] of firearms) {
+      await invokeCommand("create_firearm", {
+        input: {
+          make: "Sortco",
+          model,
+          serialNumber: `SRT-${model}`,
+          noSerialAttested: false,
+          caliber: "9mm",
+          firearmTypeId,
+          status: "active",
+          estimatedValue,
+          acquisitionDate,
+        },
+      });
+    }
+    // The collection page loads its list when it opens. The real-input test
+    // above, which skips without real input, is what ungroups it on Linux.
+    await goTo("Accessories");
+    await goTo("Collection");
+    await choose("List");
+    await groupBy("None");
+    await search("Sortco");
+  });
+
+  it("sorts by Est. value from the keyboard, highest first and the unvalued last, then lowest first, and keeps it across pages (022 US1-1, US1-2, US1-5)", async () => {
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
+    await browser.execute(() =>
+      document
+        .querySelector<HTMLElement>('button[aria-haspopup="menu"][aria-label^="Sort by"]')!
+        .focus(),
+    );
+    await browser.keys(["Enter"]);
+    await $('[role="menu"]').waitForExist({ timeout: 5000 });
+    await browser.waitUntil(
+      () => browser.execute(() => document.activeElement?.textContent?.trim() === "Make & model"),
+      { timeout: 5000, timeoutMsg: "the menu didn't open on its checked item" },
+    );
+    await browser.keys(["ArrowDown"]);
+    await browser.keys(["Enter"]);
+    await settle();
+
+    expect(await sortName()).toBe("Sort by, Est. value, highest first");
+    expect(await listedNames()).toEqual([
+      "Sortco Dear",
+      "Sortco Mid",
+      "Sortco Cheap",
+      "Sortco Unvalued",
+    ]);
+
+    await sortBy("Lowest first");
+    expect(await listedNames()).toEqual([
+      "Sortco Cheap",
+      "Sortco Mid",
+      "Sortco Dear",
+      "Sortco Unvalued",
+    ]);
+
+    await goTo("Accessories");
+    await goTo("Collection");
+    expect(await sortName()).toBe("Sort by, Est. value, lowest first");
+    expect(await listedNames()).toEqual([
+      "Sortco Cheap",
+      "Sortco Mid",
+      "Sortco Dear",
+      "Sortco Unvalued",
+    ]);
+  });
+});
+
+describe("022 US2 - Find What Was Bought, Added or Changed Most Recently", () => {
+  it("sorts by Date acquired, newest first, with the date under each serial and on each tile (022 US2-1, US2-7)", async () => {
+    await sortBy("Date acquired");
+    expect(await listedNames()).toEqual([
+      "Sortco Dear",
+      "Sortco Mid",
+      "Sortco Cheap",
+      "Sortco Unvalued",
+    ]);
+    expect(await sortLines()).toEqual(
+      await acquiredLines(["2024-11-15", "2021-06-30", "2019-03-02"]),
+    );
+
+    await choose("Tiles");
+    expect(await listedNames()).toEqual([
+      "Sortco Dear",
+      "Sortco Mid",
+      "Sortco Cheap",
+      "Sortco Unvalued",
+    ]);
+    expect(await sortLines()).toEqual(
+      await acquiredLines(["2024-11-15", "2021-06-30", "2019-03-02"]),
+    );
+    await choose("List");
+  });
+});
+
+describe("022 US3 - Sort Within Groups, Search Results and Disposed Firearms", () => {
+  it("orders each group's firearms by the sort, the groups in their usual order (022 US3-1, US3-2)", async () => {
+    await sortBy("Est. value");
+    await groupBy("Type");
+    const groups = await browser.execute(() =>
+      [...document.querySelectorAll("tbody")]
+        .filter((body) => body.querySelector(".hd-group__title"))
+        .map((body) => [
+          body.querySelector(".hd-group__title span")?.textContent?.trim() ?? "",
+          ...[...body.querySelectorAll(".hd-row__name")].map((n) => n.textContent?.trim() ?? ""),
+        ]),
+    );
+    expect(groups).toEqual([
+      ["Handgun", "Sortco Mid", "Sortco Cheap"],
+      ["Rifle", "Sortco Dear", "Sortco Unvalued"],
+    ]);
+    await groupBy("None");
+  });
+});
+
+describe("022 US4 - Return to the Usual Order", () => {
+  it("returns to make and model order with Make & model (022 US4-1)", async () => {
+    await sortBy("Make & model");
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
+    expect(await listedNames()).toEqual([
+      "Sortco Cheap",
+      "Sortco Dear",
+      "Sortco Mid",
+      "Sortco Unvalued",
+    ]);
+  });
+});
+
+describe("022 US5 - Sort the Accessories Page the Same Way", () => {
+  before(async () => {
+    for (const [model, estimatedValue] of [
+      ["Low", 100],
+      ["High", 1450],
+      ["None", null],
+    ] as const) {
+      await invokeCommand("create_accessory", {
+        input: { accessoryKindId: 1, make: "Sortacc", model, status: "active", estimatedValue },
+      });
+    }
+    // Locking and opening again loads the accessories made through the
+    // backend; the open starts the collection's sort over (022 US4-3, FR-009).
+    await sortBy("Est. value");
+    await switchDatabase();
+    await unlock(E2E_PASSPHRASE);
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
+    await goTo("Accessories");
+    await choose("List");
+    await search("Sortacc");
+  });
+
+  it("sorts the Accessories page by Value, with no Year of manufacture, and leaves the collection's sort alone (022 US5-1, US5-2, US5-3)", async () => {
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
+    await sortBy("Value");
+    expect(await sortName()).toBe("Sort by, Value, highest first");
+    expect(await listedNames()).toEqual([
+      "Sortacc High · Optic",
+      "Sortacc Low · Optic",
+      "Sortacc None · Optic",
+    ]);
+    const fields = await browser.execute(async () => {
+      const trigger = document.querySelector(
+        'button[aria-haspopup="menu"][aria-label^="Sort by"]',
+      )!;
+      trigger.dispatchEvent(
+        new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      return [...document.querySelectorAll('[role="menuitemradio"]')].map((m) =>
+        m.textContent?.trim(),
+      );
+    });
+    expect(fields).not.toContain("Year of manufacture");
+    expect(fields).toContain("Value");
+    await browser.keys(["Escape"]);
+    await settle();
+
+    await goTo("Collection");
+    expect(await sortName()).toBe("Sort by, Make & model, a to z");
   });
 });

@@ -10,6 +10,8 @@ import { NavigationContext } from "../app/navigation";
 import type { Navigation } from "../app/navigation";
 import { AccessoriesPage } from "./AccessoriesPage";
 import type { RecordLabel } from "../mounts/types";
+import { DEFAULT_SORT } from "../browse/types";
+import type { ListSort } from "../browse/types";
 import type {
   AccessoryGroup,
   AccessoryGroupBy,
@@ -137,6 +139,7 @@ type Browse = {
   includeDisposed: boolean;
   photos: "any" | "with" | "without";
   view: "list" | "tile";
+  sort: ListSort;
 };
 
 const open = vi.fn();
@@ -168,6 +171,7 @@ function renderPage(
       includeDisposed: false,
       photos: "any",
       view: "list",
+      sort: DEFAULT_SORT,
       ...initial,
     });
     const navigation: Navigation = {
@@ -281,6 +285,78 @@ describe("AccessoriesPage controls (006 contracts/ui-accessories.md §2)", () =>
     expect(row).toHaveClass("hd-row--disposed");
     expect(within(row).getByText("Disposed")).toBeInTheDocument();
   });
+});
+
+// 022 US5-2, FR-013, contracts/ui-sort.md §3, §4.
+describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
+  it("follows Group by and offers the collection's fields less Year of manufacture", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    const sortBy = await screen.findByRole("button", { name: "Sort by, Make & model, a to z" });
+    const groupBy = screen.getByRole("button", { name: /^Group by/ });
+    expect(groupBy.compareDocumentPosition(sortBy) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+    await user.click(sortBy);
+    const fields = within(await screen.findByRole("group", { name: "Sort by" }))
+      .getAllByRole("menuitemradio")
+      .map((item) => item.textContent);
+    expect(fields).toEqual([
+      "Make & model",
+      "Value",
+      "Price paid",
+      "Date acquired",
+      "Date added",
+      "Last changed",
+    ]);
+  });
+
+  it("asks for the chosen sort and keeps it in the page's state", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage();
+    await user.click(await screen.findByRole("button", { name: /^Sort by/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Value" }));
+
+    expect(changes.at(-1)?.sort).toEqual({ by: "estimated_value", direction: "desc" });
+    await waitFor(() =>
+      expect(listAccessories).toHaveBeenLastCalledWith(
+        expect.objectContaining({ sort: { by: "estimated_value", direction: "desc" } }),
+      ),
+    );
+  });
+
+  it("shows the sorted value's line in the list and on the tile", async () => {
+    const sort = { by: "acquisition_date", direction: "desc" } as const;
+    const dated = { ...optic, sortValue: "2024-11-15" };
+    for (const view of ["list", "tile"] as const) {
+      const { unmount } = renderAccessories(view, sort, [dated, magazine]);
+      expect(await screen.findByText("Acquired Nov 15, 2024")).toBeVisible();
+      expect(screen.getAllByText(/^Acquired/)).toHaveLength(1);
+      unmount();
+    }
+  });
+
+  function renderAccessories(
+    view: Browse["view"],
+    sort: Browse["sort"],
+    accessories: AccessorySummary[],
+  ) {
+    listAccessories.mockResolvedValue(groupOf(accessories));
+    return render(
+      <CollectionContext.Provider value={collectionWith(accessories)}>
+        <AccessoriesPage
+          browse={{
+            query: "",
+            groupBy: undefined,
+            includeDisposed: false,
+            photos: "any",
+            view,
+            sort,
+          }}
+          onBrowseChange={() => {}}
+        />
+      </CollectionContext.Provider>,
+    );
+  }
 });
 
 describe("AccessoriesPage list (006 contracts/ui-accessories.md §2)", () => {
@@ -1060,6 +1136,7 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       includeDisposed: false,
       photos: "any",
       view: "list",
+      sort: DEFAULT_SORT,
     });
   });
 

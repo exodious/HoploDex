@@ -10,6 +10,7 @@ import { AccessoryRecordPage } from "../accessories/AccessoryRecordPage";
 import * as accessoriesService from "../accessories/accessoriesService";
 import type { AccessoryInput } from "../accessories/types";
 import { accessoryNameText } from "../mounts/recordNames";
+import { DEFAULT_SORT } from "../browse/types";
 import type { BrowseState } from "../browse/types";
 import { FirearmForm } from "../firearms/FirearmForm";
 import { FirearmRecordPage } from "../firearms/FirearmRecordPage";
@@ -40,6 +41,7 @@ function initialBrowseState(): BrowseState {
     includeDisposed: false,
     photos: "any",
     view: initialView(),
+    sort: DEFAULT_SORT,
   };
 }
 
@@ -51,6 +53,7 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
     includeDisposed: false,
     photos: "any",
     view: initialView(),
+    sort: DEFAULT_SORT,
   };
 }
 

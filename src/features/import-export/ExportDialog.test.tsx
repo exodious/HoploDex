@@ -8,6 +8,7 @@ import { CommandFailure } from "../../services/tauriClient";
 import { ExportDialog } from "./ExportDialog";
 import * as importExportService from "./importExportService";
 import type { ExportScope } from "./types";
+import { DEFAULT_SORT } from "../browse/types";
 
 /** The scope a mocked service receives: the test render's. */
 const SCOPE = expect.objectContaining({ id: TEST_SESSION_ID });
@@ -29,6 +30,7 @@ const browse = {
   includeDisposed: false,
   photos: "any",
   view: "list",
+  sort: DEFAULT_SORT,
 } as const;
 
 /** 006 contracts/tauri-commands.md `get_export_scope`'s output. */
@@ -550,6 +552,50 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     policySpreadsheetPath: null,
   };
 
+  // 022 US3-5, FR-012: the spreadsheet lists them in the page's order.
+  it("sends the page's sort with the current results", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    await renderDialog({ ...filtered, sort });
+    await chooseFolder(user, "/out");
+    await user.click(await screen.findByRole("radio", { name: /Current results/ }));
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    await screen.findByText("/out/hoplodex-export-20261001-120000.csv");
+    expect(importExportService.exportCollection).toHaveBeenCalledWith(
+      SCOPE,
+      expect.objectContaining({ scope: "filtered", filter: expect.objectContaining({ sort }) }),
+    );
+  });
+
+  // 022 FR-012: a grouped page exports group by group.
+  it("sends the page's grouping with its sort", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    await renderDialog({ ...filtered, groupBy: "type", sort });
+    await chooseFolder(user, "/out");
+    await user.click(await screen.findByRole("radio", { name: /Current results/ }));
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    await screen.findByText("/out/hoplodex-export-20261001-120000.csv");
+    expect(importExportService.exportCollection).toHaveBeenCalledWith(SCOPE, {
+      format: "csv",
+      folderToken: "token:/out",
+      scope: "filtered",
+      filter: { query: "glock", includeDisposed: false, photos: "any", groupBy: "type", sort },
+    });
+  });
+
+  // 022 contracts/ui-sort.md §6: the sort narrows nothing.
+  it("doesn't offer the current results for a sort alone", async () => {
+    await renderDialog({ ...browse, sort: { by: "acquisition_date", direction: "desc" } });
+    expect(screen.queryByRole("radio", { name: /Current results/ })).not.toBeInTheDocument();
+  });
+
   it("sends scope filtered with the page's search when the current results are chosen", async () => {
     const user = userEvent.setup();
     vi.mocked(importExportService.exportCollection).mockResolvedValue(exported);
@@ -565,7 +611,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false, photos: "any" },
+      filter: { query: "glock", includeDisposed: false, photos: "any", sort: DEFAULT_SORT },
     });
   });
 
@@ -692,7 +738,7 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
     expect(await description()).toContain("Active firearms without photos.");
     expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
       scope: "filtered",
-      filter: { query: undefined, includeDisposed: false, photos: "without" },
+      filter: { query: undefined, includeDisposed: false, photos: "without", sort: DEFAULT_SORT },
     });
   });
 

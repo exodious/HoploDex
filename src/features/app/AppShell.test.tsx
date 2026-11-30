@@ -667,6 +667,41 @@ describe("The Accessories tab (006 FR-016)", () => {
   });
 });
 
+// 022 US4-3, FR-009, FR-013: each open of a database starts both pages at
+// Make & model, A to Z, and each page's sort is its own.
+describe("The Sort by menus at the start of an open (022 FR-009)", () => {
+  beforeEach(() => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "", firearms: [summary] }] });
+    listAccessories.mockReset().mockResolvedValue({
+      groups: [{ key: "All", host: null, accessories: [opticSummary] }],
+    });
+  });
+
+  it("starts both pages at Make & model, and keeps each page's sort its own", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await screen.findByRole("button", { name: "Sort by, Make & model, a to z" });
+    expect(listFirearms).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: { by: "make_model", direction: "asc" } }),
+    );
+
+    await user.click(screen.getByRole("button", { name: /^Sort by/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Est. value" }));
+    await screen.findByRole("button", { name: "Sort by, Est. value, highest first" });
+
+    const tabs = within(screen.getByRole("navigation", { name: "Sections" }));
+    await user.click(tabs.getByRole("button", { name: /^Accessories/ }));
+    await screen.findByRole("heading", { level: 1, name: "Accessories" });
+    expect(screen.getByRole("button", { name: "Sort by, Make & model, a to z" })).toBeVisible();
+
+    await user.click(tabs.getByRole("button", { name: /^Collection/ }));
+    expect(
+      await screen.findByRole("button", { name: "Sort by, Est. value, highest first" }),
+    ).toBeVisible();
+  });
+});
+
 describe("Resumed accessory pending changes open where their form is (006 FR-027; 003 FR-039)", () => {
   beforeEach(() => {
     window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;

@@ -222,3 +222,25 @@ describe("BrowseTiles mount details (006 US2-11)", () => {
     expect(tile("Hawken Plains")).not.toHaveTextContent(/Mounted on|\bmounted\b/);
   });
 });
+
+// 022 FR-011, US2-7, contracts/ui-sort.md §4: the same line on the tile.
+describe("BrowseTiles sorted value line", () => {
+  it("shows the line under the caliber and serial of a firearm that has the value", () => {
+    const firearms = [
+      summary({ id: 1, sortValue: 1978 }),
+      summary({ id: 2, make: "Ruger", model: "SR9", serialNumber: "R-1" }),
+    ];
+    render(
+      <BrowseTiles
+        groups={[{ key: "All", firearms, total: firearms.length }]}
+        grouped={false}
+        sortBy="year_of_manufacture"
+        onSelect={vi.fn()}
+      />,
+    );
+    const glock = screen.getByRole("button", { name: /Glock 17/ });
+    expect(within(glock).getByText("Made in 1978")).toHaveClass("hd-tile__meta");
+    const ruger = screen.getByRole("button", { name: /Ruger SR9/ });
+    expect(within(ruger).queryByText(/^Made in/)).not.toBeInTheDocument();
+  });
+});

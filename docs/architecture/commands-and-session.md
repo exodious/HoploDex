@@ -20,6 +20,11 @@ session without writing. Session housekeeping uses
 and `examples/human_seed.rs` call `ops` directly, so they exercise the same code
 paths as the app.
 
+`commands/list_sort.rs` (022) holds what `list_firearms` and
+`list_accessories` take to sort by: a closed set of fields and a direction,
+turned into each statement's `ORDER BY` and the column that carries the sorted
+value back. Its SQL is fixed text chosen by the enum, never text from the input.
+
 `commands/troubleshooting_log.rs` (013) gets and sets the log's state and shows
 its file: no database and no argument the web view can point elsewhere, since the
 file is `logging.rs`'s.

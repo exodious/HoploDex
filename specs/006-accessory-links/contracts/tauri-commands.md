@@ -134,6 +134,8 @@ _Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#se
 
 _Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): `ListAccessoriesInput` gains `photos` (`"any" | "with" | "without"`, the accessory's own photos)._
 
+_Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#list_accessories): `ListAccessoriesInput` gains `sort` (no `year_of_manufacture`), and `AccessorySummary` gains `sortValue`._
+
 Each mirrors its firearm counterpart, with the same session gating, error
 codes and transaction behavior.
 

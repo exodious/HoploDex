@@ -823,6 +823,114 @@ fn a_filtered_export_holds_what_is_mounted_on_the_matches_firearm_or_accessory_b
 }
 
 #[test]
+fn a_filtered_export_lists_the_firearms_in_the_pages_sort() {
+    // 022 US3-5, FR-012: the matched firearms in the sort's order, then what
+    // is mounted on them that the filter didn't match.
+    let db = TestDb::new();
+    let cheap = new_firearm(
+        &db,
+        &FirearmInput {
+            model: "Cheap".into(),
+            estimated_value: Some(300),
+            ..firearm_with_photo("Sortco")
+        },
+    );
+    new_firearm(
+        &db,
+        &FirearmInput {
+            model: "Dear".into(),
+            serial_number: Some("Sortco-Dear".into()),
+            estimated_value: Some(2400),
+            ..firearm_with_photo("Sortco")
+        },
+    );
+    new_firearm(
+        &db,
+        &firearm_on(
+            FirearmInput { firearm_type_id: SUPPRESSOR, ..firearm_with_photo("Quiet") },
+            cheap,
+        ),
+    );
+    let filter: ListFirearmsInput = serde_json::from_value(json!({
+        "query": "Sortco",
+        "sort": { "by": "estimated_value", "direction": "desc" },
+    }))
+    .unwrap();
+    let records = import_export_ops::export_records(&db.conn, "filtered", Some(&filter)).unwrap();
+    let dest = TempDir::new().unwrap();
+
+    let result = import_export_ops::export_collection(
+        &db.conn,
+        dest.path(),
+        "sorted",
+        SpreadsheetFormat::Csv,
+        &records,
+        &mut |_, _| {},
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    let table = sheets::read_csv(&result.spreadsheet_path);
+    let models: Vec<&str> =
+        table[1..].iter().map(|row| row[sheets::column(&table, "model")].as_str()).collect();
+    assert_eq!(models, ["Dear", "Cheap", "M"]);
+}
+
+#[test]
+fn a_grouped_filtered_export_lists_the_firearms_group_by_group() {
+    // 022 FR-012: grouped by type and sorted by value, the page shows
+    // Handgun (Mid, Cheap) then Rifle (Dear, Unvalued); the spreadsheet too.
+    let db = TestDb::new();
+    for (model, firearm_type_id, estimated_value) in [
+        ("Dear", RIFLE, Some(2400)),
+        ("Unvalued", RIFLE, None),
+        ("Cheap", 1, Some(300)),
+        ("Mid", 1, Some(950)),
+    ] {
+        new_firearm(
+            &db,
+            &FirearmInput {
+                model: model.into(),
+                serial_number: Some(format!("Sortco-{model}")),
+                firearm_type_id,
+                estimated_value,
+                ..firearm_with_photo("Sortco")
+            },
+        );
+    }
+    let filter: ListFirearmsInput = serde_json::from_value(json!({
+        "query": "Sortco",
+        "groupBy": "type",
+        "sort": { "by": "estimated_value", "direction": "desc" },
+    }))
+    .unwrap();
+    let records = import_export_ops::export_records(&db.conn, "filtered", Some(&filter)).unwrap();
+    let dest = TempDir::new().unwrap();
+
+    let result = import_export_ops::export_collection(
+        &db.conn,
+        dest.path(),
+        "grouped",
+        SpreadsheetFormat::Csv,
+        &records,
+        &mut |_, _| {},
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    let table = sheets::read_csv(&result.spreadsheet_path);
+    let models: Vec<&str> =
+        table[1..].iter().map(|row| row[sheets::column(&table, "model")].as_str()).collect();
+    assert_eq!(models, ["Mid", "Cheap", "Dear", "Unvalued"]);
+    assert_eq!((result.exported_firearm_count, result.exported_accessory_count), (4, 0));
+    let scope: Value = serde_json::to_value(
+        import_export_ops::get_export_scope(&db.conn, "filtered", Some(&filter)).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(scope["firearmCount"], 4);
+}
+
+#[test]
 fn a_filtered_export_follows_mounts_at_every_depth() {
     let db = TestDb::new();
     let ruger = new_firearm(&db, &rifle("Ruger"));

@@ -372,3 +372,37 @@ describe("BrowseList coverage cell for a record with no value or $0 (020 US2-2)"
     expect(within(row("Zero")).queryByText("No value set")).toBeNull();
   });
 });
+
+// 022 FR-011, contracts/ui-sort.md §4: the sorted value's line under the serial.
+describe("BrowseList sorted value line", () => {
+  const sorted = [
+    summary({ id: 1, sortValue: "2024-11-15" }),
+    summary({ id: 2, make: "Ruger", model: "SR9", serialNumber: "R-1" }),
+  ];
+  const groups: VisibleGroup[] = [{ key: "All", firearms: sorted, total: sorted.length }];
+
+  it("shows the line under the serial of a firearm that has the value", () => {
+    render(
+      <BrowseList
+        groups={groups}
+        groupBy={undefined}
+        sortBy="acquisition_date"
+        onSelect={vi.fn()}
+      />,
+    );
+    const glock = screen.getByRole("row", { name: /Glock 17/ });
+    expect(within(glock).getByText("Acquired Nov 15, 2024")).toHaveClass("hd-mountline");
+    const ruger = screen.getByRole("row", { name: /Ruger SR9/ });
+    expect(within(ruger).queryByText(/^Acquired/)).not.toBeInTheDocument();
+  });
+
+  it("shows no line for a sort the list already shows, or with no sort", () => {
+    for (const sortBy of ["estimated_value", "make_model", undefined] as const) {
+      const view = render(
+        <BrowseList groups={groups} groupBy={undefined} sortBy={sortBy} onSelect={vi.fn()} />,
+      );
+      expect(screen.queryByText(/^Acquired/)).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
+});
