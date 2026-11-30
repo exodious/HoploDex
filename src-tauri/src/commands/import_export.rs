@@ -818,14 +818,41 @@ pub mod ops {
         std::fs::OpenOptions::new().write(true).create_new(true).open(path)
     }
 
+    /// The most bytes a written name takes before [`numbered`] adds to it: a
+    /// file name holds 255 on Linux and macOS (255 UTF-16 units, never more
+    /// than the bytes, on Windows), and `-10000` must still fit.
+    const MAX_WRITTEN_NAME_BYTES: usize = 240;
+
+    /// `name` with its stem shortened until it takes no more than
+    /// [`MAX_WRITTEN_NAME_BYTES`]. `safe_basename` caps characters, so a name
+    /// in another script can still be too long in bytes. The extension stays.
+    fn shortened(name: String) -> String {
+        if name.len() <= MAX_WRITTEN_NAME_BYTES {
+            return name;
+        }
+        let (stem, extension) = match name.rsplit_once('.') {
+            Some((stem, extension)) if extension.chars().count() <= 16 => {
+                (stem, format!(".{extension}"))
+            }
+            _ => (name.as_str(), String::new()),
+        };
+        let end = stem.floor_char_boundary(MAX_WRITTEN_NAME_BYTES - extension.len());
+        // Windows drops a trailing dot or space.
+        let stem = stem[..end].trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+        format!("{stem}{extension}")
+    }
+
     /// The name a photo or document is written under: `{prefix}{id}_{name}`,
     /// where `name` is the stored name reduced to a basename, since a database
     /// made before issue #68 may hold one with a path in it, or `fallback`
     /// when nothing is left. It holds no `;`, which separates the names in a
-    /// row's cell (025 FR-003). Always one normal component, so joined to the
+    /// row's cell (025 FR-003), and is [`shortened`] to fit a file name. Always one normal component, so joined to the
     /// folder it stays inside it.
     fn attachment_file_name(prefix: &str, id: i64, stored: &str, fallback: &str) -> String {
-        let name = format!("{prefix}{id}_{}", safe_basename(stored, fallback).replace(';', "_"));
+        let name = shortened(format!(
+            "{prefix}{id}_{}",
+            safe_basename(stored, fallback).replace(';', "_")
+        ));
         let mut components = Path::new(&name).components();
         match (components.next(), components.next()) {
             (Some(std::path::Component::Normal(_)), None) => name,

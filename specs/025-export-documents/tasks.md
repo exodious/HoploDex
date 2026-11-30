@@ -31,9 +31,9 @@ No setup or foundational phase: no dependency, schema step or new module.
 - [X] T010 In `e2e/specs/export-import.e2e.ts`, update the column lists and add the `025 US1` journey: a document on a firearm, an accessory and a policy, the note read, the export run through the dialog, the result view read, and each file compared byte for byte with its row's name (025 US1, US2); confirm `e2e/screenshots/screens.e2e.ts` already shoots the export dialog
 - [X] T011 Update `docs/attack-surface.md` (`paths`, `import-export`), `docs/architecture/models-and-services.md` and `docs/architecture/database.md`, and any other current document that says what an export holds
 - [X] T012 Add one-line amendment notes in `specs/001-firearms-inventory/spec.md` (FR-018) and its spreadsheet contract, `specs/006-accessory-links/contracts/spreadsheet-format.md`, `specs/016-policy-import-export/contracts/spreadsheet-format.md` and `contracts/ui.md` (Replace wording and the export note), and `specs/019-policy-documents/spec.md` (FR-010, US4)
-- [ ] T013 On Linux, in the dev container, run format check, lint, all tests, the audit, E2E and before/after screenshots
-- [ ] T014 On macOS, on the VM, run the test suite and the E2E export file
-- [ ] T015 On Windows, on the VM, run the test suite and the E2E export file
+- [X] T013 On Linux, in the dev container, run format check, lint, all tests, the audit, E2E and before/after screenshots
+- [X] T014 On macOS, on the VM, run the test suite and the E2E export file
+- [X] T015 On Windows, on the VM, run the test suite and the E2E export file
 - [ ] T016 When the pull request opens, follow plan.md's Close-out
 
 ## Dependencies

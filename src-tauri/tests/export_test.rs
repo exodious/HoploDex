@@ -1447,6 +1447,36 @@ fn a_documents_written_name_stays_inside_the_folder_distinct_and_listable() {
     assert_eq!(names_in(dest.path()), vec!["names.csv", "names_documents", "names_photos"]);
 }
 
+// 025 FR-001, FR-003: a stored name is capped in characters, so a long one in
+// another script can pass the 255 bytes a file name may take. It is shortened
+// as it is written, keeping its extension, so the document still leaves.
+#[test]
+fn a_long_non_ascii_name_is_shortened_to_fit_a_file_name() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    let long = format!("{}.txt", "\u{8aac}".repeat(110));
+    add_text(&db, rifle, "first", &long);
+    add_text(&db, rifle, "second", &long);
+    insert_photo_row(&db, rifle, &format!("{}.png", "\u{5199}".repeat(110)));
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "long", SpreadsheetFormat::Csv);
+
+    let firearms = sheets::read_csv(&result.spreadsheet_path);
+    let names = listed(&firearms, "make", "Rifle");
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    for name in &names {
+        assert!(name.len() <= 255, "{} bytes", name.len());
+        assert!(name.starts_with(&format!("{}_\u{8aac}", rifle.id())), "{name}");
+        assert!(name.ends_with(".txt"), "{name}");
+    }
+    assert_eq!(content_of(&result, &names[0]), b"first");
+    assert_eq!(content_of(&result, &names[1]), b"second");
+    let photo = sheets::cell(&firearms, 0, "photo_filenames");
+    assert!(photo.ends_with(".png") && result.photos_folder_path.join(photo).is_file());
+}
+
 // 025 US1-6, FR-005.
 #[test]
 fn a_filtered_export_holds_only_the_documents_of_the_records_it_exports() {
