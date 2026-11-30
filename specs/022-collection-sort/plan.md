@@ -116,7 +116,7 @@ specs/006-accessory-links/spec.md (FR-016), specs/006-accessory-links/contracts/
 
 ## Rebase onto spec 021
 
-Spec 021 (#14, photo filter) changes the same toolbar and both list commands' inputs and is in flight. When it lands first, this branch rebases onto it: the toolbar becomes search, Group by, Sort by, Filter, Reset all, then List/Tiles (spec Assumptions); `ListFirearmsInput` and `ListAccessoriesInput` carry both `photos` and `sort`, and both pages' browse states both fields. Reset all leaves the sort alone (spec FR-010). Nothing in either spec depends on the other.
+Spec 021 (#14, photo filter) changes the same toolbar and both list commands' inputs. It landed first (#294), and this branch is rebased onto it: the toolbar reads search, Group by, Sort by, Filter, Reset all, then List/Tiles (spec Assumptions); `ListFirearmsInput` and `ListAccessoriesInput` carry both `photos` and `sort`, and both pages' browse states both fields; the export's filter carries the search, the disposed choice, the photo choice, the grouping and the sort. Reset all leaves the sort alone (spec FR-010; `CollectionPage.test.tsx`). Nothing in either spec depends on the other.
 
 ## Close-out (at pull request time)
 

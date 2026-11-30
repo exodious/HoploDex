@@ -4,7 +4,7 @@ Both list pages, the collection page and the Accessories page, share one toolbar
 
 ## §1 Toolbar
 
-In order: the search box, "Group by", **Sort by**, then at the end the "Show disposed" checkbox and the List/Tiles switch. Once spec 021 lands: the search box, Group by, Sort by, Filter, Reset all, then the List/Tiles switch. Reset all leaves the sort alone.
+In order: the search box, "Group by", **Sort by**, then spec 021's **Filter** and **Reset all**, and at the end the List/Tiles switch. Reset all clears the search and the filters but leaves the sort alone, as it leaves the grouping.
 
 ## §2 The Sort by button
 

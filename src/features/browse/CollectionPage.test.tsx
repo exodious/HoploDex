@@ -265,7 +265,14 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
     return render(
       <CollectionContext.Provider value={collection}>
         <CollectionPage
-          browse={{ query: "", groupBy: undefined, includeDisposed: false, photos: "any", view, sort }}
+          browse={{
+            query: "",
+            groupBy: undefined,
+            includeDisposed: false,
+            photos: "any",
+            view,
+            sort,
+          }}
           onBrowseChange={() => {}}
         />
       </CollectionContext.Provider>,
@@ -537,6 +544,19 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       sort: DEFAULT_SORT,
     });
     expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
+  });
+
+  // 022 FR-010: Reset all clears the search and the filters, never the sort.
+  it("leaves the sort as it is", async () => {
+    const user = userEvent.setup();
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    const changes = renderFiltered({ query: "colt", photos: "with", sort }, backend);
+    await user.click(await screen.findByRole("button", { name: "Reset all" }));
+
+    expect(changes.at(-1)).toMatchObject({ query: "", photos: "any", sort });
+    expect(
+      screen.getByRole("button", { name: "Sort by, Est. value, highest first" }),
+    ).toBeVisible();
   });
 
   it("leaves the filters on when only the search is cleared", async () => {

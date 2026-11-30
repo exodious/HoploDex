@@ -172,7 +172,7 @@ A collector with optics, lights and suppressors wants the same sorting on the Ac
 
 - **001**: FR-012's grouping and FR-013's search keep their meaning; the order inside a group and of search results now follows the sort. The `list_firearms` contract gains the sort input. FR-011's two layouts both follow the sort.
 - **006**: FR-016's Accessories page gets the same control (FR-013), and `list_accessories` gains the sort input.
-- **021 (#14, photo filter, in flight)**: adds the Filter menu and "Reset all" to the same toolbar. The sort sits beside "Group by" and Filter in the same menu-button pattern; "Reset all" doesn't reset it.
+- **021 (#14, photo filter, merged first)**: added the Filter menu and "Reset all" to the same toolbar. The sort sits beside "Group by" and Filter in the same menu-button pattern; "Reset all" doesn't reset it.
 - **#243, #244 (value last updated, last physically verified, queued)**: may add dates that could later be sortable. Not built here.
 
 ## Source Request

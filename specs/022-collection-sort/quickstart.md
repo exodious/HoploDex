@@ -51,7 +51,7 @@ Run every command from the repository root, inside the dev container (`scripts/d
 2. Expect the groups in their usual order, and inside each the most valuable firearm first.
 3. Type `a` in the search box.
 4. Expect the matching firearms, still most valuable first in each group.
-5. Clear the search and tick "Show disposed".
+5. Clear the search, open the Filter menu and choose Disposed firearms: Show.
 6. Expect the disposed firearms, shown muted, placed among the active ones by their own value.
 
 ### M4. The Accessories page
