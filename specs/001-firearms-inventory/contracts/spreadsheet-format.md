@@ -46,6 +46,8 @@ _Amended by [spec 005](../../005-regulated-item-types/spec.md): four registratio
 | `condition` | no | `Firearm.condition` | one of `New in box`, `Like new`, `Excellent`, `Good`, `Fair`, `Poor`; matched case-insensitively, and `new_in_box` style values are accepted; unknown value → row error (as `firearm_type`) |
 | `photo_filenames` | no (export only; ignored on import per FR-019) | — | semicolon-delimited filenames in the sibling photos folder |
 
+_Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format.md): `acquisition_type` comes before `acquisition_source`, which now takes the entry rules and snapping._
+
 _Amended by [spec 002](../../002-firearm-identification/contracts/spreadsheet-format.md):
 seven columns (`origin`, `year_of_manufacture`, `country_of_manufacture`,
 `importer_name`, `original_make`, `original_model`,

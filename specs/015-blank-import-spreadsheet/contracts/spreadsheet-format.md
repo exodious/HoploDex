@@ -78,4 +78,6 @@ _Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-form
 | `mounted_on` (Firearms) | Optional. To record this firearm as mounted on another item, that item's record_id, from either sheet or from your collection. |
 | `mounted_on` (Accessories) | Optional. The record_id of the firearm or accessory it is mounted on, from either sheet or from your collection. To mount it on a firearm in this file, give that firearm a made-up record_id and use the same one here. Or leave it blank and mount it in HoploDex after the import. |
 
+_Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format.md): `acquisition_type` has a note of its own, and `acquisition_source`'s now reads "Who or where it came from"._
+
 Every value is matched in any letter case where a list is given, as import already does.

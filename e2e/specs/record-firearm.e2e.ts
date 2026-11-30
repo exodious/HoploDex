@@ -25,7 +25,7 @@ import {
   toggle,
 } from "../support/ui";
 import type { NewFirearm } from "../support/ui";
-import { createDatabase, goTo } from "../support/ui";
+import { createDatabase, goTo, groupBy, search, selectOption } from "../support/ui";
 import { relaunchApp } from "../support/app";
 
 /**
@@ -594,5 +594,83 @@ describe("Issue #117 - Nothing on the page moves when a modal opens", () => {
     await expectBarsStay(() => clickPinned("Edit"), closeModal);
     await expectBarsStay(() => clickPinned("Delete"), closeModal);
     await expectBarsStay(() => openMenu("button.hd-db-menu"), closeModal);
+  });
+});
+
+/**
+ * 027's journey through the real app: the IPC fields, the upgrade step's
+ * search indexes on a new database, and suggestions across both record kinds.
+ * The rules are checked in Rust (`acquisition_test.rs`) and Vitest.
+ */
+describe("027 US1 - Record how an item was acquired, and from whom", () => {
+  /** The value beside `label` on the record page. */
+  const fact = (label: string) =>
+    browser.execute((label: string) => {
+      const term = [...document.querySelectorAll("dt")].find((el) => el.textContent === label);
+      return term?.nextElementSibling?.textContent ?? null;
+    }, label);
+
+  /** Types `text` into Acquired from in the open form and leaves the field. */
+  async function enterSource(text: string) {
+    const input = await $('[role="dialog"] [data-field="acquisitionSource"] input');
+    await input.click();
+    await fill("Acquired from", text);
+    await browser.execute((el: HTMLElement) => el.blur(), input);
+    await settle();
+  }
+
+  const groupHeadings = () =>
+    browser.execute(() =>
+      [...document.querySelectorAll(".hd-group__title")].map((el) => el.textContent ?? ""),
+    );
+
+  it("records a firearm and an accessory, reuses the source, and finds both (027 US1-2, US3-2, US4-1, US4-3)", async () => {
+    await goTo("Collection");
+    await addFirearm({
+      make: "Acquired",
+      model: "Rifle",
+      caliber: ".22",
+      type: "Rifle",
+      serial: "ACQ-1",
+    });
+    await clickButton("Edit");
+    await selectOption("How acquired", "Inherited");
+    await enterSource("Whitfield Estate");
+    await clickButton("Save changes");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    expect(await fact("How acquired")).toBe("Inherited");
+    expect(await fact("Acquired from")).toBe("Whitfield Estate");
+
+    // The accessory form's field snaps to the firearm's spelling.
+    await goTo("Accessories");
+    await clickButton("Add accessory");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("Kind", "Sling");
+    await fill("Make", "Acquired");
+    await fill("Model", "Sling");
+    await selectOption("How acquired", "Gift");
+    await enterSource("whitfield  estate");
+    expect(await fieldValue("Acquired from")).toBe("Whitfield Estate");
+    await clickButton("Save");
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    await settle();
+    expect(await fact("How acquired")).toBe("Gift");
+    expect(await fact("Acquired from")).toBe("Whitfield Estate");
+
+    await goTo("Accessories");
+    await search("whitfield est");
+    expect(await listedNames()).toHaveLength(1);
+    await groupBy("How acquired");
+    expect((await groupHeadings()).join()).toContain("Gift");
+    await groupBy("No grouping");
+    await search("");
+
+    await goTo("Collection");
+    await search("inherit");
+    expect(await listedNames()).toContain("Acquired Rifle");
+    await groupBy("Acquired from");
+    expect((await groupHeadings()).join()).toContain("Whitfield Estate");
+    await groupBy("None");
+    await search("");
   });
 });

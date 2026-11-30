@@ -21,6 +21,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 ## 2. Import dialog, choosing files (FR-007)
 
 - **Description**: "Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards."
+  _Amended by [spec 027](../../027-acquisition-source/contracts/ui.md): "Photos and documents aren't imported", since export writes documents too (025)._
 - **Hint**, while fewer than three files are chosen: "Choose one file, or the firearm, accessory and policy files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on."
 - **Hint** with three chosen (the picker disabled): "Three files chosen, the most one import takes. Remove one to choose another."
 - **Too many files**: `MAX_IMPORT_FILES = 3`; the message is "An import takes at most three files: one of firearms, one of accessories and one of insurance policies. Nothing was added."

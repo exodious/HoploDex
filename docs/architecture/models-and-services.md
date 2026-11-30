@@ -17,7 +17,9 @@ anything that takes a `RecordRef`; a `RecordRef` converts into one.
 `models/rules.rs` holds the amount, date, disposition and insurance rules a
 firearm and an accessory share, so the two can't judge them differently, and the
 free-text maximums (`MAX_SHORT_TEXT_CHARS` 200, `MAX_LONG_TEXT_CHARS` 4,000,
-`check_text_length`; the entry fields keep `MAX_ENTRY_CHARS` 100) that save and
+`check_text_length`; the entry fields keep `MAX_ENTRY_CHARS` 100, apart from
+Acquired from, which is one with the short-text maximum,
+`EntryField::max_chars`, 027) that save and
 import both check, mirrored in `src/lib/textLimits.ts`, and the most photos and
 documents one record, or one policy's documents, may have (`MAX_PHOTOS_PER_RECORD`,
 `MAX_DOCUMENTS_PER_RECORD`, 50 each; `ATTACHMENT_LIMIT_REACHED`) mirrored in

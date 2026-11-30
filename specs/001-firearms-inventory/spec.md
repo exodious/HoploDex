@@ -176,6 +176,7 @@ A collector exports their full collection (including photographs) to a standard 
 - **FR-002**: System MUST allow the user to record free-form notes on a firearm (e.g., condition details such as a scratch or a cracked handle) and a list of accessories.
   _Amended by [spec 006](../006-accessory-links/spec.md): the free-text accessories list is kept unchanged, in its own section beside the new Mounted section; accessories can also be recorded as records of their own (006 FR-001, FR-007, FR-013)._
 - **FR-003**: System MUST allow the user to record acquisition information for a firearm: source (from whom acquired), date, and price paid. The acquisition date MUST NOT be in the future.
+  _Amended by [spec 027](../027-acquisition-source/spec.md): how it was acquired is also recorded, from a fixed list, beside the source (027 FR-001, FR-002)._
 - **FR-004**: System MUST allow the user to record disposition information for a firearm: recipient (to whom transferred), date, price received, and disposition type (e.g., sold, traded, gifted, destroyed, lost/stolen). The disposition date MUST NOT be in the future, and MUST NOT be earlier than the acquisition date when one is recorded.
   _Amended by [spec 006](../006-accessory-links/spec.md): disposition applies to accessories too, and disposing of a host can dispose of its items with it (006 FR-006, FR-014)._
 - **FR-005**: System MUST allow the user to record an estimated replacement value for a firearm.
@@ -205,6 +206,7 @@ A collector exports their full collection (including photographs) to a standard 
   _Amended by [spec 002](../002-firearm-identification/spec.md): origin is a fourth groupable field, and origin/year/country/importer/original marks are searchable._
   _Amended by [spec 004](../004-cartridges-action-types/spec.md): cartridge and action type are also groupable fields._
   _Amended by [spec 022](../022-collection-sort/spec.md): the firearms inside each group are in the order the Sort by menu chooses (make and model, A to Z, by default); the groups keep their order (FR-006)._
+  _Amended by [spec 027](../027-acquisition-source/spec.md): the collection can also be grouped by How acquired and by Acquired from (027 FR-013)._
 - **FR-013**: System MUST allow the user to search the collection by any recorded information, including free-form fields such as notes.
   _Amended by [spec 005](../005-regulated-item-types/spec.md): search also covers the registration classification, form and Registered to._
   _Amended by [spec 002](../002-firearm-identification/spec.md): origin (by its display label), year of manufacture, country of manufacture, importer name, and the original maker's marks are now part of "any recorded information"._
@@ -212,6 +214,7 @@ A collector exports their full collection (including photographs) to a standard 
   _Amended by [issue #46](https://github.com/exodious/HoploDex/issues/46): a search matches text anywhere inside a value, not only from the start of a word ("365" finds "P365 XL"). The index is trigram-tokenized; a search of one or two characters is matched with `LIKE` instead._
   _Amended by [spec 007](../007-document-preview/spec.md): the search also matches the names of attached documents (FR-015)._
   _Amended by [spec 022](../022-collection-sort/spec.md): search results are in the order the Sort by menu chooses (FR-006)._
+  _Amended by [spec 027](../027-acquisition-source/spec.md): search covers Acquired from and the How acquired name (027 FR-012)._
 - **FR-014**: System MUST allow the user to schedule a firearm under an insurance policy record (see FR-027), recording that firearm's own scheduled coverage amount under the policy. A firearm that is not scheduled is covered by the blanket policy in force (FR-036); blanket coverage is never assigned per firearm.
   _Amended by [spec 006](../006-accessory-links/spec.md): accessories count and are covered, scheduled and warned about as firearms are (006 FR-008, FR-009)._
 - **FR-015**: System MUST compute and display a value summary of the current (non-disposed) firearms in the collection, automatically recalculated whenever a firearm is added, edited, dispositioned, or deleted — without requiring the user to manually trigger the calculation. The summary MUST show the overall collection-wide total estimated replacement value, and MUST break that total down per insurance policy (the blanket policy in force, with its blanket total against its coverage limit, and each individually-scheduled firearm's value against its own scheduled amount), including a distinct grouping for firearms that no policy covers.

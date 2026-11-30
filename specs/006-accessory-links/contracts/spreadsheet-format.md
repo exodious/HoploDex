@@ -139,6 +139,8 @@ In export order (`ACCESSORY_COLUMNS`):
 | 20 | `mounted_on` | host identifier or blank | as "Mounted on" below |
 | 21 | `photo_filenames` | `;`-separated | ignored |
 
+_Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format.md): `acquisition_type` comes before `acquisition_source`, which now takes the entry rules and snapping._
+
 ## Record ID (`record_id`, FR-019, FR-022)
 
 - **Export** writes the record's identifier. It is never blank.

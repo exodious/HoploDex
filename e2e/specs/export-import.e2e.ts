@@ -44,6 +44,7 @@ const COLUMNS = [
   "accessories",
   "status",
   "estimated_value",
+  "acquisition_type",
   "acquisition_source",
   "acquisition_date",
   "acquisition_price",

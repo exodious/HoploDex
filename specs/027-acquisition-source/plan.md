@@ -34,16 +34,16 @@ Add an optional `acquisition_type` column to firearms and accessories (upgrade s
 |-------|-------------|-----------|------------------------------------|
 | US1 | `record-firearm.e2e.ts`: choose How acquired and type Acquired from on a firearm, read the record page; the same on an accessory | none: validation has no new error mechanism | US1-1, 3, 5 → Vitest (both forms); US1-2, 4, 6 → Rust (`acquisition_test.rs`) and Vitest (record pages) |
 | US2 | none: the upgrade's journey already has its E2E (009), which now runs this step | none | US2-1 → `release_upgrade_test.rs`; US2-2 → same file; US2-3 → Vitest (resumed draft without the new key) |
-| US3 | the US1 journey picks the firearm's source from the accessory form's suggestions | none | US3-1 to US3-5 → Rust (`entry_suggestions_test.rs`, `acquisition_test.rs`) and Vitest (both forms' settle) |
+| US3 | in the US1 journey, the accessory form's source snaps to the firearm's spelling | none | US3-1 to US3-5 → Rust (`entry_suggestions_test.rs`, `acquisition_test.rs`) and Vitest (both forms' settle) |
 | US4 | the same journey searches and groups both pages | none | US4-1 to US4-5 → Rust (`acquisition_test.rs`), Vitest (group menus) |
-| US5 | `export-import.e2e.ts`'s round trip carries the new column (its column list) | none | US5-1 to US5-5 → Rust (`acquisition_test.rs`, `import_template_test.rs`); US5-6 → Vitest (`ImportDialog.test.tsx`) |
+| US5 | none new: `export-import.e2e.ts`'s export-then-import test carries the new column, and its hand-made files name it | none | US5-1 to US5-5 → Rust (`acquisition_test.rs`); US5-6 → Vitest (`ImportDialog.test.tsx`) |
 
 ## Project Structure
 
 Changed:
 
 - `src-tauri/src/db/migrations/0006_acquisition_type.sql` (new), `db/mod.rs`
-- `src-tauri/src/models/{firearm,accessory}.rs` (the enum and the field), `models/record.rs` or `mod.rs` as the enum's home
+- `src-tauri/src/models/{firearm,accessory}.rs` (the enum, in `firearm.rs`, and the field), `models/mod.rs`
 - `src-tauri/src/services/{entry_text,suggestions,spreadsheet,import_template}.rs`
 - `src-tauri/src/commands/{firearms,accessories,import_export}.rs`
 - `src-tauri/examples/` (seed, showcase, fixtures that build inputs), tests

@@ -74,7 +74,8 @@ Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
 keys, `secure_delete` and `locking_mode = EXCLUSIVE`.
 
 Four trigram full-text indexes serve the searches: firearms', accessories' and
-document names' (`0002_fts5`) and insurance policies' (`0005_policy_search`),
+document names' (`0002_fts5`; `0006_acquisition_type` makes the first two again
+with the acquisition values) and insurance policies' (`0005_policy_search`),
 each kept in step by triggers; `commands/search_terms.rs` quotes what is typed
 for all of them. `db::reclaim_deleted_record` merges them after a record is
 deleted (a delete cascades through a mount, so either record's words may be in
