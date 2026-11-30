@@ -241,11 +241,14 @@ jobs:
         run: xvfb-run -a python3 e2e/scripts/quit-cleanup.py
       # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
-      # "Release-only tests"). The E2E build's profile and features, so its cache
-      # serves; after Quit cleanup and run even when E2E failed, so it neither
-      # changes nor blocks that run. --nocapture prints each case's time.
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
         if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        timeout-minutes: 20
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   windows-e2e:
@@ -310,11 +313,14 @@ jobs:
         run: powershell -ExecutionPolicy Bypass -File e2e/scripts/quit-cleanup.ps1
       # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
-      # "Release-only tests"). The E2E build's profile and features, so its cache
-      # serves; after Quit cleanup and run even when E2E failed, so it neither
-      # changes nor blocks that run. --nocapture prints each case's time.
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
         if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        timeout-minutes: 20
         env:
           TEMP: ${{ runner.temp }}
           TMP: ${{ runner.temp }}
@@ -376,9 +382,11 @@ jobs:
         run: python3 e2e/scripts/quit-cleanup.py
       # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
-      # "Release-only tests"). The E2E build's profile and features, so its cache
-      # serves; after Quit cleanup and run even when E2E failed, so it neither
-      # changes nor blocks that run. --nocapture prints each case's time.
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
         id: refusal
         if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
