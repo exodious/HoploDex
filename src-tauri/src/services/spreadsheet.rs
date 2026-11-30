@@ -1599,4 +1599,23 @@ mod tests {
         let read: Vec<_> = record.iter().map(unprotect_csv_cell).collect();
         assert_eq!(read, ["=1+1", "\tTab", "\rCR", "ok"]);
     }
+
+    #[test]
+    fn a_full_disk_while_writing_a_csv_row_is_disk_full() {
+        struct FullDisk;
+        impl std::io::Write for FullDisk {
+            fn write(&mut self, _: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::ErrorKind::StorageFull.into())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // Larger than the CSV writer's buffer, so writing the row itself fails.
+        let row = ["x".repeat(64 * 1024)];
+        let after_row = std::iter::from_fn(|| panic!("writing the first row should have failed"));
+        let err =
+            write_csv_table(FullDisk, &["a"], std::iter::once(row).chain(after_row)).unwrap_err();
+        assert_eq!(err.code, "DISK_FULL", "{}", err.message);
+    }
 }
