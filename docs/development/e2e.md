@@ -112,6 +112,12 @@ the run's first worker, and one up for each later one (worker `0-5` uses
 `relaunchApp()`, which kills it (SIGKILL, so no exit handler runs, like a
 crash), starts it again on the same sandbox, display and port, and opens a
 new session.
+On Linux, `killApp()` first freezes the app and kills its WebKit processes
+and the bwrap sandboxes they run in. Left behind, a web process exits on its
+own, and WebKitGTK 2.52's could abort doing that, which printed
+`free(): corrupted unsorted chunks` to the run's log. It's a WebKitGTK bug,
+fixed upstream in 2.54.1, not HoploDex's (#166). HoploDex's own helpers are
+left to see their parent die, as after a crash.
 Ending a WebDriver session alone doesn't close the app. The server runs
 scripts and dispatches keys in the page, so key presses are synthetic
 (untrusted) `KeyboardEvent`s; `e2e/support/ui.ts` already clicks and fills
