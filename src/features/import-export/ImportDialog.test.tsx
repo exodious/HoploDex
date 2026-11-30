@@ -1413,8 +1413,8 @@ describe("016 policy rows in the Import dialog", () => {
     expect(screen.queryByText(/A policy is kept or replaced/)).not.toBeInTheDocument();
   });
 
-  // 016 US2-3
-  it("asks before replacing a policy, counting it, without promising to keep photos", async () => {
+  // 016 US2-3, 025 US3-1
+  it("asks before replacing a policy, counting it and saying its documents are kept", async () => {
     const user = await importWith({ conflicts: [policyConflict()] });
 
     const group = screen.getByRole("radiogroup", { name: "Policies, row 1: Collector Schedule" });
@@ -1426,9 +1426,9 @@ describe("016 policy rows in the Import dialog", () => {
       within(confirm).getByRole("heading", { name: "Replace 1 insurance policy?" }),
     ).toBeInTheDocument();
     expect(confirm).toHaveTextContent(
-      "Their details will be overwritten with the spreadsheet's values.",
+      "Their details will be overwritten with the spreadsheet's values. Their documents are kept.",
     );
-    expect(confirm).not.toHaveTextContent(/photos and documents/);
+    expect(confirm).not.toHaveTextContent(/photos/);
     await user.click(within(confirm).getByRole("button", { name: "Replace policy" }));
 
     expect(importExportService.resolveImportConflicts).toHaveBeenCalledWith(
@@ -1452,6 +1452,7 @@ describe("016 policy rows in the Import dialog", () => {
     expect(
       within(confirm).getByRole("heading", { name: "Replace 1 firearm and 1 insurance policy?" }),
     ).toBeInTheDocument();
+    // 025 US3-2.
     expect(confirm).toHaveTextContent("Their photos and documents are kept.");
     expect(
       within(confirm).getByRole("button", { name: "Replace firearms and policies" }),

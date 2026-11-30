@@ -317,8 +317,28 @@ fn an_attachment_past_what_a_connection_reads_still_lists_and_only_it_fails_to_o
     assert_eq!(err.details.as_deref(), Some(&limit));
     assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
 
-    document_ops::delete_document(&db.conn, big_document, true).unwrap();
+    // And so does one holding the document (025 FR-007).
     photo_ops::delete_photo(&db.conn, big_photo, true).unwrap();
+    let err = export_ops::export_collection(
+        &db.conn,
+        dest.path(),
+        "export",
+        SpreadsheetFormat::Csv,
+        &records,
+        &mut |_, _| {},
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
+    assert_eq!(
+        err.message,
+        "old scan.pdf on Glock 19 is too large to export. HoploDex exports documents of at most \
+         31 MiB."
+    );
+    assert_eq!(err.details.as_deref(), Some(&limit));
+    assert_eq!(std::fs::read_dir(dest.path()).unwrap().count(), 0);
+
+    document_ops::delete_document(&db.conn, big_document, true).unwrap();
     assert_eq!(count(&db, "document_attachments"), 1);
     assert_eq!(count(&db, "photos"), 1);
 }

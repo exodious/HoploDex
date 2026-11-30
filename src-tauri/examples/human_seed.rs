@@ -1449,7 +1449,7 @@ mod sample_ids {
 /// identifier and mount columns of both tables.
 /// - `import-mounts-firearms.csv` + `import-accessories.csv`: pick the two
 ///   files together. A rifle, an optic on it, a suppressor on an upper, and
-///   more; every accessory column but `photo_filenames` is filled.
+///   more; every accessory column but the export-only ones is filled.
 /// - `import-collection.xlsx`: both tables as the two sheets of one workbook.
 /// - `import-accessory-mount-warnings.csv`: each of the four mount warnings
 ///   and a disposed record that can't be mounted.
@@ -1504,7 +1504,7 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
     write("import-mounts-firearms.csv", FIREARM_COLUMNS, &firearms);
 
     let accessories = vec![
-        // Every column but photo_filenames, on an optic mounted on the rifle.
+        // Every column but the export-only ones, on an optic mounted on the rifle.
         row(&[
             ("record_id", id::OPTIC),
             ("kind", "Optic"),

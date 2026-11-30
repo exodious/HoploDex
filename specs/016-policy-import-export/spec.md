@@ -124,6 +124,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 - **FR-004**: Policies have no documents yet (issue #118), so the export writes no policy documents; when #118 adds them, whether they are exported is decided with the rule that the export writes no documents for any record.
   _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record, and an import that changes a policy's details keeps them (019 FR-010). Exporting them is #291._
 - **FR-005**: When the export includes a policy, the export dialog's statement of what leaves the encrypted database MUST name insurance policies, with their policy numbers and the company's and agent's contacts (constitution V; as 005 FR-020 and 006 FR-021). The statement MUST be its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts." The dialog's counts MUST include the number of policies the chosen scope exports, and the export's success message MUST count the policies it wrote.
+  _Amended by [spec 025](../025-export-documents/spec.md): the sentence ends "…, the company's and agent's contacts and their documents."_
 - **FR-006**: The CSV export's result MUST name the policy file when one is written, as it names the accessory file.
 
 **Import**

@@ -392,6 +392,7 @@ fn us1_1_a_workbook_export_has_a_policies_sheet_with_every_field() {
             "Pat Alvarez",
             "+1 800 555 0142",
             "=SUM(A1) is not a formula here",
+            "",
         ]
     );
     let schedule = table_row(table, "Collector Schedule");
@@ -459,7 +460,7 @@ fn us1_4_an_export_with_no_policy_writes_no_policy_table() {
         .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names, ["out-accessories.csv", "out.csv", "out_photos"]);
+    assert_eq!(names, ["out-accessories.csv", "out.csv", "out_documents", "out_photos"]);
 
     let xlsx = export(&db, dir.path(), SpreadsheetFormat::Xlsx, "all", None);
     let sheets: Vec<String> =

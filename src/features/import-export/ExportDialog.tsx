@@ -40,8 +40,9 @@ function scopeCounts(scope: ExportScope): string {
   )} and ${counted(scope.policyCount, "insurance policy", "insurance policies")}`;
 }
 
-/** "49 firearms, 24 accessories, 5 insurance policies and 61 photos": policies
- * only when the export wrote any (016 contracts/ui.md §1). */
+/** "49 firearms, 24 accessories, 5 insurance policies, 61 photos and 5
+ * documents": policies only when the export wrote any (016 contracts/ui.md §1),
+ * documents after the photos (025 FR-008). */
 function exportedCounts(result: ExportResult): string {
   const parts = [
     counted(result.exportedFirearmCount, "firearm", "firearms"),
@@ -50,6 +51,7 @@ function exportedCounts(result: ExportResult): string {
       ? [counted(result.exportedPolicyCount, "insurance policy", "insurance policies")]
       : []),
     counted(result.exportedPhotoCount, "photo", "photos"),
+    counted(result.exportedDocumentCount, "document", "documents"),
   ];
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
@@ -97,8 +99,8 @@ function currentResults({
   return "Active firearms only.";
 }
 
-/** Export to a spreadsheet plus a sibling folder of original photos in a
- * single action (001 US5, FR-018, SC-005). It opens once the counts and the
+/** Export to a spreadsheet plus sibling folders of original photos and
+ * documents in a single action (001 US5, FR-018, SC-005; 025 FR-001). It opens once the counts and the
  * disclosure are read, so the note that names them is in its first frame and
  * the centred dialog doesn't move when they arrive (#116). */
 export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) {
@@ -276,6 +278,10 @@ function ExportForm({
               <dt>Photos</dt>
               <dd>{result.photosFolderPath}</dd>
             </div>
+            <div>
+              <dt>Documents</dt>
+              <dd>{result.documentsFolderPath}</dd>
+            </div>
           </dl>
         </div>
         <footer className="hd-dialog__footer">
@@ -356,7 +362,7 @@ function ExportForm({
         <p className="hd-privacy-note" role="note">
           <Icon name="alert" size={16} />
           <span>
-            The spreadsheet and the photos will be written to{" "}
+            The spreadsheet, the photos and the documents will be written to{" "}
             {folder ? (
               <strong className="hd-privacy-note__path">{folder.path}</strong>
             ) : (
@@ -368,10 +374,10 @@ function ExportForm({
               ? "serial numbers, values and registration details"
               : "serial numbers and values"}
             {includesAccessories &&
-              ", and accessories, with their serial numbers, values and photos"}
+              ", and accessories, with their serial numbers, values, photos and documents"}
             .
             {includesPolicies &&
-              " Insurance policies go too, with their policy numbers and the company’s and agent’s contacts."}
+              " Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents."}
           </span>
         </p>
 

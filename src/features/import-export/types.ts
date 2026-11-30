@@ -72,6 +72,9 @@ export interface ExportResult {
   exportedPolicyCount: number;
   /** Firearm and accessory photos together. */
   exportedPhotoCount: number;
+  documentsFolderPath: string;
+  /** Firearm, accessory and policy documents together (025 FR-008). */
+  exportedDocumentCount: number;
 }
 
 export interface ImportCollectionInput {

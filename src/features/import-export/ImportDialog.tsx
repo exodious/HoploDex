@@ -823,11 +823,10 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
         open={confirmingReplace}
         onOpenChange={setConfirmingReplace}
         title={`Replace ${describeRows(tableCounts(replacingRows))}?`}
-        description={
-          replacingRows.some((c) => c.table !== "policies")
-            ? "Their details will be overwritten with the spreadsheet's values. Their photos and documents are kept."
-            : "Their details will be overwritten with the spreadsheet's values."
-        }
+        // 025 FR-012: only a firearm or an accessory has photos.
+        description={`Their details will be overwritten with the spreadsheet's values. Their ${
+          replacingRows.some((c) => c.table !== "policies") ? "photos and documents" : "documents"
+        } are kept.`}
         confirmLabel={`Replace ${rowsNoun(replacingRows)}`}
         onConfirm={() => applyChoices(conflicts)}
       >

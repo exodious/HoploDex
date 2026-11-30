@@ -54,6 +54,7 @@ _Amended 2026-10-09 (#74, #68): `{base}` is `hoplodex-export-YYYYMMDD-HHMMSS`, o
   `a{accessory id}_{original filename}`.
 - `photo_filenames` lists them, separated by `;`, as before. Import ignores
   photos (001 FR-019).
+  _Amended by [spec 025](../../025-export-documents/contracts/spreadsheet-format.md): documents go to `{base}_documents/`, listed in `document_filenames`, and a `;` in a written photo or document name becomes `_`._
 
 **Which records** (FR-020):
 - **Whole collection**: every firearm and every accessory, active and

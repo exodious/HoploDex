@@ -19,7 +19,7 @@ use crate::models::firearm::{
     Condition, DispositionType, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
 };
 use crate::models::insurance_policy::{InsurancePolicyInput, validate_insurance_policy_input};
-use crate::models::record::{MountedEntry, RecordLabel, RecordRef};
+use crate::models::record::{DocumentOwner, MountedEntry, RecordLabel, RecordRef};
 use crate::services::attachments::safe_basename;
 use crate::services::cartridges::{CaliberSource, derive_caliber};
 use crate::services::chooser::{Chooser, ChosenPath, Pick, choose};
@@ -62,6 +62,9 @@ pub struct ExportResult {
     pub exported_policy_count: usize,
     /// Firearm and accessory photos together.
     pub exported_photo_count: usize,
+    pub documents_folder_path: PathBuf,
+    /// 025 FR-008: firearm, accessory and policy documents together.
+    pub exported_document_count: usize,
 }
 
 /// What `save_import_template` wrote (015 contracts/tauri-commands.md): the
@@ -815,16 +818,18 @@ pub mod ops {
         std::fs::OpenOptions::new().write(true).create_new(true).open(path)
     }
 
-    /// The name a photo is written under: `{prefix}{id}_{name}`, where
-    /// `name` is the stored name reduced to a basename, since a database
-    /// made before issue #68 may hold one with a path in it. Always one
-    /// normal component, so joined to the folder it stays inside it.
-    fn photo_file_name(prefix: &str, id: i64, stored: &str) -> String {
-        let name = format!("{prefix}{id}_{}", safe_basename(stored, "photo"));
+    /// The name a photo or document is written under: `{prefix}{id}_{name}`,
+    /// where `name` is the stored name reduced to a basename, since a database
+    /// made before issue #68 may hold one with a path in it, or `fallback`
+    /// when nothing is left. It holds no `;`, which separates the names in a
+    /// row's cell (025 FR-003). Always one normal component, so joined to the
+    /// folder it stays inside it.
+    fn attachment_file_name(prefix: &str, id: i64, stored: &str, fallback: &str) -> String {
+        let name = format!("{prefix}{id}_{}", safe_basename(stored, fallback).replace(';', "_"));
         let mut components = Path::new(&name).components();
         match (components.next(), components.next()) {
             (Some(std::path::Component::Normal(_)), None) => name,
-            _ => format!("{prefix}{id}_photo"),
+            _ => format!("{prefix}{id}_{fallback}"),
         }
     }
 
@@ -839,7 +844,7 @@ pub mod ops {
 
     /// Writes `bytes` into `folder` as a file named `name`, or `name` with a
     /// number when the folder already holds one by that name (two photos
-    /// of a record can share a name). Returns the name used.
+    /// or documents of a record can share a name). Returns the name used.
     fn write_new_file(folder: &Path, name: &str, bytes: &[u8]) -> std::io::Result<String> {
         use std::io::Write;
         for n in 1..=10_000 {
@@ -853,7 +858,29 @@ pub mod ops {
                 Err(e) => return Err(e),
             }
         }
-        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "too many photos of one name"))
+        Err(std::io::Error::new(std::io::ErrorKind::AlreadyExists, "too many files of one name"))
+    }
+
+    /// Rewords an `ATTACHMENT_TOO_LARGE` for the export: which file, on which
+    /// record (`record`), and the most an export reads of `plural`.
+    fn too_large_to_export(
+        mut err: CommandError,
+        filename: &str,
+        record: &str,
+        plural: &str,
+    ) -> CommandError {
+        err.message = format!(
+            "{filename} on {record} is too large to export. HoploDex exports {plural} of at \
+             most {}.",
+            crate::models::rules::size_label(crate::db::MAX_VALUE_BYTES as u64)
+        );
+        err
+    }
+
+    fn could_not_write(what: &str, e: std::io::Error) -> CommandError {
+        CommandError::from_io(&e, || {
+            CommandError::new("INTERNAL_ERROR", format!("Could not write {what} file: {e}"))
+        })
     }
 
     /// Writes the record's photos into the photos folder as
@@ -872,26 +899,108 @@ pub mod ops {
         for listed in &photos {
             // One original in memory at a time.
             let photo = match get_photo(conn, listed.id) {
-                Err(mut err) if err.code == "ATTACHMENT_TOO_LARGE" => {
+                Err(err) if err.code == "ATTACHMENT_TOO_LARGE" => {
                     let record = mounts::label(conn, owner)?
                         .map_or_else(|| owner.noun().to_owned(), |l| mounts::record_name(&l));
-                    err.message = format!(
-                        "{} on {record} is too large to export. HoploDex exports photos of at \
-                         most {}.",
-                        listed.original_filename,
-                        crate::models::rules::size_label(crate::db::MAX_VALUE_BYTES as u64)
-                    );
-                    return Err(err);
+                    let name = &listed.original_filename;
+                    return Err(too_large_to_export(err, name, &record, "photos"));
                 }
                 found => found?,
             };
-            let dest_name = photo_file_name(prefix, owner.id(), &photo.original_filename);
+            let dest_name =
+                attachment_file_name(prefix, owner.id(), &photo.original_filename, "photo");
             let dest_name = write_new_file(photos_folder_path, &dest_name, &photo.original_bytes)
-                .map_err(|e| {
-                CommandError::from_io(&e, || {
-                    CommandError::new("INTERNAL_ERROR", format!("Could not write photo file: {e}"))
+                .map_err(|e| could_not_write("photo", e))?;
+            names.push(dest_name);
+            *counted += 1;
+        }
+        Ok(names.join(";"))
+    }
+
+    /// The name an export's messages give a document's owner.
+    fn owner_name(conn: &Connection, owner: DocumentOwner) -> Result<String, CommandError> {
+        let record = match owner {
+            DocumentOwner::Firearm(id) => RecordRef::Firearm(id),
+            DocumentOwner::Accessory(id) => RecordRef::Accessory(id),
+            DocumentOwner::Policy(id) => {
+                return conn
+                    .query_row(
+                        "SELECT name FROM insurance_policies WHERE id = :id",
+                        named_params! { ":id": id },
+                        |row| row.get(0),
+                    )
+                    .map_err(CommandError::from_db);
+            }
+        };
+        Ok(mounts::label(conn, record)?
+            .map_or_else(|| record.noun().to_owned(), |l| mounts::record_name(&l)))
+    }
+
+    /// The owners with a document, so only those are asked for theirs.
+    fn owners_with_documents(conn: &Connection) -> Result<HashSet<DocumentOwner>, CommandError> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT DISTINCT firearm_id, accessory_id, policy_id FROM document_attachments",
+            )
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(match (row.get(0)?, row.get(1)?, row.get(2)?) {
+                    (Some(id), _, _) => Some(DocumentOwner::Firearm(id)),
+                    (None, Some(id), _) => Some(DocumentOwner::Accessory(id)),
+                    (None, None, Some(id)) => Some(DocumentOwner::Policy(id)),
+                    _ => None,
                 })
-            })?;
+            })
+            .map_err(CommandError::from_db)?;
+        let mut owners = HashSet::new();
+        for row in rows {
+            owners.extend(row.map_err(CommandError::from_db)?);
+        }
+        Ok(owners)
+    }
+
+    /// 025 FR-001, FR-002: writes the owner's documents into the documents
+    /// folder, in the record page's order, and returns the names for the row's
+    /// `document_filenames` cell. `counted` gains one per document. A record
+    /// can hold a gigabyte of them, so a stop is heard before each one.
+    fn write_documents(
+        conn: &Connection,
+        documents_folder_path: &Path,
+        owner: DocumentOwner,
+        counted: &mut usize,
+        is_cancelled: &dyn Fn() -> bool,
+    ) -> Result<String, CommandError> {
+        use crate::commands::documents::mark_untrusted;
+        use crate::commands::documents::ops::{get_document, list_documents};
+        let prefix = match owner {
+            DocumentOwner::Firearm(_) => "",
+            DocumentOwner::Accessory(_) => "a",
+            DocumentOwner::Policy(_) => "p",
+        };
+        let documents = list_documents(conn, owner)?;
+        let mut names = Vec::with_capacity(documents.len());
+        for listed in &documents {
+            if is_cancelled() {
+                return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
+            }
+            // One document in memory at a time (025 FR-010).
+            let document = match get_document(conn, listed.id) {
+                Err(err) if err.code == "ATTACHMENT_TOO_LARGE" => {
+                    let record = owner_name(conn, owner)?;
+                    let name = &listed.original_filename;
+                    return Err(too_large_to_export(err, name, &record, "documents"));
+                }
+                found => found?,
+            };
+            let dest_name =
+                attachment_file_name(prefix, owner.id(), &document.original_filename, "document");
+            let dest_name = write_new_file(documents_folder_path, &dest_name, &document.file_bytes)
+                .map_err(|e| could_not_write("document", e))?;
+            // 025 FR-011: marked as the copy opened in another app is. Unlike
+            // that copy, a folder that can't hold the mark (a FAT drive, some
+            // shares) still takes the document.
+            let _ = mark_untrusted(&documents_folder_path.join(&dest_name));
             names.push(dest_name);
             *counted += 1;
         }
@@ -905,6 +1014,7 @@ pub mod ops {
     /// folder has used (issue #74).
     struct ExportFiles {
         photos_folder: PathBuf,
+        documents_folder: PathBuf,
         spreadsheet: std::fs::File,
         spreadsheet_path: PathBuf,
         /// A CSV export's other tables' files (006 FR-020, 016 FR-001), each
@@ -925,8 +1035,8 @@ pub mod ops {
 
     impl ExportFiles {
         /// Reserves `base_name`, or the first of `{base_name}-2`, `-3`, ...
-        /// that is free: its photos folder by `create_dir` (which fails on
-        /// an existing one, empty or not) and its files by `create_new`, one
+        /// that is free: its photos and documents folders by `create_dir` (which
+        /// fails on an existing one, empty or not) and its files by `create_new`, one
         /// for each of `tables` beside the firearm file in a CSV export. A
         /// name is free only if all of its outputs are, so nothing of
         /// another export is ever touched.
@@ -955,12 +1065,21 @@ pub mod ops {
                     Err(e) if taken(&e) => continue,
                     Err(e) => return Err(failed("the photos folder", &photos_folder, e)),
                 }
+                let documents_folder = destination_folder.join(format!("{base}_documents"));
+                if let Err(e) = std::fs::create_dir(&documents_folder) {
+                    let _ = std::fs::remove_dir(&photos_folder);
+                    if taken(&e) {
+                        continue;
+                    }
+                    return Err(failed("the documents folder", &documents_folder, e));
+                }
                 let spreadsheet_path =
                     destination_folder.join(format!("{base}.{}", format.extension()));
                 let spreadsheet = match create_new(&spreadsheet_path) {
                     Ok(file) => file,
                     Err(e) => {
                         let _ = std::fs::remove_dir(&photos_folder);
+                        let _ = std::fs::remove_dir(&documents_folder);
                         if taken(&e) {
                             continue;
                         }
@@ -969,6 +1088,7 @@ pub mod ops {
                 };
                 let mut reserved = Self {
                     photos_folder,
+                    documents_folder,
                     spreadsheet,
                     spreadsheet_path,
                     siblings: Vec::new(),
@@ -1015,7 +1135,7 @@ pub mod ops {
         }
 
         /// Removes what a reservation made before anything is written: its
-        /// files, and its photos folder with `remove_dir`, which leaves it if
+        /// files, and its two folders with `remove_dir`, which leaves one if
         /// anything has appeared in it.
         fn unreserve(mut self) {
             for (_, file, path) in std::mem::take(&mut self.siblings) {
@@ -1025,6 +1145,7 @@ pub mod ops {
             drop(self.spreadsheet);
             let _ = std::fs::remove_file(&self.spreadsheet_path);
             let _ = std::fs::remove_dir(&self.photos_folder);
+            let _ = std::fs::remove_dir(&self.documents_folder);
         }
 
         /// Removes everything this export made.
@@ -1036,17 +1157,21 @@ pub mod ops {
             drop(self.spreadsheet);
             let _ = std::fs::remove_file(&self.spreadsheet_path);
             let _ = std::fs::remove_dir_all(&self.photos_folder);
+            let _ = std::fs::remove_dir_all(&self.documents_folder);
         }
     }
 
     /// The policies with these ids, in id order, as the policy table's rows
     /// (016 FR-002): stored values, nothing worked out from them.
-    fn policy_rows(conn: &Connection, ids: &[i64]) -> Result<Vec<PolicyExportRow>, CommandError> {
+    fn policy_rows(
+        conn: &Connection,
+        ids: &[i64],
+    ) -> Result<Vec<(i64, PolicyExportRow)>, CommandError> {
         let mut stmt = conn
             .prepare(
                 "SELECT uid, name, policy_number, insurance_company, blanket_coverage_limit,
                         effective_start_date, effective_end_date, company_contact, agent_name,
-                        agent_contact, notes
+                        agent_contact, notes, id
                  FROM insurance_policies
                  WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id",
             )
@@ -1056,7 +1181,7 @@ pub mod ops {
         };
         let rows = stmt
             .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
-                Ok(PolicyExportRow {
+                let row_of = PolicyExportRow {
                     record_id: text(row, 0)?,
                     name: text(row, 1)?,
                     policy_number: text(row, 2)?,
@@ -1068,7 +1193,10 @@ pub mod ops {
                     agent_name: text(row, 8)?,
                     agent_contact: text(row, 9)?,
                     notes: text(row, 10)?,
-                })
+                    // Filled once the policy's documents are written.
+                    document_filenames: String::new(),
+                };
+                Ok((row.get(11)?, row_of))
             })
             .map_err(CommandError::from_db)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
@@ -1102,6 +1230,20 @@ pub mod ops {
             graph.host_of(record).and_then(|host| host_uids.get(&host)).cloned().unwrap_or_default()
         };
         let with_photos = records_with_photos(conn)?;
+        let with_documents = owners_with_documents(conn)?;
+        let mut exported_document_count = 0usize;
+        let mut documents_of = |owner: DocumentOwner| -> Result<String, CommandError> {
+            if !with_documents.contains(&owner) {
+                return Ok(String::new());
+            }
+            write_documents(
+                conn,
+                &files.documents_folder,
+                owner,
+                &mut exported_document_count,
+                is_cancelled,
+            )
+        };
         let firearms = load_by_id(
             conn,
             "firearms",
@@ -1140,6 +1282,7 @@ pub mod ops {
             } else {
                 String::new()
             };
+            let document_filenames = documents_of(DocumentOwner::Firearm(*id))?;
             firearm_rows.push(FirearmExportRow {
                 record_id: firearm.uid.clone(),
                 make: firearm.make.clone(),
@@ -1187,6 +1330,7 @@ pub mod ops {
                 registered_to: firearm.registered_to.clone().unwrap_or_default(),
                 mounted_on: mounted_on(owner),
                 photo_filenames,
+                document_filenames,
             });
             done += 1;
             on_progress(done, total);
@@ -1207,6 +1351,7 @@ pub mod ops {
             } else {
                 String::new()
             };
+            let document_filenames = documents_of(DocumentOwner::Accessory(*id))?;
             accessory_rows.push(AccessoryExportRow {
                 record_id: accessory.uid.clone(),
                 kind: name_of(&kinds, Some(accessory.accessory_kind_id)),
@@ -1232,10 +1377,23 @@ pub mod ops {
                 scheduled_coverage_amount: dollars_to_string(accessory.scheduled_coverage_amount),
                 mounted_on: mounted_on(owner),
                 photo_filenames,
+                document_filenames,
             });
             done += 1;
             on_progress(done, total);
         }
+
+        let mut exported_policies = Vec::with_capacity(policy_rows.len());
+        for (id, mut row) in policy_rows {
+            if is_cancelled() {
+                return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
+            }
+            row.document_filenames = documents_of(DocumentOwner::Policy(id))?;
+            exported_policies.push(row);
+            done += 1;
+            on_progress(done, total);
+        }
+        let policy_rows = exported_policies;
 
         if is_cancelled() {
             return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
@@ -1269,10 +1427,6 @@ pub mod ops {
                 has_policies.then_some(policy_rows.as_slice()),
             )?,
         }
-        if has_policies {
-            on_progress(total, total);
-        }
-
         Ok(ExportResult {
             spreadsheet_path: files.spreadsheet_path.clone(),
             accessory_spreadsheet_path,
@@ -1282,6 +1436,8 @@ pub mod ops {
             exported_accessory_count: accessory_rows.len(),
             exported_policy_count: policy_rows.len(),
             exported_photo_count,
+            documents_folder_path: files.documents_folder.clone(),
+            exported_document_count,
         })
     }
 

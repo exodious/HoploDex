@@ -223,6 +223,7 @@ A collector exports their full collection (including photographs) to a standard 
 - **FR-017**: System MUST display a visible warning when the combined estimated replacement value of all active firearms that are not individually scheduled exceeds the recorded blanket coverage limit of the blanket policy in force.
   _Amended by [spec 006](../006-accessory-links/spec.md): accessories count and are covered, scheduled and warned about as firearms are (006 FR-008, FR-009)._
 - **FR-018**: System MUST allow the user to export the full collection's recorded data to a widely-supported spreadsheet format (CSV, Excel, or LibreOffice Calc) and export all stored photographs in their original file format alongside it.
+  _Amended by [spec 025](../025-export-documents/spec.md): export also writes every attached document, of firearms, accessories and insurance policies, in its original format, and each record's row lists its own._
   _Amended by [spec 005](../005-regulated-item-types/spec.md): export adds four registration columns and names registration details in its disclosure._
   _Amended by [spec 002](../002-firearm-identification/spec.md): the exported data now includes seven more columns — see [contracts/spreadsheet-format.md](../002-firearm-identification/contracts/spreadsheet-format.md)._
   _Amended by [spec 004](../004-cartridges-action-types/spec.md): the exported data gains `cartridge` and `action_type` columns after `caliber`._

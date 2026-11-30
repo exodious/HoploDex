@@ -48,9 +48,10 @@ const PARTIAL_VALUES_OK: &[(&str, &str)] = &[
     ("pending_changes", "mode"),
 ];
 
-/// Spreadsheet columns no import sample needs: `photo_filenames` is written
-/// on export and ignored on import (001 FR-019).
-const NOT_IMPORTED: &[&str] = &["photo_filenames"];
+/// Spreadsheet columns no import sample needs: `photo_filenames` and
+/// `document_filenames` are written on export and ignored on import
+/// (001 FR-019, 025 FR-006).
+const NOT_IMPORTED: &[&str] = &["photo_filenames", "document_filenames"];
 
 /// Tables that hold no user data: migration bookkeeping, the seeded lookup
 /// lists (firearm types, 004's action types and their mapping, 004 research.md

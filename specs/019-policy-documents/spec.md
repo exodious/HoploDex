@@ -128,6 +128,7 @@ The collector searches the collection for a word that is only in the name of a p
 
 1. **Given** a policy's document whose name holds a word no firearm or accessory has, **When** the user searches the collection or the Accessories page for that word, **Then** nothing is found (FR-009).
 2. **Given** a database with a policy's document, **When** the user exports the collection, **Then** neither the document's name nor its content is in anything the export writes (FR-010).
+   _Superseded by [spec 025](../025-export-documents/spec.md): the export now writes the document._
 
 ---
 
@@ -157,6 +158,7 @@ The collector searches the collection for a word that is only in the name of a p
 - **FR-008**: Opening a database made by an earlier release MUST upgrade it with a backup made first, in one step that keeps every existing document's owner, name, type, date, identifier and content, and that either completes or leaves the file unchanged (009 FR-013, FR-020, FR-023). The firearm and accessory searches MUST find the same records by document names after the upgrade as before.
 - **FR-009**: A policy's document MUST NOT make any firearm or accessory appear in the collection or Accessories search results; those searches keep finding a record only by its own documents' names (007 FR-015). No search finds a policy's documents in this feature; a search on the Insurance page is #290..
 - **FR-010**: Export MUST NOT write a policy's documents yet, as it writes no firearm's or accessory's; exporting documents, a policy's with every other record's, is tracked by #291. Import MUST keep a policy's documents when it changes the policy's details.
+  _Superseded by [spec 025](../025-export-documents/spec.md): the export writes every record's documents, a policy's included. Import still keeps a policy's documents._
 - **FR-011**: Adding or removing a policy's document MUST be saved at once and MUST mark the database as having changes since its last backup, as a firearm's document does (003). A policy form's unsaved input kept at a lock (003 FR-039) is unchanged.
 - **FR-012**: Nothing in a log line about a policy's document may name the document, the policy or its content (013 FR-016, unchanged).
 - **FR-013**: The human-testing seed MUST include a policy with at least one document, and the screenshot walk MUST include a policy's page with its Documents section.

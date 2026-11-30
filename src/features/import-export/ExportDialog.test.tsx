@@ -98,6 +98,24 @@ describe("ExportDialog disclosure (Constitution V: what leaves the device, and w
     expect(note).toHaveTextContent(/folder you choose/i);
   });
 
+  it("says the documents are written with the spreadsheet and the photos, and asks nothing more (025 US2-1, US2-3)", async () => {
+    const user = userEvent.setup();
+    await renderDialog();
+    const note = screen.getByRole("note");
+    expect(note).toHaveTextContent(
+      "The spreadsheet, the photos and the documents will be written to the folder you choose,",
+    );
+
+    await chooseFolder(user, "/tmp/a");
+
+    expect(note).toHaveTextContent(
+      "The spreadsheet, the photos and the documents will be written to /tmp/a,",
+    );
+    expect(screen.getAllByRole("note")).toHaveLength(1);
+    expect(screen.queryByRole("checkbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   it("names the chosen destination folder in the notice before the user confirms", async () => {
     const user = userEvent.setup();
     await renderDialog();
@@ -230,13 +248,13 @@ describe("ExportDialog with accessories (006 US5)", () => {
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
   });
 
-  it("names accessories, with their serial numbers, values and photos, when the export includes one", async () => {
+  it("names accessories, with their serial numbers, values, photos and documents, when the export includes one", async () => {
     mockScope(scope({ includesAccessories: true, includesRegistration: false }));
     await renderDialog();
 
     await waitFor(() =>
       expect(screen.getByRole("note")).toHaveTextContent(
-        "accessories, with their serial numbers, values and photos",
+        "accessories, with their serial numbers, values, photos and documents",
       ),
     );
   });
@@ -247,10 +265,12 @@ describe("ExportDialog with accessories (006 US5)", () => {
 
     await waitFor(() =>
       expect(screen.getByRole("note")).toHaveTextContent(
-        "accessories, with their serial numbers, values and photos",
+        "accessories, with their serial numbers, values, photos and documents",
       ),
     );
-    const sentence = sentenceWith("accessories, with their serial numbers, values and photos");
+    const sentence = sentenceWith(
+      "accessories, with their serial numbers, values, photos and documents",
+    );
     expect(sentence).toContain("registration details");
   });
 
@@ -281,9 +301,11 @@ describe("ExportDialog with accessories (006 US5)", () => {
       spreadsheetPath: "/out/hoplodex-export-20261001-120000.csv",
       accessorySpreadsheetPath: "/out/hoplodex-export-20261001-120000-accessories.csv",
       photosFolderPath: "/out/hoplodex-export-20261001-120000_photos",
+      documentsFolderPath: "/out/hoplodex-export-20261001-120000_documents",
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPhotoCount: 1,
+      exportedDocumentCount: 1,
       exportedPolicyCount: 0,
       policySpreadsheetPath: null,
     });
@@ -304,9 +326,11 @@ describe("ExportDialog with accessories (006 US5)", () => {
       spreadsheetPath: "/out/hoplodex-export-20261001-120000.xlsx",
       accessorySpreadsheetPath: null,
       photosFolderPath: "/out/hoplodex-export-20261001-120000_photos",
+      documentsFolderPath: "/out/hoplodex-export-20261001-120000_documents",
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPhotoCount: 1,
+      exportedDocumentCount: 1,
       exportedPolicyCount: 0,
       policySpreadsheetPath: null,
     });
@@ -325,7 +349,7 @@ describe("ExportDialog with accessories (006 US5)", () => {
 // 016 contracts/ui.md §1 (016 FR-005, FR-006).
 describe("ExportDialog with insurance policies (016 US3)", () => {
   const POLICY_SENTENCE =
-    "Insurance policies go too, with their policy numbers and the company’s and agent’s contacts.";
+    "Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents.";
 
   it("counts the policies the scope exports (016 US3-2)", async () => {
     mockScope(scope({ firearmCount: 49, accessoryCount: 24, policyCount: 5 }));
@@ -399,10 +423,12 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: "/out/x-policies.csv",
       photosFolderPath: "/out/x_photos",
+      documentsFolderPath: "/out/x_documents",
       exportedFirearmCount: 49,
       exportedAccessoryCount: 24,
       exportedPolicyCount: 5,
       exportedPhotoCount: 61,
+      exportedDocumentCount: 5,
     });
     mockScope(scope({ policyCount: 5 }));
     await renderDialog();
@@ -412,12 +438,14 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
 
     expect(
       await screen.findByText(
-        "Exported 49 firearms, 24 accessories, 5 insurance policies and 61 photos.",
+        "Exported 49 firearms, 24 accessories, 5 insurance policies, 61 photos and 5 documents.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText("Firearms")).toBeInTheDocument();
     expect(screen.getByText("Policies")).toBeInTheDocument();
     expect(screen.getByText("/out/x-policies.csv")).toBeInTheDocument();
+    // 025 FR-008: the documents folder, after the photos'.
+    expect(screen.getByText("Documents").nextElementSibling).toHaveTextContent("/out/x_documents");
   });
 
   it("leaves policies out of the headline when none were exported", async () => {
@@ -427,10 +455,12 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: null,
       photosFolderPath: "/out/x_photos",
+      documentsFolderPath: "/out/x_documents",
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPolicyCount: 0,
       exportedPhotoCount: 1,
+      exportedDocumentCount: 1,
     });
     await renderDialog();
 
@@ -438,7 +468,7 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
     await user.click(screen.getByRole("button", { name: "Export" }));
 
     expect(
-      await screen.findByText("Exported 3 firearms, 2 accessories and 1 photo."),
+      await screen.findByText("Exported 3 firearms, 2 accessories, 1 photo and 1 document."),
     ).toBeInTheDocument();
   });
 });
@@ -464,9 +494,11 @@ describe("ExportDialog folder from the backend's chooser", () => {
       spreadsheetPath: "/out/a.csv",
       accessorySpreadsheetPath: null,
       photosFolderPath: "/out/a_photos",
+      documentsFolderPath: "/out/a_documents",
       exportedFirearmCount: 1,
       exportedAccessoryCount: 0,
       exportedPhotoCount: 0,
+      exportedDocumentCount: 0,
       exportedPolicyCount: 0,
       policySpreadsheetPath: null,
     });
@@ -545,9 +577,11 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     spreadsheetPath: "/out/hoplodex-export-20261001-120000.csv",
     accessorySpreadsheetPath: null,
     photosFolderPath: "/out/hoplodex-export-20261001-120000_photos",
+    documentsFolderPath: "/out/hoplodex-export-20261001-120000_documents",
     exportedFirearmCount: 1,
     exportedAccessoryCount: 0,
     exportedPhotoCount: 0,
+    exportedDocumentCount: 0,
     exportedPolicyCount: 0,
     policySpreadsheetPath: null,
   };
