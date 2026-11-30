@@ -1,4 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
@@ -233,9 +234,60 @@ export async function waitForAppToQuit(timeout = 15000) {
 }
 
 /**
+ * The WebKit processes (web, network) the app at `pid` started on Linux, with
+ * the bwrap sandboxes they run in, each process before the sandbox it runs in.
+ * HoploDex's own helpers aren't among them.
+ */
+function webKitProcessesOf(pid: number): number[] {
+  const parent = new Map<number, number>();
+  const name = new Map<number, string>();
+  for (const entry of fs.readdirSync("/proc")) {
+    if (!/^\d+$/.test(entry)) continue;
+    let stat: string;
+    try {
+      stat = fs.readFileSync(`/proc/${entry}/stat`, "utf-8");
+    } catch {
+      continue; // ended meanwhile
+    }
+    // "<pid> (<name>) <state> <ppid> ...", and the name may hold ") ".
+    const close = stat.lastIndexOf(")");
+    name.set(Number(entry), stat.slice(stat.indexOf("(") + 1, close));
+    parent.set(Number(entry), Number(stat.slice(close + 2).split(" ")[1]));
+  }
+  // Both walks are bounded: a pid reused while /proc was read could make the
+  // parents it lists loop.
+  const isAppDescendant = (child: number) => {
+    let up = parent.get(child);
+    for (let steps = 0; up !== undefined && up > 0 && steps < parent.size; steps++) {
+      if (up === pid) return true;
+      up = parent.get(up);
+    }
+    return false;
+  };
+  const web = [...name.keys()].filter(
+    (p) => name.get(p)!.startsWith("WebKit") && isAppDescendant(p),
+  );
+  const sandboxes = new Set<number>();
+  for (const p of web) {
+    let up = parent.get(p)!;
+    while (name.get(up) === "bwrap" && !sandboxes.has(up)) {
+      sandboxes.add(up);
+      up = parent.get(up)!;
+    }
+  }
+  return [...web, ...sandboxes];
+}
+
+/**
  * Kills the app at once, with SIGKILL, so it runs no exit handler: a
  * faithful crash. A test of what a clean exit leaves behind uses the app's
  * own quit, or e2e/scripts/quit-cleanup.py.
+ *
+ * On Linux it first freezes the app, so it starts nothing more, and kills its
+ * WebKit processes. Left behind, each would exit on its own, and WebKitGTK
+ * 2.52's web process could abort doing that, a WebKitGTK bug fixed upstream
+ * (#166). HoploDex's own helpers are left to see their parent die, as after a
+ * crash.
  */
 export async function killApp() {
   const child = state.app;
@@ -243,6 +295,16 @@ export async function killApp() {
   state.app = undefined;
   if (running(child)) {
     const exited = new Promise((resolve) => child.once("exit", resolve));
+    if (process.platform === "linux" && child.pid !== undefined) {
+      child.kill("SIGSTOP");
+      for (const pid of webKitProcessesOf(child.pid)) {
+        try {
+          process.kill(pid, "SIGKILL");
+        } catch {
+          // already gone
+        }
+      }
+    }
     child.kill("SIGKILL");
     await exited;
   }
