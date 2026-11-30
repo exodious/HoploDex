@@ -127,7 +127,8 @@ The row selection (023 FR-007, 023 research.md §7) is general, for every bulk
 action: `selection.ts`'s `useSelection` holds the page's selected records as
 `kind:id` keys and drops those the list stops holding, and it lives in the page,
 so leaving the page clears it. `GroupedTable` takes a `selection` (its
-`isSelected`, a stable `toggle` and a `label`) and draws a first column of
+`isSelected`, and a `toggle` and `label` kept stable apart from it, so a tick
+renders only its own row) and draws a first column of
 `Checkbox`es (`hideLabel`: the row names each box); the tiles draw the same box
 in a corner. `SelectionBar` sits between the toolbar and the list while anything
 is selected and holds the bulk actions, Mark verified today, behind a
