@@ -305,7 +305,7 @@ description: "Tasks for 023 value and verification dates"
 **Purpose**: the Filter and Sort entries and the lists' lines (research.md §6).
 
 - [ ] T045 Rebase onto `origin/main` once spec 021 (PR #294) and spec 022 have merged. If either hasn't, append `paused` to the status file naming it, and wait. Renumber the step if 019's `0004_policy_documents` merged first (research.md §1). Run the whole gate.
-- [ ] T046 [P] [US2] In src-tauri/tests/list_firearms_test.rs and src-tauri/tests/list_accessories_test.rs, test `valueUpdated: "over"` and `lastVerified: "over"`:
+- [x] T046 [P] [US2] In src-tauri/tests/list_firearms_test.rs and src-tauri/tests/list_accessories_test.rs, test `valueUpdated: "over"` and `lastVerified: "over"`:
   - each period;
   - undated records included;
   - records with no value left out of the value filter;
@@ -322,11 +322,11 @@ description: "Tasks for 023 value and verification dates"
   - extend `filtersOn` and Reset all.
 
   Test them in src/features/browse/FilterMenu.test.tsx, src/features/browse/SortMenu.test.tsx and src/features/browse/CollectionPage.test.tsx (US2-4).
-- [ ] T050 [US2] Add the dates' lines to src/features/browse/BrowseList.tsx, src/features/browse/BrowseTiles.tsx and the Accessories page's list and tiles (contracts/ui-review-dates.md §5), after 022's sort line, with Vitest tests.
-- [ ] T051 [US2] In e2e/specs/browse-search.e2e.ts, add the filter and sort steps of US2-1 and US2-2 to `describe("023 US2 - …")` there, per plan.md's Test Levels.
-- [ ] T052 [US4] Add the Filter menu's words to T035's journey (US4-2).
-- [ ] T053 [US5] Add the Accessories filter to T039's journey (US5-2).
-- [ ] T054 [US2] In src-tauri/tests/export_test.rs and src/features/import-export/ExportDialog.test.tsx, test that "Current results" carries the new filters (US2-5, FR-015). Wire them wherever 021 passes its photo filter.
+- [x] T050 [US2] Add the dates' lines to src/features/browse/BrowseList.tsx, src/features/browse/BrowseTiles.tsx and the Accessories page's list and tiles (contracts/ui-review-dates.md §5), after 022's sort line, with Vitest tests.
+- [x] T051 [US2] In e2e/specs/browse-search.e2e.ts, add the filter and sort steps of US2-1 and US2-2 to `describe("023 US2 - …")` there, per plan.md's Test Levels.
+- [x] T052 [US4] Add the Filter menu's words to T035's journey (US4-2).
+- [x] T053 [US5] Add the Accessories filter to T039's journey (US5-2).
+- [x] T054 [US2] In src-tauri/tests/export_test.rs and src/features/import-export/ExportDialog.test.tsx, test that "Current results" carries the new filters (US2-5, FR-015). Wire them wherever 021 passes its photo filter.
 
 ---
 

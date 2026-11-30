@@ -1,7 +1,7 @@
 // Helpers for 023's journeys: the record page's notes, the days the app shows,
 // and records made with dates through the backend (setup, not timed).
 
-import { $, browser, invokeCommand, settle } from "./ui";
+import { $, browser, invokeCommand, openMenu, settle } from "./ui";
 
 /** A local calendar date `days` from today, as YYYY-MM-DD. */
 export function isoDaysFromNow(days: number): string {
@@ -106,4 +106,41 @@ export async function selectionBox(name: string): Promise<WebdriverIO.Element> {
     { timeout: 5000, timeoutMsg: `no selection box for "${name}"` },
   );
   return $(`[id="${id}"]`).getElement();
+}
+
+/** Chooses `choice` in the Filter menu's `group` ("Value updated", "Last
+ * verified"), whose choices can read alike (023 contracts/ui-review-dates.md §6). */
+export async function filterBy(group: string, choice: string) {
+  await openMenu('button[aria-haspopup="menu"][aria-label^="Filter"]');
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (heading: string, text: string) => {
+          const section = [
+            ...document.querySelectorAll<HTMLElement>('[role="menu"] [role="group"]'),
+          ].find((g) => {
+            const id = g.getAttribute("aria-labelledby");
+            return id !== null && document.getElementById(id)?.textContent?.trim() === heading;
+          });
+          const item = [
+            ...(section?.querySelectorAll<HTMLElement>('[role="menuitemradio"]') ?? []),
+          ].find((m) => (m.textContent ?? "").trim() === text);
+          item?.click();
+          return Boolean(item);
+        },
+        group,
+        choice,
+      ),
+    { timeout: 5000, timeoutMsg: `no "${choice}" under "${group}" in the Filter menu` },
+  );
+  await settle();
+}
+
+/** The quiet lines under each listed record's name, in list order. */
+export async function listedLines(): Promise<string[]> {
+  return browser.execute(() =>
+    [...document.querySelectorAll<HTMLElement>(".hd-row__names .hd-mountline")].map((p) =>
+      (p.textContent ?? "").trim(),
+    ),
+  );
 }
