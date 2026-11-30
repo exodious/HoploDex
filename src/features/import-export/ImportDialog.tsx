@@ -263,9 +263,10 @@ function importEndedMessage(e: CommandFailure, saved: number) {
 const SNAPPED_FIELD_LABELS: Partial<Record<SnappedValue["field"], string>> = {
   registrationForm: "Form",
   registeredTo: "Registered to",
+  acquisitionSource: "Acquired from",
 };
 
-/** Import firearm records, without photos, from a spreadsheet (001 US5,
+/** Import firearm records, without photos or documents, from a spreadsheet (001 US5,
  * FR-019). Failed rows are reported individually without discarding the
  * rest (001 FR-020); rows matching an existing record are resolved one by one
  * or all at once (001 FR-026). */
@@ -275,7 +276,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       open={open}
       onOpenChange={onOpenChange}
       title="Import from a spreadsheet"
-      description="Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards."
+      description="Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos and documents aren't imported; add them to each record afterwards."
       size="lg"
       bare
     >

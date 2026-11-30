@@ -12,6 +12,12 @@ export function snapNote(changedBy: "catalog" | "record", value: string): string
 export function entryTextError(label: string, text: string): string | undefined {
   const trimmed = text.trim();
   if (Array.from(trimmed).length > 100) return `${label} can be at most 100 characters.`;
-  if (/\p{Cc}/u.test(trimmed)) return `${label} can't contain control characters.`;
+  return controlCharacterError(label, trimmed);
+}
+
+/** The control-character half of the rules, for a field with a maximum of its
+ * own (027 FR-011: Acquired from). */
+export function controlCharacterError(label: string, text: string): string | undefined {
+  if (/\p{Cc}/u.test(text.trim())) return `${label} can't contain control characters.`;
   return undefined;
 }

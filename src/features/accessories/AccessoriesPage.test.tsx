@@ -785,7 +785,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
     expect(trigger).toHaveTextContent("Group byNone");
   });
 
-  it("offers No grouping, Kind, Make, Caliber, Cartridge and Mounted on as radio items", async () => {
+  it("offers No grouping, Kind, Make, Caliber, Cartridge, How acquired, Acquired from and Mounted on as radio items (027 US4-3)", async () => {
     const user = userEvent.setup();
     renderPage({ groupBy: "make" });
 
@@ -798,6 +798,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       "Make",
       "Caliber",
       "Cartridge",
+      "How acquired",
+      "Acquired from",
       "Mounted on",
     ]);
     expect(

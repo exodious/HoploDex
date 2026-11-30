@@ -11,7 +11,7 @@ import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
 import { DisposeDialog } from "../firearms/DisposeDialog";
 import { Fact, PlateFigure, TextBlock, TitleCell } from "../firearms/FirearmRecordPage";
 import { RestoreDialog } from "../firearms/RestoreDialog";
-import { dispositionLabel } from "../firearms/types";
+import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
 import type { DisposeInput, ReverseDispositionInput } from "../firearms/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
 import { coverageStatus, expiryLabel } from "../insurance/coverage";
@@ -333,6 +333,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
               <Fact label="Replacement value">
                 {accessory.estimatedValue != null && formatDollars(accessory.estimatedValue)}
               </Fact>
+              <Fact label="How acquired">{acquisitionTypeLabel(accessory.acquisitionType)}</Fact>
               <Fact label="Acquired from">{accessory.acquisitionSource}</Fact>
               <Fact label="Date acquired">
                 {accessory.acquisitionDate && formatDate(accessory.acquisitionDate)}

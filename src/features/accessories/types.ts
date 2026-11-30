@@ -2,7 +2,7 @@
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
 import type { ListSort, PhotoFilter } from "../browse/types";
-import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
+import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
 
@@ -30,6 +30,7 @@ export type AccessoryInput = {
   status: "active" | "disposed";
   /** Whole dollars. */
   estimatedValue: number | null;
+  acquisitionType: AcquisitionType | null;
   acquisitionSource: string | null;
   /** YYYY-MM-DD, not in the future. */
   acquisitionDate: string | null;
@@ -58,7 +59,14 @@ export type AccessoryDetail = Accessory & {
 };
 
 /** How the Accessories page groups (006 FR-017). */
-export type AccessoryGroupBy = "kind" | "make" | "caliber" | "cartridge" | "mounted_on";
+export type AccessoryGroupBy =
+  | "kind"
+  | "make"
+  | "caliber"
+  | "cartridge"
+  | "acquisition_type"
+  | "acquisition_source"
+  | "mounted_on";
 
 export type ListAccessoriesInput = {
   /** 006 FR-018: every text field; 1-2 chars use LIKE. */

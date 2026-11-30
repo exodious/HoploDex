@@ -62,6 +62,7 @@ const firearm: FirearmDetail = {
   accessories: null,
   status: "active",
   estimatedValue: 1250,
+  acquisitionType: null,
   acquisitionSource: null,
   acquisitionDate: null,
   acquisitionPrice: null,
@@ -1029,5 +1030,16 @@ describe("FirearmRecordPage: a resumed draft whose form can't open (008 US1-4)",
     await screen.findByRole("heading", { level: 1 });
     await act(async () => {});
     expect(scope.resumeFailed).not.toHaveBeenCalled();
+  });
+});
+
+describe("FirearmRecordPage acquisition (027 US1-4, FR-006)", () => {
+  it("shows How acquired as Not recorded above Acquired from", async () => {
+    getFirearm.mockReset().mockResolvedValue({ ...firearm, acquisitionSource: "Gun show" });
+    renderPage();
+
+    const how = await screen.findByText("How acquired", { selector: "dt" });
+    expect(how.nextElementSibling).toHaveTextContent("Not recorded");
+    expect(how.parentElement!.nextElementSibling).toHaveTextContent("Acquired fromGun show");
   });
 });

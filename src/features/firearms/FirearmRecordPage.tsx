@@ -33,6 +33,7 @@ import type { FocusField } from "./FirearmForm";
 import { RestoreDialog } from "./RestoreDialog";
 import * as firearmsService from "./firearmsService";
 import {
+  acquisitionTypeLabel,
   cartridgeLabel,
   conditionLabel,
   dispositionLabel,
@@ -461,6 +462,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
               </h2>
             </header>
             <dl className="hd-facts">
+              <Fact label="How acquired">{acquisitionTypeLabel(firearm.acquisitionType)}</Fact>
               <Fact label="Acquired from">{firearm.acquisitionSource}</Fact>
               <Fact label="Date acquired">
                 {firearm.acquisitionDate && formatDate(firearm.acquisitionDate)}

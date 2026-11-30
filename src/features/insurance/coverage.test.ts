@@ -56,6 +56,7 @@ function firearm(overrides: Partial<Firearm> = {}): Firearm {
     condition: null,
     status: "active",
     estimatedValue: 4000,
+    acquisitionType: null,
     acquisitionSource: null,
     acquisitionDate: null,
     acquisitionPrice: null,

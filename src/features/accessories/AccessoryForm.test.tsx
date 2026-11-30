@@ -99,6 +99,7 @@ const saved: Accessory = {
   notes: "Zeroed at 100 yards.",
   status: "active",
   estimatedValue: 1000,
+  acquisitionType: null,
   acquisitionSource: "Optics Planet",
   acquisitionDate: "2025-03-01",
   acquisitionPrice: 900,
@@ -317,6 +318,7 @@ describe("AccessoryForm saving (006 US1-1, US1-5)", () => {
       notes: null,
       status: "active",
       estimatedValue: null,
+      acquisitionType: null,
       acquisitionSource: null,
       acquisitionDate: null,
       acquisitionPrice: null,
@@ -366,6 +368,7 @@ describe("AccessoryForm saving (006 US1-1, US1-5)", () => {
       model: "VX-5HD 3-15x44",
       serialNumber: "L-5521",
       estimatedValue: 1000,
+      acquisitionType: null,
       acquisitionSource: "Optics Planet",
       acquisitionPrice: 900,
       notes: "Zeroed at 100 yards.",
@@ -915,6 +918,76 @@ describe("014 US1 - See Which Fields I Have Changed (the accessory form)", () =>
     );
     expect(notes).toHaveValue("Zeroed at 100 yards.");
     expect(save).toHaveAttribute("aria-disabled", "true");
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+});
+
+// 027 contracts/ui.md: the same Acquisition group as the firearm form's.
+describe("AccessoryForm acquisition (027)", () => {
+  const how = () => screen.getByRole("combobox", { name: "How acquired" });
+  const from = () => screen.getByRole("combobox", { name: "Acquired from" });
+
+  async function choose(user: ReturnType<typeof userEvent.setup>, label: string) {
+    await user.click(how());
+    await user.click(await screen.findByRole("option", { name: label }));
+  }
+
+  it("lays out How acquired and the wider Acquired from, the hint following the choice (027 US1-1, US1-3)", async () => {
+    const user = userEvent.setup();
+    render(<AccessoryForm onSubmit={vi.fn()} />);
+
+    expect(how()).toHaveTextContent("Not recorded");
+    expect(from().closest("[data-field='acquisitionSource']")).toHaveClass("hd-form-span-3");
+    await user.type(from(), "Dana");
+    await choose(user, "Built");
+
+    expect(from()).toHaveAccessibleDescription(
+      "Who supplied the receiver or main part, if anyone.",
+    );
+    expect(from()).toHaveValue("Dana");
+  });
+
+  it("saves a changed choice, and marks and reverts it (027 US1-2, US1-5)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<AccessoryForm initialValues={saved} onSubmit={onSubmit} />);
+
+    await choose(user, "Traded");
+    await user.click(screen.getByRole("button", { name: /Revert How acquired/ }));
+    expect(how()).toHaveTextContent("Not recorded");
+
+    await choose(user, "Traded");
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      acquisitionType: "traded",
+      acquisitionSource: "Optics Planet",
+    });
+  });
+
+  it("snaps Acquired from, and refuses a new control character (027 US3-2, US3-4)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    settleEntry.mockResolvedValue({
+      value: "Optics Planet",
+      changedBy: "record",
+      derivedCaliber: null,
+    });
+    render(<AccessoryForm onSubmit={onSubmit} />);
+    await chooseKind(user, "Sling");
+    await nameIt(user);
+
+    await user.type(from(), "optics planet");
+    await user.tab();
+    await waitFor(() => expect(from()).toHaveValue("Optics Planet"));
+    expect(settleEntry).toHaveBeenCalledWith("acquisitionSource", "optics planet");
+
+    settleEntry.mockRejectedValue(new Error("unused"));
+    fireEvent.change(from(), { target: { value: "Gun\tshow" } });
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(
+      await screen.findByText("Acquired from can't contain control characters."),
+    ).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
   });
 });

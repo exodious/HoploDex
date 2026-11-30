@@ -20,7 +20,7 @@ ALTER TABLE accessories ADD COLUMN acquisition_type TEXT
 CREATE INDEX idx_accessories_acquisition_source ON accessories (acquisition_source)
     WHERE acquisition_source IS NOT NULL;
 
--- 027 FR-012 (research.md §1): both full-text indexes also hold Acquired from
+-- 027 FR-012 (027 research.md §1): both full-text indexes also hold Acquired from
 -- and the How acquired label (kept in step with `AcquisitionType::label`). An
 -- FTS5 table's columns can't be altered, so each is made again, as
 -- 0002_fts5 made it plus those, and filled with the triggers' own

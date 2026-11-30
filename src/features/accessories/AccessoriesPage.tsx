@@ -80,6 +80,8 @@ const GROUP_BY_OPTIONS: GroupByOption<AccessoryGroupBy>[] = [
   { value: "make", label: "Make" },
   { value: "caliber", label: "Caliber" },
   { value: "cartridge", label: "Cartridge" },
+  { value: "acquisition_type", label: "How acquired" },
+  { value: "acquisition_source", label: "Acquired from" },
   { value: "mounted_on", label: "Mounted on" },
 ];
 

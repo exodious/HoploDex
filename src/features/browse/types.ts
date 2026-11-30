@@ -13,7 +13,9 @@ export type GroupBy =
   | "make"
   | "origin"
   | "registered_as"
-  | "registered_to";
+  | "registered_to"
+  | "acquisition_type"
+  | "acquisition_source";
 
 export type InsuranceWarning = "none" | "uninsured" | "under_insured";
 
@@ -114,7 +116,7 @@ export interface ListFirearmsOutput {
 
 /** Which heading the grouping menu puts an option under (specs/005
  * contracts/ui-registration.md §6). */
-export type GroupBySection = "firearm" | "maker" | "registration";
+export type GroupBySection = "firearm" | "maker" | "registration" | "acquisition";
 
 export const GROUP_BY_OPTIONS: { value: GroupBy; label: string; section: GroupBySection }[] = [
   { value: "type", label: "Type", section: "firearm" },
@@ -125,6 +127,8 @@ export const GROUP_BY_OPTIONS: { value: GroupBy; label: string; section: GroupBy
   { value: "origin", label: "Origin", section: "maker" },
   { value: "registered_as", label: "Registered as", section: "registration" },
   { value: "registered_to", label: "Registered to", section: "registration" },
+  { value: "acquisition_type", label: "How acquired", section: "acquisition" },
+  { value: "acquisition_source", label: "Acquired from", section: "acquisition" },
 ];
 
 /** The fixed headings of the grouping menu, in order. */
@@ -132,6 +136,7 @@ export const GROUP_BY_SECTIONS: { section: GroupBySection; heading: string }[] =
   { section: "firearm", heading: "The firearm" },
   { section: "maker", heading: "Its maker" },
   { section: "registration", heading: "Registration" },
+  { section: "acquisition", heading: "Acquisition" },
 ];
 
 /** 004 FR-027: where browsing shows the
