@@ -10,6 +10,7 @@
 //! without a frame, a malformed frame, or a frame that makes no sense are
 //! `Unreadable`.
 
+use std::borrow::Cow;
 use std::fs::File;
 use std::io::{self, Read};
 use std::path::Path;
@@ -228,9 +229,8 @@ impl Sheets {
                     }
                     if self.format == SpreadsheetFormat::Csv && self.rows > 1 {
                         for cell in &mut row {
-                            let plain = unprotect_csv_cell(cell);
-                            if plain.len() != cell.len() {
-                                *cell = plain.to_owned();
+                            if let Cow::Owned(plain) = unprotect_csv_cell(cell) {
+                                *cell = plain;
                             }
                         }
                     }

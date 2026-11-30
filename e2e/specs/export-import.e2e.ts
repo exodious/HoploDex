@@ -143,7 +143,7 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
     fs.writeFileSync(
       copyPath,
       exported
-        .replace("ExportE2EGlock,19,,EXP-001", "ExportE2EGlock,Copy,,EXP-002")
+        .replace('"ExportE2EGlock","19","","EXP-001"', '"ExportE2EGlock","Copy","","EXP-002"')
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/, ""),
     );
     await importFile(copyPath);
@@ -385,15 +385,15 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     const accessories = path.join(folder, `${TEMPLATE}-accessories.csv`);
     await expect($(`dd*=${TEMPLATE}-accessories.csv`)).toExist();
     expect(fs.readFileSync(firearms, "utf-8")).toMatch(
-      /^record_id,make,model,[^\n]*,mounted_on\r?\n$/,
+      /^"record_id","make","model",[^\n]*,"mounted_on"\r?\n$/,
     );
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
-      /^record_id,kind,make,[^\n]*,mounted_on\r?\n$/,
+      /^"record_id","kind","make",[^\n]*,"mounted_on"\r?\n$/,
     );
     // 016 FR-001: and the policy table's file.
     await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
     expect(fs.readFileSync(path.join(folder, `${TEMPLATE}-policies.csv`), "utf-8")).toMatch(
-      /^record_id,name,policy_number,[^\n]*,notes\r?\n$/,
+      /^"record_id","name","policy_number",[^\n]*,"notes"\r?\n$/,
     );
     await clickButton("Done");
 
@@ -472,8 +472,8 @@ describe("015 US2 - Import a filled-in template", () => {
 
     // A made-up identifier in the firearm's record_id and the accessory's mounted_on.
     const uid = "0b6c3a8e-1f2d-4c5b-9a7e-3d2f1e0c9b8a";
-    const firearmHeader = fs.readFileSync(firearms, "utf-8").trim();
-    const accessoryHeader = fs.readFileSync(accessories, "utf-8").trim();
+    const firearmHeader = fs.readFileSync(firearms, "utf-8").trim().replaceAll('"', "");
+    const accessoryHeader = fs.readFileSync(accessories, "utf-8").trim().replaceAll('"', "");
     fs.appendFileSync(
       firearms,
       `${templateLine(firearmHeader, {
@@ -591,11 +591,11 @@ async function exportedByMake(workDir: string): Promise<Map<string, Record<strin
   await clickButton("Done");
   const rows = new Map<string, Record<string, string>>();
   for (const file of fs.readdirSync(folder).filter((f) => f.endsWith(".csv"))) {
-    // The 018 rows hold no comma or quote, so a plain split reads them.
+    // Every field is quoted, and the 018 rows hold no quote, so a plain split reads them.
     const [header, ...lines] = fs.readFileSync(path.join(folder, file), "utf-8").trim().split("\n");
-    const names = header.split(",");
+    const names = header.slice(1, -1).split('","');
     for (const line of lines.filter((l) => l.includes("E2E018"))) {
-      const cells = line.split(",");
+      const cells = line.slice(1, -1).split('","');
       const row = Object.fromEntries(names.map((name, i) => [name, cells[i] ?? ""]));
       rows.set(row.make, row);
     }
@@ -1153,7 +1153,7 @@ describe("025 US1 - An export is a complete copy of the collection", () => {
     for (const { kind, written } of attached) {
       expect(fs.readFileSync(path.join(folder, written))).toEqual(contentOf(kind));
       // The last cell of the table's one row.
-      expect(tableOf(kind).trimEnd().endsWith(`,${written}`)).toBe(true);
+      expect(tableOf(kind).trimEnd().endsWith(`,"${written}"`)).toBe(true);
     }
   });
 });

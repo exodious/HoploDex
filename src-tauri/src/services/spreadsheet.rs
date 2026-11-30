@@ -797,14 +797,17 @@ pub fn parse_scaled_decimal(
 }
 
 /// A failure writing the export; a full disk is `DISK_FULL`, whichever
-/// writer reported it. The workbook writer holds its I/O errors without
-/// exposing them as a `source`, so they are looked for by variant.
+/// writer reported it. The workbook and CSV writers hold their I/O errors
+/// without exposing them as a `source`, so they are looked for by variant.
 pub(crate) fn export_error(what: &str, e: impl std::error::Error + 'static) -> CommandError {
     let any: &(dyn std::error::Error + 'static) = &e;
     let full = match any.downcast_ref::<rust_xlsxwriter::XlsxError>() {
         Some(rust_xlsxwriter::XlsxError::IoError(io)) => disk_space::is_disk_full(io),
         Some(rust_xlsxwriter::XlsxError::ZipError(zip)) => disk_space::chain_is_disk_full(zip),
-        _ => disk_space::chain_is_disk_full(any),
+        _ => match any.downcast_ref::<csv::Error>().map(csv::Error::kind) {
+            Some(csv::ErrorKind::Io(io)) => disk_space::is_disk_full(io),
+            _ => disk_space::chain_is_disk_full(any),
+        },
     };
     if full {
         CommandError::disk_full(None)
@@ -816,26 +819,40 @@ pub(crate) fn export_error(what: &str, e: impl std::error::Error + 'static) -> C
 /// The characters that make a spreadsheet program read a cell as a formula.
 const FORMULA_TRIGGERS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
-/// Protects one CSV text cell against formula injection (Constitution V,
-/// 006 contracts/spreadsheet-format.md): a cell starting with a formula trigger
-/// gets a leading `'`. `unprotect_csv_cell` is its exact inverse for every
-/// cell this writes.
-fn protect_csv_cell(cell: &str) -> Cow<'_, str> {
-    if cell.starts_with(FORMULA_TRIGGERS) {
-        Cow::Owned(format!("'{cell}"))
-    } else {
-        Cow::Borrowed(cell)
-    }
+/// Whether a cell starting with `part` needs the guard: a formula trigger, or
+/// a run of `'` and then one, so that a text's own `'` survives the round trip.
+fn needs_guard(part: &str) -> bool {
+    part.trim_start_matches('\'').starts_with(FORMULA_TRIGGERS)
 }
 
-/// Removes the one leading `'` that `protect_csv_cell` adds: a `'` followed by
-/// a formula trigger. A cell that genuinely starts with `'` and a trigger
-/// character loses its `'` too, the one accepted ambiguity.
-pub fn unprotect_csv_cell(cell: &str) -> &str {
-    match cell.strip_prefix('\'') {
-        Some(rest) if rest.starts_with(FORMULA_TRIGGERS) => rest,
-        _ => cell,
+/// Protects one CSV text cell against formula injection (Constitution V,
+/// 006 contracts/spreadsheet-format.md): wherever a program could start a cell,
+/// at its start and after each `;` (for one that splits fields on `;`), text
+/// that [`needs_guard`] gets a leading `'`. `unprotect_csv_cell` is its exact
+/// inverse for every cell.
+fn protect_csv_cell(cell: &str) -> Cow<'_, str> {
+    if !cell.split(';').any(needs_guard) {
+        return Cow::Borrowed(cell);
     }
+    let parts: Vec<Cow<'_, str>> = cell
+        .split(';')
+        .map(|part| if needs_guard(part) { format!("'{part}").into() } else { part.into() })
+        .collect();
+    Cow::Owned(parts.join(";"))
+}
+
+/// Removes each `'` that `protect_csv_cell` adds.
+pub fn unprotect_csv_cell(cell: &str) -> Cow<'_, str> {
+    fn plain(part: &str) -> &str {
+        match part.strip_prefix('\'') {
+            Some(rest) if needs_guard(rest) => rest,
+            _ => part,
+        }
+    }
+    if cell.split(';').all(|part| plain(part) == part) {
+        return Cow::Borrowed(cell);
+    }
+    Cow::Owned(cell.split(';').map(plain).collect::<Vec<_>>().join(";"))
 }
 
 pub(crate) fn write_csv_table<const N: usize>(
@@ -843,7 +860,10 @@ pub(crate) fn write_csv_table<const N: usize>(
     columns: &[&str],
     rows: impl Iterator<Item = [String; N]>,
 ) -> Result<(), CommandError> {
-    let mut writer = csv::Writer::from_writer(out);
+    // Every field is quoted, so that `;` or a space never stands bare (006
+    // contracts/spreadsheet-format.md).
+    let mut writer =
+        csv::WriterBuilder::new().quote_style(csv::QuoteStyle::Always).from_writer(out);
     writer.write_record(columns).map_err(|e| export_error("Failed writing export header", e))?;
     for row in rows {
         writer
@@ -1406,32 +1426,57 @@ mod tests {
     }
 
     #[test]
+    fn a_trigger_after_a_semicolon_gets_an_apostrophe_too() {
+        for trigger in TRIGGERS {
+            assert_eq!(
+                protect_csv_cell(&format!("x;{trigger}1+1;{trigger}")),
+                format!("x;'{trigger}1+1;'{trigger}"),
+                "{trigger:?}"
+            );
+        }
+        assert_eq!(protect_csv_cell("=a;=b;;=c"), "'=a;'=b;;'=c");
+    }
+
+    #[test]
     fn other_cells_are_written_as_they_are() {
-        for cell in ["", "plain", "a=b", "x-1", "'quoted", "'", "1-2", " =lead", "2024-01-02"] {
+        for cell in
+            ["", "plain", "a=b", "x-1", "'quoted", "'", "1-2", " =lead", "a; =b", "a;b", "a;'b;"]
+        {
             assert_eq!(protect_csv_cell(cell), cell, "{cell:?}");
         }
     }
 
     #[test]
-    fn reading_removes_one_apostrophe_only_before_a_trigger_character() {
+    fn reading_removes_one_apostrophe_only_where_the_guard_goes() {
         for trigger in TRIGGERS {
             assert_eq!(unprotect_csv_cell(&format!("'{trigger}x")), format!("{trigger}x"));
-            // Only one apostrophe is removed.
-            assert_eq!(unprotect_csv_cell(&format!("''{trigger}x")), format!("''{trigger}x"));
+            assert_eq!(unprotect_csv_cell(&format!("''{trigger}x")), format!("'{trigger}x"));
+            assert_eq!(unprotect_csv_cell(&format!("a;'{trigger}x")), format!("a;{trigger}x"));
         }
-        for cell in ["'quoted", "'", "''", "plain", "", "'a=b"] {
+        for cell in ["'quoted", "'", "''", "plain", "", "'a=b", "a;'b", "a='=b", "a; '=b"] {
             assert_eq!(unprotect_csv_cell(cell), cell, "{cell:?}");
         }
     }
 
     #[test]
-    fn every_cell_survives_protect_then_unprotect_unless_it_starts_with_an_apostrophe_and_a_trigger()
-     {
-        for cell in ["=1", "+1", "-1", "@a", "\tx", "\rx", "'x", "x", "", "'", "a'=", "-"] {
-            assert_eq!(unprotect_csv_cell(&protect_csv_cell(cell)), cell, "{cell:?}");
+    fn every_cell_survives_protect_then_unprotect() {
+        // Every text of up to five of the characters the guard looks at, and
+        // one it doesn't.
+        let alphabet = ["=", "+", "-", "@", "\t", "\r", "'", ";", "x"];
+        let mut cells = vec![String::new()];
+        let mut from = 0;
+        for _ in 0..5 {
+            let to = cells.len();
+            for at in from..to {
+                for next in alphabet {
+                    cells.push(format!("{}{next}", cells[at]));
+                }
+            }
+            from = to;
         }
-        // The one accepted ambiguity: the apostrophe is read as protection.
-        assert_eq!(unprotect_csv_cell(&protect_csv_cell("'=1")), "=1");
+        for cell in &cells {
+            assert_eq!(unprotect_csv_cell(&protect_csv_cell(cell)), cell.as_str(), "{cell:?}");
+        }
     }
 
     /// 016 FR-007: exactly one of the three telling columns makes a table.
@@ -1507,11 +1552,11 @@ mod tests {
         .unwrap();
 
         let raw = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(raw, "a,b,c,d\n'=1+1,'\tTab,\"'\rCR\",ok\n");
+        assert_eq!(raw, "\"a\",\"b\",\"c\",\"d\"\n\"'=1+1\",\"'\tTab\",\"'\rCR\",\"ok\"\n");
 
         let mut reader = csv::Reader::from_path(&path).unwrap();
         let record = reader.records().next().unwrap().unwrap();
-        let read: Vec<&str> = record.iter().map(unprotect_csv_cell).collect();
+        let read: Vec<_> = record.iter().map(unprotect_csv_cell).collect();
         assert_eq!(read, ["=1+1", "\tTab", "\rCR", "ok"]);
     }
 }

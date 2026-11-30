@@ -576,6 +576,83 @@ fn csv_export_protects_formula_text_and_import_returns_the_exact_text() {
     }
 }
 
+/// Values that put a formula trigger after a `;`, where a program that splits
+/// fields on `;` would start a cell, and values that already hold the guard's
+/// own `'` (006 T127, Constitution V).
+const SEPARATOR_NOTES: [&str; 12] = [
+    "x;=1+1;",
+    "x;+1+1;",
+    "x;-2+3;",
+    "x;@SUM(A1);",
+    "x;\t1+1;",
+    "x;\r1+1;",
+    "=a;=b;;=c",
+    ";=lead",
+    "x;'=1;",
+    "x;''=1;",
+    "'=1",
+    "''-2",
+];
+
+#[test]
+fn csv_export_quotes_every_field_and_guards_formula_text_after_a_semicolon() {
+    let db = TestDb::new();
+    for (index, note) in SEPARATOR_NOTES.iter().enumerate() {
+        new_firearm(
+            &db,
+            &FirearmInput {
+                notes: Some((*note).into()),
+                accessories: Some((*note).into()),
+                ..support::firearm("Ruger", "Formula", &format!("F{index}"))
+            },
+        );
+        new_accessory(
+            &db,
+            &accessory_with(
+                OPTIC,
+                json!({ "make": "Leupold", "model": format!("M{index}"), "notes": note }),
+            ),
+        );
+    }
+    let dest = TempDir::new().unwrap();
+
+    let (firearms, accessories) = export_all(&db, dest.path(), "split", SpreadsheetFormat::Csv);
+    let accessories = accessories.expect("the accessory file");
+
+    for path in [&firearms, &accessories] {
+        // Read as a program that splits fields on `;` would.
+        let mut split = csv::ReaderBuilder::new()
+            .delimiter(b';')
+            .has_headers(false)
+            .flexible(true)
+            .from_path(path)
+            .unwrap();
+        for record in split.records() {
+            for field in record.unwrap().iter() {
+                assert!(
+                    !field.starts_with(['=', '+', '-', '@', '\t', '\r']),
+                    "a cell a `;` reader would read as a formula: {field:?}"
+                );
+            }
+        }
+        // Every field is quoted: writing the file's own cells that way gives its bytes.
+        let mut quoted =
+            csv::WriterBuilder::new().quote_style(csv::QuoteStyle::Always).from_writer(Vec::new());
+        for row in sheets::read_csv(path) {
+            quoted.write_record(row).unwrap();
+        }
+        assert_eq!(std::fs::read(path).unwrap(), quoted.into_inner().unwrap());
+    }
+
+    let fresh = TestDb::new();
+    add_policies(&fresh);
+    import(&fresh, &ImportSessionStore::new(), &[&firearms, &accessories]);
+    for (index, note) in SEPARATOR_NOTES.iter().enumerate() {
+        assert_eq!(note_of(&fresh.conn, "firearms", &format!("F{index}")), *note);
+        assert_eq!(note_of(&fresh.conn, "accessories", &format!("M{index}")), *note);
+    }
+}
+
 #[test]
 fn xlsx_export_keeps_formula_text_as_it_is() {
     let db = TestDb::new();

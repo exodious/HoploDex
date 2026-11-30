@@ -248,7 +248,7 @@ fn the_nickname_round_trips_through_export_and_import() {
     let text = std::fs::read_to_string(&exported.spreadsheet_path).unwrap();
     let header = text.lines().next().unwrap();
     assert!(
-        header.starts_with("record_id,make,model,nickname,"),
+        header.starts_with(r#""record_id","make","model","nickname","#),
         "nickname follows model: {header}"
     );
     assert!(text.contains("Old Faithful"));
