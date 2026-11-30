@@ -257,9 +257,37 @@ pub fn snap(vocabulary: &FieldVocabulary, text: &str) -> (String, Option<Changed
     }
 }
 
+/// A cell's spelling, as the vote compares and hashes it.
+#[derive(Clone, Copy)]
+#[cfg_attr(not(test), derive(PartialEq, Eq, Hash))]
+struct CellText<'a>(&'a str);
+
+// In the unit tests each comparison and hash of a spelling is a step of work
+// (`crate::steps`), so a test can tell a lookup from a search without timing
+// it. Otherwise these are the derived ones.
+
+#[cfg(test)]
+impl PartialEq for CellText<'_> {
+    fn eq(&self, other: &Self) -> bool {
+        crate::steps::count(1);
+        self.0 == other.0
+    }
+}
+
+#[cfg(test)]
+impl Eq for CellText<'_> {}
+
+#[cfg(test)]
+impl std::hash::Hash for CellText<'_> {
+    fn hash<H: std::hash::Hasher>(&self, state: &mut H) {
+        crate::steps::count(1);
+        self.0.hash(state);
+    }
+}
+
 /// One spelling met in a sheet's cells, and how many cells use it.
-struct SheetSpelling {
-    text: String,
+struct SheetSpelling<'a> {
+    text: CellText<'a>,
     count: usize,
     /// The first cell (in row order) using it.
     first: usize,
@@ -279,11 +307,11 @@ impl SheetSpellings {
     /// `cells` are the field's cells in row order. Blank cells, and cells
     /// that break 004 FR-015's rules (a row error of their own), don't vote.
     pub fn from_cells<'a>(field: EntryField, cells: impl IntoIterator<Item = &'a str>) -> Self {
-        let mut by_key: HashMap<String, Vec<SheetSpelling>> = HashMap::new();
+        let mut by_key: HashMap<String, Vec<SheetSpelling<'a>>> = HashMap::new();
         // Where each spelling is in its key's list, so a cell finds its own
         // in one lookup however many spellings a key has (code scanning
         // alert 82).
-        let mut at: HashMap<String, usize> = HashMap::new();
+        let mut at: HashMap<CellText<'a>, usize> = HashMap::new();
         for (index, cell) in cells.into_iter().enumerate() {
             let text = cell.trim();
             if text.is_empty() || check_entry_text(field, text).is_err() {
@@ -294,13 +322,12 @@ impl SheetSpellings {
                 continue;
             }
             let spellings = by_key.entry(key).or_default();
-            // One lookup a cell, which the tests count (`crate::steps`).
-            crate::steps::count(1);
-            match at.get(text) {
+            let text = CellText(text);
+            match at.get(&text) {
                 Some(&i) => spellings[i].count += 1,
                 None => {
-                    at.insert(text.to_owned(), spellings.len());
-                    spellings.push(SheetSpelling { text: text.to_owned(), count: 1, first: index })
+                    at.insert(text, spellings.len());
+                    spellings.push(SheetSpelling { text, count: 1, first: index })
                 }
             }
         }
@@ -310,7 +337,7 @@ impl SheetSpellings {
                 spellings
                     .into_iter()
                     .max_by_key(|spelling| (spelling.count, Reverse(spelling.first)))
-                    .map(|spelling| (key, spelling.text))
+                    .map(|spelling| (key, spelling.text.0.to_owned()))
             })
             .collect();
         Self { chosen }
@@ -683,15 +710,10 @@ mod tests {
                 continue;
             }
             let spellings = by_key.entry(key).or_default();
-            match spellings
-                .iter_mut()
-                .inspect(|_| steps::count(1))
-                .find(|spelling| spelling.text == text)
-            {
+            let text = CellText(text);
+            match spellings.iter_mut().find(|spelling| spelling.text == text) {
                 Some(spelling) => spelling.count += 1,
-                None => {
-                    spellings.push(SheetSpelling { text: text.to_owned(), count: 1, first: index })
-                }
+                None => spellings.push(SheetSpelling { text, count: 1, first: index }),
             }
         }
         by_key
@@ -700,7 +722,7 @@ mod tests {
                 spellings
                     .into_iter()
                     .max_by_key(|spelling| (spelling.count, Reverse(spelling.first)))
-                    .map(|spelling| (key, spelling.text))
+                    .map(|spelling| (key, spelling.text.0.to_owned()))
             })
             .collect()
     }

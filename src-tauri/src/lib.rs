@@ -13,26 +13,20 @@ mod budget;
 /// Counted work, for the unit tests that check an operation's work grows in
 /// step with its input and not with its square: a count says that on any
 /// machine at any load, where a time says it only on a quiet one
-/// (docs/development/testing.md, "Counted work"). Outside the tests,
-/// [`steps::count`] is nothing.
+/// (docs/development/testing.md, "Counted work").
+#[cfg(test)]
 pub(crate) mod steps {
-    #[cfg(test)]
     thread_local! {
         static STEPS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
     }
 
-    /// Counts `n` steps of work in this thread: a record compared or hashed,
-    /// a spelling looked up.
-    #[inline(always)]
+    /// Counts `n` steps of work in this thread: a record or a spelling
+    /// compared or hashed.
     pub(crate) fn count(n: usize) {
-        #[cfg(test)]
         STEPS.set(STEPS.get() + n as u64);
-        #[cfg(not(test))]
-        let _ = n;
     }
 
     /// The steps `work` counted.
-    #[cfg(test)]
     pub(crate) fn of(work: impl FnOnce()) -> u64 {
         let before = STEPS.get();
         work();
@@ -42,7 +36,6 @@ pub(crate) mod steps {
     /// Checks that `steps_at(2 * size)` is under three times `steps_at(size)`:
     /// work that grows with the input doubles, and work that grows with its
     /// square quadruples.
-    #[cfg(test)]
     pub(crate) fn assert_linear(what: &str, size: usize, steps_at: impl Fn(usize) -> u64) {
         let (once, twice) = (steps_at(size), steps_at(2 * size));
         assert!(once > 0, "{what}: no steps were counted");

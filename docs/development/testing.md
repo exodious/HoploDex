@@ -83,18 +83,18 @@ load and passes on a busy one. A test of how fast something must be is a
 timing budget instead ([Timing budgets](ci.md)).
 
 The counter is `crate::steps` in `src-tauri/src/lib.rs`, for the unit tests in
-`src/`. `steps::count(n)` counts `n` steps where the work is done (outside the
-tests it is nothing), `steps::of(|| ...)` returns the steps a piece of work
+`src/`, and exists only in them. `steps::count(n)` counts `n` steps where the
+work is done, `steps::of(|| ...)` returns the steps a piece of work
 counted, and `steps::assert_linear(what, size, steps_at)` fails when the steps
 at twice `size` are three or more times those at `size`: work that grows with
 the input doubles, and work that grows with its square quadruples. In the unit
 tests each comparison and hash of a `RecordRef` is a step (`models/record.rs`),
 so the mount graph's tests (`services/mounts.rs`) count any walk over records
-without a counter of their own. The import's spelling vote counts its one
-lookup a cell (`services/suggestions.rs`), and
-`the_count_catches_the_search_the_vote_replaced` checks that the count fails
-the search the vote replaced. A new loop over the work such a test guards
-counts its steps too.
+without a counter of their own. In the same way each comparison and hash of a
+spelling in the import's spelling vote is a step (`CellText` in
+`services/suggestions.rs`), and `the_count_catches_the_search_the_vote_replaced`
+runs the search the vote replaced on the same spellings and checks that its
+count fails. A new loop over the work such a test guards counts its steps too.
 
 ## Release-only tests
 
