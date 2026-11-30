@@ -52,10 +52,11 @@ export function ValueDateNote({
       {valueNote(valueUpdatedOn)}
       {active && (
         <>
-          {" · "}
+          {/* On a line of its own, as the Last verified cell's Mark verified is:
+              a separator would dangle wherever the cell wraps the note. */}{" "}
           <button
             type="button"
-            className="hd-link"
+            className="hd-link hd-titleblock__action"
             aria-label={`Mark the value of ${name} as still current`}
             disabled={busy}
             onClick={() => void confirm()}

@@ -171,6 +171,12 @@
   font: inherit;
 }
 
+/* 023 contracts/ui-review-dates.md §2: Still current under the value's date. */
+.hd-titleblock__note .hd-titleblock__action {
+  display: block;
+  width: fit-content;
+}
+
 /* ── Sections below the plate ─────────────────────────────────────── */
 
 .hd-record__grid {

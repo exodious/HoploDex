@@ -24,12 +24,12 @@ The title block (`TitleCell`) gains an optional `note`: one quiet line under the
 
 | State | Note |
 |---|---|
-| active, dated | "Updated Mar 3, 2025 · Still current" |
-| active, not dated | "Date not recorded · Still current" |
+| active, dated | "Updated Mar 3, 2025", then "Still current" on a line of its own |
+| active, not dated | "Date not recorded", then "Still current" on a line of its own |
 | disposed, dated | "Updated Mar 3, 2025" |
 | disposed, not dated | "Date not recorded" |
 
-"Still current" is an `hd-link` button with the accessible name "Mark the value of <record name> as still current". It calls `confirm_value`, then the toast "Marked the value of <record name> as still current."
+"Still current" sits under the date, as Mark verified sits under the Last verified date, so no separator is left hanging where a narrow cell wraps the note. It is an `hd-link` button with the accessible name "Mark the value of <record name> as still current". It calls `confirm_value`, then the toast "Marked the value of <record name> as still current."
 
 **Last verified**, a new cell after Coverage:
 

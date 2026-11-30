@@ -149,7 +149,7 @@ describe("023 US5 - The Same on the Accessories Page", () => {
     expect(await titleBlock("Last verified")).toBe(today);
     await clickButton("Still current");
     await browser.waitUntil(
-      async () => (await titleNote("Replacement value")) === `Updated ${today} · Still current`,
+      async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
       { timeoutMsg: "Still current never dated the value today" },
     );
   });

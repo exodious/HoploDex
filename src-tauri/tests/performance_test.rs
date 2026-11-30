@@ -2332,22 +2332,12 @@ fn mark_verified_and_its_undo_complete_within_budget_at_10k_records() {
         .chain((0..ACCESSORY_COUNT).map(|i| scale.accessory(i)))
         .collect();
 
-    let started = Instant::now();
-    let marked = review::mark_verified(&scale.db.conn, &records).unwrap();
-    let elapsed = started.elapsed();
+    let marked = within("023: mark_verified over 20,000 records", 1_000, || {
+        review::mark_verified(&scale.db.conn, &records).unwrap()
+    });
     assert_eq!(marked.changes.len(), RECORD_COUNT + ACCESSORY_COUNT);
-    assert!(
-        elapsed.as_millis() < 1_000,
-        "mark_verified over 20,000 records took {}ms, over the 1s action budget",
-        elapsed.as_millis()
-    );
 
-    let started = Instant::now();
-    review::restore_verified(&scale.db.conn, &marked.changes).unwrap();
-    let elapsed = started.elapsed();
-    assert!(
-        elapsed.as_millis() < 1_000,
-        "restore_verified over 20,000 records took {}ms, over the 1s action budget",
-        elapsed.as_millis()
-    );
+    within("023: restore_verified over 20,000 records", 1_000, || {
+        review::restore_verified(&scale.db.conn, &marked.changes).unwrap()
+    });
 }

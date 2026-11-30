@@ -159,7 +159,7 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 **Decision**:
 
 - `TitleCell` gains an optional `note`: a quiet line under its value, in `--text-sm` and `--ink-2`, as `.hd-record__stamp` is.
-- **Replacement value** gets the note "Updated Mar 3, 2025 · Still current" (or "Date not recorded · Still current").
+- **Replacement value** gets the note "Updated Mar 3, 2025" (or "Date not recorded"), with Still current on the line under it.
 - A new **Last verified** cell comes after Coverage, with "Aug 14, 2025" or "Never" as its value and "Mark verified" in its note.
 - The links are `hd-link` buttons named for the record.
 

@@ -1198,14 +1198,14 @@ describe("023 US6 - Dates Travel With the Spreadsheet", () => {
       await goTo("Collection");
       await openRecordNamed("DatesE2E Pistol");
       expect(await titleNote("Replacement value")).toBe(
-        `Updated ${await shownDay(appraised)} · Still current`,
+        `Updated ${await shownDay(appraised)} Still current`,
       );
       expect(await titleBlock("Last verified")).toBe(await shownDay(seen));
       await back();
       // 023 US6-2: a value with no day given is dated the import's day.
       await openRecordNamed("DatesE2E Revolver");
       expect(await titleNote("Replacement value")).toBe(
-        `Updated ${await shownDay(isoDaysFromNow(0))} · Still current`,
+        `Updated ${await shownDay(isoDaysFromNow(0))} Still current`,
       );
       expect(await titleBlock("Last verified")).toBe("Never");
       await back();

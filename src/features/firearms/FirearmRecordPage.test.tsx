@@ -1075,7 +1075,7 @@ describe("FirearmRecordPage value and verification dates (023 US1, US3)", () => 
     const [amount, note] = value.querySelectorAll("dd");
     expect(amount).toHaveTextContent("$1,250");
     expect(note).toHaveClass("hd-titleblock__note");
-    expect(note).toHaveTextContent("Updated Mar 3, 2025 · Still current");
+    expect(note).toHaveTextContent("Updated Mar 3, 2025 Still current");
     const cells = [...document.querySelectorAll(".hd-titleblock__cell dt")].map(
       (dt) => dt.textContent,
     );

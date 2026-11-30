@@ -798,7 +798,7 @@ describe("023 US1 - See How Old a Value Is", () => {
       valueDollars: "1200",
     });
     const today = await shownDay(isoDaysFromNow(0));
-    expect(await titleNote("Replacement value")).toBe(`Updated ${today} · Still current`);
+    expect(await titleNote("Replacement value")).toBe(`Updated ${today} Still current`);
 
     // 023 US1-3, US1-7: a changed amount fills in today, which an appraisal's
     // day can replace before saving.
@@ -810,7 +810,7 @@ describe("023 US1 - See How Old a Value Is", () => {
     await clickButton("Save changes");
     await $('[role="dialog"]').waitForExist({ reverse: true });
     expect(await titleNote("Replacement value")).toBe(
-      `Updated ${await shownDay(appraisal)} · Still current`,
+      `Updated ${await shownDay(appraisal)} Still current`,
     );
 
     // 023 US1-4: Still current on a value last updated over a year ago.
@@ -823,11 +823,11 @@ describe("023 US1 - See How Old a Value Is", () => {
     await goTo("Accessories");
     await openRecordNamed("DateE2E Scope");
     expect(await titleNote("Replacement value")).toBe(
-      `Updated ${await shownDay(isoDaysFromNow(-400))} · Still current`,
+      `Updated ${await shownDay(isoDaysFromNow(-400))} Still current`,
     );
     await clickButton("Still current");
     await browser.waitUntil(
-      async () => (await titleNote("Replacement value")) === `Updated ${today} · Still current`,
+      async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
       { timeoutMsg: "Still current never dated the value today" },
     );
   });

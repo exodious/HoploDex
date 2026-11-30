@@ -28,7 +28,7 @@ Run every command from the repository root, inside the dev container (`scripts/d
 ### M1. A value's date
 
 1. Open the "Benelli M4 Super 90" from the collection.
-2. Expect under "Replacement value" a line "Updated <date> · Still current", in line with the title block's other values.
+2. Expect under "Replacement value" a line "Updated <date>", and under it "Still current", in line with the title block's other values.
 3. Choose "Still current". Expect a message, and the line to read today's date.
 4. Choose Edit. Change "Estimated replacement value" to `2100`. Expect "Value updated" to change to today's date.
 5. Change "Value updated" to `2026-03-01` and choose Save changes. Expect the record's line to read "Updated Mar 1, 2026".
