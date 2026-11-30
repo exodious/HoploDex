@@ -14,6 +14,7 @@ Acquired from's hint, unless a snapping note or an error shows: spec FR-005. Its
 
 - Collection page: a fourth heading, **Acquisition**, with "How acquired" and "Acquired from".
 - Accessories page: "How acquired" and "Acquired from" after Cartridge, before Mounted on.
+- Every menu is no taller than the room under its button and scrolls beyond that (the collection's Group by menu now outgrows an 800 px tall window).
 
 ## Import dialog
 

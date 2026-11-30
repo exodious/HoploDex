@@ -666,6 +666,26 @@ describe("027 US1 - Record how an item was acquired, and from whom", () => {
     await search("");
 
     await goTo("Collection");
+    // The longer Group by menu stays inside the window and scrolls, so its
+    // last choices can be reached with a mouse.
+    await openMenu('button[aria-haspopup="menu"][aria-label^="Group by"]');
+    await settle();
+    const menu = await browser.execute(() => {
+      const el = document.querySelector<HTMLElement>('[role="menu"]')!;
+      el.scrollTop = el.scrollHeight;
+      const last = [...el.querySelectorAll('[role="menuitemradio"]')].at(-1)!;
+      return {
+        bottom: el.getBoundingClientRect().bottom,
+        lastBottom: last.getBoundingClientRect().bottom,
+        window: window.innerHeight,
+      };
+    });
+    // Under a pixel over is the engine's sub-pixel placement.
+    expect(menu.bottom).toBeLessThan(menu.window + 1);
+    expect(menu.lastBottom).toBeLessThanOrEqual(menu.window);
+    await browser.keys(["Escape"]);
+    await $('[role="menu"]').waitForExist({ reverse: true });
+
     await search("inherit");
     expect(await listedNames()).toContain("Acquired Rifle");
     await groupBy("Acquired from");
