@@ -513,7 +513,7 @@ const POLICY_HEADER: [&str; 15] = [
     "name",
     "policy_number",
     "insurance_company",
-    "blanket_coverage_limit",
+    "unscheduled_coverage_limit",
     "limit_per_firearm_or_accessory",
     "mounted_accessories_share_limit",
     "covers_unattached_accessories",

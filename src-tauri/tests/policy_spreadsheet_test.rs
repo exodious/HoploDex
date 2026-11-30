@@ -399,7 +399,7 @@ fn us1_1_a_workbook_export_has_a_policies_sheet_with_every_field() {
         ]
     );
     let schedule = table_row(table, "Collector Schedule");
-    assert_eq!(schedule[sheets::column(table, "blanket_coverage_limit")], "");
+    assert_eq!(schedule[sheets::column(table, "unscheduled_coverage_limit")], "");
 }
 
 /// 016 US1-2, FR-014: a CSV export writes `{base}-policies.csv` beside the
@@ -480,7 +480,7 @@ fn us1_5_a_policy_table_alone_adds_only_policies() {
         policy_cells(
             "Home",
             &[
-                ("blanket_coverage_limit", "$10,000"),
+                ("unscheduled_coverage_limit", "$10,000"),
                 ("limit_per_firearm_or_accessory", "$2,500"),
                 ("mounted_accessories_share_limit", "FALSE"),
                 ("covers_unattached_accessories", "TRUE"),
@@ -764,7 +764,7 @@ fn us2_4_a_replacement_the_form_refuses_is_not_applied_and_stays_open() {
                 "Y",
                 &[
                     ("record_id", y_uid.as_str()),
-                    ("blanket_coverage_limit", "1000"),
+                    ("unscheduled_coverage_limit", "1000"),
                     ("limit_per_firearm_or_accessory", "1000"),
                     ("mounted_accessories_share_limit", "FALSE"),
                     ("covers_unattached_accessories", "TRUE"),
@@ -998,18 +998,22 @@ fn us4_1_each_rule_broken_is_a_row_error_naming_its_column() {
              Write it as 2030-02-01 or 2030-01-02.",
         ),
         (
-            vec![("blanket_coverage_limit", "-5")],
-            "blanket_coverage_limit: \"-5\" is not a whole-dollar amount",
+            vec![("unscheduled_coverage_limit", "-5")],
+            "unscheduled_coverage_limit: \"-5\" is not a whole-dollar amount",
         ),
         (
-            vec![("blanket_coverage_limit", "100.50")],
-            "blanket_coverage_limit: whole dollars only, but \"100.50\" has cents",
+            vec![("unscheduled_coverage_limit", "100.50")],
+            "unscheduled_coverage_limit: whole dollars only, but \"100.50\" has cents",
         ),
         (
-            vec![("blanket_coverage_limit", "lots")],
-            "blanket_coverage_limit: \"lots\" is not a whole-dollar amount",
+            vec![("unscheduled_coverage_limit", "lots")],
+            "unscheduled_coverage_limit: \"lots\" is not a whole-dollar amount",
         ),
-        (vec![("blanket_coverage_limit", "100000000")], "blanket_coverage_limit: "),
+        (
+            vec![("unscheduled_coverage_limit", "100000000")],
+            "unscheduled_coverage_limit: Unscheduled coverage limit can't be more than \
+             $99,999,999.",
+        ),
         (vec![("name", long_name.as_str())], "name: "),
         (vec![("notes", long_notes.as_str())], "notes: "),
     ];
@@ -1066,7 +1070,7 @@ fn us4_2_of_two_overlapping_blanket_rows_the_first_lands() {
         policy_cells(
             name,
             &[
-                ("blanket_coverage_limit", "1000"),
+                ("unscheduled_coverage_limit", "1000"),
                 ("limit_per_firearm_or_accessory", "1000"),
                 ("mounted_accessories_share_limit", "FALSE"),
                 ("covers_unattached_accessories", "FALSE"),
@@ -1183,7 +1187,7 @@ fn us4_4_a_row_naming_a_failed_policy_row_fails_too() {
     let dir = TempDir::new().unwrap();
     let policies = policy_csv(
         dir.path(),
-        &[policy_cells("Gun Show Rider", &[("blanket_coverage_limit", "12.50")])],
+        &[policy_cells("Gun Show Rider", &[("unscheduled_coverage_limit", "12.50")])],
     );
     let firearms = firearm_csv(
         dir.path(),
@@ -1304,7 +1308,7 @@ fn sc_003_failed_policy_rows_leave_every_policy_unchanged() {
         dir.path(),
         &[
             policy_cells("New", &[("insurance_company", "")]),
-            policy_cells("Overlap", &[("blanket_coverage_limit", "5")]),
+            policy_cells("Overlap", &[("unscheduled_coverage_limit", "5")]),
             policy_row(&[("name", "Bare")]),
         ],
     );
@@ -1323,7 +1327,7 @@ fn unscheduled_cells(name: &str, per_record: &str, share: &str, covers: &str) ->
     policy_cells(
         name,
         &[
-            ("blanket_coverage_limit", "10000"),
+            ("unscheduled_coverage_limit", "10000"),
             ("limit_per_firearm_or_accessory", per_record),
             ("mounted_accessories_share_limit", share),
             ("covers_unattached_accessories", covers),

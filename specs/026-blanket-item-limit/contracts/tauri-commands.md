@@ -30,7 +30,7 @@ mountedAccessoriesShareLimit: boolean;
 coversUnattachedAccessories: boolean;
 overLimitPerRecord: {
   record: RecordRef;                   // the group's firearm, or the record itself
-  members: RecordRef[];                // every record counted in it, `record` first
+  members: RecordRef[];                // those in it with a value above 0, `record` first if it has one
   value: number;
   short: number;
 }[];                                   // largest shortfall first

@@ -20,7 +20,7 @@ The cell is blank, and import requires the value, so that row fails until it is 
 
 ## 4. Names
 
-Code identifiers and the existing `blanket_coverage_limit` column keep "blanket" (FR-019 is about what the application shows). The new columns are new, so they take names matching the UI.
+Code identifiers, IPC field names and the database column `blanket_coverage_limit` keep "blanket" (FR-019 is about what the application shows, and the column is in a released step). The spreadsheet's columns are what users read, so all four say what the UI says; renaming the existing one costs nothing while no release writes a policy table.
 
 ## 5. Attack surface
 

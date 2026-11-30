@@ -107,7 +107,7 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
             .to_owned(),
         (Policies, "policy_number") => "Required. As on the policy.".to_owned(),
         (Policies, "insurance_company") => "Required. The insurer.".to_owned(),
-        (Policies, "blanket_coverage_limit") => format!(
+        (Policies, "unscheduled_coverage_limit") => format!(
             "Optional. The unscheduled coverage limit. Leave blank for a policy that covers only \
              what is scheduled under it. {DOLLARS}"
         ),

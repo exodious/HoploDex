@@ -55,7 +55,7 @@ _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-f
 
 In export order (`POLICY_COLUMNS`):
 
-_Amended by [spec 026](../../026-blanket-item-limit/contracts/spreadsheet-format.md): three columns follow `blanket_coverage_limit`: `limit_per_firearm_or_accessory`, `mounted_accessories_share_limit` and `covers_unattached_accessories`; rows with a blanket limit require them._
+_Amended by [spec 026](../../026-blanket-item-limit/contracts/spreadsheet-format.md): `blanket_coverage_limit` is named `unscheduled_coverage_limit`, and three columns follow it: `limit_per_firearm_or_accessory`, `mounted_accessories_share_limit` and `covers_unattached_accessories`, which a row with an unscheduled coverage limit requires._
 
 | # | Column | Export | Import rule |
 |---|---|---|---|

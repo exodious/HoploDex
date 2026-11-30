@@ -1542,6 +1542,9 @@ pub mod ops {
             "insurancePolicyId" => "insurance_policy_name".to_owned(),
             "accessoryKindId" => "kind".to_owned(),
             "limitPerRecord" => "limit_per_firearm_or_accessory".to_owned(),
+            // The column says what the app does (026 FR-019); the stored name
+            // and the IPC field keep theirs.
+            "blanketCoverageLimit" => "unscheduled_coverage_limit".to_owned(),
             // The IPC names are the columns' in camel case.
             other => {
                 let mut column = String::with_capacity(other.len() + 2);
@@ -1916,7 +1919,7 @@ pub mod ops {
             agent_contact: raw.agent_contact.clone(),
             notes: raw.notes.clone(),
             blanket_coverage_limit: parse_whole_dollars(
-                "blanket_coverage_limit",
+                "unscheduled_coverage_limit",
                 &raw.blanket_coverage_limit,
             )?,
             limit_per_record: parse_whole_dollars(

@@ -777,7 +777,7 @@ const POLICY_COLUMNS = [
   "name",
   "policy_number",
   "insurance_company",
-  "blanket_coverage_limit",
+  "unscheduled_coverage_limit",
   "limit_per_firearm_or_accessory",
   "mounted_accessories_share_limit",
   "covers_unattached_accessories",
@@ -805,8 +805,8 @@ function policyRow(name: string, extra: Record<string, string> = {}): Record<str
     effective_start_date: "2020-01-01",
     effective_end_date: "2099-01-01",
     // 026: unscheduled coverage takes its three settings with it.
-    ...(extra.blanket_coverage_limit && {
-      limit_per_firearm_or_accessory: extra.blanket_coverage_limit,
+    ...(extra.unscheduled_coverage_limit && {
+      limit_per_firearm_or_accessory: extra.unscheduled_coverage_limit,
       mounted_accessories_share_limit: "FALSE",
       covers_unattached_accessories: "TRUE",
     }),
@@ -889,7 +889,7 @@ describe("016 US1 - Move a Collection With Its Policies", () => {
       policies,
       policyCsv(
         policyRow("PolE2E Blanket", {
-          blanket_coverage_limit: "5000",
+          unscheduled_coverage_limit: "5000",
           limit_per_firearm_or_accessory: "2500",
           mounted_accessories_share_limit: "TRUE",
         }),
@@ -1011,7 +1011,7 @@ describe("016 US3 - Know What Leaves the Database", () => {
     fs.writeFileSync(
       policies,
       policyCsv(
-        policyRow("DiscE2E Blanket", { blanket_coverage_limit: "5000" }),
+        policyRow("DiscE2E Blanket", { unscheduled_coverage_limit: "5000" }),
         policyRow("DiscE2E Rider"),
         policyRow("DiscE2E Other"),
       ),
@@ -1059,8 +1059,8 @@ describe("016 US4 - Bad Policy Rows Fail Cleanly", () => {
       policies,
       policyCsv(
         policyRow("BadE2E Rider", { policy_number: "" }),
-        policyRow("BadE2E First", { blanket_coverage_limit: "1000" }),
-        policyRow("BadE2E Second", { blanket_coverage_limit: "1000" }),
+        policyRow("BadE2E First", { unscheduled_coverage_limit: "1000" }),
+        policyRow("BadE2E Second", { unscheduled_coverage_limit: "1000" }),
       ),
     );
     const firearms = path.join(workDir, "firearms.csv");

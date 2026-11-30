@@ -1364,7 +1364,7 @@ fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
                 ("name", "Homeowners Blanket 2031"),
                 ("policy_number", "HB-2031-10457"),
                 ("insurance_company", "Cascade Mutual"),
-                ("blanket_coverage_limit", "40000"),
+                ("unscheduled_coverage_limit", "40000"),
                 ("limit_per_firearm_or_accessory", "2500"),
                 ("mounted_accessories_share_limit", "TRUE"),
                 ("covers_unattached_accessories", "FALSE"),

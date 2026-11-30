@@ -25,6 +25,7 @@
 - Q: How does the form show the new fields without controls appearing as a number is typed? → A: A checkbox, "This policy has unscheduled coverage", opens the whole section at once (FR-013).
 - Q: Is a limit per firearm or accessory greater than the unscheduled coverage limit accepted? → A: No, it is refused as a likely mistake; equal is accepted (FR-001).
 - Q: May the limit per firearm or accessory be left blank? → A: No. A policy with unscheduled coverage requires it, on the form and on import, with no exception for policies thought to set none: a policy with no limit on each unscheduled firearm is very unlikely. Skipping an important field must never leave the user with a false impression of coverage (FR-001, FR-018). 0 is accepted, as the unscheduled coverage limit accepts it, and means what it says: $0 for each.
+- Q: Is the policy table's `blanket_coverage_limit` column renamed too, while no released version writes a policy table? → A: Yes, to `unscheduled_coverage_limit` (FR-016).
 - Q: What does the application call this coverage? → A: **Unscheduled** coverage, not "blanket", which says less; the application tracks two kinds, scheduled and unscheduled (FR-019).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -134,11 +135,11 @@ The collector moves their collection to a new database through an export. Each p
 
 **Spreadsheet**
 
-- **FR-016**: The policy table (016) MUST gain `limit_per_firearm_or_accessory`, `mounted_accessories_share_limit` (TRUE for Together, FALSE for Separate) and `covers_unattached_accessories` after `blanket_coverage_limit`, which keeps its name, in export, import and the blank spreadsheet. Rows are held to the form's rules (016 FR-008): on a row with unscheduled coverage, a blank or absent cell in any of the three is a row error.
+- **FR-016**: The policy table (016) MUST gain `limit_per_firearm_or_accessory`, `mounted_accessories_share_limit` (TRUE for Together, FALSE for Separate) and `covers_unattached_accessories` after 016's coverage limit column, which MUST be renamed from `blanket_coverage_limit` to `unscheduled_coverage_limit`, in export, import and the blank spreadsheet. Rows are held to the form's rules (016 FR-008): on a row with unscheduled coverage, a blank or absent cell in any of the three is a row error.
 
 **Wording**
 
-- **FR-019**: Everywhere the application shows text (screens, dialogs, hints, warnings, error messages and the spreadsheet's header notes), it MUST say "unscheduled coverage" where it said "blanket", so that it speaks of scheduled and unscheduled coverage. Spreadsheet column names and names the user typed (a policy's name) are unchanged.
+- **FR-019**: Everywhere the application shows text (screens, dialogs, hints, warnings, error messages and the spreadsheet's header notes), it MUST say "unscheduled coverage" where it said "blanket", so that it speaks of scheduled and unscheduled coverage. Names the user typed (a policy's name) are unchanged; the one spreadsheet column that said "blanket" is renamed (FR-016).
 
 **Storage and upgrade**
 
