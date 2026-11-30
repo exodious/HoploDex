@@ -73,10 +73,13 @@ own `schema_migrations` table.
 Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
 keys, `secure_delete` and `locking_mode = EXCLUSIVE`.
 
-`db::reclaim_deleted_record` merges both search indexes after any delete (a
-delete cascades through a mount, so either record's words may be in either),
-and the document-names index, which a deleted document's name is in: deleting a
-policy calls it too when the policy had documents, which go with it (019).
+Four trigram full-text indexes serve the searches: firearms', accessories' and
+document names' (`0002_fts5`) and insurance policies' (`0005_policy_search`),
+each kept in step by triggers; `commands/search_terms.rs` quotes what is typed
+for all of them. `db::reclaim_deleted_record` merges them after a record is
+deleted (a delete cascades through a mount, so either record's words may be in
+either of the first two, and a record's documents go with it), and every policy
+delete calls it too.
 
 `document_attachments` holds each document to exactly one owner, a firearm, an
 accessory or an insurance policy (`firearm_id`, `accessory_id`, `policy_id`,

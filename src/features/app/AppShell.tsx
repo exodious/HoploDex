@@ -106,6 +106,8 @@ export function AppShell() {
   const [accessoryBrowse, setAccessoryBrowse] = useState<AccessoryBrowseState>(
     initialAccessoryBrowseState,
   );
+  // 024 FR-009: the Insurance page's search, kept as the lists' are.
+  const [policySearch, setPolicySearch] = useState("");
   const [dialog, setDialog] = useState<ShellDialog | null>(() => {
     const resumed = scope.resumed?.draft;
     if (resumed?.mode !== "add") return null;
@@ -404,7 +406,9 @@ export function AppShell() {
           {route.page === "accessories" && (
             <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
           )}
-          {route.page === "insurance" && <InsurancePage />}
+          {route.page === "insurance" && (
+            <InsurancePage search={policySearch} onSearchChange={setPolicySearch} />
+          )}
           {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
           {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}
           {route.page === "accessory" && <AccessoryRecordPage key={route.id} id={route.id} />}

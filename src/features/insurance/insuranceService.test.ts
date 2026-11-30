@@ -45,5 +45,9 @@ describe("insuranceService IPC arguments", () => {
       SESSION,
     );
     expect(invoke).toHaveBeenNthCalledWith(7, "get_value_summary", undefined, SESSION);
+
+    // 024 contracts/tauri-commands.md
+    await insuranceService.listInsurancePolicies(scope, "rider");
+    expect(invoke).toHaveBeenLastCalledWith("list_insurance_policies", { query: "rider" }, SESSION);
   });
 });

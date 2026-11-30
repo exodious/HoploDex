@@ -51,6 +51,8 @@ type PolicyDeletionImpact = {
 
 The policy's documents are deleted in the same transaction (cascade). When there were any, the file's freed space is reclaimed after the commit: the document-names index is merged and the file is vacuumed, as `delete_firearm` does (019 FR-005). The result shape is unchanged. Moving or unscheduling the scheduled records is unchanged (001 FR-034, 006 FR-009).
 
+_Amended by [spec 024](../../024-insurance-search/contracts/tauri-commands.md#delete_insurance_policy-amended-behaviour): the space is reclaimed after every policy delete, with or without documents, since the policy's own words are in a search index too._
+
 ## Search and export
 
 `list_firearms`, `list_accessories` and `export_collection` are unchanged (019 FR-009, FR-010). A policy's document never makes a firearm or an accessory match, and export writes no documents yet (#291).

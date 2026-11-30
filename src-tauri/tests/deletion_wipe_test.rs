@@ -725,3 +725,34 @@ fn deleting_a_policy_wipes_its_documents_and_their_names() {
         b"%PDF-1.4 kept"
     );
 }
+
+/// 024 FR-012, 024 research.md §4: a deleted policy's words leave the policy
+/// search index's segments too, with no document to prompt the cleanup.
+#[test]
+fn deleting_a_policy_without_documents_wipes_its_words() {
+    use hoplodex_lib::commands::insurance::ops as insurance_ops;
+    use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
+
+    let db = TestDb::new();
+    let scratch = tempfile::TempDir::new().unwrap();
+    let doomed = insurance_ops::create_policy(
+        &db.conn,
+        &InsurancePolicyInput {
+            notes: Some(DOCUMENT_NAME.into()),
+            ..support::policy("Doomed rider", "2001-01-01", "2098-01-01", None)
+        },
+    )
+    .unwrap();
+    insurance_ops::create_policy(
+        &db.conn,
+        &support::policy("Kept", "2001-01-01", "2098-01-01", None),
+    )
+    .unwrap();
+    // Guard: the search sees the word and its index pieces while stored.
+    assert_document_name_stored(&decrypted_export(&db.conn, scratch.path()));
+
+    insurance_ops::delete_policy(&db.conn, doomed.id, true, None).unwrap();
+
+    assert_no_document_name(&decrypted_export(&db.conn, scratch.path()));
+    assert_eq!(freelist_count(&db.conn), 0, "freed pages were left in the file");
+}

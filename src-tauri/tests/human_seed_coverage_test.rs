@@ -64,6 +64,8 @@ fn is_user_table(name: &str) -> bool {
         // 007 data-model.md: the third index, over
         // document names, and its shadow tables.
         || name.starts_with("document_names_fts")
+        // 024 data-model.md: the policy search index.
+        || name.starts_with("insurance_policies_fts")
         || name == "accessory_kinds"
         || name == "schema_migrations"
         || name == "firearm_types"

@@ -20,6 +20,7 @@ fn is_housekeeping(table: &str) -> bool {
         || table == "accessories_fts"
         || table.starts_with("accessories_fts_")
         || table.starts_with("document_names_fts")
+        || table.starts_with("insurance_policies_fts")
 }
 
 fn changes_waiting(conn: &Connection) -> bool {

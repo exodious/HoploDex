@@ -20,6 +20,7 @@ use hoplodex_lib::APP_VERSION;
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearms};
+use hoplodex_lib::commands::insurance::ops as insurance;
 use hoplodex_lib::db;
 use hoplodex_lib::db::cipher::CIPHER_SETTINGS;
 use hoplodex_lib::db::upgrade::testing;
@@ -391,6 +392,20 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             rows.sort_by_key(|row| format!("{row:?}"));
         }
         //
+        // 024 FR-011: the policy search index is new, with its own shadow
+        // tables, whose bytes the test can't know; no other row changes.
+        // `policy_search_index_finds_every_policy` checks what it holds.
+        "0005_policy_search" => {
+            let index = |name: &&String| name.starts_with("insurance_policies_fts_");
+            let added: Vec<&String> = actual.tables.keys().filter(index).collect();
+            assert!(!added.is_empty(), "the policy search index is missing");
+            for name in added {
+                assert!(
+                    expected.tables.insert(name.clone(), actual.tables[name].clone()).is_none()
+                );
+            }
+        }
+        //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.
         name if name == testing::PHOTOS_REBUILD.0 => {}
@@ -553,6 +568,40 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
         // 019 US3-2: the document-names index reads the rebuilt table, and a
         // firearm is still found by its document's name.
         names_index_still_finds(&world, &before, release);
+        // 024 FR-011: the policies recorded before the index are found.
+        policy_search_index_finds_every_policy(&world, &before, release);
+    }
+}
+
+/// 024 FR-011: the policy search index passes its integrity check against the
+/// table, and each policy the release stored is found by its name.
+fn policy_search_index_finds_every_policy(world: &World, before: &Picture, release: &Release) {
+    let id = world.session.current_id();
+    world
+        .session
+        .inspect(id, |open| {
+            open.conn
+                .execute(
+                    "INSERT INTO insurance_policies_fts (insurance_policies_fts, rank)
+                     VALUES ('integrity-check', 1)",
+                    [],
+                )
+                .map_err(CommandError::from_db)
+        })
+        .unwrap_or_else(|err| panic!("{}: the policy index: {err:?}", release.version));
+    let policies = &before.tables["insurance_policies"];
+    assert!(!policies.is_empty(), "{}: the fixture has no policy", release.version);
+    for row in policies {
+        let Cell::Text(name) = &row["name"] else { panic!("a policy has a name") };
+        let found = world
+            .session
+            .inspect(id, |open| insurance::list_policy_views(&open.conn, Some(name)))
+            .unwrap();
+        assert!(
+            found.iter().any(|view| view.policy.name == *name),
+            "{}: searching for {name} doesn't find its policy",
+            release.version
+        );
     }
 }
 

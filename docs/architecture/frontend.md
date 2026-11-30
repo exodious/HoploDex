@@ -112,7 +112,8 @@ backend lays the PDF's child web view over, reporting its bounds),
 line a row and a tile show for the value they are sorted by; each page passes
 its own `SortOption`s), `FilterMenu` (the Filter menu's disposed and photo
 choices, and `ResetAllButton`, which clears the search and the filters; spec
-021), `searchHooks.ts` (the search debounce and the "/" shortcut),
+021), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
+Insurance page's search uses too, 024),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
 row stick under the top bar; a column the narrow window drops is named
