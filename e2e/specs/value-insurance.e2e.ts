@@ -699,17 +699,13 @@ describe("026 US1 - See What the Limit per Record Leaves Uncovered", () => {
       valueDollars: "4000",
     });
     expect(await titleBlock("Coverage")).toBe("Under-insured");
-    await expect(
-      $(".hd-coverage*=pays at most $2,500 for each firearm or accessory"),
-    ).toExist();
+    await expect($(".hd-coverage*=pays at most $2,500 for each firearm or accessory")).toExist();
 
     await goTo("Insurance");
     const line = await $("article.hd-policy .hd-policy__over button[aria-expanded]");
     await line.waitForExist();
     expect(await line.getAttribute("aria-expanded")).toBe("false");
-    expect(await policyCardText("LimitE2E Home")).toContain(
-      "Over the $2,500 limit: 1 firearm",
-    );
+    expect(await policyCardText("LimitE2E Home")).toContain("Over the $2,500 limit: 1 firearm");
     await clickEl("article.hd-policy .hd-policy__over button[aria-expanded]");
     expect(await line.getAttribute("aria-expanded")).toBe("true");
     expect(await policyCardText("LimitE2E Home")).toContain("$1,500");
