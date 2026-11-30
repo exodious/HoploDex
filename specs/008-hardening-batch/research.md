@@ -1480,6 +1480,16 @@ unchanged.
   before); reading, 1.1 s and 0.59 s, and the parent's rise (36 MB and 1 MB)
   are unchanged. What the remaining time goes to was not profiled; committing
   in batches is the follow-up issue.
+  _Amended 2026-11-30 (issue #96): an import now commits its rows in batches of
+  100, and its mounts together. Importing the largest export, before and after
+  (workbook / three CSV files, release builds of the same code but for the
+  batching): Linux dev container 195 / 195 s to 177 / 177 s; macOS VM
+  352 / 379 s to 188 / 186 s; Windows VM 354 / 356 s to 198 / 198 s. With
+  ordinary-length text (tens of characters a field) at 3,000 + 3,000 rows:
+  Linux 8.9 / 8.9 s to 5.6 / 5.6 s, macOS 19.6 / 23.2 s to 4.4 / 4.5 s,
+  Windows 28.1 / 28.6 s to 5.8 / 5.8 s. With every field at its maximum, most
+  of what is left is saving the rows themselves: on Linux, making the same
+  records in one transaction takes about as long._
 - **Slowest refusal in the hostile corpus** (`import_reader_test`, 40 tests
   pass; the 5 s budget has no debug allowance in a release build,
   `SLOW_IN_DEBUG` applies under `debug_assertions` only): `cells-16-sheets`,
