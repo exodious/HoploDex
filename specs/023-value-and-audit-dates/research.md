@@ -34,7 +34,7 @@ No index is added: research §6 shows why one wouldn't be used.
 - **Value date:**
   - With no amount: none. A date sent with no amount is a field error at `valueUpdatedOn` ("Value updated needs an estimated value.").
   - On create: the date sent, or today when none is sent.
-  - On update: the date sent, when it differs from the stored one. Otherwise, today if the amount changed and the stored date if it didn't (spec FR-002, FR-021).
+  - On update: the date sent, even when it is the stored one. With none sent, today if the amount changed and the stored date if it didn't (spec FR-002, FR-021).
 - **Verification date:** what is sent. Blank means never verified.
 - **Both dates:** checked by `rules::checked_date`, so they are not in the future and are in `YYYY-MM-DD` form (spec FR-010).
 

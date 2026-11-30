@@ -114,14 +114,14 @@ pub fn value_date_to_store(
     today: NaiveDate,
 ) -> Option<String> {
     amount?;
-    let today = || day(today);
+    if let Some(sent) = sent {
+        return Some(sent.to_owned());
+    }
     match stored {
-        None => Some(sent.map_or_else(today, str::to_owned)),
-        Some((stored_amount, stored_date)) => match sent {
-            Some(sent) if Some(sent) != stored_date => Some(sent.to_owned()),
-            _ if stored_amount != amount => Some(today()),
-            _ => stored_date.map(str::to_owned),
-        },
+        Some((stored_amount, stored_date)) if stored_amount == amount => {
+            stored_date.map(str::to_owned)
+        }
+        _ => Some(day(today)),
     }
 }
 
@@ -199,10 +199,14 @@ mod tests {
             d("2025-03-03")
         );
         assert_eq!(value_date_to_store(Some((Some(500), None)), Some(500), None, today), None);
-        // update: changed amount, no date or the stored one
+        // update: changed amount, no date
         assert_eq!(value_date_to_store(stored, Some(600), None, today), t);
-        assert_eq!(value_date_to_store(stored, Some(600), Some("2025-03-03"), today), t);
         assert_eq!(value_date_to_store(Some((None, None)), Some(600), None, today), t);
+        // update: changed amount, the stored date sent (023 FR-021; D10)
+        assert_eq!(
+            value_date_to_store(stored, Some(600), Some("2025-03-03"), today),
+            d("2025-03-03")
+        );
         // update: another day sent
         assert_eq!(
             value_date_to_store(stored, Some(500), Some("2024-01-01"), today),

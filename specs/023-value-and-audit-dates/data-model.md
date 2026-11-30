@@ -18,9 +18,9 @@ The decisions behind the layout are in research.md §1, and the rules in spec.md
 | create | set | none | today |
 | create | set | a date | that date |
 | update | cleared | any | none (a date sent is refused) |
-| update | unchanged | none, or the stored date | the stored date |
-| update | changed | none, or the stored date | today |
-| update | set or unchanged | a date other than the stored one | that date |
+| update | unchanged | none | the stored date |
+| update | changed | none | today |
+| update | set or unchanged | a date | that date |
 | `confirm_value` | set, record active | — | today |
 
 The verification date is what the save sends (blank: none), or today from `mark_verified`, or the previous date from `restore_verified`. Neither date is changed by disposing of a record, restoring it, editing its mounts, photos, documents or coverage, or moving its policy.

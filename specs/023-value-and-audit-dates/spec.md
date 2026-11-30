@@ -166,7 +166,7 @@ The collector exports their collection, adds appraisal dates in their spreadshee
 **Recording the value date (#243)**
 
 - **FR-001**: Each firearm and accessory MUST have a **value date**: the calendar day its estimated replacement value was last set, changed or confirmed. A record with no estimated value MUST have no value date. A value of $0 is a value (020 FR-001).
-- **FR-002**: Saving a record whose amount was set or changed, from the form or an import, MUST set its value date to today, unless a different date was given with it (FR-004, FR-021). Saving with the amount unchanged MUST leave the value date as it was. Clearing the amount MUST clear the value date. No other change to a record (another field, a photo, a document, a mount, a policy, disposing or restoring it) changes the value date.
+- **FR-002**: Saving a record whose amount was set or changed, from the form or an import, MUST set its value date to today, unless a date was given with it (FR-004, FR-021). Saving with the amount unchanged MUST leave the value date as it was. Clearing the amount MUST clear the value date. No other change to a record (another field, a photo, a document, a mount, a policy, disposing or restoring it) changes the value date.
 - **FR-003**: The record page of an active record with an estimated value MUST offer **Still current**, which sets its value date to today without changing the amount, and confirms it with a message.
 - **FR-004**: The firearm and accessory forms MUST have an optional **Value updated** date field next to the estimated value. When the amount is changed in the form, the field MUST be filled in with today; the user MAY change it to any past date. A value date given without an amount MUST be refused with a message at the field.
 

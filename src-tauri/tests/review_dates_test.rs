@@ -184,8 +184,14 @@ fn updating_follows_the_amount_023_us1_2_to_us1_5() {
     firearm_ops::update_firearm(&db.conn, created.id, &same_day, false).unwrap();
     assert_eq!(stored(&db).as_deref(), Some("2024-05-05"));
 
-    // A changed amount: today (023 US1-3), even when the stored day is sent.
+    // A changed amount with the stored day sent: that day, as an appraisal's
+    // date the collector set back (023 FR-004, FR-021).
     let changed = FirearmInput { estimated_value: Some(650), ..same_day.clone() };
+    firearm_ops::update_firearm(&db.conn, created.id, &changed, false).unwrap();
+    assert_eq!(stored(&db).as_deref(), Some("2024-05-05"));
+
+    // A changed amount with no day sent: today (023 US1-3).
+    let changed = FirearmInput { estimated_value: Some(700), ..notes.clone() };
     firearm_ops::update_firearm(&db.conn, created.id, &changed, false).unwrap();
     assert_eq!(stored(&db), Some(today()));
 
@@ -683,6 +689,52 @@ mod spreadsheet {
         replace_all(&db, &store, &result);
         assert_eq!(by_serial(&db, "X1"), (Some("2024-02-02".into()), Some("2025-05-05".into())));
         assert_eq!(by_serial(&db, "X2"), (None, None), "an undated value stays undated");
+    }
+
+    #[test]
+    fn a_changed_amount_keeps_the_sheets_day_on_replace_023_fr_021() {
+        let db = TestDb::new();
+        let store = ImportSessionStore::new();
+        let input =
+            FirearmInput { value_updated_on: Some("2025-03-03".into()), ..valued("V1", Some(500)) };
+        let id = firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id;
+        let dest = TempDir::new().unwrap();
+        let exported = import_export::export_collection(
+            &db.conn,
+            dest.path(),
+            "dates",
+            SpreadsheetFormat::Csv,
+            &firearm_records(&[id]),
+            &mut |_, _| {},
+            &Reach::Unconfined,
+        )
+        .unwrap();
+        let mut reader = csv::Reader::from_path(&exported.spreadsheet_path).unwrap();
+        let headers = reader.headers().unwrap().clone();
+        let value = headers.iter().position(|h| h == "estimated_value").unwrap();
+        let mut row: Vec<String> =
+            reader.records().next().unwrap().unwrap().iter().map(str::to_owned).collect();
+        row[value] = "550".into();
+        let mut writer = csv::Writer::from_path(&exported.spreadsheet_path).unwrap();
+        writer.write_record(&headers).unwrap();
+        writer.write_record(&row).unwrap();
+        writer.flush().unwrap();
+
+        let result = import_export::import_collection(
+            &db.conn,
+            sheets::read_import(&exported.spreadsheet_path),
+            &store,
+            &mut |_, _| {},
+        )
+        .unwrap();
+        assert_eq!(result.conflicts.len(), 1, "{:?}", result.row_errors);
+        replace_all(&db, &store, &result);
+        let value: i64 = db
+            .conn
+            .query_row("SELECT estimated_value FROM firearms WHERE id = ?1", [id], |r| r.get(0))
+            .unwrap();
+        assert_eq!(value, 550);
+        assert_eq!(by_serial(&db, "V1").0.as_deref(), Some("2025-03-03"));
     }
 }
 
