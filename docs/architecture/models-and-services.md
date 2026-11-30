@@ -43,7 +43,12 @@ FR-006a); import saves the policy rows first, through
 `insurance::ops`, so the firearm and accessory rows find the policies they name;
 it passes a row's `record_id` to `create_firearm`, `create_accessory` and
 `create_policy_with_uid`, whose `uid` argument is `None` everywhere else, so the
-identifier and `mounted_on` survive), the blank import
+identifier and `mounted_on` survive; export writes each record's photos into
+`{base}_photos` and each firearm's, accessory's and policy's documents into
+`{base}_documents`, one at a time under `{n}_`, `a{n}_` and `p{n}_` names with
+no `;`, lists them in `photo_filenames` and `document_filenames`, and marks each
+document with `documents::mark_untrusted` where the folder can hold the mark,
+025), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
 `EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted

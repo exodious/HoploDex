@@ -10,7 +10,7 @@ import {
   expect,
   invokeFailure,
 } from "../support/ui";
-import { createDatabase, dialogHeightWhenOpened, listedNames } from "../support/ui";
+import { createDatabase, dialogHeightWhenOpened, invokeCommand, listedNames } from "../support/ui";
 import { goTo, openFirearm, policyCardText, settle, switchDatabase } from "../support/ui";
 import { scratchDocuments, search } from "../support/ui";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
@@ -770,7 +770,8 @@ describe("018 US4 - An Ambiguous Written Date Is Never Guessed Silently", () => 
 
 // --- 016: insurance policies through the spreadsheet ----------------------------------------
 
-/** The policy table's columns, in export order (016 contracts/spreadsheet-format.md). */
+/** The policy table's columns that import reads, in export order (016
+ * contracts/spreadsheet-format.md). */
 const POLICY_COLUMNS = [
   "record_id",
   "name",
@@ -909,6 +910,8 @@ describe("016 US1 - Move a Collection With Its Policies", () => {
     });
     await expect($(".hd-outcome__headline*=2 insurance policies")).toExist();
     await expect($(".hd-paths").$("dt=Policies")).toExist();
+    // Saved only in a run with --screenshots (025 contracts/ui.md).
+    await shot("025-export-result");
     await clickButton("Done");
 
     const files = fs.readdirSync(out);
@@ -959,6 +962,7 @@ describe("016 US2 - Bring Edited Policies Back", () => {
     const confirm = await $('[role="alertdialog"]');
     await confirm.waitForExist();
     await expect(confirm.$("h2*=Replace 1 insurance policy?")).toExist();
+    await shot("025-replace-policy-confirm");
     await clickButton("Replace policy");
     await $('[role="alertdialog"]').waitForExist({ reverse: true });
     await clickButton("Done");
@@ -979,7 +983,7 @@ describe("016 US3 - Know What Leaves the Database", () => {
   });
 
   const POLICY_SENTENCE =
-    "Insurance policies go too, with their policy numbers and the company’s and agent’s contacts.";
+    "Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents.";
 
   it("names policy numbers and contacts only when the export holds a policy (016 US3-1, US3-3)", async () => {
     await clickButton("Export");
@@ -1070,5 +1074,86 @@ describe("016 US4 - Bad Policy Rows Fail Cleanly", () => {
     await expect($("article.hd-policy*=BadE2E First")).toExist();
     await expect($("article.hd-policy*=BadE2E Second")).not.toExist();
     await goTo("Collection");
+  });
+});
+
+// 025 US1 and US2: the journey through the real app. Rust tests the layout,
+// names and failures (export_test.rs); this shows the documents leave through
+// the dialog, byte for byte, each named by its record's row.
+describe("025 US1 - An export is a complete copy of the collection", () => {
+  before(async () => {
+    await freshDatabase("Document export");
+  });
+
+  it("writes every record's documents and names each in its row (025 US1-1, US1-2, US2-1)", async () => {
+    const firearm = (await invokeCommand("create_firearm", {
+      input: {
+        make: "DocE2EColt",
+        model: "Python",
+        serialNumber: "DOC-001",
+        noSerialAttested: false,
+        caliber: ".357 Magnum",
+        firearmTypeId: 1,
+        status: "active",
+      },
+    })) as { id: number };
+    const accessory = (await invokeCommand("create_accessory", {
+      input: { accessoryKindId: 1, make: "DocE2EVortex", model: "Razor", status: "active" },
+    })) as { id: number };
+    const policy = (await invokeCommand("create_insurance_policy", {
+      input: {
+        name: "DocE2E Rider",
+        policyNumber: "DOC-1",
+        insuranceCompany: "Acme Insurance",
+        effectiveStartDate: "2020-01-01",
+        effectiveEndDate: "2099-01-01",
+      },
+    })) as { id: number };
+    const attached = [
+      { kind: "firearm", id: firearm.id, written: `${firearm.id}_bill of sale.txt` },
+      { kind: "accessory", id: accessory.id, written: `a${accessory.id}_warranty.txt` },
+      { kind: "policy", id: policy.id, written: `p${policy.id}_declarations.txt` },
+    ];
+    const contentOf = (kind: string) => Buffer.from(`The ${kind}'s paperwork.\n`);
+    for (const { kind, id, written } of attached) {
+      await invokeCommand("add_document", {
+        owner: { kind, id },
+        fileBytes: [...contentOf(kind)],
+        originalFilename: written.slice(written.indexOf("_") + 1),
+      });
+    }
+
+    const workDir = fs.mkdtempSync(path.join(scratchDocuments(), "documents-"));
+    await clickButton("Export");
+    await expect($('[role="note"]')).toHaveText(
+      expect.stringContaining("The spreadsheet, the photos and the documents will be written to"),
+    );
+    await chooseExportFolder(workDir);
+    await clickButton("Export");
+    await $(".hd-outcome__headline*=Exported").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "export never finished",
+    });
+    await expect($(".hd-outcome__headline*=3 documents")).toExist();
+    await expect($(".hd-paths").$("dt=Documents")).toExist();
+    await shot("025-export-result-documents");
+    await clickButton("Done");
+
+    const files = fs.readdirSync(workDir);
+    const folder = path.join(
+      workDir,
+      files.find((f) => f.endsWith("_documents"))!,
+    );
+    expect(fs.readdirSync(folder).sort()).toEqual(attached.map((a) => a.written).sort());
+    const tableOf = (kind: string) => {
+      const suffix = { firearm: "", accessory: "-accessories", policy: "-policies" }[kind];
+      const base = files.find((f) => f.endsWith("_photos"))!.slice(0, -"_photos".length);
+      return fs.readFileSync(path.join(workDir, `${base}${suffix}.csv`), "utf-8");
+    };
+    for (const { kind, written } of attached) {
+      expect(fs.readFileSync(path.join(folder, written))).toEqual(contentOf(kind));
+      // The last cell of the table's one row.
+      expect(tableOf(kind).trimEnd().endsWith(`,${written}`)).toBe(true);
+    }
   });
 });

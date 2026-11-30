@@ -13,6 +13,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 - **"Entire collection"'s description**: "Every firearm, accessory and insurance policy, including disposed ones."
 - **"Current results"'s note** (shown while it is chosen): "Includes everything mounted on these firearms, the insurance policies they're scheduled under, and the blanket policies."
 - **Privacy note**: unchanged, followed, when the chosen scope's `policyCount > 0` or the scope couldn't be read, by its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts."
+  _Amended by [spec 025](../../025-export-documents/contracts/ui.md#export-dialog): the note names documents wherever it names photos, this sentence included, and the result counts them and shows their folder._
 - **Result**:
   - The headline counts policies when any were exported: "Exported 49 firearms, 24 accessories, 5 insurance policies and 61 photos."; with none, it is as today.
   - The paths list (`hd-paths`) labels the first file "Firearms" whenever another file is listed, and adds "Policies" with `policySpreadsheetPath` after "Accessories".
@@ -44,6 +45,7 @@ This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-acc
 - **Replace confirmation**:
   - **Title:** "Replace {counts}?", with policies counted ("Replace 2 firearms and 1 insurance policy?"), in the order the report counts them. The confirm button names the kinds: "Replace policy", "Replace firearms and policies".
   - **Description:** "Their details will be overwritten with the spreadsheet's values." Then "Their photos and documents are kept." only when a firearm or accessory is among them.
+    _Amended by [spec 025](../../025-export-documents/contracts/ui.md#import-replace-confirmation): when only policies are replaced it says "Their documents are kept."_
 - **Warnings note**: unchanged. A firearm whose policy row failed is a row error, not a warning (D4 A).
 
 ## 4. Screens walk

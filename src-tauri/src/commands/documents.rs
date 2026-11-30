@@ -1148,9 +1148,10 @@ fn current_user_sid() -> std::io::Result<Vec<u8>> {
 }
 
 /// Marks the copy as having come from elsewhere, for the other app and the
-/// OS to treat as untrusted (007 research.md §18). Linux has no such mark.
+/// OS to treat as untrusted (007 research.md §18). An exported document gets
+/// the same mark (025 FR-011). Linux has no such mark.
 #[cfg(not(any(windows, target_os = "macos")))]
-fn mark_untrusted(_copy: &Path) -> std::io::Result<()> {
+pub(crate) fn mark_untrusted(_copy: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
@@ -1160,7 +1161,7 @@ fn mark_untrusted(_copy: &Path) -> std::io::Result<()> {
 /// the quarantine database), so the OS and the other app treat the copy as
 /// from elsewhere. Not on a link: the copy was just created as a file.
 #[cfg(target_os = "macos")]
-fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
+pub(crate) fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
@@ -1189,7 +1190,7 @@ fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
 /// zone), what a browser writes on a download, so Office opens the copy in
 /// Protected View and SmartScreen applies.
 #[cfg(windows)]
-fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
+pub(crate) fn mark_untrusted(copy: &Path) -> std::io::Result<()> {
     let mut stream = copy.as_os_str().to_owned();
     stream.push(":Zone.Identifier");
     std::fs::write(stream, "[ZoneTransfer]\r\nZoneId=3\r\n")

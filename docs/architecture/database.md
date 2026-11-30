@@ -38,7 +38,7 @@ at `db::MAX_VALUE_BYTES`, 31 MiB, just above the largest attachment (a 30 MiB
 document), so no value read or made is longer. A list of photos or documents
 reads no attachment's content (`PhotoSummary::COLUMNS`, `DocumentInfo::COLUMNS`),
 so a longer one stored before the limits still lists, and only opening it, or
-an export holding it, fails (`ATTACHMENT_TOO_LARGE`,
+an export holding its record, fails (`ATTACHMENT_TOO_LARGE`,
 `CommandError::from_attachment_read`). `sqlcipher_export` copies it unchanged,
 so a passphrase change still works. A stored thumbnail over 1 MiB
 (`MAX_THUMBNAIL_BYTES`), or one that isn't a BLOB, which HoploDex never

@@ -34,8 +34,8 @@ impl SpreadsheetFormat {
 /// "New columns"); spec 004 adds `cartridge` and `action_type` directly after
 /// `caliber` (004 FR-022); spec 005 adds four registration columns after
 /// `original_serial_number` (005 FR-019); spec 006 puts `record_id` first and
-/// `mounted_on` before `photo_filenames`. Import finds columns by header, not by position, so
-/// this order is the export's only.
+/// `mounted_on` before `photo_filenames`; 025 puts `document_filenames` last in all three
+/// tables. Import finds columns by header, not by position, so this order is the export's only.
 pub const FIREARM_COLUMNS: &[&str] = &[
     "record_id",
     "make",
@@ -79,11 +79,12 @@ pub const FIREARM_COLUMNS: &[&str] = &[
     "registered_to",
     "mounted_on",
     "photo_filenames",
+    "document_filenames",
 ];
 
 /// The columns export writes and import ignores (001 FR-019), which the blank
 /// import spreadsheet leaves out (015 FR-003).
-pub const EXPORT_ONLY_COLUMNS: &[&str] = &["photo_filenames"];
+pub const EXPORT_ONLY_COLUMNS: &[&str] = &["photo_filenames", "document_filenames"];
 
 /// The accessory table's columns, in export order
 /// (006 contracts/spreadsheet-format.md "Accessory
@@ -110,6 +111,7 @@ pub const ACCESSORY_COLUMNS: &[&str] = &[
     "scheduled_coverage_amount",
     "mounted_on",
     "photo_filenames",
+    "document_filenames",
 ];
 
 /// The policy table's columns, in export order, which is the policy form's
@@ -127,6 +129,7 @@ pub const POLICY_COLUMNS: &[&str] = &[
     "agent_name",
     "agent_contact",
     "notes",
+    "document_filenames",
 ];
 
 /// One exported row — every cell already formatted as display text (blank
@@ -189,10 +192,12 @@ pub struct FirearmExportRow {
     /// (006 FR-023).
     pub mounted_on: String,
     pub photo_filenames: String,
+    /// 025 FR-002: the record's written document names, `;`-separated.
+    pub document_filenames: String,
 }
 
 impl FirearmExportRow {
-    fn as_fields(&self) -> [&str; 42] {
+    fn as_fields(&self) -> [&str; 43] {
         [
             &self.record_id,
             &self.make,
@@ -236,6 +241,7 @@ impl FirearmExportRow {
             &self.registered_to,
             &self.mounted_on,
             &self.photo_filenames,
+            &self.document_filenames,
         ]
     }
 }
@@ -266,10 +272,11 @@ pub struct AccessoryExportRow {
     pub scheduled_coverage_amount: String,
     pub mounted_on: String,
     pub photo_filenames: String,
+    pub document_filenames: String,
 }
 
 impl AccessoryExportRow {
-    fn as_fields(&self) -> [&str; 21] {
+    fn as_fields(&self) -> [&str; 22] {
         [
             &self.record_id,
             &self.kind,
@@ -292,6 +299,7 @@ impl AccessoryExportRow {
             &self.scheduled_coverage_amount,
             &self.mounted_on,
             &self.photo_filenames,
+            &self.document_filenames,
         ]
     }
 }
@@ -311,10 +319,11 @@ pub struct PolicyExportRow {
     pub agent_name: String,
     pub agent_contact: String,
     pub notes: String,
+    pub document_filenames: String,
 }
 
 impl PolicyExportRow {
-    fn as_fields(&self) -> [&str; 11] {
+    fn as_fields(&self) -> [&str; 12] {
         [
             &self.record_id,
             &self.name,
@@ -327,14 +336,15 @@ impl PolicyExportRow {
             &self.agent_name,
             &self.agent_contact,
             &self.notes,
+            &self.document_filenames,
         ]
     }
 }
 
 /// One raw imported row — every cell as the string found in the source
 /// file (or `None` if the column was blank/absent), before any validation
-/// or type coercion. `photo_filenames` is deliberately omitted: ignored on
-/// import per 001 FR-019.
+/// or type coercion. `photo_filenames` and `document_filenames` are
+/// deliberately omitted: ignored on import per 001 FR-019 and 025 FR-006.
 #[derive(Debug, Clone, Default)]
 pub struct RawImportRow {
     /// 006 FR-022: the identifier cell, as found

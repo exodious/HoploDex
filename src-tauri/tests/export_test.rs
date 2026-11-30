@@ -6,12 +6,13 @@ use crate::sheets;
 use crate::support;
 
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
+use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearm_ops};
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::import_export::{ExportRecords, ExportResult};
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
-use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
 use serde_json::{Value, json};
@@ -211,7 +212,8 @@ fn physical_details_are_exported_as_plain_numbers_between_coverage_and_photos() 
             "registration_approved",
             "registered_to",
             "mounted_on",
-            "photo_filenames"
+            "photo_filenames",
+            "document_filenames"
         ]
     );
 }
@@ -245,7 +247,7 @@ fn blank_physical_details_are_exported_as_blank_cells() {
 }
 
 #[test]
-fn the_export_header_is_the_42_columns_with_cartridge_and_action_type_after_caliber() {
+fn the_export_header_is_the_43_columns_with_cartridge_and_action_type_after_caliber() {
     let db = TestDb::new();
     let dest = TempDir::new().unwrap();
     let created =
@@ -264,7 +266,7 @@ fn the_export_header_is_the_42_columns_with_cartridge_and_action_type_after_cali
     let mut reader = csv::Reader::from_path(&result.spreadsheet_path).unwrap();
     let headers: Vec<_> = reader.headers().unwrap().iter().map(str::to_owned).collect();
     assert_eq!(headers, hoplodex_lib::services::spreadsheet::FIREARM_COLUMNS);
-    assert_eq!(headers.len(), 42);
+    assert_eq!(headers.len(), 43);
     let caliber_at = headers.iter().position(|h| h == "caliber").unwrap();
     assert_eq!(headers[caliber_at + 1], "cartridge");
     assert_eq!(headers[caliber_at + 2], "action_type");
@@ -338,7 +340,7 @@ const UPPER: i64 = 5;
 const RIFLE: i64 = 2;
 const SUPPRESSOR: i64 = 5;
 
-const FIREARM_HEADER: [&str; 42] = [
+const FIREARM_HEADER: [&str; 43] = [
     "record_id",
     "make",
     "model",
@@ -381,9 +383,10 @@ const FIREARM_HEADER: [&str; 42] = [
     "registered_to",
     "mounted_on",
     "photo_filenames",
+    "document_filenames",
 ];
 
-const ACCESSORY_HEADER: [&str; 21] = [
+const ACCESSORY_HEADER: [&str; 22] = [
     "record_id",
     "kind",
     "make",
@@ -405,6 +408,7 @@ const ACCESSORY_HEADER: [&str; 21] = [
     "scheduled_coverage_amount",
     "mounted_on",
     "photo_filenames",
+    "document_filenames",
 ];
 
 fn accessory(kind: i64, make: &str, model: &str) -> AccessoryInput {
@@ -491,7 +495,7 @@ fn the_firearm_header_has_record_id_first_and_mounted_on_after_registered_to() {
 }
 
 #[test]
-fn the_accessory_header_is_the_21_columns_in_order() {
+fn the_accessory_header_is_the_22_columns_in_order() {
     let db = TestDb::new();
     new_accessory(&db, &accessory(OPTIC, "Leupold", "VX-5HD"));
     let dest = TempDir::new().unwrap();
@@ -504,7 +508,7 @@ fn the_accessory_header_is_the_21_columns_in_order() {
 }
 
 /// 016 contracts/spreadsheet-format.md "Policy table: columns".
-const POLICY_HEADER: [&str; 11] = [
+const POLICY_HEADER: [&str; 12] = [
     "record_id",
     "name",
     "policy_number",
@@ -516,10 +520,11 @@ const POLICY_HEADER: [&str; 11] = [
     "agent_name",
     "agent_contact",
     "notes",
+    "document_filenames",
 ];
 
 #[test]
-fn the_policy_header_is_the_11_columns_in_the_forms_order() {
+fn the_policy_header_is_the_forms_11_columns_then_the_documents() {
     let db = TestDb::new();
     hoplodex_lib::commands::insurance::ops::create_policy(
         &db.conn,
@@ -1068,7 +1073,7 @@ fn a_photo_added_with_a_path_in_its_name_is_stored_and_exported_as_a_basename() 
     let result = export_all(&db, &dest, "photos", SpreadsheetFormat::Csv);
 
     assert_eq!(names_in(&result.photos_folder_path), vec![format!("{}_escape.png", rifle.id())]);
-    assert_eq!(names_in(dest.path()), vec!["photos.csv", "photos_photos"]);
+    assert_eq!(names_in(dest.path()), vec!["photos.csv", "photos_documents", "photos_photos"]);
 }
 
 #[test]
@@ -1098,7 +1103,7 @@ fn a_photo_row_with_an_unsafe_stored_name_still_exports_inside_the_photos_folder
     assert!(!canary.exists(), "nothing was written next to the photos folder");
     assert_eq!(
         names_in(dest.path()),
-        vec!["photos-accessories.csv", "photos.csv", "photos_photos"]
+        vec!["photos-accessories.csv", "photos.csv", "photos_documents", "photos_photos"]
     );
     assert_eq!(result.exported_photo_count, 9);
     let id = rifle.id();
@@ -1265,7 +1270,7 @@ fn an_export_that_is_stopped_removes_only_what_it_made() {
     .unwrap_err();
 
     assert_eq!(stopped.code, "OPERATION_STOPPED");
-    assert_eq!(names_in(dest.path()), vec!["base.csv", "base_photos"]);
+    assert_eq!(names_in(dest.path()), vec!["base.csv", "base_documents", "base_photos"]);
     assert!(earlier.spreadsheet_path.is_file() && earlier.photos_folder_path.is_dir());
 }
 
@@ -1295,52 +1300,335 @@ fn a_workbook_export_holds_50_photos_with_the_longest_names() {
     assert!(cell.chars().count() <= 32_767);
 }
 
-/// Every file under `dir`, at any depth.
-fn files_below(dir: &std::path::Path, found: &mut Vec<std::path::PathBuf>) {
-    for entry in std::fs::read_dir(dir).unwrap() {
-        let path = entry.unwrap().path();
-        if path.is_dir() {
-            files_below(&path, found);
-        } else {
-            found.push(path);
+// ------------------------------------------------- documents (025, #291)
+
+fn new_policy(db: &TestDb, name: &str) -> i64 {
+    let input = support::policy(name, "2001-01-01", "2098-01-01", None);
+    hoplodex_lib::commands::insurance::ops::create_policy(&db.conn, &input).unwrap().id
+}
+
+/// A text document, which any content is, so each can differ.
+fn add_text(db: &TestDb, owner: impl Into<DocumentOwner>, content: &str, name: &str) {
+    document_ops::add_document(&db.conn, owner, content.as_bytes(), name).unwrap();
+}
+
+/// A document row as an older database could hold it: any stored name.
+fn insert_document_row(db: &TestDb, firearm_id: i64, stored_name: &str) {
+    db.conn
+        .execute(
+            "INSERT INTO document_attachments
+                (uid, firearm_id, file_bytes, original_filename, mime_type, created_at)
+             VALUES (?1, ?2, ?3, ?4, 'text/plain', datetime('now'))",
+            rusqlite::params![support::uid(), firearm_id, stored_name.as_bytes(), stored_name],
+        )
+        .unwrap();
+}
+
+/// The names in the `document_filenames` cell of `table`'s row whose `column`
+/// is `value`.
+fn listed(table: &sheets::Table, column: &str, value: &str) -> Vec<String> {
+    let at = sheets::column(table, column);
+    let row = table[1..].iter().position(|r| r[at] == value).expect(value);
+    sheets::cell(table, row, "document_filenames")
+        .split(';')
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn content_of(result: &ExportResult, name: &str) -> Vec<u8> {
+    std::fs::read(result.documents_folder_path.join(name)).unwrap()
+}
+
+// 025 US1-1 to US1-3, US1-9, SC-001.
+#[test]
+fn every_records_documents_are_written_whole_and_named_by_its_own_row() {
+    for format in [SpreadsheetFormat::Csv, SpreadsheetFormat::Xlsx] {
+        let db = TestDb::new();
+        let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+        new_firearm(&db, &firearm_with_photo("Bare"));
+        let optic = new_accessory(&db, &accessory(OPTIC, "Leupold", "VX-5HD"));
+        let policy = new_policy(&db, "Rider");
+        new_policy_without_documents(&db);
+        add_text(&db, rifle, "bill of sale", "bill of sale.txt");
+        add_text(&db, rifle, "receipt", "receipt.txt");
+        add_text(&db, optic, "warranty", "warranty.txt");
+        add_text(&db, DocumentOwner::Policy(policy), "declarations", "declarations.txt");
+        let dest = TempDir::new().unwrap();
+
+        let result = export_all(&db, &dest, "docs", format);
+
+        assert_eq!(result.documents_folder_path, dest.path().join("docs_documents"));
+        assert_eq!(result.exported_document_count, 4);
+        let (firearms, accessories, policies) = match format {
+            SpreadsheetFormat::Csv => (
+                sheets::read_csv(&result.spreadsheet_path),
+                sheets::read_csv(&accessory_csv_path(&result)),
+                sheets::read_csv(result.policy_spreadsheet_path.as_ref().unwrap()),
+            ),
+            SpreadsheetFormat::Xlsx => {
+                let mut tables =
+                    sheets::read_workbook(&result.spreadsheet_path).into_iter().map(|(_, t)| t);
+                (tables.next().unwrap(), tables.next().unwrap(), tables.next().unwrap())
+            }
+        };
+        let of_rifle =
+            [format!("{}_bill of sale.txt", rifle.id()), format!("{}_receipt.txt", rifle.id())];
+        let of_optic = format!("a{}_warranty.txt", optic.id());
+        let of_policy = format!("p{policy}_declarations.txt");
+        assert_eq!(listed(&firearms, "make", "Rifle"), of_rifle);
+        assert!(listed(&firearms, "make", "Bare").is_empty());
+        assert_eq!(listed(&accessories, "make", "Leupold"), std::slice::from_ref(&of_optic));
+        assert_eq!(listed(&policies, "name", "Rider"), std::slice::from_ref(&of_policy));
+        assert!(listed(&policies, "name", "Empty").is_empty());
+        // Last in each table (025 contracts/spreadsheet-format.md).
+        for table in [&firearms, &accessories, &policies] {
+            assert_eq!(table[0].last().unwrap(), "document_filenames");
         }
+        assert_eq!(content_of(&result, &of_rifle[0]), b"bill of sale");
+        assert_eq!(content_of(&result, &of_rifle[1]), b"receipt");
+        assert_eq!(content_of(&result, &of_optic), b"warranty");
+        assert_eq!(content_of(&result, &of_policy), b"declarations");
+        assert_eq!(names_in(&result.documents_folder_path).len(), 4, "nothing else is written");
     }
 }
 
-/// 019 US4-2, 019 FR-010: export writes no document yet, a policy's included
-/// (#291): neither its name nor its content is in anything it writes.
+fn new_policy_without_documents(db: &TestDb) {
+    let input = support::policy("Empty", "1990-01-01", "1999-01-01", None);
+    hoplodex_lib::commands::insurance::ops::create_policy(&db.conn, &input).unwrap();
+}
+
+// 025 US1-4: the largest document that may be attached, byte for byte.
 #[test]
-fn an_export_writes_nothing_of_a_policys_document() {
-    use hoplodex_lib::commands::documents::ops as document_ops;
-    use hoplodex_lib::commands::insurance::ops as insurance_ops;
-    use hoplodex_lib::models::record::DocumentOwner;
-
-    const NAME: &str = "Zqv rider letter.txt";
-    const CONTENT: &str = "POLICY-DOCUMENT-CONTENT-019";
+fn a_document_of_the_largest_allowed_size_is_exported_byte_for_byte() {
     let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    // 30 MiB (001 FR-010).
+    let size = 30 * 1024 * 1024;
+    let mut bytes = b"%PDF-1.4\n".to_vec();
+    bytes.extend((bytes.len()..size).map(|i| (i % 251) as u8));
+    document_ops::add_document(&db.conn, rifle, &bytes, "scan.pdf").unwrap();
     let dest = TempDir::new().unwrap();
-    let input = support::policy("Rider", "2001-01-01", "2098-01-01", None);
-    let policy = insurance_ops::create_policy(&db.conn, &input).unwrap().id;
-    let scheduled = new_firearm(&db, &firearm_with_photo("Glock"));
-    insurance_ops::assign_firearm_coverage(&db.conn, scheduled.id(), Some(policy), Some(500))
-        .unwrap();
-    document_ops::add_document(&db.conn, DocumentOwner::Policy(policy), CONTENT.as_bytes(), NAME)
-        .unwrap();
 
-    let result = export_all(&db, &dest, "policy-docs", SpreadsheetFormat::Csv);
-    assert_eq!(result.exported_firearm_count, 1);
-    let mut written = Vec::new();
-    files_below(dest.path(), &mut written);
-    assert!(!written.is_empty());
-    for path in &written {
-        let bytes = std::fs::read(path).unwrap();
-        let text = String::from_utf8_lossy(&bytes);
-        assert!(!text.contains(NAME) && !text.contains("Zqv"), "{path:?} holds the name");
-        assert!(!text.contains(CONTENT), "{path:?} holds the content");
+    let result = export_all(&db, &dest, "largest", SpreadsheetFormat::Csv);
+
+    let written = content_of(&result, &format!("{}_scan.pdf", rifle.id()));
+    assert_eq!(written.len(), size);
+    assert!(written == bytes, "the written document differs");
+}
+
+// 025 US1-5, FR-003, and the edge cases of stored names: a path, nothing, `;`.
+#[test]
+fn a_documents_written_name_stays_inside_the_folder_distinct_and_listable() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    for name in ["form.txt", "other/form.txt", "../../outside.txt", "", "a;b.txt"] {
+        insert_document_row(&db, rifle.id(), name);
     }
-    // Not vacuous: the export names the policy the firearm is scheduled under.
-    let csv = std::fs::read_to_string(&result.spreadsheet_path).unwrap();
-    assert!(csv.contains("Rider"), "{csv}");
+    insert_photo_row(&db, rifle, "c;d.png");
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "names", SpreadsheetFormat::Csv);
+
+    let id = rifle.id();
+    let names = [
+        format!("{id}_form.txt"),
+        format!("{id}_form-2.txt"),
+        format!("{id}_outside.txt"),
+        format!("{id}_document"),
+        format!("{id}_a_b.txt"),
+    ];
+    let firearms = sheets::read_csv(&result.spreadsheet_path);
+    assert_eq!(listed(&firearms, "make", "Rifle"), names);
+    let mut expected = names.to_vec();
+    expected.sort();
+    assert_eq!(names_in(&result.documents_folder_path), expected);
+    assert_eq!(sheets::cell(&firearms, 0, "photo_filenames"), format!("{id}_c_d.png"));
+    assert_eq!(names_in(dest.path()), vec!["names.csv", "names_documents", "names_photos"]);
+}
+
+// 025 FR-001, FR-003: a stored name is capped in characters, so a long one in
+// another script can pass the 255 bytes a file name may take. It is shortened
+// as it is written, keeping its extension, so the document still leaves.
+#[test]
+fn a_long_non_ascii_name_is_shortened_to_fit_a_file_name() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    let long = format!("{}.txt", "\u{8aac}".repeat(110));
+    add_text(&db, rifle, "first", &long);
+    add_text(&db, rifle, "second", &long);
+    insert_photo_row(&db, rifle, &format!("{}.png", "\u{5199}".repeat(110)));
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "long", SpreadsheetFormat::Csv);
+
+    let firearms = sheets::read_csv(&result.spreadsheet_path);
+    let names = listed(&firearms, "make", "Rifle");
+    assert_eq!(names.len(), 2);
+    assert_ne!(names[0], names[1]);
+    for name in &names {
+        assert!(name.len() <= 255, "{} bytes", name.len());
+        assert!(name.starts_with(&format!("{}_\u{8aac}", rifle.id())), "{name}");
+        assert!(name.ends_with(".txt"), "{name}");
+    }
+    assert_eq!(content_of(&result, &names[0]), b"first");
+    assert_eq!(content_of(&result, &names[1]), b"second");
+    let photo = sheets::cell(&firearms, 0, "photo_filenames");
+    assert!(photo.ends_with(".png") && result.photos_folder_path.join(photo).is_file());
+}
+
+// 025 US1-6, FR-005.
+#[test]
+fn a_filtered_export_holds_only_the_documents_of_the_records_it_exports() {
+    let db = TestDb::new();
+    let matched = new_firearm(&db, &rifle("Matched"));
+    let other = new_firearm(&db, &rifle("Other"));
+    let mounted = new_accessory(&db, &on(accessory(OPTIC, "Leupold", "VX-5HD"), matched));
+    let loose = new_accessory(&db, &accessory(OPTIC, "Vortex", "Razor"));
+    for (record, name) in
+        [(matched, "m.txt"), (other, "o.txt"), (mounted, "s.txt"), (loose, "l.txt")]
+    {
+        add_text(&db, record, name, name);
+    }
+    let dest = TempDir::new().unwrap();
+
+    let result = export_filtered(&db, &dest, "Matched");
+
+    let mut expected = vec![format!("{}_m.txt", matched.id()), format!("a{}_s.txt", mounted.id())];
+    expected.sort();
+    assert_eq!(names_in(&result.documents_folder_path), expected);
+    assert_eq!(result.exported_document_count, 2);
+}
+
+// 025 US1-7: the folder is made with or without documents, as the photos' is.
+#[test]
+fn an_export_without_documents_has_an_empty_documents_folder_and_empty_cells() {
+    let db = TestDb::new();
+    new_firearm(&db, &firearm_with_photo("Glock"));
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "none", SpreadsheetFormat::Csv);
+
+    assert_eq!(result.exported_document_count, 0);
+    assert!(names_in(&result.documents_folder_path).is_empty());
+    let firearms = sheets::read_csv(&result.spreadsheet_path);
+    assert_eq!(sheets::cell(&firearms, 0, "document_filenames"), "");
+}
+
+// 025 US1-8, FR-007: a stop is heard between two documents of one record, and
+// what this export wrote goes, an earlier export's staying.
+#[test]
+fn a_stop_between_two_documents_removes_only_what_this_export_wrote() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    add_text(&db, rifle, "one", "one.txt");
+    add_text(&db, rifle, "two", "two.txt");
+    let dest = TempDir::new().unwrap();
+    let earlier = export_to(&db, &dest, "base", SpreadsheetFormat::Csv, &firearms(&[rifle.id()]));
+    let checks = std::cell::Cell::new(0);
+
+    let stopped = import_export_ops::export_collection_stoppable(
+        &db.conn,
+        dest.path(),
+        "base",
+        SpreadsheetFormat::Csv,
+        &firearms(&[rifle.id()]),
+        &mut |_, _| {},
+        // False for the record and its first document.
+        &|| {
+            checks.set(checks.get() + 1);
+            checks.get() > 2
+        },
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    assert_eq!(checks.get(), 3, "stopped before the second document");
+    assert_eq!(names_in(dest.path()), vec!["base.csv", "base_documents", "base_photos"]);
+    assert_eq!(names_in(&earlier.documents_folder_path).len(), 2);
+}
+
+// 025 FR-001: a documents folder already there takes the name, untouched.
+#[test]
+fn an_export_never_uses_a_documents_folder_that_is_already_there() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    let dest = TempDir::new().unwrap();
+    let stray = dest.path().join("base_documents");
+    std::fs::create_dir(&stray).unwrap();
+    std::fs::write(stray.join("keep.txt"), "mine").unwrap();
+
+    let result = export_to(&db, &dest, "base", SpreadsheetFormat::Csv, &firearms(&[rifle.id()]));
+
+    assert_eq!(result.documents_folder_path.file_name().unwrap(), "base-2_documents");
+    assert_eq!(names_in(&stray), vec!["keep.txt"]);
+    assert!(!dest.path().join("base_photos").exists(), "the skipped name left nothing");
+    assert!(!dest.path().join("base.csv").exists());
+}
+
+// 025 FR-010: progress moves with each policy, which can hold documents.
+#[test]
+fn progress_steps_through_each_policy() {
+    let db = TestDb::new();
+    new_policy(&db, "Rider");
+    new_policy_without_documents(&db);
+    let dest = TempDir::new().unwrap();
+    let records = import_export_ops::export_records(&db.conn, "all", None).unwrap();
+    let mut calls = Vec::new();
+
+    import_export_ops::export_collection(
+        &db.conn,
+        dest.path(),
+        "progress",
+        SpreadsheetFormat::Csv,
+        &records,
+        &mut |done, total| calls.push((done, total)),
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    assert_eq!(calls, [(1, 2), (2, 2)]);
+}
+
+/// 025 FR-011: an exported document carries the mark the copy opened in
+/// another app carries, and a photo doesn't. Linux has none.
+#[cfg(any(windows, target_os = "macos"))]
+#[test]
+fn an_exported_document_is_marked_as_from_elsewhere() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    add_text(&db, rifle, "plain", "note.txt");
+    insert_photo_row(&db, rifle, "front.png");
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "marks", SpreadsheetFormat::Csv);
+
+    let id = rifle.id();
+    let document = result.documents_folder_path.join(format!("{id}_note.txt"));
+    let photo = result.photos_folder_path.join(format!("{id}_front.png"));
+    assert!(mark_of(&document).is_some(), "the document has no mark");
+    assert!(mark_of(&photo).is_none(), "the photo is marked");
+    assert!(mark_of(&result.spreadsheet_path).is_none(), "the spreadsheet is marked");
+    assert_eq!(std::fs::read(&document).unwrap(), b"plain", "the mark is not in its bytes");
+}
+
+#[cfg(windows)]
+fn mark_of(path: &std::path::Path) -> Option<String> {
+    let mut stream = path.as_os_str().to_owned();
+    stream.push(":Zone.Identifier");
+    std::fs::read_to_string(stream).ok().filter(|mark| mark.contains("ZoneId=3"))
+}
+
+#[cfg(target_os = "macos")]
+fn mark_of(path: &std::path::Path) -> Option<String> {
+    // `xattr -p` answers with a failure when the attribute isn't there.
+    let output = std::process::Command::new("/usr/bin/xattr")
+        .args(["-p", "com.apple.quarantine"])
+        .arg(path)
+        .output()
+        .unwrap();
+    output.status.success().then(|| String::from_utf8_lossy(&output.stdout).into_owned())
 }
 
 // 021 US3-9, FR-012: "Current results" follows the photo filter.

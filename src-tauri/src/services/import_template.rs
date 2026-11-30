@@ -302,15 +302,18 @@ mod tests {
     fn the_template_has_every_column_but_the_export_only_ones_in_order() {
         // 015 FR-003.
         let firearms = columns(TableKind::Firearms);
-        assert_eq!(firearms.len(), FIREARM_COLUMNS.len() - 1);
+        assert_eq!(firearms.len(), FIREARM_COLUMNS.len() - 2);
         assert_eq!(firearms.first(), Some(&"record_id"));
         assert_eq!(firearms.last(), Some(&"mounted_on"));
         assert!(!firearms.contains(&"photo_filenames"));
         let accessories = columns(TableKind::Accessories);
-        assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 1);
+        assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 2);
         assert!(!accessories.contains(&"photo_filenames"));
-        // 016: no policy column is export-only.
-        assert_eq!(columns(TableKind::Policies), POLICY_COLUMNS);
+        for table in [TableKind::Firearms, TableKind::Accessories, TableKind::Policies] {
+            assert!(!columns(table).contains(&"document_filenames"));
+        }
+        // 025 FR-006: the policy table's last column is export-only.
+        assert_eq!(columns(TableKind::Policies), POLICY_COLUMNS[..POLICY_COLUMNS.len() - 1]);
         for (table, all) in
             [(TableKind::Firearms, FIREARM_COLUMNS), (TableKind::Accessories, ACCESSORY_COLUMNS)]
         {

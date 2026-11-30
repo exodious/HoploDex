@@ -76,6 +76,7 @@ Before exporting, the collector reads what the export dialog says will be writte
 3. **Given** a filtered collection page, **When** the user chooses "Current results", **Then** the export holds the policies its firearm and accessory rows name plus every blanket policy (a blanket policy covers every unscheduled item while it is in force, so the exported unscheduled items keep their coverage in another database), and the dialog counts them.
 4. **Given** a policy with documents, **When** documents on policies exist (issue #118), **Then** this feature exports none: policies have no documents yet, and the export writes no documents for any record.
    _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record (019 FR-010), and #291 tracks exporting them._
+   _Superseded by [spec 025](../025-export-documents/spec.md): the export writes a policy's documents, with every record's._
 
 ---
 
@@ -123,7 +124,9 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 - **FR-003**: An export of the whole collection MUST include every policy: current, expired and future, whether or not any record names it. An export of the collection page's filtered results MUST include the policies its firearm and accessory rows name plus every blanket policy, and no other (US3-3).
 - **FR-004**: Policies have no documents yet (issue #118), so the export writes no policy documents; when #118 adds them, whether they are exported is decided with the rule that the export writes no documents for any record.
   _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record, and an import that changes a policy's details keeps them (019 FR-010). Exporting them is #291._
+  _Superseded by [spec 025](../025-export-documents/spec.md): the export writes a policy's documents, with every record's._
 - **FR-005**: When the export includes a policy, the export dialog's statement of what leaves the encrypted database MUST name insurance policies, with their policy numbers and the company's and agent's contacts (constitution V; as 005 FR-020 and 006 FR-021). The statement MUST be its own sentence: "Insurance policies go too, with their policy numbers and the company's and agent's contacts." The dialog's counts MUST include the number of policies the chosen scope exports, and the export's success message MUST count the policies it wrote.
+  _Amended by [spec 025](../025-export-documents/spec.md): the sentence ends "…, the company's and agent's contacts and their documents."_
 - **FR-006**: The CSV export's result MUST name the policy file when one is written, as it names the accessory file.
 
 **Import**
@@ -248,5 +251,6 @@ Issue comment, 2026-10-18:
 - *Blanket coverage* → the form's rule, at most one blanket policy in force on any day, applied in file order (FR-008, Assumptions).
 - *Documents* → none: policies have none yet (FR-004).
   _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record (019 FR-010), and #291 tracks exporting them._
+  _Superseded by [spec 025](../025-export-documents/spec.md): the export writes a policy's documents, with every record's._
 - *Export dialog disclosure* → its own sentence naming policy numbers and contacts, and policy counts (FR-005).
 - *Scope* → a filtered export takes the policies its rows name plus the blanket policies (FR-003).

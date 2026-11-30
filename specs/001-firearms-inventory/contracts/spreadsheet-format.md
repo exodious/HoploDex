@@ -99,6 +99,7 @@ _Amended 2026-10-09 (#74, #68): an export's names are reserved fresh and a photo
 - One spreadsheet file (`.csv` or `.xlsx`, per user's chosen format) plus
   one sibling folder (`<export-name>_photos/`) containing every stored
   photo in its original format and filename, deduplicated per firearm.
+  _Amended by [spec 025](../../025-export-documents/contracts/spreadsheet-format.md): a second sibling folder, `<export-name>_documents/`, holds every attached document, listed in a `document_filenames` column._
 - `scope` (all vs. currently-filtered) is resolved by the frontend passing
   the active filter explicitly to `export_collection` — see
   tauri-commands.md.
