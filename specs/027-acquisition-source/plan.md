@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add an optional `acquisition_type` column to firearms and accessories (upgrade step `0006_acquisition_type`), and make Acquired from (`acquisition_source`) a sixth-and-a-half entry field: `EntryField::AcquisitionSource`, with suggestions, snapping and the control-character rule, capped at 200 characters rather than 100. The same step rebuilds the firearms' and accessories' full-text indexes to hold both values and adds the two indexes the suggestion query reads. Forms, record pages, grouping, export, import, the blank spreadsheet and the seed follow. The import dialog says documents aren't imported either.
+Add an optional `acquisition_type` column to firearms and accessories (upgrade step `0006_acquisition_type`), and make Acquired from (`acquisition_source`) the seventh entry field: `EntryField::AcquisitionSource`, with suggestions, snapping and the control-character rule, capped at 200 characters rather than 100. The same step rebuilds the firearms' and accessories' full-text indexes to hold both values and adds the two indexes the suggestion query reads. Forms, record pages, grouping, export, import, the blank spreadsheet and the seed follow. The import dialog says documents aren't imported either.
 
 ## Technical Context
 
