@@ -218,12 +218,37 @@ pub(crate) fn check_review_dates(
     today: NaiveDate,
     errors: &mut FieldErrors,
 ) {
-    if checked_date("valueUpdatedOn", "Value updated", value_updated_on, today, errors).is_some()
+    if checked_review_day("valueUpdatedOn", "Value updated", value_updated_on, today, errors)
+        .is_some()
         && estimated_value.is_none()
     {
         errors.insert("valueUpdatedOn".into(), "Value updated needs an estimated value.".into());
     }
-    checked_date("verifiedOn", "Last verified", verified_on, today, errors);
+    checked_review_day("verifiedOn", "Last verified", verified_on, today, errors);
+}
+
+/// [`checked_date`], held to exactly the `YYYY-MM-DD` the 023 columns' CHECK
+/// stores, so a day chrono reads more loosely ("2025-1-1", a signed year) is
+/// the field's message rather than a refused write: on import that would
+/// stop every row after it (023 FR-010, FR-021).
+pub(crate) fn checked_review_day(
+    field: &str,
+    label: &str,
+    value: &Option<String>,
+    today: NaiveDate,
+    errors: &mut FieldErrors,
+) -> Option<NaiveDate> {
+    let day = checked_date(field, label, value, today, errors)?;
+    let text = value.as_deref().unwrap_or_default().trim();
+    let plain = text.len() == 10
+        && text.bytes().enumerate().all(|(i, b)| matches!(i, 4 | 7) == (b == b'-'))
+        && text.bytes().enumerate().all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit());
+    if plain {
+        Some(day)
+    } else {
+        errors.insert(field.into(), format!("{label} must be a date in YYYY-MM-DD format."));
+        None
+    }
 }
 
 /// 001 FR-003/FR-004: both dates are judged against the user's local date, and

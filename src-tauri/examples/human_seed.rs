@@ -439,9 +439,6 @@ pub fn seed_sandbox_with(
     paths
 }
 
-/// What the seed stamps its backups with: now, or with `fixed_times` today at
-/// [`FIXED_CLOCK`], local time ("Today at 10:30 AM", and "yesterday" for the
-/// earlier backup, on whatever day it runs).
 /// 023 FR-001, FR-005: value and verification dates of many ages, relative to
 /// the day it is seeded, as policy dates are. Every fifth valued record's value
 /// date is "not recorded", as after the upgrade, and every third record was
@@ -463,6 +460,9 @@ fn seed_review_dates(conn: &Connection) {
     }
 }
 
+/// What the seed stamps its backups with: now, or with `fixed_times` today at
+/// [`FIXED_CLOCK`], local time ("Today at 10:30 AM", and "yesterday" for the
+/// earlier backup, on whatever day it runs).
 fn seed_clock(fixed_times: bool) -> DateTime<FixedOffset> {
     if !fixed_times {
         return Local::now().fixed_offset();

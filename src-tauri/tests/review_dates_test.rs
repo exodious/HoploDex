@@ -146,6 +146,25 @@ fn future_and_malformed_days_are_refused_023_fr_010() {
         field_error(&err, "verifiedOn"),
         "Last verified must be a date in YYYY-MM-DD format."
     );
+    // Days chrono would read but the column's CHECK refuses are the field's
+    // message, not an internal error.
+    for loose in ["2025-1-1", "-2025-01-01", "+2025-01-01", "2025-01-1"] {
+        for (field, input) in [
+            (
+                "valueUpdatedOn",
+                FirearmInput { value_updated_on: Some(loose.into()), ..valued("C3", Some(5)) },
+            ),
+            ("verifiedOn", FirearmInput { verified_on: Some(loose.into()), ..valued("C4", None) }),
+        ] {
+            let err = firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap_err();
+            assert_eq!(err.code, "VALIDATION_ERROR", "{loose}");
+            assert!(field_error(&err, field).contains("YYYY-MM-DD"), "{loose}");
+        }
+    }
+    // A padded day is kept, trimmed.
+    let padded = FirearmInput { verified_on: Some(" 2025-03-03 ".into()), ..valued("C5", None) };
+    let made = firearm_ops::create_firearm(&db.conn, &padded, false, None).unwrap();
+    assert_eq!(dates(&db.conn, RecordRef::Firearm(made.id)).1.as_deref(), Some("2025-03-03"));
 }
 
 #[test]
@@ -354,6 +373,22 @@ fn mark_verified_and_undo_are_bounded_and_check_every_id() {
 
     let future = VerifiedChange { record: one, previous: Some(days_ago(-3)) };
     assert_eq!(review::restore_verified(&db.conn, &[future]).unwrap_err().code, "VALIDATION_ERROR");
+    for loose in ["2025-1-1", "-2025-01-01"] {
+        let change = VerifiedChange { record: one, previous: Some(loose.into()) };
+        assert_eq!(
+            review::restore_verified(&db.conn, &[change]).unwrap_err().code,
+            "VALIDATION_ERROR",
+            "{loose}"
+        );
+    }
+    // The day as checked: trimmed, and a blank one is never verified.
+    let padded = VerifiedChange { record: one, previous: Some(" 2024-02-02 ".into()) };
+    review::restore_verified(&db.conn, &[padded]).unwrap();
+    assert_eq!(dates(&db.conn, one).1.as_deref(), Some("2024-02-02"));
+    let blank = VerifiedChange { record: one, previous: Some(String::new()) };
+    review::restore_verified(&db.conn, &[blank]).unwrap();
+    assert_eq!(dates(&db.conn, one).1, None);
+
     let unknown = VerifiedChange { record: RecordRef::Firearm(4242), previous: None };
     assert_eq!(review::restore_verified(&db.conn, &[unknown]).unwrap_err().code, "NOT_FOUND");
     assert_eq!(review::restore_verified(&db.conn, &[]).unwrap_err().code, "VALIDATION_ERROR");
@@ -519,6 +554,29 @@ mod spreadsheet {
         assert!(messages[0].contains("Last verified can't be in the future"), "{messages:?}");
         assert!(messages[1].contains("value_updated"), "{messages:?}");
         assert!(messages[2].contains("Value updated needs an estimated value"), "{messages:?}");
+    }
+
+    #[test]
+    fn a_loosely_written_day_reports_its_row_and_the_rest_import_023_fr_021() {
+        // A written day is read as 018 reads one; a signed year, which chrono
+        // reads but the column's CHECK refuses, must be its row's error, not a
+        // refused write that stops every row after it.
+        let db = TestDb::new();
+        let store = ImportSessionStore::new();
+        let result = import(
+            &db,
+            &store,
+            &csv_file(&[
+                csv_firearm("Colt", "Python", "L1", &[("value_updated", "2025-1-1")]),
+                csv_firearm("Colt", "Python", "L2", &[("last_verified", "-2025-01-01")]),
+                csv_firearm("Colt", "Python", "L3", &[("last_verified", "2025-02-02")]),
+            ]),
+        );
+        assert_eq!(result.row_errors.len(), 1, "{:?}", result.row_errors);
+        assert!(result.row_errors[0].message.contains("YYYY-MM-DD"), "{:?}", result.row_errors);
+        assert_eq!(result.imported_count, 2);
+        assert_eq!(by_serial(&db, "L1").0.as_deref(), Some("2025-01-01"));
+        assert_eq!(by_serial(&db, "L3").1.as_deref(), Some("2025-02-02"));
     }
 
     #[test]

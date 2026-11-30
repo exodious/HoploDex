@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
 use crate::models::record::RecordRef;
-use crate::models::rules::{FieldErrors, checked_date};
+use crate::models::rules::{FieldErrors, checked_review_day};
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates;
 use crate::session::scoped::ScopedSession;
@@ -265,16 +265,24 @@ pub mod ops {
         check_count(changes.len())?;
         let today = review_dates::today();
         let mut errors = FieldErrors::new();
+        let mut dates: Vec<(RecordRef, Option<String>)> = Vec::with_capacity(changes.len());
         for change in changes {
-            checked_date("verifiedOn", "Last verified", &change.previous, today, &mut errors);
+            // The day as checked, not as sent: trimmed, and a blank one is none,
+            // as a form's is.
+            let day = checked_review_day(
+                "verifiedOn",
+                "Last verified",
+                &change.previous,
+                today,
+                &mut errors,
+            );
             if !errors.is_empty() {
                 return Err(CommandError::validation("A date to restore was refused.", errors));
             }
+            dates.push((change.record, day.map(|d| d.format("%Y-%m-%d").to_string())));
         }
         let records: Vec<RecordRef> = changes.iter().map(|c| c.record).collect();
         current(conn, &records)?;
-        let dates: Vec<(RecordRef, Option<String>)> =
-            changes.iter().map(|c| (c.record, c.previous.clone())).collect();
         mounts::atomically(conn, || set_verified(conn, &dates))?;
         Ok(RestoreVerifiedOutput { restored_count: changes.len() })
     }
