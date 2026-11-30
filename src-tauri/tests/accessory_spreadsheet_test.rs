@@ -576,33 +576,46 @@ fn csv_export_protects_formula_text_and_import_returns_the_exact_text() {
     }
 }
 
-/// Values that put a formula trigger after a `;`, where a program that splits
-/// fields on `;` would start a cell, and values that already hold the guard's
-/// own `'` (006 T127, Constitution V).
-const SEPARATOR_NOTES: [&str; 12] = [
-    "x;=1+1;",
-    "x;+1+1;",
-    "x;-2+3;",
-    "x;@SUM(A1);",
-    "x;\t1+1;",
-    "x;\r1+1;",
-    "=a;=b;;=c",
-    ";=lead",
-    "x;'=1;",
-    "x;''=1;",
-    "'=1",
-    "''-2",
-];
+/// Values that put a formula trigger where a program that splits fields on `;`
+/// would start a cell (after a `;` or a line break, behind a quote or not), a
+/// bulleted note, and values that already hold the guard's own `'` (006 T127,
+/// Constitution V).
+fn separator_notes() -> Vec<String> {
+    let mut notes: Vec<String> = ["=", "+", "-", "@", "\t", "\r"]
+        .iter()
+        .flat_map(|trigger| {
+            ["x;", "x\n", "x\r", "x\r\n", "x;\"", "x\n\"", "x;'\"", "x;\"'"]
+                .map(|before| format!("{before}{trigger}1+1;"))
+        })
+        .collect();
+    notes.extend(
+        [
+            "=a;=b;;=c",
+            ";=lead",
+            "\"=quoted",
+            "x;'=1;",
+            "x;''=1;",
+            "x\n'=1",
+            "'=1",
+            "''-2",
+            "- cleaned\n- oiled\n- stored",
+            "- cleaned\r\n- oiled",
+        ]
+        .map(str::to_owned),
+    );
+    notes
+}
 
 #[test]
-fn csv_export_quotes_every_field_and_guards_formula_text_after_a_semicolon() {
+fn csv_export_quotes_every_field_and_guards_formula_text_a_semicolon_reader_would_find() {
     let db = TestDb::new();
-    for (index, note) in SEPARATOR_NOTES.iter().enumerate() {
+    let notes = separator_notes();
+    for (index, note) in notes.iter().enumerate() {
         new_firearm(
             &db,
             &FirearmInput {
-                notes: Some((*note).into()),
-                accessories: Some((*note).into()),
+                notes: Some(note.clone()),
+                accessories: Some(note.clone()),
                 ..support::firearm("Ruger", "Formula", &format!("F{index}"))
             },
         );
@@ -647,7 +660,7 @@ fn csv_export_quotes_every_field_and_guards_formula_text_after_a_semicolon() {
     let fresh = TestDb::new();
     add_policies(&fresh);
     import(&fresh, &ImportSessionStore::new(), &[&firearms, &accessories]);
-    for (index, note) in SEPARATOR_NOTES.iter().enumerate() {
+    for (index, note) in notes.iter().enumerate() {
         assert_eq!(note_of(&fresh.conn, "firearms", &format!("F{index}")), *note);
         assert_eq!(note_of(&fresh.conn, "accessories", &format!("M{index}")), *note);
     }

@@ -819,26 +819,34 @@ pub(crate) fn export_error(what: &str, e: impl std::error::Error + 'static) -> C
 /// The characters that make a spreadsheet program read a cell as a formula.
 const FORMULA_TRIGGERS: [char; 6] = ['=', '+', '-', '@', '\t', '\r'];
 
-/// Whether a cell starting with `part` needs the guard: a formula trigger, or
-/// a run of `'` and then one, so that a text's own `'` survives the round trip.
+/// Where a new cell can start inside a cell's text, for a program that splits
+/// fields on `;`: after a `;`, and after a line break, since such a program
+/// doesn't see this file's quoting.
+const CELL_BREAKS: [char; 3] = [';', '\n', '\r'];
+
+/// Whether `part` needs the guard before it: a formula trigger, possibly behind
+/// quotes (`"=1` reads as `=1` to such a program). `'` counts as a quote here,
+/// so that a text's own `'` survives the round trip.
 fn needs_guard(part: &str) -> bool {
-    part.trim_start_matches('\'').starts_with(FORMULA_TRIGGERS)
+    part.trim_start_matches(['\'', '"']).starts_with(FORMULA_TRIGGERS)
 }
 
 /// Protects one CSV text cell against formula injection (Constitution V,
-/// 006 contracts/spreadsheet-format.md): wherever a program could start a cell,
-/// at its start and after each `;` (for one that splits fields on `;`), text
-/// that [`needs_guard`] gets a leading `'`. `unprotect_csv_cell` is its exact
-/// inverse for every cell.
+/// 006 contracts/spreadsheet-format.md): at its start and after each of
+/// [`CELL_BREAKS`], text that [`needs_guard`] gets a leading `'`.
+/// `unprotect_csv_cell` is its exact inverse for every cell.
 fn protect_csv_cell(cell: &str) -> Cow<'_, str> {
-    if !cell.split(';').any(needs_guard) {
+    if !cell.split_inclusive(CELL_BREAKS).any(needs_guard) {
         return Cow::Borrowed(cell);
     }
-    let parts: Vec<Cow<'_, str>> = cell
-        .split(';')
-        .map(|part| if needs_guard(part) { format!("'{part}").into() } else { part.into() })
-        .collect();
-    Cow::Owned(parts.join(";"))
+    let mut protected = String::with_capacity(cell.len() + 1);
+    for part in cell.split_inclusive(CELL_BREAKS) {
+        if needs_guard(part) {
+            protected.push('\'');
+        }
+        protected.push_str(part);
+    }
+    Cow::Owned(protected)
 }
 
 /// Removes each `'` that `protect_csv_cell` adds.
@@ -849,10 +857,10 @@ pub fn unprotect_csv_cell(cell: &str) -> Cow<'_, str> {
             _ => part,
         }
     }
-    if cell.split(';').all(|part| plain(part) == part) {
+    if cell.split_inclusive(CELL_BREAKS).all(|part| plain(part) == part) {
         return Cow::Borrowed(cell);
     }
-    Cow::Owned(cell.split(';').map(plain).collect::<Vec<_>>().join(";"))
+    Cow::Owned(cell.split_inclusive(CELL_BREAKS).map(plain).collect())
 }
 
 pub(crate) fn write_csv_table<const N: usize>(
@@ -1438,10 +1446,45 @@ mod tests {
     }
 
     #[test]
+    fn a_trigger_after_a_line_break_or_behind_a_quote_gets_an_apostrophe_too() {
+        for trigger in TRIGGERS {
+            for before in ["x\n", "x\r", "x;", ""] {
+                let cell = format!("{before}\"{trigger}1");
+                assert_eq!(
+                    protect_csv_cell(&cell),
+                    format!("{}'\"{trigger}1", if before.is_empty() { "" } else { before }),
+                    "{cell:?}"
+                );
+            }
+            assert_eq!(
+                protect_csv_cell(&format!("x\n{trigger}1")),
+                format!("x\n'{trigger}1"),
+                "{trigger:?}"
+            );
+        }
+        assert_eq!(protect_csv_cell("- one\r\n- two"), "'- one\r\n'- two");
+    }
+
+    #[test]
     fn other_cells_are_written_as_they_are() {
-        for cell in
-            ["", "plain", "a=b", "x-1", "'quoted", "'", "1-2", " =lead", "a; =b", "a;b", "a;'b;"]
-        {
+        for cell in [
+            "",
+            "plain",
+            "a=b",
+            "x-1",
+            "'quoted",
+            "'",
+            "1-2",
+            " =lead",
+            "a; =b",
+            "a;b",
+            "a;'b;",
+            "a\n =b",
+            "a\nb",
+            "\"quoted\"",
+            "a\"=b",
+            "a;\"b",
+        ] {
             assert_eq!(protect_csv_cell(cell), cell, "{cell:?}");
         }
     }
@@ -1453,7 +1496,8 @@ mod tests {
             assert_eq!(unprotect_csv_cell(&format!("''{trigger}x")), format!("'{trigger}x"));
             assert_eq!(unprotect_csv_cell(&format!("a;'{trigger}x")), format!("a;{trigger}x"));
         }
-        for cell in ["'quoted", "'", "''", "plain", "", "'a=b", "a;'b", "a='=b", "a; '=b"] {
+        for cell in ["'quoted", "'", "''", "plain", "", "'a=b", "a;'b", "a='=b", "a; '=b", "a\"'=b"]
+        {
             assert_eq!(unprotect_csv_cell(cell), cell, "{cell:?}");
         }
     }
@@ -1462,7 +1506,7 @@ mod tests {
     fn every_cell_survives_protect_then_unprotect() {
         // Every text of up to five of the characters the guard looks at, and
         // one it doesn't.
-        let alphabet = ["=", "+", "-", "@", "\t", "\r", "'", ";", "x"];
+        let alphabet = ["=", "+", "-", "@", "\t", "\r", "\n", "'", "\"", ";", "x"];
         let mut cells = vec![String::new()];
         let mut from = 0;
         for _ in 0..5 {
