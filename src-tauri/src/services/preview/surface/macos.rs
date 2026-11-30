@@ -659,8 +659,10 @@ mod tests {
     use super::*;
     use std::time::Instant;
 
-    /// Well under the 250 ms the watch once polled at.
-    const POLL_BOUND: Duration = Duration::from_millis(200);
+    /// Well under the 250 ms the watch once polled at: a stop that waited for
+    /// such a poll would take 0 to 250 ms, so best of three still catches it
+    /// about half the time, where a bound of 200 ms would catch it under 1%.
+    const POLL_BOUND: Duration = Duration::from_millis(50);
 
     fn names(paths: &[PathBuf]) -> Vec<String> {
         let mut names: Vec<_> =
@@ -718,27 +720,30 @@ mod tests {
 
     #[test]
     fn the_watch_deletes_a_copy_as_it_is_made_and_sweeps_once_more_when_it_is_stopped() {
-        let tmp = tempfile::TempDir::new().unwrap();
-        let before = tmp.path().join("WebKitPDFs-before");
-        fs::create_dir(&before).unwrap();
-        let (watch, rx) = watch(tmp.path());
+        // A watch of its own each try, so a slow try can be measured again.
+        crate::budget::assert_budget("the last sweep waits for nothing", POLL_BOUND, || {
+            let tmp = tempfile::TempDir::new().unwrap();
+            let before = tmp.path().join("WebKitPDFs-before");
+            fs::create_dir(&before).unwrap();
+            let (watch, rx) = watch(tmp.path());
 
-        let copy = tmp.path().join("WebKitPDFs-copy");
-        fs::create_dir(&copy).unwrap();
-        let (paths, announce) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert_eq!(names(&paths), ["WebKitPDFs-copy"]);
-        assert!(announce);
-        assert!(!copy.exists());
-        assert!(before.exists());
+            let copy = tmp.path().join("WebKitPDFs-copy");
+            fs::create_dir(&copy).unwrap();
+            let (paths, announce) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert_eq!(names(&paths), ["WebKitPDFs-copy"]);
+            assert!(announce);
+            assert!(!copy.exists());
+            assert!(before.exists());
 
-        // Stopped (the surface closes): one more call, nothing caught, no
-        // announcement, at once (no poll to wait for).
-        let stopped = Instant::now();
-        watch.stop();
-        let (paths, announce) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
-        assert!(paths.is_empty());
-        assert!(!announce);
-        assert_budget!(stopped.elapsed() < POLL_BOUND, "the last sweep waits for nothing");
+            // Stopped (the surface closes): one more call, nothing caught, no
+            // announcement, at once (no poll to wait for).
+            let stopped = Instant::now();
+            watch.stop();
+            let (paths, announce) = rx.recv_timeout(Duration::from_secs(5)).unwrap();
+            assert!(paths.is_empty());
+            assert!(!announce);
+            stopped.elapsed()
+        });
     }
 
     #[test]

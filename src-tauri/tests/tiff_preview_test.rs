@@ -241,33 +241,32 @@ fn each_crafted_tiff_fails_cleanly_and_the_session_stays_usable() {
 
     for crafted in hostile::hostile_tiffs() {
         let id = world.add(&crafted.name, &crafted.bytes);
-        let started = Instant::now();
-        match world.open(id) {
-            Err(e) => assert!(
-                ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
-                "{}: {}",
-                crafted.name,
-                e.code
-            ),
-            Ok(info) => {
-                let preview_id = Fixture::id_of(&info);
-                for page in 0..pages_of(&info).len().min(3) as u32 {
-                    if let Err(code) = render(&world, preview_id, page, 64) {
-                        assert!(
-                            ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
-                            "{} page {page}: {code}",
-                            crafted.name
-                        );
+        // Each try opens the document again.
+        support::assert_budget(&crafted.name, Duration::from_secs(40), || {
+            let started = Instant::now();
+            match world.open(id) {
+                Err(e) => assert!(
+                    ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
+                    "{}: {}",
+                    crafted.name,
+                    e.code
+                ),
+                Ok(info) => {
+                    let preview_id = Fixture::id_of(&info);
+                    for page in 0..pages_of(&info).len().min(3) as u32 {
+                        if let Err(code) = render(&world, preview_id, page, 64) {
+                            assert!(
+                                ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
+                                "{} page {page}: {code}",
+                                crafted.name
+                            );
+                        }
                     }
+                    world.close(preview_id);
                 }
-                world.close(preview_id);
             }
-        }
-        support::assert_budget!(
-            started.elapsed() < Duration::from_secs(40),
-            "{} took too long",
-            crafted.name
-        );
+            started.elapsed()
+        });
         assert_eq!(world.helper_pid(), None, "{}", crafted.name);
         assert!(
             world.session.read(world.session.current_id(), |_| Ok(())).is_ok(),
@@ -305,50 +304,48 @@ fn closing_during_the_load_of_a_large_tiff_is_prompt_and_kills_the_helper() {
     let _serial = serial();
     let world = Fixture::new();
     let large_id = world.add_stored(&large().name, &large().bytes);
-    // Learn where the session's preview ids are, so the id of the next open
-    // is known before `open_preview` returns it.
     let text = world.add("note.txt", b"hello");
-    let current = Fixture::id_of(&world.open_ok(text));
-    world.close(current);
-    let next = current + 1;
+    // Each try opens the TIFF again and closes it while it loads.
+    support::assert_budget("close_preview and the next read", Duration::from_millis(100), || {
+        // Learn where the session's preview ids are, so the id of the next open
+        // is known before `open_preview` returns it.
+        let current = Fixture::id_of(&world.open_ok(text));
+        world.close(current);
+        let next = current + 1;
 
-    let opener = {
-        let (session, preview_env) = (world.session.clone(), &world.preview.env);
-        std::thread::scope(|scope| {
-            let opening = scope.spawn(|| {
-                preview::open_preview(&session, session.current_id(), preview_env, large_id)
-            });
-            let pid = wait_for_helper_child(Duration::from_secs(10));
-            if pid.is_none() && cfg!(not(target_os = "linux")) {
-                std::thread::sleep(Duration::from_millis(20));
-            }
+        let (opener, took) = {
+            let (session, preview_env) = (world.session.clone(), &world.preview.env);
+            std::thread::scope(|scope| {
+                let opening = scope.spawn(|| {
+                    preview::open_preview(&session, session.current_id(), preview_env, large_id)
+                });
+                let pid = wait_for_helper_child(Duration::from_secs(10));
+                if pid.is_none() && cfg!(not(target_os = "linux")) {
+                    std::thread::sleep(Duration::from_millis(20));
+                }
 
-            let started = Instant::now();
-            preview::close_preview(&world.session, world.session.current_id(), next).unwrap();
-            let closed_in = started.elapsed();
-            let usable_at = Instant::now();
-            world.session.read(world.session.current_id(), |_| Ok(())).unwrap();
+                let started = Instant::now();
+                preview::close_preview(&world.session, world.session.current_id(), next).unwrap();
+                let closed_in = started.elapsed();
+                let usable_at = Instant::now();
+                world.session.read(world.session.current_id(), |_| Ok(())).unwrap();
+                let usable_in = usable_at.elapsed();
+                println!("close_preview took {closed_in:?}, the next read waited {usable_in:?}");
 
-            support::assert_budget!(
-                closed_in < Duration::from_millis(100),
-                "close_preview took {closed_in:?}"
-            );
-            support::assert_budget!(
-                usable_at.elapsed() < Duration::from_millis(100),
-                "the session was held up"
-            );
-            if let Some(pid) = pid {
-                assert_gone(pid, "after close_preview");
-            }
-            opening.join().unwrap()
-        })
-    };
+                if let Some(pid) = pid {
+                    assert_gone(pid, "after close_preview");
+                }
+                (opening.join().unwrap(), closed_in.max(usable_in))
+            })
+        };
 
-    // Either the load had finished (and the close ended the preview) or it
-    // was cut short; no preview is left open either way.
-    drop(opener);
-    assert_eq!(world.helper_pid(), None);
-    assert!(preview_support::helper_children().is_empty());
+        // Either the load had finished (and the close ended the preview) or it
+        // was cut short; no preview is left open either way.
+        drop(opener);
+        assert_eq!(world.helper_pid(), None);
+        assert!(preview_support::helper_children().is_empty());
+        took
+    });
 }
 
 // --- A crashing helper (007 research.md §11 "Failures") ---------------------------

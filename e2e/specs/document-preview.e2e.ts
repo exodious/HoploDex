@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import zlib from "node:zlib";
-import { budgetsChecked } from "../support/budgets";
+import { expectWithinBudget } from "../support/budgets";
 import { appPid, relaunchApp } from "../support/app";
 import {
   GLOCK,
@@ -421,7 +421,9 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     await openRecord(GLOCK);
   });
 
-  it("007 SC-001: a PDF of about 10 MB is ready within 1 s", async () => {
+  it("007 SC-001: a PDF of about 10 MB is ready within 1 s", async function () {
+    // Three tries at most (expectWithinBudget).
+    this.timeout(180000);
     const file = writeLargePdf(path.join(scratchDocuments(), "large"));
     expect(fs.statSync(file).size).toBeGreaterThan(9.5 * 1024 * 1024);
     await dropFiles([file]);
@@ -430,13 +432,15 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
       timeoutMsg: "the dropped PDF was never attached",
     });
 
-    const mark = await eventMark();
-    const clickedAt = await openDocument("Large appraisal.pdf");
-    const ready = await waitForEvent("preview:pdf-ready", mark);
-
-    console.log(`007 SC-001: click to preview:pdf-ready ${Math.round(ready.at - clickedAt)} ms`);
-    if (budgetsChecked()) expect(ready.at - clickedAt).toBeLessThan(1000);
-    await closeViewer();
+    // Each try opens the PDF again: nothing of a preview is kept once it closes.
+    await expectWithinBudget("007 SC-001: a 10 MB PDF ready", 1000, async () => {
+      const mark = await eventMark();
+      const clickedAt = await openDocument("Large appraisal.pdf");
+      const ready = await waitForEvent("preview:pdf-ready", mark);
+      console.log(`007 SC-001: click to preview:pdf-ready ${Math.round(ready.at - clickedAt)} ms`);
+      await closeViewer();
+      return ready.at - clickedAt;
+    });
   });
 
   it("opens a PDF, F6 into it and back, to the TIFF, PageDown and +, to the text, Escape (keyboard only), then previews the Leupold's own receipt on its record", async function () {

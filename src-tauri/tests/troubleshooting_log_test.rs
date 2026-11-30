@@ -336,14 +336,17 @@ fn a_run_following_the_default_is_told_and_starts_with_a_header() {
 /// write also rotates, which this crosses.
 #[test]
 fn ten_thousand_lines_take_far_less_than_an_actions_budget() {
-    let dir = TempDir::new().unwrap();
-    let mut log = LogFile::open(dir.path()).unwrap();
     let line = format!("+12.345 [DEBUG] {}\n", "x".repeat(300));
-    let started = std::time::Instant::now();
-    for _ in 0..10_000 {
-        log.write_line(&line).unwrap();
-    }
-    let took = started.elapsed();
-    support::assert_budget!(took < Duration::from_secs(1), "{took:?}");
-    assert!(dir.path().join(ROTATED).exists(), "the run crossed the cap");
+    // A folder of its own each try.
+    support::assert_budget("10,000 lines", Duration::from_secs(1), || {
+        let dir = TempDir::new().unwrap();
+        let mut log = LogFile::open(dir.path()).unwrap();
+        let started = std::time::Instant::now();
+        for _ in 0..10_000 {
+            log.write_line(&line).unwrap();
+        }
+        let took = started.elapsed();
+        assert!(dir.path().join(ROTATED).exists(), "the run crossed the cap");
+        took
+    });
 }

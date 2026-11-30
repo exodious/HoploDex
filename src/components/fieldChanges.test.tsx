@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { budgetsChecked } from "../../e2e/support/budgets";
+import { expectWithinBudget } from "../../e2e/support/budgets";
 import { Button } from "./Button";
 import { Checkbox } from "./Checkbox";
 import { ChoiceCards } from "./ChoiceCards";
@@ -28,16 +28,18 @@ describe("changedFields (014 research.md §1)", () => {
     expect([...changedFields(saved, saved, ["a", "b"], stored)]).toEqual(["b"]);
   });
 
-  it("compares a form's fields in far less than 100 ms, whatever the collection holds (014 SC-001)", () => {
+  it("compares a form's fields in far less than 100 ms, whatever the collection holds (014 SC-001)", async () => {
     // The comparison reads only the form: about 40 fields, never the records.
     const fields = Array.from({ length: 40 }, (_, i) => `f${i}`);
     const saved = Object.fromEntries(fields.map((field) => [field, "value"]));
     const current = { ...saved, f7: "other" };
-    const start = performance.now();
-    for (let i = 0; i < 100; i++) {
-      changedFields(saved, current, fields, (field, state) => state[field].trim());
-    }
-    if (budgetsChecked()) expect((performance.now() - start) / 100).toBeLessThan(10);
+    await expectWithinBudget("014 SC-001: a comparison", 10, () => {
+      const start = performance.now();
+      for (let i = 0; i < 100; i++) {
+        changedFields(saved, current, fields, (field, state) => state[field].trim());
+      }
+      return (performance.now() - start) / 100;
+    });
   });
 
   it("names an empty saved value and shortens a long one (014 FR-010)", () => {

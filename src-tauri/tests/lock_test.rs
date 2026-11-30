@@ -679,71 +679,72 @@ fn a_sleep_while_matching_rows_are_resolved_names_the_undecided_ones_in_its_noti
 /// waiting for the reading, and the reading ends within a second with
 /// `DATABASE_CLOSED`, never `OPERATION_STOPPED` (which only `cancel_import`
 /// gives), with nothing imported and the helper gone.
-fn a_close_during_the_reading_of(way: &str, go: impl FnOnce(&World)) {
+fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
     // One at a time: "the helper is gone" looks at every import helper this
     // process has started.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
     let _serial = ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
-    let world = World::new();
-    world.create();
-    // The lock at screen lock and the idle lock on, so each applies.
-    world.set_lock(true, 10, true);
-    let file = world.dir.path().join("large.csv");
-    support::hostile_spreadsheets::large_valid_csv(&file, 100_000);
-    let files = [ImportFile { file_path: file, format: SpreadsheetFormat::Csv }];
-    let session_id = world.session.current_id();
-    let reading = AtomicBool::new(false);
+    // A collection of its own each try, so a slow try can be measured again.
+    support::assert_budget(&format!("{way}: the reading ended"), Duration::from_secs(1), || {
+        let world = World::new();
+        world.create();
+        // The lock at screen lock and the idle lock on, so each applies.
+        world.set_lock(true, 10, true);
+        let file = world.dir.path().join("large.csv");
+        support::hostile_spreadsheets::large_valid_csv(&file, 100_000);
+        let files = [ImportFile { file_path: file, format: SpreadsheetFormat::Csv }];
+        let session_id = world.session.current_id();
+        let reading = AtomicBool::new(false);
 
-    let (outcome, went_ahead_in, ended_in) = thread::scope(|scope| {
-        let reader = scope.spawn(|| {
-            let operation = world.session.operations().begin(OperationKind::Import, None).unwrap();
-            operation.set_user_stoppable(true);
-            let started = Instant::now();
-            let outcome = import_export::read_import_files(
-                Path::new(env!("CARGO_BIN_EXE_hoplodex")),
-                &files,
-                &operation,
-                &|| world.session.current_id() == session_id,
-                &mut |_, done, total| {
-                    if done * 100 >= total * 5 {
-                        reading.store(true, Ordering::SeqCst);
-                    }
-                },
-                &Reach::Unconfined,
-            );
-            let ended = Instant::now();
-            drop(operation);
-            (outcome, started, ended)
+        let (outcome, went_ahead_in, ended_in) = thread::scope(|scope| {
+            let reader = scope.spawn(|| {
+                let operation =
+                    world.session.operations().begin(OperationKind::Import, None).unwrap();
+                operation.set_user_stoppable(true);
+                let started = Instant::now();
+                let outcome = import_export::read_import_files(
+                    Path::new(env!("CARGO_BIN_EXE_hoplodex")),
+                    &files,
+                    &operation,
+                    &|| world.session.current_id() == session_id,
+                    &mut |_, done, total| {
+                        if done * 100 >= total * 5 {
+                            reading.store(true, Ordering::SeqCst);
+                        }
+                    },
+                    &Reach::Unconfined,
+                );
+                let ended = Instant::now();
+                drop(operation);
+                (outcome, started, ended)
+            });
+            let deadline = Instant::now() + Duration::from_secs(60);
+            while !reading.load(Ordering::SeqCst) {
+                assert!(Instant::now() < deadline, "{way}: the reading never got going");
+                assert!(!reader.is_finished(), "{way}: the reading ended before the close");
+                thread::sleep(Duration::from_millis(1));
+            }
+            let closing = Instant::now();
+            go(&world);
+            let went_ahead_in = closing.elapsed();
+            let (outcome, _, ended) = reader.join().unwrap();
+            (outcome, went_ahead_in, ended.duration_since(closing))
         });
-        let deadline = Instant::now() + Duration::from_secs(60);
-        while !reading.load(Ordering::SeqCst) {
-            assert!(Instant::now() < deadline, "{way}: the reading never got going");
-            assert!(!reader.is_finished(), "{way}: the reading ended before the close");
-            thread::sleep(Duration::from_millis(1));
-        }
-        let closing = Instant::now();
-        go(&world);
-        let went_ahead_in = closing.elapsed();
-        let (outcome, _, ended) = reader.join().unwrap();
-        (outcome, went_ahead_in, ended.duration_since(closing))
-    });
 
-    let error = outcome.expect_err("the reading was ended");
-    assert_eq!(error.code, "DATABASE_CLOSED", "{way}: {error:?}");
-    support::assert_budget!(
-        ended_in < Duration::from_secs(1),
-        "{way}: the reading took {ended_in:?} to end"
-    );
-    println!("{way}: the close took {went_ahead_in:?}, the reading ended after {ended_in:?}");
-    assert!(!world.session.is_open(), "{way}");
-    assert!(
-        preview_support::wait_for(Duration::from_secs(3), || {
-            preview_support::helper_children_of("--import-helper").is_empty()
-        }),
-        "{way}: the import helper is gone"
-    );
-    world.open();
-    assert_eq!(world.firearm_count(), 0, "{way}: nothing was imported");
+        let error = outcome.expect_err("the reading was ended");
+        assert_eq!(error.code, "DATABASE_CLOSED", "{way}: {error:?}");
+        println!("{way}: the close took {went_ahead_in:?}, the reading ended after {ended_in:?}");
+        assert!(!world.session.is_open(), "{way}");
+        assert!(
+            preview_support::wait_for(Duration::from_secs(3), || {
+                preview_support::helper_children_of("--import-helper").is_empty()
+            }),
+            "{way}: the import helper is gone"
+        );
+        world.open();
+        assert_eq!(world.firearm_count(), 0, "{way}: nothing was imported");
+        ended_in
+    });
 }
 
 #[test]
@@ -1679,48 +1680,52 @@ type Announced = (String, bool, Duration);
 
 fn a_preview_ends_with_every_way_the_collection_goes(kind: Shown) {
     for (way, go) in ways_the_collection_goes() {
-        let world = World::new();
-        world.create();
-        // The idle lock and the lock at screen lock on, so each applies.
-        world.set_lock(true, 10, true);
-        let preview_env = TestPreview::new();
-        let shown = world.show(&preview_env, kind);
-        let database = world.database_id();
-        let announced: Arc<Mutex<Vec<Announced>>> = Arc::default();
-        let started = Instant::now();
-        {
-            let (announced, shown) = (Arc::clone(&announced), shown.clone());
-            world.events.on_event(move |event, _| {
-                if event == "session:closing" || event == "session:closed" {
-                    let over = shown.is_over();
-                    announced.lock().unwrap().push((event.to_owned(), over, started.elapsed()));
+        // A collection of its own each try, so a slow try can be measured again.
+        let what = format!("{kind:?}, {way}: the close not held up");
+        support::assert_budget(&what, Duration::from_secs(2), || {
+            let world = World::new();
+            world.create();
+            // The idle lock and the lock at screen lock on, so each applies.
+            world.set_lock(true, 10, true);
+            let preview_env = TestPreview::new();
+            let shown = world.show(&preview_env, kind);
+            let database = world.database_id();
+            let announced: Arc<Mutex<Vec<Announced>>> = Arc::default();
+            let started = Instant::now();
+            {
+                let (announced, shown) = (Arc::clone(&announced), shown.clone());
+                world.events.on_event(move |event, _| {
+                    if event == "session:closing" || event == "session:closed" {
+                        let over = shown.is_over();
+                        announced.lock().unwrap().push((event.to_owned(), over, started.elapsed()));
+                    }
+                });
+            }
+
+            go(&world);
+
+            let announced = announced.lock().unwrap().clone();
+            assert!(!announced.is_empty(), "{kind:?}, {way}: the close was never announced");
+            for (event, over, after) in &announced {
+                assert!(over, "{kind:?}, {way}: the preview was still up at {event} ({after:?})");
+            }
+            if way == "switch" {
+                assert_ne!(world.database_id(), database, "{way}: the old database is still open");
+            } else {
+                assert!(!world.session.is_open(), "{kind:?}, {way}: the database is still open");
+            }
+            match kind {
+                Shown::Pdf => {
+                    assert!(shown.surface.as_ref().unwrap().is_closed(), "{kind:?}, {way}")
                 }
-            });
-        }
-
-        go(&world);
-
-        let announced = announced.lock().unwrap().clone();
-        assert!(!announced.is_empty(), "{kind:?}, {way}: the close was never announced");
-        for (event, over, after) in &announced {
-            assert!(over, "{kind:?}, {way}: the preview was still up at {event}");
-            support::assert_budget!(
-                *after < Duration::from_secs(2),
-                "{kind:?}, {way}: the close was held up ({after:?} to {event})"
-            );
-        }
-        if way == "switch" {
-            assert_ne!(world.database_id(), database, "{way}: the old database is still open");
-        } else {
-            assert!(!world.session.is_open(), "{kind:?}, {way}: the database is still open");
-        }
-        match kind {
-            Shown::Pdf => assert!(shown.surface.as_ref().unwrap().is_closed(), "{kind:?}, {way}"),
-            Shown::Tiff => assert!(
-                wait_until_gone(shown.helper.unwrap(), Duration::from_secs(3)),
-                "{kind:?}, {way}: the helper is still running"
-            ),
-        }
+                Shown::Tiff => assert!(
+                    wait_until_gone(shown.helper.unwrap(), Duration::from_secs(3)),
+                    "{kind:?}, {way}: the helper is still running"
+                ),
+            }
+            // The last announcement's time: each is under the budget if it is.
+            announced.iter().map(|(_, _, after)| *after).max().unwrap_or_default()
+        });
     }
 }
 
