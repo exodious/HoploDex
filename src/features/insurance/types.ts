@@ -112,7 +112,7 @@ export interface OverLimit {
 }
 
 /** An unscheduled firearm or accessory with no blanket policy in force to
- * cover it. */
+ * cover it, or an unattached accessory the one in force doesn't (026 FR-006). */
 export interface UninsuredRecord {
   record: RecordRef;
   estimatedValue: number;
