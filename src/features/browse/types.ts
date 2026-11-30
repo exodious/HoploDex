@@ -21,15 +21,66 @@ export type InsuranceWarning = "none" | "uninsured" | "under_insured";
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";
 
-/** What a list page's filters hold (021 data-model.md "Browse state"). */
+/** 023 FR-014: every record, or those whose date is older than the
+ * database's period (or none). */
+export type ReviewFilter = "any" | "over";
+
+/** What a list page's filters hold (021 data-model.md "Browse state"; 023
+ * FR-014 adds the two dates). */
 export interface Filters {
   includeDisposed: boolean;
   photos: PhotoFilter;
+  valueUpdated: ReviewFilter;
+  lastVerified: ReviewFilter;
 }
 
+/** The periods before the lists first load: a new database's (023 FR-013). */
+export const DEFAULT_PERIODS = { valueMonths: 12, verificationMonths: 12 };
+
+/** Every filter at its default: what Reset all puts back (021 FR-007). */
+export const NO_FILTERS: Filters = {
+  includeDisposed: false,
+  photos: "any",
+  valueUpdated: "any",
+  lastVerified: "any",
+};
+
 /** How many filters differ from their defaults (021 FR-006). */
-export function filtersOn({ includeDisposed, photos }: Filters): number {
-  return (includeDisposed ? 1 : 0) + (photos !== "any" ? 1 : 0);
+export function filtersOn({
+  includeDisposed,
+  photos,
+  valueUpdated,
+  lastVerified,
+}: Filters): number {
+  return [includeDisposed, photos !== "any", valueUpdated !== "any", lastVerified !== "any"].filter(
+    Boolean,
+  ).length;
+}
+
+/** Whether a search or a filter other than Disposed narrows the list, which
+ * the heading's "N of M" follows (021 FR-009; 023 FR-015). */
+export function narrows(query: string, filters: Filters): boolean {
+  return (
+    query !== "" ||
+    filters.photos !== "any" ||
+    filters.valueUpdated !== "any" ||
+    filters.lastVerified !== "any"
+  );
+}
+
+/** Which dates' lines a list shows (023 FR-012). */
+export interface ReviewLineFlags {
+  value: boolean;
+  verified: boolean;
+}
+
+/** The lines a list's filters call for, or none. */
+export function reviewLinesFor(
+  filters: Pick<Filters, "valueUpdated" | "lastVerified">,
+): ReviewLineFlags | undefined {
+  const value = filters.valueUpdated !== "any";
+  const verified = filters.lastVerified !== "any";
+  return value || verified ? { value, verified } : undefined;
 }
 
 /** What a list is sorted by (022 contracts/tauri-commands.md): the columns'
@@ -58,6 +109,8 @@ export interface ListFirearmsInput {
   groupBy?: GroupBy;
   includeDisposed?: boolean;
   photos?: PhotoFilter;
+  valueUpdated?: ReviewFilter;
+  lastVerified?: ReviewFilter;
   view?: "list" | "tile";
   sort?: ListSort;
 }
@@ -185,6 +238,9 @@ export interface BrowseState {
   groupBy: GroupBy | undefined;
   includeDisposed: boolean;
   photos: PhotoFilter;
+  /** 023 FR-014. */
+  valueUpdated: ReviewFilter;
+  lastVerified: ReviewFilter;
   view: "list" | "tile";
   sort: ListSort;
 }

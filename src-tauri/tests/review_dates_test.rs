@@ -691,3 +691,118 @@ fn an_edit_still_reindexes_and_marking_verified_leaves_the_index_whole() {
             .unwrap_or_else(|err| panic!("{index}: {err}"));
     }
 }
+
+// --- The lists' filters by date (023 FR-014; 023 US2-1, US4-2) ---------------
+
+mod filters {
+    use super::*;
+    use hoplodex_lib::services::review_dates::ReviewFilter;
+
+    fn listed(db: &TestDb, input: ListFirearmsInput) -> Vec<String> {
+        let mut serials: Vec<String> = firearm_ops::list_firearms(&db.conn, &input)
+            .unwrap()
+            .groups
+            .iter()
+            .flat_map(|g| &g.firearms)
+            .filter_map(|f| f.serial_number.clone())
+            .collect();
+        serials.sort();
+        serials
+    }
+
+    /// Firearms dated today, 8 months, 2 years and not recorded, one with no
+    /// value, and one disposed and never verified.
+    fn seeded() -> TestDb {
+        let db = TestDb::new();
+        for (serial, value, value_day, verified_day) in [
+            ("T-TODAY", Some(5), Some(0), Some(0)),
+            ("T-8MO", Some(5), Some(240), Some(240)),
+            ("T-2Y", Some(5), Some(730), Some(730)),
+            ("T-UNDATED", Some(5), None, None),
+            ("T-NOVALUE", None, None, Some(10)),
+        ] {
+            let created =
+                firearm_ops::create_firearm(&db.conn, &valued(serial, value), false, None).unwrap();
+            let record = RecordRef::Firearm(created.id);
+            if value.is_some() {
+                set(&db.conn, record, "value_updated_on", value_day.map(days_ago).as_deref());
+            }
+            set(&db.conn, record, "verified_on", verified_day.map(days_ago).as_deref());
+        }
+        let gone =
+            firearm_ops::create_firearm(&db.conn, &valued("T-GONE", Some(5)), false, None).unwrap();
+        set(&db.conn, RecordRef::Firearm(gone.id), "value_updated_on", Some(&days_ago(900)));
+        db.conn.execute("UPDATE firearms SET status = 'disposed', disposition_type = 'sold', disposition_recipient = 'J', disposition_date = '2025-01-01' WHERE id = ?1", [gone.id]).unwrap();
+        db
+    }
+
+    #[test]
+    fn value_updated_over_the_period_lists_old_and_undated_values_only() {
+        let db = seeded();
+        let over = |include_disposed| ListFirearmsInput {
+            value_updated: ReviewFilter::Over,
+            include_disposed,
+            ..Default::default()
+        };
+        assert_eq!(listed(&db, over(false)), ["T-2Y", "T-UNDATED"]);
+        // 021 FR-003: a disposed record only while Disposed is on Show.
+        assert_eq!(listed(&db, over(true)), ["T-2Y", "T-GONE", "T-UNDATED"]);
+        // A shorter period takes in the 8-month value (023 US4-2).
+        db.conn.execute("UPDATE collection_settings SET value_review_months = 6", []).unwrap();
+        assert_eq!(listed(&db, over(false)), ["T-2Y", "T-8MO", "T-UNDATED"]);
+    }
+
+    #[test]
+    fn last_verified_over_the_period_lists_old_and_never_verified_items() {
+        let db = seeded();
+        let input = ListFirearmsInput { last_verified: ReviewFilter::Over, ..Default::default() };
+        assert_eq!(listed(&db, input), ["T-2Y", "T-UNDATED"]);
+        db.conn
+            .execute("UPDATE collection_settings SET verification_review_months = 6", [])
+            .unwrap();
+        let input = ListFirearmsInput { last_verified: ReviewFilter::Over, ..Default::default() };
+        assert_eq!(listed(&db, input), ["T-2Y", "T-8MO", "T-UNDATED"]);
+    }
+
+    #[test]
+    fn the_date_filters_combine_with_each_other_and_a_search() {
+        let db = seeded();
+        let both = ListFirearmsInput {
+            value_updated: ReviewFilter::Over,
+            last_verified: ReviewFilter::Over,
+            ..Default::default()
+        };
+        assert_eq!(listed(&db, both.clone()), ["T-2Y", "T-UNDATED"]);
+        let searched = ListFirearmsInput { query: Some("T-2Y".into()), ..both };
+        assert_eq!(listed(&db, searched), ["T-2Y"]);
+        assert_eq!(
+            listed(&db, ListFirearmsInput::default()).len(),
+            5,
+            "Any lists every active one"
+        );
+    }
+
+    #[test]
+    fn the_accessories_list_filters_the_same_way() {
+        let db = TestDb::new();
+        let old = accessory_ops::create_accessory(&db.conn, &accessory(Some(5)), None).unwrap();
+        let fresh = accessory_ops::create_accessory(&db.conn, &accessory(Some(5)), None).unwrap();
+        set(&db.conn, RecordRef::Accessory(old.id), "value_updated_on", Some(&days_ago(500)));
+        set(&db.conn, RecordRef::Accessory(fresh.id), "verified_on", Some(&days_ago(1)));
+        let ids = |input: ListAccessoriesInput| -> Vec<i64> {
+            accessory_ops::list_accessories(&db.conn, &input)
+                .unwrap()
+                .groups
+                .iter()
+                .flat_map(|g| &g.accessories)
+                .map(|a| a.id)
+                .collect()
+        };
+        let value =
+            ListAccessoriesInput { value_updated: ReviewFilter::Over, ..Default::default() };
+        assert_eq!(ids(value), [old.id]);
+        let verified =
+            ListAccessoriesInput { last_verified: ReviewFilter::Over, ..Default::default() };
+        assert_eq!(ids(verified), [old.id]);
+    }
+}

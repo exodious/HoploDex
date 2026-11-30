@@ -40,6 +40,8 @@ function initialBrowseState(): BrowseState {
     groupBy: undefined,
     includeDisposed: false,
     photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };
@@ -52,6 +54,8 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
     groupBy: undefined,
     includeDisposed: false,
     photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };

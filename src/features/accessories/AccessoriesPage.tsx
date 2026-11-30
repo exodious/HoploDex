@@ -9,6 +9,7 @@ import { FirearmThumbnail } from "../browse/FirearmThumbnail";
 import { SortLine } from "../browse/BrowseList";
 import { TileSortLine } from "../browse/BrowseTiles";
 import { MountLines } from "../browse/MountLines";
+import { ReviewLines } from "../browse/ReviewLines";
 import { FilterMenu, ResetAllButton } from "../browse/FilterMenu";
 import { GroupByMenu } from "../browse/GroupByMenu";
 import { GroupedTable } from "../browse/GroupedTable";
@@ -18,7 +19,8 @@ import { useSelection } from "../browse/selection";
 import type { GroupByOption } from "../browse/GroupByMenu";
 import { useRenderLimit } from "../browse/renderLimit";
 import { filtersOn } from "../browse/types";
-import type { PhotoFilter } from "../browse/types";
+import { DEFAULT_PERIODS, NO_FILTERS, narrows, reviewLinesFor } from "../browse/types";
+import type { Filters, PhotoFilter, ReviewFilter, ReviewLineFlags } from "../browse/types";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { SortMenu } from "../browse/SortMenu";
@@ -41,6 +43,9 @@ export interface AccessoryBrowseState {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   photos: PhotoFilter;
+  /** 023 FR-014. */
+  valueUpdated: ReviewFilter;
+  lastVerified: ReviewFilter;
   view: "list" | "tile";
   sort: ListSort;
 }
@@ -96,7 +101,7 @@ function nameOf(accessory: AccessorySummary): string {
  * 006 contracts/ui-accessories.md §2), laid out as the collection page. */
 export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps) {
   const scope = useSessionScope();
-  const { accessories, loaded, revision, refresh } = useCollection();
+  const { accessories, loaded, revision, refresh, reviewPeriods } = useCollection();
   const { open, openDialog } = useNavigation();
   // The list as fetched, with whether its search or photo choice narrowed it
   // (021 FR-009, FR-013: the heading follows the list it describes).
@@ -114,7 +119,15 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort]),
+    JSON.stringify([
+      query,
+      browse.groupBy,
+      browse.includeDisposed,
+      browse.photos,
+      browse.sort,
+      browse.valueUpdated,
+      browse.lastVerified,
+    ]),
   );
 
   function update(patch: Partial<AccessoryBrowseState>) {
@@ -131,10 +144,20 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         includeDisposed: browse.includeDisposed,
         photos: browse.photos,
         sort: browse.sort,
+        valueUpdated: browse.valueUpdated,
+        lastVerified: browse.lastVerified,
       })
       .then((result) => {
         if (cancelled) return;
-        setListing({ groups: result.groups, narrowed: query !== "" || browse.photos !== "any" });
+        setListing({
+          groups: result.groups,
+          narrowed: narrows(query, {
+            includeDisposed: browse.includeDisposed,
+            photos: browse.photos,
+            valueUpdated: browse.valueUpdated,
+            lastVerified: browse.lastVerified,
+          }),
+        });
         setSortedBy(browse.sort.by);
         setError(null);
       })
@@ -149,15 +172,34 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort, revision]);
+  }, [
+    scope,
+    query,
+    browse.groupBy,
+    browse.includeDisposed,
+    browse.photos,
+    browse.sort,
+    browse.valueUpdated,
+    browse.lastVerified,
+    revision,
+  ]);
 
   useSearchShortcut(searchRef);
 
   const activeCount = accessories.filter((a) => a.status === "active").length;
   const disposedCount = accessories.length - activeCount;
   const shown = useMemo(() => groups?.flatMap((group) => group.accessories) ?? [], [groups]);
-  const filters = { includeDisposed: browse.includeDisposed, photos: browse.photos };
+  const filters: Filters = {
+    includeDisposed: browse.includeDisposed,
+    photos: browse.photos,
+    valueUpdated: browse.valueUpdated,
+    lastVerified: browse.lastVerified,
+  };
   const anyFilterOn = filtersOn(filters) > 0;
+  const reviewLines = useMemo(
+    () => reviewLinesFor({ valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified }),
+    [browse.valueUpdated, browse.lastVerified],
+  );
   const shownCount = listing?.narrowed
     ? shown.filter((a) => a.status === "active").length
     : undefined;
@@ -253,10 +295,15 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           onChange={(sort) => update({ sort })}
           options={ACCESSORY_SORT_OPTIONS}
         />
-        <FilterMenu noun="accessories" {...filters} onChange={update} />
+        <FilterMenu
+          noun="accessories"
+          periods={reviewPeriods ?? DEFAULT_PERIODS}
+          {...filters}
+          onChange={update}
+        />
         <ResetAllButton
           visible={browse.query.trim() !== "" || anyFilterOn}
-          onReset={() => update({ query: "", includeDisposed: false, photos: "any" })}
+          onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
           <SegmentedControl<AccessoryBrowseState["view"]>
@@ -309,11 +356,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
                 : "No accessories to show."}
           </p>
           {anyFilterOn && (
-            <button
-              type="button"
-              className="hd-link"
-              onClick={() => update({ includeDisposed: false, photos: "any" })}
-            >
+            <button type="button" className="hd-link" onClick={() => update({ ...NO_FILTERS })}>
               Reset filters
             </button>
           )}
@@ -337,6 +380,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             sortBy={sortedBy}
             onSelect={openRecord}
             selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ) : (
           <AccessoryTiles
@@ -345,6 +389,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             sortBy={sortedBy}
             onSelect={openRecord}
             selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
@@ -403,6 +448,8 @@ interface LayoutProps {
   onSelect: (id: number) => void;
   /** 023 FR-007: each record's selection box. */
   selection?: RowSelection<AccessorySummary>;
+  /** 023 FR-012: the date lines the list's filters call for. */
+  reviewLines?: ReviewLineFlags;
 }
 
 /** A group's identity: a host's group by its record (two hosts can share a
@@ -458,14 +505,15 @@ function AccessoryList({
   sortBy,
   onSelect,
   selection,
+  reviewLines,
 }: LayoutProps & { groupBy: AccessoryGroupBy | undefined }) {
   const shared = sharedHostNames(groups);
   // The columns and the click handler stay the same while the grouping and
   // `onSelect` do, so rows already mounted are not rendered again when more
   // rows are added (GroupedTable, issue #51).
   const columns = useMemo(
-    () => accessoryColumns(groupBy, sortBy, onSelect),
-    [groupBy, sortBy, onSelect],
+    () => accessoryColumns(groupBy, sortBy, onSelect, reviewLines),
+    [groupBy, sortBy, onSelect, reviewLines],
   );
   const onRowClick = useCallback(
     (accessory: AccessorySummary) => onSelect(accessory.id),
@@ -501,6 +549,7 @@ function accessoryColumns(
   groupBy: AccessoryGroupBy | undefined,
   sortBy: SortBy,
   onSelect: (id: number) => void,
+  reviewLines: ReviewLineFlags | undefined,
 ): TableColumn<AccessorySummary>[] {
   const columns: (TableColumn<AccessorySummary> | false)[] = [
     {
@@ -530,6 +579,7 @@ function accessoryColumns(
               </span>
             )}
             <SortLine sortBy={sortBy} value={accessory.sortValue} />
+            <ReviewLines show={reviewLines} record={accessory} />
             {/* 006 FR-016: what is mounted on it, counted as the collection's rows
                 count it; its own host has the Mounted on column. */}
             <MountLines mountedOn={null} mountedCounts={accessory.mountedCounts} />
@@ -576,6 +626,7 @@ function AccessoryTiles({
   sortBy,
   onSelect,
   selection,
+  reviewLines,
 }: LayoutProps & { grouped: boolean }) {
   const shared = sharedHostNames(groups);
   return (
@@ -625,6 +676,7 @@ function AccessoryTiles({
                           </span>
                         )}
                         <TileSortLine sortBy={sortBy} value={accessory.sortValue} />
+                        <ReviewLines show={reviewLines} record={accessory} inline />
                         <span className="hd-tile__foot">
                           <span className="hd-tile__value hd-num">
                             {formatDollars(accessory.estimatedValue)}

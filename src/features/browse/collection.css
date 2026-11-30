@@ -402,6 +402,11 @@
   line-height: 1.25;
 }
 
+/* 023 FR-012: a date's line under the caliber and serial. */
+.hd-tile__line {
+  display: block;
+}
+
 .hd-tile__meta {
   font-size: var(--text-sm);
   color: var(--ink-2);

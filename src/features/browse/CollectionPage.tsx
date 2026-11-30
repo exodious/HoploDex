@@ -19,12 +19,21 @@ import { SelectionBar } from "./SelectionBar";
 import { useSelection } from "./selection";
 import { SortMenu } from "./SortMenu";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "./searchHooks";
-import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS, SORT_OPTIONS, filtersOn } from "./types";
+import {
+  DEFAULT_PERIODS,
+  GROUP_BY_OPTIONS,
+  GROUP_BY_SECTIONS,
+  NO_FILTERS,
+  SORT_OPTIONS,
+  filtersOn,
+  narrows,
+  reviewLinesFor,
+} from "./types";
 import type {
   BrowseState,
   FirearmGroup,
   FirearmSummary,
-  PhotoFilter,
+  Filters,
   SortBy,
   VisibleGroup,
 } from "./types";
@@ -51,7 +60,7 @@ interface Listing {
 /** Browse, search, and group the collection (001 US2). */
 export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) {
   const scope = useSessionScope();
-  const { firearms, summary, loaded, revision, refresh } = useCollection();
+  const { firearms, summary, loaded, revision, refresh, reviewPeriods } = useCollection();
   const { open, openDialog } = useNavigation();
   const [listing, setListing] = useState<Listing | null>(null);
   const groups = listing?.groups ?? null;
@@ -66,7 +75,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort]),
+    JSON.stringify([
+      query,
+      browse.groupBy,
+      browse.includeDisposed,
+      browse.photos,
+      browse.sort,
+      browse.valueUpdated,
+      browse.lastVerified,
+    ]),
   );
 
   function update(patch: Partial<BrowseState>) {
@@ -83,13 +100,20 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         includeDisposed: browse.includeDisposed,
         photos: browse.photos,
         sort: browse.sort,
+        valueUpdated: browse.valueUpdated,
+        lastVerified: browse.lastVerified,
       })
       .then((result) => {
         if (cancelled) return;
         setListing({
           groups: result.groups,
           shownValue: result.shownValue,
-          narrowed: narrows(query, browse.photos),
+          narrowed: narrows(query, {
+            includeDisposed: browse.includeDisposed,
+            photos: browse.photos,
+            valueUpdated: browse.valueUpdated,
+            lastVerified: browse.lastVerified,
+          }),
         });
         setSortedBy(browse.sort.by);
         setError(null);
@@ -105,7 +129,17 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort, revision]);
+  }, [
+    scope,
+    query,
+    browse.groupBy,
+    browse.includeDisposed,
+    browse.photos,
+    browse.sort,
+    browse.valueUpdated,
+    browse.lastVerified,
+    revision,
+  ]);
 
   useSearchShortcut(searchRef);
 
@@ -157,8 +191,17 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   }, [renderLimit, total, setRenderLimit]);
 
   const activeCount = firearms.filter((f) => f.status === "active").length;
-  const filters = { includeDisposed: browse.includeDisposed, photos: browse.photos };
+  const filters: Filters = {
+    includeDisposed: browse.includeDisposed,
+    photos: browse.photos,
+    valueUpdated: browse.valueUpdated,
+    lastVerified: browse.lastVerified,
+  };
   const anyFilterOn = filtersOn(filters) > 0;
+  const reviewLines = useMemo(
+    () => reviewLinesFor({ valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified }),
+    [browse.valueUpdated, browse.lastVerified],
+  );
   // 021 FR-009: the active firearms the fetched list holds, while it is narrowed.
   const shown =
     listing?.narrowed === true
@@ -170,7 +213,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           value: listing.shownValue,
         }
       : undefined;
-  const resetFilters = () => update({ includeDisposed: false, photos: "any" });
+  const resetFilters = () => update({ ...NO_FILTERS });
   const disposedCount = firearms.length - activeCount;
   const grouped = browse.groupBy !== undefined;
   const openRecord = useCallback(
@@ -231,10 +274,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           onChange={(sort) => update({ sort })}
           options={SORT_OPTIONS}
         />
-        <FilterMenu noun="firearms" {...filters} onChange={update} />
+        <FilterMenu
+          noun="firearms"
+          periods={reviewPeriods ?? DEFAULT_PERIODS}
+          {...filters}
+          onChange={update}
+        />
         <ResetAllButton
           visible={browse.query.trim() !== "" || anyFilterOn}
-          onReset={() => update({ query: "", includeDisposed: false, photos: "any" })}
+          onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
           <SegmentedControl<BrowseState["view"]>
@@ -311,6 +359,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             sortBy={sortedBy}
             onSelect={openRecord}
             selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ) : (
           <BrowseTiles
@@ -319,6 +368,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             sortBy={sortedBy}
             onSelect={openRecord}
             selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
@@ -437,12 +487,6 @@ function sentence(parts: string[]): string {
       ? parts.join(" and ")
       : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** A search or the photo filter narrows the list; showing disposed firearms
- * only widens it (021 FR-009). */
-function narrows(query: string, photos: PhotoFilter): boolean {
-  return query !== "" || photos !== "any";
 }
 
 function truncateGroups(groups: FirearmGroup[], limit: number): VisibleGroup[] {

@@ -1,7 +1,7 @@
 // Mirrors "Accessories (new)" in specs/006-accessory-links/contracts/tauri-commands.md
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
-import type { ListSort, PhotoFilter } from "../browse/types";
+import type { ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
 import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
@@ -76,6 +76,9 @@ export type ListAccessoriesInput = {
   photos?: PhotoFilter;
   /** 022 FR-013: no year of manufacture. */
   sort?: ListSort;
+  /** 023 FR-014. */
+  valueUpdated?: ReviewFilter;
+  lastVerified?: ReviewFilter;
 };
 
 export type AccessorySummary = {

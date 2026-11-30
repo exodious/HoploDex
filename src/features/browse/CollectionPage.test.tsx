@@ -92,6 +92,8 @@ function renderPage(
     groupBy,
     includeDisposed: false,
     photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
     view: "list",
     sort: DEFAULT_SORT,
     ...more,
@@ -275,6 +277,8 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            valueUpdated: "any",
+            lastVerified: "any",
             view,
             sort,
           }}
@@ -365,6 +369,8 @@ describe("with thousands of firearms", () => {
         includeDisposed: false,
         photos: "any",
         sort: DEFAULT_SORT,
+        valueUpdated: "any",
+        lastVerified: "any",
         view: "list",
       });
       regroup = (groupBy) => setBrowse((current) => ({ ...current, groupBy }));
@@ -454,6 +460,8 @@ function renderFiltered(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -545,6 +553,8 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       groupBy: "make",
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "tile",
       sort: DEFAULT_SORT,
     });
@@ -657,6 +667,9 @@ describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+      sort: DEFAULT_SORT,
       view: "list",
     });
     return (
@@ -700,5 +713,45 @@ describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
     expect(await screen.findByRole("checkbox", { name: "Select Colt Python" })).toBeChecked();
     expect(screen.getByRole("checkbox", { name: "Select Colt Anaconda" })).not.toBeChecked();
     expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 selected");
+  });
+});
+
+// 023 FR-012, FR-014, FR-015 (023 contracts/ui-review-dates.md §5, §6).
+describe("CollectionPage date filters (023 US2-1, US2-4)", () => {
+  const old = {
+    ...summary,
+    estimatedValue: 900,
+    valueUpdatedOn: "2024-02-02",
+    verifiedOn: null,
+    valueOverdue: true,
+  };
+
+  it("lists by the date filter, shows each record's date, and Reset all clears it", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ valueUpdated: "over" }, () => ({
+      groups: [{ key: "All", firearms: [old] }],
+      shownValue: 900,
+    }));
+    await waitFor(() =>
+      expect(listFirearms).toHaveBeenCalledWith(
+        expect.objectContaining({ valueUpdated: "over", lastVerified: "any" }),
+      ),
+    );
+    expect(await screen.findByText("Value updated Feb 2, 2024")).toBeInTheDocument();
+    expect(screen.queryByText("Never verified")).not.toBeInTheDocument();
+    // 021 FR-009: the heading follows the narrowed list.
+    expect(document.querySelector(".hd-page-sub")).toHaveTextContent(/1 of \d+ firearms?/);
+
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
+    expect(changes.at(-1)).toMatchObject({ valueUpdated: "any", lastVerified: "any", query: "" });
+  });
+
+  it("shows the verification line while filtered by Last verified", async () => {
+    renderFiltered({ lastVerified: "over" }, () => ({
+      groups: [{ key: "All", firearms: [old] }],
+      shownValue: 900,
+    }));
+    expect(await screen.findByText("Never verified")).toBeInTheDocument();
+    expect(screen.queryByText(/^Value updated/)).not.toBeInTheDocument();
   });
 });

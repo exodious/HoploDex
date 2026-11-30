@@ -142,6 +142,8 @@ type Browse = {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   photos: "any" | "with" | "without";
+  valueUpdated: "any" | "over";
+  lastVerified: "any" | "over";
   view: "list" | "tile";
   sort: ListSort;
 };
@@ -174,6 +176,8 @@ function renderPage(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -353,6 +357,8 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            valueUpdated: "any",
+            lastVerified: "any",
             view,
             sort,
           }}
@@ -1143,6 +1149,8 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       groupBy: "kind",
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
     });
