@@ -799,6 +799,8 @@ mod tests {
                 steps::of(|| assert_eq!(chosen_by_search(EntryField::Make, &cells).len(), 1))
             })
         });
-        assert!(quadratic.is_err(), "the search's steps grew no faster than the vote's");
+        let failure = quadratic.expect_err("the search's steps grew no faster than the vote's");
+        let message = failure.downcast_ref::<String>().map_or("", String::as_str);
+        assert!(message.contains("more than linear"), "{message}");
     }
 }
