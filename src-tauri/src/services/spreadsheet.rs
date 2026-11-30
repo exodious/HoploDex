@@ -1450,11 +1450,7 @@ mod tests {
         for trigger in TRIGGERS {
             for before in ["x\n", "x\r", "x;", ""] {
                 let cell = format!("{before}\"{trigger}1");
-                assert_eq!(
-                    protect_csv_cell(&cell),
-                    format!("{}'\"{trigger}1", if before.is_empty() { "" } else { before }),
-                    "{cell:?}"
-                );
+                assert_eq!(protect_csv_cell(&cell), format!("{before}'\"{trigger}1"), "{cell:?}");
             }
             assert_eq!(
                 protect_csv_cell(&format!("x\n{trigger}1")),
