@@ -15,7 +15,7 @@ export type GroupBy =
   | "registered_as"
   | "registered_to";
 
-export type InsuranceWarning = "none" | "uninsured" | "under_insured";
+export type InsuranceWarning = "none" | "uninsured" | "under_insured" | "limit_not_recorded";
 
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";

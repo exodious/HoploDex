@@ -5,6 +5,7 @@ import type { ListSort, PhotoFilter } from "../browse/types";
 import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
+import type { InsuranceWarning } from "../browse/types";
 
 export type AccessoryKind = {
   id: number;
@@ -85,7 +86,7 @@ export type AccessorySummary = {
   status: "active" | "disposed";
   thumbnailPhotoId: number | null;
   estimatedValue: number | null;
-  insuranceWarning: "none" | "uninsured" | "under_insured";
+  insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
   /** Direct host only (006 FR-013). */

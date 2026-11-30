@@ -67,6 +67,11 @@
   background: var(--blaze);
 }
 
+/* 026 FR-018: neither covered nor known to be short: hatched in ink. */
+.hd-overview__seg--unrecorded {
+  background: repeating-linear-gradient(-45deg, var(--ink-3) 0 3px, var(--sheet-sunk) 3px 7px);
+}
+
 .hd-overview__legend {
   display: flex;
   flex-wrap: wrap;
@@ -197,6 +202,18 @@
   margin-top: calc(-1 * var(--space-2));
   font-size: var(--text-sm);
   color: var(--blaze-ink);
+}
+
+.hd-policy__alert--block {
+  margin-top: 0;
+}
+
+/* 026 FR-011: the folded list's warning line wraps in a narrow card. */
+.hd-policy__over .hd-badge {
+  height: auto;
+  min-height: 22px;
+  padding-block: 2px;
+  white-space: normal;
 }
 
 .hd-policy__note {

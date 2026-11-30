@@ -1,6 +1,7 @@
 import { daysUntil, formatDate, todayIso } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import type { InsuranceWarning } from "../browse/types";
+import type { RecordRef } from "../mounts/types";
 import type { Firearm } from "../firearms/types";
 import type { BlanketSummary, InsurancePolicy, ValueSummary } from "./types";
 
@@ -40,16 +41,70 @@ export interface CoverageStatus {
   detail: string;
 }
 
+/** Which record this is, and, for an accessory, whether it is on no firearm,
+ * directly or through other accessories (026 FR-007). */
+export interface CoverageSubject {
+  record: RecordRef;
+  unattached?: boolean;
+}
+
+/** An accessory is attached when its chain of mounts holds a firearm (026
+ * FR-007). */
+export const isUnattached = (chain: { record: RecordRef }[]) =>
+  !chain.some((host) => host.record.kind === "firearm");
+
+/** Whether the unscheduled coverage in force leaves this record out (026
+ * FR-006): an unattached accessory, when it doesn't cover those. */
+export function isExcluded(subject: CoverageSubject, blanket: BlanketSummary | null): boolean {
+  return (
+    blanket != null &&
+    !blanket.coversUnattachedAccessories &&
+    subject.record.kind === "accessory" &&
+    subject.unattached === true
+  );
+}
+
+/** Why an unscheduled record is under-insured: over the limit per record, over
+ * the coverage's own limit, or both (026 FR-012). */
+function unscheduledShortfall(subject: CoverageSubject, blanket: BlanketSummary | null): string {
+  const name = blanket?.policyName ?? "the policy";
+  const reasons: string[] = [];
+  const unit = blanket?.overLimitPerRecord.find((over) =>
+    over.members.some(
+      (member) => member.kind === subject.record.kind && member.id === subject.record.id,
+    ),
+  );
+  if (unit && blanket) {
+    const each = formatDollars(blanket.limitPerRecord);
+    const grouped =
+      unit.members.length > 1 ||
+      unit.members[0].kind !== unit.record.kind ||
+      unit.members[0].id !== unit.record.id;
+    reasons.push(
+      grouped
+        ? `${name} pays at most ${each} for a firearm and its mounted accessories together. Together these are worth ${formatDollars(unit.value)}, ${formatDollars(unit.short)} short.`
+        : `${name} pays at most ${each} for each firearm or accessory, so this one is ${formatDollars(unit.short)} short. Schedule it to cover the rest.`,
+    );
+  }
+  if (!unit || blanket?.underInsured) {
+    reasons.push(
+      `The firearms and accessories under ${name} count for more than its unscheduled coverage limit.`,
+    );
+  }
+  return reasons.join(" ");
+}
+
 /** Plain-language coverage status for one firearm or accessory. The warning itself
  * always comes from the backend (`insuranceWarning` on its browse summary,
  * the single source of truth shared with the value summary); this only
  * explains it. `policy` is the policy the firearm is scheduled on, if any;
- * `blanket` is the blanket policy in force, which covers it otherwise. */
+ * `blanket` is the unscheduled coverage in force, which takes it in otherwise. */
 export function coverageStatus(
   firearm: CoverageRecord,
   warning: InsuranceWarning,
   policy: InsurancePolicy | undefined,
   blanket: BlanketSummary | null,
+  subject: CoverageSubject,
 ): CoverageStatus {
   if (firearm.status === "disposed") {
     return {
@@ -60,6 +115,7 @@ export function coverageStatus(
   }
 
   const scheduled = firearm.insurancePolicyId != null;
+  const excluded = !scheduled && isExcluded(subject, blanket);
 
   if (warning === "uninsured") {
     if (scheduled && policy?.isExpired) {
@@ -72,7 +128,10 @@ export function coverageStatus(
     return {
       tone: "warn",
       label: "Uninsured",
-      detail: "No blanket policy is in force, and it isn't scheduled on a policy.",
+      detail:
+        excluded && blanket
+          ? `${blanket.policyName} doesn't cover accessories that aren't mounted on a firearm, and this one isn't scheduled on a policy.`
+          : "No unscheduled coverage is in force, and it isn't scheduled on a policy.",
     };
   }
 
@@ -86,10 +145,14 @@ export function coverageStatus(
         detail: `Scheduled for ${formatDollars(amount)} — ${formatDollars(shortfall)} short of its value.`,
       };
     }
+    return { tone: "warn", label: "Under-insured", detail: unscheduledShortfall(subject, blanket) };
+  }
+
+  if (warning === "limit_not_recorded") {
     return {
       tone: "warn",
-      label: "Under-insured",
-      detail: `The firearms and accessories covered by ${blanket?.policyName ?? "the blanket policy"} are worth more than its limit.`,
+      label: "Limit not recorded",
+      detail: `${blanket?.policyName ?? "The policy"}'s limit per firearm or accessory isn't recorded, so coverage can't be confirmed. Edit the policy to enter it.`,
     };
   }
 
@@ -98,8 +161,8 @@ export function coverageStatus(
       tone: "neutral",
       label: scheduled
         ? `On ${policy?.name ?? "a policy"}`
-        : blanket
-          ? "Blanket-covered"
+        : blanket && !excluded
+          ? "Unscheduled coverage"
           : "Not insured",
       // 020 FR-001: $0 is a value, with nothing to cover.
       detail:
@@ -113,20 +176,19 @@ export function coverageStatus(
     label: "Covered",
     detail: scheduled
       ? `Scheduled for ${formatDollars(firearm.scheduledCoverageAmount)} on ${policy?.name ?? "a policy"}.`
-      : `Covered by ${blanket?.policyName ?? "the blanket policy"}.`,
+      : `Covered by ${blanket?.policyName ?? "the policy"}.`,
   };
 }
 
 /** How much coverage is missing on firearms flagged under-insured, in
- * dollars: the amount the blanket policy's limit falls short of the firearms
- * it covers, plus, for each individually scheduled firearm, how far its
- * scheduled amount is below its value. Expired policies contribute
- * nothing here — their firearms count as uninsured instead, with their
- * whole value missing. Mirrors the rules in
- * `services::insurance_status::record_warning`. */
+ * dollars: what the unscheduled coverage leaves missing (026 FR-005), plus,
+ * for each individually scheduled firearm, how far its scheduled amount is
+ * below its value. Expired policies contribute nothing here — their firearms
+ * count as uninsured instead, with their whole value missing. Mirrors the
+ * rules in `services::insurance_status::record_warning`. */
 export function coverageShortfall(summary: ValueSummary | null): number {
   if (!summary) return 0;
-  let missing = summary.blanket ? Math.max(0, summary.blanket.total - summary.blanket.limit) : 0;
+  let missing = summary.blanket?.shortfall ?? 0;
   for (const policy of summary.byPolicy) {
     if (policy.isExpired) continue;
     for (const entry of policy.individuallyScheduled) {

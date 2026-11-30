@@ -238,7 +238,7 @@ describe("ExportDialog with accessories (006 US5)", () => {
     const user = userEvent.setup();
     await renderDialog(filtered);
     const hint =
-      "Includes everything mounted on these firearms, the insurance policies they’re scheduled under, and the blanket policies.";
+      "Includes everything mounted on these firearms, the insurance policies they’re scheduled under, and every policy with unscheduled coverage.";
     expect(screen.queryByText(hint)).not.toBeInTheDocument();
 
     await user.click(await screen.findByRole("radio", { name: /Current results/ }));

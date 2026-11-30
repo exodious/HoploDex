@@ -81,7 +81,7 @@ function PolicyDeleteBody({
   const strongConfirmation = choice === "unschedule" && impact != null && !impact.isExpired;
   const outcome =
     impact?.unscheduleOutcome === "blanket"
-      ? "covered by the blanket policy in force"
+      ? "left to the unscheduled coverage in force"
       : "uninsured";
 
   // Shown once what the policy covers is read, so it opens at the size it
@@ -151,11 +151,11 @@ function PolicyDeleteBody({
           <p className="hd-banner" role="note">
             <Icon name="alert" />
             <span className="hd-banner__text">
-              This is the blanket policy in force.{" "}
+              This policy’s unscheduled coverage is in force.{" "}
               {hasAny(impact.blanketCounts)
-                ? `${capitalized(describeCounts(impact.blanketCounts))} that ${impact.blanketCounts.firearms + impact.blanketCounts.accessories === 1 ? "isn't" : "aren't"} scheduled will lose its blanket coverage`
-                : "No unscheduled firearms or accessories rely on it, but any you add later will lose its blanket coverage"}
-              , and will be uninsured unless another blanket policy is in force.
+                ? `${capitalized(describeCounts(impact.blanketCounts))} that ${impact.blanketCounts.firearms + impact.blanketCounts.accessories === 1 ? "isn't" : "aren't"} scheduled will lose it`
+                : "No unscheduled firearms or accessories rely on it, but any you add later won’t have it"}
+              , and will be uninsured unless another policy with unscheduled coverage is in force.
             </span>
           </p>
         )}

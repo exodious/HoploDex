@@ -13,6 +13,9 @@ const policy: InsurancePolicy = {
   agentContact: null,
   notes: null,
   blanketCoverageLimit: null,
+  limitPerRecord: null,
+  mountedAccessoriesShareLimit: null,
+  coversUnattachedAccessories: null,
   effectiveStartDate: "2025-01-01",
   effectiveEndDate: "2026-12-31",
   createdAt: "",
@@ -32,7 +35,16 @@ const blanket: BlanketSummary = {
   firearmCount: 3,
   accessoryCount: 0,
   underInsured: false,
+  countedTotal: 400000,
+  shortfall: 0,
+  limitPerRecord: 1000000,
+  mountedAccessoriesShareLimit: false,
+  coversUnattachedAccessories: true,
+  overLimitPerRecord: [],
 };
+
+const self = { record: { kind: "firearm" as const, id: 1 } };
+const accessory = { record: { kind: "accessory" as const, id: 2 }, unattached: true };
 
 function firearm(overrides: Partial<Firearm> = {}): Firearm {
   return {
@@ -115,10 +127,10 @@ describe("expiryLabel", () => {
 });
 
 describe("coverageStatus", () => {
-  it("explains an unscheduled firearm with no blanket policy in force as uninsured", () => {
-    const status = coverageStatus(firearm(), "uninsured", undefined, null);
+  it("explains an unscheduled firearm with no unscheduled coverage in force as uninsured", () => {
+    const status = coverageStatus(firearm(), "uninsured", undefined, null, self);
     expect(status).toMatchObject({ tone: "warn", label: "Uninsured" });
-    expect(status.detail).toMatch(/no blanket policy/i);
+    expect(status.detail).toMatch(/no unscheduled coverage is in force/i);
   });
 
   // 001 US3-8
@@ -129,6 +141,7 @@ describe("coverageStatus", () => {
       "uninsured",
       expired,
       blanket,
+      self,
     );
     expect(status.label).toBe("Uninsured");
     expect(status.detail).toBe("Collectibles rider expired Dec 1, 2025.");
@@ -140,6 +153,7 @@ describe("coverageStatus", () => {
       "under_insured",
       policy,
       null,
+      self,
     );
     expect(status).toMatchObject({ tone: "warn", label: "Under-insured" });
     expect(status.detail).toBe("Scheduled for $3,000 — $1,000 short of its value.");
@@ -147,10 +161,16 @@ describe("coverageStatus", () => {
 
   // 001 US3-4
   it("blames the blanket limit when an unscheduled firearm is under-insured", () => {
-    const status = coverageStatus(firearm(), "under_insured", undefined, {
-      ...blanket,
-      underInsured: true,
-    });
+    const status = coverageStatus(
+      firearm(),
+      "under_insured",
+      undefined,
+      {
+        ...blanket,
+        underInsured: true,
+      },
+      self,
+    );
     expect(status).toMatchObject({ tone: "warn", label: "Under-insured" });
     expect(status.detail).toContain("Homeowner's blanket");
     expect(status.detail).toMatch(/limit/);
@@ -162,33 +182,125 @@ describe("coverageStatus", () => {
       "none",
       policy,
       blanket,
+      self,
     );
     expect(status).toMatchObject({ tone: "ok", label: "Covered" });
     expect(status.detail).toBe("Scheduled for $4,000 on Collectibles rider.");
   });
 
-  it("confirms an unscheduled firearm is covered by the blanket policy in force", () => {
-    const status = coverageStatus(firearm(), "none", undefined, blanket);
+  it("confirms an unscheduled firearm is covered by the unscheduled coverage in force", () => {
+    const status = coverageStatus(firearm(), "none", undefined, blanket, self);
     expect(status).toMatchObject({ tone: "ok", label: "Covered" });
     expect(status.detail).toBe("Covered by Homeowner's blanket.");
   });
 
   it("stays neutral when there is no value to check", () => {
-    const status = coverageStatus(firearm({ estimatedValue: null }), "none", undefined, blanket);
+    const status = coverageStatus(
+      firearm({ estimatedValue: null }),
+      "none",
+      undefined,
+      blanket,
+      self,
+    );
     expect(status.tone).toBe("neutral");
     expect(status.detail).toBe("Add an estimated value to check coverage.");
   });
 
   // 020 US2-2, US3-1, FR-007: $0 is a value, with nothing to check coverage against.
   it("says a record valued at $0 has nothing to check, with the same label and tone", () => {
-    const zero = coverageStatus(firearm({ estimatedValue: 0 }), "none", undefined, blanket);
-    const unset = coverageStatus(firearm({ estimatedValue: null }), "none", undefined, blanket);
+    const zero = coverageStatus(firearm({ estimatedValue: 0 }), "none", undefined, blanket, self);
+    const unset = coverageStatus(
+      firearm({ estimatedValue: null }),
+      "none",
+      undefined,
+      blanket,
+      self,
+    );
     expect(zero.detail).toBe("Valued at $0, so there's nothing to check coverage against.");
     expect(zero).toMatchObject({ tone: unset.tone, label: unset.label });
   });
 
+  // 026 FR-012
+  it("names the limit per record, and the amount short, for a record over it", () => {
+    const status = coverageStatus(
+      firearm(),
+      "under_insured",
+      undefined,
+      {
+        ...blanket,
+        limitPerRecord: 2_500,
+        overLimitPerRecord: [
+          { record: self.record, members: [self.record], value: 4_000, short: 1_500 },
+        ],
+      },
+      self,
+    );
+    expect(status.detail).toBe(
+      "Homeowner's blanket pays at most $2,500 for each firearm or accessory, so this one is $1,500 short. Schedule it to cover the rest.",
+    );
+  });
+
+  // 026 FR-012
+  it("gives both reasons for a group over the limit under coverage that is over too", () => {
+    const status = coverageStatus(
+      firearm(),
+      "under_insured",
+      undefined,
+      {
+        ...blanket,
+        underInsured: true,
+        limitPerRecord: 2_500,
+        overLimitPerRecord: [
+          {
+            record: self.record,
+            members: [self.record, accessory.record],
+            value: 3_200,
+            short: 700,
+          },
+        ],
+      },
+      self,
+    );
+    expect(status.detail).toBe(
+      "Homeowner's blanket pays at most $2,500 for a firearm and its mounted accessories together. Together these are worth $3,200, $700 short. The firearms and accessories under Homeowner's blanket count for more than its unscheduled coverage limit.",
+    );
+  });
+
+  // 026 FR-006, FR-012
+  it("says why an unattached accessory is uninsured, and never calls an unvalued one covered", () => {
+    const excluding = { ...blanket, coversUnattachedAccessories: false };
+    expect(coverageStatus(firearm(), "uninsured", undefined, excluding, accessory).detail).toBe(
+      "Homeowner's blanket doesn't cover accessories that aren't mounted on a firearm, and this one isn't scheduled on a policy.",
+    );
+    expect(
+      coverageStatus(firearm({ estimatedValue: null }), "none", undefined, excluding, accessory)
+        .label,
+    ).toBe("Not insured");
+  });
+
+  // 026 FR-018
+  it("never says covered while the limit per record isn't recorded", () => {
+    const status = coverageStatus(
+      firearm(),
+      "limit_not_recorded",
+      undefined,
+      { ...blanket, limitPerRecord: null },
+      self,
+    );
+    expect(status).toMatchObject({ tone: "warn", label: "Limit not recorded" });
+    expect(status.detail).toBe(
+      "Homeowner's blanket's limit per firearm or accessory isn't recorded, so coverage can't be confirmed. Edit the policy to enter it.",
+    );
+  });
+
   it("does not track disposed firearms", () => {
-    const status = coverageStatus(firearm({ status: "disposed" }), "none", undefined, blanket);
+    const status = coverageStatus(
+      firearm({ status: "disposed" }),
+      "none",
+      undefined,
+      blanket,
+      self,
+    );
     expect(status).toMatchObject({ tone: "neutral", label: "Not tracked" });
   });
 });
@@ -219,8 +331,8 @@ describe("coverageShortfall", () => {
     expect(coverageShortfall(summaryOf([], { ...blanket, total: 90, limit: 100 }))).toBe(0);
   });
 
-  it("counts how far the unscheduled firearms exceed the blanket limit, not their value", () => {
-    const summary = summaryOf([], { ...blanket, total: 1500, limit: 1000 });
+  it("takes what the unscheduled coverage leaves missing as the backend works it out", () => {
+    const summary = summaryOf([], { ...blanket, total: 1500, limit: 1000, shortfall: 500 });
     expect(coverageShortfall(summary)).toBe(500);
   });
 

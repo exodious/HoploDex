@@ -16,6 +16,9 @@ const policy = {
   name: "Collectibles rider",
   insuranceCompany: "Acme",
   blanketCoverageLimit: null,
+  limitPerRecord: null,
+  mountedAccessoriesShareLimit: null,
+  coversUnattachedAccessories: null,
   effectiveEndDate: "2099-01-01",
   isExpired: false,
   isExpiringSoon: false,
@@ -30,6 +33,12 @@ const blanket: BlanketSummary = {
   firearmCount: 3,
   accessoryCount: 0,
   underInsured: false,
+  countedTotal: 400000,
+  shortfall: 0,
+  limitPerRecord: 1000000,
+  mountedAccessoriesShareLimit: false,
+  coversUnattachedAccessories: true,
+  overLimitPerRecord: [],
 };
 
 function collection(blanketInForce: BlanketSummary | null): CollectionState {
@@ -101,13 +110,13 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     expect(onSave).toHaveBeenCalledWith({ policyId: 7, scheduledCoverageAmount: 99_999_999 });
   });
 
-  it("has no per-firearm blanket option: choosing not to schedule is the blanket", async () => {
+  it("has no per-firearm unscheduled option: choosing not to schedule is that", async () => {
     const user = userEvent.setup();
     renderDialog();
 
     expect(screen.queryByRole("radio", { name: /Blanket/ })).not.toBeInTheDocument();
     // Unscheduled says where the firearm's coverage comes from.
-    expect(screen.getByText(/covered by Homeowner's blanket/i)).toBeInTheDocument();
+    expect(screen.getByText(/unscheduled coverage of Homeowner's blanket,/i)).toBeInTheDocument();
     expect(screen.queryByLabelText("Scheduled amount")).not.toBeInTheDocument();
 
     await user.click(screen.getByRole("button", { name: "Save coverage" }));
@@ -129,10 +138,10 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     expect(onSave).toHaveBeenCalledWith({ policyId: null });
   });
 
-  it("warns that an unscheduled firearm is uninsured when no blanket policy is in force", () => {
+  it("warns that an unscheduled firearm is uninsured when no unscheduled coverage is in force", () => {
     renderDialog(undefined, null);
 
-    expect(screen.getByText(/no blanket policy is in force/i)).toBeInTheDocument();
+    expect(screen.getByText(/no unscheduled coverage is in force/i)).toBeInTheDocument();
     expect(screen.getByText(/uninsured/i)).toBeInTheDocument();
   });
 });
@@ -179,7 +188,7 @@ describe("CoverageDialog for an accessory (006 FR-009)", () => {
 
     const dialog = screen.getByRole("dialog");
     expect(dialog).toHaveTextContent(NAME);
-    expect(dialog).toHaveTextContent(/covered by Homeowner's blanket/i);
+    expect(dialog).toHaveTextContent(/unscheduled coverage of Homeowner's blanket/i);
     expect(dialog).toHaveTextContent(/estimated replacement value is \$1,000/i);
     expect(dialog).not.toHaveTextContent(/firearm/i);
   });
@@ -214,10 +223,10 @@ describe("CoverageDialog for an accessory (006 FR-009)", () => {
     expect(onSave).toHaveBeenCalledWith({ policyId: null });
   });
 
-  it("warns that an unscheduled accessory is uninsured when no blanket policy is in force", () => {
+  it("warns that an unscheduled accessory is uninsured when no unscheduled coverage is in force", () => {
     renderAccessoryDialog(undefined, null);
 
-    expect(screen.getByText(/no blanket policy is in force/i)).toBeInTheDocument();
+    expect(screen.getByText(/no unscheduled coverage is in force/i)).toBeInTheDocument();
     expect(screen.getByText(/uninsured/i)).toBeInTheDocument();
   });
 

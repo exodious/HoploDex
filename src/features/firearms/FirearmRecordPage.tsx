@@ -135,8 +135,10 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const policy =
     firearm.insurancePolicyId != null ? policiesById.get(firearm.insurancePolicyId) : undefined;
   const blanket = valueSummary?.blanket ?? null;
-  const coverage = coverageStatus(firearm, summary?.insuranceWarning ?? "none", policy, blanket);
-  // An unscheduled firearm is covered by the blanket policy in force.
+  const coverage = coverageStatus(firearm, summary?.insuranceWarning ?? "none", policy, blanket, {
+    record: { kind: "firearm", id: firearm.id },
+  });
+  // An unscheduled firearm falls under the unscheduled coverage in force.
   const blanketPolicy =
     !policy && blanket && firearm.status === "active"
       ? policiesById.get(blanket.policyId)
@@ -524,7 +526,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
                 <Fact label="Coverage">
                   {policy
                     ? `Scheduled, ${formatDollars(firearm.scheduledCoverageAmount)}`
-                    : "Blanket, not scheduled"}
+                    : "Unscheduled coverage"}
                 </Fact>
                 <Fact label="Term">{expiryLabel(coveringPolicy)}</Fact>
               </dl>

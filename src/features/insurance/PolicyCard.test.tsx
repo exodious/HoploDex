@@ -6,6 +6,7 @@ import type { Navigation } from "../app/navigation";
 import type { AccessorySummary } from "../accessories/types";
 import type { FirearmSummary } from "../browse/types";
 import { PolicyCard } from "./PolicyCard";
+import { accessoryRecord, firearmRecord, type InsuranceRecord } from "./records";
 import type { BlanketSummary, InsurancePolicy, PolicySummary } from "./types";
 import { render } from "../../test/sessionScope";
 
@@ -21,6 +22,9 @@ const base: InsurancePolicy = {
   agentContact: null,
   notes: null,
   blanketCoverageLimit: 10_000,
+  limitPerRecord: 10_000,
+  mountedAccessoriesShareLimit: false,
+  coversUnattachedAccessories: true,
   effectiveStartDate: "2025-07-01",
   effectiveEndDate: "2099-06-30",
   createdAt: "",
@@ -40,6 +44,12 @@ const blanketInForce: BlanketSummary = {
   firearmCount: 3,
   accessoryCount: 2,
   underInsured: false,
+  countedTotal: 4000,
+  shortfall: 0,
+  limitPerRecord: 2_500,
+  mountedAccessoriesShareLimit: false,
+  coversUnattachedAccessories: true,
+  overLimitPerRecord: [],
 };
 
 // 006 FR-009: an accessory is scheduled on a policy as
@@ -99,6 +109,7 @@ function renderCard(
     summary?: PolicySummary;
     firearms?: FirearmSummary[];
     accessories?: AccessorySummary[];
+    activeRecords?: InsuranceRecord[];
   } = {},
 ) {
   render(
@@ -109,6 +120,7 @@ function renderCard(
         summary={options.summary}
         firearms={options.firearms ?? []}
         accessories={options.accessories ?? []}
+        activeRecords={options.activeRecords ?? []}
         onEdit={() => {}}
         onDelete={() => {}}
       />
@@ -122,7 +134,7 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
     renderCard(base, { blanket: blanketInForce });
 
     expect(screen.getByText("In force")).toBeInTheDocument();
-    expect(screen.getByText("Blanket coverage")).toBeInTheDocument();
+    expect(screen.getByText("Unscheduled coverage")).toBeInTheDocument();
     expect(screen.getByText("$4,000")).toBeInTheDocument();
     expect(screen.getByText(/\$10,000/)).toBeInTheDocument();
     expect(screen.getByText(/3 firearms/)).toBeInTheDocument();
@@ -254,10 +266,81 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
   // 001 US3-4
   it("flags a blanket total over its limit", () => {
     renderCard(base, {
-      blanket: { ...blanketInForce, total: 12_500, underInsured: true },
+      blanket: { ...blanketInForce, total: 12_500, countedTotal: 12_500, underInsured: true },
     });
 
     expect(screen.getByText("Over by $2,500")).toBeInTheDocument();
+  });
+
+  // 026 US1-8, FR-011
+  it("folds what is over the limit per record behind one warning line that opens", async () => {
+    const user = userEvent.setup();
+    const rifle = { kind: "firearm" as const, id: 1 };
+    const optic = { kind: "accessory" as const, id: 2 };
+    const spare = { kind: "accessory" as const, id: 3 };
+    renderCard(base, {
+      blanket: {
+        ...blanketInForce,
+        total: 6_300,
+        countedTotal: 4_900,
+        shortfall: 1_400,
+        limitPerRecord: 2_500,
+        mountedAccessoriesShareLimit: true,
+        overLimitPerRecord: [
+          { record: rifle, members: [rifle, optic], value: 3_200, short: 700 },
+          { record: spare, members: [spare], value: 3_100, short: 600 },
+        ],
+      },
+      activeRecords: [
+        firearmRecord(firearmSummary(1)),
+        accessoryRecord(accessorySummary(3, { model: "Spare" })),
+      ],
+    });
+
+    expect(screen.getByText(/paying at most/).textContent).toContain(
+      "A firearm and its mounted accessories count together.",
+    );
+    expect(screen.getByText(/only \$4,900 counts/)).toBeInTheDocument();
+    const line = screen.getByRole("button", {
+      name: /Over the \$2,500 limit: 1 firearm and 2 accessories.*\$1,300 short/,
+    });
+    expect(line).toHaveAttribute("aria-expanded", "false");
+    expect(screen.queryByRole("columnheader", { name: "Short by" })).not.toBeInTheDocument();
+
+    await user.click(line);
+
+    expect(line).toHaveAttribute("aria-expanded", "true");
+    const rows = within(screen.getByRole("table")).getAllByRole("row").slice(1);
+    expect(rows[0]).toHaveTextContent("Colt Model 1");
+    expect(rows[0]).toHaveTextContent("with 1 accessory");
+    expect(rows[0]).toHaveTextContent("$3,200$700");
+    expect(rows[1]).toHaveTextContent("Leupold Spare");
+    await user.click(within(rows[0]).getByRole("button", { name: /Colt Model 1/ }));
+    expect(navigation.open).toHaveBeenCalledWith({ page: "firearm", id: 1, from: "insurance" });
+  });
+
+  // 026 FR-018, SC-005
+  it("claims nothing to spare while the limit per record isn't recorded", () => {
+    renderCard(
+      { ...base, limitPerRecord: null, mountedAccessoriesShareLimit: null },
+      { blanket: { ...blanketInForce, limitPerRecord: null } },
+    );
+
+    expect(screen.getByText("Limit not recorded")).toBeInTheDocument();
+    expect(screen.getByText(/coverage can’t be confirmed/)).toBeInTheDocument();
+    expect(screen.queryByText(/to spare/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/paying at most/)).not.toBeInTheDocument();
+  });
+
+  it("says unattached accessories aren't covered only when they aren't", () => {
+    renderCard(
+      { ...base, coversUnattachedAccessories: false },
+      { blanket: { ...blanketInForce, coversUnattachedAccessories: false } },
+    );
+
+    expect(
+      screen.getByText("Accessories not mounted on a firearm aren’t covered."),
+    ).toBeInTheDocument();
   });
 
   it("notes a blanket limit that is not in force rather than showing a meter", () => {
@@ -268,14 +351,14 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
       effectiveEndDate: "2100-06-30",
     });
 
-    expect(screen.queryByText("Blanket coverage")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unscheduled coverage")).not.toBeInTheDocument();
     expect(screen.getByText(/not in force/i)).toBeInTheDocument();
   });
 
   it("has no blanket section for a schedule-only policy", () => {
     renderCard({ ...base, blanketCoverageLimit: null });
 
-    expect(screen.queryByText("Blanket coverage")).not.toBeInTheDocument();
+    expect(screen.queryByText("Unscheduled coverage")).not.toBeInTheDocument();
     expect(screen.queryByText(/not in force/i)).not.toBeInTheDocument();
   });
 
@@ -339,6 +422,9 @@ describe("PolicyCard (001 FR-015, FR-027, FR-028, FR-036)", () => {
       {
         ...base,
         blanketCoverageLimit: null,
+        limitPerRecord: null,
+        mountedAccessoriesShareLimit: null,
+        coversUnattachedAccessories: null,
         isInForce: false,
         isExpired: true,
         expiredWarning: true,
@@ -446,6 +532,9 @@ describe("PolicyCard expired policy with unvalued records (020 FR-004, FR-007)",
       {
         ...base,
         blanketCoverageLimit: null,
+        limitPerRecord: null,
+        mountedAccessoriesShareLimit: null,
+        coversUnattachedAccessories: null,
         isInForce: false,
         isExpired: true,
         expiredWarning: true,

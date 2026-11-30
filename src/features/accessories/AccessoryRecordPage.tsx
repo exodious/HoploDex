@@ -14,7 +14,7 @@ import { RestoreDialog } from "../firearms/RestoreDialog";
 import { dispositionLabel } from "../firearms/types";
 import type { DisposeInput, ReverseDispositionInput } from "../firearms/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
-import { coverageStatus, expiryLabel } from "../insurance/coverage";
+import { coverageStatus, expiryLabel, isExcluded, isUnattached } from "../insurance/coverage";
 import type { AssignCoverageInput } from "../insurance/types";
 import { DocumentList } from "../media/DocumentList";
 import { PhotoGallery } from "../media/PhotoGallery";
@@ -132,9 +132,16 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const policy =
     accessory.insurancePolicyId != null ? policiesById.get(accessory.insurancePolicyId) : undefined;
   const blanket = valueSummary?.blanket ?? null;
-  // An unscheduled accessory is covered by the blanket policy in force.
+  const subject = {
+    record: { kind: "accessory" as const, id: accessory.id },
+    unattached: isUnattached(accessory.mount.chain),
+  };
+  // An unscheduled accessory falls under the unscheduled coverage in force,
+  // unless that leaves unattached ones out (026 FR-006).
   const blanketPolicy =
-    !policy && blanket && !disposed ? policiesById.get(blanket.policyId) : undefined;
+    !policy && blanket && !disposed && !isExcluded(subject, blanket)
+      ? policiesById.get(blanket.policyId)
+      : undefined;
   const coveringPolicy = policy ?? blanketPolicy;
   const coverage = disposed
     ? {
@@ -147,6 +154,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
         accessoriesById.get(accessory.id)?.insuranceWarning ?? "none",
         policy,
         blanket,
+        subject,
       );
 
   async function afterChange(updated: Accessory, message: string) {
@@ -439,7 +447,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
                 <Fact label="Coverage">
                   {policy
                     ? `Scheduled, ${formatDollars(accessory.scheduledCoverageAmount)}`
-                    : "Blanket, not scheduled"}
+                    : "Unscheduled coverage"}
                 </Fact>
                 <Fact label="Term">{expiryLabel(coveringPolicy)}</Fact>
               </dl>
@@ -491,6 +499,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
         open={dialog === "coverage"}
         onOpenChange={(isOpen) => !isOpen && setDialog(null)}
         accessory={accessory}
+        unattached={subject.unattached}
         onSave={handleCoverage}
       />
 
