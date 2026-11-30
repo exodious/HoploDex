@@ -165,13 +165,16 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   );
   const selection = useSelection(listed);
   const { isSelected, toggle } = selection;
-  const rowSelection = useMemo<RowSelection<FirearmSummary>>(
+  const rowToggle = useMemo<Omit<RowSelection<FirearmSummary>, "isSelected">>(
     () => ({
-      isSelected: (f) => isSelected({ kind: "firearm", id: f.id }),
       toggle: (f, on) => toggle({ kind: "firearm", id: f.id }, on),
       label: (f) => `Select ${firearmName(f)}`,
     }),
-    [isSelected, toggle],
+    [toggle],
+  );
+  const rowSelection = useMemo<RowSelection<FirearmSummary>>(
+    () => ({ ...rowToggle, isSelected: (f) => isSelected({ kind: "firearm", id: f.id }) }),
+    [rowToggle, isSelected],
   );
 
   // Mount the next batch of rows as the end of the list scrolls into view.

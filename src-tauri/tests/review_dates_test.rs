@@ -688,37 +688,180 @@ mod spreadsheet {
 
 // --- The search index after the step's narrowed triggers (023 research.md §4) ---
 
+/// One column of a record set alone: (the table's column, the index column
+/// it feeds, its value before and after as SQL, a word only the old value
+/// indexes, a word only the new one does).
+type IndexedColumn =
+    (&'static str, &'static str, &'static str, &'static str, &'static str, &'static str);
+
+const FIREARM_INDEXED: &[IndexedColumn] = &[
+    ("make", "make", "'oldmake'", "'newmake'", "oldmake", "newmake"),
+    ("model", "model", "'oldmodel'", "'newmodel'", "oldmodel", "newmodel"),
+    ("nickname", "nickname", "'oldnick'", "'newnick'", "oldnick", "newnick"),
+    ("serial_number", "serial_number", "'oldserial'", "'newserial'", "oldserial", "newserial"),
+    ("caliber", "caliber", "'oldcaliber'", "'newcaliber'", "oldcaliber", "newcaliber"),
+    ("notes", "notes", "'oldnotes'", "'newnotes'", "oldnotes", "newnotes"),
+    ("accessories", "accessories", "'oldaccs'", "'newaccs'", "oldaccs", "newaccs"),
+    ("finish", "finish", "'oldfinish'", "'newfinish'", "oldfinish", "newfinish"),
+    ("firearm_type_id", "firearm_type_name", "1", "3", "Handgun", "Shotgun"),
+    ("origin", "origin", "'imported'", "'domestic'", "Imported", "Domestic"),
+    ("year_of_manufacture", "year_of_manufacture", "1911", "1942", "1911", "1942"),
+    (
+        "country_of_manufacture",
+        "country_of_manufacture",
+        "'oldcountry'",
+        "'newcountry'",
+        "oldcountry",
+        "newcountry",
+    ),
+    (
+        "importer_name",
+        "importer_name",
+        "'oldimporter'",
+        "'newimporter'",
+        "oldimporter",
+        "newimporter",
+    ),
+    (
+        "original_make",
+        "original_make",
+        "'oldorigmake'",
+        "'neworigmake'",
+        "oldorigmake",
+        "neworigmake",
+    ),
+    (
+        "original_model",
+        "original_model",
+        "'oldorigmodel'",
+        "'neworigmodel'",
+        "oldorigmodel",
+        "neworigmodel",
+    ),
+    (
+        "original_serial_number",
+        "original_serial_number",
+        "'oldorigserial'",
+        "'neworigserial'",
+        "oldorigserial",
+        "neworigserial",
+    ),
+    ("cartridge", "cartridge", "'oldcartridge'", "'newcartridge'", "oldcartridge", "newcartridge"),
+    ("action_type_id", "action_type_name", "2", "4", "Revolver", "Lever action"),
+    ("registration_class_id", "registered_as", "4", "5", "Any other weapon", "Machine gun"),
+    ("registration_form", "registration_form", "'oldform'", "'newform'", "oldform", "newform"),
+    ("registered_to", "registered_to", "'oldowner'", "'newowner'", "oldowner", "newowner"),
+];
+
+const ACCESSORY_INDEXED: &[IndexedColumn] = &[
+    ("accessory_kind_id", "kind_name", "1", "3", "Optic", "Magazine"),
+    ("make", "make", "'oldmake'", "'newmake'", "oldmake", "newmake"),
+    ("model", "model", "'oldmodel'", "'newmodel'", "oldmodel", "newmodel"),
+    ("serial_number", "serial_number", "'oldserial'", "'newserial'", "oldserial", "newserial"),
+    ("caliber", "caliber", "'oldcaliber'", "'newcaliber'", "oldcaliber", "newcaliber"),
+    ("cartridge", "cartridge", "'oldcartridge'", "'newcartridge'", "oldcartridge", "newcartridge"),
+    (
+        "acquisition_source",
+        "acquisition_source",
+        "'oldsource'",
+        "'newsource'",
+        "oldsource",
+        "newsource",
+    ),
+    ("notes", "notes", "'oldnotes'", "'newnotes'", "oldnotes", "newnotes"),
+];
+
+/// docs/attack-surface.md plaintext-lifetime: setting any one column a search
+/// index reads re-indexes the record, so its earlier text can't be found
+/// (023 research.md §4's narrowed triggers).
 #[test]
 fn the_search_triggers_still_fire_for_every_column_they_index() {
     let db = TestDb::new();
-    for (trigger, table) in
-        [("firearms_fts_after_update", "firearms"), ("accessories_fts_after_update", "accessories")]
-    {
-        let sql: String = db
+    let stamp = "'2025-01-01T00:00:00Z'";
+    // The rest of each record: imported and classified, so every column above
+    // may hold a value; a make, model and serial of its own.
+    let firearm_base = |n: usize| {
+        vec![
+            ("make", format!("'basemake{n}'")),
+            ("model", "'basemodel'".to_string()),
+            ("serial_number", format!("'baseserial{n}'")),
+            ("caliber", "'basecaliber'".to_string()),
+            ("firearm_type_id", "2".to_string()),
+            ("origin", "'imported'".to_string()),
+            ("registration_class_id", "1".to_string()),
+        ]
+    };
+    let accessory_base = |_: usize| {
+        vec![
+            ("make", "'basemake'".to_string()),
+            ("model", "'basemodel'".to_string()),
+            ("accessory_kind_id", "12".to_string()),
+        ]
+    };
+    for (table, index, cases, base, uid_from) in [
+        (
+            "firearms",
+            "firearms_fts",
+            FIREARM_INDEXED,
+            &firearm_base as &dyn Fn(usize) -> Vec<(&'static str, String)>,
+            1,
+        ),
+        ("accessories", "accessories_fts", ACCESSORY_INDEXED, &accessory_base, 1001),
+    ] {
+        let columns: std::collections::BTreeSet<String> = db
             .conn
-            .query_row("SELECT sql FROM sqlite_schema WHERE name = ?1", [trigger], |r| r.get(0))
-            .unwrap();
-        let (head, body) = sql.split_once("BEGIN").unwrap();
-        let listed: Vec<&str> = head
-            .split_once("UPDATE OF")
+            .prepare(&format!("SELECT name FROM pragma_table_info('{index}')"))
             .unwrap()
-            .1
-            .split_once(&format!("ON {table}"))
+            .query_map([], |r| r.get(0))
             .unwrap()
-            .0
-            .split(',')
-            .map(str::trim)
+            .map(Result::unwrap)
             .collect();
-        let mut read: Vec<&str> = body
-            .split(|c: char| !(c.is_ascii_alphanumeric() || c == '_' || c == '.'))
-            .filter_map(|word| word.strip_prefix("old.").or_else(|| word.strip_prefix("new.")))
-            .filter(|column| *column != "id")
-            .collect();
-        read.sort_unstable();
-        read.dedup();
-        let mut listed_sorted = listed.clone();
-        listed_sorted.sort_unstable();
-        assert_eq!(listed_sorted, read, "{trigger} must fire for every column it indexes");
+        let covered: std::collections::BTreeSet<String> =
+            cases.iter().map(|case| case.1.to_string()).collect();
+        assert_eq!(covered, columns, "a case for every column {index} indexes");
+
+        for (n, &(column, indexed, before, after, old_word, new_word)) in cases.iter().enumerate() {
+            let mut values = base(n);
+            values.retain(|(name, _)| *name != column);
+            values.push((column, before.to_string()));
+            values.push(("uid", format!("'00000000-0000-4000-8000-{:012x}'", uid_from + n)));
+            values.push(("created_at", stamp.to_string()));
+            values.push(("updated_at", stamp.to_string()));
+            let (names, literals): (Vec<&str>, Vec<String>) = values.into_iter().unzip();
+            db.conn
+                .execute(
+                    &format!(
+                        "INSERT INTO {table} ({}) VALUES ({})",
+                        names.join(", "),
+                        literals.join(", ")
+                    ),
+                    [],
+                )
+                .unwrap_or_else(|err| panic!("{table}.{column}: {err}"));
+            let id = db.conn.last_insert_rowid();
+            let finds = |word: &str| -> bool {
+                db.conn
+                    .query_row(
+                        &format!(
+                            "SELECT count(*) FROM {index} WHERE {index} MATCH ?1 AND rowid = ?2"
+                        ),
+                        rusqlite::params![format!("{indexed} : \"{word}\""), id],
+                        |r| r.get::<_, i64>(0),
+                    )
+                    .unwrap()
+                    > 0
+            };
+            assert!(finds(old_word), "{table}.{column} is indexed before the edit");
+
+            db.conn
+                .execute(&format!("UPDATE {table} SET {column} = {after} WHERE id = ?1"), [id])
+                .unwrap_or_else(|err| panic!("{table}.{column}: {err}"));
+            assert!(finds(new_word), "{table}.{column}: the new text is found");
+            assert!(!finds(old_word), "{table}.{column}: the old text is gone from {index}");
+            db.conn
+                .execute(&format!("INSERT INTO {index} ({index}) VALUES ('integrity-check')"), [])
+                .unwrap_or_else(|err| panic!("{table}.{column}: {index}: {err}"));
+        }
     }
 }
 

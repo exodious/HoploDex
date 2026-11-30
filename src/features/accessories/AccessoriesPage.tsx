@@ -223,13 +223,16 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   );
   const selection = useSelection(listed);
   const { isSelected, toggle } = selection;
-  const rowSelection = useMemo<RowSelection<AccessorySummary>>(
+  const rowToggle = useMemo<Omit<RowSelection<AccessorySummary>, "isSelected">>(
     () => ({
-      isSelected: (a) => isSelected({ kind: "accessory", id: a.id }),
       toggle: (a, on) => toggle({ kind: "accessory", id: a.id }, on),
       label: (a) => `Select ${nameOf(a)}`,
     }),
-    [isSelected, toggle],
+    [toggle],
+  );
+  const rowSelection = useMemo<RowSelection<AccessorySummary>>(
+    () => ({ ...rowToggle, isSelected: (a) => isSelected({ kind: "accessory", id: a.id }) }),
+    [rowToggle, isSelected],
   );
 
   // Mount the next batch of rows as the end of the list scrolls into view.

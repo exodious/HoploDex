@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { scrollAnchorTo, stubIntersectionObserver } from "../../test/intersectionObserver";
@@ -424,6 +424,19 @@ describe("with thousands of firearms", () => {
     scrollAnchorTo(500);
     await waitFor(() => expect(rowCount()).toBe(400));
     expect(thumbnailRendered).toHaveBeenCalledTimes(100);
+  });
+
+  // 023 FR-007: ticking a box used to render every row already mounted.
+  it("renders only the row whose box is ticked", async () => {
+    renderMany();
+    await screen.findByText("Colt Model 0");
+    thumbnailRendered.mockClear();
+    const box = document.querySelector("tr [role=checkbox]") as HTMLElement;
+
+    fireEvent.click(box);
+
+    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(thumbnailRendered).toHaveBeenCalledTimes(1);
   });
 
   it("draws no more than the first batch of rows when the grouping changes", async () => {

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ACCESSORY_KINDS } from "../../test/collectionFixtures";
@@ -1082,6 +1082,19 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       await waitFor(() => expect(tableRows()).toBe(2 + 300));
 
       expect(thumbnailRendered).toHaveBeenCalledTimes(150);
+    });
+
+    // 023 FR-007: ticking a box used to render every row already mounted.
+    it("renders only the row whose box is ticked", async () => {
+      renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
+      await screen.findByText("Make Model 0 · Optic");
+      thumbnailRendered.mockClear();
+      const box = document.querySelector("tr [role=checkbox]") as HTMLElement;
+
+      fireEvent.click(box);
+
+      expect(box).toHaveAttribute("aria-checked", "true");
+      expect(thumbnailRendered).toHaveBeenCalledTimes(1);
     });
 
     it("draws no more than the first batch of rows when the grouping changes", async () => {
