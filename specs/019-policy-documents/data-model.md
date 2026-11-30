@@ -39,6 +39,8 @@ No column changes. A policy now owns 0 to 50 documents. Its documents are delete
 
 `SELECT COUNT(*) FROM document_attachments WHERE policy_id = :id`. It is read for the delete dialog (FR-006), and it tells `delete_insurance_policy` whether to reclaim the file's space after the commit.
 
+_Amended by [spec 024](../024-insurance-search/research.md): every policy delete now reclaims the file's space, so the count no longer decides it (§4)._
+
 ## Shape: `DocumentOwner` (new, Rust and TypeScript)
 
 | Kind | Table | Owner column | Noun | Has photos |

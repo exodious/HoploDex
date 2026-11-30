@@ -93,3 +93,17 @@ fn the_policy_name_check_and_import_lookups_use_the_name_index() {
     );
     assert_searches_policy_name_index(&db.conn, "import's lookup", import_ops::POLICY_LOOKUP_SQL);
 }
+
+// ---- 024: the Insurance page's search (024 FR-010, 024 research.md §6) ----
+
+/// A short search reads policy documents' names from the index alone, never
+/// from rows whose file bytes come before the name.
+#[test]
+fn the_policy_search_reads_document_names_from_the_index_alone() {
+    let db = TestDb::new();
+    let plan = plan(&db.conn, insurance_ops::POLICY_MATCH_SQL);
+    assert!(
+        plan.iter().any(|step| step.contains("COVERING INDEX idx_document_attachments_policy")),
+        "{plan:#?}"
+    );
+}

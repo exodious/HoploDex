@@ -1373,6 +1373,80 @@ fn the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus
     assert!(filtered.policy_count > 1, "the named policies and the blanket one");
 }
 
+/// 024 FR-010, SC-002 (024 research.md §6): the Insurance page's search at
+/// 100 policies of 50 documents each, in 10,000 firearms and 10,000
+/// accessories, half of the firearms scheduled. A long search goes through the
+/// two indexes; a short one reads every policy and document name. A document's
+/// bytes come before its name in the row, so some documents are a megabyte.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_policy_search_completes_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    let policies: Vec<i64> = (0..100)
+        .map(|n| {
+            let limit = (n == 0).then_some(1_000_000);
+            insurance_ops::create_policy(
+                conn,
+                &policy(&format!("Perf policy {n:03}"), "2020-01-01", "2099-01-01", limit),
+            )
+            .unwrap()
+            .id
+        })
+        .collect();
+    {
+        let small = vec![b'%'; 1024];
+        let large = vec![b'%'; 1024 * 1024];
+        let tx = conn.unchecked_transaction().unwrap();
+        {
+            let mut schedule = tx
+                .prepare(
+                    "UPDATE firearms SET insurance_policy_id = ?1, scheduled_coverage_amount = 100
+                     WHERE id = ?2",
+                )
+                .unwrap();
+            for (index, id) in scale.firearms.iter().enumerate().step_by(2) {
+                schedule.execute(params![policies[1 + index % 99], id]).unwrap();
+            }
+            let mut attach = tx
+                .prepare(
+                    "INSERT INTO document_attachments
+                        (uid, policy_id, file_bytes, original_filename, mime_type, created_at)
+                     VALUES (?1, ?2, ?3, ?4, 'application/pdf', datetime('now'))",
+                )
+                .unwrap();
+            for (n, id) in policies.iter().enumerate() {
+                for d in 0..50 {
+                    let name = if (n, d) == (57, 23) {
+                        "zebraquartz endorsement §.pdf".to_string()
+                    } else {
+                        format!("Declarations {n} page {d}.pdf")
+                    };
+                    let bytes = if d == 0 { &large } else { &small };
+                    attach.execute(params![support::uid(), id, bytes, name]).unwrap();
+                }
+            }
+        }
+        tx.commit().unwrap();
+    }
+
+    for (query, expected) in [
+        ("zebraquartz", 1), // one document's name
+        ("policy 042", 1),  // one policy's name
+        ("Declarations", 100),
+        ("§", 1), // short, found only in one document's name
+        ("Ac", 100),
+        ("zzzzz", 0),
+        ("~", 0), // short, no match: every policy and name is read
+    ] {
+        let found = within(&format!("policy search {query:?}"), 500, || {
+            insurance_ops::list_policy_views(conn, Some(query)).unwrap()
+        });
+        assert_eq!(found.len(), expected, "{query}");
+    }
+}
+
 /// 022 FR-014, SC-002 (022 research.md §7): every sort in both directions,
 /// alone, with a search and grouped by type, at 10,000 firearms; and each of
 /// the Accessories page's sorts at 10,000 accessories. Two thirds of each

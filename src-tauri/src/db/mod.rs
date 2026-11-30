@@ -33,6 +33,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0002_fts5", include_str!("migrations/0002_fts5.sql")),
     ("0003_seed_firearm_types", include_str!("migrations/0003_seed_firearm_types.sql")),
     ("0004_policy_documents", include_str!("migrations/0004_policy_documents.sql")),
+    ("0005_policy_search", include_str!("migrations/0005_policy_search.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe
@@ -579,8 +580,8 @@ pub fn reclaim_freed_space(conn: &Connection) {
     reclaim(conn);
 }
 
-/// [`reclaim_freed_space`] after deleting a firearm or an accessory, which
-/// also had an entry in its full-text index. FTS5 records a delete as a marker beside the old
+/// [`reclaim_freed_space`] after deleting a firearm, an accessory or an
+/// insurance policy, which also had an entry in its full-text index. FTS5 records a delete as a marker beside the old
 /// entry, both holding the deleted words, until its segments are merged; the
 /// merge (`optimize`) drops both, so no word of a deleted firearm stays in
 /// the file (004 SC-005, research.md §14).
@@ -589,9 +590,11 @@ pub fn reclaim_freed_space(conn: &Connection) {
 /// document's file name is in a third one,
 /// `document_names_fts`, which a document delete and a cascade from either
 /// record both touch (007 research.md §19), so it is
-/// merged too. Failures are logged, as in [`reclaim_freed_space`].
+/// merged too, and so is the policies' own (024 FR-012; 024 research.md §4).
+/// Failures are logged, as in [`reclaim_freed_space`].
 pub fn reclaim_deleted_record(conn: &Connection) {
-    for index in ["firearms_fts", "accessories_fts", "document_names_fts"] {
+    for index in ["firearms_fts", "accessories_fts", "document_names_fts", "insurance_policies_fts"]
+    {
         if let Err(err) =
             conn.execute(&format!("INSERT INTO {index} ({index}) VALUES ('optimize')"), [])
         {

@@ -12,6 +12,7 @@ use crate::commands::firearms::{
     DeleteResult, DisposeInput, Disposition, HistoryChoice, PhotoFilter, UNSPECIFIED,
 };
 use crate::commands::list_sort::{ListSort, SortBy, SortValue};
+use crate::commands::search_terms::SearchTerms;
 use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_input};
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::FirearmStatus;
@@ -476,27 +477,10 @@ pub mod ops {
         conn: &Connection,
         input: &ListAccessoriesInput,
     ) -> Result<ListAccessoriesOutput, CommandError> {
-        // The index is trigram-tokenized (0002_fts5.sql): a quoted phrase
-        // matches as contiguous text anywhere inside a value, as
-        // `list_firearms` quotes it. A search of one or two characters
-        // matches nothing in the index, so it is looked up with LIKE over
-        // the same eight values (the kind's name is joined, not stored).
-        // `:has_query` short-circuits the MATCH subquery when there is no
-        // query, since MATCH errors on an empty search string.
-        let trimmed = input.query.as_deref().map(str::trim).unwrap_or_default();
-        let has_query = !trimmed.is_empty();
-        let short_query = trimmed.chars().count() < 3;
-        let fts_query = if short_query {
-            String::new()
-        } else {
-            format!("\"{}\"", trimmed.replace('"', "\"\""))
-        };
-        let like_query = if short_query {
-            let escaped = trimmed.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-            format!("%{escaped}%")
-        } else {
-            String::new()
-        };
+        // A short search's `LIKE` reads the same eight values the index
+        // holds (the kind's name is joined, not stored). How the text is
+        // quoted: `SearchTerms`.
+        let terms = SearchTerms::new(input.query.as_deref());
 
         if input.sort.by == SortBy::YearOfManufacture {
             return Err(CommandError::new(
@@ -549,10 +533,10 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
-                    ":has_query": has_query,
-                    ":short_query": short_query,
-                    ":query": fts_query,
-                    ":like": like_query,
+                    ":has_query": terms.has_query,
+                    ":short_query": terms.short,
+                    ":query": terms.fts,
+                    ":like": terms.like,
                 },
                 |row| {
                     let estimated_value = row.get(11)?;

@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
 use crate::commands::list_sort::{ListSort, SortValue};
+use crate::commands::search_terms::SearchTerms;
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{
     DispositionType, Firearm, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
@@ -1054,31 +1055,11 @@ pub mod ops {
         conn: &Connection,
         input: &ListFirearmsInput,
     ) -> Result<ListFirearmsOutput, CommandError> {
-        let has_query = input.query.as_deref().is_some_and(|q| !q.trim().is_empty());
-        // The index is trigram-tokenized (0002_fts5.sql), so a quoted phrase
-        // matches as contiguous text anywhere inside a value: "365" finds
-        // "P365 XL", "cracked handle" finds those two words together.
-        // `:has_query` short-circuits the MATCH subquery entirely when there's
-        // no query, since MATCH errors on an empty/absent search string.
-        // Trigrams need three characters, and a shorter search matches
-        // nothing in the index, so one or two characters ("Co" while typing
-        // Colt) are looked up with LIKE over the same values instead. They
-        // are read from `firearms` and its joins, not the index's columns:
-        // the index is external-content, so its type, action, origin and
-        // country values only exist inside its triggers (0002_fts5.sql).
-        let trimmed = input.query.as_deref().map(str::trim).unwrap_or_default();
-        let short_query = trimmed.chars().count() < 3;
-        let fts_query = if short_query {
-            String::new()
-        } else {
-            format!("\"{}\"", trimmed.replace('"', "\"\""))
-        };
-        let like_query = if short_query {
-            let escaped = trimmed.replace('\\', "\\\\").replace('%', "\\%").replace('_', "\\_");
-            format!("%{escaped}%")
-        } else {
-            String::new()
-        };
+        // The index is external-content, so a short search's `LIKE` reads
+        // `firearms` and its joins, not the index's columns: its type, action,
+        // origin and country values only exist inside its triggers
+        // (0002_fts5.sql). How the text is quoted: `SearchTerms`.
+        let terms = SearchTerms::new(input.query.as_deref());
 
         let insurance = crate::services::insurance_status::load_context(conn)?;
 
@@ -1142,10 +1123,10 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
-                    ":has_query": has_query,
-                    ":short_query": short_query,
-                    ":query": fts_query,
-                    ":like": like_query,
+                    ":has_query": terms.has_query,
+                    ":short_query": terms.short,
+                    ":query": terms.fts,
+                    ":like": terms.like,
                 },
                 |row| {
                     let estimated_value = row.get(9)?;

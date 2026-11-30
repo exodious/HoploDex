@@ -883,7 +883,7 @@ fn no_identifier_of_a_policy_photo_or_document_is_serialized_or_exported() {
         ),
         (
             "list_policy_views",
-            serde_json::to_value(insurance::list_policy_views(&db.conn).unwrap()).unwrap(),
+            serde_json::to_value(insurance::list_policy_views(&db.conn, None).unwrap()).unwrap(),
         ),
         ("add_photo", serde_json::to_value(&photo).unwrap()),
         (

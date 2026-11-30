@@ -186,6 +186,8 @@ also matches both._
 
 ### `list_insurance_policies`
 
+_Amended by [spec 024](../../024-insurance-search/contracts/tauri-commands.md): the input gains an optional `query`, which lists only the policies it matches._
+
 - **Input**: `{}`.
 - **Output**: `InsurancePolicy[]`, ordered by name, each with its derived
   status as of today: `isInForce`, `isExpired`, `isExpiringSoon` (facts about

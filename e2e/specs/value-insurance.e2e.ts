@@ -1,5 +1,8 @@
+import fs from "node:fs";
+import path from "node:path";
 import {
   $,
+  $$,
   addFirearm,
   back,
   browser,
@@ -13,6 +16,8 @@ import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } fro
 import { titleBlock } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened } from "../support/ui";
 import { createAccessory } from "../support/accessories";
+import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
+import { shot } from "../support/screenshots";
 
 /**
  * End-to-end coverage of 001 US3 (001 spec.md), driven against the real
@@ -652,5 +657,124 @@ describe("020 US2 - A record valued at $0 on purpose", () => {
     await expect(
       $(".hd-coverage*=Valued at $0, so there's nothing to check coverage against."),
     ).toExist();
+  });
+});
+
+// 024: the Insurance page's search, on two policies of its own beside
+// whatever the stories above left.
+
+/** The policy cards' names, in the order listed. */
+const policyCards = () =>
+  browser.execute(() =>
+    [...document.querySelectorAll(".hd-policy__name")].map((n) => n.textContent?.trim() ?? ""),
+  );
+
+/** The Policies heading's count: "5", or "1 of 5" while searching. */
+const policyCount = () =>
+  browser.execute(
+    () => document.querySelector("#policies-title .hd-section-title__count")?.textContent ?? "",
+  );
+
+const policySearch = () =>
+  browser.execute(
+    () => document.querySelector<HTMLInputElement>('input[type="search"]')?.value ?? null,
+  );
+
+async function waitForCards(expected: string[]) {
+  await browser.waitUntil(
+    async () => JSON.stringify(await policyCards()) === JSON.stringify(expected),
+    {
+      timeout: 10000,
+      timeoutMsg: `the cards never became ${JSON.stringify(expected)}`,
+    },
+  );
+}
+
+const SEARCH_ALPHA = "SearchE2E Alpha";
+const SEARCH_BETA = "SearchE2E Beta";
+
+describe("024 US1 - Find a policy by its details", () => {
+  before(async () => {
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+    for (const [name, policyNumber] of [
+      [SEARCH_ALPHA, "QJX-4471"],
+      [SEARCH_BETA, "WVK-9920"],
+    ]) {
+      await addPolicy({ name, policyNumber, startDate: "2020-01-01", endDate: "2099-01-01" });
+    }
+    await goTo("Insurance");
+  });
+
+  it('is reached with "/", lists the policy whose number matches, and clears with Escape (024 US1-1, US1-3, US1-4, US3-1, US3-2)', async () => {
+    await $$(".hd-policy")[0].waitForExist();
+    const all = await policyCards();
+    const overview = () =>
+      browser.execute(() => document.querySelector(".hd-overview")?.textContent ?? "");
+    const totals = await overview();
+
+    await browser.keys("/");
+    await expect($('input[type="search"]')).toBeFocused();
+    await search("x-447");
+    await waitForCards([SEARCH_ALPHA]);
+    expect(await policyCount()).toBe(`1 of ${all.length}`);
+    await expect($(".hd-results-note*=1 policy matches")).toExist();
+    expect(await overview()).toBe(totals);
+    await shot("024-insurance-search");
+
+    await search("no such policy");
+    await waitForCards([]);
+    await expect($(".hd-empty__text*=Search looks through every policy detail")).toExist();
+
+    await pressEscape();
+    await waitForCards(all);
+    expect(await policySearch()).toBe("");
+    expect(await policyCount()).toBe(`${all.length}`);
+  });
+});
+
+describe("024 US2 - Find a policy by a document's name", () => {
+  it("follows a document attached to a policy and then deleted (024 US2-1 to US2-3)", async () => {
+    const all = await policyCards();
+    await search("quillfeather");
+    await waitForCards([]);
+    await search("");
+    await waitForCards(all);
+
+    const dir = path.join(scratchDocuments(), "policy-search-drops");
+    fs.mkdirSync(dir, { recursive: true });
+    const letter = path.join(dir, "quillfeather appraisal.txt");
+    fs.writeFileSync(letter, "An appraisal for the insurer.");
+    await clickButton(SEARCH_BETA);
+    await $(".hd-policy-page__grid .hd-record__side .hd-panel").waitForExist();
+    await dropFiles([letter]);
+    await $(".hd-doc__name=quillfeather appraisal.txt").waitForExist({
+      timeout: 10000,
+      timeoutMsg: "the dropped document was never attached",
+    });
+
+    await back();
+    await search("quillfeather");
+    await waitForCards([SEARCH_BETA]);
+
+    await clickButton(SEARCH_BETA);
+    await $(".hd-doc__name=quillfeather appraisal.txt").waitForExist();
+    await clickEl('button[aria-label="Delete quillfeather appraisal.txt"]');
+    await clickButton("Delete document");
+    await $(".hd-doc__name=quillfeather appraisal.txt").waitForExist({ reverse: true });
+    await back();
+    await waitForCards([]);
+  });
+});
+
+describe("024 US3 - The search behaves like the other two", () => {
+  it("keeps the search while a listed policy is opened and left (024 US3-3)", async () => {
+    await search("wvk-99");
+    await waitForCards([SEARCH_BETA]);
+    await clickButton(SEARCH_BETA);
+    await $(".hd-policy-page__grid").waitForExist();
+    await back();
+    await waitForCards([SEARCH_BETA]);
+    expect(await policySearch()).toBe("wvk-99");
+    await search("");
   });
 });

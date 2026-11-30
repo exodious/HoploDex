@@ -82,6 +82,7 @@ mod pending_resume_test;
 mod photo_test;
 mod physical_details_test;
 mod policy_deletion_test;
+mod policy_search_test;
 mod policy_spreadsheet_test;
 mod portal_keyring_test;
 mod portal_opener_test;

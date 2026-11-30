@@ -356,7 +356,7 @@ fn notes_are_stored_and_returned_from_create_update_and_list() {
     let updated = insurance_ops::update_policy(&db.conn, created.id, &input).unwrap();
     assert_eq!(updated.notes.as_deref(), Some("Renewal quote received."));
 
-    let listed = insurance_ops::list_policy_views(&db.conn).unwrap();
+    let listed = insurance_ops::list_policy_views(&db.conn, None).unwrap();
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].policy.notes.as_deref(), Some("Renewal quote received."));
 }

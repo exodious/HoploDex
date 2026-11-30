@@ -13,6 +13,7 @@ pub mod mounts;
 pub mod photos;
 pub mod preview;
 pub mod project_pages;
+mod search_terms;
 pub mod troubleshooting_log;
 
 pub use error::CommandError;
