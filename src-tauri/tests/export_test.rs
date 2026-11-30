@@ -508,12 +508,15 @@ fn the_accessory_header_is_the_22_columns_in_order() {
 }
 
 /// 016 contracts/spreadsheet-format.md "Policy table: columns".
-const POLICY_HEADER: [&str; 12] = [
+const POLICY_HEADER: [&str; 15] = [
     "record_id",
     "name",
     "policy_number",
     "insurance_company",
     "blanket_coverage_limit",
+    "limit_per_firearm_or_accessory",
+    "mounted_accessories_share_limit",
+    "covers_unattached_accessories",
     "effective_start_date",
     "effective_end_date",
     "company_contact",
@@ -524,7 +527,7 @@ const POLICY_HEADER: [&str; 12] = [
 ];
 
 #[test]
-fn the_policy_header_is_the_forms_11_columns_then_the_documents() {
+fn the_policy_header_is_the_forms_14_columns_then_the_documents() {
     let db = TestDb::new();
     hoplodex_lib::commands::insurance::ops::create_policy(
         &db.conn,

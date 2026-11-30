@@ -594,3 +594,98 @@ fn a_policy_created_with_an_identifier_keeps_it_under_the_forms_rules() {
     .unwrap_err();
     assert!(overlapping.field_errors.unwrap().contains_key("effectiveStartDate"));
 }
+
+// --- The settings of unscheduled coverage (spec 026) ----------------------------
+
+/// The field errors creating `input` gives.
+fn refused(
+    db: &TestDb,
+    input: &hoplodex_lib::models::insurance_policy::InsurancePolicyInput,
+) -> std::collections::HashMap<String, String> {
+    let err = insurance_ops::create_policy(&db.conn, input).expect_err("refused");
+    assert_eq!(err.code, "VALIDATION_ERROR", "{err:?}");
+    err.field_errors.expect("field errors").into_iter().collect()
+}
+
+/// 026 FR-001, 026 FR-002: with unscheduled coverage all three are required.
+#[test]
+fn unscheduled_coverage_requires_its_three_settings() {
+    let db = TestDb::new();
+    let mut input = blanket("Homeowners", "2025-01-01", "2026-01-01");
+    input.limit_per_record = None;
+    input.mounted_accessories_share_limit = None;
+    input.covers_unattached_accessories = None;
+
+    let fields = refused(&db, &input);
+
+    assert_eq!(fields["limitPerRecord"], "Enter the limit per firearm or accessory.");
+    assert_eq!(
+        fields["mountedAccessoriesShareLimit"],
+        "Choose how a firearm and its mounted accessories count."
+    );
+    assert_eq!(
+        fields["coversUnattachedAccessories"],
+        "Choose whether accessories not mounted on a firearm are covered."
+    );
+    assert_eq!(policy_count(&db), 0);
+}
+
+/// 026 FR-001: 0 and the coverage limit itself are accepted; more than it, or
+/// a negative amount, is not.
+#[test]
+fn the_limit_per_record_is_from_zero_to_the_unscheduled_coverage_limit() {
+    let db = TestDb::new();
+    let mut input = blanket("Homeowners", "2025-01-01", "2026-01-01");
+    input.limit_per_record = Some(500_001);
+    assert_eq!(
+        refused(&db, &input)["limitPerRecord"],
+        "This can't be more than the unscheduled coverage limit ($500,000)."
+    );
+    input.limit_per_record = Some(-1);
+    assert_eq!(
+        refused(&db, &input)["limitPerRecord"],
+        "Limit per firearm or accessory can't be negative."
+    );
+
+    for (i, limit) in [0, 500_000].into_iter().enumerate() {
+        input.name = format!("Policy {i}");
+        input.limit_per_record = Some(limit);
+        input.effective_start_date = format!("203{i}-01-01");
+        input.effective_end_date = format!("203{i}-12-31");
+        let created = insurance_ops::create_policy(&db.conn, &input).unwrap();
+        assert_eq!(created.limit_per_record, Some(limit));
+    }
+}
+
+/// 026 FR-002: a schedule-only policy has none of the three, and removing the
+/// coverage from a policy removes them.
+#[test]
+fn a_schedule_only_policy_has_no_unscheduled_settings() {
+    let db = TestDb::new();
+    let mut input = rider("Rider", "2025-01-01", "2026-01-01");
+    input.limit_per_record = Some(5);
+    input.mounted_accessories_share_limit = Some(true);
+    input.covers_unattached_accessories = Some(false);
+    let fields = refused(&db, &input);
+    for field in ["limitPerRecord", "mountedAccessoriesShareLimit", "coversUnattachedAccessories"] {
+        assert_eq!(fields[field], "Leave this out of a policy with no unscheduled coverage.");
+    }
+
+    let mut covered = blanket("Homeowners", "2025-01-01", "2026-01-01");
+    covered.limit_per_record = Some(2_500);
+    covered.mounted_accessories_share_limit = Some(true);
+    covered.covers_unattached_accessories = Some(false);
+    let created = insurance_ops::create_policy(&db.conn, &covered).unwrap();
+    assert_eq!(created.mounted_accessories_share_limit, Some(true));
+    assert_eq!(created.covers_unattached_accessories, Some(false));
+
+    let updated = insurance_ops::update_policy(
+        &db.conn,
+        created.id,
+        &rider("Homeowners", "2025-01-01", "2026-01-01"),
+    )
+    .unwrap();
+    assert_eq!(updated.limit_per_record, None);
+    assert_eq!(updated.mounted_accessories_share_limit, None);
+    assert_eq!(updated.covers_unattached_accessories, None);
+}

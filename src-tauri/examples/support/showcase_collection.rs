@@ -51,6 +51,9 @@ pub fn seed_showcase(conn: &Connection) {
             agent_contact: text("pat.alvarez@example.com"),
             notes: None,
             blanket_coverage_limit: limit,
+            limit_per_record: limit,
+            mounted_accessories_share_limit: limit.map(|_| false),
+            covers_unattached_accessories: limit.map(|_| true),
             effective_start_date: start.into(),
             effective_end_date: end.into(),
         };

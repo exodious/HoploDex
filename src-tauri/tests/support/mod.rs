@@ -406,6 +406,11 @@ pub fn policy(name: &str, start: &str, end: &str, limit: Option<i64>) -> Insuran
         agent_contact: None,
         notes: None,
         blanket_coverage_limit: limit,
+        // 026: with unscheduled coverage, a limit per record no record can be
+        // over without the coverage being over too, and every accessory covered.
+        limit_per_record: limit,
+        mounted_accessories_share_limit: limit.map(|_| false),
+        covers_unattached_accessories: limit.map(|_| true),
         effective_start_date: start.into(),
         effective_end_date: end.into(),
     }
