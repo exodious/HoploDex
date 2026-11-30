@@ -470,3 +470,46 @@ fn the_blank_spreadsheet_has_how_acquired_with_its_values() {
         );
     }
 }
+
+/// 027 FR-011: the backend itself trims Acquired from and stores a blank one
+/// as none, on both kinds.
+#[test]
+fn the_backend_trims_acquired_from_and_stores_blank_as_none() {
+    let db = TestDb::new();
+    for (n, (typed, stored)) in
+        [("  Gun show  ", Some("Gun show")), ("   ", None)].into_iter().enumerate()
+    {
+        let id = add_firearm(&db, &firearm(&format!("S{n}"), None, Some(typed)));
+        let saved = firearm_ops::get_firearm(&db.conn, id).unwrap();
+        assert_eq!(saved.acquisition_source.as_deref(), stored);
+        let id = add_accessory(&db, &accessory(&format!("A{n}"), None, Some(typed)));
+        let saved = accessory_ops::get_accessory(&db.conn, id).unwrap().accessory;
+        assert_eq!(saved.acquisition_source.as_deref(), stored);
+    }
+}
+
+/// 027 FR-008, FR-011: a saved value with a control character (possible in a
+/// database from before 027) is neither suggested nor snapped to, so a clean
+/// spelling of it still saves and imports.
+#[test]
+fn a_saved_control_character_is_never_offered_or_snapped_to() {
+    let db = TestDb::new();
+    let id = add_firearm(&db, &firearm("1", None, None));
+    db.conn
+        .execute("UPDATE firearms SET acquisition_source = 'Gun\tshow' WHERE id = ?1", [id])
+        .unwrap();
+
+    assert!(suggestions(&db, "").is_empty());
+    assert_eq!(settled(&db, "Gun show"), "Gun show");
+
+    let dir = TempDir::new().unwrap();
+    let table = sheets::firearm_table(&[sheets::firearm_cells(
+        "A",
+        "B",
+        "C1",
+        &[("acquisition_source", "Gun show")],
+    )]);
+    let result = import(&db, &[&sheets::csv_in(dir.path(), "clean.csv", &table)]);
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!(result.imported_count, 1);
+}

@@ -388,6 +388,8 @@ impl FirearmInput {
             registration_form: trimmed(&self.registration_form),
             registration_approved: trimmed(&self.registration_approved),
             registered_to: trimmed(&self.registered_to),
+            // 027 FR-011, as an accessory's is.
+            acquisition_source: trimmed(&self.acquisition_source),
             ..self.clone()
         }
     }

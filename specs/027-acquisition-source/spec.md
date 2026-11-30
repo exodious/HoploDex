@@ -168,7 +168,7 @@ The collector exports their collection and imports spreadsheets, old exports amo
 - **How acquired and Acquired from are independent.** Either may be recorded without the other.
 - **Built with no source** is normal; so is a Gift with a price, or a Bought with none. The app never judges the combination.
 - **Disposed records** keep both values, and their forms can correct them. Restoring or disposing changes neither.
-- **An existing value with a control character** (possible from an imported cell or a paste before this feature) is kept until that field is edited. Importing an export that holds it fails that row, with the reason.
+- **An existing value with a control character** (possible from an imported cell or a paste before this feature) is kept until that field is edited, and is never suggested or snapped to. Importing an export that holds it fails that row, with the reason.
 - **Existing spelling variants** are not rewritten; each stays its own group, and suggestions offer the most used spelling (004 FR-012, FR-014).
 - **Replacing a record by import** takes the sheet's acquisition values, blank when the sheet lacks the column, as for every other optional column.
 - **Suggestions show recorded names** when the empty field gets focus, as Make's do. This is accepted.

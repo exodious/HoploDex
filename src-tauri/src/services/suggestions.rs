@@ -180,7 +180,7 @@ pub fn warm(conn: &Connection) -> rusqlite::Result<()> {
     Ok(())
 }
 
-/// Calls `visit` with each row of `field`'s queries: the value, its make
+/// Calls `visit` with each row of `field`'s queries that could be entered: the value, its make
 /// (Model only, and only when the record has one), how many records use it
 /// and the first of them. The text is borrowed from the row.
 fn for_each_row(
@@ -193,6 +193,12 @@ fn for_each_row(
         let mut rows = stmt.query([])?;
         while let Some(row) = rows.next()? {
             let text = row.get_ref(0)?.as_str()?;
+            // A value no field may now be given (Acquired from allowed one
+            // before 027) is never offered or snapped to: saving would
+            // refuse it (027 FR-011).
+            if text.chars().any(char::is_control) {
+                continue;
+            }
             let make = row.get_ref(1)?.as_str_or_null()?;
             visit(text, make, row.get(2)?, row.get(3)?);
         }
