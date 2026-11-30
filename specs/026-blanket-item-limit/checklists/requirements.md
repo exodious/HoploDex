@@ -15,7 +15,7 @@
 
 ## Requirement Completeness
 
-- [ ] No open decisions remain (those marked _open_ in the spec wait for the owner)
+- [x] No open decisions remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -33,4 +33,4 @@
 
 ## Notes
 
-- The spec is written with the recommended answer to each open decision; the _(open: Dn)_ marks show which requirements an answer could change.
+- Every decision was settled with the maintainer on 2026-11-30 (spec Clarifications).
