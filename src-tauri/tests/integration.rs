@@ -3,7 +3,8 @@
 //! needs a `mod` line here (`test_files_test` fails without one: `autotests` is off).
 //!
 //! `performance_test` and `import_largest_test` (release-only, `#[ignore]`d, run by
-//! name), `macos_screen_lock_test` (its own `main`), `portability_test` and
+//! name), `import_reader_test` (CI also builds it on the `e2e` profile, alone:
+//! docs/development/testing.md), `macos_screen_lock_test` (its own `main`), `portability_test` and
 //! `tiff_preview_test` (they change environment variables, which is sound only while
 //! no other test's thread reads the environment, so under `cargo test` they mustn't
 //! share a process with the rest), and `release_upgrade_test` (it keys with the
@@ -56,7 +57,6 @@ mod import_binding_test;
 mod import_dates_sheets_test;
 mod import_export_test;
 mod import_matching_test;
-mod import_reader_test;
 mod import_template_test;
 mod insurance_policy_test;
 mod insurance_status_test;

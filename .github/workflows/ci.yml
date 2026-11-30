@@ -239,6 +239,17 @@ jobs:
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: xvfb-run -a python3 e2e/scripts/quit-cleanup.py
+      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # allows longer for its slow cases (docs/development/testing.md,
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
+      - name: Import refusal budgets (e2e profile)
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        timeout-minutes: 20
+        run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   windows-e2e:
     name: E2E (Windows)
@@ -300,6 +311,20 @@ jobs:
           TMP: ${{ runner.temp }}
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: powershell -ExecutionPolicy Bypass -File e2e/scripts/quit-cleanup.ps1
+      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # allows longer for its slow cases (docs/development/testing.md,
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
+      - name: Import refusal budgets (e2e profile)
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        timeout-minutes: 20
+        env:
+          TEMP: ${{ runner.temp }}
+          TMP: ${{ runner.temp }}
+        run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   macos-e2e:
     name: E2E (macOS, optional)
@@ -355,11 +380,25 @@ jobs:
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: python3 e2e/scripts/quit-cleanup.py
+      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # allows longer for its slow cases (docs/development/testing.md,
+      # "Release-only tests"). The E2E build's profile and features, but Cargo
+      # builds a test and its dependencies to unwind while the profile aborts, so
+      # this compiles its own copy of them (the binary under test is still the
+      # abort build); after Quit cleanup and run even when E2E failed, so it
+      # neither changes nor blocks that run. --nocapture prints each case's time.
+      - name: Import refusal budgets (e2e profile)
+        id: refusal
+        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        continue-on-error: ${{ !inputs.release }}
+        timeout-minutes: 10
+        run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
       - name: Record the failures
-        if: always() && (steps.e2e.outcome == 'failure' || steps.quit.outcome == 'failure')
+        if: always() && (steps.e2e.outcome == 'failure' || steps.quit.outcome == 'failure' || steps.refusal.outcome == 'failure')
         env:
           E2E: ${{ steps.e2e.outcome }}
           QUIT: ${{ steps.quit.outcome }}
+          REFUSAL: ${{ steps.refusal.outcome }}
         shell: bash
         run: |
           specs=$(perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \
@@ -367,7 +406,7 @@ jobs:
           {
             echo "## macOS E2E failed (optional, #25)"
             echo
-            echo "E2E: $E2E. Quit cleanup: $QUIT. Record each failure in an issue, so it is tracked."
+            echo "E2E: $E2E. Quit cleanup: $QUIT. Import refusal budgets: $REFUSAL. Record each failure in an issue, so it is tracked."
             if [ -n "$specs" ]; then
               echo
               echo "Failed spec files:"
@@ -376,6 +415,7 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for spec in $specs; do echo "::warning title=macOS E2E (optional)::$spec failed"; done
           [ "$QUIT" != failure ] || echo "::warning title=macOS E2E (optional)::quit-cleanup.py failed"
+          [ "$REFUSAL" != failure ] || echo "::warning title=macOS E2E (optional)::the import refusal budgets failed; see that step's log"
           [ -n "$specs" ] || [ "$E2E" != failure ] || echo "::warning title=macOS E2E (optional)::the E2E run failed; see its log"
 
   # Built on the oldest supported Ubuntu, which sets the .deb's and .rpm's

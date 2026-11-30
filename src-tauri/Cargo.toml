@@ -324,6 +324,12 @@ sha2 = "0.10"
 name = "integration"
 path = "tests/integration.rs"
 
+# CI's E2E jobs check its refusal budgets on the `e2e` profile too (008 SC-003),
+# so it is a program of its own: that build compiles no other test.
+[[test]]
+name = "import_reader_test"
+path = "tests/import_reader_test.rs"
+
 # Release-only and `#[ignore]`d (docs/development/testing.md), run by name with
 # `cargo test --release --test <name>`: each stays a program of its own, so
 # that command doesn't build every other test in release as well.
