@@ -1,11 +1,12 @@
 // @vitest-environment node
-import { spawn, type ChildProcess } from "node:child_process";
+import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import net from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { killApp, launchApp, setPort } from "./app";
+import { killApp, launchApp, setPort, takeCrashes, waitForAppToQuit } from "./app";
 
 /** A process that names itself (its `/proc` name, as an exec would), starts
  * its children, logs "<pid> <name>" and stays up. Given a port, it answers the
@@ -132,4 +133,130 @@ describe.runIf(process.platform === "linux")("killApp", () => {
     });
     expect(other.filter(({ pid }) => !alive(pid))).toEqual([]);
   }, 20_000);
+});
+
+/** A stand-in app with a piped standard error: ready at once; `/end?how=`
+ * then makes it abort, quit cleanly or only print `line`. */
+const CRASHING = `
+const http = require("node:http");
+const [, port] = process.argv;
+http.createServer((req, res) => {
+  res.end(JSON.stringify({ value: { ready: true } }));
+  const url = new URL(req.url, "http://127.0.0.1");
+  const how = url.searchParams.get("how");
+  const line = url.searchParams.get("line");
+  if (line) process.stderr.write(line + "\\n");
+  if (how === "abort") setImmediate(() => process.abort());
+  if (how === "quit") setImmediate(() => process.exit(0));
+}).listen(Number(port), "127.0.0.1");
+`;
+
+const ABORT_LINE = "hoplodex: SIGABRT, ending without a core dump (#166)";
+
+describe("the crash check", () => {
+  let port: number;
+
+  beforeEach(async () => {
+    takeCrashes();
+    port = setPort(await freePort());
+    await launchApp(
+      {
+        start: () =>
+          spawn(process.execPath, ["-e", CRASHING, String(port)], {
+            stdio: ["ignore", "ignore", "pipe"],
+          }),
+      },
+      10_000,
+    );
+  });
+
+  afterEach(killApp);
+
+  const end = (query: Record<string, string>) =>
+    fetch(`http://127.0.0.1:${port}/end?${new URLSearchParams(query)}`);
+
+  it("records the line and the end of an app that aborts", async () => {
+    await end({ how: "abort", line: ABORT_LINE });
+    await waitForAppToQuit(10_000);
+    await killApp();
+
+    const crashes = takeCrashes();
+    expect(crashes).toContain(ABORT_LINE);
+    expect(crashes.filter((c) => c.startsWith("the app ended on its own with "))).toHaveLength(1);
+  });
+
+  it.each([
+    "free(): corrupted unsorted chunks",
+    "malloc(): unaligned tcache chunk detected",
+    "double free or corruption (!prev)",
+    "corrupted size vs. prev_size",
+    "Fatal glibc error: malloc assertion failure in sysmalloc: x",
+    "*** stack smashing detected ***: terminated",
+    "Segmentation fault (core dumped)",
+    "hoplodex(71,0x2) malloc: *** error for object 0x1: pointer being freed was not allocated",
+  ])("records %j from a process of an app that stays up", async (line) => {
+    await end({ line });
+    await vi.waitFor(() => expect(takeCrashes()).toEqual([line]));
+    await killApp();
+    expect(takeCrashes()).toEqual([]);
+  });
+
+  it("passes over the harness's own kill and other lines", async () => {
+    await end({ line: "[INFO] started --render-helper (process 12)" });
+    await killApp();
+    expect(takeCrashes()).toEqual([]);
+  });
+
+  it("passes over an app that quit", async () => {
+    await end({ how: "quit" });
+    await waitForAppToQuit(10_000);
+    await killApp();
+    expect(takeCrashes()).toEqual([]);
+  });
+});
+
+// What wdio.conf.ts's `afterSession` does in a worker whose tests all passed.
+describe("failOnCrashes", () => {
+  const worker = (stderrLine: string) =>
+    spawnSync(
+      process.execPath,
+      [
+        "--import",
+        "tsx",
+        "--input-type=module",
+        "-e",
+        `import { failOnCrashes, killApp, launchApp, setPort, waitForAppToQuit } from "./e2e/support/app.ts";
+         import { spawn } from "node:child_process";
+         const port = setPort(${standInPort});
+         await launchApp({ start: () => spawn(process.execPath, ["-e", ${JSON.stringify(CRASHING)}, String(port)], { stdio: ["ignore", "ignore", "pipe"] }) }, 10000);
+         await fetch("http://127.0.0.1:" + port + "/end?" + new URLSearchParams(${JSON.stringify({
+           line: stderrLine,
+         })}));
+         await killApp();
+         failOnCrashes();
+         process.exit(0);`,
+      ],
+      {
+        cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."),
+        encoding: "utf-8",
+        timeout: 20_000,
+      },
+    );
+  let standInPort: number;
+  beforeEach(async () => {
+    standInPort = await freePort();
+  });
+
+  it("fails a spec file whose tests passed, naming the line", () => {
+    const result = worker(ABORT_LINE);
+    expect(result.stderr).toContain(`E2E crash check: `);
+    expect(result.stderr).toContain(`It saw:\n  ${ABORT_LINE}`);
+    expect(result.status).toBe(1);
+  }, 30_000);
+
+  it("leaves a spec file with nothing seen passing", () => {
+    const result = worker("an ordinary line");
+    expect(result.stderr).not.toContain("E2E crash check");
+    expect(result.status).toBe(0);
+  }, 30_000);
 });
