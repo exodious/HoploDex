@@ -142,6 +142,35 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     ).not.toHaveTextContent("That leaves");
   });
 
+  // 026 FR-012: a $2,200 rifle with a $1,000 optic mounted, Together, $2,500
+  // per firearm or accessory: the pair is worth $3,200, $700 short.
+  it("names what the pair is worth, and how far short, when it is over the limit together", () => {
+    const rifle = { ...firearm, estimatedValue: 2_200 };
+    renderDialog(
+      undefined,
+      {
+        ...blanket,
+        limitPerRecord: 2_500,
+        mountedAccessoriesShareLimit: true,
+        overLimitPerRecord: [
+          {
+            record: { kind: "firearm", id: rifle.id },
+            members: [
+              { kind: "firearm", id: rifle.id },
+              { kind: "accessory", id: 4 },
+            ],
+            value: 3_200,
+            short: 700,
+          },
+        ],
+      },
+      rifle,
+    );
+    expect(
+      screen.getByText(/pays at most \$2,500 for a firearm and its mounted accessories together\./),
+    ).toHaveTextContent("Together these are worth $3,200, $700 short.");
+  });
+
   // 026 FR-018
   it("claims no coverage while the limit per record isn't recorded", () => {
     renderDialog(undefined, { ...blanket, limitPerRecord: null });

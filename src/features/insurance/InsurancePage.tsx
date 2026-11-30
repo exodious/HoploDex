@@ -56,14 +56,7 @@ export function InsurancePage({
   // 026 FR-006: the unattached accessories the coverage in force leaves out
   // are the only unscheduled records uninsured while it is in force.
   const blanket = summary?.blanket ?? null;
-  const excludes =
-    blanket != null &&
-    !blanket.coversUnattachedAccessories &&
-    uninsured.some(
-      (r) =>
-        r.label.record.kind === "accessory" &&
-        activeAccessories.some((a) => a.id === r.label.record.id && a.insurancePolicyId == null),
-    );
+  const excludes = blanket != null && (summary?.uninsured.length ?? 0) > 0;
   // 020 FR-001: only an unset value is missing; $0 is a value.
   const unvalued = active.filter((r) => r.estimatedValue == null);
 

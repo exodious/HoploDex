@@ -18,7 +18,7 @@ import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/us
 import type { DraftTarget } from "../session/usePendingDraft";
 import { useRecordSubject } from "../firearms/recordSubject";
 import type { RecordSubject, RecordSubjectProps } from "../firearms/recordSubject";
-import { expiryLabel, isExcluded } from "./coverage";
+import { expiryLabel, groupShortfall, isExcluded, isGroup, overLimitUnit } from "./coverage";
 import type { AssignCoverageInput, BlanketSummary } from "./types";
 import "../firearms/forms.css";
 
@@ -94,7 +94,10 @@ function unscheduledNote(
         ? `It pays at most ${formatDollars(each)} for a firearm and its mounted accessories together.`
         : `It pays at most ${formatDollars(each)} for each ${noun}.`,
     );
-    if (!together && value != null && value > each) {
+    const unit = overLimitUnit(subject, blanket);
+    if (unit && isGroup(unit)) {
+      sentences.push(groupShortfall(unit));
+    } else if ((!together || unit) && value != null && value > each) {
       sentences.push(`That leaves ${formatDollars(value - each)} of this ${noun} uncovered.`);
     }
   }

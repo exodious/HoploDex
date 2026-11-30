@@ -3,7 +3,7 @@ import { formatDollars } from "../../lib/money";
 import type { InsuranceWarning } from "../browse/types";
 import type { RecordRef } from "../mounts/types";
 import type { Firearm } from "../firearms/types";
-import type { BlanketSummary, InsurancePolicy, ValueSummary } from "./types";
+import type { BlanketSummary, InsurancePolicy, OverLimit, ValueSummary } from "./types";
 
 /** "Expired Mar 1, 2026", "Expires today", "Expires in 12 days", "Starts
  * Jan 1, 2027", or "In force until …". Which of these applies comes from the
@@ -64,25 +64,36 @@ export function isExcluded(subject: CoverageSubject, blanket: BlanketSummary | n
   );
 }
 
+/** The record, or the firearm and mounted accessories, over the limit per
+ * record that holds this record (026 FR-004, FR-012). */
+export function overLimitUnit(record: RecordRef, blanket: BlanketSummary | null) {
+  return blanket?.overLimitPerRecord.find((over) =>
+    over.members.some((member) => member.kind === record.kind && member.id === record.id),
+  );
+}
+
+/** Whether it is a firearm with its mounted accessories, not one record alone. */
+export const isGroup = (unit: OverLimit) =>
+  unit.members.length > 1 ||
+  unit.members[0].kind !== unit.record.kind ||
+  unit.members[0].id !== unit.record.id;
+
+/** What a firearm and its mounted accessories are worth together, and how far
+ * short (026 FR-012). */
+export const groupShortfall = (unit: OverLimit) =>
+  `Together these are worth ${formatDollars(unit.value)}, ${formatDollars(unit.short)} short.`;
+
 /** Why an unscheduled record is under-insured: over the limit per record, over
  * the coverage's own limit, or both (026 FR-012). */
 function unscheduledShortfall(subject: CoverageSubject, blanket: BlanketSummary | null): string {
   const name = blanket?.policyName ?? "the policy";
   const reasons: string[] = [];
-  const unit = blanket?.overLimitPerRecord.find((over) =>
-    over.members.some(
-      (member) => member.kind === subject.record.kind && member.id === subject.record.id,
-    ),
-  );
+  const unit = overLimitUnit(subject.record, blanket);
   if (unit && blanket) {
     const each = formatDollars(blanket.limitPerRecord);
-    const grouped =
-      unit.members.length > 1 ||
-      unit.members[0].kind !== unit.record.kind ||
-      unit.members[0].id !== unit.record.id;
     reasons.push(
-      grouped
-        ? `${name} pays at most ${each} for a firearm and its mounted accessories together. Together these are worth ${formatDollars(unit.value)}, ${formatDollars(unit.short)} short.`
+      isGroup(unit)
+        ? `${name} pays at most ${each} for a firearm and its mounted accessories together. ${groupShortfall(unit)}`
         : `${name} pays at most ${each} for each firearm or accessory, so this one is ${formatDollars(unit.short)} short. Schedule it to cover the rest.`,
     );
   }
