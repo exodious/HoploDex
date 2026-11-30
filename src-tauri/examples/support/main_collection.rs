@@ -21,7 +21,7 @@ use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{
-    Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
+    AcquisitionType, Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
 };
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
@@ -146,6 +146,7 @@ pub fn base(make: &str, model: &str, serial: &str, caliber: &str, type_id: i64) 
         condition: None,
         status: FirearmStatus::Active,
         estimated_value: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
@@ -345,6 +346,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         ),
         accessories: text("Three 15-round magazines, Streamlight TLR-7 light, Kydex holster"),
         estimated_value: Some(550),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-03-14"),
         acquisition_price: Some(529),
@@ -431,6 +433,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     add(FirearmInput {
         nickname: text("Plinker"),
         estimated_value: Some(380),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Gun show"),
         acquisition_date: text("2018-09-02"),
         acquisition_price: Some(340),
@@ -464,6 +467,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let benelli = add(FirearmInput {
         nickname: text("Home Defense"),
         estimated_value: Some(1_900),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2020-02-08"),
         acquisition_price: Some(1_749),
@@ -490,6 +494,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         nickname: text("Carry"),
         notes: text("Bought back from the same friend I sold it to."),
         estimated_value: Some(600),
+        acquisition_type: Some(AcquisitionType::Traded),
         acquisition_source: text("Dana Whitfield"),
         acquisition_date: text("2025-10-11"),
         acquisition_price: Some(500),
@@ -501,6 +506,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let garand = add(FirearmInput {
         notes: text("Garand thumb is not a myth."),
         estimated_value: Some(1_600),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Civilian Marksmanship Program"),
         acquisition_date: text("2016-05-19"),
         acquisition_price: Some(1_050),
@@ -530,6 +536,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         notes: text("Built from an 80% lower; no serial number, attested."),
         estimated_value: Some(700),
         acquisition_date: text("2023-06-10"),
+        acquisition_type: Some(AcquisitionType::Built),
         ..base("Homebuilt", "AR-15 80% Lower Build", "", "5.56 NATO", RIFLE)
     });
 
@@ -546,6 +553,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         finish: text("Blued"),
         condition: Some(Condition::Poor),
         action_type_id: Some(PERCUSSION),
+        acquisition_type: Some(AcquisitionType::Other),
         ..base("Pedersoli", "1858 Remington Replica", "", ".44 black powder", OTHER)
     });
     photos(remington_replica, &[seed_photo!("remington-new-model-army.jpg")]);
@@ -581,6 +589,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(1_000),
         acquisition_date: text("2017-12-01"),
         action_type_id: Some(LEVER_ACTION),
+        acquisition_type: Some(AcquisitionType::Gifted),
         ..base("Henry", "Big Boy", "BB0123456", ".44 Magnum", RIFLE)
     });
 
@@ -666,6 +675,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         nickname: text("Grandpa's 1911"),
         notes: text("Inherited. Series 70. Family piece, never sell."),
         estimated_value: Some(2_400),
+        acquisition_type: None,
         acquisition_source: text("Inherited"),
         acquisition_date: text("2009-06-01"),
         insurance_policy_id: Some(policies.vault),
@@ -750,6 +760,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
             "Bring-back from a relative's WWII service; the importer's stamp is on the barrel band.",
         ),
         estimated_value: Some(1200),
+        acquisition_type: Some(AcquisitionType::Inherited),
         acquisition_source: text("Family estate"),
         acquisition_date: text("2015-08-14"),
         origin: Some(Origin::Reimported),
@@ -760,6 +771,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     add(FirearmInput {
         notes: text("Purchased new from the importer; original box and paperwork kept."),
         estimated_value: Some(850),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2022-05-02"),
         acquisition_price: Some(799),
@@ -781,6 +793,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
                       marks are still legible underneath.",
         ),
         estimated_value: Some(720),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-03-19"),
         acquisition_price: Some(650),
@@ -802,6 +815,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let imported_beretta = add(FirearmInput {
         notes: text("Importer's stamp only; the maker's marks are already the main marks."),
         estimated_value: Some(480),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Online auction"),
         acquisition_date: text("2020-10-02"),
         origin: Some(Origin::Imported),
@@ -817,6 +831,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     add(FirearmInput {
         notes: text("Made in the U.S.A.; no import paperwork involved."),
         estimated_value: Some(600),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2019-06-01"),
         acquisition_price: Some(560),
@@ -833,6 +848,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     add(FirearmInput {
         notes: text("Maker restarted its serial range that year; see the paired 1962 example."),
         estimated_value: Some(450),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Estate sale"),
         acquisition_date: text("2016-05-20"),
         origin: Some(Origin::Domestic),
@@ -842,6 +858,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     add(FirearmInput {
         notes: text("Same make, model and serial as the 1955 example; the year tells them apart."),
         estimated_value: Some(470),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Gun show"),
         acquisition_date: text("2018-09-08"),
         origin: Some(Origin::Domestic),
@@ -857,6 +874,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let original_marks_first = FirearmInput {
         notes: text("Original-marks warning demo, firearm 1 of 2 (edit either to see it)."),
         estimated_value: Some(700),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-11-02"),
         origin: Some(Origin::Imported),
@@ -879,6 +897,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
             "Original-marks warning demo, firearm 2 of 2 (shares firearm 1's original marks).",
         ),
         estimated_value: Some(710),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-11-09"),
         origin: Some(Origin::Imported),
@@ -979,6 +998,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let registered_suppressor = add(FirearmInput {
         estimated_value: Some(1100),
         cartridge: text(".300 Winchester Magnum"),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2025-09-12"),
         overall_length_hundredths: Some(690),
@@ -1117,6 +1137,7 @@ pub fn bare_accessory(kind: i64, make: &str, model: &str) -> AccessoryInput {
         notes: None,
         status: FirearmStatus::Active,
         estimated_value: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
@@ -1174,6 +1195,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         serial_number: text("LP-5HD-30211"),
         notes: text("Illuminated reticle; zeroed at 100 yards with 168 gr match."),
         estimated_value: Some(1_000),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2024-03-16"),
         acquisition_price: Some(1_100),
@@ -1208,6 +1230,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(140),
         acquisition_date: text("2023-11-02"),
         acquisition_price: Some(130),
+        acquisition_type: Some(AcquisitionType::Gifted),
         ..bare(KIND_LIGHT, "Streamlight", "TLR-7 Sub")
     });
     // A pair of magazines kept together is one record, with the count in its
@@ -1217,6 +1240,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         cartridge: text("9x19mm Parabellum"),
         notes: text("The two original magazines that came with the pistol."),
         estimated_value: Some(180),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Estate sale"),
         acquisition_date: text("2020-08-22"),
         ..bare(KIND_MAGAZINE, "Walther", "P38 magazines, pair")
@@ -1229,12 +1253,14 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         cartridge: text(".223 Remington"),
         estimated_value: Some(350),
         acquisition_date: text("2022-05-14"),
+        acquisition_type: Some(AcquisitionType::Built),
         ..bare(KIND_UPPER, "Aero Precision", "M4E1 upper receiver")
     });
     add(AccessoryInput {
         serial_number: text("CB-1160"),
         caliber: text(".223"),
         estimated_value: Some(200),
+        acquisition_type: Some(AcquisitionType::Traded),
         ..bare(KIND_BARREL, "Criterion", "Hybrid 16 in barrel")
     });
     add(AccessoryInput {
@@ -1251,6 +1277,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         caliber: text(".22"),
         cartridge: text(".22 Long Rifle"),
         estimated_value: Some(300),
+        acquisition_type: Some(AcquisitionType::Inherited),
         ..bare(KIND_CONVERSION, "CMMG", "Banshee .22 LR conversion kit")
     });
     add(AccessoryInput {
@@ -1266,7 +1293,10 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(40),
         ..bare(KIND_SLING, "Magpul", "MS4 two-point sling")
     });
-    add(bare(KIND_CASE, "Pelican", "1500 case"));
+    add(AccessoryInput {
+        acquisition_type: Some(AcquisitionType::Other),
+        ..bare(KIND_CASE, "Pelican", "1500 case")
+    });
     add(AccessoryInput {
         notes: text("Box of spare springs, pins and a cleaning rod."),
         estimated_value: Some(25),

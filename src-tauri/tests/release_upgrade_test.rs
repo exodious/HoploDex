@@ -18,6 +18,7 @@ use std::sync::Arc;
 
 use hoplodex_lib::APP_VERSION;
 use hoplodex_lib::commands::CommandError;
+use hoplodex_lib::commands::accessories::{ListAccessoriesInput, ops as accessories};
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearms};
 use hoplodex_lib::commands::insurance::ops as insurance;
@@ -406,6 +407,31 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             }
         }
         //
+        // 027 FR-007, 027 data-model.md: every firearm and accessory gets a
+        // NULL `acquisition_type`; no other value changes. The two rebuilt
+        // search indexes' shadow tables hold two more values each, so their
+        // bytes the test can't know; `acquisition_index_finds_every_source`
+        // checks what they hold.
+        "0006_acquisition_type" => {
+            for table in ["firearms", "accessories"] {
+                let rows = expected.tables.get_mut(table).unwrap();
+                assert!(!rows.is_empty(), "the fixture has {table}");
+                for row in rows.iter_mut() {
+                    assert!(row.insert("acquisition_type".into(), Cell::Null).is_none());
+                }
+                rows.sort_by_key(|row| format!("{row:?}"));
+            }
+            let index = |name: &&String| {
+                name.starts_with("firearms_fts_") || name.starts_with("accessories_fts_")
+            };
+            expected.tables.retain(|name, _| !index(&name));
+            let rebuilt: Vec<&String> = actual.tables.keys().filter(index).collect();
+            assert!(!rebuilt.is_empty(), "the search indexes are missing");
+            for name in rebuilt {
+                expected.tables.insert(name.clone(), actual.tables[name].clone());
+            }
+        }
+        //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.
         name if name == testing::PHOTOS_REBUILD.0 => {}
@@ -570,6 +596,78 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
         names_index_still_finds(&world, &before, release);
         // 024 FR-011: the policies recorded before the index are found.
         policy_search_index_finds_every_policy(&world, &before, release);
+        // 027 US2-2: every recorded Acquired from value is found by search.
+        acquisition_index_finds_every_source(&world, &before, release);
+    }
+}
+
+/// 027 FR-007, FR-012, SC-001: the rebuilt firearm and accessory indexes pass
+/// their integrity checks, and searching each page for each Acquired from value
+/// the release stored finds the record that holds it. A make is searched too,
+/// so the rebuild kept what the old index held.
+fn acquisition_index_finds_every_source(world: &World, before: &Picture, release: &Release) {
+    let id = world.session.current_id();
+    for index in ["firearms_fts", "accessories_fts"] {
+        world
+            .session
+            .inspect(id, |open| {
+                open.conn
+                    .execute(
+                        &format!("INSERT INTO {index} ({index}) VALUES ('integrity-check')"),
+                        [],
+                    )
+                    .map_err(CommandError::from_db)
+            })
+            .unwrap_or_else(|err| panic!("{}: {index}: {err:?}", release.version));
+    }
+    for table in ["firearms", "accessories"] {
+        let mut sources = 0;
+        for row in &before.tables[table] {
+            let Cell::Integer(record) = row["id"] else { panic!("a record has an id") };
+            for column in ["make", "acquisition_source"] {
+                let Cell::Text(text) = &row[column] else { continue };
+                let query = Some(text.clone());
+                let found: Vec<i64> = world
+                    .session
+                    .inspect(id, |open| {
+                        if table == "firearms" {
+                            let input = ListFirearmsInput {
+                                query,
+                                include_disposed: true,
+                                ..Default::default()
+                            };
+                            let listed = firearms::list_firearms(&open.conn, &input)?;
+                            Ok(listed
+                                .groups
+                                .iter()
+                                .flat_map(|g| &g.firearms)
+                                .map(|f| f.id)
+                                .collect())
+                        } else {
+                            let input = ListAccessoriesInput {
+                                query,
+                                include_disposed: true,
+                                ..Default::default()
+                            };
+                            let listed = accessories::list_accessories(&open.conn, &input)?;
+                            Ok(listed
+                                .groups
+                                .iter()
+                                .flat_map(|g| &g.accessories)
+                                .map(|a| a.id)
+                                .collect())
+                        }
+                    })
+                    .unwrap();
+                assert!(
+                    found.contains(&record),
+                    "{}: searching {table} for {text} doesn't find record {record}",
+                    release.version
+                );
+                sources += usize::from(column == "acquisition_source");
+            }
+        }
+        assert!(sources > 0, "{}: no {table} row has an Acquired from value", release.version);
     }
 }
 

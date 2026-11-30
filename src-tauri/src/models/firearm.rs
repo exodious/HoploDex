@@ -54,6 +54,37 @@ impl Origin {
     }
 }
 
+// 027 FR-001: how a firearm or an accessory was acquired; `None` = not
+// recorded. A fixed list, as disposition's types are.
+text_enum!(AcquisitionType {
+    Bought => "bought",
+    Traded => "traded",
+    Gifted => "gifted",
+    Inherited => "inherited",
+    Built => "built",
+    Other => "other",
+});
+
+impl AcquisitionType {
+    /// Every choice, in list order (027 FR-013's group order).
+    pub const ALL: [AcquisitionType; 6] =
+        [Self::Bought, Self::Traded, Self::Gifted, Self::Inherited, Self::Built, Self::Other];
+
+    /// How the choice is shown and indexed for search. Kept in step with the
+    /// `CASE` in `0006_acquisition_type.sql` and `ACQUISITION_TYPE_OPTIONS` in
+    /// `src/features/firearms/types.ts` (027 research.md §2).
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Bought => "Bought",
+            Self::Traded => "Traded",
+            Self::Gifted => "Gift",
+            Self::Inherited => "Inherited",
+            Self::Built => "Built",
+            Self::Other => "Other",
+        }
+    }
+}
+
 impl Condition {
     /// Every grade, best first.
     pub const ALL: [Condition; 6] =
@@ -107,6 +138,8 @@ pub struct Firearm {
     pub condition: Option<Condition>,
     pub status: FirearmStatus,
     pub estimated_value: Option<i64>,
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -170,6 +203,7 @@ impl Firearm {
             condition: row.get("condition")?,
             status: row.get("status")?,
             estimated_value: row.get("estimated_value")?,
+            acquisition_type: row.get("acquisition_type")?,
             acquisition_source: row.get("acquisition_source")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
@@ -232,6 +266,8 @@ pub struct FirearmInput {
     pub condition: Option<Condition>,
     pub status: FirearmStatus,
     pub estimated_value: Option<i64>,
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -298,6 +334,7 @@ impl From<&Firearm> for FirearmInput {
             condition: firearm.condition,
             status: firearm.status,
             estimated_value: firearm.estimated_value,
+            acquisition_type: firearm.acquisition_type,
             acquisition_source: firearm.acquisition_source.clone(),
             acquisition_date: firearm.acquisition_date.clone(),
             acquisition_price: firearm.acquisition_price,
@@ -400,6 +437,12 @@ pub fn validate_firearm_input(
             EntryField::RegisteredTo => (
                 input.registered_to.as_deref().unwrap_or(""),
                 stored.map(|f| f.registered_to.as_deref().unwrap_or("")),
+            ),
+            // 027 FR-011: the maximum is also in the free-text list below,
+            // which has no exemption for a stored value.
+            EntryField::AcquisitionSource => (
+                input.acquisition_source.as_deref().unwrap_or(""),
+                stored.map(|f| f.acquisition_source.as_deref().unwrap_or("")),
             ),
         };
         if stored_value.is_some_and(|stored| stored.trim() == value.trim()) {

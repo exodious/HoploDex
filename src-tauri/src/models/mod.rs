@@ -57,6 +57,6 @@ pub mod troubleshooting_log;
 
 pub use document_attachment::DocumentAttachment;
 pub use document_opening::DocumentOpening;
-pub use firearm::{DispositionType, Firearm, FirearmInput, FirearmStatus};
+pub use firearm::{AcquisitionType, DispositionType, Firearm, FirearmInput, FirearmStatus};
 pub use insurance_policy::{InsurancePolicy, InsurancePolicyInput};
 pub use photo::Photo;

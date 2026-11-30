@@ -1,5 +1,5 @@
-//! Suggestion ranking and snapping for make, model, cartridge and caliber
-//! (004 research.md §4 and §6).
+//! Suggestion ranking and snapping for make, model, cartridge, caliber and the
+//! other entry fields (004 research.md §4 and §6).
 //!
 //! The vocabulary is read from the tables at call time and kept nowhere
 //! (004 FR-011): a value whose last record was deleted is gone from the next
@@ -23,7 +23,7 @@ use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::services::cartridges::catalog;
-use crate::services::entry_text::{EntryField, EntryWords, MAX_ENTRY_CHARS, check_entry_text};
+use crate::services::entry_text::{EntryField, EntryWords, check_entry_text};
 use crate::services::registration::BUILT_IN_FORMS;
 
 /// The most suggestions one call returns (004 research.md §4).
@@ -133,9 +133,11 @@ pub fn vocabulary_queries(field: EntryField) -> Vec<String> {
     // The shared fields are on both tables (006 FR-003, research.md §16);
     // the registration fields are the firearms' alone.
     let tables: &[&str] = match field {
-        EntryField::Make | EntryField::Model | EntryField::Caliber | EntryField::Cartridge => {
-            &["firearms", "accessories"]
-        }
+        EntryField::Make
+        | EntryField::Model
+        | EntryField::Caliber
+        | EntryField::Cartridge
+        | EntryField::AcquisitionSource => &["firearms", "accessories"],
         EntryField::RegistrationForm | EntryField::RegisteredTo => &["firearms"],
     };
     tables
@@ -231,7 +233,10 @@ fn known_spelling<'a>(vocabulary: &'a FieldVocabulary, key: &str) -> Option<(&'a
         EntryField::RegistrationForm => {
             BUILT_IN_FORMS.iter().copied().find(|name| words_key(name) == key)
         }
-        EntryField::Make | EntryField::Model | EntryField::RegisteredTo => None,
+        EntryField::Make
+        | EntryField::Model
+        | EntryField::RegisteredTo
+        | EntryField::AcquisitionSource => None,
     };
     if let Some(spelling) = from_catalog {
         return Some((spelling, ChangedBy::Catalog));
@@ -244,7 +249,7 @@ fn known_spelling<'a>(vocabulary: &'a FieldVocabulary, key: &str) -> Option<(&'a
 /// spelling that is already in use when it does.
 pub fn snap(vocabulary: &FieldVocabulary, text: &str) -> (String, Option<ChangedBy>) {
     let trimmed = text.trim();
-    if trimmed.chars().count() > MAX_ENTRY_CHARS {
+    if trimmed.chars().count() > vocabulary.field.max_chars() {
         return (trimmed.to_owned(), None);
     }
     let key = words_key(trimmed);
@@ -349,7 +354,7 @@ impl SheetSpellings {
 /// Returns the trimmed text unchanged when none knows it.
 pub fn snap_for_import(vocabulary: &FieldVocabulary, sheet: &SheetSpellings, text: &str) -> String {
     let trimmed = text.trim();
-    if trimmed.chars().count() > MAX_ENTRY_CHARS {
+    if trimmed.chars().count() > vocabulary.field.max_chars() {
         return trimmed.to_owned();
     }
     let key = words_key(trimmed);
@@ -534,7 +539,7 @@ struct Candidate {
 /// [`MAX_SUGGESTIONS`], best first, from the values on record now and the
 /// built-in ones. `make` is the make on the form: for a model, only models
 /// recorded with that make are offered, so a make that isn't on record
-/// offers none; a blank make offers them all. Text over [`MAX_ENTRY_CHARS`]
+/// offers none; a blank make offers them all. Text over the field's maximum
 /// characters matches nothing.
 pub fn suggest(
     conn: &Connection,
@@ -542,7 +547,7 @@ pub fn suggest(
     text: &str,
     make: Option<&str>,
 ) -> rusqlite::Result<Vec<Suggestion>> {
-    if text.chars().count() > MAX_ENTRY_CHARS {
+    if text.chars().count() > field.max_chars() {
         return Ok(Vec::new());
     }
     let typed = EntryWords::new(text);
@@ -556,7 +561,10 @@ pub fn suggest(
         EntryField::Cartridge => Some(&index.cartridge_slots),
         EntryField::Caliber => Some(&index.caliber_slots),
         EntryField::RegistrationForm => Some(&index.form_slots),
-        EntryField::Make | EntryField::Model | EntryField::RegisteredTo => None,
+        EntryField::Make
+        | EntryField::Model
+        | EntryField::RegisteredTo
+        | EntryField::AcquisitionSource => None,
     };
     // How many records use each built-in value, in its slot.
     let mut slot_counts = vec![0i64; slots.map_or(0, |slots| slots.by_key.len())];
@@ -654,7 +662,10 @@ pub fn suggest(
                 offer(form.name, form.slot, rank as u32 + 1, None, text_tier(&typed, &form.words));
             }
         }
-        EntryField::Make | EntryField::Model | EntryField::RegisteredTo => {}
+        EntryField::Make
+        | EntryField::Model
+        | EntryField::RegisteredTo
+        | EntryField::AcquisitionSource => {}
     }
 
     for candidate in candidates.values().filter(|candidate| candidate.make_matched) {

@@ -159,11 +159,20 @@ fn fields_serialize_in_camel_case() {
 #[test]
 fn the_registration_fields_join_the_four() {
     // 005 research.md §7.
-    assert_eq!(EntryField::ALL.len(), 6);
+    // 027 research.md §3 adds "Acquired from" after them.
+    assert_eq!(EntryField::ALL.len(), 7);
     let names: Vec<&str> = EntryField::ALL.iter().map(|f| f.ipc_name()).collect();
     assert_eq!(
         names,
-        ["make", "model", "cartridge", "caliber", "registrationForm", "registeredTo"]
+        [
+            "make",
+            "model",
+            "cartridge",
+            "caliber",
+            "registrationForm",
+            "registeredTo",
+            "acquisitionSource"
+        ]
     );
     assert_eq!(EntryField::RegistrationForm.column(), "registration_form");
     assert_eq!(EntryField::RegisteredTo.column(), "registered_to");

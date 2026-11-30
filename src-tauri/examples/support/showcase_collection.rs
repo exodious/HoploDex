@@ -21,7 +21,7 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
-use hoplodex_lib::models::firearm::{Condition, FirearmInput};
+use hoplodex_lib::models::firearm::{AcquisitionType, Condition, FirearmInput};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
 use rusqlite::Connection;
@@ -81,6 +81,7 @@ pub fn seed_showcase(conn: &Connection) {
             nickname: text("Daily"),
             notes: text("Trigger job done by a gunsmith in 2022."),
             estimated_value: Some(550),
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2021-03-14"),
             acquisition_price: Some(529),
@@ -127,6 +128,7 @@ pub fn seed_showcase(conn: &Connection) {
         FirearmInput {
             notes: text("Original, not a replica. Appraised in 2025."),
             estimated_value: Some(2_800),
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Estate sale"),
             acquisition_date: text("2018-10-06"),
             insurance_policy_id: Some(collector),
@@ -199,6 +201,7 @@ pub fn seed_showcase(conn: &Connection) {
     let osprey = add(
         FirearmInput {
             estimated_value: Some(650),
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2025-09-12"),
             acquisition_price: Some(650),

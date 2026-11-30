@@ -37,6 +37,7 @@ fn existing_firearm() -> FirearmInput {
         condition: None,
         status: FirearmStatus::Active,
         estimated_value: Some(50000),
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,

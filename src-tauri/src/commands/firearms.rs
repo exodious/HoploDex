@@ -6,7 +6,8 @@ use crate::commands::list_sort::{ListSort, SortValue};
 use crate::commands::search_terms::SearchTerms;
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{
-    DispositionType, Firearm, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
+    AcquisitionType, DispositionType, Firearm, FirearmInput, FirearmStatus, Origin,
+    validate_firearm_input,
 };
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::models::rules::{MAX_SHORT_TEXT_CHARS, check_text_length};
@@ -137,6 +138,12 @@ pub enum GroupBy {
     /// 005 FR-016: keyed by the classification's
     /// name, in the list's order, with the firearms that have none last.
     RegisteredAs,
+    /// 027 FR-013: keyed by the choice's label, in the list's order, with
+    /// the firearms that have none last.
+    AcquisitionType,
+    /// 027 FR-013: keyed by the stored Acquired from text; alphabetical,
+    /// with the firearms that have none last.
+    AcquisitionSource,
     /// 005 FR-016: keyed by the stored "Registered
     /// to" text, alphabetical; every firearm with none, classified or not,
     /// is "Unspecified" and last.
@@ -669,7 +676,7 @@ pub mod ops {
                     action_type_id, nickname, notes, accessories,
                     barrel_length_hundredths, overall_length_hundredths, weight_tenths_oz,
                     capacity, finish, condition, status, estimated_value,
-                    acquisition_source, acquisition_date, acquisition_price,
+                    acquisition_type, acquisition_source, acquisition_date, acquisition_price,
                     disposition_type, disposition_recipient, disposition_date, disposition_price,
                     insurance_policy_id, scheduled_coverage_amount,
                     origin, year_of_manufacture, country_of_manufacture, importer_name,
@@ -681,7 +688,7 @@ pub mod ops {
                     :action_type_id, :nickname, :notes, :accessories,
                     :barrel_length_hundredths, :overall_length_hundredths, :weight_tenths_oz,
                     :capacity, :finish, :condition, :status, :estimated_value,
-                    :acquisition_source, :acquisition_date, :acquisition_price,
+                    :acquisition_type, :acquisition_source, :acquisition_date, :acquisition_price,
                     :disposition_type, :disposition_recipient, :disposition_date, :disposition_price,
                     :insurance_policy_id, :scheduled_coverage_amount,
                     :origin, :year_of_manufacture, :country_of_manufacture, :importer_name,
@@ -711,6 +718,7 @@ pub mod ops {
                     ":condition": input.condition,
                     ":status": input.status,
                     ":estimated_value": input.estimated_value,
+                    ":acquisition_type": input.acquisition_type,
                     ":acquisition_source": input.acquisition_source,
                     ":acquisition_date": input.acquisition_date,
                     ":acquisition_price": input.acquisition_price,
@@ -794,6 +802,7 @@ pub mod ops {
                         condition = :condition,
                         status = :status,
                         estimated_value = :estimated_value,
+                        acquisition_type = :acquisition_type,
                         acquisition_source = :acquisition_source,
                         acquisition_date = :acquisition_date,
                         acquisition_price = :acquisition_price,
@@ -837,6 +846,7 @@ pub mod ops {
                         ":condition": input.condition,
                         ":status": input.status,
                         ":estimated_value": input.estimated_value,
+                        ":acquisition_type": input.acquisition_type,
                         ":acquisition_source": input.acquisition_source,
                         ":acquisition_date": input.acquisition_date,
                         ":acquisition_price": input.acquisition_price,
@@ -1074,7 +1084,7 @@ pub mod ops {
                         f.status, f.thumbnail_photo_id, f.estimated_value, f.insurance_policy_id,
                         f.scheduled_coverage_amount, f.origin,
                         ft.name, ft.generic_thumbnail_key, at.name, rc.name, f.registered_to,
-                        {sort_value}
+                        {sort_value}, f.acquisition_type, f.acquisition_source
                  FROM firearms f
                  JOIN firearm_types ft ON ft.id = f.firearm_type_id
                  LEFT JOIN action_types at ON at.id = f.action_type_id
@@ -1111,6 +1121,8 @@ pub mod ops {
                             OR rc.name LIKE :like ESCAPE '\\'
                             OR f.registration_form LIKE :like ESCAPE '\\'
                             OR f.registered_to LIKE :like ESCAPE '\\'
+                            OR f.acquisition_source LIKE :like ESCAPE '\\'
+                            OR (CASE f.acquisition_type WHEN 'bought' THEN 'Bought' WHEN 'traded' THEN 'Traded' WHEN 'gifted' THEN 'Gift' WHEN 'inherited' THEN 'Inherited' WHEN 'built' THEN 'Built' WHEN 'other' THEN 'Other' END) LIKE :like ESCAPE '\\'
                             OR (CASE f.origin WHEN 'domestic' THEN 'Domestic' WHEN 'imported' THEN 'Imported' WHEN 'reimported' THEN 'Re-imported' END) LIKE :like ESCAPE '\\'
                             OR (CASE WHEN f.origin = 'reimported' THEN 'United States' ELSE f.country_of_manufacture END) LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
@@ -1161,7 +1173,9 @@ pub mod ops {
                         sort_value: SortValue::from_sql(row.get(18)?),
                     };
                     let registered_to: Option<String> = row.get(17)?;
-                    Ok((summary, origin, registered_to))
+                    let acquired: (Option<AcquisitionType>, Option<String>) =
+                        (row.get(19)?, row.get(20)?);
+                    Ok((summary, origin, registered_to, acquired))
                 },
             )
             .map_err(CommandError::from_db)?;
@@ -1176,16 +1190,17 @@ pub mod ops {
         let host_labels = {
             let hosts: Vec<RecordRef> = rows_read
                 .iter()
-                .filter_map(|(summary, _, _)| graph.host_of(RecordRef::Firearm(summary.id)))
+                .filter_map(|(summary, ..)| graph.host_of(RecordRef::Firearm(summary.id)))
                 .collect();
             mounts::labels(conn, &hosts)?
         };
         let mut counts = std::collections::HashMap::new();
-        let shown_value =
-            shown_value(conn, &graph, rows_read.iter().map(|(summary, _, _)| summary))?;
+        let shown_value = shown_value(conn, &graph, rows_read.iter().map(|(summary, ..)| summary))?;
 
         let mut summaries = Vec::new();
-        for (mut summary, origin, registered_to) in rows_read {
+        for (mut summary, origin, registered_to, (acquisition_type, acquisition_source)) in
+            rows_read
+        {
             let record = RecordRef::Firearm(summary.id);
             summary.mounted_on =
                 graph.host_of(record).and_then(|host| host_labels.get(&host).cloned());
@@ -1208,6 +1223,11 @@ pub mod ops {
                 }
                 Some(GroupBy::RegisteredTo) => {
                     registered_to.unwrap_or_else(|| UNSPECIFIED.to_string())
+                }
+                Some(GroupBy::AcquisitionType) => acquisition_type
+                    .map_or_else(|| UNSPECIFIED.to_string(), |t| t.label().to_string()),
+                Some(GroupBy::AcquisitionSource) => {
+                    acquisition_source.unwrap_or_else(|| UNSPECIFIED.to_string())
                 }
                 None => "All".to_string(),
             };
@@ -1274,8 +1294,16 @@ pub mod ops {
                     order.iter().position(|name| *name == g.key).unwrap_or(order.len())
                 });
             }
-            // 005 FR-016: alphabetical by stored text, "Unspecified" last.
-            Some(GroupBy::RegisteredTo) => groups.sort_by(|a, b| {
+            // 027 FR-013: the list's order, "Unspecified" last.
+            Some(GroupBy::AcquisitionType) => {
+                let order = AcquisitionType::ALL.map(|t| t.label());
+                groups.sort_by_key(|g| {
+                    order.iter().position(|label| *label == g.key).unwrap_or(order.len())
+                });
+            }
+            // 005 FR-016 and 027 FR-013: alphabetical by stored text,
+            // "Unspecified" last.
+            Some(GroupBy::RegisteredTo | GroupBy::AcquisitionSource) => groups.sort_by(|a, b| {
                 (a.key == UNSPECIFIED, &a.key).cmp(&(b.key == UNSPECIFIED, &b.key))
             }),
             _ => groups.sort_by(|a, b| a.key.cmp(&b.key)),

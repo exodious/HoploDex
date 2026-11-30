@@ -66,6 +66,7 @@ pub fn firearm() -> FirearmInput {
         condition: None,
         status: FirearmStatus::Active,
         estimated_value: Some(850),
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: Some("1998-05-14".into()),
         acquisition_price: Some(400),

@@ -19,13 +19,13 @@ pub use crate::services::suggestions::Suggestion;
 use crate::services::suggestions::{self, ChangedBy, FieldVocabulary};
 use crate::session::scoped::ScopedSession;
 
-/// Input for `suggest_entries`: what is typed so far in one of the four
+/// Input for `suggest_entries`: what is typed so far in one of the entry
 /// fields.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct SuggestEntriesInput {
     pub field: EntryField,
-    /// May be empty; over 100 characters matches nothing.
+    /// May be empty; over the field's maximum matches nothing.
     pub text: String,
     /// Model only: the make on the form; only its models are offered (004 FR-012).
     #[serde(default)]

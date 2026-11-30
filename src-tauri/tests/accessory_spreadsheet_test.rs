@@ -138,6 +138,7 @@ fn sample_collection(db: &TestDb) -> (usize, usize) {
             caliber: ".308 Winchester".into(),
             cartridge: Some(".308 Winchester".into()),
             estimated_value: Some(2000),
+            acquisition_type: None,
             acquisition_source: Some("Gun show".into()),
             acquisition_date: Some("2022-03-04".into()),
             acquisition_price: Some(1800),

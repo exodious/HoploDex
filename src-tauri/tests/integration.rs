@@ -20,6 +20,7 @@ mod support;
 mod accessory_spreadsheet_test;
 mod accessory_test;
 mod acl_manifest_test;
+mod acquisition_test;
 mod action_type_test;
 mod amount_cap_test;
 mod app_version_test;

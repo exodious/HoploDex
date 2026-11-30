@@ -51,6 +51,7 @@ pub const FIREARM_COLUMNS: &[&str] = &[
     "accessories",
     "status",
     "estimated_value",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
@@ -100,6 +101,7 @@ pub const ACCESSORY_COLUMNS: &[&str] = &[
     "notes",
     "status",
     "estimated_value",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
@@ -155,6 +157,8 @@ pub struct FirearmExportRow {
     pub accessories: String,
     pub status: String,
     pub estimated_value: String,
+    /// 027 FR-015: the stored value, or blank.
+    pub acquisition_type: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
@@ -197,7 +201,7 @@ pub struct FirearmExportRow {
 }
 
 impl FirearmExportRow {
-    fn as_fields(&self) -> [&str; 43] {
+    fn as_fields(&self) -> [&str; 44] {
         [
             &self.record_id,
             &self.make,
@@ -213,6 +217,7 @@ impl FirearmExportRow {
             &self.accessories,
             &self.status,
             &self.estimated_value,
+            &self.acquisition_type,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
@@ -261,6 +266,8 @@ pub struct AccessoryExportRow {
     pub notes: String,
     pub status: String,
     pub estimated_value: String,
+    /// 027 FR-015: the stored value, or blank.
+    pub acquisition_type: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
@@ -276,7 +283,7 @@ pub struct AccessoryExportRow {
 }
 
 impl AccessoryExportRow {
-    fn as_fields(&self) -> [&str; 22] {
+    fn as_fields(&self) -> [&str; 23] {
         [
             &self.record_id,
             &self.kind,
@@ -288,6 +295,7 @@ impl AccessoryExportRow {
             &self.notes,
             &self.status,
             &self.estimated_value,
+            &self.acquisition_type,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
@@ -363,6 +371,7 @@ pub struct RawImportRow {
     pub accessories: Option<String>,
     pub status: Option<String>,
     pub estimated_value: Option<String>,
+    pub acquisition_type: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -406,6 +415,7 @@ pub struct RawAccessoryRow {
     pub notes: Option<String>,
     pub status: Option<String>,
     pub estimated_value: Option<String>,
+    pub acquisition_type: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -527,6 +537,7 @@ impl RawImportRow {
             accessories: take("accessories"),
             status: take("status"),
             estimated_value: take("estimated_value"),
+            acquisition_type: take("acquisition_type"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),
@@ -572,6 +583,7 @@ impl RawAccessoryRow {
             notes: take("notes"),
             status: take("status"),
             estimated_value: take("estimated_value"),
+            acquisition_type: take("acquisition_type"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),

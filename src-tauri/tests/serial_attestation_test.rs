@@ -25,6 +25,7 @@ fn base_input() -> FirearmInput {
         condition: None,
         status: FirearmStatus::Active,
         estimated_value: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
