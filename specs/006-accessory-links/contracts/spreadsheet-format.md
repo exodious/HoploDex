@@ -18,6 +18,8 @@ unchanged:
 
 ## Formula injection (CSV)
 
+_Amended 2026-11-30: every CSV field, headers included, is quoted, and the guard applies wherever a program that splits fields on `;` could start a cell: at a cell's start, after each `;` and after each line break (CR or LF) inside it. At each of those places, text that is one of the characters below, possibly behind a run of `'` and `"`, gets one `'` before it, and import removes that one `'`. Export then import returns the exact text of every cell, so the accepted ambiguity below no longer applies to an export. A file written by hand, or exported earlier, loses one `'` wherever one of those places holds a `'` before such text. A multi-line cell of `- ` bullets therefore shows a `'` on each bullet line in a CSV export. XLSX is unchanged._
+
 A spreadsheet program reads a cell that starts with `=`, `+`, `-`, `@`, a
 tab or a carriage return as a formula. The two formats differ:
 
