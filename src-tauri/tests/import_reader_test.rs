@@ -62,9 +62,9 @@ const REFUSAL_BUDGET: Duration = Duration::from_secs(5);
 /// runner, against 0.15 s in release. A workbook of sixteen sheets past the cell
 /// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, five
 /// million cells) takes 10–17 s against about 2.5 s. 008 SC-003's 5 s is a
-/// release budget (008 research.md §19), checked as written on a release build
-/// in CI (docs/development/ci.md); a debug build allows `DEBUG_FACTOR` times as
-/// long, which still catches a refusal that hangs.
+/// release budget (008 research.md §19), checked as written on the `e2e` profile
+/// in CI's E2E jobs (docs/development/testing.md); a debug build allows
+/// `DEBUG_FACTOR` times as long, which still catches a refusal that hangs.
 const SLOW_IN_DEBUG: &[&str] = &["zip-bomb", "cells-16-sheets"];
 const DEBUG_FACTOR: u32 = 12;
 /// How long a stop, a lock or a sleep may take to end the reading (008 SC-004).

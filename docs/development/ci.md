@@ -46,9 +46,9 @@ in it which ran where. The jobs run natively on pinned images (`ubuntu-26.04`,
 
 | Job | What it runs |
 |---|---|
-| Checks (Linux) | `npm run format:check`, `cargo fmt --check`, `npm run lint`, both clippys ([Linting & formatting](lint.md)), `npm test`, `cargo nextest run --features test-kdf --no-fail-fast`, `import_reader_test` on a release build, the doctests, `npm run build` |
-| Checks (Windows, macOS) | both clippys, `npm test`, nextest as above, `import_reader_test` on a release build |
-| E2E (Linux, Windows, macOS) | `npm run build`, `npm run test:e2e`, then the quit-cleanup script for that OS |
+| Checks (Linux) | `npm run format:check`, `cargo fmt --check`, `npm run lint`, both clippys ([Linting & formatting](lint.md)), `npm test`, `cargo nextest run --features test-kdf --no-fail-fast`, the doctests, `npm run build` |
+| Checks (Windows, macOS) | both clippys, `npm test`, nextest as above |
+| E2E (Linux, Windows, macOS) | `npm run build`, `npm run test:e2e`, then the quit-cleanup script for that OS, then `import_reader_test` on the `e2e` profile, even when E2E failed ([Release-only tests](testing.md#release-only-tests)) |
 | Packages (Linux) | On `ubuntu-24.04`, which sets the packages' glibc floor: `npm run bundle:linux -- --bundles deb,rpm`, which then runs `scripts/check-no-webdriver.mjs` on the binary, then `scripts/check-package.mjs --rename` checks the `.deb` installs `/usr/bin/hoplodex`, `NOTICES.txt`, the launcher entry and apport's ignore entry for it (#166), and the `.rpm` the first three, and gives each its release name (#209, RELEASING.md); then `scripts/check-linux-install.sh` installs the `.rpm` on clean `fedora:44` and `fedora:45` images and the `.deb` on clean `ubuntu:24.04` and `ubuntu:26.04` ones, with only what each declares, and fails if `ldd` finds a library missing, `xdg-open` is missing, or a library the binary links isn't declared (#208); no AppImage, since Linux ships the `.deb`, `.rpm` and Flatpak (010 FR-017) |
 | Packages (Windows) | `npm run tauri build -- --config src-tauri/tauri.bundle.conf.json --bundles nsis` (no MSI, #19), then `scripts/check-no-webdriver.mjs` on `hoplodex.exe` and `scripts/check-package.mjs --rename` on the installer (7-Zip lists `hoplodex.exe` and `NOTICES.txt`), which then takes its release name |
 | Packages (macOS) | `npm run tauri build -- --config src-tauri/tauri.bundle.conf.json --bundles app,dmg`, then `scripts/check-no-webdriver.mjs` on the binary and `scripts/check-package.mjs --rename` on the `.dmg`: the `.app` in it has `NOTICES.txt` and a valid ad-hoc signature (`codesign --verify`), and the `.dmg` then takes its release name |
@@ -66,9 +66,9 @@ here; [Test](testing.md) says when to run them.
 - **Optional: E2E on macOS.** The runner has 3 CPUs and 7 GB, which one worker
   fills, so the job runs the suite on every pull
   request but passes whatever it finds. A failure, or a hang that the step's
-  timeout (40 minutes, 5 for quit-cleanup) ends, appears in the run's summary
-  and as a warning naming each failed spec file; record it in an issue so it
-  is tracked.
+  timeout (40 minutes, 5 for quit-cleanup, 10 for the import's refusal
+  budgets) ends, appears in the run's summary and as a warning naming each
+  failed spec file or step; record it in an issue so it is tracked.
 - **Docs-only pull requests** skip each job's steps, as the audit does: a
   pull request that changes only Markdown (`*.md`) passes without them
   (`.github/actions/scope`). A change to any other file, the other workflows'
@@ -95,8 +95,8 @@ here; [Test](testing.md) says when to run them.
 be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,
 `011 SC-002`, `011 SC-006`, `014 SC-001`) or a named one
 (`import_reader_test`'s refusal and stop budgets). It is checked everywhere,
-CI included, best of three (each Checks job also checks the refusal budgets as
-written on a release build:
+CI included, best of three (each E2E job also checks the refusal budgets as
+written on the `e2e` profile:
 [Release-only tests](testing.md#release-only-tests)): a time over its budget is
 measured again, up to twice more, and the fastest kept, so a test fails only when all three tries
 are over. A burst of load on a shared machine (the dev container's host, a

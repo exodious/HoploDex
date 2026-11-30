@@ -35,7 +35,7 @@ test file refers to the shared helpers as `crate::support`,
 `crate::preview_support` and `crate::sheets`. The exceptions, each its own
 `[[test]]` in `Cargo.toml`, are the two release-only tests below,
 `performance_test` and `import_largest_test`; `import_reader_test`, which CI
-also builds on release, alone (below); `macos_screen_lock_test`,
+also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
 which has its own `main`; `portability_test` and `tiff_preview_test`,
 which set environment variables for a test. That is sound only while no
 other thread reads the environment, and `cargo test` runs a program's tests
@@ -103,14 +103,19 @@ count fails. A new loop over the work such a test guards counts its steps too.
 5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
 too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
 bomb and the sixteen-sheet workbook) twelve times as long, so there only a
-refusal that hangs fails them. CI checks every case against the 5 s as written
-by running the file on a release build on Linux, Windows and macOS
-([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each
-case's time:
+refusal that hangs fails them. Each E2E job in CI (Linux, Windows, macOS)
+checks every case against the 5 s as written by running the file on the `e2e`
+profile with the E2E build's features, so it reuses that job's build: release's
+opt-level, without fat LTO and with more codegen units, and no debug assertions
+([The CI workflow](ci.md#the-ci-workflow)). It runs after quit-cleanup, even
+when E2E failed. macOS E2E is optional, so a failure there is recorded in the
+run's summary and as a warning rather than failing the job; a release's run
+counts it. To do the same, printing each case's time (run `npm run build`
+first: `custom-protocol` embeds `dist/`):
 
 ```bash
-CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml \
-  --release --test import_reader_test -- --nocapture
+cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml \
+  --test import_reader_test -- --nocapture
 ```
 
 **The performance budgets and the largest import** run only here: the default

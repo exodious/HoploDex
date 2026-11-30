@@ -324,8 +324,8 @@ sha2 = "0.10"
 name = "integration"
 path = "tests/integration.rs"
 
-# CI checks its refusal budgets on a release build too (008 SC-003), so it is a
-# program of its own: that build compiles no other test.
+# CI's E2E jobs check its refusal budgets on the `e2e` profile too (008 SC-003),
+# so it is a program of its own: that build compiles no other test.
 [[test]]
 name = "import_reader_test"
 path = "tests/import_reader_test.rs"
