@@ -352,7 +352,7 @@ description: "Tasks for 023 value and verification dates"
 - [x] T058 Add the selection bar and the Reviews section to the walk in e2e/screenshots/screens.e2e.ts. Then, on Linux (the dev container), run `npm run build && npm run screenshots` and keep the after shots. Check the record pages' title block alignment by eye (SC-007).
 - [x] T059 [P] On macOS (the VM, under its lock, in the task's folder), run quickstart.md's automated checks and the screenshots. Check the title block alignment by eye.
 - [x] T060 [P] On Windows (the VM, under its lock, in the task's folder), run quickstart.md's automated checks and the screenshots. Check the title block alignment by eye.
-- [ ] T061 Push the before and after shots to an evidence branch (docs/development/screenshots.md). Write the PR description's `## Screenshots` section, with before and after for:
+- [x] T061 Push the before and after shots to an evidence branch (docs/development/screenshots.md). Write the PR description's `## Screenshots` section, with before and after for:
   - the record pages;
   - the lists with the selection bar;
   - the Filter and Sort menus;
