@@ -444,7 +444,7 @@ for (const theme of ["Light", "Dark"] as const) {
 
       // 023 FR-012, FR-014: the values out of date, each with its date's line.
       await filter("Over a year ago");
-      await shot(`111-collection-value-filter-${suffix}`);
+      await shot(`113-collection-value-filter-${suffix}`);
       await clickButton("Reset all");
 
       // 023 FR-007: two rows ticked, and the bar over the list.
@@ -452,7 +452,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await boxes[0].click();
       await boxes[1].click();
       await $(".hd-selection-bar").waitForExist();
-      await shot(`113-collection-selected-${suffix}`);
+      await shot(`114-collection-selected-${suffix}`);
       await clickButton("Clear selection");
     });
 
@@ -974,7 +974,7 @@ for (const theme of ["Light", "Dark"] as const) {
           .find((l) => l.textContent?.trim() === "Reviews")
           ?.scrollIntoView({ block: "start" }),
       );
-      await shot(`112-settings-reviews-${suffix}`, { fullPage: true });
+      await shot(`115-settings-reviews-${suffix}`, { fullPage: true });
 
       await closeDialog();
     });

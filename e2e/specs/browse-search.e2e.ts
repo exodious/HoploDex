@@ -607,13 +607,14 @@ describe("023 US3 - Record a Physical Check of the Collection", () => {
       timeoutMsg: "Mark verified never dated the record today",
     });
     await goTo("Accessories");
+    await search(""); // 022 US5 leaves the page searched
     await openRecordNamed("VerifyE2E Red dot");
     expect(await titleBlock("Last verified")).toBe(today);
   });
 });
 
 describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
-  it("filters by Value updated and by Last verified, each record with its date, and Reset all brings the list back (023 US2-1, US2-4, US4-2)", async () => {
+  it("filters by Value updated and by Last verified, each record with its date, Reset all brings the list back, and sorts by the value date (023 US2-1, US2-2, US2-4, US4-2)", async () => {
     // An appraisal's day typed into the form, over a year ago.
     const appraised = isoDaysFromNow(-500);
     await goTo("Collection");
@@ -655,6 +656,14 @@ describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
     await browser.waitUntil(async () =>
       (await listedNames()).includes("BrowseMossberg 500-Browse"),
     );
+
+    // 023 US2-2: sorted by the value date, oldest first; every other value
+    // here was set today, and the firearms with no value come last.
+    await sortBy("Value updated");
+    expect(await sortName()).toBe("Sort by, Value updated, oldest first");
+    expect((await listedNames())[0]).toBe("OldValE2E Rifle");
+    expect((await listedLines())[0]).toBe(`Value updated ${await shownDay(appraised)}`);
+    await sortBy("Make & model");
   });
 });
 
@@ -684,6 +693,7 @@ describe("023 US4 - Choose How Old Is Too Old", () => {
     // 023 US4-2, US5-2: the Filter menu's words follow the period, and the
     // Accessories page filters as the collection does.
     await goTo("Accessories");
+    await search(""); // 022 US5 leaves the page searched
     await filterBy("Value updated", "Over 2 years ago");
     await browser.waitUntil(
       async () => (await listedNames()).some((name) => name.startsWith("PeriodE2E Optic")),

@@ -56,3 +56,31 @@ describe("the Sort by menu (022 contracts/ui-sort.md §2, §3; 022 FR-002, FR-00
     expect(onChange).toHaveBeenCalledWith({ by: "estimated_value", direction: "asc" });
   });
 });
+
+// 023 FR-016 (023 contracts/ui-review-dates.md §6).
+describe("the Sort by menu's dates (023 US2-2, US3-5)", () => {
+  it("offers Value updated and Last verified after Last changed", () => {
+    expect(SORT_OPTIONS.map((option) => option.label).slice(-3)).toEqual([
+      "Last changed",
+      "Value updated",
+      "Last verified",
+    ]);
+  });
+
+  it("applies Oldest first when a date is chosen, and names it", async () => {
+    const user = userEvent.setup();
+    const onChange = renderMenu({ by: "make_model", direction: "asc" });
+    await user.click(screen.getByRole("button", { name: /^Sort by/ }));
+    await user.click(screen.getByRole("menuitemradio", { name: "Last verified" }));
+    expect(onChange).toHaveBeenCalledWith({ by: "verified_on", direction: "asc" });
+  });
+
+  it("words the dates' orders oldest and newest first, the usual one first", async () => {
+    const user = userEvent.setup();
+    renderMenu({ by: "value_updated_on", direction: "asc" });
+    const trigger = screen.getByRole("button", { name: "Sort by, Value updated, oldest first" });
+    await user.click(trigger);
+    const items = screen.getAllByRole("menuitemradio").map((item) => item.textContent);
+    expect(items.slice(-2)).toEqual(["Oldest first", "Newest first"]);
+  });
+});

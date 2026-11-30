@@ -31,6 +31,10 @@
 //! searched and grouped, and each of `list_accessories`' sorts, at 10,000
 //! firearms and 10,000 accessories (022 FR-014, SC-002).
 //!
+//! Feature 023 adds each date filter and each date sort, both ways, at the
+//! same scale (023 FR-022, SC-003), and marking 10,000 records verified and
+//! its Undo to the 1s action budget.
+//!
 //! Feature 003 adds opening a database, key derivation included, to the 1s
 //! action budget (003 SC-003), the first progress event of a backup, a
 //! passphrase change, a restore and a move of backups to the 100ms feedback
@@ -75,6 +79,7 @@ use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::preview::protocol_handler;
 use hoplodex_lib::services::preview::surface;
 use hoplodex_lib::services::preview::text as preview_text;
+use hoplodex_lib::services::review_dates::ReviewFilter;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::valuation::get_value_summary;
 use hoplodex_lib::session::scoped::Target;
@@ -2219,6 +2224,95 @@ fn the_photo_filter_lists_within_budget_at_10k_plus_10k_records() {
             if what == "alone" {
                 assert_eq!(count(&listed), ACCESSORY_COUNT / 2);
             }
+        }
+    }
+}
+
+// --- Feature 023: the lists by value and verification dates ----------------------
+
+/// 023 FR-022, SC-003: each date filter, and both, alone, searched and grouped,
+/// and each date sort in both directions, at 10,000 firearms and 10,000
+/// accessories, within the 500 ms search budget. Two thirds of each table get
+/// a value date and a verification date spread over 25 years, so there are
+/// dates on both sides of the cutoff and records with none.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_date_filters_and_sorts_complete_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    conn.execute_batch(
+        "UPDATE firearms SET estimated_value = id * 7 % 5000 + 1,
+             value_updated_on = date('2001-01-01', '+' || (id % 9000) || ' days'),
+             verified_on = date('2001-01-01', '+' || (id * 3 % 9000) || ' days')
+         WHERE id % 3 <> 0;
+         UPDATE accessories SET estimated_value = id * 7 % 3000 + 1,
+             value_updated_on = date('2001-01-01', '+' || (id % 9000) || ' days'),
+             verified_on = date('2001-01-01', '+' || (id * 3 % 9000) || ' days')
+         WHERE id % 3 <> 0;",
+    )
+    .unwrap();
+
+    for (which, value_updated, last_verified) in [
+        ("value", ReviewFilter::Over, ReviewFilter::Any),
+        ("verified", ReviewFilter::Any, ReviewFilter::Over),
+        ("both", ReviewFilter::Over, ReviewFilter::Over),
+    ] {
+        for (how, query, group_by) in [
+            ("alone", None, None),
+            ("searched", Some("Model"), None),
+            ("grouped by type", None, Some(GroupBy::Type)),
+        ] {
+            let input = ListFirearmsInput {
+                query: query.map(str::to_owned),
+                group_by,
+                value_updated,
+                last_verified,
+                ..Default::default()
+            };
+            let listed = within(
+                &format!("023: list_firearms filtered by {which} over, {how}"),
+                BUDGET_MS,
+                || firearm_ops::list_firearms(conn, &input).unwrap(),
+            );
+            assert!(listed.groups.iter().any(|g| !g.firearms.is_empty()));
+        }
+        let input = ListAccessoriesInput { value_updated, last_verified, ..Default::default() };
+        let listed =
+            within(&format!("023: list_accessories filtered by {which} over"), BUDGET_MS, || {
+                accessory_ops::list_accessories(conn, &input).unwrap()
+            });
+        assert!(count(&listed) > 0);
+    }
+
+    for by in [SortBy::ValueUpdatedOn, SortBy::VerifiedOn] {
+        for direction in [SortDirection::Asc, SortDirection::Desc] {
+            let sort = ListSort { by, direction };
+            for (how, query, group_by) in [
+                ("alone", None, None),
+                ("searched", Some("Model"), None),
+                ("grouped by type", None, Some(GroupBy::Type)),
+            ] {
+                let input = ListFirearmsInput {
+                    query: query.map(str::to_owned),
+                    group_by,
+                    sort,
+                    ..Default::default()
+                };
+                let listed = within(
+                    &format!("023: list_firearms sorted by {by:?} {direction:?}, {how}"),
+                    BUDGET_MS,
+                    || firearm_ops::list_firearms(conn, &input).unwrap(),
+                );
+                assert!(listed.groups.iter().any(|g| !g.firearms.is_empty()));
+            }
+            let input = ListAccessoriesInput { sort, ..Default::default() };
+            let listed = within(
+                &format!("023: list_accessories sorted by {by:?} {direction:?}"),
+                BUDGET_MS,
+                || accessory_ops::list_accessories(conn, &input).unwrap(),
+            );
+            assert_eq!(count(&listed), ACCESSORY_COUNT);
         }
     }
 }

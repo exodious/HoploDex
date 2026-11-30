@@ -197,8 +197,12 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   };
   const anyFilterOn = filtersOn(filters) > 0;
   const reviewLines = useMemo(
-    () => reviewLinesFor({ valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified }),
-    [browse.valueUpdated, browse.lastVerified],
+    () =>
+      reviewLinesFor(
+        { valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified },
+        sortedBy,
+      ),
+    [browse.valueUpdated, browse.lastVerified, sortedBy],
   );
   const shownCount = listing?.narrowed
     ? shown.filter((a) => a.status === "active").length

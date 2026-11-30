@@ -315,6 +315,8 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
       "Date acquired",
       "Date added",
       "Last changed",
+      "Value updated",
+      "Last verified",
     ]);
   });
 

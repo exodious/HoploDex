@@ -74,12 +74,13 @@ export interface ReviewLineFlags {
   verified: boolean;
 }
 
-/** The lines a list's filters call for, or none. */
+/** The lines a list's date filters or date sort call for, or none. */
 export function reviewLinesFor(
   filters: Pick<Filters, "valueUpdated" | "lastVerified">,
+  sortBy: SortBy,
 ): ReviewLineFlags | undefined {
-  const value = filters.valueUpdated !== "any";
-  const verified = filters.lastVerified !== "any";
+  const value = filters.valueUpdated !== "any" || sortBy === "value_updated_on";
+  const verified = filters.lastVerified !== "any" || sortBy === "verified_on";
   return value || verified ? { value, verified } : undefined;
 }
 
@@ -92,7 +93,9 @@ export type SortBy =
   | "acquisition_date"
   | "year_of_manufacture"
   | "created_at"
-  | "updated_at";
+  | "updated_at"
+  | "value_updated_on"
+  | "verified_on";
 
 export type SortDirection = "asc" | "desc";
 
@@ -214,6 +217,8 @@ export interface SortOption {
 
 const NEWEST = { usual: "desc", asc: "Oldest first", desc: "Newest first" } as const;
 const HIGHEST = { usual: "desc", asc: "Lowest first", desc: "Highest first" } as const;
+/** 023 FR-016: the dates to look at are the oldest. */
+const OLDEST = { usual: "asc", asc: "Oldest first", desc: "Newest first" } as const;
 
 /** The collection page's choices, in the menu's order (022 FR-001, FR-002). */
 export const SORT_OPTIONS: SortOption[] = [
@@ -224,6 +229,8 @@ export const SORT_OPTIONS: SortOption[] = [
   { value: "year_of_manufacture", label: "Year of manufacture", ...NEWEST },
   { value: "created_at", label: "Date added", ...NEWEST },
   { value: "updated_at", label: "Last changed", ...NEWEST },
+  { value: "value_updated_on", label: "Value updated", ...OLDEST },
+  { value: "verified_on", label: "Last verified", ...OLDEST },
 ];
 
 /** The Accessories page's: no year of manufacture, and its value is

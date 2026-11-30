@@ -268,6 +268,30 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
     }
   });
 
+  // 023 FR-012: sorted by a date, each record shows that date, in both layouts,
+  // after any other sort line, and the other date only while it's filtered.
+  it("shows each record's date while sorted by it, in the list and in tiles", async () => {
+    listFirearms.mockReset().mockResolvedValue({
+      groups: [
+        {
+          key: "All",
+          firearms: [
+            { ...summary, id: 81, model: "Never", estimatedValue: 500, verifiedOn: null },
+            { ...summary, id: 82, model: "Checked", estimatedValue: 500, verifiedOn: "2025-08-14" },
+          ],
+        },
+      ],
+    });
+    const sort = { by: "verified_on", direction: "asc" } as const;
+    for (const view of ["list", "tile"] as const) {
+      const { unmount } = renderWith(view, sort);
+      expect(await screen.findByText("Never verified")).toBeInTheDocument();
+      expect(screen.getByText("Verified Aug 14, 2025")).toBeInTheDocument();
+      expect(screen.queryByText(/^Value updated|^Value date/)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   function renderWith(view: BrowseState["view"], sort: BrowseState["sort"]) {
     return render(
       <CollectionContext.Provider value={collection}>

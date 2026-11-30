@@ -622,7 +622,15 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false, photos: "any", groupBy: "type", sort },
+      filter: {
+        query: "glock",
+        includeDisposed: false,
+        photos: "any",
+        groupBy: "type",
+        sort,
+        valueUpdated: "any",
+        lastVerified: "any",
+      },
     });
   });
 

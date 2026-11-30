@@ -27,6 +27,8 @@ Two headed radio groups, separated by a rule:
   | Date added | Date added | Newest first | Oldest first |
   | Last changed | Last changed | Newest first | Oldest first |
 
+  _Amended by [spec 023](../../023-value-and-audit-dates/spec.md): Value updated and Last verified follow Last changed, on both pages, Oldest first then Newest first (023 contracts/ui-review-dates.md §6)._
+
 - **Order**: the chosen field's usual order, then its other order.
 
 Choosing a field sorts by it in its usual order; choosing an order keeps the field. Either applies at once and closes the menu; Escape closes it without change. The menu opens with focus on the checked item of the first group; the arrow keys move through both groups; Enter or Space chooses. These are the shared `Menu`'s behaviours, as Group by's.
@@ -34,6 +36,8 @@ Choosing a field sorts by it in its usual order; choosing an order keeps the fie
 ## §4 The line
 
 While the list is sorted by Price paid, Date acquired, Year of manufacture, Date added or Last changed, each record that has a value for it shows one quiet line: in the list under the serial number, or the name when there is none (above "N accessories mounted"), on a tile under the caliber and serial.
+
+_Amended by [spec 023](../../023-value-and-audit-dates/spec.md): sorted by Value updated or Last verified, the record shows 023's line for that date instead, after any other (023 contracts/ui-review-dates.md §5)._
 
 | Field | Line |
 |---|---|

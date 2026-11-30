@@ -199,8 +199,12 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   };
   const anyFilterOn = filtersOn(filters) > 0;
   const reviewLines = useMemo(
-    () => reviewLinesFor({ valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified }),
-    [browse.valueUpdated, browse.lastVerified],
+    () =>
+      reviewLinesFor(
+        { valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified },
+        sortedBy,
+      ),
+    [browse.valueUpdated, browse.lastVerified, sortedBy],
   );
   // 021 FR-009: the active firearms the fetched list holds, while it is narrowed.
   const shown =

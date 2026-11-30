@@ -304,19 +304,19 @@ description: "Tasks for 023 value and verification dates"
 
 **Purpose**: the Filter and Sort entries and the lists' lines (research.md §6).
 
-- [ ] T045 Rebase onto `origin/main` once spec 021 (PR #294) and spec 022 have merged. If either hasn't, append `paused` to the status file naming it, and wait. Renumber the step if 019's `0004_policy_documents` merged first (research.md §1). Run the whole gate.
+- [x] T045 Rebase onto `origin/main` once spec 021 (PR #294) and spec 022 have merged. If either hasn't, append `paused` to the status file naming it, and wait. Renumber the step if 019's `0004_policy_documents` merged first (research.md §1). Run the whole gate.
 - [x] T046 [P] [US2] In src-tauri/tests/list_firearms_test.rs and src-tauri/tests/list_accessories_test.rs, test `valueUpdated: "over"` and `lastVerified: "over"`:
   - each period;
   - undated records included;
   - records with no value left out of the value filter;
   - disposed records only with `includeDisposed`;
   - combined with the photo filter and a search.
-- [ ] T047 [P] [US2] In src-tauri/tests/collection_sort_test.rs, test `value_updated_on` and `verified_on` in both directions:
+- [x] T047 [P] [US2] In src-tauri/tests/collection_sort_test.rs, test `value_updated_on` and `verified_on` in both directions:
   - undated first going up and last going down;
   - no value last both ways for the value date;
   - 022's ties.
-- [ ] T048 [US2] Add the filter inputs and conditions to `list_firearms` and `list_accessories`, and the two `SortBy` entries to src-tauri/src/commands/list_sort.rs (research.md §6). Make T046 and T047 pass. Extend src-tauri/tests/performance_test.rs to every new choice at 10,000 records against 500 ms.
-- [ ] T049 [US2] In src/features/browse/FilterMenu.tsx, src/features/browse/SortMenu.tsx, src/features/browse/types.ts and the two list pages:
+- [x] T048 [US2] Add the filter inputs and conditions to `list_firearms` and `list_accessories`, and the two `SortBy` entries to src-tauri/src/commands/list_sort.rs (research.md §6). Make T046 and T047 pass. Extend src-tauri/tests/performance_test.rs to every new choice at 10,000 records against 500 ms.
+- [x] T049 [US2] In src/features/browse/FilterMenu.tsx, src/features/browse/SortMenu.tsx, src/features/browse/types.ts and the two list pages:
   - add the Filter groups (contracts/ui-review-dates.md §6), worded with `reviewWords`;
   - add the Sort choices, oldest first;
   - extend `filtersOn` and Reset all.
