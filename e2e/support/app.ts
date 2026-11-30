@@ -1,6 +1,7 @@
 import { execFileSync, spawn, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import { createInterface } from "node:readline";
 import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { flatpakLauncher, flatpakMode } from "./flatpak";
@@ -64,6 +65,10 @@ interface WorkerApp {
   app: ChildProcess | undefined;
   /** What started `app`, so that a relaunch starts it the same way. */
   launcher: Launcher | undefined;
+  /** What the crash check saw, until `takeCrashes()`. */
+  crashes: string[];
+  /** The apps `killApp()` killed itself. */
+  killed: WeakSet<ChildProcess>;
 }
 
 const stateKey = Symbol.for("io.github.exodious.HoploDex.e2e.workerApp");
@@ -72,6 +77,8 @@ const state: WorkerApp = (globals[stateKey] ??= {
   port: FIRST_PORT,
   app: undefined,
   launcher: undefined,
+  crashes: [],
+  killed: new WeakSet(),
 });
 
 /**
@@ -160,14 +167,78 @@ function appEnv(): NodeJS.ProcessEnv {
 }
 
 /** Starts the built binary directly, with this process's environment (the
- * default launcher). */
+ * default launcher). Its standard error is piped, for the crash check. */
 export const binaryLauncher: Launcher = {
   start: () =>
     spawn(application, [], {
       env: appEnv(),
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: ["ignore", "inherit", "pipe"],
     }),
 };
+
+/**
+ * What a process that aborts or crashes writes to standard error. The app's
+ * WebKit processes on Linux share the app's; HoploDex's helpers don't
+ * (theirs is discarded). docs/development/e2e.md says what each OS checks.
+ */
+const CRASH_LINES = [
+  // The app's own handler of a fatal signal (platform/core_dumps.rs, Linux).
+  /ending without a core dump \(#166\)/,
+  /Segmentation fault/,
+  // glibc's heap checks, assertions and fortify.
+  /^(malloc|calloc|realloc|free|munmap_chunk|mremap_chunk|malloc_consolidate|int_malloc|_int_memalign|tcache_thread_shutdown)\(\): /,
+  /^(double free or corruption|corrupted (size vs\. prev_size|double-linked list))/,
+  /^Fatal glibc error: |malloc\.c:\d+: .*Assertion .* failed/,
+  /\*\*\* (stack smashing|buffer overflow) detected \*\*\*/,
+  // macOS's libmalloc.
+  /\bmalloc: (\*\*\* error|Heap corruption detected|double free)/,
+];
+
+/**
+ * The crash check (#166 follow-up), for an app whose standard error is piped
+ * (the binary's; the Flatpak's goes to its log). It passes that on to this
+ * worker's, and records each crash line, and the app ending any other way
+ * than a clean quit (exit code 0) or `killApp()`'s SIGKILL: a fault or an
+ * abort ends it with a signal, an exit status of 128 plus the signal (the
+ * handler above) or, on Windows, a status such as 0xc0000005.
+ */
+function watchForCrashes(child: ChildProcess) {
+  if (!child.stderr) return;
+  createInterface({ input: child.stderr }).on("line", (line) => {
+    process.stderr.write(`${line}\n`);
+    if (CRASH_LINES.some((crash) => crash.test(line))) state.crashes.push(line);
+  });
+  child.once("exit", (code, signal) => {
+    if (code === 0 || (signal === "SIGKILL" && state.killed.has(child))) return;
+    const how =
+      code === null ? `signal ${signal}` : `exit code ${code} (0x${(code >>> 0).toString(16)})`;
+    state.crashes.push(`the app ended on its own with ${how}`);
+  });
+}
+
+/** What the crash check has seen since the last call. */
+export function takeCrashes(): string[] {
+  return state.crashes.splice(0);
+}
+
+/**
+ * Fails the worker's spec file if the crash check saw anything, naming it.
+ * It works through the worker's exit status, which `afterSession` can still
+ * change: WebdriverIO only logs what a hook throws, and the last app is
+ * ended, and can still crash, after the tests have been counted.
+ */
+export function failOnCrashes() {
+  const crashes = takeCrashes();
+  if (crashes.length === 0) return;
+  console.error(
+    "E2E crash check: a process of the app aborted or crashed, so this spec file fails " +
+      `(docs/development/e2e.md). It saw:\n  ${crashes.join("\n  ")}`,
+  );
+  // The runner ends the worker with `process.exit(0)` after passing tests.
+  process.once("exit", () => {
+    process.exitCode = 1;
+  });
+}
 
 /** The launcher a launch without one uses: the one this worker last used, so
  * a relaunch starts the app the way the first launch did; else the Flatpak's
@@ -190,6 +261,7 @@ export async function launchApp(launcher: Launcher = defaultLauncher(), timeout 
   if (running(state.app)) throw new Error("the app is already running");
   clearPort(state.port);
   const child = launcher.start(state.port);
+  watchForCrashes(child);
   state.app = child;
   state.launcher = launcher;
   const deadline = Date.now() + timeout;
@@ -305,8 +377,22 @@ export async function killApp() {
         }
       }
     }
+    state.killed.add(child);
     child.kill("SIGKILL");
     await exited;
+  }
+  // The crash check reads what is left, also of an app that had ended by
+  // itself. A process the app left behind can hold the pipe open, so the
+  // wait is bounded.
+  const stderr = child?.stderr;
+  if (stderr && !stderr.closed) {
+    await new Promise<void>((resolve) => {
+      const timer = setTimeout(resolve, 2000);
+      stderr.once("close", () => {
+        clearTimeout(timer);
+        resolve();
+      });
+    });
   }
   await launcher?.afterKill?.();
 }

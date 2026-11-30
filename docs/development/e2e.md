@@ -138,6 +138,41 @@ worker at a time there by default; setting `HOPLODEX_E2E_WORKERS` higher brings 
 The harness self-heals after an interrupted prior run,
 killing anything left over on a worker's port before launching the app.
 
+## The crash check
+
+A crash of one of the app's processes fails the spec file it happens in, even
+when no test needed that process (an abort at exit once went unnoticed that
+way, #166). `e2e/support/app.ts` pipes the app's standard error, passes it on
+to the run's log, and records two things:
+
+- **A crash line** (`CRASH_LINES`): the app's own `ending without a core dump
+  (#166)`, `Segmentation fault`, glibc's heap-check, assertion and fortify
+  messages, and macOS's libmalloc errors.
+- **The app ending on its own** any other way than with exit code 0, which a
+  test that quits it gets. `killApp()`'s own SIGKILL is the one expected kill;
+  an app that had already crashed when `killApp()` ran ends another way, and
+  counts.
+
+`afterSession` then fails the spec file through the worker's exit status
+(`failOnCrashes()`), because WebdriverIO only logs what a hook throws. So the
+spec reporter can list every test as passed while the run counts the file as
+failed (`FAILED in …`). Look for `E2E crash check:` in the log, which lists
+what was seen. `e2e/support/app.test.ts` covers the check with stand-in
+processes.
+
+What it can see differs by OS:
+
+| OS | Checks | Can't see |
+|----|--------|-----------|
+| Linux | The lines, from the app and from WebKit's processes, which share its standard error. The app ending on its own: a signal, or exit status 128 plus the signal from its handler (`platform/core_dumps.rs`). | A WebKit process that dies without printing: a segfault prints nothing here, since no shell runs it. HoploDex's helpers, whose standard error the app discards. |
+| macOS | The app ending on its own: SIGSEGV, SIGBUS, SIGILL, SIGTRAP, or SIGABRT (a panic, an uncaught exception, a failed assertion). libmalloc's lines from the app. | WebKit's processes, which are launchd's XPC services and don't share its standard error. The helpers. |
+| Windows | The app ending on its own with a status other than 0: 101 for a panic, 0xc0000017 for a failed allocation, a fault's or heap check's status such as 0xc0000005 or 0xc0000374. Native crashes print no line to match. | WebView2's processes. The helpers. |
+
+The Flatpak check isn't covered: its app's output goes to a log file, and some
+of its tests end the sandbox themselves. Nor are the quit cleanup scripts, which
+start the app on their own. `npm run session` passes the lines on and fails
+nothing.
+
 ## Quit cleanup
 
 The E2E suite kills the app rather than quitting it, so a script checks
