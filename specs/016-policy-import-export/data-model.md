@@ -6,6 +6,8 @@ There is no schema change (spec Assumptions). `insurance_policies` already has `
 
 One row per policy; columns in contracts/spreadsheet-format.md. Each cell maps to a field:
 
+_Amended by [spec 026](../026-blanket-item-limit/contracts/spreadsheet-format.md): the `blanket_coverage_limit` field's column is `unscheduled_coverage_limit`, followed by three columns for the policy's other unscheduled coverage settings._
+
 | Column | `insurance_policies` field | Export | Import (into `InsurancePolicyInput`) |
 |---|---|---|---|
 | `record_id` | `uid` | always written | optional; matching (research.md §6) |

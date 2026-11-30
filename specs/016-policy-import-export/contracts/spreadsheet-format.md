@@ -110,6 +110,8 @@ Spec 015 landed first, so this feature adds the policy table to the blank spread
 - with all of `POLICY_COLUMNS` (none is export-only);
 - with these header notes:
 
+_Amended by [spec 026](../../026-blanket-item-limit/contracts/spreadsheet-format.md): the coverage limit's column is `unscheduled_coverage_limit`, its note says "The unscheduled coverage limit.", and the three columns that follow it have notes of their own._
+
 | Column | Note |
 |---|---|
 | `record_id` | Optional. Leave blank for a new policy; HoploDex gives it an ID. The ID of a policy you already have matches that policy. |
