@@ -182,9 +182,10 @@ step.
 For 023, each firearm and accessory keeps the day its value was last updated
 (`value_updated_on`) and the day it was last verified (`verified_on`). The
 record saves (`ops::create_*`, `ops::update_*`, which import calls too) work out
-the value date with `services::review_dates::value_date_to_store`: a changed
-amount is dated today unless another day was sent, an unchanged one keeps its
-day, and no amount has none (023 research.md §2). `services::review_dates` also
+the value date with `services::review_dates::value_date_to_store`: a day sent
+is stored as it is, even the stored one; with none sent, a changed amount is
+dated today and an unchanged one keeps its day; no amount has none (023
+research.md §2). `services::review_dates` also
 reads the database's two periods (`collection_settings`) and works out the
 cutoffs once, which the lists use for each summary's `valueOverdue` and
 `verificationDue` (023 research.md §5). `commands/review.rs` holds
