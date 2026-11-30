@@ -839,6 +839,12 @@ for (const theme of ["Light", "Dark"] as const) {
       await $$(".hd-policy")[0].waitForExist();
       await shot(`09-insurance-${suffix}`, { fullPage: true });
 
+      // 026 FR-011: the blanket card's list of what is over the limit per record.
+      const overLine = ".hd-policy__over button[aria-expanded]";
+      await clickEl(overLine);
+      await shot(`09d-insurance-over-limit-${suffix}`, { fullPage: true });
+      await clickEl(overLine);
+
       // 024: the Insurance page with a search on, then with no match.
       await search("heritage");
       await $(".hd-results-note*=2 policies match").waitForExist();
@@ -871,6 +877,9 @@ for (const theme of ["Light", "Dark"] as const) {
 
       await openDialog("Add policy");
       await shot(`11-add-policy-${suffix}`, { fullPage: true });
+      // 026 FR-013: the section the checkbox opens.
+      await toggle("This policy has unscheduled coverage");
+      await shot(`11a-add-policy-unscheduled-${suffix}`, { fullPage: true });
       await closeDialog();
       await goTo("Collection");
     });

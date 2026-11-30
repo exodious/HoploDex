@@ -206,6 +206,7 @@ The collector exports the collection and gets the firearms and, in their own tab
 
 - **FR-008**: Active accessories MUST count in the value summary (001 FR-015): in the collection total, in the blanket total of the blanket policy in force when not individually scheduled, and in the group of items no policy covers when uninsured, with accessories shown as their own subtotal. Disposed accessories do not count (001 FR-025).
 - **FR-009**: An accessory MUST be able to be individually scheduled under an insurance policy with its own coverage amount, through the same coverage dialog as a firearm, and is otherwise covered by the blanket policy in force (001 FR-014, FR-036). The under-insured and uninsured warnings (001 FR-016, FR-017, FR-024) and the resolution of scheduled items when a policy is deleted (001 FR-034) MUST apply to accessories as to firearms, counted together with them.
+  _Amended by [spec 026](../026-blanket-item-limit/spec.md): unscheduled coverage may leave out an accessory that is on no firearm, which is then uninsured (026 FR-006, FR-007)._
 
 **Mounting**
 

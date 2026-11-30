@@ -778,6 +778,9 @@ const POLICY_COLUMNS = [
   "policy_number",
   "insurance_company",
   "blanket_coverage_limit",
+  "limit_per_firearm_or_accessory",
+  "mounted_accessories_share_limit",
+  "covers_unattached_accessories",
   "effective_start_date",
   "effective_end_date",
   "company_contact",
@@ -801,6 +804,12 @@ function policyRow(name: string, extra: Record<string, string> = {}): Record<str
     insurance_company: "Acme Insurance",
     effective_start_date: "2020-01-01",
     effective_end_date: "2099-01-01",
+    // 026: unscheduled coverage takes its three settings with it.
+    ...(extra.blanket_coverage_limit && {
+      limit_per_firearm_or_accessory: extra.blanket_coverage_limit,
+      mounted_accessories_share_limit: "FALSE",
+      covers_unattached_accessories: "TRUE",
+    }),
     ...extra,
   };
 }
@@ -879,7 +888,11 @@ describe("016 US1 - Move a Collection With Its Policies", () => {
     fs.writeFileSync(
       policies,
       policyCsv(
-        policyRow("PolE2E Blanket", { blanket_coverage_limit: "5000" }),
+        policyRow("PolE2E Blanket", {
+          blanket_coverage_limit: "5000",
+          limit_per_firearm_or_accessory: "2500",
+          mounted_accessories_share_limit: "TRUE",
+        }),
         policyRow("PolE2E Rider", { agent_contact: "agent@example.com" }),
       ),
     );
@@ -930,6 +943,10 @@ describe("016 US1 - Move a Collection With Its Policies", () => {
     expect(await policyCardText("PolE2E Rider")).toContain("PolE2EGlock 19");
     expect(await policyCardText("PolE2E Rider")).toContain("agent@example.com");
     expect(await policyCardText("PolE2E Blanket")).toContain("PolE2E-Blanket-1");
+    // 026 US3-1: its settings came through the export and the import.
+    expect(await policyCardText("PolE2E Blanket")).toMatch(
+      /paying at most \$2,500 for each\.\s+A firearm and its mounted accessories count together\./,
+    );
     await goTo("Collection");
     await openFirearm("PolE2EGlock 19");
     await expect($(".hd-coverage*=PolE2E Rider")).toExist();
@@ -1063,7 +1080,9 @@ describe("016 US4 - Bad Policy Rows Fail Cleanly", () => {
     expect(await tally("failed")).toBe(3);
     const errors = $(".hd-row-errors");
     await expect(errors.$("li*=policy_number: Policy number is required.")).toExist();
-    await expect(errors.$("li*=These dates overlap the blanket policy BadE2E First")).toExist();
+    await expect(
+      errors.$("li*=These dates overlap the unscheduled coverage of BadE2E First"),
+    ).toExist();
     await expect(
       errors.$(
         "li*=BadE2E Rider wasn't imported (Policies, row 1), so this firearm wasn't either.",

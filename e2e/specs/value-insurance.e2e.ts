@@ -14,8 +14,9 @@ import {
 } from "../support/ui";
 import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } from "../support/ui";
 import { titleBlock } from "../support/ui";
-import { createDatabase, dialogHeightWhenOpened } from "../support/ui";
+import { createDatabase, dialogHeightWhenOpened, switchDatabase, toggle } from "../support/ui";
 import { createAccessory } from "../support/accessories";
+import { invokeCommand } from "../support/ui";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
 import { shot } from "../support/screenshots";
 
@@ -42,8 +43,13 @@ function isoDaysFromNow(days: number): string {
 interface NewPolicy {
   name: string;
   policyNumber: string;
-  /** Blank for a schedule-only policy; a limit makes it a blanket policy. */
-  blanketLimitDollars?: string;
+  /** Blank for a schedule-only policy; a limit gives it unscheduled coverage. */
+  unscheduledLimitDollars?: string;
+  /** With unscheduled coverage: the limit per firearm or accessory (the
+   * unscheduled limit unless given), and whether unattached accessories are
+   * covered (they are unless given). */
+  perRecordLimitDollars?: string;
+  unattached?: "Covered" | "Not covered";
   startDate: string;
   endDate: string;
 }
@@ -55,7 +61,16 @@ async function submitPolicy(opts: NewPolicy) {
   await fill("Policy name", opts.name);
   await fill("Policy number", opts.policyNumber);
   await fill("Insurance company", "Acme Insurance");
-  if (opts.blanketLimitDollars) await fill("Blanket coverage limit", opts.blanketLimitDollars);
+  if (opts.unscheduledLimitDollars) {
+    await toggle("This policy has unscheduled coverage");
+    await fill("Unscheduled coverage limit", opts.unscheduledLimitDollars);
+    await fill(
+      "Limit per firearm or accessory",
+      opts.perRecordLimitDollars ?? opts.unscheduledLimitDollars,
+    );
+    await choose("Separate");
+    await choose(opts.unattached ?? "Covered");
+  }
   await fill("Coverage starts", opts.startDate);
   await fill("Coverage ends", opts.endDate);
   await clickButton("Add policy");
@@ -134,7 +149,7 @@ describe("001 US3 - Track Value and Insurance Coverage (was us3-value-insurance)
     });
 
     expect(await titleBlock("Coverage")).toBe("Uninsured");
-    await expect($(".hd-coverage*=No blanket policy is in force")).toExist();
+    await expect($(".hd-coverage*=No unscheduled coverage is in force")).toExist();
 
     await goTo("Insurance");
     const gaps = await $("section*=Not covered").getText();
@@ -144,7 +159,7 @@ describe("001 US3 - Track Value and Insurance Coverage (was us3-value-insurance)
     await addPolicy({
       name: "InsE2E Blanket A",
       policyNumber: "A-1",
-      blanketLimitDollars: "100000",
+      unscheduledLimitDollars: "100000",
       startDate: "2020-01-01",
       endDate: isoDaysFromNow(365),
     });
@@ -241,12 +256,12 @@ describe("001 US3 - Track Value and Insurance Coverage (was us3-value-insurance)
 
   // InsurancePolicyForm's field error: the backend refuses an overlap and the
   // message lands on the Coverage starts field.
-  it("blocks a blanket policy overlapping another, naming it on the Coverage starts field (001 US3-12)", async () => {
+  it("blocks unscheduled coverage overlapping another policy's, naming it on the Coverage starts field (001 US3-12)", async () => {
     // Years away from the journey's policies, so the two never overlap.
     await addPolicy({
       name: "InsE2E Overlap Base",
       policyNumber: "OB-1",
-      blanketLimitDollars: "50000",
+      unscheduledLimitDollars: "50000",
       startDate: "2010-01-01",
       endDate: "2011-01-01",
     });
@@ -254,7 +269,7 @@ describe("001 US3 - Track Value and Insurance Coverage (was us3-value-insurance)
     await submitPolicy({
       name: "InsE2E Overlap New",
       policyNumber: "ON-1",
-      blanketLimitDollars: "50000",
+      unscheduledLimitDollars: "50000",
       startDate: "2010-06-01",
       endDate: "2012-01-01",
     });
@@ -657,6 +672,104 @@ describe("020 US2 - A record valued at $0 on purpose", () => {
     await expect(
       $(".hd-coverage*=Valued at $0, so there's nothing to check coverage against."),
     ).toExist();
+  });
+});
+
+describe("026 US1 - See What the Limit per Record Leaves Uncovered", () => {
+  before(async () => {
+    // A database of its own: only one unscheduled coverage can be in force.
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Unscheduled limits" });
+  });
+
+  it("flags a record over the limit per record set in the form, and opens it from the policy card's warning line (026 US1-1, US1-8)", async () => {
+    await addPolicy({
+      name: "LimitE2E Home",
+      policyNumber: "L-1",
+      unscheduledLimitDollars: "15000",
+      perRecordLimitDollars: "2500",
+      unattached: "Not covered",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(365),
+    });
+    await addFirearmWithValue({
+      make: "LimitE2E",
+      model: "Rifle",
+      serial: "LIM-1",
+      valueDollars: "4000",
+    });
+    expect(await titleBlock("Coverage")).toBe("Under-insured");
+    await expect(
+      $(".hd-coverage*=pays at most $2,500 for each firearm or accessory"),
+    ).toExist();
+
+    await goTo("Insurance");
+    const line = await $("article.hd-policy .hd-policy__over button[aria-expanded]");
+    await line.waitForExist();
+    expect(await line.getAttribute("aria-expanded")).toBe("false");
+    expect(await policyCardText("LimitE2E Home")).toContain(
+      "Over the $2,500 limit: 1 firearm",
+    );
+    await clickEl("article.hd-policy .hd-policy__over button[aria-expanded]");
+    expect(await line.getAttribute("aria-expanded")).toBe("true");
+    expect(await policyCardText("LimitE2E Home")).toContain("$1,500");
+    await shot("026-over-limit");
+
+    await clickInPolicyCard("LimitE2E Home", "LimitE2E Rifle");
+    await expect($("#record-name*=LimitE2E Rifle")).toExist();
+  });
+});
+
+describe("026 US2 - Say Whether Unscheduled Coverage Includes Unattached Accessories", () => {
+  it("shows a spare accessory uninsured until it is mounted on a firearm (026 US2-1, US2-2)", async () => {
+    // The journey above left its coverage, which doesn't cover spares, in force.
+    const optic = await createAccessory({
+      kind: "Optic",
+      make: "LimitE2E",
+      model: "Spare",
+      estimatedValue: 900,
+    });
+    // A save through the dialog reloads the collection.
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "LimitE2E",
+      model: "Carbine",
+      serial: "LIM-2",
+      valueDollars: "1000",
+    });
+    await goTo("Accessories");
+    const row = await $(".hd-row*=LimitE2E Spare");
+    await row.waitForExist();
+    expect(await row.getText()).toContain("Uninsured");
+    await goTo("Insurance");
+    expect(await $("section*=Not covered").getText()).toContain(
+      "doesn't cover accessories that aren't mounted on a firearm",
+    );
+
+    const firearms = (await invokeCommand("list_firearms", { input: {} })) as {
+      groups: { firearms: { id: number; model: string }[] }[];
+    };
+    const carbine = firearms.groups
+      .flatMap((group) => group.firearms)
+      .find((firearm) => firearm.model === "Carbine")!;
+    await invokeCommand("mount_record", {
+      input: {
+        item: { kind: "accessory", id: optic },
+        host: { kind: "firearm", id: carbine.id },
+      },
+    });
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "LimitE2E",
+      model: "Reload",
+      serial: "LIM-3",
+      valueDollars: "100",
+    });
+    await goTo("Accessories");
+    await browser.waitUntil(
+      async () => (await $(".hd-row*=LimitE2E Spare").getText()).includes("Covered"),
+      { timeoutMsg: "the mounted optic never showed Covered" },
+    );
   });
 });
 
