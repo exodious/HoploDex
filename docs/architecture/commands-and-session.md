@@ -20,6 +20,15 @@ session without writing. Session housekeeping uses
 and `examples/human_seed.rs` call `ops` directly, so they exercise the same code
 paths as the app.
 
+An import and a resolution of its conflicts save in transactions of
+`IMPORT_BATCH_ROWS` rows (`commands/import_export.rs`, `Batch`, #96), inside the
+one `write_open` that holds the session. Each row has its own savepoint in the
+batch; a stop or a failure commits the rows before it, so a lock at sleep still
+leaves whole rows (003 FR-037), and `details.importedCount` counts committed
+records only (an error SQLite answers by rolling the transaction back loses the
+batch in progress). The mounts, made after the rows, are batched the same way.
+What a process that dies, or a failed commit, loses is the batch in progress.
+
 `commands/list_sort.rs` (022) holds what `list_firearms` and
 `list_accessories` take to sort by: a closed set of fields and a direction,
 turned into each statement's `ORDER BY` and the column that carries the sorted

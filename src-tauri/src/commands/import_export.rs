@@ -3,7 +3,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use rusqlite::{Connection, OptionalExtension, named_params};
+use rusqlite::{Connection, OptionalExtension, Transaction, named_params};
 use serde::{Deserialize, Serialize};
 use tauri::{Emitter, Manager};
 
@@ -2268,13 +2268,14 @@ pub mod ops {
     /// mount that can't be made never fails the row: the record stays
     /// unmounted and a warning names the row and the reason. The graph is
     /// loaded once and kept current, so each mount is checked against the
-    /// ones before it. `stop` is asked before each mount.
+    /// ones before it. `before_each` is called before each mount, and its
+    /// error (a stop) ends the mounting.
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
         outcomes: &HashMap<String, RecordRef>,
         warnings: &mut Vec<RowError>,
-        stop: &dyn Fn() -> Result<(), CommandError>,
+        before_each: &mut dyn FnMut() -> Result<(), CommandError>,
     ) -> Result<(), CommandError> {
         if requests.is_empty() {
             return Ok(());
@@ -2282,7 +2283,7 @@ pub mod ops {
         let mut graph = MountGraph::load(conn)?;
         let (by_uid, active) = record_index(conn)?;
         for request in requests {
-            stop()?;
+            before_each()?;
             let warn = |warnings: &mut Vec<RowError>, message: String| {
                 warnings.push(RowError {
                     table: request.table,
@@ -2406,6 +2407,128 @@ pub mod ops {
         mount_ops::dispose_chain(conn, existing, disposition, &with, save)
     }
 
+    /// How many rows an import, or a resolution of its conflicts, saves in
+    /// one transaction (issue #96). A commit is a large part of what saving a
+    /// row costs; what isn't committed yet is what a crash or a full disk
+    /// loses. A stop, and so a sleep, waits for no more rows: it commits. The
+    /// mounts made after the rows are committed as many at a time.
+    pub const IMPORT_BATCH_ROWS: usize = 100;
+
+    /// The transaction an import's rows are saved in. Each row stands or
+    /// falls on its own inside it, and a stop or a failure commits the rows
+    /// before it, so what is saved is whole rows (003 FR-037). Dropped open,
+    /// it rolls back.
+    struct Batch<'a> {
+        conn: &'a Connection,
+        open: Option<Transaction<'a>>,
+        rows: usize,
+        /// Records saved by the rows so far, committed or not.
+        saved: u64,
+        /// Those of them committed: what an error reports as saved.
+        committed: u64,
+        /// Told `committed` when a commit raises it.
+        on_commit: &'a dyn Fn(u64),
+    }
+
+    impl<'a> Batch<'a> {
+        fn new(conn: &'a Connection, on_commit: &'a dyn Fn(u64)) -> Self {
+            Self { conn, open: None, rows: 0, saved: 0, committed: 0, on_commit }
+        }
+
+        /// SQLite rolls the whole transaction back after some errors (a full
+        /// disk, an I/O error): the batch is then lost, and nothing more may
+        /// be saved outside it.
+        fn check_open(&self) -> Result<(), CommandError> {
+            if self.open.is_some() && self.conn.is_autocommit() {
+                log::error!("import: the database rolled back the rows not yet committed");
+                return Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."));
+            }
+            Ok(())
+        }
+
+        fn begin(&mut self) -> Result<(), CommandError> {
+            self.check_open()?;
+            if self.open.is_none() {
+                self.open = Some(self.conn.unchecked_transaction().map_err(CommandError::from_db)?);
+            }
+            Ok(())
+        }
+
+        /// Runs one row's saves in the batch, all of them or none.
+        fn row<T>(
+            &mut self,
+            body: impl FnOnce() -> Result<T, CommandError>,
+        ) -> Result<T, CommandError> {
+            self.begin()?;
+            mounts::atomically(self.conn, body)
+        }
+
+        /// [`row`](Self::row) for a row of the file: only a failure of the
+        /// whole run is an error to roll back.
+        fn import_row(
+            &mut self,
+            body: impl FnOnce() -> Result<Imported, Fail>,
+        ) -> Result<Imported, Fail> {
+            self.row(|| match body() {
+                Err(Fail::Fatal(e)) => Err(e),
+                other => Ok(other),
+            })?
+        }
+
+        /// Ends a row, `saved` records now saved in all, and commits a full
+        /// batch.
+        fn end_row(&mut self, saved: u64) -> Result<(), CommandError> {
+            self.saved = saved;
+            self.rows += 1;
+            if self.rows < IMPORT_BATCH_ROWS {
+                return Ok(());
+            }
+            self.commit().map_err(|e| e.with_imported_count(self.committed))
+        }
+
+        fn commit(&mut self) -> Result<(), CommandError> {
+            self.check_open()?;
+            let Some(transaction) = self.open.take() else { return Ok(()) };
+            self.rows = 0;
+            transaction.commit().map_err(CommandError::from_db)?;
+            if self.saved > self.committed {
+                self.committed = self.saved;
+                (self.on_commit)(self.committed);
+            }
+            Ok(())
+        }
+
+        /// Called before each mount: commits a full batch, and sees that one
+        /// is open for the mount.
+        fn next_mount(&mut self) -> Result<(), CommandError> {
+            self.end_row(self.saved)?;
+            self.begin()
+        }
+
+        /// The run ends on `error`: the rows before it are committed, if the
+        /// database still can, and the error says how many are saved.
+        fn end_on(&mut self, error: CommandError) -> CommandError {
+            // The first error is the one to report.
+            if let Err(e) = self.commit() {
+                log::error!("import: could not commit the rows before the failure: {}", e.code);
+            }
+            error.with_imported_count(self.committed)
+        }
+
+        /// The rows' saving is stopped: the rows done are committed, and the
+        /// stop says how many are saved. A commit that fails is the error.
+        fn stop(&mut self) -> CommandError {
+            match self.commit() {
+                Ok(()) => CommandError::operation_stopped(
+                    OperationKind::Import,
+                    Some(self.committed),
+                    None,
+                ),
+                Err(e) => e.with_imported_count(self.committed),
+            }
+        }
+    }
+
     /// The report being built, and what a landed row adds to it.
     struct Run {
         session_id: String,
@@ -2438,7 +2561,6 @@ pub mod ops {
             table: ImportTable,
             row: usize,
             result: Result<Imported, Fail>,
-            record_imported: &dyn Fn(u64),
         ) -> Result<(), CommandError> {
             let imported = match result {
                 Err(Fail::Fatal(e)) => return Err(e),
@@ -2467,7 +2589,6 @@ pub mod ops {
                         ImportTable::Policies => self.imported_policy_count += 1,
                         ImportTable::Firearms => {}
                     }
-                    record_imported(self.imported_count as u64);
                     if let Some(message) = warning {
                         self.warnings.push(RowError { table, row, message });
                     }
@@ -2861,10 +2982,12 @@ pub mod ops {
     /// [`import_collection`] on the tables the files hold, already read
     /// (`import_reader::read_files`, outside the session's lock), checking
     /// `is_cancelled` between rows and
-    /// reporting each imported row to `record_imported`. Each row is saved
-    /// on its own, so a stop keeps every row imported before it, and fails
+    /// reporting to `record_imported` how many rows are saved, after each
+    /// commit. Rows are committed [`IMPORT_BATCH_ROWS`] at a time, and each
+    /// is saved whole or not at all; a stop commits the rows before it, so it
+    /// keeps every row imported before it, and fails
     /// with `OPERATION_STOPPED` and their number (003 FR-037); any other
-    /// error after a row is saved carries their number too
+    /// error after a row is saved carries the number committed
     /// (`details.importedCount`). The firearm
     /// table's rows come first, then the accessory table's, then the mounts
     /// (006 research.md §17, §18).
@@ -2901,22 +3024,16 @@ pub mod ops {
             outcomes: HashMap::new(),
         };
         let mut done = 0;
-        let stopped = |run: &Run| {
-            CommandError::operation_stopped(
-                OperationKind::Import,
-                Some(run.imported_count as u64),
-                None,
-            )
-        };
+        let mut batch = Batch::new(conn, record_imported);
 
         // 016 FR-011: the policies first, so the other tables' rows find the
         // policies this import created or matched.
         let mut policies = PolicyNames::new();
         for (index, raw) in policy_rows.iter().enumerate() {
             if is_cancelled() {
-                return Err(stopped(&run));
+                return Err(batch.stop());
             }
-            let result = import_policy_row(conn, raw, &run.seen);
+            let result = batch.import_row(|| import_policy_row(conn, raw, &run.seen));
             let outcome = match &result {
                 Ok(imported) => match imported.landed.target() {
                     Target::Policy(id) => Some(PolicyOutcome::Policy(id)),
@@ -2928,33 +3045,36 @@ pub mod ops {
             if let Some(outcome) = outcome {
                 note_policy(&mut policies, raw.name.as_deref(), outcome);
             }
-            let landed = run.land(ImportTable::Policies, index + 1, result, record_imported);
-            landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
+            run.land(ImportTable::Policies, index + 1, result).map_err(|e| batch.end_on(e))?;
+            batch.end_row(run.imported_count as u64)?;
             done += 1;
             on_progress(done, total);
         }
         for (index, raw) in firearm_rows.iter().enumerate() {
             if is_cancelled() {
-                return Err(stopped(&run));
+                return Err(batch.stop());
             }
-            let result = import_firearm_row(conn, &snapping, &policies, raw, &run.seen);
-            let landed = run.land(ImportTable::Firearms, index + 1, result, record_imported);
-            landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
+            let result =
+                batch.import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
+            run.land(ImportTable::Firearms, index + 1, result).map_err(|e| batch.end_on(e))?;
+            batch.end_row(run.imported_count as u64)?;
             done += 1;
             on_progress(done, total);
         }
         for (index, raw) in accessory_rows.iter().enumerate() {
             if is_cancelled() {
-                return Err(stopped(&run));
+                return Err(batch.stop());
             }
-            let result = import_accessory_row(conn, &snapping, &policies, raw, &run.seen);
-            let landed = run.land(ImportTable::Accessories, index + 1, result, record_imported);
-            landed.map_err(|e| e.with_imported_count(run.imported_count as u64))?;
+            let result = batch
+                .import_row(|| import_accessory_row(conn, &snapping, &policies, raw, &run.seen));
+            run.land(ImportTable::Accessories, index + 1, result).map_err(|e| batch.end_on(e))?;
+            batch.end_row(run.imported_count as u64)?;
             done += 1;
             on_progress(done, total);
         }
 
         // A stop from here keeps every row, and reports them all.
+        batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
         let imported = run.imported_count as u64;
         let stop = || {
             if is_cancelled() {
@@ -2964,8 +3084,21 @@ pub mod ops {
             }
         };
         let saved = |e: CommandError| e.with_imported_count(imported);
-        resolve_mounts(conn, &run.mount_requests, &run.outcomes, &mut run.warnings, &stop)
-            .map_err(saved)?;
+        // Batched as the rows are. A mount is a single statement's change, so
+        // it needs no savepoint of its own to stand or fall whole.
+        let mut before_mount = || {
+            stop()?;
+            batch.next_mount()
+        };
+        resolve_mounts(
+            conn,
+            &run.mount_requests,
+            &run.outcomes,
+            &mut run.warnings,
+            &mut before_mount,
+        )
+        .map_err(|e| batch.end_on(e))?;
+        batch.commit().map_err(saved)?;
         let source = |table| match table {
             ImportTable::Firearms => firearm_place.clone(),
             ImportTable::Accessories => accessory_place.clone(),
@@ -3054,10 +3187,11 @@ pub mod ops {
     }
 
     /// [`resolve_import_conflicts`], checking `is_cancelled` before each
-    /// conflict, and reporting the number of records saved so
-    /// far (each overwrite and duplicate) to `record_saved`. Each is saved on
-    /// its own, so a stop keeps every one saved before it, makes their
-    /// mounts, and fails with `OPERATION_STOPPED`, their number in
+    /// conflict, and reporting to `record_saved` the number of records saved
+    /// so far (each overwrite and duplicate), after each commit. They are
+    /// committed [`IMPORT_BATCH_ROWS`] at a time, and each is saved whole or
+    /// not at all; a stop commits those before it, so it keeps every one saved
+    /// before it, makes their mounts, and fails with `OPERATION_STOPPED`, their number in
     /// `importedCount` and the number of matching rows left undecided in
     /// `undecidedCount`, and the number of saved rows whose "Mounted on"
     /// cell couldn't be applied in `unmountedCount` (issue #249); any other
@@ -3089,8 +3223,7 @@ pub mod ops {
         let mut warnings = Vec::new();
         let mut mount_requests = Vec::new();
         let mut saved_count = 0;
-        let stopped =
-            |saved: u64| CommandError::operation_stopped(OperationKind::Import, Some(saved), None);
+        let mut batch = Batch::new(conn, record_saved);
         // The matching rows a stop leaves undecided (issue #249).
         let mut unreached = None;
         let mut pending = pending.into_iter();
@@ -3133,7 +3266,7 @@ pub mod ops {
             // The record saved (a policy is none: it is never mounted), and
             // its warning.
             let outcome: Result<(Option<RecordRef>, Option<String>), CommandError> =
-                match (&conflict.new_input, conflict.existing) {
+                batch.row(|| match (&conflict.new_input, conflict.existing) {
                     (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
                         let saved = if overwrite {
                             replace(
@@ -3171,12 +3304,11 @@ pub mod ops {
                     }
                     // A conflict's input and its record are of one kind.
                     _ => Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")),
-                };
+                });
             match outcome {
                 Ok((saved, message)) => {
                     resolved_count += 1;
                     saved_count += 1;
-                    record_saved(saved_count);
                     if let Some(message) = message {
                         warnings.push(RowError {
                             table: conflict.table,
@@ -3192,6 +3324,7 @@ pub mod ops {
                             cell: cell.clone(),
                         });
                     }
+                    batch.end_row(saved_count)?;
                 }
                 Err(e) if e.code == "VALIDATION_ERROR" => {
                     unresolved.push(RowError {
@@ -3201,18 +3334,20 @@ pub mod ops {
                     });
                     still_open.push(conflict);
                 }
-                Err(e) => return Err(e.with_imported_count(saved_count)),
+                Err(e) => return Err(batch.end_on(e)),
             }
         }
+        batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
         let before_mounts = warnings.len();
-        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &|| Ok(()))
-            .map_err(|e| e.with_imported_count(saved_count))?;
+        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &mut || batch.next_mount())
+            .map_err(|e| batch.end_on(e))?;
+        batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {
             // The import is closed: its files are imported again to decide them.
-            let mut err = stopped(saved_count);
+            let mut err = batch.stop();
             if let Some(details) = err.details.as_mut() {
                 details["undecidedCount"] = (unreached + unresolved.len()).into();
                 details["unmountedCount"] = (warnings.len() - before_mounts).into();

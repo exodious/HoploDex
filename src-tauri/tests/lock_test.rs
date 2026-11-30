@@ -18,6 +18,7 @@ use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backups_ops;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
+use hoplodex_lib::commands::import_export::ops::IMPORT_BATCH_ROWS;
 use hoplodex_lib::commands::import_export::{ImportFile, ImportSessionStore, ops as import_export};
 use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::db;
@@ -616,6 +617,88 @@ fn a_sleep_stops_an_import_after_the_row_in_progress() {
     )));
     world.open();
     assert_eq!(world.firearm_count(), 2, "the rows imported before the stop are kept");
+}
+
+/// A firearm file of `rows` rows, written in the world's folder.
+fn import_file_of(world: &World, rows: usize) -> PathBuf {
+    let file = world.dir.path().join("import.csv");
+    let rows: Vec<String> =
+        (1..=rows).map(|n| support::csv_firearm("Colt", "Python", &format!("P{n}"), &[])).collect();
+    fs::write(&file, support::csv_file(&rows)).unwrap();
+    file
+}
+
+#[test]
+fn a_sleep_part_way_through_an_import_s_batch_keeps_and_counts_its_rows() {
+    // Issue #96: rows are committed in batches; the one in progress is
+    // committed before the database closes.
+    const STOP_AFTER: usize = IMPORT_BATCH_ROWS + IMPORT_BATCH_ROWS / 2;
+    let world = World::new();
+    world.create();
+    let file = import_file_of(&world, 2 * IMPORT_BATCH_ROWS);
+    let operation = world.session.operations().begin(OperationKind::Import, None).unwrap();
+    let mut sleeper = None;
+
+    let imported = import_export::import_in_session(
+        &world.session,
+        world.session.current_id(),
+        support::read_import(&file, SpreadsheetFormat::Csv),
+        &mut |processed, _| {
+            if processed == STOP_AFTER {
+                sleeper = Some(world.sleep_from_another_thread());
+            }
+        },
+        &|| operation.is_cancelled(),
+        &|count| operation.record_done(count),
+    );
+    drop(operation);
+    sleeper.unwrap().join().unwrap();
+
+    let stopped = imported.unwrap_err();
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    assert_eq!(stopped.details.as_deref().unwrap()["importedCount"], json!(STOP_AFTER));
+    assert!(!world.session.is_open());
+    assert!(world.notices().contains(&stopped_notice(
+        &world,
+        "import",
+        json!({ "importedCount": STOP_AFTER })
+    )));
+    world.open();
+    assert_eq!(world.firearm_count(), STOP_AFTER as i64);
+}
+
+#[test]
+fn a_lock_during_an_import_waits_for_it_and_keeps_every_row() {
+    const ROWS: usize = 2 * IMPORT_BATCH_ROWS + 10;
+    let world = World::new();
+    world.create();
+    let file = import_file_of(&world, ROWS);
+    let operation = world.session.operations().begin(OperationKind::Import, None).unwrap();
+    let id = world.session.current_id();
+    let mut locker = None;
+
+    let imported = import_export::import_in_session(
+        &world.session,
+        id,
+        support::read_import(&file, SpreadsheetFormat::Csv),
+        &mut |processed, _| {
+            if processed == IMPORT_BATCH_ROWS + 1 {
+                let (session, machine) = (Arc::clone(&world.session), Arc::clone(&world.machine));
+                locker = Some(thread::spawn(move || {
+                    lifecycle::lock(&session, id, &machine, CloseReason::LockedByUser, None)
+                }));
+            }
+        },
+        &|| operation.is_cancelled(),
+        &|count| operation.record_done(count),
+    );
+    drop(operation);
+    locker.unwrap().join().unwrap().unwrap();
+
+    assert_eq!(imported.unwrap().imported_count, ROWS, "a lock stops no import");
+    assert!(!world.session.is_open());
+    world.open();
+    assert_eq!(world.firearm_count(), ROWS as i64);
 }
 
 #[test]
