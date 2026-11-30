@@ -342,7 +342,7 @@ description: "Tasks for 023 value and verification dates"
   - docs/attack-surface.md per research.md §14;
   - docs/architecture/ (the new commands, `review_dates`, the selection);
   - the `_Amended by [spec 023](../023-value-and-audit-dates/spec.md): …_` notes in specs/001 (record fields, spreadsheet format, value summary), specs/003 (collection settings), specs/006 (accessory fields and columns), specs/015 (the blank spreadsheet), specs/020 (the line under its own) and, after T045, specs/021 (the Filter menu's groups) and specs/022 (the two sort choices and their order).
-- [ ] T057 On Linux (the dev container), run the whole gate:
+- [x] T057 On Linux (the dev container), run the whole gate:
   - `npm run lint`;
   - the Rust format check and clippy (docs/development/lint.md);
   - `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf`;
