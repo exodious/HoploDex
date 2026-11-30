@@ -839,6 +839,16 @@ for (const theme of ["Light", "Dark"] as const) {
       await $$(".hd-policy")[0].waitForExist();
       await shot(`09-insurance-${suffix}`, { fullPage: true });
 
+      // 024: the Insurance page with a search on, then with no match.
+      await search("heritage");
+      await $(".hd-results-note*=2 policies match").waitForExist();
+      await shot(`09b-insurance-search-${suffix}`, { fullPage: true });
+      await search("zzz");
+      await $(".hd-results-note*=No policies match").waitForExist();
+      await shot(`09c-insurance-search-none-${suffix}`);
+      await search("");
+      await $(".hd-results-note").waitForExist({ reverse: true });
+
       await clickEl("button.hd-policy__open=Collector Schedule");
       await $(".hd-backlink").waitForExist();
       // 019 FR-002, FR-013: its documents in the column beside the card.

@@ -1,7 +1,10 @@
+use std::collections::HashSet;
+
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde::Deserialize;
 
 use crate::commands::CommandError;
+use crate::commands::search_terms::SearchTerms;
 use crate::commands::{accessories, firearms};
 use crate::models::accessory::Accessory;
 use crate::models::firearm::{Firearm, FirearmStatus};
@@ -116,11 +119,56 @@ pub mod ops {
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
-    /// [`list_policies`] with each policy's derived status as of today.
-    pub fn list_policy_views(conn: &Connection) -> Result<Vec<InsurancePolicyView>, CommandError> {
+    /// The ids a policy search matches. Its short-search lookup of a policy's
+    /// document names reads only `idx_document_attachments_policy`
+    /// (`query_plan_test`): a row's name is stored after its file, so reading
+    /// the row would read the whole file first.
+    pub const POLICY_MATCH_SQL: &str = "SELECT p.id FROM insurance_policies p
+     WHERE (:short = 0 AND p.id IN
+               (SELECT rowid FROM insurance_policies_fts WHERE insurance_policies_fts MATCH :query))
+        OR (:short = 0 AND p.id IN (SELECT d.policy_id FROM document_attachments d WHERE d.id IN (SELECT rowid FROM document_names_fts WHERE document_names_fts MATCH :query)))
+        OR (:short = 1 AND (
+            p.name LIKE :like ESCAPE '\\'
+            OR p.policy_number LIKE :like ESCAPE '\\'
+            OR p.insurance_company LIKE :like ESCAPE '\\'
+            OR p.company_contact LIKE :like ESCAPE '\\'
+            OR p.agent_name LIKE :like ESCAPE '\\'
+            OR p.agent_contact LIKE :like ESCAPE '\\'
+            OR p.notes LIKE :like ESCAPE '\\'))
+        OR (:short = 1 AND EXISTS (SELECT 1 FROM document_attachments d WHERE d.policy_id = p.id AND d.original_filename LIKE :like ESCAPE '\\'))";
+
+    /// 024 FR-002 to FR-005 (024 research.md §2): the ids of the policies
+    /// with the text in one of their seven text fields or in one of their own
+    /// documents' names, never through a record they cover.
+    fn matching_policy_ids(
+        conn: &Connection,
+        terms: &SearchTerms,
+    ) -> Result<HashSet<i64>, CommandError> {
+        // `:short` short-circuits each `MATCH`, which errors on the empty
+        // string a short search binds.
+        let mut stmt = conn.prepare(POLICY_MATCH_SQL).map_err(CommandError::from_db)?;
+        let ids = stmt
+            .query_map(
+                named_params! { ":short": terms.short, ":query": terms.fts, ":like": terms.like },
+                |row| row.get(0),
+            )
+            .map_err(CommandError::from_db)?;
+        ids.collect::<Result<_, _>>().map_err(CommandError::from_db)
+    }
+
+    /// [`list_policies`] with each policy's derived status as of today; with
+    /// a `query` that isn't blank, only those it matches (024 FR-007: in the
+    /// same order and shape).
+    pub fn list_policy_views(
+        conn: &Connection,
+        query: Option<&str>,
+    ) -> Result<Vec<InsurancePolicyView>, CommandError> {
+        let terms = SearchTerms::new(query);
+        let matching = terms.has_query.then(|| matching_policy_ids(conn, &terms)).transpose()?;
         let context = load_context(conn)?;
         Ok(list_policies(conn)?
             .into_iter()
+            .filter(|policy| matching.as_ref().is_none_or(|ids| ids.contains(&policy.id)))
             .filter_map(|policy| {
                 let status = context.policies.get(&policy.id)?.clone();
                 Some(InsurancePolicyView { policy, status })
@@ -490,12 +538,11 @@ pub mod ops {
         conn.execute("DELETE FROM insurance_policies WHERE id = :id", named_params! { ":id": id })
             .map_err(CommandError::from_db)?;
         tx.commit().map_err(CommandError::from_db)?;
-        // Their names were in the document-names index: merge it and return
-        // their space, leaving none of them behind, as deleting a firearm
-        // does (019 research.md §4).
-        if impact.document_count > 0 {
-            crate::db::reclaim_deleted_record(conn);
-        }
+        // Its words were in the policy search index, and its documents' names
+        // in the document-names index: merge them and return the space,
+        // leaving none of them behind, as deleting a firearm does
+        // (019 research.md §4; 024 FR-012).
+        crate::db::reclaim_deleted_record(conn);
         Ok(DeletePolicyResult { deleted: true, moved_count, unscheduled_count })
     }
 
@@ -550,9 +597,10 @@ pub mod ops {
 
 #[tauri::command]
 pub async fn list_insurance_policies(
+    query: Option<String>,
     session: ScopedSession,
 ) -> Result<Vec<InsurancePolicyView>, CommandError> {
-    session.read(ops::list_policy_views)
+    session.read(|conn| ops::list_policy_views(conn, query.as_deref()))
 }
 
 #[tauri::command]

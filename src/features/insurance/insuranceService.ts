@@ -10,8 +10,16 @@ import type {
   ValueSummary,
 } from "./types";
 
-export function listInsurancePolicies(scope: SessionScope): Promise<InsurancePolicy[]> {
-  return scope.invoke<InsurancePolicy[]>("list_insurance_policies");
+/** Every policy, or with `query` those it matches by a text field or a
+ * document's name (024 FR-002, FR-005). */
+export function listInsurancePolicies(
+  scope: SessionScope,
+  query?: string,
+): Promise<InsurancePolicy[]> {
+  return scope.invoke<InsurancePolicy[]>(
+    "list_insurance_policies",
+    query === undefined ? undefined : { query },
+  );
 }
 
 export function createInsurancePolicy(

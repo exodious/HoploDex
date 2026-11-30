@@ -17,7 +17,7 @@ The Insurance page gets the shared search box under its "Policies" heading. A se
 
 **Primary Dependencies**: Tauri 2, rusqlite with SQLCipher (FTS5, trigram). No new dependency.
 
-**Storage**: one new upgrade step, `0005_policy_search`: a full-text index and its three triggers. No table or column changes (data-model.md).
+**Storage**: one new upgrade step, `0005_policy_search`: a full-text index and its three triggers, and the policy documents' index widened to hold their names. No table or column changes (data-model.md).
 
 **Testing**: `cargo nextest` integration tests on real SQLCipher databases (a new `policy_search_test.rs`; `release_upgrade_test.rs`, `deletion_wipe_test.rs`; a release-only timing in `performance_test.rs`); Vitest for the page and the shell; WebdriverIO E2E
 

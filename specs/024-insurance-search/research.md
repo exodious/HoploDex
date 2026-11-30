@@ -36,4 +36,8 @@
 
 ## §6. Performance
 
-One statement over at most a few hundred policies and the two indexes. Short searches scan the policies' columns and, per policy, its documents through `idx_document_attachments_policy`; the file bytes are not read (SQLite reads a row's overflow pages only for columns it needs, and `original_filename` follows `file_bytes` in the row, so the release timing at 5,000 policy documents is what settles it). The command also loads the insurance context for each policy's status, which `get_value_summary` already does within its budget at 10,000 records.
+One statement over at most a few hundred policies and the two indexes. A search of three or more characters goes through the trigram indexes. A shorter one scans the policies' columns and each policy's document names.
+
+A document's name is stored after its bytes in its row, so SQLite would read a whole file to reach the name. The first release timing showed it: about 245 ms for a short search with only 100 MiB of policy documents, which real documents would multiply many times over. **Decision**: the step redefines `idx_document_attachments_policy` as `(policy_id, original_filename)`, so a short search reads names from the index alone (`query_plan_test.rs` holds it to that). **Alternative**: moving `file_bytes` to the end of the row, a table rebuild that rewrites every file.
+
+The command also loads the insurance context for each policy's status, which `get_value_summary` already does within its budget at 10,000 records.

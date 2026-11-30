@@ -1,6 +1,6 @@
 # Data Model: Search the Insurance Page
 
-No table or column changes. Upgrade step `0005_policy_search` adds:
+No table or column changes. Upgrade step `0005_policy_search` makes these changes:
 
 ## Virtual table: `insurance_policies_fts`
 
@@ -9,6 +9,10 @@ External-content FTS5 over `insurance_policies` (`content_rowid = 'id'`), `token
 Columns: `name`, `policy_number`, `insurance_company`, `company_contact`, `agent_name`, `agent_contact`, `notes`.
 
 Triggers: `insurance_policies_fts_after_insert`, `_after_delete`, `_after_update`, as `accessories_fts`'s. The step ends with `'rebuild'`, which indexes the existing policies.
+
+## Index: `idx_document_attachments_policy` (redefined)
+
+From `(policy_id)` to `(policy_id, original_filename)`, still `WHERE policy_id IS NOT NULL` (research.md §6).
 
 ## Reused
 

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -185,7 +186,13 @@ function collectionWith(
 
 const open = vi.fn();
 
-function renderPage(collection: CollectionState) {
+/** The page with its search held as the app shell holds it. */
+function Page({ initialSearch }: { initialSearch: string }) {
+  const [search, setSearch] = useState(initialSearch);
+  return <InsurancePage search={search} onSearchChange={setSearch} />;
+}
+
+function renderPage(collection: CollectionState, initialSearch = "") {
   const navigation: Navigation = {
     route: { page: "insurance" },
     navigate: () => {},
@@ -193,13 +200,15 @@ function renderPage(collection: CollectionState) {
     back: null,
     openDialog: () => {},
   };
-  render(
-    <CollectionContext.Provider value={collection}>
+  const tree = (state: CollectionState) => (
+    <CollectionContext.Provider value={state}>
       <NavigationContext.Provider value={navigation}>
-        <InsurancePage />
+        <Page initialSearch={initialSearch} />
       </NavigationContext.Provider>
-    </CollectionContext.Provider>,
+    </CollectionContext.Provider>
   );
+  const view = render(tree(collection));
+  return { update: (state: CollectionState) => view.rerender(tree(state)) };
 }
 
 const head = () => document.querySelector<HTMLElement>(".hd-page-head")!;
@@ -567,5 +576,131 @@ describe("InsurancePage records with no estimated value (020 US1)", () => {
 
     renderWith([colt, firearm(2)], [optic, bare, unvaluedAccessory(11)]);
     expect(shape()).toEqual(without);
+  });
+});
+
+describe("The Insurance page's search (024)", () => {
+  const box = () => screen.getByRole("searchbox", { name: "Search policies" });
+  const cards = () =>
+    [...document.querySelectorAll(".hd-policy__name")].map((name) => name.textContent);
+  const heading = () => screen.getByRole("heading", { name: /^Policies/ });
+  const matching = (...policies: InsurancePolicy[]) =>
+    vi.mocked(insuranceService.listInsurancePolicies).mockResolvedValue(policies);
+
+  beforeEach(() => {
+    vi.mocked(insuranceService.listInsurancePolicies).mockReset();
+    matching(rider);
+  });
+
+  it("has no search box without policies (024 FR-001, US3-4)", () => {
+    renderPage({ ...collectionWith(summaryWith()), policies: [], policiesById: new Map() });
+
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(screen.queryByRole("search")).not.toBeInTheDocument();
+  });
+
+  it("filters only the policy cards, and says how many match (024 US1-3, FR-006, FR-007, SC-004)", async () => {
+    const user = userEvent.setup();
+    renderPage(collectionWith(summaryWith()));
+    const overview = () =>
+      screen.getByRole("region", { name: "Coverage of the collection's value" }).textContent;
+    const before = overview();
+    expect(heading()).toHaveTextContent("Policies2");
+
+    await user.type(box(), " optics ");
+
+    const note = await screen.findByText(/1 policy matches “optics”\./);
+    expect(note).toHaveAttribute("aria-live", "polite");
+    expect(insuranceService.listInsurancePolicies).toHaveBeenLastCalledWith(
+      expect.anything(),
+      "optics",
+    );
+    expect(cards()).toEqual(["Optics rider"]);
+    expect(heading()).toHaveTextContent("1 of 2");
+    expect(overview()).toBe(before);
+    expect(head()).toHaveTextContent("$5,180");
+  });
+
+  it("says when no policy matches, and what the search looks through (024 US1-4)", async () => {
+    const user = userEvent.setup();
+    matching();
+    renderPage(collectionWith(summaryWith()));
+
+    await user.type(box(), "zzz");
+
+    expect(await screen.findByText(/No policies match “zzz”\./)).toBeInTheDocument();
+    expect(
+      screen.getByText(/every policy detail and the names of its documents/),
+    ).toBeInTheDocument();
+    expect(cards()).toEqual([]);
+    expect(heading()).toHaveTextContent("0 of 2");
+  });
+
+  it("shows why a search failed", async () => {
+    const user = userEvent.setup();
+    vi.mocked(insuranceService.listInsurancePolicies).mockRejectedValue(new Error("nope"));
+    renderPage(collectionWith(summaryWith()));
+
+    await user.type(box(), "zzz");
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The policies couldn't be searched.",
+    );
+  });
+
+  it("asks again when the collection changes (024 US2-2, US2-3, FR-008)", async () => {
+    const user = userEvent.setup();
+    matching();
+    const collection = collectionWith(summaryWith());
+    const { update } = renderPage(collection);
+    await user.type(box(), "appraisal");
+    await screen.findByText(/No policies match/);
+
+    matching(rider);
+    update({ ...collection, revision: 2 });
+    expect(await screen.findByText(/1 policy matches/)).toBeInTheDocument();
+    expect(cards()).toEqual(["Optics rider"]);
+
+    matching();
+    update({ ...collection, revision: 3 });
+    expect(await screen.findByText(/No policies match/)).toBeInTheDocument();
+  });
+
+  it('is focused by "/", and emptied by Escape, the clear button and Clear search (024 US3-1, US3-2, FR-009)', async () => {
+    const user = userEvent.setup();
+    renderPage(collectionWith(summaryWith()));
+
+    await user.keyboard("/");
+    expect(box()).toHaveFocus();
+
+    for (const clear of [
+      () => user.keyboard("{Escape}"),
+      // The box's own clear button, which comes before the results line's.
+      () => user.click(screen.getAllByRole("button", { name: "Clear search" })[0]),
+    ]) {
+      await user.type(box(), "optics");
+      await screen.findByText(/1 policy matches/);
+      await clear();
+      await vi.waitFor(() => expect(cards()).toHaveLength(2));
+      expect(box()).toHaveValue("");
+      expect(heading()).toHaveTextContent("Policies2");
+    }
+
+    await user.type(box(), "optics");
+    await screen.findByText(/1 policy matches/);
+    await user.click(
+      within(screen.getByText(/1 policy matches/)).getByRole("button", { name: "Clear search" }),
+    );
+    await vi.waitFor(() => expect(cards()).toHaveLength(2));
+    expect(box()).toHaveValue("");
+  });
+
+  it("never lists every card when opened with a search on (024 US3-3)", async () => {
+    renderPage(collectionWith(summaryWith()), "optics");
+
+    expect(cards()).toEqual([]);
+    expect(await screen.findByText(/1 policy matches/)).toBeInTheDocument();
+    expect(cards()).toEqual(["Optics rider"]);
+    expect(box()).toHaveValue("optics");
   });
 });

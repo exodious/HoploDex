@@ -1,14 +1,21 @@
+import { useEffect, useRef, useState } from "react";
 import { Button, Icon } from "../../components";
 import { formatDollars } from "../../lib/money";
+import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
 import { useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
+import { SearchBar } from "../browse/SearchBar";
+import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { coverageShortfall } from "./coverage";
+import * as insuranceService from "./insuranceService";
 import { PolicyCard, RecordLinkList } from "./PolicyCard";
 import { usePolicyEditors } from "./PolicyEditors";
 import { countKinds, describeCounts, type RecordCounts } from "../mounts/recordCounts";
+import { useSessionScope } from "../session/sessionScope";
 import { accessoryRecord, firearmRecord, type InsuranceRecord } from "./records";
 import type { InsurancePolicy } from "./types";
+import "../browse/collection.css";
 import "./insurance.css";
 
 const kinds = (records: InsuranceRecord[]) =>
@@ -18,9 +25,18 @@ const kinds = (records: InsuranceRecord[]) =>
  * total with its firearms and accessories subtotals (006 FR-008), every
  * policy with its blanket usage and the firearms and accessories scheduled
  * on it (001 FR-015, FR-017, 006 FR-009), expiry warnings (001 FR-028), and whatever
- * isn't covered. Policies can be added, edited, and deleted here (001 FR-027). */
-export function InsurancePage() {
-  const { firearms, accessories, summary, policies } = useCollection();
+ * isn't covered. Policies can be added, edited, and deleted here (001 FR-027),
+ * and searched, which filters only the policy cards (024 FR-006). */
+export function InsurancePage({
+  search,
+  onSearchChange,
+}: {
+  /** What is typed in the search box, held by the app shell so it lasts while
+   * the database is open (024 FR-009). */
+  search: string;
+  onSearchChange: (search: string) => void;
+}) {
+  const { firearms, accessories, summary, policies, revision } = useCollection();
   const { back, open } = useNavigation();
 
   const activeFirearms = firearms.filter((f) => f.status === "active");
@@ -39,6 +55,11 @@ export function InsurancePage() {
   const unvalued = active.filter((r) => r.estimatedValue == null);
 
   const { add, edit, remove, dialogs } = usePolicyEditors();
+  const searchRef = useRef<HTMLInputElement>(null);
+  useSearchShortcut(searchRef);
+  const { query, match, fetching, error, pending } = usePolicySearch(search, revision);
+  // The cards stay the store's, so an edit or a delete shows at once.
+  const shown = match ? policies.filter((p) => match.ids.has(p.id)) : pending ? [] : policies;
   const firearmsOn = (policy: InsurancePolicy) =>
     activeFirearms.filter((f) => f.insurancePolicyId === policy.id);
   const accessoriesOn = (policy: InsurancePolicy) =>
@@ -90,8 +111,47 @@ export function InsurancePage() {
       <section className="hd-insurance-section" aria-labelledby="policies-title">
         <h2 className="hd-section-title" id="policies-title">
           Policies
-          <span className="hd-section-title__count hd-num">{policies.length}</span>
+          <span className="hd-section-title__count hd-num">
+            {match ? `${shown.length} of ${policies.length}` : policies.length}
+          </span>
         </h2>
+        {policies.length > 0 && (
+          <div className="hd-toolbar" role="search">
+            <SearchBar
+              ref={searchRef}
+              value={search}
+              onChange={onSearchChange}
+              busy={fetching}
+              label="Search policies"
+              placeholder="Search policies…"
+            />
+          </div>
+        )}
+        {error && query && (
+          <p className="hd-banner hd-banner--error" role="alert">
+            <Icon name="alert" />
+            <span className="hd-banner__text">{error}</span>
+          </p>
+        )}
+        {match && policies.length > 0 && (
+          <p className="hd-results-note" aria-live="polite">
+            {shown.length === 0
+              ? "No policies match"
+              : `${shown.length} ${shown.length === 1 ? "policy matches" : "policies match"}`}{" "}
+            “{match.query}”.{" "}
+            <button type="button" className="hd-link" onClick={() => onSearchChange("")}>
+              Clear search
+            </button>
+          </p>
+        )}
+        {match && policies.length > 0 && shown.length === 0 && (
+          <div className="hd-empty hd-empty--compact">
+            <p className="hd-empty__text">
+              Search looks through every policy detail and the names of its documents. Try a shorter
+              or different term.
+            </p>
+          </div>
+        )}
         {policies.length === 0 ? (
           <div className="hd-empty hd-empty--compact">
             <Icon name="shield" size={28} />
@@ -107,7 +167,7 @@ export function InsurancePage() {
           </div>
         ) : (
           <div className="hd-policies">
-            {policies.map((policy) => (
+            {shown.map((policy) => (
               <PolicyCard
                 key={policy.id}
                 policy={policy}
@@ -157,6 +217,52 @@ export function InsurancePage() {
       {dialogs}
     </>
   );
+}
+
+/** The policies matching what is typed (024 FR-003, FR-005, FR-008), asked
+ * again whenever the collection changes. `match` carries the search it answers,
+ * so the count and the results line describe the cards shown (024 FR-006). */
+function usePolicySearch(search: string, revision: number) {
+  const scope = useSessionScope();
+  const query = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
+  // The search the page was opened with: until its matches arrive, no card is
+  // listed, so the whole list doesn't flash (024 research.md §5).
+  const [openedWith] = useState(query);
+  const [answer, setAnswer] = useState<{ query: string; ids: Set<number> } | null>(null);
+  const [fetching, setFetching] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!query) {
+      setAnswer(null);
+      setFetching(false);
+      return;
+    }
+    let cancelled = false;
+    setFetching(true);
+    insuranceService
+      .listInsurancePolicies(scope, query)
+      .then((found) => {
+        if (cancelled) return;
+        setAnswer({ query, ids: new Set(found.map((policy) => policy.id)) });
+        setError(null);
+      })
+      .catch((e) => {
+        if (!cancelled) {
+          setError(e instanceof CommandFailure ? e.message : "The policies couldn't be searched.");
+        }
+      })
+      .finally(() => {
+        if (!cancelled) setFetching(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [scope, query, revision]);
+
+  const match = query ? answer : null;
+  const pending = !match && query !== "" && query === openedWith;
+  return { query, match, fetching, error, pending };
 }
 
 function CoverageOverview({

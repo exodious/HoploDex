@@ -61,6 +61,11 @@ vi.mock("../media/DocumentList", async () => {
   };
 });
 vi.mock("../browse/FirearmThumbnail", () => ({ FirearmThumbnail: () => null }));
+// The Insurance page's search (024); the shell's tests care only that it is kept.
+vi.mock("../insurance/insuranceService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../insurance/insuranceService")>()),
+  listInsurancePolicies: async () => [],
+}));
 
 const policy: InsurancePolicy = {
   id: 7,
@@ -260,7 +265,7 @@ const session = {
 } as unknown as SessionState;
 
 function renderShell(state: CollectionState = collection) {
-  render(
+  return render(
     <SessionContext.Provider value={session}>
       <CollectionContext.Provider value={state}>
         <AppShell />
@@ -983,6 +988,33 @@ const insuranceTab = () =>
   within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", {
     name: /^Insurance/,
   });
+
+describe("The Insurance page's search is kept while the database is open (024 US3-3, FR-009)", () => {
+  const tab = (name: RegExp) =>
+    within(screen.getByRole("navigation", { name: "Sections" })).getByRole("button", { name });
+
+  beforeEach(() => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "", firearms: [summary] }] });
+  });
+
+  it("survives leaving the page, and a new open starts empty", async () => {
+    const user = userEvent.setup();
+    const first = renderShell();
+    await user.click(insuranceTab());
+    await user.type(await screen.findByRole("searchbox", { name: "Search policies" }), "rider");
+    await user.click(tab(/^Collection/));
+    await screen.findByRole("heading", { level: 1, name: "Collection" });
+    await user.click(insuranceTab());
+    expect(await screen.findByRole("searchbox", { name: "Search policies" })).toHaveValue("rider");
+
+    // A lock or a close unmounts the shell (`SessionProvider`).
+    first.unmount();
+    renderShell();
+    await user.click(insuranceTab());
+    expect(await screen.findByRole("searchbox", { name: "Search policies" })).toHaveValue("");
+  });
+});
 
 // 001 ui-review (PR #1 regression): the Insurance tab's number counts the
 // active firearms that are uninsured or under-insured, nothing else.
