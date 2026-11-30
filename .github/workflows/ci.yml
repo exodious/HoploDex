@@ -116,6 +116,14 @@ jobs:
       - name: nextest
         if: steps.scope.outputs.run == 'true'
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast
+      # 008 SC-003's 5 s to refuse a file is a release budget, which the debug
+      # run above allows longer for in its slow cases (docs/development/testing.md,
+      # "Release-only tests"). --nocapture prints each case's time.
+      - name: Import refusal budgets (release build)
+        if: steps.scope.outputs.run == 'true'
+        env:
+          CARGO_PROFILE_RELEASE_PANIC: unwind
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release --test import_reader_test -- --nocapture
       - name: Doctests
         if: steps.scope.outputs.run == 'true'
         run: cargo test --manifest-path src-tauri/Cargo.toml --doc
@@ -167,6 +175,14 @@ jobs:
       - name: nextest
         if: steps.scope.outputs.run == 'true'
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast
+      # 008 SC-003's 5 s to refuse a file is a release budget, which the debug
+      # run above allows longer for in its slow cases (docs/development/testing.md,
+      # "Release-only tests"). --nocapture prints each case's time.
+      - name: Import refusal budgets (release build)
+        if: steps.scope.outputs.run == 'true'
+        env:
+          CARGO_PROFILE_RELEASE_PANIC: unwind
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release --test import_reader_test -- --nocapture
 
   macos-checks:
     name: Checks (macOS)
@@ -200,6 +216,14 @@ jobs:
       - name: nextest
         if: steps.scope.outputs.run == 'true'
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast
+      # 008 SC-003's 5 s to refuse a file is a release budget, which the debug
+      # run above allows longer for in its slow cases (docs/development/testing.md,
+      # "Release-only tests"). --nocapture prints each case's time.
+      - name: Import refusal budgets (release build)
+        if: steps.scope.outputs.run == 'true'
+        env:
+          CARGO_PROFILE_RELEASE_PANIC: unwind
+        run: cargo test --manifest-path src-tauri/Cargo.toml --release --test import_reader_test -- --nocapture
 
   linux-e2e:
     name: E2E (Linux)

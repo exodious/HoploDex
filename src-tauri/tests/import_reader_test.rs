@@ -20,7 +20,9 @@
 //! The memory is this process's own, so every test here takes one lock: under
 //! `cargo test` they run one at a time (nextest gives each its own process).
 
-use crate::{preview_support, support};
+#[path = "support/preview_support.rs"]
+mod preview_support;
+mod support;
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -54,14 +56,16 @@ const IMPORT_HELPER: &str = "--import-helper";
 const MEMORY_BUDGET: u64 = 512 * 1024 * 1024;
 /// How long a refusal may take (008 SC-003).
 const REFUSAL_BUDGET: Duration = Duration::from_secs(5);
-/// The corpus cases whose refusal comes only after five million cells have
-/// been parsed (a workbook of sixteen sheets past the cell limit in its
-/// thirteenth). In a debug build the generic parsing code of `calamine` and
-/// `quick-xml` is compiled with this crate, unoptimized, and the case takes
-/// 10–17 s (Linux, Windows, the macOS VM; more on a loaded machine) against
-/// about 2–3 s in release. 008 SC-003's 5 s is a release budget, measured there
-/// (008 research.md §19), so a debug build allows `DEBUG_FACTOR` times as long.
-const SLOW_IN_DEBUG: &[&str] = &["cells-16-sheets"];
+/// The corpus cases a debug build is slow at, since part of their reading is
+/// unoptimized there (HoploDex's own code, and generic code compiled with it).
+/// The zip bomb takes about 2 s in the Linux dev container and over 5 s on a Linux
+/// runner, against 0.15 s in release. A workbook of sixteen sheets past the cell
+/// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, five
+/// million cells) takes 10–17 s against about 2.5 s. 008 SC-003's 5 s is a
+/// release budget (008 research.md §19), checked as written on a release build
+/// in CI (docs/development/ci.md); a debug build allows `DEBUG_FACTOR` times as
+/// long, which still catches a refusal that hangs.
+const SLOW_IN_DEBUG: &[&str] = &["zip-bomb", "cells-16-sheets"];
 const DEBUG_FACTOR: u32 = 12;
 /// How long a stop, a lock or a sleep may take to end the reading (008 SC-004).
 const STOP_BUDGET: Duration = Duration::from_secs(1);
@@ -804,12 +808,7 @@ fn child_failing_to_start_helpers() {
 fn each_helper_that_fails_to_start_is_logged_once_with_its_cause() {
     let dir = TempDir::new().unwrap();
     let output = std::process::Command::new(std::env::current_exe().unwrap())
-        .args([
-            "--exact",
-            "import_reader_test::child_failing_to_start_helpers",
-            "--nocapture",
-            "--test-threads=1",
-        ])
+        .args(["--exact", "child_failing_to_start_helpers", "--nocapture", "--test-threads=1"])
         .env(MISSING_HELPER_ENV, dir.path().join("no-such-helper"))
         .output()
         .unwrap();

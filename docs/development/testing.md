@@ -34,7 +34,8 @@ one), and a test's name starts with its file's name: `firearm_lifecycle_test::`.
 test file refers to the shared helpers as `crate::support`,
 `crate::preview_support` and `crate::sheets`. The exceptions, each its own
 `[[test]]` in `Cargo.toml`, are the two release-only tests below,
-`performance_test` and `import_largest_test`; `macos_screen_lock_test`,
+`performance_test` and `import_largest_test`; `import_reader_test`, which CI
+also builds on release, alone (below); `macos_screen_lock_test`,
 which has its own `main`; `portability_test` and `tiff_preview_test`,
 which set environment variables for a test. That is sound only while no
 other thread reads the environment, and `cargo test` runs a program's tests
@@ -98,7 +99,22 @@ count fails. A new loop over the work such a test guards counts its steps too.
 
 ## Release-only tests
 
-The performance budgets (search 500 ms, actions 1 s, suggestions 50 ms at
+**The import's refusal budgets** (008 SC-003: a hostile file is refused within
+5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
+too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
+bomb and the sixteen-sheet workbook) twelve times as long, so there only a
+refusal that hangs fails them. CI checks every case against the 5 s as written
+by running the file on a release build on Linux, Windows and macOS
+([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each
+case's time:
+
+```bash
+CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml \
+  --release --test import_reader_test -- --nocapture
+```
+
+**The performance budgets and the largest import** run only here: the default
+run skips them. The performance budgets (search 500 ms, actions 1 s, suggestions 50 ms at
 10,000 records) are timed only in a release build, so `performance_test.rs`
 is `#[ignore]`d and the default run skips it. **Run it before opening
 any pull request that touches search, listing, persistence or the `ops` layer
