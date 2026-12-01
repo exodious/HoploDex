@@ -36,7 +36,7 @@ function records(n: number): string {
 export function SelectionBar({ selection, listed, isDisposed, onChanged }: SelectionBarProps) {
   const scope = useSessionScope();
   const notify = useToast();
-  const [confirming, setConfirming] = useState(false);
+  const [confirming, setConfirming] = useState<number | null>(null);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const count = selection.selected.size;
@@ -101,7 +101,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
             icon="check"
             disabled={busy || active.length === 0}
             title={active.length === 0 ? "Only disposed records are selected" : undefined}
-            onClick={() => setConfirming(true)}
+            onClick={() => setConfirming(active.length)}
           >
             Mark verified
           </Button>
@@ -129,9 +129,9 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       )}
       {shown && (
         <ConfirmDialog
-          open={confirming}
-          onOpenChange={setConfirming}
-          title={`Mark ${records(active.length)} verified today?`}
+          open={confirming !== null}
+          onOpenChange={(open) => !open && setConfirming(null)}
+          title={`Mark ${records(confirming ?? 0)} verified today?`}
           description="Their Last verified becomes today, and so does that of anything mounted on them. You can undo this right after."
           confirmLabel="Mark verified"
           onConfirm={mark}
