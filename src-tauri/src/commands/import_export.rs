@@ -2908,8 +2908,10 @@ pub mod ops {
 
     /// Asks in the native confirmation before an export goes to a folder on a
     /// network share (`on_network`), naming the folder and how many records
-    /// the export holds; a Cancel exports nothing (`OPERATION_STOPPED`). An
-    /// export to this computer's own drives asks nothing.
+    /// the export holds; a Cancel exports nothing (`OPERATION_STOPPED`).
+    /// Returns the listing it counted, for the export to write
+    /// ([`records_to_write`]). An export to this computer's own drives asks
+    /// nothing and returns `None`.
     #[allow(clippy::too_many_arguments)]
     pub fn confirm_export_folder(
         session: &Session,
@@ -2919,14 +2921,16 @@ pub mod ops {
         on_network: bool,
         scope: &str,
         filter: Option<&ListFirearmsInput>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<Option<ExportRecords>, CommandError> {
         if !on_network {
-            return Ok(());
+            return Ok(None);
         }
-        let counted = session.read(id, |conn| get_export_scope(conn, scope, filter))?;
+        let records = session.read(id, |conn| export_records(conn, scope, filter))?;
         let request = ConsentRequest::NetworkExport {
             folder: folder.to_string_lossy().into_owned(),
-            records: counted.firearm_count + counted.accessory_count + counted.policy_count,
+            records: records.firearm_ids.len()
+                + records.accessory_ids.len()
+                + records.policy_ids.len(),
         };
         let answer = {
             let _paused = IdlePause::new(session);
@@ -2937,7 +2941,18 @@ pub mod ops {
             stopped.message = "Nothing was exported.".to_owned();
             return Err(stopped);
         }
-        Ok(())
+        Ok(Some(records))
+    }
+
+    /// The records the export writes: the listing its confirmation counted,
+    /// or, where nothing was asked, a listing made now.
+    pub fn records_to_write(
+        conn: &Connection,
+        confirmed: Option<ExportRecords>,
+        scope: &str,
+        filter: Option<&ListFirearmsInput>,
+    ) -> Result<ExportRecords, CommandError> {
+        confirmed.map_or_else(|| export_records(conn, scope, filter), Ok)
     }
 
     fn no_such_folder() -> CommandError {
@@ -3650,7 +3665,7 @@ pub async fn export_collection(
             &input.folder_token,
             &reach,
             |folder| {
-                ops::confirm_export_folder(
+                let confirmed = ops::confirm_export_folder(
                     &session.session,
                     session.id,
                     &**consent,
@@ -3662,7 +3677,12 @@ pub async fn export_collection(
                 // Registered, so a sleep stops it and the idle clock pauses meanwhile.
                 let operation = session.session.operations().begin(OperationKind::Export, None)?;
                 session.read(|conn| {
-                    let records = ops::export_records(conn, &input.scope, input.filter.as_ref())?;
+                    let records = ops::records_to_write(
+                        conn,
+                        confirmed,
+                        &input.scope,
+                        input.filter.as_ref(),
+                    )?;
 
                     let base_name =
                         format!("hoplodex-export-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"));

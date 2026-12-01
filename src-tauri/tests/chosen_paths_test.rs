@@ -14,8 +14,11 @@ use std::sync::Arc;
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backup_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;
+use hoplodex_lib::commands::firearms::ListFirearmsInput;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
+use hoplodex_lib::commands::mounts::MountRecordInput;
+use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::drops;
@@ -539,6 +542,83 @@ fn an_export_to_a_network_folder_asks_first_naming_the_folder_and_the_records() 
     assert!(export_confirmed(&world, &token, true, &confirmed).unwrap());
     assert_eq!(confirmed.1.lock().unwrap().len(), 1);
     refused(export_confirmed(&world, &token, true, &confirmed));
+}
+
+/// Runs `change` while the confirmation is up, then confirms.
+struct ChangingWhileAsked<F>(F);
+
+impl<F: Fn(ConsentRequest) + Send + Sync> Consent for ChangingWhileAsked<F> {
+    fn ask(&self, request: ConsentRequest) -> ConsentAnswer {
+        (self.0)(request);
+        ConsentAnswer::Open
+    }
+}
+
+#[test]
+fn an_export_writes_the_records_its_confirmation_counted() {
+    let world = World::new();
+    let id = world.id();
+    let other = world
+        .session
+        .write(id, |conn| {
+            firearm_ops::create_firearm(conn, &firearm("Ruger", "10/22", "XYZ789"), false, None)
+        })
+        .unwrap();
+    let filter = ListFirearmsInput { query: Some("Glock".to_owned()), ..Default::default() };
+    // Mounted on the matched firearm, the other one would join a new listing.
+    let consent = ChangingWhileAsked(|request| {
+        assert!(matches!(request, ConsentRequest::NetworkExport { records: 1, .. }));
+        world
+            .session
+            .write(id, |conn| {
+                mount_ops::mount_record(
+                    conn,
+                    &MountRecordInput {
+                        item: RecordRef::Firearm(other.id),
+                        host: Some(world.owner),
+                    },
+                )
+            })
+            .unwrap();
+    });
+
+    let confirmed = import_export_ops::confirm_export_folder(
+        &world.session,
+        id,
+        &consent,
+        world.files.path(),
+        true,
+        "filtered",
+        Some(&filter),
+    )
+    .unwrap();
+    let written = world
+        .session
+        .read(id, |conn| {
+            let records =
+                import_export_ops::records_to_write(conn, confirmed, "filtered", Some(&filter))?;
+            import_export_ops::export_collection(
+                conn,
+                world.files.path(),
+                "export",
+                SpreadsheetFormat::Csv,
+                &records,
+                &mut |_, _| {},
+                &Reach::Unconfined,
+            )
+        })
+        .unwrap();
+
+    assert_eq!(
+        (
+            written.exported_firearm_count,
+            written.exported_accessory_count,
+            written.exported_policy_count
+        ),
+        (1, 0, 0)
+    );
+    let sheet = std::fs::read_to_string(written.spreadsheet_path).unwrap();
+    assert!(sheet.contains("ABC123") && !sheet.contains("XYZ789"), "{sheet}");
 }
 
 #[test]
