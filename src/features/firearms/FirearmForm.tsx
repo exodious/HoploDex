@@ -1369,7 +1369,11 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
       case "valueUpdatedOn":
         setForm((prev) => ({
           ...prev,
-          valueUpdatedOn: saved.valueUpdatedOn,
+          valueUpdatedOn: valueDateFor(
+            prev.estimatedValue,
+            saved.estimatedValue,
+            saved.valueUpdatedOn,
+          ),
           valueDateEdited: false,
         }));
         return;

@@ -1016,9 +1016,36 @@ describe("AccessoryForm value and verification dates (023 US5-1)", () => {
     const updated = screen.getByLabelText("Value updated");
     await retype(user, updated, "2026-03-01");
     await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+    expect(updated).toHaveValue("2025-03-03");
     await retype(user, screen.getByLabelText(/^Estimated value/), "1100");
     expect(updated).toHaveValue(todayIso());
   });
+
+  it.each([
+    ["a changed amount on an undated value", null, "1100", () => todayIso()],
+    ["a changed amount on a dated value", "2025-03-03", "1100", () => todayIso()],
+    ["a cleared amount", "2025-03-03", "", () => ""],
+  ])(
+    "reverts Value updated to what follows %s (023 FR-002, FR-004)",
+    async (_, valueUpdatedOn, to, expected) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn().mockResolvedValue(undefined);
+      render(<AccessoryForm initialValues={{ ...dated, valueUpdatedOn }} onSubmit={onSubmit} />);
+      const amount = screen.getByLabelText(/^Estimated value/);
+      const updated = screen.getByLabelText("Value updated");
+      await user.clear(amount);
+      if (to) await user.type(amount, to);
+      await user.clear(updated);
+      await user.type(updated, "2026-03-01");
+      await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+      expect(updated).toHaveValue(expected());
+      await user.click(screen.getByRole("button", { name: "Save" }));
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        estimatedValue: to ? Number(to) : null,
+        valueUpdatedOn: expected() || null,
+      });
+    },
+  );
 
   /** The draft a lock would keep, resumed in a new form. */
   function resumeCurrentDraft() {

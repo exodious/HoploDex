@@ -517,10 +517,21 @@ export function AccessoryForm({
         updateAmount(pristine.estimatedValue);
         return;
       }
+      if (field === "valueUpdatedOn") {
+        setForm((prev) => ({
+          ...prev,
+          valueUpdatedOn: valueDateFor(
+            prev.estimatedValue,
+            pristine.estimatedValue,
+            pristine.valueUpdatedOn,
+          ),
+          valueDateEdited: false,
+        }));
+        return;
+      }
       setForm((prev) => ({
         ...prev,
         [field]: pristine[field],
-        ...(field === "valueUpdatedOn" ? { valueDateEdited: false } : {}),
         ...(field === "caliber"
           ? {
               caliberMode: pristine.caliberMode,
