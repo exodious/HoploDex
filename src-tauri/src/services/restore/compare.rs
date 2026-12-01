@@ -1,0 +1,1103 @@
+//! Comparing a record or policy with its backup (031 FR-008 to FR-013,
+//! 031 FR-021 to FR-025; 031 data-model.md). Records are matched by their hidden
+//! `uid`, never by name or serial number. The result is the page's
+//! [`RestoreComparison`] and, beside it, the [`Plan`] that [`super::apply`]
+//! follows for whatever keys the user chose, so what is shown and what is
+//! done can't drift apart.
+
+use std::collections::HashSet;
+
+use rusqlite::{Connection, OptionalExtension, named_params};
+use serde_json::{Map, Value};
+
+use crate::commands::{CommandError, accessories, firearms, insurance};
+use crate::models::record::RecordRef;
+use crate::models::restore::{
+    Difference, InsuranceQuestion, Kind, Line, Mode, RestoreComparison, RestoreTarget,
+};
+use crate::services::mounts;
+
+/// A choice that is several columns the save rules tie together (031 FR-010).
+#[derive(Debug)]
+pub struct Group {
+    pub name: &'static str,
+    pub label: &'static str,
+    pub cols: &'static [&'static str],
+}
+
+const fn group(name: &'static str, label: &'static str, cols: &'static [&'static str]) -> Group {
+    Group { name, label, cols }
+}
+
+/// What a firearm's serialized record holds that no group names: kept by the
+/// database, the photo choice, the mount and the coverage, which are handled
+/// on their own.
+pub const FIREARM_OTHER: &[&str] = &[
+    "id",
+    "thumbnailPhotoId",
+    "createdAt",
+    "updatedAt",
+    "mountedOn",
+    "insurancePolicyId",
+    "scheduledCoverageAmount",
+];
+
+pub const FIREARM_GROUPS: &[Group] = &[
+    group("make", "Make", &["make"]),
+    group("model", "Model", &["model"]),
+    group("serial", "Serial number", &["serialNumber", "noSerialAttested"]),
+    group("type", "Type", &["firearmTypeId", "actionTypeId", "barrelLengthHundredths", "capacity"]),
+    group("caliber", "Caliber", &["caliber"]),
+    group("cartridge", "Cartridge", &["cartridge"]),
+    group("nickname", "Nickname", &["nickname"]),
+    group("notes", "Notes", &["notes"]),
+    group("accessories", "Accessories", &["accessories"]),
+    group("overallLength", "Overall length", &["overallLengthHundredths"]),
+    group("weight", "Weight", &["weightTenthsOz"]),
+    group("finish", "Finish", &["finish"]),
+    group("condition", "Condition", &["condition"]),
+    group(
+        "origin",
+        "Origin",
+        &[
+            "origin",
+            "yearOfManufacture",
+            "countryOfManufacture",
+            "importerName",
+            "originalMake",
+            "originalModel",
+            "originalSerialNumber",
+        ],
+    ),
+    group(
+        "registration",
+        "Registration",
+        &["registrationClassId", "registrationForm", "registrationApproved", "registeredTo"],
+    ),
+    group(
+        "status",
+        "Status",
+        &[
+            "status",
+            "dispositionType",
+            "dispositionRecipient",
+            "dispositionDate",
+            "dispositionPrice",
+        ],
+    ),
+    group("value", "Estimated value", &["estimatedValue", "valueUpdatedOn"]),
+    group("verified", "Last verified", &["verifiedOn"]),
+    group(
+        "acquired",
+        "Acquired",
+        &["acquisitionType", "acquisitionSource", "acquisitionDate", "acquisitionPrice"],
+    ),
+];
+
+pub const ACCESSORY_OTHER: &[&str] = &[
+    "id",
+    "thumbnailPhotoId",
+    "createdAt",
+    "updatedAt",
+    "mountedOn",
+    "insurancePolicyId",
+    "scheduledCoverageAmount",
+];
+
+pub const ACCESSORY_GROUPS: &[Group] = &[
+    group("kind", "Kind", &["accessoryKindId"]),
+    group("make", "Make", &["make"]),
+    group("model", "Model", &["model"]),
+    group("serial", "Serial number", &["serialNumber"]),
+    group("caliber", "Caliber", &["caliber"]),
+    group("cartridge", "Cartridge", &["cartridge"]),
+    group("notes", "Notes", &["notes"]),
+    group(
+        "status",
+        "Status",
+        &[
+            "status",
+            "dispositionType",
+            "dispositionRecipient",
+            "dispositionDate",
+            "dispositionPrice",
+        ],
+    ),
+    group("value", "Estimated value", &["estimatedValue", "valueUpdatedOn"]),
+    group("verified", "Last verified", &["verifiedOn"]),
+    group(
+        "acquired",
+        "Acquired",
+        &["acquisitionType", "acquisitionSource", "acquisitionDate", "acquisitionPrice"],
+    ),
+];
+
+pub const POLICY_OTHER: &[&str] = &["id", "createdAt", "updatedAt"];
+
+pub const POLICY_GROUPS: &[Group] = &[
+    group("name", "Name", &["name"]),
+    group("policyNumber", "Policy number", &["policyNumber"]),
+    group("company", "Insurance company", &["insuranceCompany"]),
+    group("companyContact", "Company contact", &["companyContact"]),
+    group("agent", "Agent", &["agentName"]),
+    group("agentContact", "Agent contact", &["agentContact"]),
+    group("notes", "Notes", &["notes"]),
+    group("blanket", "Blanket coverage limit", &["blanketCoverageLimit"]),
+    group("dates", "Effective dates", &["effectiveStartDate", "effectiveEndDate"]),
+];
+
+pub fn groups_of(kind: Kind) -> &'static [Group] {
+    match kind {
+        Kind::Firearm => FIREARM_GROUPS,
+        Kind::Accessory => ACCESSORY_GROUPS,
+        Kind::Policy => POLICY_GROUPS,
+    }
+}
+
+/// What choosing a key does ([`super::apply`] follows these).
+#[derive(Debug, Clone)]
+pub enum Action {
+    Group(&'static Group),
+    /// A photo or document of the backup, by its row there.
+    Photo(i64),
+    Document(i64),
+    /// The main photo, by the photo's `uid`.
+    MainPhoto(String),
+    /// The host to mount on: by kind and `uid`, `None` for not mounted.
+    Mount(Option<(Kind, String)>),
+    Coverage,
+    /// An item that was mounted on a deleted record: its kind and `uid`.
+    MountedItem(Kind, String),
+    /// A record the policy covered in the backup, by its id now, with the
+    /// amount it had.
+    PolicyRecord(Kind, i64, Option<i64>),
+}
+
+/// How the policy a record was scheduled on stands now (031 FR-021, FR-022).
+#[derive(Debug, Clone)]
+pub struct Coverage {
+    /// The backup policy's row in the backup, and its `uid`.
+    pub backup_policy: i64,
+    pub policy_uid: String,
+    pub amount: Option<i64>,
+    pub standing: Standing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Standing {
+    /// The policy is in the database now, by its id.
+    Exists(i64),
+    /// It is gone and has not ended: the user is asked.
+    GoneActive,
+    /// It is gone and has ended: the record comes back unscheduled.
+    GoneEnded,
+}
+
+/// What a comparison found, with what to do for each key.
+pub struct Plan {
+    pub kind: Kind,
+    pub mode: Mode,
+    pub current_id: Option<i64>,
+    pub backup_id: i64,
+    pub uid: String,
+    pub current: Option<Map<String, Value>>,
+    pub backup: Map<String, Value>,
+    pub actions: Vec<(String, Action)>,
+    pub coverage: Option<Coverage>,
+    /// Photos and documents of a deleted record or policy, to bring back.
+    pub public: RestoreComparison,
+}
+
+pub fn compare(
+    conn: &Connection,
+    source: &Connection,
+    target: &RestoreTarget,
+    today: &str,
+) -> Result<Plan, CommandError> {
+    let kind = target.kind;
+    let (current_id, backup_id, mode) = match (target.record_id, target.backup_id) {
+        (Some(id), None) => {
+            let uid = uid_of(conn, kind, id)?
+                .ok_or_else(|| CommandError::not_found("That record is no longer there."))?;
+            match id_by_uid(source, kind, &uid)? {
+                Some(backup_id) => (Some(id), backup_id, Mode::Changed),
+                None => return not_held(conn, kind, id),
+            }
+        }
+        (None, Some(backup_id)) => {
+            let uid = uid_of(source, kind, backup_id)?
+                .ok_or_else(|| CommandError::not_found("That is not in the backup."))?;
+            if id_by_uid(conn, kind, &uid)?.is_some() {
+                return Err(CommandError::validation(
+                    "That is in the collection already.",
+                    Default::default(),
+                ));
+            }
+            (None, backup_id, Mode::Deleted)
+        }
+        _ => {
+            return Err(CommandError::validation(
+                "Name one record to compare.",
+                Default::default(),
+            ));
+        }
+    };
+    let backup = record_map(source, kind, backup_id)?;
+    let uid = uid_of(source, kind, backup_id)?.expect("the record was just found");
+    let current = match current_id {
+        Some(id) => Some(record_map(conn, kind, id)?),
+        None => None,
+    };
+    let mut builder = Builder {
+        conn,
+        source,
+        kind,
+        mode,
+        current_id,
+        backup_id,
+        today,
+        actions: Vec::new(),
+        differences: Vec::new(),
+        notes: Vec::new(),
+        staying: Vec::new(),
+        question: None,
+        coverage: None,
+        refusal: None,
+        nickname_taken: false,
+    };
+    builder.fields(current.as_ref(), &backup)?;
+    if kind != Kind::Policy {
+        builder.mount(current_id, backup_id)?;
+        builder.coverage(current.as_ref(), &backup)?;
+        builder.photos()?;
+    }
+    builder.documents()?;
+    match kind {
+        Kind::Policy => builder.policy_records(&uid)?,
+        _ if mode == Mode::Deleted => builder.mounted_items(backup_id)?,
+        _ => {}
+    }
+    if mode == Mode::Deleted {
+        builder.refusals(&backup)?;
+    }
+    let fields = if mode == Mode::Deleted { builder.deleted_fields(&backup)? } else { Vec::new() };
+    let label = describe(&backup, kind);
+    let Builder {
+        actions,
+        differences,
+        notes,
+        staying,
+        question,
+        coverage,
+        refusal,
+        nickname_taken,
+        ..
+    } = builder;
+    Ok(Plan {
+        kind,
+        mode,
+        current_id,
+        backup_id,
+        uid,
+        current,
+        backup,
+        actions,
+        coverage,
+        public: RestoreComparison {
+            kind,
+            mode,
+            held_in_backup: true,
+            label,
+            differences,
+            staying,
+            insurance_question: question,
+            notes,
+            fields,
+            nickname_taken,
+            refusal,
+        },
+    })
+}
+
+/// The record's name for a heading.
+pub fn describe(map: &Map<String, Value>, kind: Kind) -> String {
+    let text = |key: &str| map.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
+    match kind {
+        Kind::Policy => text("name"),
+        _ => {
+            let mut name = format!("{} {}", text("make"), text("model")).trim().to_owned();
+            if let Some(nickname) = map.get("nickname").and_then(Value::as_str)
+                && !nickname.is_empty()
+            {
+                name = format!("{name} \u{201C}{nickname}\u{201D}");
+            }
+            name
+        }
+    }
+}
+
+fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError> {
+    let current = record_map(conn, kind, id)?;
+    let public = RestoreComparison {
+        kind,
+        mode: Mode::Changed,
+        held_in_backup: false,
+        label: describe(&current, kind),
+        differences: Vec::new(),
+        staying: Vec::new(),
+        insurance_question: None,
+        notes: Vec::new(),
+        fields: Vec::new(),
+        nickname_taken: false,
+        refusal: None,
+    };
+    Ok(Plan {
+        kind,
+        mode: Mode::Changed,
+        current_id: Some(id),
+        backup_id: 0,
+        uid: String::new(),
+        current: Some(current),
+        backup: Map::new(),
+        actions: Vec::new(),
+        coverage: None,
+        public,
+    })
+}
+
+struct Builder<'a> {
+    conn: &'a Connection,
+    source: &'a Connection,
+    kind: Kind,
+    mode: Mode,
+    current_id: Option<i64>,
+    backup_id: i64,
+    today: &'a str,
+    actions: Vec<(String, Action)>,
+    differences: Vec<Difference>,
+    notes: Vec<String>,
+    staying: Vec<Line>,
+    question: Option<InsuranceQuestion>,
+    coverage: Option<Coverage>,
+    refusal: Option<String>,
+    nickname_taken: bool,
+}
+
+impl Builder<'_> {
+    fn push(&mut self, key: String, action: Action, difference: Difference) {
+        self.actions.push((key, action));
+        self.differences.push(difference);
+    }
+
+    fn difference(
+        &self,
+        key: &str,
+        section: &'static str,
+        label: impl Into<String>,
+        now: String,
+        backup: String,
+    ) -> Difference {
+        Difference {
+            key: key.to_owned(),
+            section,
+            label: label.into(),
+            now,
+            backup,
+            chosen_at_first: false,
+            backup_id: None,
+            size_bytes: None,
+        }
+    }
+
+    /// The groups whose columns differ (a changed record only).
+    fn fields(
+        &mut self,
+        current: Option<&Map<String, Value>>,
+        backup: &Map<String, Value>,
+    ) -> Result<(), CommandError> {
+        let Some(current) = current else { return Ok(()) };
+        for group in groups_of(self.kind) {
+            if group.cols.iter().all(|col| current.get(*col) == backup.get(*col)) {
+                continue;
+            }
+            let key = format!("field:{}", group.name);
+            let difference = self.difference(
+                &key,
+                "field",
+                group.label,
+                show(self.conn, group.cols, current),
+                show(self.conn, group.cols, backup),
+            );
+            self.push(key, Action::Group(group), difference);
+        }
+        Ok(())
+    }
+
+    /// A deleted record's fields as it comes back.
+    fn deleted_fields(&self, backup: &Map<String, Value>) -> Result<Vec<Line>, CommandError> {
+        Ok(groups_of(self.kind)
+            .iter()
+            .filter_map(|group| {
+                let value = show(self.conn, group.cols, backup);
+                (!value.is_empty() && value != "None")
+                    .then(|| Line { label: group.label.to_owned(), value })
+            })
+            .collect())
+    }
+
+    fn photos(&mut self) -> Result<(), CommandError> {
+        let owner = owner_column(self.kind);
+        let backups = attachments(self.source, "photos", "original_bytes", owner, self.backup_id)?;
+        let now = match self.current_id {
+            Some(id) => attachments(self.conn, "photos", "original_bytes", owner, id)?,
+            None => Vec::new(),
+        };
+        let present: HashSet<&str> = now.iter().map(|a| a.uid.as_str()).collect();
+        for photo in &backups {
+            if present.contains(photo.uid.as_str()) {
+                continue;
+            }
+            let key = format!("photo:{}", photo.id);
+            let mut d = self.difference(
+                &key,
+                "photo",
+                "Photo",
+                "Not on the record".to_owned(),
+                photo.describe(),
+            );
+            d.chosen_at_first = self.mode == Mode::Deleted;
+            d.backup_id = Some(photo.id);
+            d.size_bytes = Some(photo.size);
+            self.push(key, Action::Photo(photo.id), d);
+        }
+        let held: HashSet<&str> = backups.iter().map(|a| a.uid.as_str()).collect();
+        for photo in now.iter().filter(|a| !held.contains(a.uid.as_str())) {
+            self.staying.push(Line { label: photo.name.clone(), value: "Photo".to_owned() });
+        }
+        // The main photo, when the backup's differs and is on the record or
+        // comes back with it.
+        let main = |conn: &Connection, id: i64| -> Result<Option<String>, CommandError> {
+            conn.query_row(
+                &format!(
+                    "SELECT p.uid FROM photos p JOIN {} r ON r.thumbnail_photo_id = p.id
+                     WHERE r.id = :id",
+                    table(self.kind)
+                ),
+                named_params! { ":id": id },
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(CommandError::from_db)
+        };
+        let backup_main = main(self.source, self.backup_id)?;
+        let current_main = match self.current_id {
+            Some(id) => main(self.conn, id)?,
+            None => None,
+        };
+        if let Some(uid) = backup_main
+            && self.mode == Mode::Changed
+            && Some(&uid) != current_main.as_ref()
+        {
+            let restorable = backups.iter().any(|a| a.uid == uid);
+            let on_record = now.iter().any(|a| a.uid == uid);
+            if on_record || restorable {
+                let key = "main-photo".to_owned();
+                let d = self.difference(
+                    &key,
+                    "mainPhoto",
+                    "Main photo",
+                    current_main.map_or_else(|| "None".to_owned(), |uid| name_of_photo(&now, &uid)),
+                    name_of_photo(&backups, &uid),
+                );
+                self.push(key, Action::MainPhoto(uid), d);
+            }
+        }
+        Ok(())
+    }
+
+    fn documents(&mut self) -> Result<(), CommandError> {
+        let owner = match self.kind {
+            Kind::Policy => "policy_id",
+            other => owner_column(other),
+        };
+        let backups =
+            attachments(self.source, "document_attachments", "file_bytes", owner, self.backup_id)?;
+        let now = match self.current_id {
+            Some(id) => attachments(self.conn, "document_attachments", "file_bytes", owner, id)?,
+            None => Vec::new(),
+        };
+        let present: HashSet<&str> = now.iter().map(|a| a.uid.as_str()).collect();
+        for document in &backups {
+            if present.contains(document.uid.as_str()) {
+                continue;
+            }
+            let key = format!("document:{}", document.id);
+            let mut d = self.difference(
+                &key,
+                "document",
+                "Document",
+                "Not on the record".to_owned(),
+                document.describe(),
+            );
+            d.chosen_at_first = self.mode == Mode::Deleted;
+            d.backup_id = Some(document.id);
+            d.size_bytes = Some(document.size);
+            self.push(key, Action::Document(document.id), d);
+        }
+        let held: HashSet<&str> = backups.iter().map(|a| a.uid.as_str()).collect();
+        for document in now.iter().filter(|a| !held.contains(a.uid.as_str())) {
+            self.staying.push(Line { label: document.name.clone(), value: "Document".to_owned() });
+        }
+        Ok(())
+    }
+
+    fn mount(&mut self, current_id: Option<i64>, backup_id: i64) -> Result<(), CommandError> {
+        let ref_of = |id: i64| match self.kind {
+            Kind::Accessory => RecordRef::Accessory(id),
+            _ => RecordRef::Firearm(id),
+        };
+        let backup_host = mounts::host_of_record(self.source, ref_of(backup_id))?;
+        let backup_host = match backup_host {
+            Some(host) => {
+                let (kind, uid) = ref_uid(self.source, host)?;
+                Some((kind, uid, record_name(self.source, host)))
+            }
+            None => None,
+        };
+        let current_host = match current_id {
+            Some(id) => mounts::host_of_record(self.conn, ref_of(id))?,
+            None => None,
+        };
+        let current_uid = match current_host {
+            Some(host) => Some(ref_uid(self.conn, host)?),
+            None => None,
+        };
+        if backup_host.as_ref().map(|(k, u, _)| (*k, u.clone())) == current_uid {
+            return Ok(());
+        }
+        // The host must be there to mount on.
+        if let Some((kind, uid, name)) = &backup_host
+            && id_by_uid(self.conn, *kind, uid)?.is_none()
+        {
+            self.notes
+                .push(format!("It was mounted on {name}, which is no longer in the collection."));
+            return Ok(());
+        }
+        if self.mode == Mode::Changed || backup_host.is_some() {
+            let now = match current_host {
+                Some(host) => record_name(self.conn, host),
+                None => "Not mounted".to_owned(),
+            };
+            let backup_text = backup_host
+                .as_ref()
+                .map_or_else(|| "Not mounted".to_owned(), |(_, _, name)| name.clone());
+            let key = "mount".to_owned();
+            let d = self.difference(&key, "mount", "Mounted on", now, backup_text);
+            self.push(key, Action::Mount(backup_host.map(|(kind, uid, _)| (kind, uid))), d);
+        }
+        Ok(())
+    }
+
+    fn coverage(
+        &mut self,
+        current: Option<&Map<String, Value>>,
+        backup: &Map<String, Value>,
+    ) -> Result<(), CommandError> {
+        let backup_policy = backup.get("insurancePolicyId").and_then(Value::as_i64);
+        let amount = backup.get("scheduledCoverageAmount").and_then(Value::as_i64);
+        let current_policy =
+            current.and_then(|c| c.get("insurancePolicyId")).and_then(Value::as_i64);
+        let current_amount =
+            current.and_then(|c| c.get("scheduledCoverageAmount")).and_then(Value::as_i64);
+        let current_uid = match current_policy {
+            Some(id) => uid_of(self.conn, Kind::Policy, id)?,
+            None => None,
+        };
+        let (backup_uid, name, ended) = match backup_policy {
+            Some(id) => {
+                let (uid, name, end): (String, String, String) = self
+                    .source
+                    .query_row(
+                        "SELECT uid, name, effective_end_date FROM insurance_policies WHERE id = :id",
+                        named_params! { ":id": id },
+                        |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
+                    )
+                    .map_err(CommandError::from_db)?;
+                (Some(uid), Some(name), end.as_str() < self.today)
+            }
+            None => (None, None, false),
+        };
+        let now_text = match current_policy {
+            Some(id) => format!("{}, {}", policy_name(self.conn, id), amount_text(current_amount)),
+            None => "Not scheduled".to_owned(),
+        };
+        let standing = match &backup_uid {
+            None => None,
+            Some(uid) => Some(match id_by_uid(self.conn, Kind::Policy, uid)? {
+                Some(id) => Standing::Exists(id),
+                None if ended => Standing::GoneEnded,
+                None => Standing::GoneActive,
+            }),
+        };
+        let backup_text = match (&name, standing) {
+            (None, _) => "Not scheduled".to_owned(),
+            (Some(name), Some(Standing::GoneEnded)) => {
+                self.notes.push(format!(
+                    "It was scheduled on {name}, which has ended: it comes back unscheduled."
+                ));
+                "Not scheduled (its policy has ended)".to_owned()
+            }
+            (Some(name), _) => format!("{name}, {}", amount_text(amount)),
+        };
+        if let (Some(uid), Some(standing)) = (backup_uid.clone(), standing) {
+            self.coverage = Some(Coverage {
+                backup_policy: backup_policy.expect("a policy uid came from it"),
+                policy_uid: uid,
+                amount,
+                standing,
+            });
+            if standing == Standing::GoneActive {
+                let (can, reason) = self.can_restore_policy(backup_policy.expect("set"))?;
+                self.question = Some(InsuranceQuestion {
+                    policy_name: name.clone().unwrap_or_default(),
+                    can_restore_policy: can,
+                    reason,
+                });
+            }
+        }
+        if self.mode == Mode::Changed {
+            // Whether the same policy and amount, or both unscheduled.
+            let effective_uid = match standing {
+                Some(Standing::GoneEnded) | None => None,
+                _ => backup_uid.clone(),
+            };
+            let effective_amount = effective_uid.as_ref().and(amount);
+            if effective_uid == current_uid && effective_amount == current_amount {
+                return Ok(());
+            }
+            let key = "coverage".to_owned();
+            let d = self.difference(&key, "coverage", "Coverage", now_text, backup_text);
+            self.push(key, Action::Coverage, d);
+        }
+        Ok(())
+    }
+
+    /// Whether a policy that is gone may be made again: its name must be free
+    /// and a blanket policy's dates must not overlap another's (031 FR-023).
+    fn can_restore_policy(
+        &self,
+        backup_policy: i64,
+    ) -> Result<(bool, Option<String>), CommandError> {
+        let map = record_map(self.source, Kind::Policy, backup_policy)?;
+        let input: crate::models::insurance_policy::InsurancePolicyInput =
+            serde_json::from_value(Value::Object(map)).map_err(|_| {
+                CommandError::new("INTERNAL_ERROR", "That policy couldn't be read from the backup.")
+            })?;
+        let refused = insurance::ops::check_name_unique(self.conn, None, &input.name)
+            .and_then(|()| insurance::ops::check_blanket_overlap(self.conn, None, &input));
+        Ok(match refused {
+            Ok(()) => (true, None),
+            Err(err) => (false, Some(err.message)),
+        })
+    }
+
+    /// The records a policy covered in the backup that exist now and are not
+    /// on it (031 FR-025).
+    fn policy_records(&mut self, uid: &str) -> Result<(), CommandError> {
+        let current_policy = id_by_uid(self.conn, Kind::Policy, uid)?;
+        for kind in [Kind::Firearm, Kind::Accessory] {
+            let sql = format!(
+                "SELECT uid, scheduled_coverage_amount FROM {} WHERE insurance_policy_id = :id",
+                table(kind)
+            );
+            let rows: Vec<(String, Option<i64>)> = self
+                .source
+                .prepare(&sql)
+                .and_then(|mut stmt| {
+                    stmt.query_map(named_params! { ":id": self.backup_id }, |row| {
+                        Ok((row.get(0)?, row.get(1)?))
+                    })?
+                    .collect()
+                })
+                .map_err(CommandError::from_db)?;
+            for (record_uid, amount) in rows {
+                let Some(id) = id_by_uid(self.conn, kind, &record_uid)? else { continue };
+                let on: Option<i64> = self
+                    .conn
+                    .query_row(
+                        &format!("SELECT insurance_policy_id FROM {} WHERE id = :id", table(kind)),
+                        named_params! { ":id": id },
+                        |row| row.get(0),
+                    )
+                    .map_err(CommandError::from_db)?;
+                if on.is_some() && on == current_policy {
+                    continue;
+                }
+                let name = {
+                    let record = match kind {
+                        Kind::Accessory => RecordRef::Accessory(id),
+                        _ => RecordRef::Firearm(id),
+                    };
+                    record_name(self.conn, record)
+                };
+                let key = format!("policy-record:{}:{id}", kind_word(kind));
+                let now = match on {
+                    Some(policy) => format!("On {}", policy_name(self.conn, policy)),
+                    None => "Not scheduled".to_owned(),
+                };
+                let mut d = self.difference(&key, "policyRecord", name, now, amount_text(amount));
+                d.chosen_at_first = on.is_none();
+                self.push(key, Action::PolicyRecord(kind, id, amount), d);
+            }
+        }
+        Ok(())
+    }
+
+    /// The records that were mounted on a deleted record and still exist.
+    fn mounted_items(&mut self, backup_id: i64) -> Result<(), CommandError> {
+        let host = match self.kind {
+            Kind::Accessory => "host_accessory_id",
+            _ => "host_firearm_id",
+        };
+        let rows: Vec<(Option<i64>, Option<i64>)> = self
+            .source
+            .prepare(&format!(
+                "SELECT item_firearm_id, item_accessory_id FROM mounts WHERE {host} = :id"
+            ))
+            .and_then(|mut stmt| {
+                stmt.query_map(named_params! { ":id": backup_id }, |row| {
+                    Ok((row.get(0)?, row.get(1)?))
+                })?
+                .collect()
+            })
+            .map_err(CommandError::from_db)?;
+        for (firearm, accessory) in rows {
+            let (kind, item) = match (firearm, accessory) {
+                (Some(id), _) => (Kind::Firearm, RecordRef::Firearm(id)),
+                (_, Some(id)) => (Kind::Accessory, RecordRef::Accessory(id)),
+                _ => continue,
+            };
+            let uid = uid_of(self.source, kind, item.id())?.unwrap_or_default();
+            let Some(now_id) = id_by_uid(self.conn, kind, &uid)? else { continue };
+            let now_ref = match kind {
+                Kind::Accessory => RecordRef::Accessory(now_id),
+                _ => RecordRef::Firearm(now_id),
+            };
+            let now = match mounts::host_of_record(self.conn, now_ref)? {
+                Some(host) => format!("Mounted on {}", record_name(self.conn, host)),
+                None => "Not mounted".to_owned(),
+            };
+            let key = format!("mounted-item:{}:{}", kind_word(kind), item.id());
+            let mut d = self.difference(
+                &key,
+                "mountedItem",
+                record_name(self.conn, now_ref),
+                now,
+                "Mounted on this".to_owned(),
+            );
+            d.chosen_at_first = mounts::host_of_record(self.conn, now_ref)?.is_none();
+            self.push(key, Action::MountedItem(kind, uid), d);
+        }
+        Ok(())
+    }
+
+    /// What stops a deleted record or policy coming back (031 FR-017, FR-023).
+    fn refusals(&mut self, backup: &Map<String, Value>) -> Result<(), CommandError> {
+        match self.kind {
+            Kind::Firearm => {
+                let text = |key: &str| backup.get(key).and_then(Value::as_str).map(str::to_owned);
+                if let Some(nickname) = text("nickname").filter(|n| !n.is_empty()) {
+                    self.nickname_taken = self
+                        .conn
+                        .query_row(
+                            firearms::ops::NICKNAME_CLASH_SQL,
+                            named_params! { ":exclude": Option::<i64>::None, ":nickname": nickname },
+                            |_| Ok(()),
+                        )
+                        .optional()
+                        .map_err(CommandError::from_db)?
+                        .is_some();
+                }
+                if let (Some(make), Some(model), Some(serial)) =
+                    (text("make"), text("model"), text("serialNumber"))
+                    && !serial.trim().is_empty()
+                    && backup.get("status").and_then(Value::as_str) == Some("active")
+                {
+                    let year = backup.get("yearOfManufacture").and_then(Value::as_i64);
+                    if let Some(id) = firearms::ops::find_identity_clash(
+                        self.conn, None, &make, &model, &serial, year,
+                    )? {
+                        self.refusal = Some(format!(
+                            "An active firearm with this make, model and serial number is in the collection already: {}.",
+                            record_name(self.conn, RecordRef::Firearm(id))
+                        ));
+                    }
+                }
+            }
+            Kind::Policy => {
+                let (can, reason) = self.can_restore_policy(self.backup_id)?;
+                if !can {
+                    self.refusal = reason;
+                }
+            }
+            Kind::Accessory => {}
+        }
+        Ok(())
+    }
+}
+
+fn kind_word(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Firearm => "firearm",
+        Kind::Accessory => "accessory",
+        Kind::Policy => "policy",
+    }
+}
+
+pub fn table(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Firearm => "firearms",
+        Kind::Accessory => "accessories",
+        Kind::Policy => "insurance_policies",
+    }
+}
+
+fn owner_column(kind: Kind) -> &'static str {
+    match kind {
+        Kind::Accessory => "accessory_id",
+        _ => "firearm_id",
+    }
+}
+
+/// A record's `uid` in `conn`, if it is there.
+pub fn uid_of(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>, CommandError> {
+    conn.query_row(
+        &format!("SELECT uid FROM {} WHERE id = :id", table(kind)),
+        named_params! { ":id": id },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+/// The id in `conn` of the record with `uid`, if it is there.
+pub fn id_by_uid(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<i64>, CommandError> {
+    conn.query_row(
+        &format!("SELECT id FROM {} WHERE uid = :uid", table(kind)),
+        named_params! { ":uid": uid },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+fn ref_uid(conn: &Connection, record: RecordRef) -> Result<(Kind, String), CommandError> {
+    let kind = match record {
+        RecordRef::Firearm(_) => Kind::Firearm,
+        RecordRef::Accessory(_) => Kind::Accessory,
+    };
+    Ok((kind, uid_of(conn, kind, record.id())?.unwrap_or_default()))
+}
+
+/// A record's serialized fields, as the page would be sent them.
+pub fn record_map(
+    conn: &Connection,
+    kind: Kind,
+    id: i64,
+) -> Result<Map<String, Value>, CommandError> {
+    let value = match kind {
+        Kind::Firearm => serde_json::to_value(firearms::ops::get_firearm(conn, id)?),
+        Kind::Accessory => {
+            serde_json::to_value(accessories::ops::get_accessory(conn, id)?.accessory)
+        }
+        Kind::Policy => serde_json::to_value(insurance::ops::get_policy(conn, id)?),
+    };
+    match value {
+        Ok(Value::Object(map)) => Ok(map),
+        _ => Err(CommandError::new("INTERNAL_ERROR", "A record couldn't be read.")),
+    }
+}
+
+fn record_name(conn: &Connection, record: RecordRef) -> String {
+    let table = match record {
+        RecordRef::Firearm(_) => "firearms",
+        RecordRef::Accessory(_) => "accessories",
+    };
+    conn.query_row(
+        &format!("SELECT make || ' ' || model FROM {table} WHERE id = :id"),
+        named_params! { ":id": record.id() },
+        |row| row.get(0),
+    )
+    .unwrap_or_else(|_| "a record".to_owned())
+}
+
+fn policy_name(conn: &Connection, id: i64) -> String {
+    conn.query_row(
+        "SELECT name FROM insurance_policies WHERE id = :id",
+        named_params! { ":id": id },
+        |row| row.get(0),
+    )
+    .unwrap_or_else(|_| "a policy".to_owned())
+}
+
+fn amount_text(amount: Option<i64>) -> String {
+    amount.map_or_else(|| "no amount".to_owned(), dollars)
+}
+
+fn dollars(amount: i64) -> String {
+    let digits = amount.abs().to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    format!("{}${grouped}", if amount < 0 { "-" } else { "" })
+}
+
+/// A photo or document row, without its bytes.
+pub struct Attachment {
+    pub id: i64,
+    pub uid: String,
+    pub name: String,
+    pub size: u64,
+    pub created_at: String,
+}
+
+impl Attachment {
+    fn describe(&self) -> String {
+        format!(
+            "{}, {}, added {}",
+            self.name,
+            size_text(self.size),
+            &self.created_at[..self.created_at.len().min(10)]
+        )
+    }
+}
+
+fn size_text(bytes: u64) -> String {
+    if bytes >= 1024 * 1024 {
+        format!("{:.1} MB", bytes as f64 / (1024.0 * 1024.0))
+    } else if bytes >= 1024 {
+        format!("{} KB", bytes / 1024)
+    } else {
+        format!("{bytes} bytes")
+    }
+}
+
+fn name_of_photo(photos: &[Attachment], uid: &str) -> String {
+    photos
+        .iter()
+        .find(|photo| photo.uid == uid)
+        .map_or_else(|| "A photo".to_owned(), |photo| photo.name.clone())
+}
+
+/// The rows of `table` an owner has, without their bytes (`length()` of a
+/// blob reads no content).
+pub fn attachments(
+    conn: &Connection,
+    table: &str,
+    bytes: &str,
+    owner: &str,
+    id: i64,
+) -> Result<Vec<Attachment>, CommandError> {
+    conn.prepare(&format!(
+        "SELECT id, uid, original_filename, length({bytes}), created_at FROM {table}
+         WHERE {owner} = :id ORDER BY id"
+    ))
+    .and_then(|mut stmt| {
+        stmt.query_map(named_params! { ":id": id }, |row| {
+            Ok(Attachment {
+                id: row.get(0)?,
+                uid: row.get(1)?,
+                name: row.get(2)?,
+                size: row.get::<_, i64>(3)? as u64,
+                created_at: row.get(4)?,
+            })
+        })?
+        .collect()
+    })
+    .map_err(CommandError::from_db)
+}
+
+// -- Showing values ----------------------------------------------------------
+
+fn words(column: &str) -> String {
+    let mut out = String::new();
+    for (i, c) in column.chars().enumerate() {
+        if c.is_uppercase() {
+            out.push(' ');
+            out.extend(c.to_lowercase());
+        } else if i == 0 {
+            out.extend(c.to_uppercase());
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn lookup(conn: &Connection, table: &str, id: i64) -> String {
+    conn.query_row(
+        &format!("SELECT name FROM {table} WHERE id = :id"),
+        named_params! { ":id": id },
+        |row| row.get(0),
+    )
+    .unwrap_or_else(|_| "Unknown".to_owned())
+}
+
+fn cell(conn: &Connection, column: &str, value: &Value) -> String {
+    match (column, value) {
+        (_, Value::Null) => String::new(),
+        ("noSerialAttested", Value::Bool(true)) => "No serial number".to_owned(),
+        (_, Value::Bool(false)) => String::new(),
+        (_, Value::Bool(true)) => "Yes".to_owned(),
+        (_, Value::String(text)) if text.is_empty() => String::new(),
+        (
+            "estimatedValue"
+            | "acquisitionPrice"
+            | "dispositionPrice"
+            | "blanketCoverageLimit"
+            | "scheduledCoverageAmount",
+            Value::Number(n),
+        ) => n.as_i64().map(dollars).unwrap_or_default(),
+        ("barrelLengthHundredths" | "overallLengthHundredths", Value::Number(n)) => {
+            format!("{:.2} in", n.as_f64().unwrap_or(0.0) / 100.0)
+        }
+        ("weightTenthsOz", Value::Number(n)) => {
+            format!("{:.1} oz", n.as_f64().unwrap_or(0.0) / 10.0)
+        }
+        ("firearmTypeId", Value::Number(n)) => {
+            lookup(conn, "firearm_types", n.as_i64().unwrap_or(0))
+        }
+        ("actionTypeId", Value::Number(n)) => lookup(conn, "action_types", n.as_i64().unwrap_or(0)),
+        ("registrationClassId", Value::Number(n)) => {
+            lookup(conn, "registration_classes", n.as_i64().unwrap_or(0))
+        }
+        ("accessoryKindId", Value::Number(n)) => {
+            lookup(conn, "accessory_kinds", n.as_i64().unwrap_or(0))
+        }
+        (_, Value::String(text)) => text.replace('_', " "),
+        (_, other) => other.to_string(),
+    }
+}
+
+/// A group's value as the page shows it: a single column's value, or the
+/// non-empty ones of several as "label: value".
+pub fn show(conn: &Connection, cols: &[&str], map: &Map<String, Value>) -> String {
+    if let [only] = cols {
+        let text = cell(conn, only, map.get(*only).unwrap_or(&Value::Null));
+        return if text.is_empty() { "None".to_owned() } else { text };
+    }
+    let parts: Vec<String> = cols
+        .iter()
+        .filter_map(|col| {
+            let text = cell(conn, col, map.get(*col).unwrap_or(&Value::Null));
+            (!text.is_empty()).then(|| {
+                if *col == "noSerialAttested" { text } else { format!("{}: {text}", words(col)) }
+            })
+        })
+        .collect();
+    if parts.is_empty() { "None".to_owned() } else { parts.join("; ") }
+}

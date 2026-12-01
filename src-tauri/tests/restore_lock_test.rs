@@ -1,0 +1,229 @@
+//! What a lock does to the backups open for restoring (031 FR-006, FR-029,
+//! US3-5; 031 research.md §7): whatever ends the session, or a screen lock or
+//! sleep that leaves the database open, closes every source, and a lock that
+//! comes while a backup is being opened keeps it from being installed.
+//! `restore_apply_test` adds the lock during an apply.
+
+use crate::support;
+
+use std::sync::Arc;
+
+use hoplodex_lib::commands::databases::ops as databases;
+use hoplodex_lib::models::database::{CloseReason, LockSettingsInput};
+use hoplodex_lib::session::lifecycle;
+use support::TEST_PASSPHRASE;
+
+use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
+use crate::restore_sources_test::World;
+
+fn set_locks(world: &World, idle: bool, screen: bool) {
+    databases::update_lock_settings(
+        &world.session,
+        world.id(),
+        &world.machine,
+        &LockSettingsInput { idle_enabled: idle, idle_minutes: 5, on_screen_lock: screen },
+    )
+    .unwrap();
+}
+
+fn with_two_open(world: &World) {
+    world.open_typed(&world.backup(1));
+    world.open_typed(&world.backup(2));
+    assert_eq!(world.source_count(), 2);
+}
+
+fn closed_events(world: &World) -> Vec<String> {
+    world
+        .events
+        .payloads("restore_sources:closed")
+        .into_iter()
+        .map(|payload| payload["reason"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+// 031 FR-029, US3-5: a manual lock closes the database, and every backup with it.
+#[test]
+fn a_manual_lock_leaves_no_backup_open() {
+    let world = World::new();
+    with_two_open(&world);
+
+    lifecycle::lock(&world.session, world.id(), &world.machine, CloseReason::LockedByUser, None)
+        .unwrap();
+
+    assert!(!world.session.is_open());
+    // Nothing of the restore is left for the next session.
+    lifecycle::open(&world.session, &world.machine, &world.path(), &support::passphrase(), false)
+        .unwrap();
+    assert_eq!(world.source_count(), 0);
+}
+
+// 031 FR-029: an idle lock, a close and a switch the same.
+#[test]
+fn an_idle_lock_and_a_close_leave_no_backup_open() {
+    for reason in [CloseReason::Idle, CloseReason::Closed] {
+        let world = World::new();
+        with_two_open(&world);
+
+        lifecycle::close_normal(&world.session, world.id(), &world.machine, reason).unwrap();
+
+        assert!(!world.session.is_open(), "{reason:?}");
+        lifecycle::open(
+            &world.session,
+            &world.machine,
+            &world.path(),
+            &support::passphrase(),
+            false,
+        )
+        .unwrap();
+        assert_eq!(world.source_count(), 0, "{reason:?}");
+    }
+}
+
+// 031 FR-029: an immediate close, as at a sleep or a shutdown, closes them.
+#[test]
+fn an_immediate_close_leaves_no_backup_open() {
+    let world = World::new();
+    with_two_open(&world);
+
+    lifecycle::close_immediate(&world.session, &world.machine, CloseReason::Sleep);
+
+    assert!(!world.session.is_open());
+}
+
+// 031 FR-029: a screen lock closes the backups even where the database's
+// setting keeps it open, as it drops a held backup check, and says so.
+#[test]
+fn a_screen_lock_closes_the_backups_even_when_the_database_stays_open() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    with_two_open(&world);
+
+    lifecycle::screen_locked(&world.session, &world.machine);
+
+    assert!(world.session.is_open(), "the setting keeps the database open");
+    assert_eq!(world.source_count(), 0);
+    assert_eq!(closed_events(&world), ["screen-lock"]);
+}
+
+// 031 FR-029: a sleep the same, with the idle lock off.
+#[test]
+fn a_sleep_closes_the_backups_even_when_the_database_stays_open() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    with_two_open(&world);
+
+    lifecycle::will_sleep(&world.session, &world.machine);
+
+    assert!(world.session.is_open());
+    assert_eq!(world.source_count(), 0);
+    assert_eq!(closed_events(&world), ["sleep"]);
+}
+
+// 031 FR-029: a sleep first noticed on waking closes them too, where the
+// database stays open.
+#[test]
+fn a_sleep_noticed_on_waking_closes_the_backups_too() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    with_two_open(&world);
+
+    lifecycle::finish_on_wake(&world.session, &world.machine);
+
+    assert!(world.session.is_open());
+    assert_eq!(world.source_count(), 0);
+}
+
+// 031 FR-029: a screen lock while the passphrase is being asked takes the
+// dialog down and installs nothing; opening again asks as the first time did.
+#[test]
+fn a_screen_lock_while_asking_installs_nothing() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    let backup = world.backup(1);
+    let script = Scripted::silent();
+    let asking = {
+        let (session, machine, id) =
+            (world.session.clone(), Arc::clone(&world.machine), world.id());
+        let (scratch, backup) = (world.scratch.path().to_owned(), backup.clone());
+        let dialog = ScriptedDialog(Arc::clone(&script));
+        std::thread::spawn(move || {
+            hoplodex_lib::commands::restore::ops::open_restore_source(
+                &session,
+                id,
+                &machine,
+                &dialog,
+                &scratch,
+                &backup.to_string_lossy(),
+            )
+            .unwrap_err()
+            .code
+        })
+    };
+    let start = std::time::Instant::now();
+    while world.session.prompts().count() == 0 {
+        assert!(start.elapsed() < std::time::Duration::from_secs(10), "the dialog never came up");
+        std::thread::yield_now();
+    }
+
+    lifecycle::screen_locked(&world.session, &world.machine);
+
+    assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELLED");
+    assert_eq!(world.source_count(), 0);
+    let again = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
+    world.open_source(&backup, &again).unwrap();
+    assert_eq!(again.asked().len(), 1, "it asks again, as the first time did");
+}
+
+// 031 FR-029, SC-005: an apply that is stopped part way (a sleep, a shutdown)
+// leaves the collection exactly as it was, whatever it had written by then.
+#[test]
+fn a_stopped_apply_leaves_nothing_of_itself() {
+    use crate::restore_compare_test::{current, keys};
+    use hoplodex_lib::models::restore::{Answers, Kind};
+    use hoplodex_lib::services::restore::{apply, compare};
+    use std::collections::HashSet;
+
+    let world = World::new();
+    let id = world.add_firearm("Colt", "Python", "A1");
+    world
+        .session
+        .write(world.id(), |conn| {
+            hoplodex_lib::commands::photos::ops::add_photo(
+                conn,
+                hoplodex_lib::models::record::RecordRef::Firearm(id),
+                &support::sample_png_bytes(),
+                "a.png",
+            )
+        })
+        .unwrap();
+    let backup = world.backup(1);
+    world
+        .session
+        .write(world.id(), |c| {
+            c.execute("DELETE FROM photos", [])
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+        })
+        .unwrap();
+    world.edit(id, |f| f.notes = Some("later".into()));
+    let source = world.open_typed(&backup).source_id;
+    let all: Vec<String> = keys(&world.compare(source, &current(Kind::Firearm, id)))
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    assert!(all.len() >= 2);
+
+    let stopped = world
+        .session
+        .write_open(world.id(), |open| {
+            let src = open.restore_sources.get(source)?.conn();
+            let plan =
+                compare::compare(&open.conn, src, &current(Kind::Firearm, id), "2026-12-01")?;
+            let chosen: HashSet<String> = all.iter().cloned().collect();
+            // Stopped before any attachment: the field write has been made by then.
+            Ok(apply::apply(&open.conn, src, &plan, &chosen, &Answers::default(), &|| true))
+        })
+        .unwrap();
+
+    assert_eq!(stopped.unwrap_err().code, "OPERATION_STOPPED");
+    assert_eq!(world.firearm(id).notes.as_deref(), Some("later"), "the field write was undone too");
+}

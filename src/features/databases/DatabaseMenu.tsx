@@ -5,6 +5,7 @@ import { useSession } from "../session/sessionStore";
 import { ChangePassphraseDialog } from "./ChangePassphraseDialog";
 import { DatabaseGuide } from "./DatabaseGuide";
 import { DatabaseSettingsDialog } from "./DatabaseSettingsDialog";
+import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
 import "./databases.css";
 
@@ -18,9 +19,9 @@ import "./databases.css";
 export function DatabaseMenu() {
   const collection = useContext(CollectionContext);
   const session = useSession();
-  const [dialog, setDialog] = useState<"settings" | "passphrase" | "restore" | "guide" | null>(
-    null,
-  );
+  const [dialog, setDialog] = useState<
+    "settings" | "passphrase" | "restore" | "restoreRecords" | "guide" | null
+  >(null);
   // Where the restore dialog was opened from, so closing it goes back there (#33): the Database
   // settings when that is where "Restore from a backup…" was chosen, the collection otherwise.
   const [restoreFrom, setRestoreFrom] = useState<"settings" | null>(null);
@@ -60,6 +61,9 @@ export function DatabaseMenu() {
           }}
         >
           Restore from a backup…
+        </MenuItem>
+        <MenuItem onSelect={() => setDialog("restoreRecords")}>
+          Restore records from a backup…
         </MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={() => setDialog("guide")}>About databases and security</MenuItem>
@@ -101,6 +105,13 @@ export function DatabaseMenu() {
           onOpenChange={(open) => setDialog(open ? "restore" : restoreFrom)}
           name={status.name}
           onChangeLocation={() => setDialog("settings")}
+        />
+      )}
+      {dialog === "restoreRecords" && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={(open) => setDialog(open ? "restoreRecords" : null)}
+          onRestored={() => void collection?.refresh()}
         />
       )}
       <DatabaseGuide

@@ -1067,6 +1067,17 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`21-restore-backup-${suffix}`, { fullPage: true });
       await closeDialog();
 
+      // 031: restoring records from a backup, from the Database menu: the
+      // chooser, then what was deleted since the newest backup.
+      await chooseMenuItem("button.hd-db-menu", "Restore records from a backup…");
+      await $$('[role="dialog"] input[type="radio"]')[0].waitForExist();
+      await shot(`120-restore-records-chooser-${suffix}`, { fullPage: true });
+      answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+      await clickEl('[role="dialog"] button[type="submit"]');
+      await $(".hd-restore-compare__head").waitForExist({ timeout: 20000 });
+      await shot(`121-restore-records-deleted-${suffix}`, { fullPage: true });
+      await closeDialog();
+
       await chooseMenuItem("button.hd-db-menu", "About databases and security");
       await $('[role="dialog"] .hd-db-guide').waitForExist();
       await shot(`23-database-guide-${suffix}`);

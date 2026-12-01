@@ -55,7 +55,7 @@ impl Scripted {
         Arc::new(Self { script: Mutex::new(script.into_iter().collect()), ..Self::default() })
     }
 
-    fn silent() -> Arc<Self> {
+    pub(crate) fn silent() -> Arc<Self> {
         Arc::new(Self { silent: true, ..Self::default() })
     }
 

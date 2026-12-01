@@ -312,6 +312,9 @@ pub fn close_normal(
     // The preview is off the screen and out of memory before the close is
     // announced, however long the backup takes (007 FR-014, research.md §20).
     drop(open.end_preview());
+    // Backups open to restore records from go with it, not after its backup
+    // (031 FR-029).
+    drop(open.restore_sources.take_all());
     let check = if open.storage_lost {
         FingerprintCheck::Unreachable
     } else {
@@ -655,6 +658,7 @@ pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     // a restore is wiped, as `will_sleep` does (amended 2026-11-04).
     session.prompts().dismiss_all();
     session.drop_backup_check();
+    session.close_restore_sources("sleep");
     complete_immediate(session, machine);
     session.wait_closed(IMMEDIATE_WAIT);
     let idle_lock_on = session.idle().settings().is_some_and(|settings| settings.idle_enabled);
@@ -674,6 +678,7 @@ pub fn will_sleep(session: &Session, machine: &MachineSettings) {
     // for a restore's confirmation is wiped (amended 2026-11-04).
     session.prompts().dismiss_all();
     session.drop_backup_check();
+    session.close_restore_sources("sleep");
     // A database waiting for its upgrade is dropped, which also closes the
     // question in the chooser (009 research.md §4).
     session.drop_awaiting_upgrade();
@@ -697,6 +702,7 @@ pub fn screen_locked(session: &Session, machine: &MachineSettings) {
     session.events().emit("system:clear-passphrase-fields", json!({}));
     session.prompts().dismiss_all();
     session.drop_backup_check();
+    session.close_restore_sources("screen-lock");
     session.drop_awaiting_upgrade();
     // An upgrade at work has no open database to lock. It stops nothing and
     // decides at its end whether to open (009 research.md §5).
@@ -719,6 +725,7 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.drop_awaiting_upgrade();
     session.prompts().dismiss_all();
     session.drop_backup_check();
+    session.close_restore_sources("closed");
     close_immediate(session, machine, CloseReason::Shutdown);
 }
 

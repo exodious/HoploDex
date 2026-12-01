@@ -151,7 +151,11 @@ describe("PolicyPage pinned strip (001 FR-041, US3-17)", () => {
     expect(
       within(strip()!).getByRole("button", { name: /Collector Floater.*CF-100.*back to top/ }),
     ).toBeInTheDocument();
-    expect(labels(stripActions())).toEqual(["Edit", "Delete Collector Floater"]);
+    expect(labels(stripActions())).toEqual([
+      "Edit",
+      "Restore from backup…",
+      "Delete Collector Floater",
+    ]);
     expect(labels(stripActions())).toEqual(labels(headingActions()));
   });
 

@@ -209,3 +209,10 @@ real drop goes through.
 
 WebKitGTK gives HTML5 drops no `File`, so leave `dragDropEnabled` at its default
 and don't switch to HTML5 file drops.
+
+`features/restore/` (031) is the restore dialog: `RestoreFromBackupDialog` (choose
+a backup, then the list of deleted records or one record's comparison),
+`Comparison` (the Field, Now, In the backup table, photos, documents, mounts and
+the insurance question) and `restoreService.ts`. A record's or policy's page opens
+it for that record; the Database menu opens it for what was deleted. It keeps its
+choices in component state only, so closing it, a lock or a switch loses them.

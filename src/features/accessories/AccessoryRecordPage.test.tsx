@@ -178,7 +178,7 @@ describe("AccessoryRecordPage bar (006 contracts/ui-accessories.md §12)", () =>
 
     expect(await screen.findByRole("heading", { level: 1, name: NAME })).toBeInTheDocument();
     expect(screen.getByRole("button", { name: /Accessories/ })).toBeInTheDocument();
-    expect(actionLabels()).toEqual(["Edit", "Mark disposed", "Delete"]);
+    expect(actionLabels()).toEqual(["Edit", "Mark disposed", "Restore from backup…", "Delete"]);
   });
 
   it("goes back to where the accessory was opened from", async () => {
@@ -204,10 +204,7 @@ describe("AccessoryRecordPage bar (006 contracts/ui-accessories.md §12)", () =>
 
     await screen.findByRole("heading", { level: 1, name: NAME });
     const labels = actionLabels();
-    expect(labels).toHaveLength(3);
-    expect(labels[0]).toBe("Edit");
-    expect(labels[1]).toMatch(/^Restore/);
-    expect(labels[2]).toBe("Delete");
+    expect(labels).toEqual(["Edit", "Restore to collection", "Restore from backup…", "Delete"]);
     expect(screen.queryByRole("button", { name: "Mark disposed" })).not.toBeInTheDocument();
   });
 });
@@ -393,7 +390,7 @@ describe("AccessoryRecordPage dialogs", () => {
     renderPage();
 
     await screen.findByRole("heading", { level: 1, name: NAME });
-    await user.click(within(actions()).getByRole("button", { name: /^Restore/ }));
+    await user.click(within(actions()).getByRole("button", { name: "Restore to collection" }));
 
     // The restore dialog is a confirmation, so an alert dialog, as the firearm's is.
     expect(await screen.findByRole("alertdialog")).toBeInTheDocument();

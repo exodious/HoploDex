@@ -39,7 +39,8 @@ also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
 which has its own `main`; `portability_test` and `tiff_preview_test`,
 which set environment variables for a test. That is sound only while no
 other thread reads the environment, and `cargo test` runs a program's tests
-as threads of one process; `release_upgrade_test`, which keys with the
+as threads of one process; `release_upgrade_test` and `restore_upgrade_test` (an
+older-layout backup read for a restore, 031), which key with the
 pinned KDF (below); and `log_contents_test`, which installs the process-wide
 logger in child processes it starts. A test in one of these isn't prefixed with its
 file's name: select it with `-E 'binary(portability_test)'`, or

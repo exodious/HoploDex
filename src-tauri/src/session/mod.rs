@@ -102,6 +102,11 @@ pub struct OpenDatabase {
     /// sleep, shutdown) drops them, and a later open of the same file starts
     /// with none.
     pub imports: ImportSessionStore,
+    /// The backups opened to restore records from (031). Keyed connections
+    /// to decrypted views of other files, so they belong to this value and
+    /// nothing else: whatever drops the `OpenDatabase` closes them and
+    /// deletes any temporary copy. They hold no passphrase.
+    pub restore_sources: crate::services::restore::RestoreSources,
 }
 
 /// The last [`SessionId`] handed out.
@@ -194,6 +199,7 @@ impl OpenDatabase {
             session_id: SessionId::next(),
             external_open_confirmed: false,
             imports: ImportSessionStore::new(),
+            restore_sources: crate::services::restore::RestoreSources::default(),
         })
     }
 
@@ -474,6 +480,50 @@ impl Session {
             panic!("a session that has been cloned can't change its web view folders");
         };
         Self(Arc::new(SessionInner { web_view_folders: folders, ..inner }))
+    }
+
+    /// Closes every backup opened to restore records from, deleting any
+    /// temporary copy, and tells the page when there were any (031 FR-029).
+    /// A screen lock and a sleep call it even when the database stays open,
+    /// as they drop a held backup check: a source holds a key and a decrypted
+    /// view of another file. The sources go out of the session's mutex before
+    /// they are dropped, so securely deleting a large copy never holds it.
+    /// A running operation holds the mutex, and a sleep must stop it before
+    /// anything waits for it: so when it is held this closes the sources from
+    /// a thread of its own, as soon as it is free.
+    pub fn close_restore_sources(&self, reason: &str) {
+        let taken = match self.open.try_lock() {
+            Ok(mut open) => open.as_mut().map(|open| open.restore_sources.take_all()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                let session = self.shared();
+                let reason = reason.to_owned();
+                std::thread::spawn(move || {
+                    let taken = {
+                        let mut open = session.lock();
+                        open.as_mut().map(|open| open.restore_sources.take_all())
+                    };
+                    session.announce_closed_sources(taken.unwrap_or_default(), &reason);
+                });
+                return;
+            }
+            Err(std::sync::TryLockError::Poisoned(_)) => panic!("session mutex poisoned"),
+        };
+        self.announce_closed_sources(taken.unwrap_or_default(), reason);
+    }
+
+    fn announce_closed_sources(
+        &self,
+        taken: Vec<crate::services::restore::RestoreSource>,
+        reason: &str,
+    ) {
+        if !taken.is_empty() {
+            // Securely deleting a large temporary copy takes a while, and a
+            // sleep or shutdown can't wait for it before the lock: a thread
+            // of its own drops them (a killed run's copy is swept at the next
+            // start, 031 research.md §2).
+            std::thread::spawn(move || drop(taken));
+            self.events().emit("restore_sources:closed", serde_json::json!({ "reason": reason }));
+        }
     }
 
     /// The session this handle is a handle to, as an `Arc` of its own.

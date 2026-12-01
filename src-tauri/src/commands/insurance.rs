@@ -194,7 +194,7 @@ pub mod ops {
     /// message names the other policy. Schedule-only policies never conflict.
     /// `exclude_id` is the policy being edited, which never clashes with
     /// itself.
-    fn check_blanket_overlap(
+    pub(crate) fn check_blanket_overlap(
         conn: &Connection,
         exclude_id: Option<i64>,
         input: &InsurancePolicyInput,
@@ -250,7 +250,7 @@ pub mod ops {
     /// Refuses a name another policy already has (009 FR-008). The caller
     /// holds the session's write lock, so nothing can add one between this
     /// check and the write; the unique index is only the backstop.
-    fn check_name_unique(
+    pub(crate) fn check_name_unique(
         conn: &Connection,
         exclude_id: Option<i64>,
         name: &str,

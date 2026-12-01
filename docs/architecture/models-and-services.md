@@ -201,3 +201,11 @@ record mounted below one, each once, one statement per kind) and
 `restore_verified`, its Undo; each changes one column and nothing else of a
 record (023 research.md §3). `commands/databases.rs`'s
 `update_review_settings` saves the periods.
+
+`services/restore/` (031) is the read-only second source and what is done with it:
+`source.rs` opens a backup (through a temporary encrypted, upgraded copy in
+`<cache>/restore-sources/` when its layout is older, deleted securely at close and
+swept at start), `compare.rs` matches records by `uid` and lists the differences
+by the groups of columns a save rule ties together, and `apply.rs` writes the
+chosen ones through the save rules in one savepoint. Nothing past `source.rs` reads
+a backup's path or name, so importing from other databases (#31) can reuse it.
