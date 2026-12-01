@@ -141,13 +141,17 @@ const CRASHING = `
 const http = require("node:http");
 const [, port] = process.argv;
 http.createServer((req, res) => {
-  res.end(JSON.stringify({ value: { ready: true } }));
   const url = new URL(req.url, "http://127.0.0.1");
   const how = url.searchParams.get("how");
   const line = url.searchParams.get("line");
-  if (line) process.stderr.write(line + "\\n");
-  if (how === "abort") setImmediate(() => process.abort());
-  if (how === "quit") setImmediate(() => process.exit(0));
+  const answer = () => {
+    res.end(JSON.stringify({ value: { ready: true } }));
+    if (how === "abort") setImmediate(() => process.abort());
+    if (how === "quit") setImmediate(() => process.exit(0));
+  };
+  // The line is written before the answer: a caller may kill the app on it.
+  if (line) process.stderr.write(line + "\\n", answer);
+  else answer();
 }).listen(Number(port), "127.0.0.1");
 `;
 
