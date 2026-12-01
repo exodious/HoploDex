@@ -246,7 +246,10 @@ home="/Users/$user"
 # it, then grow the boot volume's APFS container into the new space.
 store="$(diskutil info -plist / | plutil -extract APFSPhysicalStores.0.APFSPhysicalStore raw -)"
 echo y | diskutil repairDisk "${store%s*}" >/dev/null
-diskutil apfs resizeContainer "$store" 0 </dev/null >/dev/null
+if ! out="$(diskutil apfs resizeContainer "$store" 0 </dev/null 2>&1)"; then
+  # -69743: the container already fills the disk, as when setup runs again.
+  [[ "$out" == *-69743* ]] || { printf '%s\n' "$out" >&2; exit 1; }
+fi
 if ! id "$user" >/dev/null 2>&1; then
   # A standard user: no -admin.
   sysadminctl -addUser "$user" -fullName "HoploDex tests" -password "$password" \
