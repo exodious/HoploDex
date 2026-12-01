@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The requirements tagged `[D#]` follow recommended answers that await the owner's decision. They count as open clarifications until answered.
+- The owner's answers of 2026-12-01 are recorded in the spec's Clarifications section.
