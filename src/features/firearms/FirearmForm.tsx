@@ -884,7 +884,11 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // (014 FR-020). An add form compares with how it opened (014 FR-019a).
   const [pristine] = useState(() => toFormState(initialValues));
   // 023 research.md §9: Value updated follows the amount until it is edited.
-  const valueDateEdited = useRef(false);
+  // A resumed day that differs from the followed one was edited.
+  const valueDateEdited = useRef(
+    form.valueUpdatedOn !==
+      valueDateFor(form.estimatedValue, pristine.estimatedValue, pristine.valueUpdatedOn),
+  );
   function updateAmount(text: string) {
     setForm((prev) => ({
       ...prev,
@@ -1360,6 +1364,13 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
           caliberSuggestion: "",
           caliberPrompt: "",
         }));
+        return;
+      case "estimatedValue":
+        updateAmount(saved.estimatedValue);
+        return;
+      case "valueUpdatedOn":
+        valueDateEdited.current = false;
+        update(field, saved[field]);
         return;
       default:
         update(field, saved[field]);

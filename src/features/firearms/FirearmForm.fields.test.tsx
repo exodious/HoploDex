@@ -12,7 +12,8 @@ import {
   selectFirearmType,
   tomorrowIso,
 } from "./firearmFormTestSupport";
-import { FirearmForm } from "./FirearmForm";
+import { FORM_VERSION, FirearmForm } from "./FirearmForm";
+import { setResumedDraft } from "../../test/sessionScope";
 import { CommandFailure } from "../../services/tauriClient";
 import type { Firearm } from "./types";
 
@@ -846,5 +847,57 @@ describe("FirearmForm value and verification dates (023 US1-7)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(await screen.findByText("Value updated needs an estimated value.")).toBeInTheDocument();
     expect(screen.getByText("Last verified can't be in the future.")).toBeInTheDocument();
+  });
+
+  it("keeps following the amount after Value updated is only tabbed through", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.click(updated);
+    await user.tab();
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it("puts back the saved day when the amount is reverted", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    await user.click(screen.getByRole("button", { name: /^Revert Estimated replacement value/ }));
+    expect(amount).toHaveValue("1250");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2025-03-03");
+  });
+
+  it("follows the amount again once Value updated is reverted", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.clear(updated);
+    await user.type(updated, "2026-03-01");
+    await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it("keeps a typed day from resumed pending changes when the amount changes", async () => {
+    const user = userEvent.setup();
+    setResumedDraft({
+      formVersion: FORM_VERSION,
+      kind: "firearm",
+      mode: "edit",
+      targetId: 1,
+      label: "Colt Python (edit)",
+      values: { estimatedValue: "1300", valueUpdatedOn: "2026-03-01" },
+    });
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    await user.type(screen.getByLabelText("Estimated replacement value"), "0");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2026-03-01");
+    setResumedDraft(null);
   });
 });

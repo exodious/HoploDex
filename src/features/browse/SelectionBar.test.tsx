@@ -65,6 +65,18 @@ describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () =
     expect(screen.queryByRole("region", { name: "Selection" })).not.toBeInTheDocument();
   });
 
+  it("has its status region before the first selection, so that is announced (023 FR-023)", () => {
+    const { selection, rerender } = setup([]);
+    const status = screen
+      .getAllByRole("status")
+      .find((node) => node.classList.contains("hd-selection-bar__text"))!;
+    expect(status).toBeEmptyDOMElement();
+    act(() => selection.current.toggle(rifle, true));
+    rerender();
+    expect(status).toHaveTextContent("1 selected");
+    expect(screen.getByRole("region", { name: "Selection" })).toContainElement(status);
+  });
+
   it("asks first, then marks every selected record, says what it did and offers Undo (023 US3-3, US3-5)", async () => {
     const user = userEvent.setup();
     const { selection, onChanged, rerender } = setup([rifle, pistol, sold]);

@@ -28,7 +28,8 @@ function records(n: number): string {
   return `${n} ${n === 1 ? "record" : "records"}`;
 }
 
-/** The bar over a list while records are selected (023 FR-007; 023
+/** The bar over a list while records are selected; its status region stays
+ * mounted without them, so its first text is announced (023 FR-007; 023
  * contracts/ui-review-dates.md §4): how many, Mark verified after a
  * confirmation (a bulk edit, constitution III), Select all and Clear
  * selection, then the result with Undo. Later bulk actions join its buttons. */
@@ -77,17 +78,19 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     }
   }
 
-  if (count === 0 && !result) return null;
-  const status = count > 0 ? `${count} selected` : (result?.text ?? "");
+  const shown = count > 0 || result !== null;
   return (
-    <section className="hd-selection-bar" aria-label="Selection">
+    <section
+      className={shown ? "hd-selection-bar" : "hd-sr-only"}
+      aria-label={shown ? "Selection" : undefined}
+    >
       <p className="hd-selection-bar__text" role="status" aria-live="polite">
         {count > 0 ? (
           <>
             <strong className="hd-num">{count}</strong> selected
           </>
         ) : (
-          status
+          result?.text
         )}
       </p>
       {count > 0 ? (
@@ -124,14 +127,16 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           </Button>
         )
       )}
-      <ConfirmDialog
-        open={confirming}
-        onOpenChange={setConfirming}
-        title={`Mark ${records(active.length)} verified today?`}
-        description="Their Last verified becomes today, and so does that of anything mounted on them. You can undo this right after."
-        confirmLabel="Mark verified"
-        onConfirm={mark}
-      />
+      {shown && (
+        <ConfirmDialog
+          open={confirming}
+          onOpenChange={setConfirming}
+          title={`Mark ${records(active.length)} verified today?`}
+          description="Their Last verified becomes today, and so does that of anything mounted on them. You can undo this right after."
+          confirmLabel="Mark verified"
+          onConfirm={mark}
+        />
+      )}
     </section>
   );
 }

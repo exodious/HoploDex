@@ -963,4 +963,59 @@ describe("AccessoryForm value and verification dates (023 US5-1)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
     expect(await screen.findByText("Value updated needs an estimated value.")).toBeInTheDocument();
   });
+
+  const dated = { ...saved, valueUpdatedOn: "2025-03-03" };
+  const retype = async (
+    user: ReturnType<typeof userEvent.setup>,
+    field: HTMLElement,
+    to: string,
+  ) => {
+    await user.clear(field);
+    await user.type(field, to);
+  };
+
+  it("keeps following the amount after Value updated is only tabbed through", async () => {
+    const user = userEvent.setup();
+    render(<AccessoryForm initialValues={dated} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.click(updated);
+    await user.tab();
+    await retype(user, screen.getByLabelText(/^Estimated value/), "1100");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it("puts back the saved day when the amount is reverted", async () => {
+    const user = userEvent.setup();
+    render(<AccessoryForm initialValues={dated} onSubmit={vi.fn()} />);
+    const amount = screen.getByLabelText(/^Estimated value/);
+    await retype(user, amount, "1100");
+    await user.click(screen.getByRole("button", { name: /^Revert Estimated value/ }));
+    expect(amount).toHaveValue("1000");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2025-03-03");
+  });
+
+  it("follows the amount again once Value updated is reverted", async () => {
+    const user = userEvent.setup();
+    render(<AccessoryForm initialValues={dated} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await retype(user, updated, "2026-03-01");
+    await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+    await retype(user, screen.getByLabelText(/^Estimated value/), "1100");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it("keeps a typed day from resumed pending changes when the amount changes", async () => {
+    const user = userEvent.setup();
+    setResumedDraft({
+      formVersion: FORM_VERSION,
+      kind: "accessory",
+      mode: "edit",
+      targetId: 3,
+      label: "Leupold (edit)",
+      values: { estimatedValue: "1100", valueUpdatedOn: "2026-03-01" },
+    });
+    render(<AccessoryForm initialValues={dated} onSubmit={vi.fn()} />);
+    await user.type(screen.getByLabelText(/^Estimated value/), "0");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2026-03-01");
+  });
 });

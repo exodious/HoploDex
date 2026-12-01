@@ -307,7 +307,11 @@ export function AccessoryForm({
   useResumedDraftTaken(target);
   const [pristine] = useState(() => toFormState(initialValues, presetMountedOn));
   // 023 research.md §9: Value updated follows the amount until it is edited.
-  const valueDateEdited = useRef(false);
+  // A resumed day that differs from the followed one was edited.
+  const valueDateEdited = useRef(
+    form.valueUpdatedOn !==
+      valueDateFor(form.estimatedValue, pristine.estimatedValue, pristine.valueUpdatedOn),
+  );
   function updateAmount(text: string) {
     setForm((prev) => ({
       ...prev,
@@ -512,6 +516,11 @@ export function AccessoryForm({
         setEntryNotes((notes) => ({ ...notes, [field]: undefined }));
       }
       if (field === "cartridge") derivedFrom.current = null;
+      if (field === "estimatedValue") {
+        updateAmount(pristine.estimatedValue);
+        return;
+      }
+      if (field === "valueUpdatedOn") valueDateEdited.current = false;
       setForm((prev) => ({
         ...prev,
         [field]: pristine[field],
