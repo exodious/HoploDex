@@ -21,13 +21,15 @@
 #                                   from the VM, e.g. e2e/screenshots-out
 #
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
-# `admin`, passwordless sudo) is used only during setup: to grow the guest's
-# APFS container over the disk, create the test user, turn off sleep, skip the
-# user's Setup Assistant, log it in automatically at boot, turn off macOS's
-# "bypass the private window picker" question and, where SIP is off, give
-# Terminal and SSH sessions Accessibility and Screen Recording. Everything else runs as the test user, with the
-# toolchain (rustup, cargo-nextest, cargo-deny, Node and npm at the Dockerfile's versions)
-# in its home, not Homebrew, which belongs to `admin` on the image.
+# `admin`, passwordless sudo) is used only to shut the VM down and, during
+# setup, to grow the guest's APFS container over the disk, create the test
+# user, turn off sleep, skip the user's Setup Assistant, log it in
+# automatically at boot, turn off macOS's "bypass the private window picker"
+# question and, where SIP is off, give Terminal and SSH sessions Accessibility
+# and Screen Recording. Everything else runs as the test user, with the
+# toolchain (rustup, cargo-nextest, cargo-deny, Node and npm at the
+# Dockerfile's versions) in its home, not Homebrew, which belongs to `admin` on
+# the image.
 #
 # A GUI app started over SSH lands in launchd's Background session and never
 # gets a window, so `gui` and the E2E step of `test` start their command
