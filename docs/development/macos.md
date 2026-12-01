@@ -61,7 +61,8 @@ bigger VM keeps its disk. The disk image takes host space only as the guest
 fills it.
 
 `setup` uses the image's `admin` only to grow the guest's APFS container over
-that disk, create the user, turn off sleep, skip the user's Setup Assistant, log it in automatically at boot and give
+that disk, create the user, turn off sleep,
+skip the user's Setup Assistant, log it in automatically at boot and give
 Terminal and SSH sessions Accessibility and Screen Recording, and turn off
 the "bypass the private window picker" question macOS otherwise asks each of
 them at the first screenshot and every 30 days (`forceBypassScreenCaptureAlert`,
