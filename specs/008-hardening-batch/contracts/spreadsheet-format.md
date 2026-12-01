@@ -24,6 +24,8 @@ or from the other file of a two-file import, is imported.
 | Text in all | 256 MiB (UTF-8) | all cells read in one import |
 | Shared strings | 2,000,000, declared or present | XLSX |
 
+_Amended by [spec 028](../028-import-limits/contracts/spreadsheet-format.md): 25,000 data rows per table and 2,000,000 cells per import._
+
 A workbook whose declared counts or sizes don't match its content, or that
 can't be read within these limits, is refused as unreadable (`<file>: could
 not read the file.`), as is any file the reader fails on.

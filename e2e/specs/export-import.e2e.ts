@@ -271,14 +271,15 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
   it("stops reading a large file when asked, and imports nothing (008 US2, Stop reading)", async function () {
     // Three tries at most (expectWithinBudget).
     this.timeout(180000);
-    // 100,000 rows with a long note each: about 180 MB, under the 256 MB file
-    // limit, and slow enough to read that the button can be pressed.
+    // 25,000 rows, the most a table holds (028 FR-001), with a long note each:
+    // about 180 MB, under the 256 MB file limit, and slow enough to read that
+    // the button can be pressed.
     const large = path.join(workDir, "large.csv");
-    const note = "n".repeat(1800);
+    const note = "n".repeat(7200);
     const fd = fs.openSync(large, "w");
     fs.writeSync(fd, `${HEADER}\n`);
     const batch = 1000;
-    for (let start = 0; start < 100_000; start += batch) {
+    for (let start = 0; start < 25_000; start += batch) {
       let chunk = "";
       for (let i = start; i < start + batch; i += 1) {
         chunk += `${firearmRow("StopE2E", `M${i}`, `STOP-${i}`, { notes: note })}\n`;

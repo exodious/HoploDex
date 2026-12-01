@@ -923,7 +923,7 @@ mod tests {
     }
 
     #[test]
-    fn a_csv_is_refused_past_256_cells_in_a_row_and_100001_rows() {
+    fn a_csv_is_refused_past_256_cells_in_a_row_and_25000_rows() {
         let wide = vec!["a"; MAX_COLUMNS + 1].join(",");
         let frames = run_csv(format!("{wide}\n").as_bytes(), 4096);
         assert_eq!(

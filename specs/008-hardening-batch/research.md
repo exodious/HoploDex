@@ -579,6 +579,8 @@ parent, as a second line.
 | Text in all, once read | 256 MiB (UTF-8 bytes) | while reading | ≈ 166 MB of ASCII text |
 | Shared strings declared or present | 2,000,000 | pre-read, then while reading | ≈ 630,000 |
 
+_Amended by [spec 028](../028-import-limits/spec.md): a table holds at most 25,000 data rows and an import at most 2,000,000 cells. Each limit's margin over the largest export, measured again, and its reason are in [028 FR-002](../028-import-limits/spec.md). The other values stand. This section's other figures, its parent-memory bound for cells included, were worked out for the old two._
+
 **How the export's largest was worked out**: 10,000 firearms and 10,000
 accessories, every text field at its §10 maximum, with ASCII text.
 - **A firearm row** is about 11.2 KB:
