@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { todayIso } from "../../lib/dates";
 import userEvent from "@testing-library/user-event";
 import {
@@ -14,6 +14,7 @@ import {
 } from "./firearmFormTestSupport";
 import { FORM_VERSION, FirearmForm } from "./FirearmForm";
 import { setResumedDraft } from "../../test/sessionScope";
+import { currentDraft } from "../session/usePendingDraft";
 import { CommandFailure } from "../../services/tauriClient";
 import type { Firearm } from "./types";
 
@@ -885,19 +886,49 @@ describe("FirearmForm value and verification dates (023 US1-7)", () => {
     expect(updated).toHaveValue(todayIso());
   });
 
-  it("keeps a typed day from resumed pending changes when the amount changes", async () => {
-    const user = userEvent.setup();
+  /** The draft a lock would keep, resumed in a new form. */
+  function resumeCurrentDraft() {
+    const values = structuredClone(currentDraft()!.values);
+    cleanup();
     setResumedDraft({
       formVersion: FORM_VERSION,
       kind: "firearm",
       mode: "edit",
       targetId: 1,
       label: "Colt Python (edit)",
-      values: { estimatedValue: "1300", valueUpdatedOn: "2026-03-01" },
+      values,
     });
     render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
-    await user.type(screen.getByLabelText("Estimated replacement value"), "0");
+  }
+
+  it("keeps a typed day from resumed pending changes when the amount changes", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const typed = screen.getByLabelText("Value updated");
+    await user.clear(typed);
+    await user.type(typed, "2026-03-01");
+    resumeCurrentDraft();
+    await user.clear(screen.getByLabelText("Estimated replacement value"));
+    await user.type(screen.getByLabelText("Estimated replacement value"), "1300");
     expect(screen.getByLabelText("Value updated")).toHaveValue("2026-03-01");
+    setResumedDraft(null);
+  });
+
+  it("still follows the amount after resuming a day it filled in on an earlier date", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 12));
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    await user.clear(screen.getByLabelText("Estimated replacement value"));
+    await user.type(screen.getByLabelText("Estimated replacement value"), "1300");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2026-01-01");
+    vi.useRealTimers();
+    resumeCurrentDraft();
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.type(amount, "0");
+    expect(screen.getByLabelText("Value updated")).toHaveValue(todayIso());
+    await user.click(screen.getByRole("button", { name: /^Revert Estimated replacement value/ }));
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2025-03-03");
     setResumedDraft(null);
   });
 });

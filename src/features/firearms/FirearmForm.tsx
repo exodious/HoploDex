@@ -458,6 +458,8 @@ interface FormState {
   estimatedValue: string;
   /** 023 FR-004, FR-009: "YYYY-MM-DD" as typed; "" is none. */
   valueUpdatedOn: string;
+  /** 023 research.md §9: Value updated follows the amount until it is edited. */
+  valueDateEdited: boolean;
   verifiedOn: string;
   acquisitionSource: string;
   acquisitionDate: string;
@@ -527,6 +529,7 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     condition: firearm?.condition ?? "",
     estimatedValue: dollarsToInput(firearm?.estimatedValue ?? null),
     valueUpdatedOn: firearm?.valueUpdatedOn ?? "",
+    valueDateEdited: false,
     verifiedOn: firearm?.verifiedOn ?? "",
     acquisitionSource: firearm?.acquisitionSource ?? "",
     acquisitionDate: firearm?.acquisitionDate ?? "",
@@ -883,17 +886,11 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // What is saved, never the resumed draft: every marker and revert refers to it
   // (014 FR-020). An add form compares with how it opened (014 FR-019a).
   const [pristine] = useState(() => toFormState(initialValues));
-  // 023 research.md §9: Value updated follows the amount until it is edited.
-  // A resumed day that differs from the followed one was edited.
-  const valueDateEdited = useRef(
-    form.valueUpdatedOn !==
-      valueDateFor(form.estimatedValue, pristine.estimatedValue, pristine.valueUpdatedOn),
-  );
   function updateAmount(text: string) {
     setForm((prev) => ({
       ...prev,
       estimatedValue: text,
-      valueUpdatedOn: valueDateEdited.current
+      valueUpdatedOn: prev.valueDateEdited
         ? prev.valueUpdatedOn
         : valueDateFor(text, pristine.estimatedValue, pristine.valueUpdatedOn),
     }));
@@ -1369,8 +1366,11 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
         updateAmount(saved.estimatedValue);
         return;
       case "valueUpdatedOn":
-        valueDateEdited.current = false;
-        update(field, saved[field]);
+        setForm((prev) => ({
+          ...prev,
+          valueUpdatedOn: saved.valueUpdatedOn,
+          valueDateEdited: false,
+        }));
         return;
       default:
         update(field, saved[field]);
@@ -2196,10 +2196,9 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
                   label="Value updated"
                   value={form.valueUpdatedOn}
                   max={todayIso()}
-                  onValueChange={(text) => {
-                    valueDateEdited.current = true;
-                    update("valueUpdatedOn", text);
-                  }}
+                  onValueChange={(text) =>
+                    setForm((prev) => ({ ...prev, valueUpdatedOn: text, valueDateEdited: true }))
+                  }
                   onBlur={touch("valueUpdatedOn")}
                   error={errorFor("valueUpdatedOn")}
                   change={changeFor("valueUpdatedOn")}

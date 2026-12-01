@@ -36,7 +36,7 @@ No index is added: research §6 shows why one wouldn't be used.
   - On create: the date sent, or today when none is sent.
   - On update: the date sent, even when it is the stored one. With none sent, today if the amount changed and the stored date if it didn't (spec FR-002, FR-021).
 - **Verification date:** what is sent. Blank means never verified.
-- **Both dates:** checked by `rules::checked_date`, so they are not in the future and are in `YYYY-MM-DD` form (spec FR-010).
+- **Both dates:** checked by `rules::checked_review_day`, by the saves and by Undo (§3), so they are not in the future and are exactly `YYYY-MM-DD` (spec FR-010).
 
 **Rationale**:
 
@@ -86,7 +86,7 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 
 **Rationale**: measure first. Narrowing a trigger risks leaving a search column behind, so it is done only if it is needed, and then with the test.
 
-**Measured** (Linux dev container, release build): with the triggers as 0002 made them, `mark_verified` over 20,000 records fit the budget but `restore_verified` took 1,112 ms. So the step narrows both full-text update triggers. `review_dates_test` checks that each trigger's column list is every column its body reads, and that an edit still re-indexes.
+**Measured** (Linux dev container, release build): with the triggers as 0002 made them, `mark_verified` over 20,000 records fit the budget but `restore_verified` took 1,112 ms. So the step narrows both full-text update triggers. `review_dates_test` edits each indexed column alone and checks that the search finds the new text and not the old, and that the index passes its integrity check.
 
 ## §5 Out-of-date is worked out in Rust, once
 

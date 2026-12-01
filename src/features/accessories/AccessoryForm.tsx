@@ -106,6 +106,8 @@ interface FormState {
   estimatedValue: string;
   /** 023 FR-004, FR-009: as FirearmForm's. */
   valueUpdatedOn: string;
+  /** 023 research.md §9: Value updated follows the amount until it is edited. */
+  valueDateEdited: boolean;
   verifiedOn: string;
   acquisitionSource: string;
   acquisitionDate: string;
@@ -140,6 +142,7 @@ function toFormState(
     notes: accessory?.notes ?? "",
     estimatedValue: dollarsToInput(accessory?.estimatedValue ?? null),
     valueUpdatedOn: accessory?.valueUpdatedOn ?? "",
+    valueDateEdited: false,
     verifiedOn: accessory?.verifiedOn ?? "",
     acquisitionSource: accessory?.acquisitionSource ?? "",
     acquisitionDate: accessory?.acquisitionDate ?? "",
@@ -306,17 +309,11 @@ export function AccessoryForm({
   }, [focusField]);
   useResumedDraftTaken(target);
   const [pristine] = useState(() => toFormState(initialValues, presetMountedOn));
-  // 023 research.md §9: Value updated follows the amount until it is edited.
-  // A resumed day that differs from the followed one was edited.
-  const valueDateEdited = useRef(
-    form.valueUpdatedOn !==
-      valueDateFor(form.estimatedValue, pristine.estimatedValue, pristine.valueUpdatedOn),
-  );
   function updateAmount(text: string) {
     setForm((prev) => ({
       ...prev,
       estimatedValue: text,
-      valueUpdatedOn: valueDateEdited.current
+      valueUpdatedOn: prev.valueDateEdited
         ? prev.valueUpdatedOn
         : valueDateFor(text, pristine.estimatedValue, pristine.valueUpdatedOn),
     }));
@@ -520,10 +517,10 @@ export function AccessoryForm({
         updateAmount(pristine.estimatedValue);
         return;
       }
-      if (field === "valueUpdatedOn") valueDateEdited.current = false;
       setForm((prev) => ({
         ...prev,
         [field]: pristine[field],
+        ...(field === "valueUpdatedOn" ? { valueDateEdited: false } : {}),
         ...(field === "caliber"
           ? {
               caliberMode: pristine.caliberMode,
@@ -814,10 +811,9 @@ export function AccessoryForm({
                 label="Value updated"
                 value={form.valueUpdatedOn}
                 max={todayIso()}
-                onValueChange={(text) => {
-                  valueDateEdited.current = true;
-                  update("valueUpdatedOn", text);
-                }}
+                onValueChange={(text) =>
+                  setForm((prev) => ({ ...prev, valueUpdatedOn: text, valueDateEdited: true }))
+                }
                 onBlur={touch("valueUpdatedOn")}
                 error={errorFor("valueUpdatedOn")}
                 change={changeFor("valueUpdatedOn")}

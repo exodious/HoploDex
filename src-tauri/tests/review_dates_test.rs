@@ -557,9 +557,15 @@ mod spreadsheet {
         assert_eq!(result.imported_count, 0);
         let messages: Vec<&str> = result.row_errors.iter().map(|e| e.message.as_str()).collect();
         assert_eq!(messages.len(), 3, "{messages:?}");
-        assert!(messages[0].contains("Last verified can't be in the future"), "{messages:?}");
-        assert!(messages[1].contains("value_updated"), "{messages:?}");
-        assert!(messages[2].contains("Value updated needs an estimated value"), "{messages:?}");
+        assert!(
+            messages[0].starts_with("last_verified: Last verified can't be in the future"),
+            "{messages:?}"
+        );
+        assert!(messages[1].starts_with("value_updated: "), "{messages:?}");
+        assert!(
+            messages[2].starts_with("value_updated: Value updated needs an estimated value"),
+            "{messages:?}"
+        );
     }
 
     #[test]
@@ -579,7 +585,9 @@ mod spreadsheet {
             ]),
         );
         assert_eq!(result.row_errors.len(), 1, "{:?}", result.row_errors);
-        assert!(result.row_errors[0].message.contains("YYYY-MM-DD"), "{:?}", result.row_errors);
+        let message = &result.row_errors[0].message;
+        assert!(message.starts_with("last_verified: "), "{message}");
+        assert!(message.contains("YYYY-MM-DD"), "{message}");
         assert_eq!(result.imported_count, 2);
         assert_eq!(by_serial(&db, "L1").0.as_deref(), Some("2025-01-01"));
         assert_eq!(by_serial(&db, "L3").1.as_deref(), Some("2025-02-02"));

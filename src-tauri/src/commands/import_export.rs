@@ -1522,6 +1522,8 @@ pub mod ops {
             "barrelLengthHundredths" => "barrel_length_in".to_owned(),
             "insurancePolicyId" => "insurance_policy_name".to_owned(),
             "accessoryKindId" => "kind".to_owned(),
+            "valueUpdatedOn" => "value_updated".to_owned(),
+            "verifiedOn" => "last_verified".to_owned(),
             // The IPC names are the columns' in camel case.
             other => {
                 let mut column = String::with_capacity(other.len() + 2);
