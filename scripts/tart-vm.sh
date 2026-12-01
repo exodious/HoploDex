@@ -22,10 +22,10 @@
 #
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
 # `admin`, passwordless sudo) is used only during setup: to grow the guest's
-# APFS container over the disk, create the test user, turn off sleep, skip the user's Setup Assistant, log it in
-# automatically at boot, turn off macOS's "bypass the private window picker"
-# question and, where SIP is off, give Terminal and SSH sessions Accessibility
-# and Screen Recording. Everything else runs as the test user, with the
+# APFS container over the disk, create the test user, turn off sleep, skip the
+# user's Setup Assistant, log it in automatically at boot, turn off macOS's
+# "bypass the private window picker" question and, where SIP is off, give
+# Terminal and SSH sessions Accessibility and Screen Recording. Everything else runs as the test user, with the
 # toolchain (rustup, cargo-nextest, cargo-deny, Node and npm at the Dockerfile's versions)
 # in its home, not Homebrew, which belongs to `admin` on the image.
 #
@@ -250,6 +250,7 @@ if ! out="$(diskutil apfs resizeContainer "$store" 0 </dev/null 2>&1)"; then
   # -69743: the container already fills the disk, as when setup runs again.
   [[ "$out" == *-69743* ]] || { printf '%s\n' "$out" >&2; exit 1; }
 fi
+
 if ! id "$user" >/dev/null 2>&1; then
   # A standard user: no -admin.
   sysadminctl -addUser "$user" -fullName "HoploDex tests" -password "$password" \
