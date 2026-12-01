@@ -19,6 +19,8 @@ type SortDirection = "asc" | "desc";
 type ListSort = { by: SortBy; direction: SortDirection };  // both required
 ```
 
+_Amended by [spec 023](../../023-value-and-audit-dates/spec.md): `SortBy` also takes `"value_updated_on"` and `"verified_on"`, for both commands; they carry no `sortValue`, since every summary carries both dates (023 contracts/tauri-commands.md, 023 research.md §6)._
+
 ## `list_firearms`
 
 - **Input** gains `sort?: ListSort`. Absent, it is `{ by: "make_model", direction: "asc" }`, the order before this feature.

@@ -4,6 +4,7 @@
 import type { FirearmStatus } from "../firearms/types";
 import type { RecordCounts } from "../mounts/recordCounts";
 import type { RecordLabel } from "../mounts/types";
+import type { ReviewPeriods } from "../review/types";
 
 export type GroupBy =
   | "type"
@@ -20,15 +21,67 @@ export type InsuranceWarning = "none" | "uninsured" | "under_insured";
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";
 
-/** What a list page's filters hold (021 data-model.md "Browse state"). */
+/** 023 FR-014: every record, or those whose date is older than the
+ * database's period (or none). */
+export type ReviewFilter = "any" | "over";
+
+/** What a list page's filters hold (021 data-model.md "Browse state"; 023
+ * FR-014 adds the two dates). */
 export interface Filters {
   includeDisposed: boolean;
   photos: PhotoFilter;
+  valueUpdated: ReviewFilter;
+  lastVerified: ReviewFilter;
 }
 
+/** The periods before the lists first load: a new database's (023 FR-013). */
+export const DEFAULT_PERIODS = { valueMonths: 12, verificationMonths: 12 };
+
+/** Every filter at its default: what Reset all puts back (021 FR-007). */
+export const NO_FILTERS: Filters = {
+  includeDisposed: false,
+  photos: "any",
+  valueUpdated: "any",
+  lastVerified: "any",
+};
+
 /** How many filters differ from their defaults (021 FR-006). */
-export function filtersOn({ includeDisposed, photos }: Filters): number {
-  return (includeDisposed ? 1 : 0) + (photos !== "any" ? 1 : 0);
+export function filtersOn({
+  includeDisposed,
+  photos,
+  valueUpdated,
+  lastVerified,
+}: Filters): number {
+  return [includeDisposed, photos !== "any", valueUpdated !== "any", lastVerified !== "any"].filter(
+    Boolean,
+  ).length;
+}
+
+/** Whether a search or a filter other than Disposed narrows the list, which
+ * the heading's "N of M" follows (021 FR-009; 023 FR-015). */
+export function narrows(query: string, filters: Filters): boolean {
+  return (
+    query !== "" ||
+    filters.photos !== "any" ||
+    filters.valueUpdated !== "any" ||
+    filters.lastVerified !== "any"
+  );
+}
+
+/** Which dates' lines a list shows (023 FR-012). */
+export interface ReviewLineFlags {
+  value: boolean;
+  verified: boolean;
+}
+
+/** The lines a list's date filters or date sort call for, or none. */
+export function reviewLinesFor(
+  filters: Pick<Filters, "valueUpdated" | "lastVerified">,
+  sortBy: SortBy,
+): ReviewLineFlags | undefined {
+  const value = filters.valueUpdated !== "any" || sortBy === "value_updated_on";
+  const verified = filters.lastVerified !== "any" || sortBy === "verified_on";
+  return value || verified ? { value, verified } : undefined;
 }
 
 /** What a list is sorted by (022 contracts/tauri-commands.md): the columns'
@@ -40,7 +93,9 @@ export type SortBy =
   | "acquisition_date"
   | "year_of_manufacture"
   | "created_at"
-  | "updated_at";
+  | "updated_at"
+  | "value_updated_on"
+  | "verified_on";
 
 export type SortDirection = "asc" | "desc";
 
@@ -57,6 +112,8 @@ export interface ListFirearmsInput {
   groupBy?: GroupBy;
   includeDisposed?: boolean;
   photos?: PhotoFilter;
+  valueUpdated?: ReviewFilter;
+  lastVerified?: ReviewFilter;
   view?: "list" | "tile";
   sort?: ListSort;
 }
@@ -81,6 +138,11 @@ export interface FirearmSummary {
   thumbnailPhotoId: number | null;
   genericThumbnailKey: string;
   estimatedValue: number | null;
+  /** 023 FR-001, FR-005, FR-014: `null` dates are not recorded and never verified; the flags use the database's periods (023 research.md §5). */
+  valueUpdatedOn: string | null;
+  verifiedOn: string | null;
+  valueOverdue: boolean;
+  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -110,6 +172,8 @@ export interface ListFirearmsOutput {
   /** 021 FR-010: the value of the active firearms listed and of the active
    * records mounted on them, each once. */
   shownValue: number;
+  /** 023 FR-013: the periods the summaries' flags use. */
+  reviewPeriods: ReviewPeriods;
 }
 
 /** Which heading the grouping menu puts an option under (specs/005
@@ -153,6 +217,8 @@ export interface SortOption {
 
 const NEWEST = { usual: "desc", asc: "Oldest first", desc: "Newest first" } as const;
 const HIGHEST = { usual: "desc", asc: "Lowest first", desc: "Highest first" } as const;
+/** 023 FR-016: the dates to look at are the oldest. */
+const OLDEST = { usual: "asc", asc: "Oldest first", desc: "Newest first" } as const;
 
 /** The collection page's choices, in the menu's order (022 FR-001, FR-002). */
 export const SORT_OPTIONS: SortOption[] = [
@@ -163,6 +229,8 @@ export const SORT_OPTIONS: SortOption[] = [
   { value: "year_of_manufacture", label: "Year of manufacture", ...NEWEST },
   { value: "created_at", label: "Date added", ...NEWEST },
   { value: "updated_at", label: "Last changed", ...NEWEST },
+  { value: "value_updated_on", label: "Value updated", ...OLDEST },
+  { value: "verified_on", label: "Last verified", ...OLDEST },
 ];
 
 /** The Accessories page's: no year of manufacture, and its value is
@@ -177,6 +245,9 @@ export interface BrowseState {
   groupBy: GroupBy | undefined;
   includeDisposed: boolean;
   photos: PhotoFilter;
+  /** 023 FR-014. */
+  valueUpdated: ReviewFilter;
+  lastVerified: ReviewFilter;
   view: "list" | "tile";
   sort: ListSort;
 }

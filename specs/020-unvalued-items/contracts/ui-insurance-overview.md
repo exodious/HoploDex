@@ -6,6 +6,8 @@ No command changes. This contract states what the page shows, for the tests and 
 
 Shown when the overview shows its bar (at least one current record has a positive value) and at least one current record has no estimated value (020 FR-001). It is the overview region's last element, after the legend, in muted text with a dashed rule above it.
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/ui-review-dates.md#8-insurance-page): 023's line about out-of-date values follows this one, so this one is no longer always the region's last element._
+
 | Firearms with no value | Accessories with no value | Text |
 |---|---|---|
 | 2 | 1 | "2 firearms and 1 accessory have no estimated value, so these totals leave them out." |

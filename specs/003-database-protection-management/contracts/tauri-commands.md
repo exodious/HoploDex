@@ -144,6 +144,8 @@ _Amended by [spec 011](../../011-flatpak/contracts/tauri-commands.md#shared-type
 
 _Amended 2026-11-23: `path` is resolved as this computer uses the stored location: a custom one only when the user chose it here, now or before (`machine.json`'s `backupLocations`). When the database stores one that wasn't, `location` is `{ kind: "default", path: <the default folder>, … }` with `chosenElsewhere: true`, sent only then (code scanning alert paths/cwe-73/src-tauri/src/services/backups.rs#resolve_folder)._
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md): `CollectionSettings` also takes `review: { valueMonths: number; verificationMonths: number }`._
+
 type PendingSummary = {
   formVersion: number;  // the frontend offers Resume only for a form version it knows
   kind: "firearm" | "policy";
@@ -335,6 +337,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): s
 - **Input**: `{ idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean }`
 - **Output**: `CollectionSettings` · **Errors**: `VALIDATION_ERROR`
 - A collection change (FR-025, FR-034). Takes effect at once: the idle clock restarts.
+
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md#new-update_review_settings): `update_review_settings` saves the two review periods._
 
 ### `save_passphrase` 🔑
 - **Input**: `{ passphrase: string }` → **Output**: `{ passphraseSaved: true }`

@@ -44,6 +44,7 @@ function settings(location: CollectionSettings["backups"]["location"]): Collecti
   return {
     backups: { enabled: true, keepCount: 5, location },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+    review: { valueMonths: 12, verificationMonths: 12 },
   };
 }
 
@@ -907,9 +908,11 @@ describe("DatabaseSettingsDialog: Locking (003 contracts/ui-databases.md §7, FR
     await renderSettled();
 
     const sections = screen.getAllByRole("group");
+    // 023 FR-013: Reviews follows Locking, as collection settings too.
     expect(sections.map((section) => section.querySelector("legend")?.textContent)).toEqual([
       "Backups",
       "Locking",
+      "Reviews",
       "Documents",
       "This computer",
     ]);
@@ -1352,13 +1355,14 @@ describe("DatabaseSettingsDialog: Documents (007 contracts/ui-document-preview.m
     return { promise, resolve };
   }
 
-  it("is a Documents fieldset after Locking and before This computer, with the hint", () => {
+  it("is a Documents fieldset after the database's own settings and before This computer, with the hint", () => {
     renderSettings();
 
     const legends = screen
       .getAllByRole("group")
       .map((section) => section.querySelector("legend")?.textContent);
-    expect(legends.indexOf("Documents")).toBe(legends.indexOf("Locking") + 1);
+    // Locking, then 023's Reviews: both the database's.
+    expect(legends.indexOf("Documents")).toBe(legends.indexOf("Reviews") + 1);
     expect(legends.indexOf("This computer")).toBe(legends.indexOf("Documents") + 1);
     expect(documents()).toHaveTextContent(
       "Applies to every database on this computer. Saved for this computer as soon as you choose.",
@@ -1585,5 +1589,91 @@ describe("014 US3 - Save Only When There Is Something to Save (Database settings
         onScreenLock: false,
       }),
     );
+  });
+});
+
+// 023 FR-013 (023 contracts/ui-review-dates.md §7).
+describe("DatabaseSettingsDialog: Reviews (023 US4)", () => {
+  beforeEach(() => {
+    vi.mocked(databasesService.listBackups)
+      .mockReset()
+      .mockResolvedValue({ folder: DEFAULT_BACKUPS, available: true, backups: [] });
+    vi.mocked(databasesService.updateBackupSettings)
+      .mockReset()
+      .mockResolvedValue({
+        settings: settings({ kind: "default", path: DEFAULT_BACKUPS, available: true }),
+        existingBackups: null,
+      });
+    vi.mocked(databasesService.updateLockSettings)
+      .mockReset()
+      .mockResolvedValue(settings({ kind: "default", path: DEFAULT_BACKUPS, available: true }));
+    vi.mocked(databasesService.updateReviewSettings)
+      .mockReset()
+      .mockResolvedValue({
+        ...settings({ kind: "default", path: DEFAULT_BACKUPS, available: true }),
+        review: { valueMonths: 24, verificationMonths: 6 },
+      });
+  });
+
+  const reviews = () => screen.getByRole("group", { name: "Reviews" });
+
+  it("shows both periods, a year to start with, each offering the six periods (023 US4-1)", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    await screen.findByText("There are no backups yet.");
+
+    const value = within(reviews()).getByRole("combobox", { name: "A value is out of date after" });
+    expect(value).toHaveTextContent("1 year");
+    expect(
+      within(reviews()).getByRole("combobox", { name: /^An item is due for a check after/ }),
+    ).toHaveTextContent("1 year");
+    await user.click(value);
+    expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
+      "3 months",
+      "6 months",
+      "1 year",
+      "2 years",
+      "3 years",
+      "5 years",
+    ]);
+  });
+
+  it("saves the periods with Save, marking each change until then (023 US4-2, 014 FR-001)", async () => {
+    const user = userEvent.setup();
+    const props = renderSettings();
+    await screen.findByText("There are no backups yet.");
+
+    await user.click(
+      within(reviews()).getByRole("combobox", { name: "A value is out of date after" }),
+    );
+    await user.click(screen.getByRole("option", { name: "2 years" }));
+    await user.click(
+      within(reviews()).getByRole("combobox", { name: /^An item is due for a check after/ }),
+    );
+    await user.click(screen.getByRole("option", { name: "6 months" }));
+    expect(within(reviews()).getAllByText("Changed")).toHaveLength(2);
+    await user.click(screen.getByRole("button", { name: "Save" }));
+
+    await waitFor(() =>
+      expect(databasesService.updateReviewSettings).toHaveBeenCalledWith(SCOPE, {
+        valueMonths: 24,
+        verificationMonths: 6,
+      }),
+    );
+    await waitFor(() =>
+      expect(props.onSaved).toHaveBeenCalledWith(
+        expect.objectContaining({ review: { valueMonths: 24, verificationMonths: 6 } }),
+      ),
+    );
+  });
+
+  it("doesn't save the periods when they didn't change", async () => {
+    const user = userEvent.setup();
+    renderSettings();
+    await screen.findByText("There are no backups yet.");
+    await user.click(screen.getByRole("checkbox", { name: "Lock after a period without use" }));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(databasesService.updateLockSettings).toHaveBeenCalled());
+    expect(databasesService.updateReviewSettings).not.toHaveBeenCalled();
   });
 });

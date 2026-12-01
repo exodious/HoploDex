@@ -25,7 +25,7 @@ use hoplodex_lib::db;
 use hoplodex_lib::models::database::{
     BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput, BackupSettingsSaved,
     CloseReason, Draft, DraftKind, DraftMode, ExistingBackupsChoice, IdlePauseReason,
-    LockSettingsInput, OperationKind, validate_lock_settings_input,
+    LockSettingsInput, OperationKind, ReviewSettingsInput, validate_lock_settings_input,
 };
 use hoplodex_lib::platform::WakeWatchdog;
 use hoplodex_lib::services::backups;
@@ -509,6 +509,74 @@ fn lock_settings_allow_one_to_two_hundred_and_forty_minutes() {
     )
     .unwrap_err();
     assert_eq!(refused.code, "VALIDATION_ERROR");
+}
+
+// --- The review periods (023 FR-013) -----------------------------------------
+
+#[test]
+fn the_review_periods_start_at_a_year_and_are_kept_in_the_database_023_us4_1_us4_4() {
+    let world = World::new();
+    world.create();
+    let status = databases::database_status(&world.session, &world.machine).unwrap();
+    assert_eq!(
+        (status.settings.review.value_months, status.settings.review.verification_months),
+        (12, 12)
+    );
+    let saved = databases::update_review_settings(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        &ReviewSettingsInput { value_months: 24, verification_months: 6 },
+    )
+    .unwrap();
+    assert_eq!((saved.review.value_months, saved.review.verification_months), (24, 6));
+    let waiting: bool = world
+        .session
+        .inspect(world.session.current_id(), |open| {
+            open.conn
+                .query_row("SELECT changes_waiting FROM app_state", [], |r| r.get(0))
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+    assert!(waiting, "a change to the collection (023 FR-013, 003 FR-025)");
+    lifecycle::close_normal(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        CloseReason::Closed,
+    )
+    .unwrap();
+    world.open();
+    let status = databases::database_status(&world.session, &world.machine).unwrap();
+    assert_eq!(
+        (status.settings.review.value_months, status.settings.review.verification_months),
+        (24, 6)
+    );
+}
+
+#[test]
+fn a_review_period_is_one_of_six_023_fr_013() {
+    let world = World::new();
+    world.create();
+    for (value_months, verification_months) in [(0, 12), (12, 7), (120, 12)] {
+        let refused = databases::update_review_settings(
+            &world.session,
+            world.session.current_id(),
+            &world.machine,
+            &ReviewSettingsInput { value_months, verification_months },
+        )
+        .unwrap_err();
+        assert_eq!(refused.code, "VALIDATION_ERROR", "{value_months}, {verification_months}");
+    }
+    for months in [3, 6, 12, 24, 36, 60] {
+        databases::update_review_settings(
+            &world.session,
+            world.session.current_id(),
+            &world.machine,
+            &ReviewSettingsInput { value_months: months, verification_months: months },
+        )
+        .unwrap();
+    }
 }
 
 // --- Sleep, with the idle lock on (003 FR-037) -------------------------------

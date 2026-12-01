@@ -15,11 +15,14 @@ export interface CheckboxProps {
   disabled?: boolean;
   /** Set while it differs from what is saved: the marker and revert (014 FR-009). */
   change?: FieldChange;
+  /** The label is read by assistive technology only, for a box whose row names
+   * it, as a list row's selection box (023 contracts/ui-review-dates.md §4). */
+  hideLabel?: boolean;
 }
 
 /** Accessible checkbox with a fully clickable, always-visible label. */
 export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(
-  ({ label, checked, onCheckedChange, hint, id, disabled, change }, ref) => {
+  ({ label, checked, onCheckedChange, hint, id, disabled, change, hideLabel }, ref) => {
     const generatedId = useId();
     const checkboxId = id ?? generatedId;
     const hintId = hint ? `${checkboxId}-hint` : undefined;
@@ -42,7 +45,7 @@ export const Checkbox = forwardRef<HTMLButtonElement, CheckboxProps>(
         </RadixCheckbox.Root>
         <div className="hd-checkbox__text">
           <span className="hd-field__label-row">
-            <label className="hd-checkbox__label" htmlFor={checkboxId}>
+            <label className={hideLabel ? "hd-sr-only" : "hd-checkbox__label"} htmlFor={checkboxId}>
               {label}
             </label>
             {change && changedId && (

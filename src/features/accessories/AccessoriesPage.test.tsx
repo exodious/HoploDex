@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ACCESSORY_KINDS } from "../../test/collectionFixtures";
@@ -69,6 +69,10 @@ function summary(overrides: Partial<AccessorySummary>): AccessorySummary {
     status: "active",
     thumbnailPhotoId: null,
     estimatedValue: 1000,
+    valueUpdatedOn: null,
+    verifiedOn: null,
+    valueOverdue: false,
+    verificationDue: false,
     insuranceWarning: "none",
     insurancePolicyId: null,
     scheduledCoverageAmount: null,
@@ -138,6 +142,8 @@ type Browse = {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   photos: "any" | "with" | "without";
+  valueUpdated: "any" | "over";
+  lastVerified: "any" | "over";
   view: "list" | "tile";
   sort: ListSort;
 };
@@ -170,6 +176,8 @@ function renderPage(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -307,6 +315,8 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
       "Date acquired",
       "Date added",
       "Last changed",
+      "Value updated",
+      "Last verified",
     ]);
   });
 
@@ -349,6 +359,8 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            valueUpdated: "any",
+            lastVerified: "any",
             view,
             sort,
           }}
@@ -870,7 +882,9 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
     );
 
     await screen.findByText(NAMES.optic);
+    // 023 FR-007: the selection column comes first.
     expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+      "Select",
       "Accessory",
       "Mounted on",
       "Value",
@@ -969,6 +983,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
 
       await screen.findByText(NAMES.magazine);
       expect(screen.getAllByRole("columnheader").map((h) => h.textContent)).toEqual([
+        "Select",
         "Accessory",
         "Value",
         "Coverage",
@@ -982,7 +997,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
 
       await screen.findByText(NAMES.magazine);
       expect(screen.getAllByRole("table")).toHaveLength(1);
-      expect(screen.getAllByRole("columnheader")).toHaveLength(3);
+      // The three columns, after the selection column (023 FR-007).
+      expect(screen.getAllByRole("columnheader")).toHaveLength(4);
       const notMounted = screen.getByRole("rowgroup", { name: "Not mounted" });
       expect(within(notMounted).getAllByRole("row")[0]).toHaveTextContent("Not mounted2");
       expect(
@@ -1068,6 +1084,19 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       expect(thumbnailRendered).toHaveBeenCalledTimes(150);
     });
 
+    // 023 FR-007: ticking a box used to render every row already mounted.
+    it("renders only the row whose box is ticked", async () => {
+      renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
+      await screen.findByText("Make Model 0 · Optic");
+      thumbnailRendered.mockClear();
+      const box = document.querySelector("tr [role=checkbox]") as HTMLElement;
+
+      fireEvent.click(box);
+
+      expect(box).toHaveAttribute("aria-checked", "true");
+      expect(thumbnailRendered).toHaveBeenCalledTimes(1);
+    });
+
     it("draws no more than the first batch of rows when the grouping changes", async () => {
       const user = userEvent.setup();
       renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
@@ -1135,6 +1164,8 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       groupBy: "kind",
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
     });

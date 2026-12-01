@@ -3,6 +3,7 @@
  * specs/003-database-protection-management/contracts/tauri-commands.md.
  */
 
+import type { ReviewPeriods } from "../review/types";
 export type CloseReason =
   | "closed"
   | "switched"
@@ -115,6 +116,8 @@ export interface CollectionSettings {
   };
   /** `idleMinutes` is 1–240. */
   lock: { idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean };
+  /** 023 FR-013: how old a value or a verification may get, in months. */
+  review: ReviewPeriods;
 }
 
 export interface PendingSummary {

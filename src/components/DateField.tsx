@@ -42,7 +42,7 @@ export function DateField({ value, onValueChange, onBlur, label, max, ...props }
         value={value}
         onChange={(e) => onValueChange(e.target.value)}
         onBlur={(e) => {
-          if (parsed.ok && parsed.iso) onValueChange(parsed.iso);
+          if (parsed.ok && parsed.iso && parsed.iso !== value) onValueChange(parsed.iso);
           onBlur?.(e);
         }}
         trailing={

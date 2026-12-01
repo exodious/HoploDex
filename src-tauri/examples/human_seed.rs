@@ -92,7 +92,7 @@ const OTHER_MACHINE_NAME: &str = "Workshop PC";
 /// The version of the firearm edit form's kept drafts that this build knows
 /// (`FORM_VERSION` in `src/features/firearms/FirearmForm.tsx`): the seeded
 /// pending changes carry it, so they can be resumed. Keep it in step.
-const FIREARM_FORM_VERSION: i64 = 5;
+const FIREARM_FORM_VERSION: i64 = 6;
 /// The form version of pending changes kept by another version of HoploDex
 /// (`--pending-from`): one this build doesn't know, so they can't be resumed.
 const OTHER_FORM_VERSION: i64 = 3;
@@ -322,7 +322,10 @@ pub fn seed_sandbox_with(
     must(
         shared.execute_batch(
             "UPDATE collection_settings SET backups_enabled = 0, idle_lock_enabled = 0,
-                                            lock_on_screen_lock = 1;",
+                                            lock_on_screen_lock = 1,
+                                            -- 023 FR-013: periods other than a year.
+                                            value_review_months = 24,
+                                            verification_review_months = 6;",
         ),
         "the shared database's settings",
     );
@@ -369,6 +372,7 @@ pub fn seed_sandbox_with(
         "creating the main database",
     );
     seed_main(&main);
+    seed_review_dates(&main);
     must(
         main.execute(
             "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3,
@@ -433,6 +437,27 @@ pub fn seed_sandbox_with(
         set_last_opened(&paths.config, &backups::utc_text(&now));
     }
     paths
+}
+
+/// 023 FR-001, FR-005: value and verification dates of many ages, relative to
+/// the day it is seeded, as policy dates are. Every fifth valued record's value
+/// date is "not recorded", as after the upgrade, and every third record was
+/// never verified, so the Filter menu, the sort and the Insurance page's line
+/// all have something to show.
+fn seed_review_dates(conn: &Connection) {
+    for table in ["firearms", "accessories"] {
+        must(
+            conn.execute_batch(&format!(
+                "UPDATE {table} SET value_updated_on = CASE
+                     WHEN estimated_value IS NULL OR id % 5 = 0 THEN NULL
+                     ELSE date('now', 'localtime', '-' || ((id * 97) % 1100) || ' days') END;
+                 UPDATE {table} SET verified_on = CASE
+                     WHEN id % 3 = 0 THEN NULL
+                     ELSE date('now', 'localtime', '-' || ((id * 53) % 700) || ' days') END;"
+            )),
+            "the review dates",
+        );
+    }
 }
 
 /// What the seed stamps its backups with: now, or with `fixed_times` today at
@@ -558,6 +583,8 @@ fn seed_shared(conn: &Connection) -> SharedRecords {
     };
     let beretta = add(FirearmInput {
         estimated_value: Some(650),
+        value_updated_on: None,
+        verified_on: None,
         ..base("Beretta", "92FS", "BER92-0417", "9mm", HANDGUN)
     });
     // spec 008 US1: this photo, the first in this database, has the id 1 that
@@ -569,11 +596,15 @@ fn seed_shared(conn: &Connection) -> SharedRecords {
     assert_eq!(photo.id, 1, "the shared database's first photo must have id 1");
     let tikka = add(FirearmInput {
         estimated_value: Some(1_100),
+        value_updated_on: None,
+        verified_on: None,
         notes: text("Kept at the workshop"),
         ..base("Tikka", "T3x Lite", "TK-558120", ".308 Win", RIFLE)
     });
     let mossberg = add(FirearmInput {
         estimated_value: Some(400),
+        value_updated_on: None,
+        verified_on: None,
         ..base("Mossberg", "500", "MOS-V441872", "12 ga", SHOTGUN)
     });
     let accessory = |input: AccessoryInput| {
@@ -643,6 +674,9 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
                 ("caliber", "12 gauge"),
                 ("firearm_type", "Shotgun"),
                 ("estimated_value", "1100"),
+                // 023 FR-020.
+                ("value_updated", "2024-09-14"),
+                ("last_verified", "2025-06-01"),
                 ("acquisition_date", "2024-09-14"),
                 ("barrel_length_in", "28"),
                 ("overall_length_in", "48.5"),
@@ -1487,6 +1521,9 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             ("caliber", "5.56mm"),
             ("firearm_type", "Rifle"),
             ("estimated_value", "1800"),
+            // 023 FR-020.
+            ("value_updated", "2025-11-02"),
+            ("last_verified", "2026-01-15"),
         ]),
         // A firearm on an accessory (an upper) of the accessory file.
         firearm_row(&[
@@ -1516,6 +1553,9 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             ("notes", "Mounted for the match season."),
             ("status", "active"),
             ("estimated_value", "1100"),
+            // 023 FR-020.
+            ("value_updated", "2025-04-20"),
+            ("last_verified", "2026-02-11"),
             ("acquisition_source", "Online"),
             ("acquisition_date", "2023-05-01"),
             ("acquisition_price", "1000"),

@@ -178,3 +178,19 @@ delete shape as a firearm's), and `commands/mounts.rs` holds `mount_record`,
 `list_mount_candidates` and `ops::dispose_with_mounted`, which both `dispose_*`
 ops call to dispose of a record and the mounted records chosen with it in one
 step.
+
+For 023, each firearm and accessory keeps the day its value was last updated
+(`value_updated_on`) and the day it was last verified (`verified_on`). The
+record saves (`ops::create_*`, `ops::update_*`, which import calls too) work out
+the value date with `services::review_dates::value_date_to_store`: a day sent
+is stored as it is, even the stored one; with none sent, a changed amount is
+dated today and an unchanged one keeps its day; no amount has none (023
+research.md §2). `services::review_dates` also
+reads the database's two periods (`collection_settings`) and works out the
+cutoffs once, which the lists use for each summary's `valueOverdue` and
+`verificationDue` (023 research.md §5). `commands/review.rs` holds
+`confirm_value`, `mark_verified` (every active record named and every active
+record mounted below one, each once, one statement per kind) and
+`restore_verified`, its Undo; each changes one column and nothing else of a
+record (023 research.md §3). `commands/databases.rs`'s
+`update_review_settings` saves the periods.

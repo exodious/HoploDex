@@ -326,6 +326,7 @@
    when there are any (006 contracts/ui-accessories.md §9), which hold a link and so
    cannot sit inside the button. */
 .hd-tile-card {
+  position: relative;
   flex: 1;
   display: flex;
   flex-direction: column;
@@ -401,6 +402,11 @@
   line-height: 1.25;
 }
 
+/* 023 FR-012: a date's line under the caliber and serial. */
+.hd-tile__line {
+  display: block;
+}
+
 .hd-tile__meta {
   font-size: var(--text-sm);
   color: var(--ink-2);
@@ -473,4 +479,46 @@
 .hd-nickname {
   font-weight: 500;
   color: var(--ink-2);
+}
+
+/* ── Row selection (023 FR-007; 023 contracts/ui-review-dates.md §4) ───────── */
+
+.hd-table col.hd-col--select {
+  width: 48px;
+}
+
+.hd-table .hd-col--select {
+  padding-right: 0;
+}
+
+/* The box alone: its row names it. */
+.hd-col--select .hd-checkbox {
+  gap: 0;
+}
+
+/* The banner's layout, in the neutral sheet colors: a selection is not an
+   alert. */
+.hd-selection-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--sheet-sunk);
+}
+
+.hd-selection-bar__text {
+  flex: 1;
+  font-weight: 600;
+}
+
+/* A tile's box, over its picture's top-left corner. */
+.hd-tile__select {
+  position: absolute;
+  top: var(--space-2);
+  left: var(--space-2);
+  z-index: 1;
 }

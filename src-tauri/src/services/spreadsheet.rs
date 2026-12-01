@@ -51,9 +51,11 @@ pub const FIREARM_COLUMNS: &[&str] = &[
     "accessories",
     "status",
     "estimated_value",
+    "value_updated",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
+    "last_verified",
     "disposition_type",
     "disposition_recipient",
     "disposition_date",
@@ -100,9 +102,11 @@ pub const ACCESSORY_COLUMNS: &[&str] = &[
     "notes",
     "status",
     "estimated_value",
+    "value_updated",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
+    "last_verified",
     "disposition_type",
     "disposition_recipient",
     "disposition_date",
@@ -155,9 +159,13 @@ pub struct FirearmExportRow {
     pub accessories: String,
     pub status: String,
     pub estimated_value: String,
+    /// 023 FR-020: the value date, `YYYY-MM-DD`, or blank.
+    pub value_updated: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
+    /// 023 FR-020: the verification date, `YYYY-MM-DD`, or blank.
+    pub last_verified: String,
     pub disposition_type: String,
     pub disposition_recipient: String,
     pub disposition_date: String,
@@ -197,7 +205,7 @@ pub struct FirearmExportRow {
 }
 
 impl FirearmExportRow {
-    fn as_fields(&self) -> [&str; 43] {
+    fn as_fields(&self) -> [&str; 45] {
         [
             &self.record_id,
             &self.make,
@@ -213,9 +221,11 @@ impl FirearmExportRow {
             &self.accessories,
             &self.status,
             &self.estimated_value,
+            &self.value_updated,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
+            &self.last_verified,
             &self.disposition_type,
             &self.disposition_recipient,
             &self.disposition_date,
@@ -261,9 +271,13 @@ pub struct AccessoryExportRow {
     pub notes: String,
     pub status: String,
     pub estimated_value: String,
+    /// 023 FR-020: the value date, `YYYY-MM-DD`, or blank.
+    pub value_updated: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
+    /// 023 FR-020: the verification date, `YYYY-MM-DD`, or blank.
+    pub last_verified: String,
     pub disposition_type: String,
     pub disposition_recipient: String,
     pub disposition_date: String,
@@ -276,7 +290,7 @@ pub struct AccessoryExportRow {
 }
 
 impl AccessoryExportRow {
-    fn as_fields(&self) -> [&str; 22] {
+    fn as_fields(&self) -> [&str; 24] {
         [
             &self.record_id,
             &self.kind,
@@ -288,9 +302,11 @@ impl AccessoryExportRow {
             &self.notes,
             &self.status,
             &self.estimated_value,
+            &self.value_updated,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
+            &self.last_verified,
             &self.disposition_type,
             &self.disposition_recipient,
             &self.disposition_date,
@@ -363,6 +379,10 @@ pub struct RawImportRow {
     pub accessories: Option<String>,
     pub status: Option<String>,
     pub estimated_value: Option<String>,
+    /// 023 FR-021: the value date as read; blank follows 023 FR-002.
+    pub value_updated: Option<String>,
+    /// 023 FR-021: blank means never verified.
+    pub last_verified: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -406,6 +426,10 @@ pub struct RawAccessoryRow {
     pub notes: Option<String>,
     pub status: Option<String>,
     pub estimated_value: Option<String>,
+    /// 023 FR-021: the value date as read; blank follows 023 FR-002.
+    pub value_updated: Option<String>,
+    /// 023 FR-021: blank means never verified.
+    pub last_verified: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -527,6 +551,8 @@ impl RawImportRow {
             accessories: take("accessories"),
             status: take("status"),
             estimated_value: take("estimated_value"),
+            value_updated: take("value_updated"),
+            last_verified: take("last_verified"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),
@@ -572,6 +598,8 @@ impl RawAccessoryRow {
             notes: take("notes"),
             status: take("status"),
             estimated_value: take("estimated_value"),
+            value_updated: take("value_updated"),
+            last_verified: take("last_verified"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),

@@ -1354,9 +1354,11 @@ pub mod ops {
                 accessories: firearm.accessories.clone().unwrap_or_default(),
                 status: firearm.status.as_str().to_string(),
                 estimated_value: dollars_to_string(firearm.estimated_value),
+                value_updated: firearm.value_updated_on.clone().unwrap_or_default(),
                 acquisition_source: firearm.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: firearm.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(firearm.acquisition_price),
+                last_verified: firearm.verified_on.clone().unwrap_or_default(),
                 disposition_type: firearm
                     .disposition_type
                     .map(|d| d.as_str().to_string())
@@ -1418,9 +1420,11 @@ pub mod ops {
                 notes: accessory.notes.clone().unwrap_or_default(),
                 status: accessory.status.as_str().to_string(),
                 estimated_value: dollars_to_string(accessory.estimated_value),
+                value_updated: accessory.value_updated_on.clone().unwrap_or_default(),
                 acquisition_source: accessory.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: accessory.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(accessory.acquisition_price),
+                last_verified: accessory.verified_on.clone().unwrap_or_default(),
                 disposition_type: accessory
                     .disposition_type
                     .map(|d| d.as_str().to_string())
@@ -1546,6 +1550,8 @@ pub mod ops {
             "barrelLengthHundredths" => "barrel_length_in".to_owned(),
             "insurancePolicyId" => "insurance_policy_name".to_owned(),
             "accessoryKindId" => "kind".to_owned(),
+            "valueUpdatedOn" => "value_updated".to_owned(),
+            "verifiedOn" => "last_verified".to_owned(),
             // The IPC names are the columns' in camel case.
             other => {
                 let mut column = String::with_capacity(other.len() + 2);
@@ -2043,6 +2049,9 @@ pub mod ops {
             condition: raw.condition.as_deref().map(parse_condition).transpose()?,
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
+            // 023 FR-021: a blank value date follows 023 FR-002 in the save.
+            value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
+            verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
@@ -2139,6 +2148,9 @@ pub mod ops {
             notes: raw.notes.clone(),
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
+            // 023 FR-021: a blank value date follows 023 FR-002 in the save.
+            value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
+            verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,

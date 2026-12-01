@@ -4,11 +4,12 @@ import { FirearmName } from "../app/FirearmName";
 import { CoverageCell } from "./CoverageCell";
 import { FirearmThumbnail } from "./FirearmThumbnail";
 import { GroupedTable } from "./GroupedTable";
-import type { TableColumn } from "./GroupedTable";
+import type { RowSelection, TableColumn } from "./GroupedTable";
 import { MountLines } from "./MountLines";
+import { ReviewLines } from "./ReviewLines";
 import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
-import type { FirearmSummary, GroupBy, SortBy, VisibleGroup } from "./types";
+import type { FirearmSummary, GroupBy, ReviewLineFlags, SortBy, VisibleGroup } from "./types";
 
 export interface BrowseListProps {
   groups: VisibleGroup[];
@@ -16,18 +17,30 @@ export interface BrowseListProps {
   /** 022 FR-011: what the rows were sorted by, for the line under each. */
   sortBy?: SortBy;
   onSelect: (id: number) => void;
+  /** 023 FR-007: the rows' selection boxes. */
+  selection?: RowSelection<FirearmSummary>;
+  /** 023 FR-012: the date lines the list's filters call for. Keep it the
+   * same between renders unless it changes, as `onSelect`. */
+  reviewLines?: ReviewLineFlags;
 }
 
 /** Row/list layout for browsing the collection (001 US2-1): one
  * table for every group, with the serial number under each name so firearms
  * sharing a make and model stay distinguishable. */
-export function BrowseList({ groups, groupBy, sortBy, onSelect }: BrowseListProps) {
+export function BrowseList({
+  groups,
+  groupBy,
+  sortBy,
+  onSelect,
+  selection,
+  reviewLines,
+}: BrowseListProps) {
   // The columns and the click handler stay the same while the grouping and
   // `onSelect` do, so rows already mounted are not rendered again when more
   // rows are added (GroupedTable, issue #51).
   const columns = useMemo(
-    () => firearmColumns(groupBy, sortBy, onSelect),
-    [groupBy, sortBy, onSelect],
+    () => firearmColumns(groupBy, sortBy, onSelect, reviewLines),
+    [groupBy, sortBy, onSelect, reviewLines],
   );
   const onRowClick = useCallback((firearm: FirearmSummary) => onSelect(firearm.id), [onSelect]);
   return (
@@ -43,6 +56,7 @@ export function BrowseList({ groups, groupBy, sortBy, onSelect }: BrowseListProp
       rowKey={firearmKey}
       isMuted={isDisposed}
       onRowClick={onRowClick}
+      selection={selection}
     />
   );
 }
@@ -58,6 +72,7 @@ function firearmColumns(
   groupBy: GroupBy | undefined,
   sortBy: SortBy | undefined,
   onSelect: (id: number) => void,
+  reviewLines: ReviewLineFlags | undefined,
 ): TableColumn<FirearmSummary>[] {
   const columns: (TableColumn<FirearmSummary> | false)[] = [
     {
@@ -89,6 +104,7 @@ function firearmColumns(
               )}
             </span>
             <SortLine sortBy={sortBy} value={firearm.sortValue} />
+            <ReviewLines show={reviewLines} record={firearm} />
             <MountLines mountedOn={firearm.mountedOn} mountedCounts={firearm.mountedCounts} />
           </div>
         </div>

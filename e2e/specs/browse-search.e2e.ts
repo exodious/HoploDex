@@ -21,6 +21,17 @@ import {
   switchDatabase,
   unlock,
 } from "../support/ui";
+import { chooseMenuItem, clickButton, fill, selectOption, titleBlock } from "../support/ui";
+import {
+  createDatedOptic,
+  filterBy,
+  isoDaysFromNow,
+  listedLines,
+  openRecordNamed,
+  selectionBox,
+  selectionStatus,
+  shownDay,
+} from "../support/review";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -551,3 +562,153 @@ describe("022 US5 - Sort the Accessories Page the Same Way", () => {
     expect(await sortName()).toBe("Sort by, Make & model, a to z");
   });
 });
+
+describe("023 US3 - Record a Physical Check of the Collection", () => {
+  it("marks ticked rows verified after asking, and Undo puts the days back (023 US3-2, US3-3)", async () => {
+    await goTo("Collection");
+    await search("");
+    // Space on a box is Vitest's (CollectionPage.test.tsx): WebDriver's keys
+    // aren't real input (docs/development/real-input.md).
+    await (await selectionBox("BrowseSig P226")).click();
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    expect(await selectionStatus()).toBe("2 selected");
+
+    await clickButton("Mark verified");
+    await $('[role="alertdialog"]').waitForExist();
+    expect(await $('[role="alertdialog"]').getText()).toContain("Mark 2 records verified today?");
+    await clickButton("Mark verified");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Marked 2 verified.", {
+      timeoutMsg: `the bar read "${await selectionStatus()}"`,
+    });
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    await openRecordNamed("BrowseSig P226");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await back();
+  });
+
+  it("marks one record verified from its page, with what is mounted on it (023 US3-1, US3-4)", async () => {
+    const listed = (await invokeCommand("list_firearms", {
+      input: { query: "BrowseMossberg" },
+    })) as { groups: { firearms: { id: number }[] }[] };
+    const host = listed.groups[0].firearms[0].id;
+    await createDatedOptic({ make: "VerifyE2E", model: "Red dot" }).then((id) =>
+      invokeCommand("mount_record", {
+        input: { item: { kind: "accessory", id }, host: { kind: "firearm", id: host } },
+      }),
+    );
+    await goTo("Collection");
+    await openRecordNamed("BrowseMossberg 500-Browse");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await clickButton("Mark verified");
+    const today = await shownDay(isoDaysFromNow(0));
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === today, {
+      timeoutMsg: "Mark verified never dated the record today",
+    });
+    await goTo("Accessories");
+    await search(""); // 022 US5 leaves the page searched
+    await openRecordNamed("VerifyE2E Red dot");
+    expect(await titleBlock("Last verified")).toBe(today);
+  });
+});
+
+describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
+  it("filters by Value updated and by Last verified, each record with its date, Reset all brings the list back, and sorts by the value date (023 US2-1, US2-2, US2-4, US4-2)", async () => {
+    // An appraisal's day typed into the form, over a year ago.
+    const appraised = isoDaysFromNow(-500);
+    await goTo("Collection");
+    await addFirearm({
+      make: "OldValE2E",
+      model: "Rifle",
+      serial: "OV-1",
+      caliber: ".308",
+      type: "Rifle",
+      valueDollars: "800",
+    });
+    await clickButton("Edit");
+    await fill("Value updated", appraised);
+    await clickButton("Save changes");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await back();
+
+    // Only valued records whose value date is over the period: the rest have
+    // no value (023 FR-014).
+    await filterBy("Value updated", "Over a year ago");
+    await browser.waitUntil(async () => (await listedNames()).join() === "OldValE2E Rifle", {
+      timeoutMsg: `the value filter listed ${(await listedNames()).join(", ")}`,
+    });
+    expect(await listedLines()).toContain(`Value updated ${await shownDay(appraised)}`);
+
+    // Last verified: those never verified are due; the Mossberg was verified
+    // today in 023 US3.
+    await clickButton("Reset all");
+    await filterBy("Last verified", "Over a year ago");
+    await browser.waitUntil(
+      async () => !(await listedNames()).includes("BrowseMossberg 500-Browse"),
+    );
+    expect(await listedNames()).toEqual(
+      expect.arrayContaining(["BrowseSig P226", "BrowseRuger 10-22-Browse", "OldValE2E Rifle"]),
+    );
+    expect(await listedLines()).toContain("Never verified");
+
+    await clickButton("Reset all");
+    await browser.waitUntil(async () =>
+      (await listedNames()).includes("BrowseMossberg 500-Browse"),
+    );
+
+    // 023 US2-2: sorted by the value date, oldest first; every other value
+    // here was set today, and the firearms with no value come last.
+    await sortBy("Value updated");
+    expect(await sortName()).toBe("Sort by, Value updated, oldest first");
+    expect((await listedNames())[0]).toBe("OldValE2E Rifle");
+    expect((await listedLines())[0]).toBe(`Value updated ${await shownDay(appraised)}`);
+    await sortBy("Make & model");
+  });
+});
+
+describe("023 US4 - Choose How Old Is Too Old", () => {
+  it("keeps the periods in Database settings, and the Insurance page's line follows them (023 US4-1, US4-2)", async () => {
+    await createDatedOptic({
+      make: "PeriodE2E",
+      model: "Optic",
+      estimatedValue: 500,
+      valueUpdatedOn: isoDaysFromNow(-800),
+    });
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $("aria/A value is out of date after").getText()).toContain("1 year");
+    await selectOption("A value is out of date after", "2 years");
+    await clickButton("Save");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+
+    await goTo("Insurance");
+    await browser.waitUntil(
+      async () =>
+        (await staleLine()) ===
+        "1 accessory has a value not updated in over 2 years, so these totals may be out of date.",
+      { timeoutMsg: `the out-of-date line read "${await staleLine()}"` },
+    );
+
+    // 023 US4-2, US5-2: the Filter menu's words follow the period, and the
+    // Accessories page filters as the collection does.
+    await goTo("Accessories");
+    await search(""); // 022 US5 leaves the page searched
+    await filterBy("Value updated", "Over 2 years ago");
+    await browser.waitUntil(
+      async () => (await listedNames()).some((name) => name.startsWith("PeriodE2E Optic")),
+      { timeoutMsg: `the Accessories filter listed ${(await listedNames()).join(", ")}` },
+    );
+    expect(await listedLines()).toContain(`Value updated ${await shownDay(isoDaysFromNow(-800))}`);
+    await clickButton("Reset all");
+  });
+});
+
+/** The Insurance page's out-of-date line, "" when it isn't shown (023 FR-017). */
+async function staleLine(): Promise<string> {
+  return browser.execute(() =>
+    (document.querySelector<HTMLElement>(".hd-overview__stale")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}

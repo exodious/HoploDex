@@ -1,3 +1,4 @@
+import { Checkbox } from "../../components";
 import { formatDollars } from "../../lib/money";
 import { FirearmName } from "../app/FirearmName";
 import { GroupHeading } from "./BrowseList";
@@ -5,9 +6,11 @@ import { CoverageCell } from "./CoverageCell";
 import { FirearmThumbnail } from "./FirearmThumbnail";
 import { hasAny } from "../mounts/recordCounts";
 import { MountLines } from "./MountLines";
+import { ReviewLines } from "./ReviewLines";
 import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
-import type { SortBy, VisibleGroup } from "./types";
+import type { FirearmSummary, ReviewLineFlags, SortBy, VisibleGroup } from "./types";
+import type { RowSelection } from "./GroupedTable";
 
 export interface BrowseTilesProps {
   groups: VisibleGroup[];
@@ -15,12 +18,23 @@ export interface BrowseTilesProps {
   /** 022 FR-011: what the tiles were sorted by, for the line on each. */
   sortBy?: SortBy;
   onSelect: (id: number) => void;
+  /** 023 FR-007: each tile's selection box. */
+  selection?: RowSelection<FirearmSummary>;
+  /** 023 FR-012: the date lines the list's filters call for. */
+  reviewLines?: ReviewLineFlags;
 }
 
 /** Tile/thumbnail layout for browsing the collection (001 US2-1).
  * Shows a firearm's own photo thumbnail, or its type's generic drawing when
  * it has none (001 FR-009, US4-3). */
-export function BrowseTiles({ groups, grouped, sortBy, onSelect }: BrowseTilesProps) {
+export function BrowseTiles({
+  groups,
+  grouped,
+  sortBy,
+  onSelect,
+  selection,
+  reviewLines,
+}: BrowseTilesProps) {
   return (
     <div className="hd-browse">
       {groups.map((group) => (
@@ -32,6 +46,16 @@ export function BrowseTiles({ groups, grouped, sortBy, onSelect }: BrowseTilesPr
                 {/* The card holds the tile's button and, beside it, the mount lines:
                     the host is a link, and a link cannot sit inside a button. */}
                 <div className="hd-tile-card">
+                  {selection && (
+                    <span className="hd-tile__select">
+                      <Checkbox
+                        label={selection.label(firearm)}
+                        hideLabel
+                        checked={selection.isSelected(firearm)}
+                        onCheckedChange={(on) => selection.toggle(firearm, on)}
+                      />
+                    </span>
+                  )}
                   <button
                     type="button"
                     className={
@@ -58,6 +82,7 @@ export function BrowseTiles({ groups, grouped, sortBy, onSelect }: BrowseTilesPr
                         )}
                       </span>
                       <TileSortLine sortBy={sortBy} value={firearm.sortValue} />
+                      <ReviewLines show={reviewLines} record={firearm} inline />
                       <span className="hd-tile__foot">
                         <span className="hd-tile__value hd-num">
                           {formatDollars(firearm.estimatedValue)}
