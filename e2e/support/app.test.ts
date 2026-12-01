@@ -239,7 +239,9 @@ describe("failOnCrashes", () => {
       {
         cwd: path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../.."),
         encoding: "utf-8",
-        timeout: 20_000,
+        // A loaded runner (every test file at once on macOS's three CPUs) can
+        // take well over 20 s to start Node, tsx and the stand-in.
+        timeout: 90_000,
       },
     );
   let standInPort: number;
@@ -252,11 +254,11 @@ describe("failOnCrashes", () => {
     expect(result.stderr).toContain(`E2E crash check: `);
     expect(result.stderr).toContain(`It saw:\n  ${ABORT_LINE}`);
     expect(result.status).toBe(1);
-  }, 30_000);
+  }, 120_000);
 
   it("leaves a spec file with nothing seen passing", () => {
     const result = worker("an ordinary line");
     expect(result.stderr).not.toContain("E2E crash check");
     expect(result.status).toBe(0);
-  }, 30_000);
+  }, 120_000);
 });
