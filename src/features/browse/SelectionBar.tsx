@@ -134,6 +134,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           title={`Mark ${records(confirming ?? 0)} verified today?`}
           description="Their Last verified becomes today, and so does that of anything mounted on them. You can undo this right after."
           confirmLabel="Mark verified"
+          destructive={false}
           onConfirm={mark}
         />
       )}

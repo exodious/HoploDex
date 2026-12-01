@@ -100,6 +100,16 @@ describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () =
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
   });
 
+  it("opens its question on Mark verified, so Enter confirms (023 US3-3)", async () => {
+    const user = userEvent.setup();
+    setup([rifle]);
+    await user.click(screen.getByRole("button", { name: "Mark verified" }));
+    const dialog = screen.getByRole("alertdialog");
+    expect(within(dialog).getByRole("button", { name: "Mark verified" })).toHaveFocus();
+    await user.keyboard("{Enter}");
+    expect(markVerified).toHaveBeenCalledWith([rifle]);
+  });
+
   it("keeps the count it asked about while the list reloads (023 US3-3)", async () => {
     const user = userEvent.setup();
     const { selection, onChanged, rerender } = setup([rifle, pistol, sold]);
