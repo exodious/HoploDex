@@ -7,7 +7,7 @@ use tauri::State;
 use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
 use crate::models::photo::{
-    MAX_THUMBNAIL_BYTES, Photo, PhotoSummary, generate_thumbnail, photo_type,
+    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, generate_thumbnail, photo_type,
 };
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
@@ -112,6 +112,21 @@ pub mod ops {
             .map_err(CommandError::from_db)?;
         let rows = stmt
             .query_map(named_params! { ":id": owner.id() }, PhotoSummary::from_row)
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
+    }
+
+    /// Every record's photos, in id order, as ids and owners (030 FR-002). The
+    /// columns it asks for come before the original in the row, so no photo is
+    /// read.
+    pub fn list_photo_refs(conn: &Connection) -> Result<Vec<PhotoRef>, CommandError> {
+        let mut stmt = conn
+            .prepare("SELECT id, firearm_id, accessory_id FROM photos ORDER BY id")
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map([], |row| {
+                Ok(PhotoRef { id: row.get("id")?, owner: RecordRef::from_owner_row(row)? })
+            })
             .map_err(CommandError::from_db)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
@@ -321,6 +336,11 @@ pub async fn list_photos(
     session: ScopedSession,
 ) -> Result<Vec<PhotoSummary>, CommandError> {
     session.read(|conn| ops::list_photos(conn, owner))
+}
+
+#[tauri::command]
+pub async fn list_photo_refs(session: ScopedSession) -> Result<Vec<PhotoRef>, CommandError> {
+    session.read(ops::list_photo_refs)
 }
 
 #[tauri::command]

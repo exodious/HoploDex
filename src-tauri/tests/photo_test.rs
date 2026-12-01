@@ -710,3 +710,39 @@ fn a_baseline_jpeg_over_64_megapixels_is_still_added() {
     assert!(!photo_ops::get_photo_thumbnail(&db.conn, photo.id).unwrap().is_empty());
     assert_eq!(count(&db, "photos"), 1);
 }
+
+/// 030 FR-002, FR-005, FR-006: the slideshow learns which photos exist from
+/// `list_photo_refs`: every record's, disposed ones included, as an id and its
+/// owner and nothing more.
+#[test]
+fn list_photo_refs_names_every_records_photos_by_id_and_owner() {
+    let db = TestDb::new();
+    assert!(photo_ops::list_photo_refs(&db.conn).unwrap().is_empty());
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let accessory = create_accessory(&db, "A-1");
+    let add = |owner| {
+        photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "secret-name.png").unwrap().id
+    };
+    let first = add(RecordRef::Firearm(firearm.id));
+    let second = add(RecordRef::Accessory(accessory));
+    let third = add(RecordRef::Firearm(firearm.id));
+    firearm_ops::dispose_firearm(
+        &db.conn,
+        firearm.id,
+        &parse(json!({
+            "dispositionType": "sold", "recipient": "A dealer", "date": "2026-01-02", "price": 1
+        })),
+    )
+    .unwrap();
+
+    let refs = photo_ops::list_photo_refs(&db.conn).unwrap();
+
+    assert_eq!(
+        serde_json::to_value(refs).unwrap(),
+        json!([
+            { "id": first, "owner": { "kind": "firearm", "id": firearm.id } },
+            { "id": second, "owner": { "kind": "accessory", "id": accessory } },
+            { "id": third, "owner": { "kind": "firearm", "id": firearm.id } },
+        ])
+    );
+}

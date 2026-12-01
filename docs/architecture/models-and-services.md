@@ -72,8 +72,8 @@ insurance status, valuation, attachment storage, secure delete,
   replaced the page's strength worker); the idle lock waits while one is up),
 - `machine_settings` (`machine.json`, which also keeps the troubleshooting log's
   saved choice and that its notice was queued: 013 data-model.md, the page's
-  color mode and layout, `appearance`, since the incognito main web view keeps
-  no storage, and `backupLocations`, every backup location the user chose here
+  color mode, layout and slideshow options, `appearance`, since the incognito
+  main web view keeps no storage, and `backupLocations`, every backup location the user chose here
   for each database id: `backup_location` gives a database's stored location
   as this computer uses it, `default` unless it is one recorded, so a
   location a file arrives with is never used until it is chosen here, while

@@ -397,6 +397,17 @@ export async function choose(text: string) {
   await settle();
 }
 
+/** Whether the window is in true full screen, as Tauri itself answers, through
+ * the permission the slideshow uses (030 research.md §3). */
+export async function windowIsFullScreen(): Promise<boolean> {
+  return browser.execute(() => {
+    type Invoke = (cmd: string, args: unknown) => Promise<boolean>;
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } })
+      .__TAURI_INTERNALS__;
+    return internals.invoke("plugin:window|is_fullscreen", { label: "main" });
+  });
+}
+
 /** Opens the Radix menu behind `triggerSelector` (it opens on pointer down,
  * which a plain click doesn't send) and leaves it open. */
 export async function openMenu(triggerSelector: string) {

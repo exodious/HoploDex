@@ -85,7 +85,7 @@ the page keeps nothing on disk; its data folder is securely deleted before it is
 built, with whatever an earlier version kept there (on macOS, WebKit's
 persistent store under `~/Library/WebKit/<identifier>` and its caches under
 `~/Library/Caches/<identifier>/WebKit` too), and the page's
-color mode and layout come from `machine.json` in an initialization script
+color mode, layout and slideshow options come from `machine.json` in an initialization script
 (`window.__HOPLODEX_APPEARANCE__`) and go back through `set_appearance` (code
 scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
 

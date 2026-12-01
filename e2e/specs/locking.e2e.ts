@@ -9,6 +9,7 @@ import {
   $$,
   E2E_PASSPHRASE,
   addFirearm,
+  attachFile,
   browser,
   chooseMenuItem,
   clickButton,
@@ -19,6 +20,8 @@ import {
   editNotes,
   expect,
   fieldValue,
+  goTo,
+  invokeCommand,
   openFirearm,
   scratchDocuments,
   selectChooserRow,
@@ -26,6 +29,8 @@ import {
   selectedChooserRow,
   submitPassphrase,
   waitForChooser,
+  waitForCollection,
+  windowIsFullScreen,
 } from "../support/ui";
 
 /**
@@ -43,6 +48,9 @@ const firearm = {
   serial: "LK-1",
 };
 const LABEL = "Lockable One (edit)";
+// A valid 20x20 PNG, which the backend really decodes.
+const SAMPLE_PNG_BASE64 =
+  "iVBORw0KGgoAAAANSUhEUgAAABQAAAAUCAIAAAAC64paAAAAGUlEQVR42mNgaPhPPhrVPKp5VPOo5oHVDADApFaPDOtbFgAAAABJRU5ErkJggg==";
 
 /** Presses Ctrl+L on whatever has focus, as the user would. */
 async function pressLockShortcut() {
@@ -156,6 +164,48 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     });
 
     expect(await chooserSays("HoploDex locked “Locked” after 1 minute without use.")).toBe(true);
+  });
+
+  // 030 US1-13, FR-010, FR-022: a slideshow nobody touches locks as anything
+  // does, and leaves neither a photo nor the full screen it started.
+  it("locks during a slideshow, and ends its full screen", async () => {
+    const idleAfter = (idleMinutes: number) =>
+      invokeCommand("update_lock_settings", {
+        idleEnabled: true,
+        idleMinutes,
+        onScreenLock: false,
+      });
+    // The idle lock above left the chooser, and its one minute (3 s here).
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    await idleAfter(240);
+    await openFirearm("Lockable One");
+    await attachFile('input[aria-label="Add photos"]', {
+      name: "photo.png",
+      type: "image/png",
+      base64: SAMPLE_PNG_BASE64,
+    });
+    await $(".hd-photo").waitForExist({ timeout: 8000 });
+    await goTo("Collection");
+    await clickButton("Slideshow");
+    await $("img[data-photo]").waitForExist({ timeout: 8000 });
+    await browser.keys(["f"]);
+    await browser.waitUntil(windowIsFullScreen, {
+      timeoutMsg: "the window never entered full screen",
+    });
+    await idleAfter(1);
+
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 20000,
+      interval: 500,
+      timeoutMsg: "the idle lock never locked during the slideshow",
+    });
+
+    await expect($(".hd-show")).not.toExist();
+    await expect($$("img[data-photo]")).toBeElementsArrayOfSize(0);
+    await browser.waitUntil(async () => !(await windowIsFullScreen()), {
+      timeoutMsg: "the window stayed in full screen after the lock",
+    });
   });
 
   // 003 FR-039, #107: on macOS a log out, restart or shut down asks every

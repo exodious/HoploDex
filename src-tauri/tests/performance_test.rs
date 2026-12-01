@@ -2399,3 +2399,30 @@ fn mark_verified_and_its_undo_complete_within_budget_at_10k_records() {
         review::restore_verified(&scale.db.conn, &marked.changes).unwrap()
     });
 }
+
+// --- Feature 030: the slideshow's list of photos --------------------------------
+
+/// 030 SC-001: the slideshow lists 30,000 photos of 10,000 firearms within the
+/// 1s action budget (030 research.md §2).
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn list_photo_refs_completes_within_budget_at_10k_records() {
+    let _alone = one_at_a_time();
+    let db = seeded_firearms();
+    db.conn
+        .execute_batch(
+            "INSERT INTO photos (uid, firearm_id, original_bytes, original_filename, mime_type,
+                                 thumbnail_bytes, sort_order, created_at)
+             SELECT printf('%s-%s-4%s-a%s-%s', lower(hex(randomblob(4))),
+                           lower(hex(randomblob(2))), substr(lower(hex(randomblob(2))), 2),
+                           substr(lower(hex(randomblob(2))), 2), lower(hex(randomblob(6)))), f.id, zeroblob(65536), 'p.jpg', 'image/jpeg',
+                    zeroblob(4096), n.i, datetime('now')
+             FROM firearms f, (SELECT 0 AS i UNION ALL SELECT 1 UNION ALL SELECT 2) n",
+        )
+        .unwrap();
+
+    let refs = within("030: list_photo_refs over 30,000 photos", 1_000, || {
+        hoplodex_lib::commands::photos::ops::list_photo_refs(&db.conn).unwrap()
+    });
+    assert_eq!(refs.len(), 3 * RECORD_COUNT);
+}

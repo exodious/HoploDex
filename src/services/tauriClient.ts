@@ -144,6 +144,25 @@ export function listenForFileDrops(handler: (event: FileDropEvent) => void): () 
   };
 }
 
+/** Puts the window into true full screen, or takes it out (030 FR-013).
+ * Does nothing outside the Tauri shell. */
+export async function setWindowFullscreen(on: boolean): Promise<void> {
+  try {
+    await getCurrentWindow().setFullscreen(on);
+  } catch {
+    // The window stays as it was.
+  }
+}
+
+/** Whether the window is in full screen; false outside the Tauri shell. */
+export async function isWindowFullscreen(): Promise<boolean> {
+  try {
+    return await getCurrentWindow().isFullscreen();
+  } catch {
+    return false;
+  }
+}
+
 /** Sets the window's title, as the taskbar and window switcher show it.
  * Does nothing outside the Tauri shell (unit tests, a plain browser
  * preview). */

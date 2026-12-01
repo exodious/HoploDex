@@ -1,0 +1,167 @@
+/* 030: the slideshow fills the window, dark in both themes (030 FR-008). The
+   screen's color is captionInk.ts's STAGE_COLOR. tokens.css sets a theme on
+   the page's root alone, so the dark values its controls draw with are
+   repeated here. */
+.hd-show {
+  --ink: #e6e9ec;
+  --ink-2: #a8b1bb;
+  --ink-3: #8f99a5;
+  --sheet: #161d25;
+  --sheet-sunk: #0b0f14;
+  --rule: #28313b;
+  --rule-strong: #67727d;
+  --niter: #93a8ff;
+  --niter-wash: #1c2647;
+  --on-ink: #0f1419;
+  --disabled-ink: #626d79;
+  --disabled-rule: #2e3944;
+  --disabled-ground: #121920;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: rgb(14 18 24);
+  color: var(--ink);
+  outline: none;
+}
+
+.hd-show__photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+/* 030 FR-010: Slideshow.tsx's CROSSFADE_MS. It leaves both out under
+   prefers-reduced-motion. */
+.hd-show__photo--entering {
+  animation: hd-show-in 800ms ease-in-out both;
+}
+
+.hd-show__photo--leaving {
+  animation: hd-show-in 800ms ease-in-out reverse both;
+}
+
+@keyframes hd-show-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.hd-show__message {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  margin: 0;
+  transform: translateY(-50%);
+  text-align: center;
+  font-size: var(--text-lg);
+}
+
+/* The caption: text over the photo, with a soft, feathered shade of the
+   opposite color behind it (030 FR-019). The colors come from captionInk.ts. */
+.hd-show__caption {
+  position: absolute;
+  z-index: 0;
+  left: var(--space-5);
+  bottom: var(--space-5);
+  /* Clear of the Pause and Details buttons, centered beside it. */
+  max-width: min(30rem, calc(50% - 9rem));
+  color: var(--caption-ink);
+  font-weight: 700;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-shadow:
+    0 0 2px var(--caption-edge),
+    0 0 6px var(--caption-edge);
+}
+
+.hd-show__caption::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -0.75rem -1.25rem;
+  border-radius: 1.5rem;
+  background: var(--caption-shade);
+  filter: blur(14px);
+}
+
+.hd-show__caption p {
+  margin: 0;
+}
+
+.hd-show__caption .hd-show__caption-name {
+  font-family: var(--font-display);
+  font-size: var(--display-sm);
+  line-height: 1.15;
+}
+
+.hd-show__open {
+  margin-top: var(--space-2);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-shadow: inherit;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 4px;
+  cursor: pointer;
+}
+
+/* 030 FR-011: hidden controls stay focusable, so Tab brings them back. */
+.hd-show__controls {
+  transition: opacity 200ms;
+}
+
+.hd-show[data-controls="hidden"] .hd-show__controls {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.hd-show[data-controls="hidden"] .hd-show__control {
+  pointer-events: none;
+}
+
+/* Over any photo, so each control brings its own ground. */
+.hd-show .hd-show__control {
+  background: rgb(14 18 24 / 85%);
+}
+
+.hd-show__bar {
+  position: absolute;
+  display: flex;
+  gap: var(--space-2);
+}
+
+.hd-show__bar--top {
+  top: var(--space-4);
+  right: var(--space-4);
+}
+
+.hd-show__bar--bottom {
+  bottom: var(--space-4);
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.hd-show .hd-show__step {
+  position: absolute;
+  top: calc(50% - 1.75rem);
+  width: 3.5rem;
+  height: 3.5rem;
+  border-radius: 50%;
+}
+
+.hd-show__step--back {
+  left: var(--space-4);
+}
+
+.hd-show__step--forward {
+  right: var(--space-4);
+}

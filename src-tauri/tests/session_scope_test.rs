@@ -663,6 +663,7 @@ fn with_colliding_ids_a_late_read_after_a_switch_gets_nothing_of_the_other_datab
         "list_photos",
         &session.read(a, |conn| photos::list_photos(conn, owner)).unwrap_err().code,
     );
+    refused("list_photo_refs", &session.read(a, photos::list_photo_refs).unwrap_err().code);
     refused(
         "get_photo",
         &session.read(a, |conn| photos::get_photo(conn, ids.photo)).unwrap_err().code,

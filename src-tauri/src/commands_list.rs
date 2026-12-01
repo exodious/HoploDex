@@ -74,6 +74,7 @@ pub const COMMANDS: &[&str] = &[
     "assign_accessory_coverage",
     "get_value_summary",
     "list_photos",
+    "list_photo_refs",
     "add_photo",
     "add_photo_from_path",
     "get_photo_thumbnail",
