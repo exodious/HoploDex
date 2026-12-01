@@ -606,12 +606,14 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
         onMountChanged={refresh}
       />
 
-      <RestoreFromBackupDialog
-        open={dialog === "restoreBackup"}
-        onOpenChange={(open) => !open && setDialog(null)}
-        subject={{ kind: "firearm", id, name }}
-        onRestored={() => void handleMediaChanged()}
-      />
+      {dialog === "restoreBackup" && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          subject={{ kind: "firearm", id, name }}
+          onRestored={() => void handleMediaChanged()}
+        />
+      )}
 
       <RestoreDialog
         open={dialog === "restore"}

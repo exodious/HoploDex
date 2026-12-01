@@ -524,12 +524,14 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
         onMountChanged={refresh}
       />
 
-      <RestoreFromBackupDialog
-        open={dialog === "restoreBackup"}
-        onOpenChange={(isOpen) => !isOpen && setDialog(null)}
-        subject={{ kind: "accessory", id, name }}
-        onRestored={() => void handleMediaChanged()}
-      />
+      {dialog === "restoreBackup" && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={(isOpen) => !isOpen && setDialog(null)}
+          subject={{ kind: "accessory", id, name }}
+          onRestored={() => void handleMediaChanged()}
+        />
+      )}
 
       <RestoreDialog
         open={dialog === "restore"}

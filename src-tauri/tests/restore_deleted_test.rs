@@ -236,3 +236,48 @@ fn remounting_is_always_a_choice() {
     let item = comparison.differences.iter().find(|d| d.section == "mountedItem");
     assert!(item.is_some());
 }
+
+// 031 FR-013: an item disposed since the backup can't be mounted, so a deleted
+// host doesn't offer it.
+#[test]
+fn a_disposed_item_is_not_offered_for_remounting() {
+    let world = World::new();
+    let host = world.add_firearm("Colt", "Python", "A1");
+    let scope = accessory(&world, "Leupold");
+    world
+        .session
+        .write(world.id(), |conn| {
+            mounts::mount_record(
+                conn,
+                &MountRecordInput {
+                    item: RecordRef::Accessory(scope),
+                    host: Some(RecordRef::Firearm(host)),
+                },
+            )
+        })
+        .unwrap();
+    let backup = world.backup(1);
+    world
+        .session
+        .write(world.id(), |conn| {
+            accessories::dispose_accessory(
+                conn,
+                scope,
+                &serde_json::from_value(serde_json::json!({
+                    "dispositionType": "sold", "recipient": "A buyer", "date": "2026-10-01",
+                    "price": 500
+                }))
+                .unwrap(),
+            )
+        })
+        .unwrap();
+    delete_firearm(&world, host);
+    let source = world.open_typed(&backup).source_id;
+    let list = restore::list_restore_deleted(&world.session, world.id(), source).unwrap();
+    let target = gone(Kind::Firearm, list.firearms[0].backup_id);
+
+    let comparison = world.compare(source, &target);
+
+    assert!(comparison.differences.iter().all(|d| d.section != "mountedItem"));
+    world.apply(source, &target, &[], &Answers::default(), false).unwrap();
+}

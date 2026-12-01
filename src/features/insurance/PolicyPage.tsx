@@ -91,9 +91,9 @@ export function PolicyPage({ id }: { id: number }) {
           <p className="hd-empty__text">This policy no longer exists.</p>
         </div>
       )}
-      {policy && (
+      {policy && restoring && (
         <RestoreFromBackupDialog
-          open={restoring}
+          open
           onOpenChange={setRestoring}
           subject={{ kind: "policy", id: policy.id, name: policy.name }}
           onRestored={() => void refresh()}

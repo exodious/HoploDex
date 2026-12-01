@@ -783,6 +783,9 @@ impl Builder<'_> {
                 Kind::Accessory => RecordRef::Accessory(now_id),
                 _ => RecordRef::Firearm(now_id),
             };
+            if !mounts::is_active(self.conn, now_ref)? {
+                continue;
+            }
             let now = match mounts::host_of_record(self.conn, now_ref)? {
                 Some(host) => format!("Mounted on {}", record_name(self.conn, host)),
                 None => "Not mounted".to_owned(),
