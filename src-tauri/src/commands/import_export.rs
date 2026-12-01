@@ -88,6 +88,14 @@ pub struct ExportRecords {
     pub policy_ids: Vec<i64>,
 }
 
+/// What a confirmation counted: its listing, and the identifier each of its
+/// ids held then, for firearms, accessories and policies in turn.
+#[derive(Debug)]
+pub struct ConfirmedExport {
+    records: ExportRecords,
+    uids: [HashMap<i64, String>; 3],
+}
+
 /// `get_export_scope`'s output: what the export dialog counts and discloses.
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -554,6 +562,38 @@ pub mod ops {
         rows.collect::<Result<HashMap<_, _>, _>>().map_err(CommandError::from_db)
     }
 
+    /// The identifier each of `ids` holds in `table`; an id with no record
+    /// is left out.
+    fn uids_by_id(
+        conn: &Connection,
+        table: &str,
+        ids: &[i64],
+    ) -> Result<HashMap<i64, String>, CommandError> {
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT id, uid FROM {table} WHERE id IN (SELECT value FROM json_each(:ids))"
+            ))
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<HashMap<_, _>, _>>().map_err(CommandError::from_db)
+    }
+
+    /// The identifiers `records`' ids hold, as [`ConfirmedExport`] keeps them.
+    fn listed_uids(
+        conn: &Connection,
+        records: &ExportRecords,
+    ) -> Result<[HashMap<i64, String>; 3], CommandError> {
+        Ok([
+            uids_by_id(conn, "firearms", &records.firearm_ids)?,
+            uids_by_id(conn, "accessories", &records.accessory_ids)?,
+            uids_by_id(conn, "insurance_policies", &records.policy_ids)?,
+        ])
+    }
+
     /// The identifiers of `records`, one query per table.
     fn uids_of(
         conn: &Connection,
@@ -570,21 +610,9 @@ pub mod ops {
                 continue;
             }
             let table = if firearms { "firearms" } else { "accessories" };
-            let mut stmt = conn
-                .prepare(&format!(
-                    "SELECT id, uid FROM {table} WHERE id IN (SELECT value FROM json_each(:ids))"
-                ))
-                .map_err(CommandError::from_db)?;
-            let rows = stmt
-                .query_map(named_params! { ":ids": json_ids(&ids) }, |row| {
-                    let id = row.get(0)?;
-                    let record =
-                        if firearms { RecordRef::Firearm(id) } else { RecordRef::Accessory(id) };
-                    Ok((record, row.get::<_, String>(1)?))
-                })
-                .map_err(CommandError::from_db)?;
-            for row in rows {
-                let (record, uid) = row.map_err(CommandError::from_db)?;
+            for (id, uid) in uids_by_id(conn, table, &ids)? {
+                let record =
+                    if firearms { RecordRef::Firearm(id) } else { RecordRef::Accessory(id) };
                 found.insert(record, uid);
             }
         }
@@ -2909,7 +2937,7 @@ pub mod ops {
     /// Asks in the native confirmation before an export goes to a folder on a
     /// network share (`on_network`), naming the folder and how many records
     /// the export holds; a Cancel exports nothing (`OPERATION_STOPPED`).
-    /// Returns the listing it counted, for the export to write
+    /// Returns what it counted, for the export to write
     /// ([`records_to_write`]). An export to this computer's own drives asks
     /// nothing and returns `None`.
     #[allow(clippy::too_many_arguments)]
@@ -2921,11 +2949,16 @@ pub mod ops {
         on_network: bool,
         scope: &str,
         filter: Option<&ListFirearmsInput>,
-    ) -> Result<Option<ExportRecords>, CommandError> {
+    ) -> Result<Option<ConfirmedExport>, CommandError> {
         if !on_network {
             return Ok(None);
         }
-        let records = session.read(id, |conn| export_records(conn, scope, filter))?;
+        let counted = session.read(id, |conn| {
+            let records = export_records(conn, scope, filter)?;
+            let uids = listed_uids(conn, &records)?;
+            Ok(ConfirmedExport { records, uids })
+        })?;
+        let records = &counted.records;
         let request = ConsentRequest::NetworkExport {
             folder: folder.to_string_lossy().into_owned(),
             records: records.firearm_ids.len()
@@ -2941,18 +2974,27 @@ pub mod ops {
             stopped.message = "Nothing was exported.".to_owned();
             return Err(stopped);
         }
-        Ok(Some(records))
+        Ok(Some(counted))
     }
 
-    /// The records the export writes: the listing its confirmation counted,
-    /// or, where nothing was asked, a listing made now.
+    /// The records the export writes: those its confirmation counted whose
+    /// ids still hold the same identifier, or, where nothing was asked, a
+    /// listing made now. Call it in the read that writes the export.
     pub fn records_to_write(
         conn: &Connection,
-        confirmed: Option<ExportRecords>,
+        confirmed: Option<ConfirmedExport>,
         scope: &str,
         filter: Option<&ListFirearmsInput>,
     ) -> Result<ExportRecords, CommandError> {
-        confirmed.map_or_else(|| export_records(conn, scope, filter), Ok)
+        let Some(ConfirmedExport { mut records, uids }) = confirmed else {
+            return export_records(conn, scope, filter);
+        };
+        let held = listed_uids(conn, &records)?;
+        let lists = [&mut records.firearm_ids, &mut records.accessory_ids, &mut records.policy_ids];
+        for ((ids, counted), held) in lists.into_iter().zip(&uids).zip(&held) {
+            ids.retain(|id| held.get(id).is_some_and(|uid| counted.get(id) == Some(uid)));
+        }
+        Ok(records)
     }
 
     fn no_such_folder() -> CommandError {

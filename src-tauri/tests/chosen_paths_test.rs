@@ -12,11 +12,14 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use hoplodex_lib::commands::CommandError;
+use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::backups::ops as backup_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ListFirearmsInput;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
+use hoplodex_lib::commands::import_export::ExportResult;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
+use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::mounts::MountRecordInput;
 use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
@@ -554,6 +557,41 @@ impl<F: Fn(ConsentRequest) + Send + Sync> Consent for ChangingWhileAsked<F> {
     }
 }
 
+/// Confirms an export to a network folder and writes it, as
+/// `export_collection` does.
+fn export_changing_while_asked(
+    world: &World,
+    consent: &dyn Consent,
+    scope: &str,
+    filter: Option<&ListFirearmsInput>,
+) -> ExportResult {
+    let confirmed = import_export_ops::confirm_export_folder(
+        &world.session,
+        world.id(),
+        consent,
+        world.files.path(),
+        true,
+        scope,
+        filter,
+    )
+    .unwrap();
+    world
+        .session
+        .read(world.id(), |conn| {
+            let records = import_export_ops::records_to_write(conn, confirmed, scope, filter)?;
+            import_export_ops::export_collection(
+                conn,
+                world.files.path(),
+                "export",
+                SpreadsheetFormat::Csv,
+                &records,
+                &mut |_, _| {},
+                &Reach::Unconfined,
+            )
+        })
+        .unwrap()
+}
+
 #[test]
 fn an_export_writes_the_records_its_confirmation_counted() {
     let world = World::new();
@@ -582,32 +620,7 @@ fn an_export_writes_the_records_its_confirmation_counted() {
             .unwrap();
     });
 
-    let confirmed = import_export_ops::confirm_export_folder(
-        &world.session,
-        id,
-        &consent,
-        world.files.path(),
-        true,
-        "filtered",
-        Some(&filter),
-    )
-    .unwrap();
-    let written = world
-        .session
-        .read(id, |conn| {
-            let records =
-                import_export_ops::records_to_write(conn, confirmed, "filtered", Some(&filter))?;
-            import_export_ops::export_collection(
-                conn,
-                world.files.path(),
-                "export",
-                SpreadsheetFormat::Csv,
-                &records,
-                &mut |_, _| {},
-                &Reach::Unconfined,
-            )
-        })
-        .unwrap();
+    let written = export_changing_while_asked(&world, &consent, "filtered", Some(&filter));
 
     assert_eq!(
         (
@@ -619,6 +632,64 @@ fn an_export_writes_the_records_its_confirmation_counted() {
     );
     let sheet = std::fs::read_to_string(written.spreadsheet_path).unwrap();
     assert!(sheet.contains("ABC123") && !sheet.contains("XYZ789"), "{sheet}");
+}
+
+#[test]
+fn an_export_leaves_out_a_record_that_took_a_counted_records_id() {
+    let world = World::new();
+    let id = world.id();
+    let create = |serial: &str, policy: &str| {
+        world
+            .session
+            .write(id, |conn| {
+                let firearm = firearm_ops::create_firearm(
+                    conn,
+                    &firearm("Ruger", "10/22", serial),
+                    false,
+                    None,
+                )?;
+                let optic = serde_json::from_value(serde_json::json!({
+                    "accessoryKindId": 1, "make": "Vortex", "model": serial, "status": "active"
+                }))
+                .unwrap();
+                let accessory = accessory_ops::create_accessory(conn, &optic, None)?;
+                let policy = insurance_ops::create_policy(
+                    conn,
+                    &support::policy(policy, "2020-01-01", "2099-01-01", None),
+                )?;
+                Ok([firearm.id, accessory.id, policy.id])
+            })
+            .unwrap()
+    };
+    let counted = create("XYZ789", "Counted rider");
+    let consent = ChangingWhileAsked(|request| {
+        assert!(matches!(request, ConsentRequest::NetworkExport { records: 4, .. }));
+        world
+            .session
+            .write(id, |conn| {
+                firearm_ops::delete_firearm(conn, counted[0], true)?;
+                accessory_ops::delete_accessory(conn, counted[1], true)?;
+                insurance_ops::delete_policy(conn, counted[2], true, None)?;
+                Ok(())
+            })
+            .unwrap();
+        assert_eq!(create("NEW456", "Later rider"), counted);
+    });
+
+    let written = export_changing_while_asked(&world, &consent, "all", None);
+
+    assert_eq!(
+        (
+            written.exported_firearm_count,
+            written.exported_accessory_count,
+            written.exported_policy_count
+        ),
+        (1, 0, 0)
+    );
+    assert!(written.accessory_spreadsheet_path.is_none());
+    assert!(written.policy_spreadsheet_path.is_none());
+    let sheet = std::fs::read_to_string(written.spreadsheet_path).unwrap();
+    assert!(sheet.contains("ABC123") && !sheet.contains("NEW456"), "{sheet}");
 }
 
 #[test]
