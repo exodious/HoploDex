@@ -118,7 +118,7 @@ pub fn corpus() -> Vec<Case> {
         refused(&[CellText], None, |d| one(cell_32768_csv(d)), "cell-text-csv"),
         refused(&[CellText], None, |d| one(field_200mb_csv(d)), "field-200mb"),
         refused(&[FileSize], None, |d| one(field_300mb_csv(d)), "field-300mb"),
-        refused(&[Cells], None, |d| one(commas_25_6m_cells(d)), "commas"),
+        refused(&[Cells], None, |d| one(commas_past_the_cell_limit(d)), "commas"),
         refused(&[FileSize], None, |d| one(csv_over_256mib(d)), "csv-over-256mib"),
         // Not workbooks.
         unreadable(|d| one(truncated_workbook(d)), "truncated"),
@@ -746,7 +746,7 @@ fn big_field_csv(dir: &Path, name: &str, field_bytes: u64) -> PathBuf {
 
 /// The header and [`MAX_ROWS`] lines of 255 commas: 6.4 million empty cells in
 /// a 6 MB file, within every limit but the cell count.
-pub fn commas_25_6m_cells(dir: &Path) -> PathBuf {
+pub fn commas_past_the_cell_limit(dir: &Path) -> PathBuf {
     let path = dir.join("commas.csv");
     let mut out = csv_file(&path);
     let mut header = FIREARM_COLUMNS.join(",");
