@@ -58,7 +58,7 @@ describe("the Sort by menu (022 contracts/ui-sort.md §2, §3; 022 FR-002, FR-00
 });
 
 // 023 FR-016 (023 contracts/ui-review-dates.md §6).
-describe("the Sort by menu's dates (023 US2-2, US3-5)", () => {
+describe("the Sort by menu's dates (023 US2-2, FR-016)", () => {
   it("offers Value updated and Last verified after Last changed", () => {
     expect(SORT_OPTIONS.map((option) => option.label).slice(-3)).toEqual([
       "Last changed",
