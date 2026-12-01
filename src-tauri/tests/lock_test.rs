@@ -774,7 +774,7 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
         // The lock at screen lock and the idle lock on, so each applies.
         world.set_lock(true, 10, true);
         let file = world.dir.path().join("large.csv");
-        support::hostile_spreadsheets::large_valid_csv(&file, 100_000);
+        support::hostile_spreadsheets::large_valid_csv(&file, 25_000);
         let files = [ImportFile { file_path: file, format: SpreadsheetFormat::Csv }];
         let session_id = world.session.current_id();
         let reading = AtomicBool::new(false);

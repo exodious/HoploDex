@@ -100,6 +100,8 @@ sheet of every file is recognised by its header row:
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognised._
 
+_Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): a table holds at most 25,000 data rows._
+
 _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): in a workbook, a sheet whose header has both columns or neither is skipped and named in the report, and only a workbook with no table at all stops the import ("{file}: no sheet is a HoploDex firearm or accessory table. …"); a CSV file is as above._
 
 ## Firearm table: new columns

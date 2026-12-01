@@ -36,7 +36,7 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::import_export::ImportFile;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
-use hoplodex_lib::services::import_reader::limits::ImportLimit;
+use hoplodex_lib::services::import_reader::limits::{ImportLimit, MAX_ROWS};
 use hoplodex_lib::services::import_reader::read_files;
 use hoplodex_lib::services::preview::{HelperHandle, HelperLimits};
 use hoplodex_lib::services::sandbox::Reach;
@@ -54,14 +54,14 @@ const IMPORT_HELPER: &str = "--import-helper";
 
 /// The most a file may cost this process while it is read (008 SC-002).
 const MEMORY_BUDGET: u64 = 512 * 1024 * 1024;
-/// How long a refusal may take (008 SC-003).
+/// How long a refusal may take (008 SC-002).
 const REFUSAL_BUDGET: Duration = Duration::from_secs(5);
 /// The corpus cases a debug build is slow at, since part of their reading is
 /// unoptimized there (HoploDex's own code, and generic code compiled with it).
 /// The zip bomb takes about 2 s in the Linux dev container and over 5 s on a Linux
 /// runner, against 0.15 s in release. A workbook of sixteen sheets past the cell
-/// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, five
-/// million cells) takes 10–17 s against about 2.5 s. 008 SC-003's 5 s is a
+/// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, two
+/// million cells) takes about 5 s there against 1.3 s. 008 SC-002's 5 s is a
 /// release budget (008 research.md §19), checked as written on the `e2e` profile
 /// in CI's E2E jobs (docs/development/testing.md); a debug build allows
 /// `DEBUG_FACTOR` times as long, which still catches a refusal that hangs.
@@ -263,18 +263,18 @@ corpus_cases! {
     a_zip_bomb => "zip-bomb",
     a_thousand_and_one_parts => "zip-entries",
     seventeen_sheets => "sheets-17",
-    a_workbook_of_100001_rows => "rows-xlsx",
+    a_workbook_of_25001_rows => "rows-over-xlsx",
     a_workbook_row_of_257_cells => "columns-xlsx",
     sixteen_sheets_past_the_cell_limit => "cells-16-sheets",
     sparse_rows_padded_past_the_cell_limit => "cells-sparse",
     a_workbook_cell_of_32768_characters => "cell-text-xlsx",
     a_workbook_past_the_text_limit => "total-text",
-    a_csv_of_100001_rows => "rows-csv",
+    a_csv_of_25001_rows => "rows-over-csv",
     a_csv_row_of_257_cells => "columns-csv",
     a_csv_cell_of_32768_characters => "cell-text-csv",
     a_csv_field_of_200_mb => "field-200mb",
     a_csv_field_of_300_mb => "field-300mb",
-    a_csv_of_25_million_empty_cells => "commas",
+    a_csv_of_empty_cells_past_the_cell_limit => "commas",
     a_csv_one_byte_over_256_mib => "csv-over-256mib",
     a_workbook_cut_in_half => "truncated",
     a_workbook_without_its_directory_end => "truncated-directory",
@@ -529,6 +529,71 @@ fn a_cell_protected_against_formulas_in_a_csv_is_unprotected_and_a_header_is_not
     assert_eq!(makes(&tables[0]), ["=SUM(A1)", "'plain"]);
 }
 
+// -------------------------------------------------------- the limits' edges
+
+/// How many rows a firearm table holds.
+fn firearm_rows(table: &ReadTable) -> usize {
+    match &table.rows {
+        TableRows::Firearms(rows) => rows.len(),
+        other => panic!("not a firearm table: {other:?}"),
+    }
+}
+
+/// 028 US1-2: 25,000 data rows are within the row limit, in either format.
+#[test]
+fn a_table_of_25000_rows_is_read() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+    let csv = large_valid_csv(&dir.path().join("rows.csv"), 25_000);
+    let workbook = hostile::rows_xlsx(&dir.path().join("rows.xlsx"), 25_000);
+    for path in [&csv, &workbook] {
+        let tables = read(&[import_file(path)]).unwrap();
+        assert_eq!(firearm_rows(&tables[0]), 25_000, "{}", path.display());
+    }
+}
+
+/// 028 US1-3: 2,000,000 cells are within the cell limit, and one more isn't.
+#[test]
+fn two_million_cells_are_read_and_one_more_is_refused() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+
+    let at = hostile::csv_of_cells(&dir.path().join("at.csv"), 2_000_000);
+    assert_eq!(firearm_rows(&read(&[import_file(&at)]).unwrap()[0]), 19_999);
+
+    let over = hostile::csv_of_cells(&dir.path().join("over.csv"), 2_000_001);
+    let error = read(&[import_file(&over)]).unwrap_err();
+    assert_eq!(limit_of(&error), ("over.csv".to_owned(), None, ImportLimit::Cells));
+    assert_eq!(
+        error.message,
+        "over.csv: more than 2,000,000 cells. HoploDex imports at most 2,000,000 cells per \
+         import, empty ones included."
+    );
+}
+
+/// 028 US1-6, FR-005: a sheet is judged by the cells it holds, not by the
+/// size it declares.
+#[test]
+fn a_sheet_that_declares_more_than_it_holds_is_read() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+    let path = hostile::overdeclared_dimension_xlsx(dir.path());
+    assert_eq!(firearm_rows(&read(&[import_file(&path)]).unwrap()[0]), 1);
+}
+
+/// 028 FR-004: the cells of a sheet import would skip count toward the limit.
+#[test]
+fn a_skipped_sheets_cells_count_toward_the_cell_limit() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+    let path = hostile::skipped_sheet_past_the_cell_limit(dir.path());
+    let error = read(&[import_file(&path)]).unwrap_err();
+    assert_eq!(
+        limit_of(&error),
+        ("skipped-sheet-cells.xlsx".to_owned(), Some("Sheet2".to_owned()), ImportLimit::Cells)
+    );
+}
+
 // ------------------------------------------------- stops, locks, deaths
 
 /// A read of a large valid file that something ends once `trigger` of its bytes
@@ -539,7 +604,7 @@ fn ended_after(
     current_until: bool,
 ) -> (Result<Vec<ReadTable>, CommandError>, Duration) {
     let dir = TempDir::new().unwrap();
-    let path = large_valid_csv(&dir.path().join("large.csv"), 100_000);
+    let path = large_valid_csv(&dir.path().join("large.csv"), MAX_ROWS);
     let triggered: Mutex<Option<Instant>> = Mutex::new(None);
     let cancelled = AtomicBool::new(false);
     let current = AtomicBool::new(true);
@@ -710,7 +775,7 @@ fn a_helper_over_its_jobs_memory_limit_dies_and_only_it_does() {
 
     let _serial = serial();
     let dir = TempDir::new().unwrap();
-    let path = large_valid_csv(&dir.path().join("bystander.csv"), 100_000);
+    let path = large_valid_csv(&dir.path().join("bystander.csv"), MAX_ROWS);
     let reading = AtomicBool::new(false);
     thread::scope(|scope| {
         let bystander = scope.spawn(|| {
@@ -763,16 +828,16 @@ fn a_file_that_is_not_there_is_unreadable_and_names_the_file() {
 fn the_error_of_a_refusal_has_the_contracts_shape() {
     let _serial = serial();
     let dir = TempDir::new().unwrap();
-    let path = hostile::rows_100001_csv(dir.path());
+    let path = hostile::rows_over_csv(dir.path());
 
     let error = read(&[import_file(&path)]).unwrap_err();
 
     let value: Value = serde_json::to_value(&error).unwrap();
     assert_eq!(value["code"], "IMPORT_LIMIT_EXCEEDED");
-    assert_eq!(value["details"], json!({ "file": "rows-100001.csv", "limit": "rows" }));
+    assert_eq!(value["details"], json!({ "file": "rows-over.csv", "limit": "rows" }));
     assert_eq!(
         value["message"],
-        "rows-100001.csv: more than 100,000 rows. HoploDex imports at most 100,000 rows per table."
+        "rows-over.csv: more than 25,000 rows. HoploDex imports at most 25,000 rows per table."
     );
 }
 
