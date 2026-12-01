@@ -44,7 +44,7 @@ A collector keeps most of their firearms at home and a few at a cabin. They name
 2. **Given** both locations, **When** the user chooses "Cabin" on a firearm's form and saves, **Then** its page shows "Cabin", grouping by storage location lists it under "Cabin", and filtering by "Cabin" lists it.
 3. **Given** a firearm at "Home" with an optic mounted on it, **When** the user moves the firearm to "Cabin", **Then** the optic is at "Cabin" too; **and When** the optic is then unmounted, **Then** it stays at "Cabin".
 4. **Given** many records with no location, **When** the user adds them to "Home" in one step, **Then** every chosen record is at "Home".
-5. **Given** records selected on the Collection or Accessories page, **When** the user moves them to "Cabin" from the selection bar, **Then** each is at "Cabin", except any mounted or disposed record, which the confirmation counts as left out; **and When** they undo it, **Then** each is back where it was.
+5. **Given** records selected on the Collection or Accessories page, **When** the user moves them to "Cabin" from the selection bar, **Then** each is at "Cabin", except any disposed record, and any mounted record whose host isn't moving, which the confirmation counts as left out; **and When** they undo it, **Then** each is back where it was.
 6. **Given** a location holding records, **When** the user deletes it, **Then** they are asked where those records go, and no record is deleted or left pointing at the deleted location.
 
 ---
@@ -105,7 +105,7 @@ The collector moves their collection to a new database through an export, and ev
 
 **Storage locations**
 
-- **FR-001**: The user MUST be able to add, rename, edit and delete storage locations. Each has a name, required and unique ignoring letter case and surrounding spaces, and optional notes.
+- **FR-001**: The user MUST be able to add, rename, edit and delete storage locations. Each has a name, required, on one line, unique ignoring letter case and surrounding spaces, and not "No storage location" (the lists' heading for records with none), and optional notes.
 - **FR-002**: Locations MUST be managed on a "Storage locations" page of its own, reached from the top bar. It lists each location with its firearm and accessory counts, their value, and the unscheduled policy in force there, or that none is. A new location MUST also be addable from each place a location is chosen.
 - **FR-003**: Deleting a location MUST first say what is kept there and ask where it goes: another location, or none. It MUST be refused while it is the only location an unscheduled policy is limited to.
 
