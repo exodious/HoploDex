@@ -443,6 +443,8 @@ _Amended 2026-11-21 ([spec FR-007](../spec.md)): also `ATTACHMENT_TOO_LARGE` whe
 
 _Amended 2026-11-21: when the picked folder may be on another computer (a `\\server\share` path or a drive letter mapped to one on Windows; an NFS, SMB, AFS, Ceph, Coda or 9P mount, or any FUSE mount, which is how gvfs, kio-fuse, sshfs and the Flatpak document portal reach a share, on Linux; a volume not marked local on macOS), the backend asks first in a native confirmation (`services::consent`), "Export to a folder that may be on another computer?", saying the folder may be on another computer, naming it and how many records the export holds, with **Export** and **Cancel**. Cancel writes nothing and is `OPERATION_STOPPED` ("Nothing was exported."), leaving the token for another try._
 
+_Amended 2026-12-01: after that confirmation, the export doesn't list the records again. It writes the ones the confirmation counted, with their field values as they are at the write, so one added or newly matching meanwhile is left out, as is one deleted meanwhile, even if another record has taken its row id; `ExportResult`'s counts say what was written._
+
 - **Input**: `{ format: "csv" | "xlsx", destinationFolder: string, scope: "all" | "filtered", filter?: ListFirearmsInput }`.
 - **Output (progress events, then)**: `{ spreadsheetPath: string, photosFolderPath: string, exportedFirearmCount: number, exportedPhotoCount: number }`.
 - **Behavior**: `scope` resolves the Edge Case "export while a filter is
