@@ -25,7 +25,7 @@ No index is added: research §6 shows why one wouldn't be used.
 - A separate `review_dates` table keyed by record. It needs a join in every list and a cleanup on delete, and gains nothing for one value per record.
 - Storing datetimes: the spec rules out times.
 
-**Step number**: the step is `0005_review_dates`, after spec 019's `0004_policy_documents`, which merged first. It began as `0004`, and renumbering changed only its file name, its `MIGRATIONS` entry (`db/mod.rs`) and its `declared_change` arm (`tests/release_upgrade_test.rs`). Neither step is in `released.txt` until 0.2.0's first release candidate.
+**Step number**: the step is `0006_review_dates`, after spec 019's `0004_policy_documents` and spec 024's `0005_policy_search`, which merged first. It began as `0004`, and each renumbering changed only its file name, its `MIGRATIONS` entry (`db/mod.rs`) and its `declared_change` arm (`tests/release_upgrade_test.rs`). None of these steps is in `released.txt` until 0.2.0's first release candidate.
 
 ## §2 The value-date rule lives in the record's save
 

@@ -43,7 +43,7 @@ These are collection data. Changing them is a change to the collection, as the l
 
 ## Upgrade step
 
-`0005_review_dates.sql` (research.md §1 on the number) adds the four columns with `ALTER TABLE … ADD COLUMN`. It writes no row. Because research.md §4's measurement needed it, it also recreates the full-text update triggers on `firearms` and `accessories` with a column list: the columns their bodies read.
+`0006_review_dates.sql` (research.md §1 on the number) adds the four columns with `ALTER TABLE … ADD COLUMN`. It writes no row. Because research.md §4's measurement needed it, it also recreates the full-text update triggers on `firearms` and `accessories` with a column list: the columns their bodies read.
 
 `tests/release_upgrade_test.rs`'s `declared_change` for the step:
 
