@@ -326,6 +326,8 @@ footer, like every other form.
 
 _Amended 2026-10-13: **Save** stays disabled until something differs from what is saved, and **Cancel** throws every change away, including a choice about this computer's saved passphrase (#34). The "Documents" fieldset the dialog gained since is the exception: it saves at once, by design, with its own consent dialog (spec 007)._
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/ui-review-dates.md#7-database-settings-reviews): a **Reviews** fieldset, with the two review periods, follows **Locking**._
+
 **Backups**
 - `Checkbox` **Make automatic backups**
   _Amended 2026-10-13: while it is unticked, **Keep the latest**, **Change…** and **Use the default** are disabled (and look it). **Restore from a backup…** and **Delete all backups…** stay enabled: they work on backups that already exist (#35)._

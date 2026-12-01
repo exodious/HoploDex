@@ -79,7 +79,12 @@ each kept in step by triggers; `commands/search_terms.rs` quotes what is typed
 for all of them. `db::reclaim_deleted_record` merges them after a record is
 deleted (a delete cascades through a mount, so either record's words may be in
 either of the first two, and a record's documents go with it), and every policy
-delete calls it too.
+delete calls it too. The firearms' and accessories' update triggers fire only
+for the columns they list (`AFTER UPDATE OF`, `0006_review_dates`), so a step
+that indexes another column, or recreates one of them, must list every column its
+body reads, or an edit leaves the record's earlier text in the index
+(`tests/review_dates_test.rs`,
+`the_search_triggers_still_fire_for_every_column_they_index`).
 
 `document_attachments` holds each document to exactly one owner, a firearm, an
 accessory or an insurance policy (`firearm_id`, `accessory_id`, `policy_id`,

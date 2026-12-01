@@ -112,7 +112,7 @@ A **Reviews** fieldset after Locking holds two `Select`s in `hd-field--third` fi
 - "A value is out of date after";
 - "An item is due for a check after".
 
-Each offers §1's six periods. The hint under them is "Used by the Filter menu and the Insurance page." They are saved with the dialog's Save, and their 014 markers revert each one.
+Each offers §1's six periods, labelled with a number ("3 months", "6 months", "1 year", "2 years", "3 years", "5 years"). The hint under them is "Used by the Filter menu and the Insurance page." They are saved with the dialog's Save, and their 014 markers revert each one.
 
 ## §8 Insurance page
 

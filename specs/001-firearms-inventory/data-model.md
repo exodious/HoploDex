@@ -38,6 +38,8 @@ _Amended by [spec 006](../006-accessory-links/data-model.md#entity-firearm-exten
 
 _Amended by [spec 008](../008-hardening-batch/data-model.md): free-text fields have maximums: 100 characters for make, model, cartridge and caliber (unchanged), 200 for the other short text, 4,000 for notes and accessories (008 research.md §10; the list is in 008's data-model.md "Validation: free-text field maximums")._
 
+_Amended by [spec 023](../023-value-and-audit-dates/data-model.md#firearm-and-accessory-extended): `value_updated_on` and `verified_on` columns are added, and `firearms_fts`'s update trigger fires only for the columns it indexes._
+
 Primary record; corresponds directly to the spec's **Firearm** entity.
 
 _Amended by [spec 002](../002-firearm-identification/data-model.md): seven

@@ -37,9 +37,9 @@ Run every command from the repository root, inside the dev container (`scripts/d
 
 1. Choose Collection. Tick the checkboxes of the "Benelli M4 Super 90" and the "Aero Precision M4E1 carbine".
 2. Expect a bar above the list reading "2 selected", with Mark verified, Select all and Clear selection.
-3. Choose Mark verified. Expect the bar to read "Marked 2 verified, with … records mounted on them." and to offer Undo.
+3. Choose Mark verified, and confirm it in the dialog. Expect the bar to read "Marked 2 verified, with … records mounted on them." and to offer Undo.
 4. Open the "Aero Precision M4E1 carbine". Expect its Last verified cell to read today's date, and each record in its Mounted list, opened in turn, to read today's date too.
-5. Go back to Collection, tick the "Benelli M4 Super 90", choose Mark verified, then Undo. Open it. Expect Last verified to read what it read before step 5.
+5. Go back to Collection, tick the "Benelli M4 Super 90", choose Mark verified and confirm, then choose Undo. Open it. Expect Last verified to read what it read before step 5.
 
 ### M3. The periods and the Insurance line
 
