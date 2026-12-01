@@ -83,5 +83,7 @@ Linux dev container, 2026-11-30.
 - **Hostile corpus**, `e2e` profile, three runs, 49 tests pass in each. The slowest refusal is `cells-16-sheets`: 1.27, 1.28 and 1.30 s (3.09 to 3.12 s before, §2). Next are `total-text`, 0.35 s, and `two-files-cells-together`, 0.18 s. The largest memory rise is `total-text`'s, 256 MB against 512 MB (SC-003). Stopping and closing partway through the 25,000-row file return within 106 ms.
 - **Debug build** (`cargo test`): `cells-16-sheets` takes 5.2 to 5.4 s, so it stays among the cases allowed longer there.
 - **Largest export** (`import_largest_test`, release): every row imports. As a workbook, reading took 1.3 s and importing 179.6 s, with the parent's memory rising 35 MB; as three CSV files, 0.82 s, 178.9 s and under 1 MB.
+- **macOS VM**, the same corpus three times: `cells-16-sheets` 1.23, 1.23 and 1.32 s; all 49 pass. The largest export imports every row (workbook: read 1.4 s, import 210 s; CSV: 0.63 s, 207 s).
+- **Windows VM**, the same corpus three times: `cells-16-sheets` 2.26 (the first, just after the build), 1.67 and 1.66 s; all 49 pass. The largest export imports every row (workbook: read 1.7 s, import 199 s; CSV: 0.95 s, 198 s).
 
 The CI runners' times are named in the pull request (SC-001).

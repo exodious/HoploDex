@@ -28,8 +28,8 @@ No setup or foundational phase: no dependency, schema step or new module.
 - [X] T008 Update `docs/development/testing.md` and any other current document that gives the old values or the old case's size or time
 - [X] T009 Add one-line amendment notes in `specs/008-hardening-batch/`: `research.md` §9, `data-model.md` "Import limits", `contracts/spreadsheet-format.md`, `contracts/tauri-commands.md`, `contracts/ui.md` and `tasks.md` (T049)
 - [X] T010 On Linux, in the dev container, run the format check, lint, all tests, the audit and the E2E export-import file
-- [ ] T011 On macOS, on the VM, run the Rust tests, `import_reader_test` on the `e2e` profile, `import_largest_test` and the E2E export-import file
-- [ ] T012 On Windows, on the VM, run the Rust tests, `import_reader_test` on the `e2e` profile, `import_largest_test` and the E2E export-import file
+- [X] T011 On macOS, on the VM, run the Rust tests, `import_reader_test` on the `e2e` profile, `import_largest_test` and the E2E export-import file
+- [X] T012 On Windows, on the VM, run the Rust tests, `import_reader_test` on the `e2e` profile, `import_largest_test` and the E2E export-import file
 - [ ] T013 When the pull request opens, name the CI runs and their slowest refusal times against SC-001, and follow plan.md's Close-out
 
 ## Dependencies
