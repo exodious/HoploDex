@@ -441,6 +441,19 @@ for (const theme of ["Light", "Dark"] as const) {
       await sortBy("Date acquired");
       await shot(`111-collection-sorted-by-date-acquired-${suffix}`);
       await sortBy("Make & model");
+
+      // 023 FR-012, FR-014: the values out of date, each with its date's line.
+      await filter("Over a year ago");
+      await shot(`113-collection-value-filter-${suffix}`);
+      await clickButton("Reset all");
+
+      // 023 FR-007: two rows ticked, and the bar over the list.
+      const boxes = await $$('.hd-table .hd-col--select button[role="checkbox"]');
+      await boxes[0].click();
+      await boxes[1].click();
+      await $(".hd-selection-bar").waitForExist();
+      await shot(`114-collection-selected-${suffix}`);
+      await clickButton("Clear selection");
     });
 
     it("firearm record and its dialogs", async () => {
@@ -661,6 +674,13 @@ for (const theme of ["Light", "Dark"] as const) {
       await openMenu('button[aria-haspopup="menu"][aria-label^="Group by"]');
       await settle();
       await shot(`45-grouping-menu-${suffix}`);
+      // 027: the menu scrolls to its last section in a window this tall.
+      await browser.execute(() => {
+        const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+        menu.scrollTop = menu.scrollHeight;
+      });
+      await settle();
+      await shot(`45b-grouping-menu-scrolled-${suffix}`);
       await browser.execute(() => {
         [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
           .find((m) => (m.textContent ?? "").trim() === "Registered as")
@@ -963,6 +983,14 @@ for (const theme of ["Light", "Dark"] as const) {
       });
       await shot(`82-settings-remember-staged-${suffix}`, { fullPage: true });
       await toggle("Remember the passphrase on this computer");
+
+      // 023 FR-013: the Reviews section's two periods, below the fold.
+      await browser.execute(() =>
+        [...document.querySelectorAll('[role="dialog"] legend')]
+          .find((l) => l.textContent?.trim() === "Reviews")
+          ?.scrollIntoView({ block: "start" }),
+      );
+      await shot(`115-settings-reviews-${suffix}`, { fullPage: true });
 
       await closeDialog();
     });

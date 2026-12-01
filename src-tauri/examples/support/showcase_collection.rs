@@ -21,7 +21,7 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
-use hoplodex_lib::models::firearm::{Condition, FirearmInput};
+use hoplodex_lib::models::firearm::{AcquisitionType, Condition, FirearmInput};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
 use rusqlite::Connection;
@@ -84,6 +84,9 @@ pub fn seed_showcase(conn: &Connection) {
             nickname: text("Daily"),
             notes: text("Trigger job done by a gunsmith in 2022."),
             estimated_value: Some(550),
+            value_updated_on: None,
+            verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2021-03-14"),
             acquisition_price: Some(529),
@@ -106,6 +109,8 @@ pub fn seed_showcase(conn: &Connection) {
     add(
         FirearmInput {
             estimated_value: Some(650),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2019-05-18"),
             cartridge: text("9x19mm Parabellum"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -116,6 +121,8 @@ pub fn seed_showcase(conn: &Connection) {
     let springfield = add(
         FirearmInput {
             estimated_value: Some(750),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2016-08-20"),
             cartridge: text(".45 ACP"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -130,6 +137,9 @@ pub fn seed_showcase(conn: &Connection) {
         FirearmInput {
             notes: text("Original, not a replica. Appraised in 2025."),
             estimated_value: Some(2_800),
+            value_updated_on: None,
+            verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Estate sale"),
             acquisition_date: text("2018-10-06"),
             insurance_policy_id: Some(collector),
@@ -142,6 +152,8 @@ pub fn seed_showcase(conn: &Connection) {
     add(
         FirearmInput {
             estimated_value: Some(3_200),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2020-04-11"),
             insurance_policy_id: Some(collector),
             scheduled_coverage_amount: Some(3_500),
@@ -155,6 +167,8 @@ pub fn seed_showcase(conn: &Connection) {
     add(
         FirearmInput {
             estimated_value: Some(1_900),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2012-06-02"),
             insurance_policy_id: Some(collector),
             scheduled_coverage_amount: Some(1_500),
@@ -176,6 +190,8 @@ pub fn seed_showcase(conn: &Connection) {
     let colt = add(
         FirearmInput {
             estimated_value: Some(1_100),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2022-11-25"),
             cartridge: text("5.56x45mm NATO"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -187,6 +203,8 @@ pub fn seed_showcase(conn: &Connection) {
     let remington = add(
         FirearmInput {
             estimated_value: Some(500),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_date: text("2015-09-19"),
             insurance_policy_id: Some(rider),
             scheduled_coverage_amount: Some(500),
@@ -202,6 +220,9 @@ pub fn seed_showcase(conn: &Connection) {
     let osprey = add(
         FirearmInput {
             estimated_value: Some(650),
+            value_updated_on: None,
+            verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2025-09-12"),
             acquisition_price: Some(650),
@@ -232,6 +253,8 @@ pub fn seed_showcase(conn: &Connection) {
 
     let on = |host: i64, kind: i64, make: &str, model: &str, value: i64| AccessoryInput {
         estimated_value: Some(value),
+        value_updated_on: None,
+        verified_on: None,
         mounted_on: Some(RecordRef::Firearm(host)),
         ..bare_accessory(kind, make, model)
     };
@@ -247,6 +270,8 @@ pub fn seed_showcase(conn: &Connection) {
     add_accessory(
         AccessoryInput {
             estimated_value: Some(80),
+            value_updated_on: None,
+            verified_on: None,
             cartridge: text("5.56x45mm NATO"),
             caliber: text(".22"),
             ..bare_accessory(KIND_MAGAZINE, "Colt", "30-round magazines (4)")

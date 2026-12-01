@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { SevereServiceError } from "webdriverio";
 import { SCREENSHOT_WINDOW, screenshotsEnabled } from "./support/screenshots";
-import { assignWorkerPort, killApp, launchApp } from "./support/app";
+import { assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
 import { readStoreShots } from "./screenshots/storeShots";
 import { buildApp } from "./support/build";
 import { startDisplay, stopDisplay } from "./support/display";
@@ -216,6 +216,7 @@ export const config: WebdriverIO.Config = {
 
   afterSession: async () => {
     await killApp();
+    failOnCrashes();
     if (flatpakRun) await endFlatpakRun();
     await stopDisplay();
     await removeSandbox();

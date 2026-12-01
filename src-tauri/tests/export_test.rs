@@ -42,6 +42,9 @@ fn firearm_with_photo(make: &str) -> FirearmInput {
         condition: None,
         status: FirearmStatus::Active,
         estimated_value: Some(50000),
+        value_updated_on: None,
+        verified_on: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
@@ -247,7 +250,7 @@ fn blank_physical_details_are_exported_as_blank_cells() {
 }
 
 #[test]
-fn the_export_header_is_the_43_columns_with_cartridge_and_action_type_after_caliber() {
+fn the_export_header_is_the_46_columns_with_cartridge_and_action_type_after_caliber() {
     let db = TestDb::new();
     let dest = TempDir::new().unwrap();
     let created =
@@ -266,7 +269,7 @@ fn the_export_header_is_the_43_columns_with_cartridge_and_action_type_after_cali
     let mut reader = csv::Reader::from_path(&result.spreadsheet_path).unwrap();
     let headers: Vec<_> = reader.headers().unwrap().iter().map(str::to_owned).collect();
     assert_eq!(headers, hoplodex_lib::services::spreadsheet::FIREARM_COLUMNS);
-    assert_eq!(headers.len(), 43);
+    assert_eq!(headers.len(), 46);
     let caliber_at = headers.iter().position(|h| h == "caliber").unwrap();
     assert_eq!(headers[caliber_at + 1], "cartridge");
     assert_eq!(headers[caliber_at + 2], "action_type");
@@ -340,7 +343,7 @@ const UPPER: i64 = 5;
 const RIFLE: i64 = 2;
 const SUPPRESSOR: i64 = 5;
 
-const FIREARM_HEADER: [&str; 43] = [
+const FIREARM_HEADER: [&str; 46] = [
     "record_id",
     "make",
     "model",
@@ -355,9 +358,13 @@ const FIREARM_HEADER: [&str; 43] = [
     "accessories",
     "status",
     "estimated_value",
+    // 023 FR-020.
+    "value_updated",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
+    "last_verified",
     "disposition_type",
     "disposition_recipient",
     "disposition_date",
@@ -386,7 +393,7 @@ const FIREARM_HEADER: [&str; 43] = [
     "document_filenames",
 ];
 
-const ACCESSORY_HEADER: [&str; 22] = [
+const ACCESSORY_HEADER: [&str; 25] = [
     "record_id",
     "kind",
     "make",
@@ -397,9 +404,13 @@ const ACCESSORY_HEADER: [&str; 22] = [
     "notes",
     "status",
     "estimated_value",
+    // 023 FR-020.
+    "value_updated",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
+    "last_verified",
     "disposition_type",
     "disposition_recipient",
     "disposition_date",
@@ -495,7 +506,7 @@ fn the_firearm_header_has_record_id_first_and_mounted_on_after_registered_to() {
 }
 
 #[test]
-fn the_accessory_header_is_the_22_columns_in_order() {
+fn the_accessory_header_is_the_25_columns_in_order() {
     let db = TestDb::new();
     new_accessory(&db, &accessory(OPTIC, "Leupold", "VX-5HD"));
     let dest = TempDir::new().unwrap();

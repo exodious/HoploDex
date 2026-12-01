@@ -182,6 +182,8 @@ function SettingsForm({
   const [keepCount, setKeepCount] = useState(String(saved.keepCount));
   const [location, setLocation] = useState<ShownLocation>(savedLocation);
   const [lock, setLock] = useState(status.settings.lock);
+  // 023 FR-013: how old a value or a verification may get.
+  const [review, setReview] = useState(status.settings.review);
   // This computer's keyring is staged like the rest: nothing touches it until Save. The saved
   // state is kept here, so it reads right as soon as Save has changed it.
   const [passphraseSaved, setPassphraseSaved] = useState(status.passphraseSaved);
@@ -261,7 +263,10 @@ function SettingsForm({
    * happened to the old location's backups is said (003 contracts/ui-databases.md
    * §7 "Afterwards"). */
   async function finish(backupsSaved: BackupSettingsSaved, oldFolder?: string) {
-    const settings = await databasesService.updateLockSettings(scope, lockInput());
+    let settings = await databasesService.updateLockSettings(scope, lockInput());
+    if (changes.valueMonths || changes.verificationMonths) {
+      settings = await databasesService.updateReviewSettings(scope, review);
+    }
     const outcome = backupsSaved.existingBackups;
     if (outcome?.action === "move" && outcome.leftBehind) {
       // The location is saved, so the result stays here.
@@ -406,6 +411,8 @@ function SettingsForm({
     idleEnabled: lock.idleEnabled !== savedLock.idleEnabled,
     idleMinutes: lock.idleEnabled && lock.idleMinutes !== savedLock.idleMinutes,
     onScreenLock: lock.onScreenLock !== savedLock.onScreenLock,
+    valueMonths: review.valueMonths !== status.settings.review.valueMonths,
+    verificationMonths: review.verificationMonths !== status.settings.review.verificationMonths,
   };
   const settingsDirty = Object.values(changes).some(Boolean);
   const dirty = settingsDirty || passphraseChoice !== null;
@@ -432,6 +439,21 @@ function SettingsForm({
     ),
     onScreenLock: changeFor("onScreenLock", checked(savedLock.onScreenLock), () =>
       setLock((current) => ({ ...current, onScreenLock: savedLock.onScreenLock })),
+    ),
+  };
+  const savedReview = status.settings.review;
+  const reviewChanges = {
+    valueMonths: changeFor("valueMonths", periodLabel(savedReview.valueMonths), () =>
+      setReview((current) => ({ ...current, valueMonths: savedReview.valueMonths })),
+    ),
+    verificationMonths: changeFor(
+      "verificationMonths",
+      periodLabel(savedReview.verificationMonths),
+      () =>
+        setReview((current) => ({
+          ...current,
+          verificationMonths: savedReview.verificationMonths,
+        })),
     ),
   };
   const locationChange = changeFor("location", saved.location.path, () => {
@@ -564,6 +586,12 @@ function SettingsForm({
             onChange={setLock}
             changes={lockChanges}
           />
+          <ReviewsSection
+            review={review}
+            disabled={saving}
+            onChange={setReview}
+            changes={reviewChanges}
+          />
           <DocumentsSection />
           <ThisComputer
             status={status}
@@ -671,6 +699,60 @@ function DocumentsSection() {
       <p className="hd-field__hint">
         Applies to every database on this computer. Saved for this computer as soon as you choose.
       </p>
+    </fieldset>
+  );
+}
+
+/** The periods a database offers (023 FR-013), in months. */
+const REVIEW_MONTHS = [3, 6, 12, 24, 36, 60];
+
+/** "1 year", "6 months": a period as the settings name it. */
+function periodLabel(months: number): string {
+  if (months % 12 === 0) return `${months / 12} ${months === 12 ? "year" : "years"}`;
+  return `${months} months`;
+}
+
+/** How old a value or a verification may get before the Filter menu and the
+ * Insurance page count it as out of date (023 FR-013; 023
+ * contracts/ui-review-dates.md §7). Collection data, saved with Save, as the
+ * lock settings are. */
+function ReviewsSection({
+  review,
+  disabled,
+  onChange,
+  changes,
+}: {
+  review: CollectionSettings["review"];
+  disabled: boolean;
+  onChange: (review: CollectionSettings["review"]) => void;
+  changes: Partial<Record<keyof CollectionSettings["review"], FieldChange>>;
+}) {
+  const options = REVIEW_MONTHS.map((months) => ({
+    value: String(months),
+    label: periodLabel(months),
+  }));
+  return (
+    <fieldset className="hd-form-section hd-form-fieldset">
+      <legend className="hd-form-subgroup__title">Reviews</legend>
+      <Select
+        label="A value is out of date after"
+        value={String(review.valueMonths)}
+        disabled={disabled}
+        onValueChange={(value) => onChange({ ...review, valueMonths: Number(value) })}
+        change={changes.valueMonths}
+        options={options}
+        fieldClassName="hd-field--third"
+      />
+      <Select
+        label="An item is due for a check after"
+        value={String(review.verificationMonths)}
+        disabled={disabled}
+        onValueChange={(value) => onChange({ ...review, verificationMonths: Number(value) })}
+        change={changes.verificationMonths}
+        options={options}
+        fieldClassName="hd-field--third"
+        hint="Used by the Filter menu and the Insurance page."
+      />
     </fieldset>
   );
 }

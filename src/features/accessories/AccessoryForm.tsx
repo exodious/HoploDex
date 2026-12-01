@@ -21,9 +21,14 @@ import { useAccessoryKinds } from "../app/collectionStore";
 import { caliberHint, caliberReducer } from "../firearms/caliberDerivation";
 import type { CaliberAction, CaliberMode, CaliberState } from "../firearms/caliberDerivation";
 import { EntryField } from "../firearms/EntryField";
-import { entryTextError, snapNote } from "../firearms/entryText";
+import { controlCharacterError, entryTextError, snapNote } from "../firearms/entryText";
 import { settleEntry } from "../firearms/firearmsService";
-import type { DerivedCaliber } from "../firearms/types";
+import {
+  ACQUISITION_FROM_HINTS,
+  ACQUISITION_TYPE_OPTIONS,
+  acquisitionTypeLabel,
+} from "../firearms/types";
+import type { AcquisitionType, DerivedCaliber } from "../firearms/types";
 import "../firearms/forms.css";
 import { MountChooser } from "../mounts/MountChooser";
 import { MountedEditor } from "../mounts/MountedEditor";
@@ -39,6 +44,7 @@ import type { MountChange } from "../mounts/mountsService";
 import { recordKey } from "../mounts/recordKey";
 import { accessoryNameText, recordNameText } from "../mounts/recordNames";
 import type { MountDetail, RecordLabel } from "../mounts/types";
+import { reviewDateErrors, valueDateFor } from "../review/valueDate";
 import { useSessionScope } from "../session/sessionScope";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
@@ -64,8 +70,13 @@ export interface AccessoryFormProps {
 
 /** The version of this form's kept drafts (specs/003 research.md §16). Raise
  * it when `FormState` changes shape, so older drafts are only discarded. 2: the
- * Mounted list's changes (014 research.md §8). */
-export const FORM_VERSION = 2;
+ * Mounted list's changes (014 research.md §8). 3: Value updated and Last
+ * verified (023 research.md §9). */
+export const FORM_VERSION = 3;
+
+/** The How acquired drop-down's value for a blank choice, which the select
+ * can't hold as "". */
+const NOT_RECORDED = "none";
 
 /** 006 FR-002: shown under Kind. */
 const KIND_HINT = "A suppressor is recorded as a firearm.";
@@ -81,7 +92,7 @@ const KIND_LIST_FAILED =
 
 /** The fields with suggestions and snapping (006 FR-003: the same entry commands
  * as the firearm form's). */
-type AccessoryEntryField = "make" | "model" | "cartridge" | "caliber";
+type AccessoryEntryField = "make" | "model" | "cartridge" | "caliber" | "acquisitionSource";
 
 interface FormState {
   /** A kind id; "" is none chosen. */
@@ -102,6 +113,13 @@ interface FormState {
   mountedOn: RecordLabel | null;
   notes: string;
   estimatedValue: string;
+  /** 023 FR-004, FR-009: as FirearmForm's. */
+  valueUpdatedOn: string;
+  /** 023 research.md §9: Value updated follows the amount until it is edited. */
+  valueDateEdited: boolean;
+  verifiedOn: string;
+  /** "" is not recorded (027 FR-001). */
+  acquisitionType: AcquisitionType | "";
   acquisitionSource: string;
   acquisitionDate: string;
   acquisitionPrice: string;
@@ -134,6 +152,10 @@ function toFormState(
       : (preset ?? null),
     notes: accessory?.notes ?? "",
     estimatedValue: dollarsToInput(accessory?.estimatedValue ?? null),
+    valueUpdatedOn: accessory?.valueUpdatedOn ?? "",
+    valueDateEdited: false,
+    verifiedOn: accessory?.verifiedOn ?? "",
+    acquisitionType: accessory?.acquisitionType ?? "",
     acquisitionSource: accessory?.acquisitionSource ?? "",
     acquisitionDate: accessory?.acquisitionDate ?? "",
     acquisitionPrice: dollarsToInput(accessory?.acquisitionPrice ?? null),
@@ -167,7 +189,7 @@ function lengthErrors(form: FormState): Partial<Record<Field, string>> {
 
 /** Client-side mirror of the backend's validation, so the user gets
  * immediate feedback instead of a round-trip error. */
-function validate(form: FormState): Partial<Record<Field, string>> {
+function validate(form: FormState, saved: FormState): Partial<Record<Field, string>> {
   const errors: Partial<Record<Field, string>> = {};
   if (form.accessoryKindId === "") errors.accessoryKindId = "Choose a kind.";
   // 006 FR-001: required, as a firearm's, so the accessory has a name of its own.
@@ -182,11 +204,18 @@ function validate(form: FormState): Partial<Record<Field, string>> {
     const problem = entryTextError(label, form[field]);
     if (problem) errors[field] = problem;
   }
+  // 027 FR-011: only a changed value, so a saved one with a control character
+  // doesn't block other edits.
+  if (form.acquisitionSource.trim() !== saved.acquisitionSource.trim()) {
+    const problem = controlCharacterError("Acquired from", form.acquisitionSource);
+    if (problem) errors.acquisitionSource = problem;
+  }
   Object.assign(errors, lengthErrors(form));
   for (const field of ["estimatedValue", "acquisitionPrice"] as const) {
     const parsed = parseDollars(form[field]);
     if (!parsed.ok) errors[field] = parsed.error;
   }
+  Object.assign(errors, reviewDateErrors(form, saved));
   const acquired = parseDateInput(form.acquisitionDate);
   if (!acquired.ok) errors.acquisitionDate = acquired.error;
   else {
@@ -217,6 +246,9 @@ const FIELD_ORDER: Field[] = [
   "mountedOn",
   "mounted",
   "estimatedValue",
+  "valueUpdatedOn",
+  "verifiedOn",
+  "acquisitionType",
   "acquisitionSource",
   "acquisitionDate",
   "acquisitionPrice",
@@ -235,8 +267,10 @@ function storedValue(field: Field, form: FormState, disposed: boolean): string {
       const parsed = parseDollars(form[field]);
       return parsed.ok ? String(parsed.dollars ?? "") : UNREADABLE;
     }
-    case "acquisitionDate": {
-      const parsed = parseDateInput(form.acquisitionDate);
+    case "acquisitionDate":
+    case "valueUpdatedOn":
+    case "verifiedOn": {
+      const parsed = parseDateInput(form[field]);
       return parsed.ok ? (parsed.iso ?? "") : UNREADABLE;
     }
     default:
@@ -245,7 +279,13 @@ function storedValue(field: Field, form: FormState, disposed: boolean): string {
 }
 
 function isEntryField(name: string | undefined): name is AccessoryEntryField {
-  return name === "make" || name === "model" || name === "cartridge" || name === "caliber";
+  return (
+    name === "make" ||
+    name === "model" ||
+    name === "cartridge" ||
+    name === "caliber" ||
+    name === "acquisitionSource"
+  );
 }
 
 /** Create/edit form for an accessory's record (006 US1). Insurance coverage and
@@ -294,6 +334,15 @@ export function AccessoryForm({
   }, [focusField]);
   useResumedDraftTaken(target);
   const [pristine] = useState(() => toFormState(initialValues, presetMountedOn));
+  function updateAmount(text: string) {
+    setForm((prev) => ({
+      ...prev,
+      estimatedValue: text,
+      valueUpdatedOn: prev.valueDateEdited
+        ? prev.valueUpdatedOn
+        : valueDateFor(text, pristine.estimatedValue, pristine.valueUpdatedOn),
+    }));
+  }
   // The latest form, for a settle response to check the field still holds
   // what was sent.
   const latestForm = useRef(form);
@@ -306,6 +355,7 @@ export function AccessoryForm({
     model: (initialValues?.model ?? "").trim(),
     cartridge: (initialValues?.cartridge ?? "").trim(),
     caliber: (initialValues?.caliber ?? "").trim(),
+    acquisitionSource: (initialValues?.acquisitionSource ?? "").trim(),
   });
   const derivedFrom = useRef<CaliberState["derivedFrom"]>(null);
   const settling = useRef(new Set<Promise<boolean>>());
@@ -318,7 +368,7 @@ export function AccessoryForm({
   const [serverError, setServerError] = useState<CommandFailure | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const clientErrors = validate(form);
+  const clientErrors = validate(form, pristine);
   const overLength = lengthErrors(form);
   const errorFor = (field: Field): string | undefined =>
     overLength[field] ??
@@ -365,7 +415,7 @@ export function AccessoryForm({
     setForm((prev) => withCaliber(prev, action));
   }
 
-  /** specs/004 contracts/ui-entry.md §2–§3: settles one of the four fields,
+  /** specs/004 contracts/ui-entry.md §2–§3: settles an entry field,
    * when it was left or a suggestion was picked. Only text that changed since
    * it was last settled and, editing, differs from the saved value is sent
    * (004 FR-014); the answer is applied only if the field still holds what was
@@ -478,6 +528,8 @@ export function AccessoryForm({
     display: (field) => {
       if (field === "accessoryKindId")
         return kinds.kinds.find((kind) => String(kind.id) === pristine.accessoryKindId)?.name;
+      if (field === "acquisitionType")
+        return acquisitionTypeLabel(pristine.acquisitionType || null) ?? "Not recorded";
       if (field === "mountedOn")
         return pristine.mountedOn ? recordNameText(pristine.mountedOn) : "Not mounted";
       return String(pristine[field] ?? "");
@@ -489,6 +541,22 @@ export function AccessoryForm({
         setEntryNotes((notes) => ({ ...notes, [field]: undefined }));
       }
       if (field === "cartridge") derivedFrom.current = null;
+      if (field === "estimatedValue") {
+        updateAmount(pristine.estimatedValue);
+        return;
+      }
+      if (field === "valueUpdatedOn") {
+        setForm((prev) => ({
+          ...prev,
+          valueUpdatedOn: valueDateFor(
+            prev.estimatedValue,
+            pristine.estimatedValue,
+            pristine.valueUpdatedOn,
+          ),
+          valueDateEdited: false,
+        }));
+        return;
+      }
       setForm((prev) => ({
         ...prev,
         [field]: pristine[field],
@@ -535,7 +603,7 @@ export function AccessoryForm({
 
     // What the form holds now, after any settle above changed it.
     const form = latestForm.current;
-    const clientErrors = validate(form);
+    const clientErrors = validate(form, pristine);
     setSubmitted(true);
     const firstInvalid = FIELD_ORDER.find((field) => clientErrors[field]);
     if (firstInvalid) {
@@ -555,6 +623,9 @@ export function AccessoryForm({
       notes: blankToNull(form.notes),
       status: initialValues?.status ?? "active",
       estimatedValue: dollars(form.estimatedValue),
+      valueUpdatedOn: isoDate(form.valueUpdatedOn),
+      verifiedOn: isoDate(form.verifiedOn),
+      acquisitionType: form.acquisitionType || null,
       acquisitionSource: blankToNull(form.acquisitionSource),
       acquisitionDate: isoDate(form.acquisitionDate),
       acquisitionPrice: dollars(form.acquisitionPrice),
@@ -760,19 +831,47 @@ export function AccessoryForm({
 
         <section className="hd-form-section" aria-labelledby="af-value">
           <h3 className="hd-form-section__title" id="af-value">
-            Value
+            Value and verification
           </h3>
-          <div data-field="estimatedValue">
-            <MoneyField
-              label="Estimated value"
-              value={form.estimatedValue}
-              onValueChange={(text) => update("estimatedValue", text)}
-              onBlur={touch("estimatedValue")}
-              error={errorFor("estimatedValue")}
-              change={changeFor("estimatedValue")}
-              fieldClassName="hd-field--quarter"
-              hint={VALUE_HINT}
-            />
+          {/* 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3), as FirearmForm's. */}
+          <div className="hd-form-grid hd-form-grid--4 hd-form-grid--level">
+            <div data-field="estimatedValue">
+              <MoneyField
+                label="Estimated value"
+                value={form.estimatedValue}
+                onValueChange={updateAmount}
+                onBlur={touch("estimatedValue")}
+                error={errorFor("estimatedValue")}
+                change={changeFor("estimatedValue")}
+                hint={VALUE_HINT}
+              />
+            </div>
+            <div data-field="valueUpdatedOn">
+              <DateField
+                label="Value updated"
+                value={form.valueUpdatedOn}
+                max={todayIso()}
+                onValueChange={(text) =>
+                  setForm((prev) => ({ ...prev, valueUpdatedOn: text, valueDateEdited: true }))
+                }
+                onBlur={touch("valueUpdatedOn")}
+                error={errorFor("valueUpdatedOn")}
+                change={changeFor("valueUpdatedOn")}
+                hint="Filled in with today when the value changes."
+              />
+            </div>
+            <div data-field="verifiedOn">
+              <DateField
+                label="Last verified"
+                value={form.verifiedOn}
+                max={todayIso()}
+                onValueChange={(text) => update("verifiedOn", text)}
+                onBlur={touch("verifiedOn")}
+                error={errorFor("verifiedOn")}
+                change={changeFor("verifiedOn")}
+                hint="When you last saw it in person."
+              />
+            </div>
           </div>
         </section>
 
@@ -781,13 +880,32 @@ export function AccessoryForm({
             Acquisition
           </h3>
           <div className="hd-form-grid hd-form-grid--4">
-            <div className="hd-form-span-2" data-field="acquisitionSource">
-              <TextField
+            <Select
+              label="How acquired"
+              value={form.acquisitionType || NOT_RECORDED}
+              onValueChange={(value) =>
+                update("acquisitionType", value === NOT_RECORDED ? "" : (value as AcquisitionType))
+              }
+              options={[
+                { value: NOT_RECORDED, label: "Not recorded" },
+                ...ACQUISITION_TYPE_OPTIONS,
+              ]}
+              change={changeFor("acquisitionType")}
+            />
+            <div className="hd-form-span-3" data-field="acquisitionSource">
+              <EntryField
+                field="acquisitionSource"
                 label="Acquired from"
                 value={form.acquisitionSource}
-                onChange={(e) => update("acquisitionSource", e.target.value)}
+                onValueChange={(text) => editEntry("acquisitionSource", text)}
+                onPick={(value) => pickEntry("acquisitionSource", value)}
+                onLeave={() => leaveEntry("acquisitionSource")}
+                note={entryNotes.acquisitionSource}
                 error={errorFor("acquisitionSource")}
                 change={changeFor("acquisitionSource")}
+                hint={
+                  form.acquisitionType ? ACQUISITION_FROM_HINTS[form.acquisitionType] : undefined
+                }
                 placeholder="Seller, shop, or person"
               />
             </div>

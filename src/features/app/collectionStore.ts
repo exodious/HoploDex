@@ -1,3 +1,4 @@
+import type { ReviewPeriods } from "../review/types";
 import { createContext, useContext } from "react";
 import type { AccessoryKindsOutput, AccessorySummary } from "../accessories/types";
 import type { FirearmSummary } from "../browse/types";
@@ -24,6 +25,9 @@ export interface CollectionState {
   accessories: AccessorySummary[];
   accessoriesById: Map<number, AccessorySummary>;
   summary: ValueSummary | null;
+  /** 023 FR-013: the periods the summaries' flags use; unknown until the lists
+   * first load. */
+  reviewPeriods?: ReviewPeriods;
   policies: InsurancePolicy[];
   policiesById: Map<number, InsurancePolicy>;
   /** 004 FR-017: the fixed action list and

@@ -16,7 +16,8 @@ use crate::commands::mounts::ops as mount_ops;
 use crate::models::accessory::{AccessoryInput, validate_accessory_input};
 use crate::models::database::OperationKind;
 use crate::models::firearm::{
-    Condition, DispositionType, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
+    AcquisitionType, Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
+    validate_firearm_input,
 };
 use crate::models::insurance_policy::{InsurancePolicyInput, validate_insurance_policy_input};
 use crate::models::record::{DocumentOwner, MountedEntry, RecordLabel, RecordRef};
@@ -86,6 +87,14 @@ pub struct ExportRecords {
     pub firearm_ids: Vec<i64>,
     pub accessory_ids: Vec<i64>,
     pub policy_ids: Vec<i64>,
+}
+
+/// What a confirmation counted: its listing, and the identifier each of its
+/// ids held then, for firearms, accessories and policies in turn.
+#[derive(Debug)]
+pub struct ConfirmedExport {
+    records: ExportRecords,
+    uids: [HashMap<i64, String>; 3],
 }
 
 /// `get_export_scope`'s output: what the export dialog counts and discloses.
@@ -554,6 +563,38 @@ pub mod ops {
         rows.collect::<Result<HashMap<_, _>, _>>().map_err(CommandError::from_db)
     }
 
+    /// The identifier each of `ids` holds in `table`; an id with no record
+    /// is left out.
+    fn uids_by_id(
+        conn: &Connection,
+        table: &str,
+        ids: &[i64],
+    ) -> Result<HashMap<i64, String>, CommandError> {
+        let mut stmt = conn
+            .prepare(&format!(
+                "SELECT id, uid FROM {table} WHERE id IN (SELECT value FROM json_each(:ids))"
+            ))
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
+                Ok((row.get(0)?, row.get(1)?))
+            })
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<HashMap<_, _>, _>>().map_err(CommandError::from_db)
+    }
+
+    /// The identifiers `records`' ids hold, as [`ConfirmedExport`] keeps them.
+    fn listed_uids(
+        conn: &Connection,
+        records: &ExportRecords,
+    ) -> Result<[HashMap<i64, String>; 3], CommandError> {
+        Ok([
+            uids_by_id(conn, "firearms", &records.firearm_ids)?,
+            uids_by_id(conn, "accessories", &records.accessory_ids)?,
+            uids_by_id(conn, "insurance_policies", &records.policy_ids)?,
+        ])
+    }
+
     /// The identifiers of `records`, one query per table.
     fn uids_of(
         conn: &Connection,
@@ -570,21 +611,9 @@ pub mod ops {
                 continue;
             }
             let table = if firearms { "firearms" } else { "accessories" };
-            let mut stmt = conn
-                .prepare(&format!(
-                    "SELECT id, uid FROM {table} WHERE id IN (SELECT value FROM json_each(:ids))"
-                ))
-                .map_err(CommandError::from_db)?;
-            let rows = stmt
-                .query_map(named_params! { ":ids": json_ids(&ids) }, |row| {
-                    let id = row.get(0)?;
-                    let record =
-                        if firearms { RecordRef::Firearm(id) } else { RecordRef::Accessory(id) };
-                    Ok((record, row.get::<_, String>(1)?))
-                })
-                .map_err(CommandError::from_db)?;
-            for row in rows {
-                let (record, uid) = row.map_err(CommandError::from_db)?;
+            for (id, uid) in uids_by_id(conn, table, &ids)? {
+                let record =
+                    if firearms { RecordRef::Firearm(id) } else { RecordRef::Accessory(id) };
                 found.insert(record, uid);
             }
         }
@@ -1349,9 +1378,15 @@ pub mod ops {
                 accessories: firearm.accessories.clone().unwrap_or_default(),
                 status: firearm.status.as_str().to_string(),
                 estimated_value: dollars_to_string(firearm.estimated_value),
+                value_updated: firearm.value_updated_on.clone().unwrap_or_default(),
+                acquisition_type: firearm
+                    .acquisition_type
+                    .map(|how| how.as_str().to_string())
+                    .unwrap_or_default(),
                 acquisition_source: firearm.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: firearm.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(firearm.acquisition_price),
+                last_verified: firearm.verified_on.clone().unwrap_or_default(),
                 disposition_type: firearm
                     .disposition_type
                     .map(|d| d.as_str().to_string())
@@ -1413,9 +1448,15 @@ pub mod ops {
                 notes: accessory.notes.clone().unwrap_or_default(),
                 status: accessory.status.as_str().to_string(),
                 estimated_value: dollars_to_string(accessory.estimated_value),
+                value_updated: accessory.value_updated_on.clone().unwrap_or_default(),
+                acquisition_type: accessory
+                    .acquisition_type
+                    .map(|how| how.as_str().to_string())
+                    .unwrap_or_default(),
                 acquisition_source: accessory.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: accessory.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(accessory.acquisition_price),
+                last_verified: accessory.verified_on.clone().unwrap_or_default(),
                 disposition_type: accessory
                     .disposition_type
                     .map(|d| d.as_str().to_string())
@@ -1495,6 +1536,21 @@ pub mod ops {
         matches!(value.as_deref().map(str::to_uppercase).as_deref(), Some("TRUE"))
     }
 
+    /// 027 FR-016: a stored value or the shown name, in any letter case.
+    fn parse_acquisition_type(value: &str) -> Result<AcquisitionType, String> {
+        AcquisitionType::ALL
+            .into_iter()
+            .find(|how| {
+                how.as_str().eq_ignore_ascii_case(value) || how.label().eq_ignore_ascii_case(value)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "acquisition_type must be bought, traded, gifted, inherited, built or other, \
+                     not {value:?}."
+                )
+            })
+    }
+
     fn parse_disposition_type(value: &str) -> Result<DispositionType, String> {
         match value.to_lowercase().as_str() {
             "sold" => Ok(DispositionType::Sold),
@@ -1541,6 +1597,8 @@ pub mod ops {
             "barrelLengthHundredths" => "barrel_length_in".to_owned(),
             "insurancePolicyId" => "insurance_policy_name".to_owned(),
             "accessoryKindId" => "kind".to_owned(),
+            "valueUpdatedOn" => "value_updated".to_owned(),
+            "verifiedOn" => "last_verified".to_owned(),
             "limitPerRecord" => "limit_per_firearm_or_accessory".to_owned(),
             // The column says what the app does (026 FR-019); the stored name
             // and the IPC field keep theirs.
@@ -1596,6 +1654,7 @@ pub mod ops {
                 EntryField::Caliber => self.caliber.as_deref(),
                 EntryField::RegistrationForm => self.registration_form.as_deref(),
                 EntryField::RegisteredTo => self.registered_to.as_deref(),
+                EntryField::AcquisitionSource => self.acquisition_source.as_deref(),
             }
         }
 
@@ -1607,6 +1666,7 @@ pub mod ops {
                 EntryField::Caliber => &mut self.caliber,
                 EntryField::RegistrationForm => &mut self.registration_form,
                 EntryField::RegisteredTo => &mut self.registered_to,
+                EntryField::AcquisitionSource => &mut self.acquisition_source,
             };
             *slot = Some(value);
         }
@@ -1619,6 +1679,7 @@ pub mod ops {
                 EntryField::Model => self.model.as_deref(),
                 EntryField::Cartridge => self.cartridge.as_deref(),
                 EntryField::Caliber => self.caliber.as_deref(),
+                EntryField::AcquisitionSource => self.acquisition_source.as_deref(),
                 EntryField::RegistrationForm | EntryField::RegisteredTo => None,
             }
         }
@@ -1629,13 +1690,14 @@ pub mod ops {
                 EntryField::Model => &mut self.model,
                 EntryField::Cartridge => &mut self.cartridge,
                 EntryField::Caliber => &mut self.caliber,
+                EntryField::AcquisitionSource => &mut self.acquisition_source,
                 EntryField::RegistrationForm | EntryField::RegisteredTo => return,
             };
             *slot = Some(value);
         }
     }
 
-    /// The snapping context of one import (004 research.md §12): the four fields'
+    /// The snapping context of one import (004 research.md §12): the entry fields'
     /// vocabularies as they were on record when the import started, in
     /// firearms and accessories together, and the sheets' own majority
     /// spellings across both tables. Rows added by the import never enter
@@ -1744,6 +1806,7 @@ pub mod ops {
                 EntryField::Cartridge,
                 EntryField::RegistrationForm,
                 EntryField::RegisteredTo,
+                EntryField::AcquisitionSource,
             ],
         )?;
 
@@ -1795,7 +1858,13 @@ pub mod ops {
             raw,
             &mut row,
             &mut settled,
-            &[EntryField::Make, EntryField::Model, EntryField::Cartridge, EntryField::Caliber],
+            &[
+                EntryField::Make,
+                EntryField::Model,
+                EntryField::Cartridge,
+                EntryField::Caliber,
+                EntryField::AcquisitionSource,
+            ],
         )?;
         if raw.caliber.is_none()
             && let Some(cartridge) = row.cartridge.clone()
@@ -2041,6 +2110,8 @@ pub mod ops {
 
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
+        let acquisition_type =
+            raw.acquisition_type.as_deref().map(parse_acquisition_type).transpose()?;
 
         let insurance_policy_id =
             policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "firearm")?;
@@ -2071,6 +2142,10 @@ pub mod ops {
             condition: raw.condition.as_deref().map(parse_condition).transpose()?,
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
+            // 023 FR-021: a blank value date follows 023 FR-002 in the save.
+            value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
+            verified_on: parse_import_date("last_verified", &raw.last_verified)?,
+            acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
@@ -2154,6 +2229,8 @@ pub mod ops {
         };
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
+        let acquisition_type =
+            raw.acquisition_type.as_deref().map(parse_acquisition_type).transpose()?;
         let insurance_policy_id =
             policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "accessory")?;
 
@@ -2167,6 +2244,10 @@ pub mod ops {
             notes: raw.notes.clone(),
             status,
             estimated_value: parse_whole_dollars("estimated_value", &raw.estimated_value)?,
+            // 023 FR-021: a blank value date follows 023 FR-002 in the save.
+            value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
+            verified_on: parse_import_date("last_verified", &raw.last_verified)?,
+            acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
@@ -2964,8 +3045,10 @@ pub mod ops {
 
     /// Asks in the native confirmation before an export goes to a folder on a
     /// network share (`on_network`), naming the folder and how many records
-    /// the export holds; a Cancel exports nothing (`OPERATION_STOPPED`). An
-    /// export to this computer's own drives asks nothing.
+    /// the export holds; a Cancel exports nothing (`OPERATION_STOPPED`).
+    /// Returns what it counted, for the export to write
+    /// ([`records_to_write`]). An export to this computer's own drives asks
+    /// nothing and returns `None`.
     #[allow(clippy::too_many_arguments)]
     pub fn confirm_export_folder(
         session: &Session,
@@ -2975,14 +3058,21 @@ pub mod ops {
         on_network: bool,
         scope: &str,
         filter: Option<&ListFirearmsInput>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<Option<ConfirmedExport>, CommandError> {
         if !on_network {
-            return Ok(());
+            return Ok(None);
         }
-        let counted = session.read(id, |conn| get_export_scope(conn, scope, filter))?;
+        let counted = session.read(id, |conn| {
+            let records = export_records(conn, scope, filter)?;
+            let uids = listed_uids(conn, &records)?;
+            Ok(ConfirmedExport { records, uids })
+        })?;
+        let records = &counted.records;
         let request = ConsentRequest::NetworkExport {
             folder: folder.to_string_lossy().into_owned(),
-            records: counted.firearm_count + counted.accessory_count + counted.policy_count,
+            records: records.firearm_ids.len()
+                + records.accessory_ids.len()
+                + records.policy_ids.len(),
         };
         let answer = {
             let _paused = IdlePause::new(session);
@@ -2993,7 +3083,27 @@ pub mod ops {
             stopped.message = "Nothing was exported.".to_owned();
             return Err(stopped);
         }
-        Ok(())
+        Ok(Some(counted))
+    }
+
+    /// The records the export writes: those its confirmation counted whose
+    /// ids still hold the same identifier, or, where nothing was asked, a
+    /// listing made now. Call it in the read that writes the export.
+    pub fn records_to_write(
+        conn: &Connection,
+        confirmed: Option<ConfirmedExport>,
+        scope: &str,
+        filter: Option<&ListFirearmsInput>,
+    ) -> Result<ExportRecords, CommandError> {
+        let Some(ConfirmedExport { mut records, uids }) = confirmed else {
+            return export_records(conn, scope, filter);
+        };
+        let held = listed_uids(conn, &records)?;
+        let lists = [&mut records.firearm_ids, &mut records.accessory_ids, &mut records.policy_ids];
+        for ((ids, counted), held) in lists.into_iter().zip(&uids).zip(&held) {
+            ids.retain(|id| held.get(id).is_some_and(|uid| counted.get(id) == Some(uid)));
+        }
+        Ok(records)
     }
 
     fn no_such_folder() -> CommandError {
@@ -3706,7 +3816,7 @@ pub async fn export_collection(
             &input.folder_token,
             &reach,
             |folder| {
-                ops::confirm_export_folder(
+                let confirmed = ops::confirm_export_folder(
                     &session.session,
                     session.id,
                     &**consent,
@@ -3718,7 +3828,12 @@ pub async fn export_collection(
                 // Registered, so a sleep stops it and the idle clock pauses meanwhile.
                 let operation = session.session.operations().begin(OperationKind::Export, None)?;
                 session.read(|conn| {
-                    let records = ops::export_records(conn, &input.scope, input.filter.as_ref())?;
+                    let records = ops::records_to_write(
+                        conn,
+                        confirmed,
+                        &input.scope,
+                        input.filter.as_ref(),
+                    )?;
 
                     let base_name =
                         format!("hoplodex-export-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"));

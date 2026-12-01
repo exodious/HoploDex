@@ -41,11 +41,16 @@ const NEVER_SEEDED: &[(&str, &str)] = &[
 /// - a retained disposition (001 FR-033) uses the values
 ///   `firearms.disposition_type` is checked against;
 /// - `pending_changes` holds at most one row per database (003 FR-039), and the
-///   forms each kind and mode come from are seeded as ordinary records.
+///   forms each kind and mode come from are seeded as ordinary records;
+/// - `collection_settings` holds one row per database, so each review period
+///   can show at most two of its six values (023 FR-013): a year in Main
+///   collection and another in Shared collection.
 const PARTIAL_VALUES_OK: &[(&str, &str)] = &[
     ("disposition_history", "disposition_type"),
     ("pending_changes", "kind"),
     ("pending_changes", "mode"),
+    ("collection_settings", "value_review_months"),
+    ("collection_settings", "verification_review_months"),
 ];
 
 /// Spreadsheet columns no import sample needs: `photo_filenames` and
@@ -554,7 +559,8 @@ fn the_seeded_pending_changes_name_the_version_that_kept_them() {
         assert_eq!(label, "Beretta 92FS — edit");
         assert_eq!(saved.as_deref(), Some(saved_by), "{pending_from:?}");
         assert_eq!(
-            form_version == 5,
+            // FirearmForm's FORM_VERSION, 6 since 023 (023 research.md §9).
+            form_version == 6,
             resumable_form,
             "{pending_from:?}: the form version is the current one only without the option"
         );

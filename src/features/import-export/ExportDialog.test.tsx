@@ -29,6 +29,8 @@ const browse = {
   groupBy: undefined,
   includeDisposed: false,
   photos: "any",
+  valueUpdated: "any",
+  lastVerified: "any",
   view: "list",
   sort: DEFAULT_SORT,
 } as const;
@@ -620,7 +622,15 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false, photos: "any", groupBy: "type", sort },
+      filter: {
+        query: "glock",
+        includeDisposed: false,
+        photos: "any",
+        groupBy: "type",
+        sort,
+        valueUpdated: "any",
+        lastVerified: "any",
+      },
     });
   });
 
@@ -645,7 +655,14 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
       format: "csv",
       folderToken: "token:/out",
       scope: "filtered",
-      filter: { query: "glock", includeDisposed: false, photos: "any", sort: DEFAULT_SORT },
+      filter: {
+        query: "glock",
+        includeDisposed: false,
+        photos: "any",
+        sort: DEFAULT_SORT,
+        valueUpdated: "any",
+        lastVerified: "any",
+      },
     });
   });
 
@@ -772,7 +789,14 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
     expect(await description()).toContain("Active firearms without photos.");
     expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
       scope: "filtered",
-      filter: { query: undefined, includeDisposed: false, photos: "without", sort: DEFAULT_SORT },
+      filter: {
+        query: undefined,
+        includeDisposed: false,
+        photos: "without",
+        sort: DEFAULT_SORT,
+        valueUpdated: "any",
+        lastVerified: "any",
+      },
     });
   });
 
@@ -787,6 +811,34 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
     [
       { query: "colt", photos: "without" as const, includeDisposed: true },
       "Firearms matching “colt” without photos.",
+    ],
+  ])("describes %o as %s", async (state, text) => {
+    await renderDialog({ ...browse, ...state });
+    expect(await description()).toContain(text);
+  });
+});
+
+// 023 FR-015: "Current results" follows the date filters too.
+describe("ExportDialog with the date filters (023 US2-5)", () => {
+  const description = async () => {
+    const option = await screen.findByRole("radio", { name: /Current results/ });
+    return option.closest("label")?.textContent ?? "";
+  };
+
+  it("offers the current results for a date filter alone and sends it", async () => {
+    await renderDialog({ ...browse, valueUpdated: "over" });
+    expect(await description()).toContain("Active firearms whose value is out of date.");
+    expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
+      scope: "filtered",
+      filter: expect.objectContaining({ valueUpdated: "over", lastVerified: "any" }),
+    });
+  });
+
+  it.each([
+    [{ lastVerified: "over" as const }, "Active firearms due for a check."],
+    [
+      { photos: "with" as const, valueUpdated: "over" as const, lastVerified: "over" as const },
+      "Active firearms with photos whose value is out of date and due for a check.",
     ],
   ])("describes %o as %s", async (state, text) => {
     await renderDialog({ ...browse, ...state });

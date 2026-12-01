@@ -3,7 +3,7 @@ import { Button, Icon, SegmentedControl } from "../../components";
 import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
-import { useCollection } from "../app/collectionStore";
+import { firearmName, useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { useSessionScope } from "../session/sessionScope";
 import { BrowseList } from "./BrowseList";
@@ -11,12 +11,32 @@ import { BrowseTiles } from "./BrowseTiles";
 import * as browseService from "./browseService";
 import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { GroupByMenu } from "./GroupByMenu";
+import type { RowSelection } from "./GroupedTable";
+import type { RecordRef } from "../mounts/types";
 import { useRenderLimit } from "./renderLimit";
 import { SearchBar } from "./SearchBar";
+import { SelectionBar } from "./SelectionBar";
+import { useSelection } from "./selection";
 import { SortMenu } from "./SortMenu";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "./searchHooks";
-import { GROUP_BY_OPTIONS, GROUP_BY_SECTIONS, SORT_OPTIONS, filtersOn } from "./types";
-import type { BrowseState, FirearmGroup, PhotoFilter, SortBy, VisibleGroup } from "./types";
+import {
+  DEFAULT_PERIODS,
+  GROUP_BY_OPTIONS,
+  GROUP_BY_SECTIONS,
+  NO_FILTERS,
+  SORT_OPTIONS,
+  filtersOn,
+  narrows,
+  reviewLinesFor,
+} from "./types";
+import type {
+  BrowseState,
+  FirearmGroup,
+  FirearmSummary,
+  Filters,
+  SortBy,
+  VisibleGroup,
+} from "./types";
 import "./collection.css";
 
 /** Rows rendered per step; more mount as the end of the list nears, so a
@@ -40,7 +60,7 @@ interface Listing {
 /** Browse, search, and group the collection (001 US2). */
 export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) {
   const scope = useSessionScope();
-  const { firearms, summary, loaded, revision } = useCollection();
+  const { firearms, summary, loaded, revision, refresh, reviewPeriods } = useCollection();
   const { open, openDialog } = useNavigation();
   const [listing, setListing] = useState<Listing | null>(null);
   const groups = listing?.groups ?? null;
@@ -55,7 +75,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
   const [renderLimit, setRenderLimit] = useRenderLimit(
     RENDER_STEP,
-    JSON.stringify([query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort]),
+    JSON.stringify([
+      query,
+      browse.groupBy,
+      browse.includeDisposed,
+      browse.photos,
+      browse.sort,
+      browse.valueUpdated,
+      browse.lastVerified,
+    ]),
   );
 
   function update(patch: Partial<BrowseState>) {
@@ -72,13 +100,20 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         includeDisposed: browse.includeDisposed,
         photos: browse.photos,
         sort: browse.sort,
+        valueUpdated: browse.valueUpdated,
+        lastVerified: browse.lastVerified,
       })
       .then((result) => {
         if (cancelled) return;
         setListing({
           groups: result.groups,
           shownValue: result.shownValue,
-          narrowed: narrows(query, browse.photos),
+          narrowed: narrows(query, {
+            includeDisposed: browse.includeDisposed,
+            photos: browse.photos,
+            valueUpdated: browse.valueUpdated,
+            lastVerified: browse.lastVerified,
+          }),
         });
         setSortedBy(browse.sort.by);
         setError(null);
@@ -94,7 +129,17 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     return () => {
       cancelled = true;
     };
-  }, [scope, query, browse.groupBy, browse.includeDisposed, browse.photos, browse.sort, revision]);
+  }, [
+    scope,
+    query,
+    browse.groupBy,
+    browse.includeDisposed,
+    browse.photos,
+    browse.sort,
+    browse.valueUpdated,
+    browse.lastVerified,
+    revision,
+  ]);
 
   useSearchShortcut(searchRef);
 
@@ -102,6 +147,34 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const visibleGroups = useMemo(
     () => truncateGroups(groups ?? [], renderLimit),
     [groups, renderLimit],
+  );
+
+  // 023 FR-007: every firearm the list holds, drawn or not, can be selected.
+  const listed = useMemo<RecordRef[]>(
+    () => (groups ?? []).flatMap((g) => g.firearms.map((f) => ({ kind: "firearm", id: f.id }))),
+    [groups],
+  );
+  const disposedIds = useMemo(
+    () =>
+      new Set(
+        (groups ?? []).flatMap((g) =>
+          g.firearms.filter((f) => f.status === "disposed").map((f) => f.id),
+        ),
+      ),
+    [groups],
+  );
+  const selection = useSelection(listed);
+  const { isSelected, toggle } = selection;
+  const rowToggle = useMemo<Omit<RowSelection<FirearmSummary>, "isSelected">>(
+    () => ({
+      toggle: (f, on) => toggle({ kind: "firearm", id: f.id }, on),
+      label: (f) => `Select ${firearmName(f)}`,
+    }),
+    [toggle],
+  );
+  const rowSelection = useMemo<RowSelection<FirearmSummary>>(
+    () => ({ ...rowToggle, isSelected: (f) => isSelected({ kind: "firearm", id: f.id }) }),
+    [rowToggle, isSelected],
   );
 
   // Mount the next batch of rows as the end of the list scrolls into view.
@@ -121,8 +194,21 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   }, [renderLimit, total, setRenderLimit]);
 
   const activeCount = firearms.filter((f) => f.status === "active").length;
-  const filters = { includeDisposed: browse.includeDisposed, photos: browse.photos };
+  const filters: Filters = {
+    includeDisposed: browse.includeDisposed,
+    photos: browse.photos,
+    valueUpdated: browse.valueUpdated,
+    lastVerified: browse.lastVerified,
+  };
   const anyFilterOn = filtersOn(filters) > 0;
+  const reviewLines = useMemo(
+    () =>
+      reviewLinesFor(
+        { valueUpdated: browse.valueUpdated, lastVerified: browse.lastVerified },
+        sortedBy,
+      ),
+    [browse.valueUpdated, browse.lastVerified, sortedBy],
+  );
   // 021 FR-009: the active firearms the fetched list holds, while it is narrowed.
   const shown =
     listing?.narrowed === true
@@ -134,7 +220,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           value: listing.shownValue,
         }
       : undefined;
-  const resetFilters = () => update({ includeDisposed: false, photos: "any" });
+  const resetFilters = () => update({ ...NO_FILTERS });
   const disposedCount = firearms.length - activeCount;
   const grouped = browse.groupBy !== undefined;
   const openRecord = useCallback(
@@ -195,10 +281,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           onChange={(sort) => update({ sort })}
           options={SORT_OPTIONS}
         />
-        <FilterMenu noun="firearms" {...filters} onChange={update} />
+        <FilterMenu
+          noun="firearms"
+          periods={reviewPeriods ?? DEFAULT_PERIODS}
+          {...filters}
+          onChange={update}
+        />
         <ResetAllButton
           visible={browse.query.trim() !== "" || anyFilterOn}
-          onReset={() => update({ query: "", includeDisposed: false, photos: "any" })}
+          onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
           <SegmentedControl<BrowseState["view"]>
@@ -214,6 +305,13 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           />
         </div>
       </div>
+
+      <SelectionBar
+        selection={selection}
+        listed={listed}
+        isDisposed={(record) => disposedIds.has(record.id)}
+        onChanged={refresh}
+      />
 
       {error && (
         <p className="hd-banner hd-banner--error" role="alert">
@@ -267,6 +365,8 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             groupBy={browse.groupBy}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ) : (
           <BrowseTiles
@@ -274,6 +374,8 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             grouped={grouped}
             sortBy={sortedBy}
             onSelect={openRecord}
+            selection={rowSelection}
+            reviewLines={reviewLines}
           />
         ))}
       {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
@@ -400,12 +502,6 @@ function sentence(parts: string[]): string {
       ? parts.join(" and ")
       : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/** A search or the photo filter narrows the list; showing disposed firearms
- * only widens it (021 FR-009). */
-function narrows(query: string, photos: PhotoFilter): boolean {
-  return query !== "" || photos !== "any";
 }
 
 function truncateGroups(groups: FirearmGroup[], limit: number): VisibleGroup[] {

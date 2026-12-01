@@ -76,6 +76,9 @@ const optic: AccessoryDetail = {
   notes: "Zeroed at 100 yards.",
   status: "active",
   estimatedValue: 1000,
+  valueUpdatedOn: null,
+  verifiedOn: null,
+  acquisitionType: null,
   acquisitionSource: "Optics Planet",
   acquisitionDate: "2025-03-01",
   acquisitionPrice: 900,
@@ -803,5 +806,16 @@ describe("AccessoryRecordPage: a resumed draft whose form can't open (008 US1-4)
     await screen.findByRole("heading", { level: 1, name: NAME });
     await act(async () => {});
     expect(scope.resumeFailed).not.toHaveBeenCalled();
+  });
+});
+
+describe("AccessoryRecordPage acquisition (027 US1-2, US1-4, FR-006)", () => {
+  it("shows How acquired above Acquired from, or Not recorded", async () => {
+    getAccessory.mockResolvedValue({ ...optic, acquisitionType: "gifted" });
+    renderPage();
+
+    const how = await screen.findByText("How acquired", { selector: "dt" });
+    expect(how.nextElementSibling).toHaveTextContent("Gift");
+    expect(how.parentElement!.nextElementSibling).toHaveTextContent("Acquired fromOptics Planet");
   });
 });

@@ -213,6 +213,56 @@ fn deleting_a_firearm_wipes_its_custom_cartridge() {
     assert_eq!(freelist_count(&db.conn), 0, "freed pages were left in the file");
 }
 
+/// 027 FR-008, constitution V: an Acquired from value used by one record of
+/// each kind is gone from the file, both rebuilt indexes and both new column
+/// indexes included, once they are deleted.
+#[test]
+fn deleting_records_wipes_their_acquired_from() {
+    const SOURCE: &str = "Qzvkj Outfitters";
+    const INDEX_TOKENS: [&str; 3] = ["qzv", "zvk", "vkj"];
+    let contains = |haystack: &[u8], needle: &str| {
+        haystack.windows(needle.len()).any(|window| window == needle.as_bytes())
+    };
+    let db = TestDb::new();
+    let scratch = tempfile::TempDir::new().unwrap();
+    let gun = firearm_ops::create_firearm(
+        &db.conn,
+        &hoplodex_lib::models::firearm::FirearmInput {
+            acquisition_source: Some(SOURCE.into()),
+            ..firearm("Glock", "19", "W-8")
+        },
+        false,
+        None,
+    )
+    .unwrap();
+    let part = accessory_ops::create_accessory(
+        &db.conn,
+        &serde_json::from_value(json!({
+            "accessoryKindId": 1, "make": "Make", "model": "Model", "status": "active",
+            "acquisitionSource": SOURCE
+        }))
+        .unwrap(),
+        None,
+    )
+    .unwrap();
+    let before = decrypted_export(&db.conn, scratch.path());
+    assert!(contains(&before, SOURCE));
+    for token in INDEX_TOKENS {
+        assert!(contains(&before, token), "the full-text indexes hold {token:?}");
+    }
+
+    firearm_ops::delete_firearm(&db.conn, gun.id, true).unwrap();
+    accessory_ops::delete_accessory(&db.conn, part.id, true).unwrap();
+
+    let after = decrypted_export(&db.conn, scratch.path());
+    assert!(!contains(&after, SOURCE), "Acquired from is still in the database");
+    assert!(!contains(&after, "Qzvkj"), "a remnant was left");
+    for token in INDEX_TOKENS {
+        assert!(!contains(&after, token), "an index kept {token:?}");
+    }
+    assert_eq!(freelist_count(&db.conn), 0, "freed pages were left in the file");
+}
+
 /// 005 SC-007, constitution V: a "Registered to"
 /// value and a form used by one firearm are gone from the file, the index
 /// included, once it is deleted.

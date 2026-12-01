@@ -121,6 +121,8 @@ A CSV field reads `03/04/2024`. In the United States that is March 4; in most ot
 
 - **FR-001**: The rules below MUST apply to every column the import reads as a date: the firearm table's `acquisition_date`, `disposition_date` and `registration_approved`, the accessory table's `acquisition_date` and `disposition_date`, and any date column of a table a later feature adds to import (such as an insurance policy table, #54), without that feature restating them. A date read under them is then checked against the rules each column already has (001 FR-003, FR-004; 005 FR-010; 006 FR-024).
 
+  _Amended by [spec 023](../023-value-and-audit-dates/spec.md): the firearm and accessory tables also have the date columns `value_updated` and `last_verified` (023 FR-020)._
+
 **Date cells**
 
 - **FR-002**: A workbook cell stored as a date MUST be read as the calendar date it holds, whatever format it is shown in, counting days from the date system the workbook declares (from 1900, or from 1904), with no warning or notice. A time of day the cell also holds MUST be ignored.

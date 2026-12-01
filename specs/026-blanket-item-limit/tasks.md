@@ -2,7 +2,7 @@
 
 ## Phase 1: Storage and rules (blocks every story)
 
-- [x] T001 Add step `0006_unscheduled_limits.sql` and list it in `db/mod.rs`; declare its row change in `tests/release_upgrade_test.rs` (FR-017)
+- [x] T001 Add step `0008_unscheduled_limits.sql` and list it in `db/mod.rs`; declare its row change in `tests/release_upgrade_test.rs` (FR-017)
 - [x] T002 The three fields in `models/insurance_policy.rs` with their validation, and in create/update (`commands/insurance.rs`); tests in `tests/insurance_policy_test.rs` (FR-001, FR-002)
 
 ## Phase 2: US1 and US2, coverage (P1, P2)

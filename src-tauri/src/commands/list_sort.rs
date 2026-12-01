@@ -20,6 +20,9 @@ pub enum SortBy {
     YearOfManufacture,
     CreatedAt,
     UpdatedAt,
+    /// 023 FR-016: the day the value was last updated, and the day last verified.
+    ValueUpdatedOn,
+    VerifiedOn,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Deserialize)]
@@ -76,16 +79,20 @@ impl ListSort {
             SortBy::YearOfManufacture => "year_of_manufacture",
             SortBy::CreatedAt => "created_at",
             SortBy::UpdatedAt => "updated_at",
+            SortBy::ValueUpdatedOn => "value_updated_on",
+            SortBy::VerifiedOn => "verified_on",
         };
         Some(format!("{alias}.{column}"))
     }
 
     /// The column the statement selects as `sort_value`: `NULL` for make and
     /// model and for the estimated value, which the list already shows
-    /// (022 FR-011).
+    /// (022 FR-011), and for 023's dates, which every summary carries
+    /// (023 research.md §6).
     pub fn sorted_value(self, alias: &str) -> String {
         match (self.by, self.value(alias)) {
-            (SortBy::EstimatedValue, _) | (_, None) => "NULL".to_string(),
+            (SortBy::EstimatedValue | SortBy::ValueUpdatedOn | SortBy::VerifiedOn, _)
+            | (_, None) => "NULL".to_string(),
             (_, Some(value)) => value,
         }
     }
@@ -100,9 +107,17 @@ impl ListSort {
             SortDirection::Asc => "ASC",
             SortDirection::Desc => "DESC",
         };
-        match self.value(alias) {
-            Some(value) => format!("{value} IS NULL, {value} {direction}, {ties}"),
-            None => {
+        match (self.by, self.value(alias)) {
+            // 023 FR-016: an undated record is older than any date, so SQLite's
+            // own NULL order (first going up, last going down) is the one
+            // wanted; under the value date, records with no value come last
+            // both ways (023 research.md §6).
+            (SortBy::ValueUpdatedOn, Some(value)) => {
+                format!("{alias}.estimated_value IS NULL, {value} {direction}, {ties}")
+            }
+            (SortBy::VerifiedOn, Some(value)) => format!("{value} {direction}, {ties}"),
+            (_, Some(value)) => format!("{value} IS NULL, {value} {direction}, {ties}"),
+            (_, None) => {
                 let rest = ties
                     .strip_prefix(&format!("{alias}.make, {alias}.model, "))
                     .expect("ties start with make and model");

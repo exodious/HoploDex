@@ -508,3 +508,99 @@ fn accessories_have_no_year_of_manufacture_to_sort_by() {
     let refused = list_accessories(&db, sorted("year_of_manufacture", "desc")).unwrap_err();
     assert!(refused.starts_with("VALIDATION_ERROR"), "{refused}");
 }
+
+// ------------------------------------------------- 023's value and verification dates
+
+/// Sets a record's two dates as stored, bypassing the save rules.
+fn dated(db: &TestDb, table: &str, id: i64, value_on: Option<&str>, verified_on: Option<&str>) {
+    db.conn
+        .execute(
+            &format!(
+                "UPDATE {table} SET value_updated_on = :value, verified_on = :verified WHERE id = :id"
+            ),
+            named_params! { ":value": value_on, ":verified": verified_on, ":id": id },
+        )
+        .unwrap();
+}
+
+#[test]
+fn value_updated_sorts_undated_first_going_up_and_the_unvalued_last_both_ways() {
+    // 023 FR-016
+    let db = TestDb::new();
+    let old = valued(&db, "A", "old", Some(100));
+    let new = valued(&db, "B", "new", Some(100));
+    let undated = valued(&db, "C", "undated", Some(100));
+    let unvalued = valued(&db, "D", "unvalued", None);
+    dated(&db, "firearms", old, Some("2021-04-01"), None);
+    dated(&db, "firearms", new, Some("2025-09-30"), None);
+    dated(&db, "firearms", undated, None, None);
+    dated(&db, "firearms", unvalued, None, None);
+
+    assert_eq!(
+        order(&db, sorted("value_updated_on", "asc")),
+        ["C undated", "A old", "B new", "D unvalued"]
+    );
+    assert_eq!(
+        order(&db, sorted("value_updated_on", "desc")),
+        ["B new", "A old", "C undated", "D unvalued"]
+    );
+}
+
+#[test]
+fn last_verified_sorts_never_verified_first_going_up_and_last_going_down() {
+    // 023 FR-016: an item with no value still has a verification date.
+    let db = TestDb::new();
+    let old = valued(&db, "A", "old", None);
+    let new = valued(&db, "B", "new", Some(100));
+    let never = valued(&db, "C", "never", Some(100));
+    dated(&db, "firearms", old, None, Some("2022-01-15"));
+    dated(&db, "firearms", new, None, Some("2025-06-01"));
+    dated(&db, "firearms", never, None, None);
+
+    assert_eq!(order(&db, sorted("verified_on", "asc")), ["C never", "A old", "B new"]);
+    assert_eq!(order(&db, sorted("verified_on", "desc")), ["B new", "A old", "C never"]);
+}
+
+#[test]
+fn the_dates_tie_by_make_then_model_and_carry_no_sort_value() {
+    // 023 FR-016 (022 FR-004); 023 research.md §6: each summary carries its dates.
+    let db = TestDb::new();
+    for (make, model) in [("Ruger", "Mk IV"), ("Colt", "Python"), ("Colt", "Anaconda")] {
+        let id = valued(&db, make, model, Some(500));
+        dated(&db, "firearms", id, Some("2024-05-05"), Some("2024-05-05"));
+    }
+    for by in ["value_updated_on", "verified_on"] {
+        for direction in ["asc", "desc"] {
+            let output = list(&db, sorted(by, direction));
+            assert_eq!(
+                names(&output),
+                ["Colt Anaconda", "Colt Python", "Ruger Mk IV"],
+                "{by} {direction}"
+            );
+            let first = &rows(&output)[0];
+            assert!(first.get("sortValue").is_none(), "{output}");
+            assert_eq!(first["valueUpdatedOn"], "2024-05-05");
+        }
+    }
+}
+
+#[test]
+fn accessories_sort_by_the_two_dates_the_same_way() {
+    // 023 FR-016 (022 FR-013)
+    let db = TestDb::new();
+    let old = accessory(&db, OPTIC, "A", "old", json!({ "estimatedValue": 50 }));
+    let undated = accessory(&db, OPTIC, "B", "undated", json!({ "estimatedValue": 50 }));
+    let unvalued = accessory(&db, OPTIC, "C", "unvalued", json!({}));
+    dated(&db, "accessories", old, Some("2020-02-02"), Some("2020-02-02"));
+    dated(&db, "accessories", undated, None, None);
+    dated(&db, "accessories", unvalued, None, Some("2025-01-01"));
+
+    assert_eq!(
+        accessory_names(&db, sorted("value_updated_on", "asc")),
+        ["B undated", "A old", "C unvalued"]
+    );
+    assert_eq!(
+        accessory_names(&db, sorted("verified_on", "desc")),
+        ["C unvalued", "A old", "B undated"]
+    );
+}

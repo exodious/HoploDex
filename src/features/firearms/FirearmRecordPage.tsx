@@ -11,6 +11,7 @@ import { FirearmName } from "../app/FirearmName";
 import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { FirearmThumbnail } from "../browse/FirearmThumbnail";
+import { verifiedValue } from "../browse/reviewWords";
 import { CoverageDialog } from "../insurance/CoverageDialog";
 import { coverageStatus, expiryLabel } from "../insurance/coverage";
 import * as insuranceService from "../insurance/insuranceService";
@@ -25,6 +26,7 @@ import { MountedSection } from "../mounts/MountedSection";
 import type { MountChange } from "../mounts/mountsService";
 import { NewAccessoryDialog } from "../mounts/NewAccessoryDialog";
 import type { RecordLabel } from "../mounts/types";
+import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
 import { useSessionScope } from "../session/sessionScope";
 import { DispositionHistoryList } from "./DispositionHistoryList";
 import { DisposeDialog } from "./DisposeDialog";
@@ -33,6 +35,7 @@ import type { FocusField } from "./FirearmForm";
 import { RestoreDialog } from "./RestoreDialog";
 import * as firearmsService from "./firearmsService";
 import {
+  acquisitionTypeLabel,
   cartridgeLabel,
   conditionLabel,
   dispositionLabel,
@@ -312,12 +315,40 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
               ? `${dispositionLabel(firearm.dispositionType)} ${formatDate(firearm.dispositionDate)}`
               : "Active"}
           </TitleCell>
-          <TitleCell label="Replacement value">
+          <TitleCell
+            label="Replacement value"
+            note={
+              firearm.estimatedValue != null && (
+                <ValueDateNote
+                  record={{ kind: "firearm", id: firearm.id }}
+                  name={name}
+                  valueUpdatedOn={firearm.valueUpdatedOn}
+                  active={!disposed}
+                  onChanged={handleMediaChanged}
+                />
+              )
+            }
+          >
             <span className="hd-num">{formatDollars(firearm.estimatedValue)}</span>
           </TitleCell>
           <TitleCell label="Acquired">{formatDate(firearm.acquisitionDate)}</TitleCell>
           <TitleCell label="Coverage">
             <Badge tone={coverage.tone}>{coverage.label}</Badge>
+          </TitleCell>
+          {/* 023 FR-011: when it was last seen in person. */}
+          <TitleCell
+            label="Last verified"
+            note={
+              !disposed && (
+                <MarkVerifiedButton
+                  record={{ kind: "firearm", id: firearm.id }}
+                  name={name}
+                  onChanged={handleMediaChanged}
+                />
+              )
+            }
+          >
+            {verifiedValue(firearm.verifiedOn)}
           </TitleCell>
         </dl>
       </article>
@@ -463,6 +494,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
               </h2>
             </header>
             <dl className="hd-facts">
+              <Fact label="How acquired">{acquisitionTypeLabel(firearm.acquisitionType)}</Fact>
               <Fact label="Acquired from">{firearm.acquisitionSource}</Fact>
               <Fact label="Date acquired">
                 {firearm.acquisitionDate && formatDate(firearm.acquisitionDate)}
@@ -681,11 +713,23 @@ function hasPhysicalDetails(firearm: Firearm): boolean {
   );
 }
 
-export function TitleCell({ label, children }: { label: string; children: ReactNode }) {
+/** One title block cell. `note` is a quiet line under the value, in its own
+ * `dd` so the label and the value keep their places in the row (023 FR-011,
+ * contracts/ui-review-dates.md §2). */
+export function TitleCell({
+  label,
+  note,
+  children,
+}: {
+  label: string;
+  note?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <div className="hd-titleblock__cell">
       <dt>{label}</dt>
       <dd>{children}</dd>
+      {note ? <dd className="hd-titleblock__note">{note}</dd> : null}
     </div>
   );
 }

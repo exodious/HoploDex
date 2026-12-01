@@ -1,4 +1,14 @@
 import { $, $$, browser, expect } from "../support/ui";
+import { addFirearm, clickButton, createDatabase, goTo, titleBlock } from "../support/ui";
+import {
+  createDatedOptic,
+  isoDaysFromNow,
+  openRecordNamed,
+  selectionBox,
+  selectionStatus,
+  shownDay,
+  titleNote,
+} from "../support/review";
 import {
   TASK_LIMIT_MS,
   chooseKind,
@@ -97,5 +107,50 @@ describe("006 US4 - Browse, Group and Search Accessories (was us12-accessories-b
     await realKey("Return");
     await $$(".hd-row__name")[0].waitForExist({ timeout: 8000 });
     await openFirearmByKeys("Daniel Defense DDM4");
+  });
+});
+
+describe("023 US5 - The Same on the Accessories Page", () => {
+  before(async () => {
+    // The story above makes the collection with real input, and skips without it.
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  });
+
+  it("marks a ticked accessory verified and confirms its value as still current (023 US5-1)", async () => {
+    await createDatedOptic({
+      make: "FiveE2E",
+      model: "Scope",
+      estimatedValue: 700,
+      valueUpdatedOn: isoDaysFromNow(-500),
+    });
+    // A firearm added through the dialog reloads the collection, which a record
+    // made through the backend doesn't: without real input the story above
+    // skips, and this one starts on an empty Accessories page.
+    await goTo("Collection");
+    await addFirearm({
+      make: "FiveE2E",
+      model: "Host",
+      serial: "FIVE-F-1",
+      caliber: "9mm",
+      type: "Handgun",
+    });
+    await goTo("Accessories");
+    await (await selectionBox("FiveE2E Scope · Optic")).click();
+    expect(await selectionStatus()).toBe("1 selected");
+    await clickButton("Mark verified");
+    await $('[role="alertdialog"]').waitForExist();
+    await clickButton("Mark verified");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Marked 1 verified.", {
+      timeoutMsg: `the bar read "${await selectionStatus()}"`,
+    });
+
+    await openRecordNamed("FiveE2E Scope");
+    const today = await shownDay(isoDaysFromNow(0));
+    expect(await titleBlock("Last verified")).toBe(today);
+    await clickButton("Still current");
+    await browser.waitUntil(
+      async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
+      { timeoutMsg: "Still current never dated the value today" },
+    );
   });
 });

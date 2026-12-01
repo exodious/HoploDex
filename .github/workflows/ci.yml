@@ -239,7 +239,7 @@ jobs:
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: xvfb-run -a python3 e2e/scripts/quit-cleanup.py
-      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # 008 SC-002's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
       # "Release-only tests"). The E2E build's profile and features, but Cargo
       # builds a test and its dependencies to unwind while the profile aborts, so
@@ -311,7 +311,7 @@ jobs:
           TMP: ${{ runner.temp }}
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: powershell -ExecutionPolicy Bypass -File e2e/scripts/quit-cleanup.ps1
-      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # 008 SC-002's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
       # "Release-only tests"). The E2E build's profile and features, but Cargo
       # builds a test and its dependencies to unwind while the profile aborts, so
@@ -380,7 +380,7 @@ jobs:
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
         run: python3 e2e/scripts/quit-cleanup.py
-      # 008 SC-003's 5 s to refuse a file, as written: the Checks jobs' debug run
+      # 008 SC-002's 5 s to refuse a file, as written: the Checks jobs' debug run
       # allows longer for its slow cases (docs/development/testing.md,
       # "Release-only tests"). The E2E build's profile and features, but Cargo
       # builds a test and its dependencies to unwind while the profile aborts, so

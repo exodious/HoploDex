@@ -11,7 +11,14 @@ import {
   invokeFailure,
 } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened, invokeCommand, listedNames } from "../support/ui";
-import { goTo, openFirearm, policyCardText, settle, switchDatabase } from "../support/ui";
+import {
+  goTo,
+  openFirearm,
+  policyCardText,
+  settle,
+  switchDatabase,
+  titleBlock,
+} from "../support/ui";
 import { scratchDocuments, search } from "../support/ui";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { saveBlankSpreadsheet } from "../support/importExport";
@@ -20,6 +27,7 @@ import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { expectWithinBudget } from "../support/budgets";
 import { shot } from "../support/screenshots";
+import { isoDaysFromNow, openRecordNamed, shownDay, titleNote } from "../support/review";
 
 /**
  * End-to-end coverage of 001 US5's acceptance scenarios (001 spec.md),
@@ -44,9 +52,13 @@ const COLUMNS = [
   "accessories",
   "status",
   "estimated_value",
+  // 023 FR-020.
+  "value_updated",
+  "acquisition_type",
   "acquisition_source",
   "acquisition_date",
   "acquisition_price",
+  "last_verified",
   "disposition_type",
   "disposition_recipient",
   "disposition_date",
@@ -271,17 +283,19 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
   it("stops reading a large file when asked, and imports nothing (008 US2, Stop reading)", async function () {
     // Three tries at most (expectWithinBudget).
     this.timeout(180000);
-    // 100,000 rows with a long note each: about 180 MB, under the 256 MB file
-    // limit, and slow enough to read that the button can be pressed.
+    // 25,000 rows, the most a table holds (028 FR-001), each with long notes and
+    // accessories text within their 4,000-character limit, so every row is valid:
+    // about 180 MB, under the 256 MB file limit, and slow enough to read that
+    // the button can be pressed.
     const large = path.join(workDir, "large.csv");
-    const note = "n".repeat(1800);
+    const long = { notes: "n".repeat(3600), accessories: "a".repeat(3600) };
     const fd = fs.openSync(large, "w");
     fs.writeSync(fd, `${HEADER}\n`);
     const batch = 1000;
-    for (let start = 0; start < 100_000; start += batch) {
+    for (let start = 0; start < 25_000; start += batch) {
       let chunk = "";
       for (let i = start; i < start + batch; i += 1) {
-        chunk += `${firearmRow("StopE2E", `M${i}`, `STOP-${i}`, { notes: note })}\n`;
+        chunk += `${firearmRow("StopE2E", `M${i}`, `STOP-${i}`, long)}\n`;
       }
       fs.writeSync(fd, chunk);
     }
@@ -1174,5 +1188,68 @@ describe("025 US1 - An export is a complete copy of the collection", () => {
       // The last cell of the table's one row.
       expect(tableOf(kind).trimEnd().endsWith(`,"${written}"`)).toBe(true);
     }
+  });
+});
+
+describe("023 US6 - Dates Travel With the Spreadsheet", () => {
+  it("imports a value's and a verification's days, and an export carries them to another database (023 US6-1, US6-2, SC-006)", async () => {
+    const work = fs.mkdtempSync(path.join(scratchDocuments(), "dates-"));
+    await freshDatabase("Dates source");
+    const appraised = isoDaysFromNow(-200);
+    const seen = isoDaysFromNow(-90);
+    const firearms = path.join(work, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("DatesE2E", "Pistol", "DT-001", {
+          estimated_value: "650",
+          value_updated: appraised,
+          last_verified: seen,
+        }),
+        firearmRow("DatesE2E", "Revolver", "DT-002", { estimated_value: "400" }),
+      ),
+    );
+    await importFiles(firearms);
+    expect(await tally("added")).toBe(2);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+
+    const checkDates = async () => {
+      await goTo("Collection");
+      await openRecordNamed("DatesE2E Pistol");
+      expect(await titleNote("Replacement value")).toBe(
+        `Updated ${await shownDay(appraised)} Still current`,
+      );
+      expect(await titleBlock("Last verified")).toBe(await shownDay(seen));
+      await back();
+      // 023 US6-2: a value with no day given is dated the import's day.
+      await openRecordNamed("DatesE2E Revolver");
+      expect(await titleNote("Replacement value")).toBe(
+        `Updated ${await shownDay(isoDaysFromNow(0))} Still current`,
+      );
+      expect(await titleBlock("Last verified")).toBe("Never");
+      await back();
+    };
+    await checkDates();
+
+    const out = fs.mkdtempSync(path.join(work, "out-"));
+    await clickButton("Export");
+    await chooseExportFolder(out);
+    await clickButton("Export");
+    await $(".hd-outcome__headline*=Exported").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "export never finished",
+    });
+    await clickButton("Done");
+    const exported = fs
+      .readdirSync(out)
+      .filter((f) => f.endsWith(".csv"))
+      .map((f) => path.join(out, f));
+
+    await freshDatabase("Dates target");
+    await importFiles(...exported);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+    await checkDates();
   });
 });

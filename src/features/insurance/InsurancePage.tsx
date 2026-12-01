@@ -11,6 +11,7 @@ import { coverageShortfall } from "./coverage";
 import * as insuranceService from "./insuranceService";
 import { PolicyCard, RecordLinkList } from "./PolicyCard";
 import { usePolicyEditors } from "./PolicyEditors";
+import { staleValuesText } from "../browse/reviewWords";
 import { countKinds, describeCounts, type RecordCounts } from "../mounts/recordCounts";
 import { useSessionScope } from "../session/sessionScope";
 import { accessoryRecord, firearmRecord, type InsuranceRecord } from "./records";
@@ -36,7 +37,7 @@ export function InsurancePage({
   search: string;
   onSearchChange: (search: string) => void;
 }) {
-  const { firearms, accessories, summary, policies, revision } = useCollection();
+  const { firearms, accessories, summary, policies, revision, reviewPeriods } = useCollection();
   const { back, open } = useNavigation();
 
   const activeFirearms = firearms.filter((f) => f.status === "active");
@@ -59,6 +60,11 @@ export function InsurancePage({
   const excludes = blanket != null && (summary?.uninsured.length ?? 0) > 0;
   // 020 FR-001: only an unset value is missing; $0 is a value.
   const unvalued = active.filter((r) => r.estimatedValue == null);
+  // 023 FR-017: values older than the database's period, or with no date.
+  const stale: RecordCounts = {
+    firearms: activeFirearms.filter((f) => f.valueOverdue).length,
+    accessories: activeAccessories.filter((a) => a.valueOverdue).length,
+  };
 
   const { add, edit, remove, dialogs } = usePolicyEditors();
   const searchRef = useRef<HTMLInputElement>(null);
@@ -118,6 +124,8 @@ export function InsurancePage({
           unrecorded: kinds(unrecorded),
         }}
         unvalued={kinds(unvalued)}
+        stale={stale}
+        valueMonths={reviewPeriods?.valueMonths ?? 12}
       />
 
       <section className="hd-insurance-section" aria-labelledby="policies-title">
@@ -290,6 +298,8 @@ function CoverageOverview({
   unrecorded,
   counts,
   unvalued,
+  stale,
+  valueMonths,
 }: {
   covered: number;
   /** Combined value of the under-insured records — sizes the bar. */
@@ -307,6 +317,9 @@ function CoverageOverview({
   };
   /** Current records with no estimated value, which the totals leave out (020 FR-002). */
   unvalued: RecordCounts;
+  /** 023 FR-017: current records whose value is older than the value period. */
+  stale: RecordCounts;
+  valueMonths: number;
 }) {
   const unvaluedCount = unvalued.firearms + unvalued.accessories;
   const total = covered + under + uninsured + unrecorded;
@@ -376,6 +389,9 @@ function CoverageOverview({
           {describeCounts(unvalued)} {unvaluedCount === 1 ? "has" : "have"} no estimated value, so
           these totals leave {unvaluedCount === 1 ? "it" : "them"} out.
         </p>
+      )}
+      {stale.firearms + stale.accessories > 0 && (
+        <p className="hd-overview__stale">{staleValuesText(stale, valueMonths)}</p>
       )}
     </section>
   );

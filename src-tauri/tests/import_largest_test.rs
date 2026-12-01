@@ -164,6 +164,8 @@ fn accessory_input(n: usize, policy_id: i64) -> AccessoryInput {
         notes: Some(text(&format!("anotes{n:05}-"), n as u64, MAX_LONG_TEXT_CHARS)),
         status: FirearmStatus::Disposed,
         estimated_value: Some(300),
+        value_updated_on: None,
+        verified_on: None,
         acquisition_source: short("asrc"),
         acquisition_date: Some("2020-02-03".into()),
         acquisition_price: Some(250),

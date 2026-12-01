@@ -222,6 +222,7 @@ styles):
   The item labels are `GROUP_BY_OPTIONS`' existing labels plus "Registered
   as" and "Registered to". `GROUP_BY_OPTIONS` gains a `section` field so the
   menu is built from it.
+  _Amended by [spec 027](../../027-acquisition-source/contracts/ui.md): a fourth section, "Acquisition", holds "How acquired" and "Acquired from", and a menu taller than the room under its button scrolls._
 - **Narrow windows**: the menu is a popover, so it never wraps. At the
   window's minimum width it opens below the trigger and flips above when
   there is no room, as other `Menu`s do.

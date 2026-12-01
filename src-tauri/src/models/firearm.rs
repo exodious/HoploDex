@@ -7,8 +7,8 @@ use crate::commands::CommandError;
 use crate::models::record::RecordRef;
 use crate::models::rules::{
     DispositionFields, MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, check_amounts,
-    check_coverage_pair, check_dates_and_disposition, check_optional_text_length, checked_date,
-    is_blank,
+    check_coverage_pair, check_dates_and_disposition, check_optional_text_length,
+    check_review_dates, checked_date, is_blank,
 };
 use crate::services::entry_text::{EntryField, check_entry_text};
 
@@ -50,6 +50,37 @@ impl Origin {
             Self::Domestic => "Domestic",
             Self::Imported => "Imported",
             Self::Reimported => "Re-imported",
+        }
+    }
+}
+
+// 027 FR-001: how a firearm or an accessory was acquired; `None` = not
+// recorded. A fixed list, as disposition's types are.
+text_enum!(AcquisitionType {
+    Bought => "bought",
+    Traded => "traded",
+    Gifted => "gifted",
+    Inherited => "inherited",
+    Built => "built",
+    Other => "other",
+});
+
+impl AcquisitionType {
+    /// Every choice, in list order (027 FR-013's group order).
+    pub const ALL: [AcquisitionType; 6] =
+        [Self::Bought, Self::Traded, Self::Gifted, Self::Inherited, Self::Built, Self::Other];
+
+    /// How the choice is shown and indexed for search. Kept in step with the
+    /// `CASE` in `0007_acquisition_type.sql` and `ACQUISITION_TYPE_OPTIONS` in
+    /// `src/features/firearms/types.ts` (027 research.md §2).
+    pub fn label(&self) -> &'static str {
+        match self {
+            Self::Bought => "Bought",
+            Self::Traded => "Traded",
+            Self::Gifted => "Gift",
+            Self::Inherited => "Inherited",
+            Self::Built => "Built",
+            Self::Other => "Other",
         }
     }
 }
@@ -107,6 +138,13 @@ pub struct Firearm {
     pub condition: Option<Condition>,
     pub status: FirearmStatus,
     pub estimated_value: Option<i64>,
+    /// 023 FR-001: `YYYY-MM-DD`, the day the value was last set, changed or
+    /// confirmed; `None` = not recorded (and always with no value).
+    pub value_updated_on: Option<String>,
+    /// 023 FR-005: `YYYY-MM-DD`; `None` = never verified.
+    pub verified_on: Option<String>,
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -170,6 +208,9 @@ impl Firearm {
             condition: row.get("condition")?,
             status: row.get("status")?,
             estimated_value: row.get("estimated_value")?,
+            value_updated_on: row.get("value_updated_on")?,
+            verified_on: row.get("verified_on")?,
+            acquisition_type: row.get("acquisition_type")?,
             acquisition_source: row.get("acquisition_source")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
@@ -232,6 +273,15 @@ pub struct FirearmInput {
     pub condition: Option<Condition>,
     pub status: FirearmStatus,
     pub estimated_value: Option<i64>,
+    /// 023 FR-002, FR-004: the day sent with the value, if any; the command
+    /// works out what is stored (`review_dates::value_date_to_store`).
+    #[serde(default)]
+    pub value_updated_on: Option<String>,
+    /// 023 FR-009: stored as sent; `None` = never verified.
+    #[serde(default)]
+    pub verified_on: Option<String>,
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -298,6 +348,9 @@ impl From<&Firearm> for FirearmInput {
             condition: firearm.condition,
             status: firearm.status,
             estimated_value: firearm.estimated_value,
+            value_updated_on: firearm.value_updated_on.clone(),
+            verified_on: firearm.verified_on.clone(),
+            acquisition_type: firearm.acquisition_type,
             acquisition_source: firearm.acquisition_source.clone(),
             acquisition_date: firearm.acquisition_date.clone(),
             acquisition_price: firearm.acquisition_price,
@@ -351,6 +404,10 @@ impl FirearmInput {
             registration_form: trimmed(&self.registration_form),
             registration_approved: trimmed(&self.registration_approved),
             registered_to: trimmed(&self.registered_to),
+            value_updated_on: trimmed(&self.value_updated_on),
+            verified_on: trimmed(&self.verified_on),
+            // 027 FR-011, as an accessory's is.
+            acquisition_source: trimmed(&self.acquisition_source),
             ..self.clone()
         }
     }
@@ -400,6 +457,12 @@ pub fn validate_firearm_input(
             EntryField::RegisteredTo => (
                 input.registered_to.as_deref().unwrap_or(""),
                 stored.map(|f| f.registered_to.as_deref().unwrap_or("")),
+            ),
+            // 027 FR-011: the maximum is also in the free-text list below,
+            // which has no exemption for a stored value.
+            EntryField::AcquisitionSource => (
+                input.acquisition_source.as_deref().unwrap_or(""),
+                stored.map(|f| f.acquisition_source.as_deref().unwrap_or("")),
             ),
         };
         if stored_value.is_some_and(|stored| stored.trim() == value.trim()) {
@@ -499,6 +562,13 @@ pub fn validate_firearm_input(
             disposition_date: &input.disposition_date,
             disposition_price: input.disposition_price,
         },
+        today,
+        &mut errors,
+    );
+    check_review_dates(
+        input.estimated_value,
+        &input.value_updated_on,
+        &input.verified_on,
         today,
         &mut errors,
     );

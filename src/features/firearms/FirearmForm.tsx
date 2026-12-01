@@ -45,6 +45,7 @@ import {
 } from "../app/collectionStore";
 import { TypeDrawing } from "../browse/TypeDrawing";
 import { useSessionScope } from "../session/sessionScope";
+import { reviewDateErrors, valueDateFor } from "../review/valueDate";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
 import { IdentificationGuide } from "./IdentificationGuide";
@@ -66,18 +67,22 @@ import { recordKey } from "../mounts/recordKey";
 import { recordNameText } from "../mounts/recordNames";
 import type { MountDetail, RecordLabel } from "../mounts/types";
 import { EntryField } from "./EntryField";
-import { entryTextError, snapNote } from "./entryText";
+import { controlCharacterError, entryTextError, snapNote } from "./entryText";
 import { settleEntry } from "./firearmsService";
 import {
+  ACQUISITION_FROM_HINTS,
+  ACQUISITION_TYPE_OPTIONS,
   CONDITION_OPTIONS,
   DISPOSITION_TYPE_OPTIONS,
   ORIGIN_OPTIONS,
+  acquisitionTypeLabel,
   cartridgeLabel,
   conditionLabel,
   firearmTypeOption,
   originLabel,
 } from "./types";
 import type {
+  AcquisitionType,
   ActionType,
   ActionTypesOutput,
   Condition,
@@ -111,6 +116,7 @@ const ENTRY_FIELDS: readonly EntryFieldName[] = [
   "caliber",
   "registrationForm",
   "registeredTo",
+  "acquisitionSource",
 ];
 
 function isEntryField(name: string | undefined): name is EntryFieldName {
@@ -420,8 +426,9 @@ export interface FirearmFormProps {
  * `FormState` changes shape, so older drafts are only discarded. 2: the
  * cartridge and the caliber's state (004 research.md §8). 3: the registration
  * classification and details (005). 4: the Mounted on choice (006 research.md
- * §19). 5: the Mounted list's changes (014 research.md §8). */
-export const FORM_VERSION = 5;
+ * §19). 5: the Mounted list's changes (014 research.md §8). 6: Value updated and
+ * Last verified (023 research.md §9). */
+export const FORM_VERSION = 6;
 
 interface FormState {
   make: string;
@@ -454,6 +461,13 @@ interface FormState {
   finish: string;
   condition: Condition | "";
   estimatedValue: string;
+  /** 023 FR-004, FR-009: "YYYY-MM-DD" as typed; "" is none. */
+  valueUpdatedOn: string;
+  /** 023 research.md §9: Value updated follows the amount until it is edited. */
+  valueDateEdited: boolean;
+  verifiedOn: string;
+  /** "" is not recorded (027 FR-001). */
+  acquisitionType: AcquisitionType | "";
   acquisitionSource: string;
   acquisitionDate: string;
   acquisitionPrice: string;
@@ -521,6 +535,10 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     finish: firearm?.finish ?? "",
     condition: firearm?.condition ?? "",
     estimatedValue: dollarsToInput(firearm?.estimatedValue ?? null),
+    valueUpdatedOn: firearm?.valueUpdatedOn ?? "",
+    valueDateEdited: false,
+    verifiedOn: firearm?.verifiedOn ?? "",
+    acquisitionType: firearm?.acquisitionType ?? "",
     acquisitionSource: firearm?.acquisitionSource ?? "",
     acquisitionDate: firearm?.acquisitionDate ?? "",
     acquisitionPrice: dollarsToInput(firearm?.acquisitionPrice ?? null),
@@ -584,6 +602,7 @@ function lengthErrors(form: FormState, disposed: boolean): Partial<Record<Field,
  * user gets immediate feedback instead of a round-trip error. */
 function validate(
   form: FormState,
+  saved: FormState,
   disposed: boolean,
   rules: FieldRules,
 ): Partial<Record<Field, string>> {
@@ -603,6 +622,12 @@ function validate(
     const problem = entryTextError(label, form[field]);
     if (problem) errors[field] = problem;
   }
+  // 027 FR-011: only a changed value, so a saved one with a control character
+  // doesn't block other edits.
+  if (form.acquisitionSource.trim() !== saved.acquisitionSource.trim()) {
+    const problem = controlCharacterError("Acquired from", form.acquisitionSource);
+    if (problem) errors.acquisitionSource = problem;
+  }
   Object.assign(errors, lengthErrors(form, disposed));
   if (form.serialNumber.trim() === "" && !form.noSerialAttested) {
     errors.serialNumber = "Enter a serial number, or confirm this firearm has none.";
@@ -611,6 +636,7 @@ function validate(
     const parsed = parseDollars(form[field]);
     if (!parsed.ok) errors[field] = parsed.error;
   }
+  Object.assign(errors, reviewDateErrors(form, saved));
   for (const field of ["barrelLength", "overallLength"] as const) {
     // A length the type omits is cleared at save, so it isn't checked.
     if (field === "barrelLength" && !rules.barrelLengthApplies) continue;
@@ -708,6 +734,9 @@ const FIELD_ORDER: Field[] = [
   "capacity",
   "finish",
   "estimatedValue",
+  "valueUpdatedOn",
+  "verifiedOn",
+  "acquisitionType",
   "acquisitionSource",
   "acquisitionDate",
   "acquisitionPrice",
@@ -825,6 +854,8 @@ function storedValue(field: Field, form: FormState, rules: FieldRules, disposed:
       return money(form[field]);
     case "acquisitionDate":
     case "dispositionDate":
+    case "valueUpdatedOn":
+    case "verifiedOn":
       return date(form[field]);
     case "registrationApproved":
       return registered ? date(form.registrationApproved) : "";
@@ -871,6 +902,15 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // What is saved, never the resumed draft: every marker and revert refers to it
   // (014 FR-020). An add form compares with how it opened (014 FR-019a).
   const [pristine] = useState(() => toFormState(initialValues));
+  function updateAmount(text: string) {
+    setForm((prev) => ({
+      ...prev,
+      estimatedValue: text,
+      valueUpdatedOn: prev.valueDateEdited
+        ? prev.valueUpdatedOn
+        : valueDateFor(text, pristine.estimatedValue, pristine.valueUpdatedOn),
+    }));
+  }
   // specs/004-cartridges-action-types: the latest form, for a settle
   // response to check the field still holds what was sent.
   const latestForm = useRef(form);
@@ -885,6 +925,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     caliber: (initialValues?.caliber ?? "").trim(),
     registrationForm: (initialValues?.registrationForm ?? "").trim(),
     registeredTo: (initialValues?.registeredTo ?? "").trim(),
+    acquisitionSource: (initialValues?.acquisitionSource ?? "").trim(),
   });
   const derivedFrom = useRef<CaliberState["derivedFrom"]>(null);
   const settling = useRef(new Set<Promise<boolean>>());
@@ -973,7 +1014,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   }, [focusField]);
 
   const rules = rulesFor(form.firearmTypeId);
-  const clientErrors = validate(form, disposed, rules);
+  const clientErrors = validate(form, pristine, disposed, rules);
   const overLength = lengthErrors(form, disposed);
   const errorFor = (field: Field): string | undefined =>
     overLength[field] ??
@@ -1021,7 +1062,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     setForm((prev) => withCaliber(prev, action));
   }
 
-  /** 004 contracts/ui-entry.md §2–§3: settles one of the four fields, when it
+  /** 004 contracts/ui-entry.md §2–§3: settles an entry field, when it
    * was left or a suggestion was picked. Only text that changed since it was
    * last settled and, editing, differs from the saved value is sent (004 FR-014);
    * the answer is applied only if the field still holds what was sent.
@@ -1254,6 +1295,8 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
         return savedText(
           DISPOSITION_TYPE_OPTIONS.find((option) => option.value === saved.dispositionType)?.label,
         );
+      case "acquisitionType":
+        return acquisitionTypeLabel(saved.acquisitionType || null) ?? "Not recorded";
       case "mountedOn":
         return saved.mountedOn ? savedText(recordNameText(saved.mountedOn)) : "Not mounted";
       case "noSerialAttested":
@@ -1338,6 +1381,20 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
           caliberPrompt: "",
         }));
         return;
+      case "estimatedValue":
+        updateAmount(saved.estimatedValue);
+        return;
+      case "valueUpdatedOn":
+        setForm((prev) => ({
+          ...prev,
+          valueUpdatedOn: valueDateFor(
+            prev.estimatedValue,
+            saved.estimatedValue,
+            saved.valueUpdatedOn,
+          ),
+          valueDateEdited: false,
+        }));
+        return;
       default:
         update(field, saved[field]);
     }
@@ -1397,7 +1454,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     // What the form holds now, after any settle above changed it.
     const form = latestForm.current;
     const rules = rulesFor(form.firearmTypeId);
-    const clientErrors = validate(form, disposed, rules);
+    const clientErrors = validate(form, pristine, disposed, rules);
     setSubmitted(true);
     const firstInvalid = FIELD_ORDER.find((field) => clientErrors[field]);
     if (firstInvalid) {
@@ -1441,6 +1498,9 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
       finish: blankToNull(form.finish),
       condition: form.condition === "" ? null : form.condition,
       estimatedValue: dollars(form.estimatedValue),
+      valueUpdatedOn: isoDate(form.valueUpdatedOn),
+      verifiedOn: isoDate(form.verifiedOn),
+      acquisitionType: form.acquisitionType || null,
       acquisitionSource: blankToNull(form.acquisitionSource),
       acquisitionDate: isoDate(form.acquisitionDate),
       acquisitionPrice: dollars(form.acquisitionPrice),
@@ -2140,19 +2200,47 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
 
           <section className="hd-form-section" aria-labelledby="ff-value">
             <h3 className="hd-form-section__title" id="ff-value">
-              Value
+              Value and verification
             </h3>
-            <div data-field="estimatedValue">
-              <MoneyField
-                label="Estimated replacement value"
-                value={form.estimatedValue}
-                onValueChange={(text) => update("estimatedValue", text)}
-                onBlur={touch("estimatedValue")}
-                error={errorFor("estimatedValue")}
-                change={changeFor("estimatedValue")}
-                fieldClassName="hd-field--quarter"
-                hint="What it would cost to replace today. Used to check insurance coverage."
-              />
+            {/* 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3). */}
+            <div className="hd-form-grid hd-form-grid--4 hd-form-grid--level">
+              <div data-field="estimatedValue">
+                <MoneyField
+                  label="Estimated replacement value"
+                  value={form.estimatedValue}
+                  onValueChange={updateAmount}
+                  onBlur={touch("estimatedValue")}
+                  error={errorFor("estimatedValue")}
+                  change={changeFor("estimatedValue")}
+                  hint="What it would cost to replace today. Used to check insurance coverage."
+                />
+              </div>
+              <div data-field="valueUpdatedOn">
+                <DateField
+                  label="Value updated"
+                  value={form.valueUpdatedOn}
+                  max={todayIso()}
+                  onValueChange={(text) =>
+                    setForm((prev) => ({ ...prev, valueUpdatedOn: text, valueDateEdited: true }))
+                  }
+                  onBlur={touch("valueUpdatedOn")}
+                  error={errorFor("valueUpdatedOn")}
+                  change={changeFor("valueUpdatedOn")}
+                  hint="Filled in with today when the value changes."
+                />
+              </div>
+              <div data-field="verifiedOn">
+                <DateField
+                  label="Last verified"
+                  value={form.verifiedOn}
+                  max={todayIso()}
+                  onValueChange={(text) => update("verifiedOn", text)}
+                  onBlur={touch("verifiedOn")}
+                  error={errorFor("verifiedOn")}
+                  change={changeFor("verifiedOn")}
+                  hint="When you last saw it in person."
+                />
+              </div>
             </div>
           </section>
 
@@ -2161,13 +2249,35 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
               Acquisition
             </h3>
             <div className="hd-form-grid hd-form-grid--4">
-              <div className="hd-form-span-2" data-field="acquisitionSource">
-                <TextField
+              <Select
+                label="How acquired"
+                value={form.acquisitionType || NOT_RECORDED}
+                onValueChange={(value) =>
+                  update(
+                    "acquisitionType",
+                    value === NOT_RECORDED ? "" : (value as AcquisitionType),
+                  )
+                }
+                options={[
+                  { value: NOT_RECORDED, label: "Not recorded" },
+                  ...ACQUISITION_TYPE_OPTIONS,
+                ]}
+                change={changeFor("acquisitionType")}
+              />
+              <div className="hd-form-span-3" data-field="acquisitionSource">
+                <EntryField
+                  field="acquisitionSource"
                   label="Acquired from"
                   value={form.acquisitionSource}
-                  onChange={(e) => update("acquisitionSource", e.target.value)}
+                  onValueChange={(text) => editEntry("acquisitionSource", text)}
+                  onPick={(value) => pickEntry("acquisitionSource", value)}
+                  onLeave={() => leaveEntry("acquisitionSource")}
+                  note={entryNotes.acquisitionSource}
                   error={errorFor("acquisitionSource")}
                   change={changeFor("acquisitionSource")}
+                  hint={
+                    form.acquisitionType ? ACQUISITION_FROM_HINTS[form.acquisitionType] : undefined
+                  }
                   placeholder="Seller, shop, or person"
                 />
               </div>

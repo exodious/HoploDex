@@ -100,6 +100,8 @@ sheet of every file is recognised by its header row:
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognised._
 
+_Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): a table holds at most 25,000 data rows._
+
 _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): in a workbook, a sheet whose header has both columns or neither is skipped and named in the report, and only a workbook with no table at all stops the import ("{file}: no sheet is a HoploDex firearm or accessory table. …"); a CSV file is as above._
 
 ## Firearm table: new columns
@@ -114,6 +116,8 @@ All other columns are unchanged, in their order after `record_id`.
 free-text `accessories` column is unchanged (FR-007).
 
 ## Accessory table: columns
+
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): `value_updated` follows `estimated_value` and `last_verified` follows `acquisition_price`._
 
 In export order (`ACCESSORY_COLUMNS`):
 
@@ -140,6 +144,8 @@ In export order (`ACCESSORY_COLUMNS`):
 | 19 | `scheduled_coverage_amount` | whole dollars | as the firearm table |
 | 20 | `mounted_on` | host identifier or blank | as "Mounted on" below |
 | 21 | `photo_filenames` | `;`-separated | ignored |
+
+_Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format.md): `acquisition_type` comes before `acquisition_source`, which now takes the entry rules and snapping._
 
 ## Record ID (`record_id`, FR-019, FR-022)
 

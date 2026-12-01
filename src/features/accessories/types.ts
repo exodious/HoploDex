@@ -1,11 +1,11 @@
 // Mirrors "Accessories (new)" in specs/006-accessory-links/contracts/tauri-commands.md
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
-import type { ListSort, PhotoFilter } from "../browse/types";
-import type { DispositionHistoryEntry, DispositionType } from "../firearms/types";
+import type { InsuranceWarning, ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
+import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
-import type { InsuranceWarning } from "../browse/types";
+import type { ReviewPeriods } from "../review/types";
 
 export type AccessoryKind = {
   id: number;
@@ -31,6 +31,12 @@ export type AccessoryInput = {
   status: "active" | "disposed";
   /** Whole dollars. */
   estimatedValue: number | null;
+  /** 023 FR-001: "YYYY-MM-DD", the day the value was last set, changed or
+   * confirmed; `null` = not recorded (and always with no value). */
+  valueUpdatedOn: string | null;
+  /** 023 FR-005: "YYYY-MM-DD"; `null` = never verified. */
+  verifiedOn: string | null;
+  acquisitionType: AcquisitionType | null;
   acquisitionSource: string | null;
   /** YYYY-MM-DD, not in the future. */
   acquisitionDate: string | null;
@@ -59,7 +65,14 @@ export type AccessoryDetail = Accessory & {
 };
 
 /** How the Accessories page groups (006 FR-017). */
-export type AccessoryGroupBy = "kind" | "make" | "caliber" | "cartridge" | "mounted_on";
+export type AccessoryGroupBy =
+  | "kind"
+  | "make"
+  | "caliber"
+  | "cartridge"
+  | "acquisition_type"
+  | "acquisition_source"
+  | "mounted_on";
 
 export type ListAccessoriesInput = {
   /** 006 FR-018: every text field; 1-2 chars use LIKE. */
@@ -71,6 +84,9 @@ export type ListAccessoriesInput = {
   photos?: PhotoFilter;
   /** 022 FR-013: no year of manufacture. */
   sort?: ListSort;
+  /** 023 FR-014. */
+  valueUpdated?: ReviewFilter;
+  lastVerified?: ReviewFilter;
 };
 
 export type AccessorySummary = {
@@ -86,6 +102,11 @@ export type AccessorySummary = {
   status: "active" | "disposed";
   thumbnailPhotoId: number | null;
   estimatedValue: number | null;
+  /** 023 FR-001, FR-005, FR-014: as `FirearmSummary`'s. */
+  valueUpdatedOn: string | null;
+  verifiedOn: string | null;
+  valueOverdue: boolean;
+  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -111,7 +132,11 @@ export type AccessoryGroup = {
 export type AccessoryKindsOutput = { kinds: AccessoryKind[] };
 
 /** `list_accessories`'s output. */
-export type ListAccessoriesOutput = { groups: AccessoryGroup[] };
+export type ListAccessoriesOutput = {
+  groups: AccessoryGroup[];
+  /** 023 FR-013: the periods the summaries' flags use. */
+  reviewPeriods: ReviewPeriods;
+};
 
 /** `reverse_accessory_disposition`'s input (006 FR-006): no nickname or identity
  * re-check, so only what to do with the disposition being reversed. */

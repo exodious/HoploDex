@@ -109,6 +109,8 @@ fn an_accessory_amount_at_the_cap_is_accepted_and_one_above_it_is_refused() {
 
     let at_cap = AccessoryInput {
         estimated_value: Some(CAP),
+        value_updated_on: None,
+        verified_on: None,
         acquisition_price: Some(CAP),
         insurance_policy_id: Some(rider.id),
         scheduled_coverage_amount: Some(CAP),
@@ -119,6 +121,8 @@ fn an_accessory_amount_at_the_cap_is_accepted_and_one_above_it_is_refused() {
 
     let over = AccessoryInput {
         estimated_value: Some(CAP + 1),
+        value_updated_on: None,
+        verified_on: None,
         acquisition_price: Some(CAP + 1),
         scheduled_coverage_amount: Some(CAP + 1),
         ..at_cap.clone()

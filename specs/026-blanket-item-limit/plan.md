@@ -10,7 +10,7 @@ A policy with unscheduled coverage records a limit per firearm or accessory, how
 
 **Language/Version**: Rust (edition 2024), TypeScript with React 18
 **Primary Dependencies**: none added
-**Storage**: SQLCipher; one new step, `0006_unscheduled_limits` ([data-model.md](data-model.md)). Spec 023's open branch also adds a step; whichever merges second takes the next number.
+**Storage**: SQLCipher; one new step, `0008_unscheduled_limits` ([data-model.md](data-model.md)), after specs 023's and 027's `0006_review_dates` and `0007_acquisition_type`, which merged first.
 **Testing**: Rust integration tests on a real database, Vitest, WebdriverIO E2E
 **Target Platform**: Linux, macOS, Windows
 **Performance Goals**: constitution IV at 10,000 firearms and 10,000 accessories: search ≤500 ms, actions ≤1 s
@@ -37,7 +37,7 @@ A policy with unscheduled coverage records a limit per firearm or accessory, how
 
 ## Project Structure
 
-- `src-tauri/src/db/migrations/0006_unscheduled_limits.sql`, `db/mod.rs`
+- `src-tauri/src/db/migrations/0008_unscheduled_limits.sql`, `db/mod.rs`
 - `src-tauri/src/models/insurance_policy.rs`, `services/{insurance_status,valuation,spreadsheet,import_template}.rs`, `commands/{insurance,import_export,firearms,accessories}.rs`
 - `src/features/insurance/`, `src/features/{firearms,accessories}/*RecordPage.tsx`, `features/browse/`, `components/{Disclosure,InsuranceWarningBadge}.tsx`
 - `src-tauri/examples/` (seed and import samples), tests beside each, E2E, `e2e/screenshots/screens.e2e.ts`

@@ -11,6 +11,8 @@ spreadsheet, matched by a `photo_filenames` column referencing files in the
 sibling photos folder.
 
 ## Columns
+
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): `value_updated` follows `estimated_value` and `last_verified` follows `acquisition_price`._
 _Amended by [spec 006](../../006-accessory-links/contracts/spreadsheet-format.md): the firearm table gains `record_id` and `mounted_on`, and an accessory table is added ("Two tables")._
 
 _Amended by [spec 005](../../005-regulated-item-types/spec.md): four registration columns follow `original_serial_number`; see 005's spreadsheet contract._
@@ -45,6 +47,8 @@ _Amended by [spec 005](../../005-regulated-item-types/spec.md): four registratio
 | `finish` | no | `Firearm.finish` | free text |
 | `condition` | no | `Firearm.condition` | one of `New in box`, `Like new`, `Excellent`, `Good`, `Fair`, `Poor`; matched case-insensitively, and `new_in_box` style values are accepted; unknown value → row error (as `firearm_type`) |
 | `photo_filenames` | no (export only; ignored on import per FR-019) | — | semicolon-delimited filenames in the sibling photos folder |
+
+_Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format.md): `acquisition_type` comes before `acquisition_source`, which now takes the entry rules and snapping._
 
 _Amended by [spec 002](../../002-firearm-identification/contracts/spreadsheet-format.md):
 seven columns (`origin`, `year_of_manufacture`, `country_of_manufacture`,

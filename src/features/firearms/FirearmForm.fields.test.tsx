@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { todayIso } from "../../lib/dates";
 import userEvent from "@testing-library/user-event";
 import {
@@ -10,9 +10,13 @@ import {
   renderWithPhysicalGroup,
   resetServiceMocks,
   selectFirearmType,
+  settleEntry,
+  suggestEntries,
   tomorrowIso,
 } from "./firearmFormTestSupport";
-import { FirearmForm } from "./FirearmForm";
+import { FORM_VERSION, FirearmForm } from "./FirearmForm";
+import { setResumedDraft } from "../../test/sessionScope";
+import { currentDraft } from "../session/usePendingDraft";
 import { CommandFailure } from "../../services/tauriClient";
 import type { Firearm } from "./types";
 
@@ -766,5 +770,390 @@ describe("FirearmForm focusField (001 FR-038, US1-15)", () => {
     expect(document.querySelector("[data-highlight]")).toBeNull();
     expect(Element.prototype.scrollIntoView).not.toHaveBeenCalled();
     expect(screen.getByLabelText("Notes")).not.toHaveFocus();
+  });
+});
+
+// 023 FR-004, FR-009 (023 contracts/ui-review-dates.md §3, research.md §9).
+describe("FirearmForm value and verification dates (023 US1-7)", () => {
+  const saved = {
+    id: 1,
+    make: "Colt",
+    model: "Python",
+    serialNumber: "V1",
+    noSerialAttested: false,
+    caliber: ".357",
+    firearmTypeId: 1,
+    status: "active",
+    estimatedValue: 1250,
+    valueUpdatedOn: "2025-03-03",
+    verifiedOn: "2025-08-14",
+  } as Firearm;
+
+  it("fills Value updated with today as the amount changes, and puts back the saved day or clears it", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    const updated = screen.getByLabelText("Value updated");
+    expect(updated).toHaveValue("2025-03-03");
+    expect(screen.getByLabelText("Last verified")).toHaveValue("2025-08-14");
+
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+    await user.clear(amount);
+    await user.type(amount, "1250");
+    expect(updated).toHaveValue("2025-03-03");
+    await user.clear(amount);
+    expect(updated).toHaveValue("");
+  });
+
+  it("keeps a day the user typed when the amount changes, and sends both days", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm initialValues={saved} onSubmit={onSubmit} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.clear(updated);
+    await user.type(updated, "2026-03-01");
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue("2026-03-01");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      estimatedValue: 1300,
+      valueUpdatedOn: "2026-03-01",
+      verifiedOn: "2025-08-14",
+    });
+  });
+
+  it("dates a new firearm's value today, and leaves it never verified", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await user.type(screen.getByLabelText("Estimated replacement value"), "900");
+    await user.click(screen.getByRole("button", { name: "Add firearm" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      valueUpdatedOn: todayIso(),
+      verifiedOn: null,
+    });
+  });
+
+  it("refuses a future day and a value date without a value (023 FR-004, FR-010)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await user.type(screen.getByLabelText("Value updated"), "2025-01-01");
+    await user.type(screen.getByLabelText("Last verified"), tomorrowIso());
+    await user.click(screen.getByRole("button", { name: "Add firearm" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(await screen.findByText("Value updated needs an estimated value.")).toBeInTheDocument();
+    expect(screen.getByText("Last verified can't be in the future.")).toBeInTheDocument();
+  });
+
+  it.each([
+    ["unchanged", "1250"],
+    ["changed", "1300"],
+  ])("refuses a cleared Value updated with the amount %s", async (_, to) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm initialValues={saved} onSubmit={onSubmit} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, to);
+    await user.clear(screen.getByLabelText("Value updated"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Value updated needs a date while there is an estimated value."),
+    ).toBeInTheDocument();
+  });
+
+  it("keeps following the amount after Value updated is only tabbed through", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.click(updated);
+    await user.tab();
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it("puts back the saved day when the amount is reverted", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    await user.click(screen.getByRole("button", { name: /^Revert Estimated replacement value/ }));
+    expect(amount).toHaveValue("1250");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2025-03-03");
+  });
+
+  it("follows the amount again once Value updated is reverted", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const updated = screen.getByLabelText("Value updated");
+    await user.clear(updated);
+    await user.type(updated, "2026-03-01");
+    await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+    expect(updated).toHaveValue("2025-03-03");
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, "1300");
+    expect(updated).toHaveValue(todayIso());
+  });
+
+  it.each([
+    ["a changed amount on an undated value", null, "1300", () => todayIso()],
+    ["a changed amount on a dated value", "2025-03-03", "1300", () => todayIso()],
+    ["a cleared amount", "2025-03-03", "", () => ""],
+  ])(
+    "reverts Value updated to what follows %s (023 FR-002, FR-004)",
+    async (_, valueUpdatedOn, to, expected) => {
+      const user = userEvent.setup();
+      const onSubmit = vi.fn().mockResolvedValue(undefined);
+      render(<FirearmForm initialValues={{ ...saved, valueUpdatedOn }} onSubmit={onSubmit} />);
+      const amount = screen.getByLabelText("Estimated replacement value");
+      const updated = screen.getByLabelText("Value updated");
+      await user.clear(amount);
+      if (to) await user.type(amount, to);
+      await user.clear(updated);
+      await user.type(updated, "2026-03-01");
+      await user.click(screen.getByRole("button", { name: /^Revert Value updated/ }));
+      expect(updated).toHaveValue(expected());
+      await user.click(screen.getByRole("button", { name: "Save changes" }));
+      expect(onSubmit.mock.calls[0][0]).toMatchObject({
+        estimatedValue: to ? Number(to) : null,
+        valueUpdatedOn: expected() || null,
+      });
+    },
+  );
+
+  /** The draft a lock would keep, resumed in a new form. */
+  function resumeCurrentDraft() {
+    const values = structuredClone(currentDraft()!.values);
+    cleanup();
+    setResumedDraft({
+      formVersion: FORM_VERSION,
+      kind: "firearm",
+      mode: "edit",
+      targetId: 1,
+      label: "Colt Python (edit)",
+      values,
+    });
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+  }
+
+  it("keeps a typed day from resumed pending changes when the amount changes", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    const typed = screen.getByLabelText("Value updated");
+    await user.clear(typed);
+    await user.type(typed, "2026-03-01");
+    resumeCurrentDraft();
+    await user.clear(screen.getByLabelText("Estimated replacement value"));
+    await user.type(screen.getByLabelText("Estimated replacement value"), "1300");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2026-03-01");
+    setResumedDraft(null);
+  });
+
+  it("still follows the amount after resuming a day it filled in on an earlier date", async () => {
+    const user = userEvent.setup();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 0, 1, 12));
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    await user.clear(screen.getByLabelText("Estimated replacement value"));
+    await user.type(screen.getByLabelText("Estimated replacement value"), "1300");
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2026-01-01");
+    vi.useRealTimers();
+    resumeCurrentDraft();
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.type(amount, "0");
+    expect(screen.getByLabelText("Value updated")).toHaveValue(todayIso());
+    await user.click(screen.getByRole("button", { name: /^Revert Estimated replacement value/ }));
+    expect(screen.getByLabelText("Value updated")).toHaveValue("2025-03-03");
+    setResumedDraft(null);
+  });
+});
+
+// 027 contracts/ui.md: How acquired and Acquired from.
+describe("FirearmForm acquisition (027)", () => {
+  const how = () => screen.getByRole("combobox", { name: "How acquired" });
+  const from = () => screen.getByRole("combobox", { name: "Acquired from" });
+  const save = () => screen.getByRole("button", { name: /^(Add firearm|Save)/ });
+
+  async function choose(user: ReturnType<typeof userEvent.setup>, label: string) {
+    await user.click(how());
+    await user.click(await screen.findByRole("option", { name: label }));
+  }
+
+  const saved = {
+    id: 7,
+    make: "Colt",
+    model: "1911",
+    serialNumber: "C-1",
+    noSerialAttested: false,
+    caliber: ".45",
+    cartridge: null,
+    firearmTypeId: 1,
+    actionTypeId: null,
+    status: "active",
+    acquisitionType: "inherited",
+    acquisitionSource: "Family estate",
+  } as Firearm;
+
+  it("puts How acquired and the wider Acquired from before the date and price (027 US1-1)", () => {
+    render(<FirearmForm onSubmit={vi.fn()} />);
+
+    expect(how()).toHaveTextContent("Not recorded");
+    expect(from()).toHaveAttribute("placeholder", "Seller, shop, or person");
+    expect(from().closest("[data-field='acquisitionSource']")).toHaveClass("hd-form-span-3");
+    const order = [
+      how(),
+      from(),
+      screen.getByLabelText("Date acquired"),
+      screen.getByLabelText("Price paid"),
+    ];
+    for (let i = 1; i < order.length; i++) {
+      expect(
+        order[i - 1].compareDocumentPosition(order[i]) & Node.DOCUMENT_POSITION_FOLLOWING,
+      ).toBeTruthy();
+    }
+  });
+
+  it("follows the choice with the hint, keeping the other three fields (027 US1-3)", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm onSubmit={vi.fn()} />);
+    await user.type(from(), "Dana");
+    await user.type(screen.getByLabelText("Date acquired"), "2020-01-02");
+    await user.type(screen.getByLabelText("Price paid"), "450");
+
+    expect(from()).not.toHaveAccessibleDescription();
+    for (const [label, hint] of [
+      ["Bought", "The seller, shop or auction."],
+      ["Traded", "Who you traded with."],
+      ["Gift", "Who gave it to you."],
+      ["Inherited", "Whose estate, or who left it to you."],
+      ["Built", "Who supplied the receiver or main part, if anyone."],
+      ["Other", "Who or where it came from."],
+    ]) {
+      await choose(user, label);
+      expect(from()).toHaveAccessibleDescription(hint);
+    }
+
+    expect(from()).toHaveValue("Dana");
+    expect(screen.getByLabelText("Date acquired")).toHaveValue("2020-01-02");
+    expect(screen.getByLabelText("Price paid")).toHaveValue("450");
+  });
+
+  it("saves the choice, and a blank one as null (027 US1-2, US1-6)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+
+    await choose(user, "Gift");
+    await user.type(from(), "Dad");
+    await user.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      acquisitionType: "gifted",
+      acquisitionSource: "Dad",
+    });
+
+    await choose(user, "Not recorded");
+    await user.clear(from());
+    await user.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({
+      acquisitionType: null,
+      acquisitionSource: null,
+    });
+  });
+
+  it("marks a changed choice and reverts it (027 US1-5)", async () => {
+    const user = userEvent.setup();
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+    expect(how()).toHaveTextContent("Inherited");
+
+    await choose(user, "Bought");
+    await user.click(screen.getByRole("button", { name: /Revert How acquired/ }));
+
+    expect(how()).toHaveTextContent("Inherited");
+  });
+
+  it("suggests and snaps Acquired from as the other entry fields do (027 US3-1, US3-2)", async () => {
+    const user = userEvent.setup();
+    suggestEntries.mockResolvedValue([
+      { value: "Ridgeline Arms", inCatalog: false, useCount: 3, caliber: null },
+    ]);
+    settleEntry.mockResolvedValue({
+      value: "Ridgeline Arms",
+      changedBy: "record",
+      derivedCaliber: null,
+    });
+    render(<FirearmForm onSubmit={vi.fn()} />);
+
+    await user.type(from(), "ridgeline  arms");
+    expect(
+      await screen.findByRole("option", { name: "Ridgeline Arms 3 in collection" }),
+    ).toBeInTheDocument();
+    expect(suggestEntries).toHaveBeenLastCalledWith(
+      "acquisitionSource",
+      "ridgeline  arms",
+      undefined,
+    );
+    await user.tab();
+
+    await waitFor(() => expect(from()).toHaveValue("Ridgeline Arms"));
+    expect(settleEntry).toHaveBeenCalledWith("acquisitionSource", "ridgeline  arms");
+    expect(from()).toHaveAccessibleDescription(
+      "Changed to “Ridgeline Arms”, as already in your collection.",
+    );
+  });
+
+  it("keeps a saved control character until Acquired from changes (027 US3-4, US3-5)", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <FirearmForm
+        initialValues={{ ...saved, acquisitionSource: "Old\tshop" }}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    await choose(user, "Bought");
+    await user.click(save());
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0].acquisitionSource).toBe("Old\tshop");
+
+    fireEvent.change(from(), { target: { value: "New\tshop" } });
+    await user.click(save());
+    expect(
+      await screen.findByText("Acquired from can't contain control characters."),
+    ).toBeInTheDocument();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
+  });
+
+  // 027 US2-3, 027 research.md §6: pending changes kept before How acquired.
+  it("resumes a draft that has no How acquired with the record's (027 US2-3)", () => {
+    setResumedDraft({
+      formVersion: FORM_VERSION,
+      kind: "firearm",
+      mode: "edit",
+      targetId: 7,
+      label: "Colt 1911 (edit)",
+      values: { acquisitionSource: "Half typed" },
+    });
+
+    render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);
+
+    expect(from()).toHaveValue("Half typed");
+    expect(how()).toHaveTextContent("Inherited");
+    setResumedDraft(null);
   });
 });

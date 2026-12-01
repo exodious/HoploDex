@@ -28,6 +28,10 @@ function summary(overrides: Partial<FirearmSummary>): FirearmSummary {
     thumbnailPhotoId: null,
     genericThumbnailKey: "handgun",
     estimatedValue: 500,
+    valueUpdatedOn: null,
+    verifiedOn: null,
+    valueOverdue: false,
+    verificationDue: false,
     insuranceWarning: "none",
     insurancePolicyId: null,
     scheduledCoverageAmount: null,
@@ -196,7 +200,7 @@ describe("BrowseList action", () => {
     expect(screen.getByRole("columnheader", { name: "Type" })).toBeInTheDocument();
   });
 
-  it("offers Group by in the order Type, Action, Caliber, Cartridge, Make, Origin, Registered as, Registered to", () => {
+  it("offers Group by in the order Type, Action, Caliber, Cartridge, Make, Origin, Registered as, Registered to, How acquired, Acquired from", () => {
     expect(GROUP_BY_OPTIONS.map((option) => option.label)).toEqual([
       "Type",
       "Action",
@@ -206,6 +210,8 @@ describe("BrowseList action", () => {
       "Origin",
       "Registered as",
       "Registered to",
+      "How acquired",
+      "Acquired from",
     ]);
     expect(GROUP_BY_OPTIONS.find((option) => option.label === "Action")?.value).toBe("action_type");
   });

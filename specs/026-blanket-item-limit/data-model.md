@@ -1,6 +1,6 @@
 # Data Model: Unscheduled Coverage Limits
 
-## `insurance_policies` (new step `0006_unscheduled_limits`)
+## `insurance_policies` (new step `0008_unscheduled_limits`)
 
 | Column | Type | Meaning |
 |---|---|---|

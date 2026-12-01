@@ -1,3 +1,4 @@
+import type { ReviewPeriods } from "../review/types";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import { CommandFailure } from "../../services/tauriClient";
@@ -44,6 +45,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
     useState<RegistrationClassesOutput>(NO_REGISTRATION_CLASSES);
   const [registrationClassesFailed, setRegistrationClassesFailed] = useState(false);
   const [summary, setSummary] = useState<ValueSummary | null>(null);
+  const [reviewPeriods, setReviewPeriods] = useState<ReviewPeriods | undefined>(undefined);
   const [policies, setPolicies] = useState<InsurancePolicy[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +60,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
         insuranceService.listInsurancePolicies(scope),
       ]);
       setFirearms(listing.groups.flatMap((group) => group.firearms));
+      setReviewPeriods(listing.reviewPeriods);
       setAccessories(accessoryListing.groups.flatMap((group) => group.accessories));
       setSummary(valueSummary);
       setPolicies(policyList);
@@ -157,6 +160,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       error,
       revision,
       refresh,
+      reviewPeriods,
     }),
     [
       firearms,
@@ -175,6 +179,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       error,
       revision,
       refresh,
+      reviewPeriods,
     ],
   );
 

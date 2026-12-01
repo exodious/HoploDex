@@ -20,7 +20,8 @@ pub(crate) fn is_blank(value: &Option<String>) -> bool {
 /// serial number, a finish, a source or recipient, a firearm's origin
 /// details, and a policy's names, number and contacts (008 research.md §10).
 /// The entry fields keep their own 100
-/// (`services::entry_text::MAX_ENTRY_CHARS`). The frontend repeats it as
+/// (`services::entry_text::MAX_ENTRY_CHARS`), apart from Acquired from, which
+/// takes this one (027 FR-011). The frontend repeats it as
 /// `MAX_SHORT_TEXT_CHARS` in `src/lib/textLimits.ts`; the two must agree.
 pub const MAX_SHORT_TEXT_CHARS: usize = 200;
 
@@ -206,6 +207,49 @@ pub(crate) struct DispositionFields<'a> {
     pub disposition_recipient: &'a Option<String>,
     pub disposition_date: &'a Option<String>,
     pub disposition_price: Option<i64>,
+}
+
+/// 023 FR-004, FR-009, FR-010: the value date and the verification date are
+/// past or present days, and a value date needs a value. The day a save stores
+/// is worked out in the command (`services::review_dates::value_date_to_store`).
+pub(crate) fn check_review_dates(
+    estimated_value: Option<i64>,
+    value_updated_on: &Option<String>,
+    verified_on: &Option<String>,
+    today: NaiveDate,
+    errors: &mut FieldErrors,
+) {
+    if checked_review_day("valueUpdatedOn", "Value updated", value_updated_on, today, errors)
+        .is_some()
+        && estimated_value.is_none()
+    {
+        errors.insert("valueUpdatedOn".into(), "Value updated needs an estimated value.".into());
+    }
+    checked_review_day("verifiedOn", "Last verified", verified_on, today, errors);
+}
+
+/// [`checked_date`], held to exactly the `YYYY-MM-DD` the 023 columns' CHECK
+/// stores, so a day chrono reads more loosely ("2025-1-1", a signed year) is
+/// the field's message rather than a refused write: on import that would
+/// stop every row after it (023 FR-010, FR-021).
+pub(crate) fn checked_review_day(
+    field: &str,
+    label: &str,
+    value: &Option<String>,
+    today: NaiveDate,
+    errors: &mut FieldErrors,
+) -> Option<NaiveDate> {
+    let day = checked_date(field, label, value, today, errors)?;
+    let text = value.as_deref().unwrap_or_default().trim();
+    let plain = text.len() == 10
+        && text.bytes().enumerate().all(|(i, b)| matches!(i, 4 | 7) == (b == b'-'))
+        && text.bytes().enumerate().all(|(i, b)| matches!(i, 4 | 7) || b.is_ascii_digit());
+    if plain {
+        Some(day)
+    } else {
+        errors.insert(field.into(), format!("{label} must be a date in YYYY-MM-DD format."));
+        None
+    }
 }
 
 /// 001 FR-003/FR-004: both dates are judged against the user's local date, and

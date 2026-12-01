@@ -155,6 +155,7 @@ The collector exports the collection and sees cartridge and action type columns 
 
 - **FR-009**: The make, model, cartridge and caliber fields MUST offer a suggestion list below the field while the user types, which narrows as they type. Suggestions are only offered: nothing is applied unless the user picks it, and any value within the entry rules (FR-015) may be kept as typed.
   _Amended by [spec 006](../006-accessory-links/spec.md): the suggestion sources are the distinct values across firearms and accessories together (006 FR-003)._
+  _Amended by [spec 027](../027-acquisition-source/spec.md): Acquired from also offers suggestions and snapping (027 FR-008, FR-009)._
 - **FR-010**: Suggestions MUST be drawn, at the time they are shown, from (a) the distinct values of that field across all firearms in the open database, active and disposed, and (b) for cartridge, the catalog's cartridge names, and for caliber, the catalog's calibers. Values are deduplicated ignoring case and the variants of FR-013, so each appears once; when both sources have it, the catalog's spelling is shown. Make and model draw on the user's records only.
   _Amended by [spec 006](../006-accessory-links/spec.md): the suggestion sources are the distinct values across firearms and accessories together (006 FR-003)._
 - **FR-011**: A value typed but never saved on a firearm MUST NOT be suggested. A value used only by deleted firearms MUST NOT be suggested or otherwise remain usable by this feature (constitution V); the suggestion sources keep no copy of their own.
@@ -165,6 +166,7 @@ The collector exports the collection and sees cartridge and action type columns 
   _Amended by [spec 006](../006-accessory-links/spec.md): the suggestion sources are the distinct values across firearms and accessories together (006 FR-003)._
 - **FR-014**: Snapping MUST apply only to values being entered or changed (on a form or on import). Values already saved on existing records MUST NOT be rewritten, including when a record is edited without changing that field.
 - **FR-015**: Make, model, cartridge and caliber MUST accept any text that, once surrounding whitespace is trimmed, is at most 100 characters long and contains no control characters; make, model and caliber MUST also be non-empty. Nothing requires a value to be in the catalog or on record.
+  _Amended by [spec 027](../027-acquisition-source/spec.md): Acquired from takes these rules with a maximum of 200 characters (027 FR-011)._
 - **FR-016**: Each suggestion MUST show whether it comes from the built-in catalog or from the user's own records, so built-in entries also serve as a guide to how a cartridge can be written. The list MUST be operable with the keyboard alone (move, pick, dismiss) and announced to assistive technology (constitution III, WCAG 2.1 AA).
 
 **Action type**

@@ -1,18 +1,30 @@
 import { Button, Icon, Menu, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "../../components";
+import type { ReviewPeriods } from "../review/types";
+import { overAgo } from "./reviewWords";
 import { filtersOn } from "./types";
-import type { Filters, PhotoFilter } from "./types";
+import type { Filters, PhotoFilter, ReviewFilter } from "./types";
 
 export interface FilterMenuProps extends Filters {
   /** The records the page lists, for the "Disposed …" heading. */
   noun: "firearms" | "accessories";
+  /** 023 FR-013: the database's periods, which word the date choices. */
+  periods: ReviewPeriods;
   onChange: (patch: Partial<Filters>) => void;
 }
 
 /** The list pages' "Filter" control: a button saying how many filters are on
  * that opens a menu of two radio groups, built as the "Group by" menu is
  * (021 contracts/ui-filters.md §2, research.md §4). */
-export function FilterMenu({ noun, includeDisposed, photos, onChange }: FilterMenuProps) {
-  const on = filtersOn({ includeDisposed, photos });
+export function FilterMenu({
+  noun,
+  periods,
+  includeDisposed,
+  photos,
+  valueUpdated,
+  lastVerified,
+  onChange,
+}: FilterMenuProps) {
+  const on = filtersOn({ includeDisposed, photos, valueUpdated, lastVerified });
   const state = on === 0 ? "None" : `${on} on`;
   return (
     <Menu
@@ -41,6 +53,26 @@ export function FilterMenu({ noun, includeDisposed, photos, onChange }: FilterMe
         <MenuRadioItem value="any">Any</MenuRadioItem>
         <MenuRadioItem value="with">With photos</MenuRadioItem>
         <MenuRadioItem value="without">Without photos</MenuRadioItem>
+      </MenuRadioGroup>
+      {/* 023 FR-014 (023 contracts/ui-review-dates.md §6): two choices each,
+          worded with the database's periods, so the menu grows by little. */}
+      <MenuSeparator />
+      <MenuRadioGroup
+        value={valueUpdated}
+        onValueChange={(value) => onChange({ valueUpdated: value as ReviewFilter })}
+        label="Value updated"
+      >
+        <MenuRadioItem value="any">Any</MenuRadioItem>
+        <MenuRadioItem value="over">{overAgo(periods.valueMonths)}</MenuRadioItem>
+      </MenuRadioGroup>
+      <MenuSeparator />
+      <MenuRadioGroup
+        value={lastVerified}
+        onValueChange={(value) => onChange({ lastVerified: value as ReviewFilter })}
+        label="Last verified"
+      >
+        <MenuRadioItem value="any">Any</MenuRadioItem>
+        <MenuRadioItem value="over">{overAgo(periods.verificationMonths)}</MenuRadioItem>
       </MenuRadioGroup>
     </Menu>
   );

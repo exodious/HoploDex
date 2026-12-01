@@ -13,7 +13,7 @@ use rusqlite::Connection;
 use rust_xlsxwriter::{Format, Note, Workbook};
 
 use crate::commands::CommandError;
-use crate::models::firearm::{Condition, Origin};
+use crate::models::firearm::{AcquisitionType, Condition, Origin};
 use crate::services::spreadsheet::{
     ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, TableKind,
     export_error, write_csv_table,
@@ -172,8 +172,19 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
             .to_owned(),
         (_, "status") => "Optional. active (the default) or disposed.".to_owned(),
         (_, "estimated_value") => format!("Optional. {DOLLARS}"),
+        // 023 contracts/spreadsheet-format.md "The blank import spreadsheet".
+        (_, "value_updated") => format!(
+            "Optional. The day the estimated value was set or last checked, {DATE} Leave blank to use the import's day."
+        ),
+        (_, "last_verified") => format!(
+            "Optional. The day you last saw the item in person, {DATE} Leave blank if never."
+        ),
+        (_, "acquisition_type") => format!(
+            "Optional. How it was acquired. {}",
+            one_of(AcquisitionType::ALL.iter().map(AcquisitionType::as_str))
+        ),
         (_, "acquisition_source") => {
-            "Optional. Where it came from, for example a shop or a person.".to_owned()
+            "Optional. Who or where it came from, for example a shop or a person.".to_owned()
         }
         (_, "acquisition_date") => format!("Optional. The date it was acquired, {DATE}"),
         (_, "acquisition_price") => format!("Optional. {DOLLARS}"),

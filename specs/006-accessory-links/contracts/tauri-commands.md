@@ -136,6 +136,8 @@ _Amended by [spec 021](../../021-photo-filter/contracts/tauri-commands.md): `Lis
 
 _Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#list_accessories): `ListAccessoriesInput` gains `sort` (no `year_of_manufacture`), and `AccessorySummary` gains `sortValue`._
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md): `AccessoryInput` and `Accessory` gain `valueUpdatedOn` and `verifiedOn`, and `AccessorySummary` the two days and whether each is out of date._
+
 Each mirrors its firearm counterpart, with the same session gating, error
 codes and transaction behavior.
 

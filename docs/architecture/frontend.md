@@ -110,9 +110,9 @@ backend lays the PDF's child web view over, reporting its bounds),
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
 line a row and a tile show for the value they are sorted by; each page passes
-its own `SortOption`s), `FilterMenu` (the Filter menu's disposed and photo
-choices, and `ResetAllButton`, which clears the search and the filters; spec
-021), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
+its own `SortOption`s), `FilterMenu` (the Filter menu's disposed, photo and
+date choices, and `ResetAllButton`, which clears the search and the filters;
+021, 023), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
 Insurance page's search uses too, 024),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
@@ -122,6 +122,30 @@ row stick under the top bar; a column the narrow window drops is named
 the same across batches; otherwise every 150-row batch renders every mounted row
 again (`renderLimit.ts`'s `useRenderLimit` resets the limit in the render that
 sees a new search, grouping, filter or sort, not in an effect).
+
+The row selection (023 FR-007, 023 research.md §7) is general, for every bulk
+action: `selection.ts`'s `useSelection` holds the page's selected records as
+`kind:id` keys and drops those the list stops holding, and it lives in the page,
+so leaving the page clears it. `GroupedTable` takes a `selection` (its
+`isSelected`, and a `toggle` and `label` kept stable apart from it, so a tick
+renders only its own row) and draws a first column of
+`Checkbox`es (`hideLabel`: the row names each box); the tiles draw the same box
+in a corner. `SelectionBar` sits between the toolbar and the list while anything
+is selected and holds the bulk actions, Mark verified today, behind a
+`ConfirmDialog` (a bulk edit, constitution III), with Undo. A later bulk action
+is a button there. `reviewWords.ts` words 023's dates and periods for the
+record pages, the lists, the bar and the Insurance page alike, and
+`features/review/` holds the record pages' Still current and Mark verified
+(`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
+three commands' wrappers.
+
+The Filter menu's two date groups (023 FR-014) are part of `Filters` in
+`browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and
+Reset all count and clear them with the rest; their choices are worded from the
+database's periods (`reviewPeriods`, which `list_firearms` and `list_accessories`
+return). While a date filter is on, or the list is sorted by a date (022's
+Sort by gains both), `reviewLinesFor` names the lines the lists and tiles add
+under each record, after 022's sort line (`ReviewLines.tsx`, 023 FR-012).
 
 Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.
