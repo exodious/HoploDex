@@ -16,7 +16,8 @@ use crate::commands::mounts::ops as mount_ops;
 use crate::models::accessory::{AccessoryInput, validate_accessory_input};
 use crate::models::database::OperationKind;
 use crate::models::firearm::{
-    Condition, DispositionType, FirearmInput, FirearmStatus, Origin, validate_firearm_input,
+    AcquisitionType, Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
+    validate_firearm_input,
 };
 use crate::models::insurance_policy::{InsurancePolicyInput, validate_insurance_policy_input};
 use crate::models::record::{DocumentOwner, MountedEntry, RecordLabel, RecordRef};
@@ -1355,6 +1356,10 @@ pub mod ops {
                 status: firearm.status.as_str().to_string(),
                 estimated_value: dollars_to_string(firearm.estimated_value),
                 value_updated: firearm.value_updated_on.clone().unwrap_or_default(),
+                acquisition_type: firearm
+                    .acquisition_type
+                    .map(|how| how.as_str().to_string())
+                    .unwrap_or_default(),
                 acquisition_source: firearm.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: firearm.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(firearm.acquisition_price),
@@ -1421,6 +1426,10 @@ pub mod ops {
                 status: accessory.status.as_str().to_string(),
                 estimated_value: dollars_to_string(accessory.estimated_value),
                 value_updated: accessory.value_updated_on.clone().unwrap_or_default(),
+                acquisition_type: accessory
+                    .acquisition_type
+                    .map(|how| how.as_str().to_string())
+                    .unwrap_or_default(),
                 acquisition_source: accessory.acquisition_source.clone().unwrap_or_default(),
                 acquisition_date: accessory.acquisition_date.clone().unwrap_or_default(),
                 acquisition_price: dollars_to_string(accessory.acquisition_price),
@@ -1502,6 +1511,21 @@ pub mod ops {
 
     fn parse_bool(value: &Option<String>) -> bool {
         matches!(value.as_deref().map(str::to_uppercase).as_deref(), Some("TRUE"))
+    }
+
+    /// 027 FR-016: a stored value or the shown name, in any letter case.
+    fn parse_acquisition_type(value: &str) -> Result<AcquisitionType, String> {
+        AcquisitionType::ALL
+            .into_iter()
+            .find(|how| {
+                how.as_str().eq_ignore_ascii_case(value) || how.label().eq_ignore_ascii_case(value)
+            })
+            .ok_or_else(|| {
+                format!(
+                    "acquisition_type must be bought, traded, gifted, inherited, built or other, \
+                     not {value:?}."
+                )
+            })
     }
 
     fn parse_disposition_type(value: &str) -> Result<DispositionType, String> {
@@ -1603,6 +1627,7 @@ pub mod ops {
                 EntryField::Caliber => self.caliber.as_deref(),
                 EntryField::RegistrationForm => self.registration_form.as_deref(),
                 EntryField::RegisteredTo => self.registered_to.as_deref(),
+                EntryField::AcquisitionSource => self.acquisition_source.as_deref(),
             }
         }
 
@@ -1614,6 +1639,7 @@ pub mod ops {
                 EntryField::Caliber => &mut self.caliber,
                 EntryField::RegistrationForm => &mut self.registration_form,
                 EntryField::RegisteredTo => &mut self.registered_to,
+                EntryField::AcquisitionSource => &mut self.acquisition_source,
             };
             *slot = Some(value);
         }
@@ -1626,6 +1652,7 @@ pub mod ops {
                 EntryField::Model => self.model.as_deref(),
                 EntryField::Cartridge => self.cartridge.as_deref(),
                 EntryField::Caliber => self.caliber.as_deref(),
+                EntryField::AcquisitionSource => self.acquisition_source.as_deref(),
                 EntryField::RegistrationForm | EntryField::RegisteredTo => None,
             }
         }
@@ -1636,13 +1663,14 @@ pub mod ops {
                 EntryField::Model => &mut self.model,
                 EntryField::Cartridge => &mut self.cartridge,
                 EntryField::Caliber => &mut self.caliber,
+                EntryField::AcquisitionSource => &mut self.acquisition_source,
                 EntryField::RegistrationForm | EntryField::RegisteredTo => return,
             };
             *slot = Some(value);
         }
     }
 
-    /// The snapping context of one import (004 research.md §12): the four fields'
+    /// The snapping context of one import (004 research.md §12): the entry fields'
     /// vocabularies as they were on record when the import started, in
     /// firearms and accessories together, and the sheets' own majority
     /// spellings across both tables. Rows added by the import never enter
@@ -1751,6 +1779,7 @@ pub mod ops {
                 EntryField::Cartridge,
                 EntryField::RegistrationForm,
                 EntryField::RegisteredTo,
+                EntryField::AcquisitionSource,
             ],
         )?;
 
@@ -1802,7 +1831,13 @@ pub mod ops {
             raw,
             &mut row,
             &mut settled,
-            &[EntryField::Make, EntryField::Model, EntryField::Cartridge, EntryField::Caliber],
+            &[
+                EntryField::Make,
+                EntryField::Model,
+                EntryField::Cartridge,
+                EntryField::Caliber,
+                EntryField::AcquisitionSource,
+            ],
         )?;
         if raw.caliber.is_none()
             && let Some(cartridge) = row.cartridge.clone()
@@ -2019,6 +2054,8 @@ pub mod ops {
 
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
+        let acquisition_type =
+            raw.acquisition_type.as_deref().map(parse_acquisition_type).transpose()?;
 
         let insurance_policy_id =
             policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "firearm")?;
@@ -2052,6 +2089,7 @@ pub mod ops {
             // 023 FR-021: a blank value date follows 023 FR-002 in the save.
             value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
+            acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
@@ -2135,6 +2173,8 @@ pub mod ops {
         };
         let disposition_type =
             raw.disposition_type.as_deref().map(parse_disposition_type).transpose()?;
+        let acquisition_type =
+            raw.acquisition_type.as_deref().map(parse_acquisition_type).transpose()?;
         let insurance_policy_id =
             policy_for_row(conn, policies, raw.insurance_policy_name.as_deref(), "accessory")?;
 
@@ -2151,6 +2191,7 @@ pub mod ops {
             // 023 FR-021: a blank value date follows 023 FR-002 in the save.
             value_updated_on: parse_import_date("value_updated", &raw.value_updated)?,
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
+            acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,

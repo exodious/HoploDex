@@ -811,9 +811,21 @@ const FIREARM_INDEXED: &[IndexedColumn] = &[
     ("registration_class_id", "registered_as", "4", "5", "Any other weapon", "Machine gun"),
     ("registration_form", "registration_form", "'oldform'", "'newform'", "oldform", "newform"),
     ("registered_to", "registered_to", "'oldowner'", "'newowner'", "oldowner", "newowner"),
+    // 027 FR-012.
+    (
+        "acquisition_source",
+        "acquisition_source",
+        "'oldsource'",
+        "'newsource'",
+        "oldsource",
+        "newsource",
+    ),
+    ("acquisition_type", "acquisition_type_name", "'inherited'", "'traded'", "Inherited", "Traded"),
 ];
 
 const ACCESSORY_INDEXED: &[IndexedColumn] = &[
+    // 027 FR-012.
+    ("acquisition_type", "acquisition_type_name", "'inherited'", "'traded'", "Inherited", "Traded"),
     ("accessory_kind_id", "kind_name", "1", "3", "Optic", "Magazine"),
     ("make", "make", "'oldmake'", "'newmake'", "oldmake", "newmake"),
     ("model", "model", "'oldmodel'", "'newmodel'", "oldmodel", "newmodel"),

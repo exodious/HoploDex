@@ -21,7 +21,7 @@ use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{
-    Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
+    AcquisitionType, Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
 };
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
@@ -148,6 +148,7 @@ pub fn base(make: &str, model: &str, serial: &str, caliber: &str, type_id: i64) 
         estimated_value: None,
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
@@ -349,6 +350,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(550),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-03-14"),
         acquisition_price: Some(529),
@@ -437,6 +439,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(380),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Gun show"),
         acquisition_date: text("2018-09-02"),
         acquisition_price: Some(340),
@@ -474,6 +477,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(1_900),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2020-02-08"),
         acquisition_price: Some(1_749),
@@ -504,6 +508,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(600),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Traded),
         acquisition_source: text("Dana Whitfield"),
         acquisition_date: text("2025-10-11"),
         acquisition_price: Some(500),
@@ -517,6 +522,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(1_600),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Civilian Marksmanship Program"),
         acquisition_date: text("2016-05-19"),
         acquisition_price: Some(1_050),
@@ -548,6 +554,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         value_updated_on: None,
         verified_on: None,
         acquisition_date: text("2023-06-10"),
+        acquisition_type: Some(AcquisitionType::Built),
         ..base("Homebuilt", "AR-15 80% Lower Build", "", "5.56 NATO", RIFLE)
     });
 
@@ -566,6 +573,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         finish: text("Blued"),
         condition: Some(Condition::Poor),
         action_type_id: Some(PERCUSSION),
+        acquisition_type: Some(AcquisitionType::Other),
         ..base("Pedersoli", "1858 Remington Replica", "", ".44 black powder", OTHER)
     });
     photos(remington_replica, &[seed_photo!("remington-new-model-army.jpg")]);
@@ -605,6 +613,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         verified_on: None,
         acquisition_date: text("2017-12-01"),
         action_type_id: Some(LEVER_ACTION),
+        acquisition_type: Some(AcquisitionType::Gifted),
         ..base("Henry", "Big Boy", "BB0123456", ".44 Magnum", RIFLE)
     });
 
@@ -700,6 +709,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(2_400),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: None,
         acquisition_source: text("Inherited"),
         acquisition_date: text("2009-06-01"),
         insurance_policy_id: Some(policies.vault),
@@ -792,6 +802,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(1200),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Inherited),
         acquisition_source: text("Family estate"),
         acquisition_date: text("2015-08-14"),
         origin: Some(Origin::Reimported),
@@ -804,6 +815,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(850),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2022-05-02"),
         acquisition_price: Some(799),
@@ -827,6 +839,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(720),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-03-19"),
         acquisition_price: Some(650),
@@ -850,6 +863,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(480),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Online auction"),
         acquisition_date: text("2020-10-02"),
         origin: Some(Origin::Imported),
@@ -867,6 +881,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(600),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2019-06-01"),
         acquisition_price: Some(560),
@@ -885,6 +900,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(450),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Estate sale"),
         acquisition_date: text("2016-05-20"),
         origin: Some(Origin::Domestic),
@@ -896,6 +912,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(470),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Gun show"),
         acquisition_date: text("2018-09-08"),
         origin: Some(Origin::Domestic),
@@ -913,6 +930,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(700),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-11-02"),
         origin: Some(Origin::Imported),
@@ -937,6 +955,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         estimated_value: Some(710),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2021-11-09"),
         origin: Some(Origin::Imported),
@@ -1053,6 +1072,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         value_updated_on: None,
         verified_on: None,
         cartridge: text(".300 Winchester Magnum"),
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2025-09-12"),
         overall_length_hundredths: Some(690),
@@ -1215,6 +1235,7 @@ pub fn bare_accessory(kind: i64, make: &str, model: &str) -> AccessoryInput {
         estimated_value: None,
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
@@ -1274,6 +1295,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(1_000),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Ridgeline Arms"),
         acquisition_date: text("2024-03-16"),
         acquisition_price: Some(1_100),
@@ -1310,6 +1332,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         verified_on: None,
         acquisition_date: text("2023-11-02"),
         acquisition_price: Some(130),
+        acquisition_type: Some(AcquisitionType::Gifted),
         ..bare(KIND_LIGHT, "Streamlight", "TLR-7 Sub")
     });
     // A pair of magazines kept together is one record, with the count in its
@@ -1321,6 +1344,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(180),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Bought),
         acquisition_source: text("Estate sale"),
         acquisition_date: text("2020-08-22"),
         ..bare(KIND_MAGAZINE, "Walther", "P38 magazines, pair")
@@ -1335,6 +1359,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         value_updated_on: None,
         verified_on: None,
         acquisition_date: text("2022-05-14"),
+        acquisition_type: Some(AcquisitionType::Built),
         ..bare(KIND_UPPER, "Aero Precision", "M4E1 upper receiver")
     });
     add(AccessoryInput {
@@ -1343,6 +1368,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(200),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Traded),
         ..bare(KIND_BARREL, "Criterion", "Hybrid 16 in barrel")
     });
     add(AccessoryInput {
@@ -1365,6 +1391,7 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         estimated_value: Some(300),
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: Some(AcquisitionType::Inherited),
         ..bare(KIND_CONVERSION, "CMMG", "Banshee .22 LR conversion kit")
     });
     add(AccessoryInput {
@@ -1386,7 +1413,10 @@ pub fn seed_accessories(conn: &Connection, policies: &Policies, glock: i64, mode
         verified_on: None,
         ..bare(KIND_SLING, "Magpul", "MS4 two-point sling")
     });
-    add(bare(KIND_CASE, "Pelican", "1500 case"));
+    add(AccessoryInput {
+        acquisition_type: Some(AcquisitionType::Other),
+        ..bare(KIND_CASE, "Pelican", "1500 case")
+    });
     add(AccessoryInput {
         notes: text("Box of spare springs, pins and a cleaning rod."),
         estimated_value: Some(25),

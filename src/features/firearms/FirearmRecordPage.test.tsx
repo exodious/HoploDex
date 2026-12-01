@@ -72,6 +72,7 @@ const firearm: FirearmDetail = {
   estimatedValue: 1250,
   valueUpdatedOn: null,
   verifiedOn: null,
+  acquisitionType: null,
   acquisitionSource: null,
   acquisitionDate: null,
   acquisitionPrice: null,
@@ -1131,5 +1132,16 @@ describe("FirearmRecordPage value and verification dates (023 US1, US3)", () => 
     expect(screen.getByText("May 5, 2024")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /still current/ })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: /^Mark .* verified$/ })).not.toBeInTheDocument();
+  });
+});
+
+describe("FirearmRecordPage acquisition (027 US1-4, FR-006)", () => {
+  it("shows How acquired as Not recorded above Acquired from", async () => {
+    getFirearm.mockReset().mockResolvedValue({ ...firearm, acquisitionSource: "Gun show" });
+    renderPage();
+
+    const how = await screen.findByText("How acquired", { selector: "dt" });
+    expect(how.nextElementSibling).toHaveTextContent("Not recorded");
+    expect(how.parentElement!.nextElementSibling).toHaveTextContent("Acquired fromGun show");
   });
 });

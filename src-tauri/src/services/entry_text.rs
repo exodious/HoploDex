@@ -1,5 +1,5 @@
 //! The entry key and the entry rules for make, model, cartridge and caliber
-//! (004 research.md §3 and §9).
+//! (004 research.md §3 and §9) and the fields added to them since.
 //!
 //! Two values are same-notation variants (004 FR-013) exactly when their
 //! [`entry_key`]s are equal. Suggestion deduplication, matching, snapping in
@@ -9,11 +9,15 @@
 use serde::{Deserialize, Serialize};
 use unicode_normalization::UnicodeNormalization;
 
-/// 004 FR-015: the longest value, in characters, the four fields accept.
+use crate::models::rules::MAX_SHORT_TEXT_CHARS;
+
+/// 004 FR-015: the longest value, in characters, an entry field accepts, unless
+/// [`EntryField::max_chars`] gives it another.
 pub const MAX_ENTRY_CHARS: usize = 100;
 
-/// The six fields with suggestions and snapping (004 FR-009; 005 research.md §7
-/// adds the registration form and "Registered to").
+/// The seven fields with suggestions and snapping (004 FR-009; 005 research.md
+/// §7 adds the registration form and "Registered to"; 027 FR-008 adds
+/// "Acquired from").
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum EntryField {
@@ -23,16 +27,18 @@ pub enum EntryField {
     Caliber,
     RegistrationForm,
     RegisteredTo,
+    AcquisitionSource,
 }
 
 impl EntryField {
-    pub const ALL: [EntryField; 6] = [
+    pub const ALL: [EntryField; 7] = [
         Self::Make,
         Self::Model,
         Self::Cartridge,
         Self::Caliber,
         Self::RegistrationForm,
         Self::RegisteredTo,
+        Self::AcquisitionSource,
     ];
 
     /// The `firearms` column, which is also the spreadsheet column. The IPC
@@ -45,6 +51,7 @@ impl EntryField {
             Self::Caliber => "caliber",
             Self::RegistrationForm => "registration_form",
             Self::RegisteredTo => "registered_to",
+            Self::AcquisitionSource => "acquisition_source",
         }
     }
 
@@ -54,6 +61,7 @@ impl EntryField {
         match self {
             Self::RegistrationForm => "registrationForm",
             Self::RegisteredTo => "registeredTo",
+            Self::AcquisitionSource => "acquisitionSource",
             other => other.column(),
         }
     }
@@ -67,6 +75,16 @@ impl EntryField {
             Self::Caliber => "Caliber",
             Self::RegistrationForm => "Form",
             Self::RegisteredTo => "Registered to",
+            Self::AcquisitionSource => "Acquired from",
+        }
+    }
+
+    /// The longest value, in characters. Acquired from keeps the maximum it
+    /// had before it became an entry field (027 FR-011).
+    pub fn max_chars(&self) -> usize {
+        match self {
+            Self::AcquisitionSource => MAX_SHORT_TEXT_CHARS,
+            _ => MAX_ENTRY_CHARS,
         }
     }
 
@@ -285,17 +303,18 @@ pub fn initialism(text: &str) -> String {
     words(text).iter().filter_map(|word| word.chars().next()).collect()
 }
 
-/// 004 FR-015: once trimmed, at most [`MAX_ENTRY_CHARS`] characters (Unicode
-/// scalar values) and no control characters (Unicode `Cc`); make, model and
-/// caliber must also be non-empty. The message names the field.
+/// 004 FR-015: once trimmed, at most [`EntryField::max_chars`] characters
+/// (Unicode scalar values) and no control characters (Unicode `Cc`); make, model
+/// and caliber must also be non-empty. The message names the field.
 pub fn check_entry_text(field: EntryField, value: &str) -> Result<(), String> {
     let value = value.trim();
     let label = field.label();
     if value.is_empty() {
         return if field.required() { Err(format!("{label} is required.")) } else { Ok(()) };
     }
-    if value.chars().count() > MAX_ENTRY_CHARS {
-        return Err(format!("{label} can be at most {MAX_ENTRY_CHARS} characters."));
+    let max = field.max_chars();
+    if value.chars().count() > max {
+        return Err(format!("{label} can be at most {max} characters."));
     }
     if value.chars().any(char::is_control) {
         return Err(format!("{label} can't contain control characters."));

@@ -67,18 +67,22 @@ import { recordKey } from "../mounts/recordKey";
 import { recordNameText } from "../mounts/recordNames";
 import type { MountDetail, RecordLabel } from "../mounts/types";
 import { EntryField } from "./EntryField";
-import { entryTextError, snapNote } from "./entryText";
+import { controlCharacterError, entryTextError, snapNote } from "./entryText";
 import { settleEntry } from "./firearmsService";
 import {
+  ACQUISITION_FROM_HINTS,
+  ACQUISITION_TYPE_OPTIONS,
   CONDITION_OPTIONS,
   DISPOSITION_TYPE_OPTIONS,
   ORIGIN_OPTIONS,
+  acquisitionTypeLabel,
   cartridgeLabel,
   conditionLabel,
   firearmTypeOption,
   originLabel,
 } from "./types";
 import type {
+  AcquisitionType,
   ActionType,
   ActionTypesOutput,
   Condition,
@@ -112,6 +116,7 @@ const ENTRY_FIELDS: readonly EntryFieldName[] = [
   "caliber",
   "registrationForm",
   "registeredTo",
+  "acquisitionSource",
 ];
 
 function isEntryField(name: string | undefined): name is EntryFieldName {
@@ -461,6 +466,8 @@ interface FormState {
   /** 023 research.md §9: Value updated follows the amount until it is edited. */
   valueDateEdited: boolean;
   verifiedOn: string;
+  /** "" is not recorded (027 FR-001). */
+  acquisitionType: AcquisitionType | "";
   acquisitionSource: string;
   acquisitionDate: string;
   acquisitionPrice: string;
@@ -531,6 +538,7 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     valueUpdatedOn: firearm?.valueUpdatedOn ?? "",
     valueDateEdited: false,
     verifiedOn: firearm?.verifiedOn ?? "",
+    acquisitionType: firearm?.acquisitionType ?? "",
     acquisitionSource: firearm?.acquisitionSource ?? "",
     acquisitionDate: firearm?.acquisitionDate ?? "",
     acquisitionPrice: dollarsToInput(firearm?.acquisitionPrice ?? null),
@@ -613,6 +621,12 @@ function validate(
   ] as const) {
     const problem = entryTextError(label, form[field]);
     if (problem) errors[field] = problem;
+  }
+  // 027 FR-011: only a changed value, so a saved one with a control character
+  // doesn't block other edits.
+  if (form.acquisitionSource.trim() !== saved.acquisitionSource.trim()) {
+    const problem = controlCharacterError("Acquired from", form.acquisitionSource);
+    if (problem) errors.acquisitionSource = problem;
   }
   Object.assign(errors, lengthErrors(form, disposed));
   if (form.serialNumber.trim() === "" && !form.noSerialAttested) {
@@ -722,6 +736,7 @@ const FIELD_ORDER: Field[] = [
   "estimatedValue",
   "valueUpdatedOn",
   "verifiedOn",
+  "acquisitionType",
   "acquisitionSource",
   "acquisitionDate",
   "acquisitionPrice",
@@ -910,6 +925,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     caliber: (initialValues?.caliber ?? "").trim(),
     registrationForm: (initialValues?.registrationForm ?? "").trim(),
     registeredTo: (initialValues?.registeredTo ?? "").trim(),
+    acquisitionSource: (initialValues?.acquisitionSource ?? "").trim(),
   });
   const derivedFrom = useRef<CaliberState["derivedFrom"]>(null);
   const settling = useRef(new Set<Promise<boolean>>());
@@ -1046,7 +1062,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     setForm((prev) => withCaliber(prev, action));
   }
 
-  /** 004 contracts/ui-entry.md §2–§3: settles one of the four fields, when it
+  /** 004 contracts/ui-entry.md §2–§3: settles an entry field, when it
    * was left or a suggestion was picked. Only text that changed since it was
    * last settled and, editing, differs from the saved value is sent (004 FR-014);
    * the answer is applied only if the field still holds what was sent.
@@ -1279,6 +1295,8 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
         return savedText(
           DISPOSITION_TYPE_OPTIONS.find((option) => option.value === saved.dispositionType)?.label,
         );
+      case "acquisitionType":
+        return acquisitionTypeLabel(saved.acquisitionType || null) ?? "Not recorded";
       case "mountedOn":
         return saved.mountedOn ? savedText(recordNameText(saved.mountedOn)) : "Not mounted";
       case "noSerialAttested":
@@ -1482,6 +1500,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
       estimatedValue: dollars(form.estimatedValue),
       valueUpdatedOn: isoDate(form.valueUpdatedOn),
       verifiedOn: isoDate(form.verifiedOn),
+      acquisitionType: form.acquisitionType || null,
       acquisitionSource: blankToNull(form.acquisitionSource),
       acquisitionDate: isoDate(form.acquisitionDate),
       acquisitionPrice: dollars(form.acquisitionPrice),
@@ -2230,13 +2249,35 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
               Acquisition
             </h3>
             <div className="hd-form-grid hd-form-grid--4">
-              <div className="hd-form-span-2" data-field="acquisitionSource">
-                <TextField
+              <Select
+                label="How acquired"
+                value={form.acquisitionType || NOT_RECORDED}
+                onValueChange={(value) =>
+                  update(
+                    "acquisitionType",
+                    value === NOT_RECORDED ? "" : (value as AcquisitionType),
+                  )
+                }
+                options={[
+                  { value: NOT_RECORDED, label: "Not recorded" },
+                  ...ACQUISITION_TYPE_OPTIONS,
+                ]}
+                change={changeFor("acquisitionType")}
+              />
+              <div className="hd-form-span-3" data-field="acquisitionSource">
+                <EntryField
+                  field="acquisitionSource"
                   label="Acquired from"
                   value={form.acquisitionSource}
-                  onChange={(e) => update("acquisitionSource", e.target.value)}
+                  onValueChange={(text) => editEntry("acquisitionSource", text)}
+                  onPick={(value) => pickEntry("acquisitionSource", value)}
+                  onLeave={() => leaveEntry("acquisitionSource")}
+                  note={entryNotes.acquisitionSource}
                   error={errorFor("acquisitionSource")}
                   change={changeFor("acquisitionSource")}
+                  hint={
+                    form.acquisitionType ? ACQUISITION_FROM_HINTS[form.acquisitionType] : undefined
+                  }
                   placeholder="Seller, shop, or person"
                 />
               </div>

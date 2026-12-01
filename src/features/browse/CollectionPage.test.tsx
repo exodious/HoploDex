@@ -126,7 +126,7 @@ describe("the Group by menu (specs/005 contracts/ui-registration.md §6, FR-016)
   });
 
   // 004 US1-6 (Cartridge), 005 US2-9 (Registered as)
-  it("offers None, then three headed sections of radio items", async () => {
+  it("offers None, then four headed sections of radio items (027 US4-3)", async () => {
     const user = userEvent.setup();
     renderPage("caliber");
     await user.click(await screen.findByRole("button", { name: "Group by, Caliber" }));
@@ -145,7 +145,12 @@ describe("the Group by menu (specs/005 contracts/ui-registration.md §6, FR-016)
       "Origin",
       "Registered as",
       "Registered to",
+      "How acquired",
+      "Acquired from",
     ]);
+    expect(within(menu).getByRole("group", { name: "Acquisition" })).toHaveTextContent(
+      /How acquiredAcquired from/,
+    );
     expect(within(menu).getByRole("group", { name: "The firearm" })).toHaveTextContent(
       /TypeActionCaliberCartridge/,
     );

@@ -1245,7 +1245,7 @@ mod cartridge_spreadsheet {
 
     #[test]
     fn the_header_puts_cartridge_and_action_type_directly_after_caliber() {
-        assert_eq!(FIREARM_COLUMNS.len(), 45);
+        assert_eq!(FIREARM_COLUMNS.len(), 46);
         let caliber_at = FIREARM_COLUMNS.iter().position(|c| *c == "caliber").unwrap();
         assert_eq!(
             &FIREARM_COLUMNS[caliber_at + 1..caliber_at + 4],
@@ -1271,7 +1271,7 @@ mod cartridge_spreadsheet {
         let mut reader = csv::Reader::from_path(path).unwrap();
         let headers = reader.headers().unwrap().clone();
         let at = |name: &str| headers.iter().position(|h| h == name).unwrap();
-        assert_eq!(headers.iter().count(), 45);
+        assert_eq!(headers.iter().count(), 46);
         assert_eq!(at("cartridge"), at("caliber") + 1);
         assert_eq!(at("action_type"), at("caliber") + 2);
         let rows: Vec<_> = reader.records().map(Result::unwrap).collect();
@@ -1639,7 +1639,7 @@ mod cartridge_spreadsheet {
             .copied()
             .filter(|c| *c != "cartridge" && *c != "action_type")
             .collect();
-        assert_eq!(legacy.len(), 43);
+        assert_eq!(legacy.len(), 44);
         let row = legacy
             .iter()
             .map(|c| match *c {
@@ -1801,7 +1801,7 @@ mod registration_spreadsheet {
 
     #[test]
     fn the_header_puts_the_four_registration_columns_after_the_original_marks() {
-        assert_eq!(FIREARM_COLUMNS.len(), 45);
+        assert_eq!(FIREARM_COLUMNS.len(), 46);
         let at = FIREARM_COLUMNS.iter().position(|c| *c == "original_serial_number").unwrap();
         assert_eq!(
             &FIREARM_COLUMNS[at + 1..at + 6],

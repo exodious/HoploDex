@@ -140,6 +140,7 @@ fn sample_collection(db: &TestDb) -> (usize, usize) {
             estimated_value: Some(2000),
             value_updated_on: None,
             verified_on: None,
+            acquisition_type: None,
             acquisition_source: Some("Gun show".into()),
             acquisition_date: Some("2022-03-04".into()),
             acquisition_price: Some(1800),

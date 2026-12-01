@@ -15,7 +15,7 @@ use crate::commands::list_sort::{ListSort, SortBy, SortValue};
 use crate::commands::search_terms::SearchTerms;
 use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_input};
 use crate::models::disposition_history::DispositionHistoryEntry;
-use crate::models::firearm::FirearmStatus;
+use crate::models::firearm::{AcquisitionType, FirearmStatus};
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
@@ -54,6 +54,10 @@ pub enum AccessoryGroupBy {
     Caliber,
     /// Alphabetical, "Unspecified" last.
     Cartridge,
+    /// 027 FR-013: the How acquired list's order, "Unspecified" last.
+    AcquisitionType,
+    /// 027 FR-013: Acquired from, alphabetical, "Unspecified" last.
+    AcquisitionSource,
     /// One group per host record, sorted by its name, "Not mounted" last.
     MountedOn,
 }
@@ -204,13 +208,13 @@ pub mod ops {
                 "INSERT INTO accessories (
                     uid, accessory_kind_id, make, model, serial_number, caliber, cartridge, notes,
                     status, estimated_value, value_updated_on, verified_on,
-                    acquisition_source, acquisition_date, acquisition_price,
+                    acquisition_type, acquisition_source, acquisition_date, acquisition_price,
                     disposition_type, disposition_recipient, disposition_date, disposition_price,
                     insurance_policy_id, scheduled_coverage_amount, created_at, updated_at
                 ) VALUES (
                     :uid, :accessory_kind_id, :make, :model, :serial_number, :caliber, :cartridge, :notes,
                     :status, :estimated_value, :value_updated_on, :verified_on,
-                    :acquisition_source, :acquisition_date, :acquisition_price,
+                    :acquisition_type, :acquisition_source, :acquisition_date, :acquisition_price,
                     :disposition_type, :disposition_recipient, :disposition_date, :disposition_price,
                     :insurance_policy_id, :scheduled_coverage_amount, datetime('now'), datetime('now')
                 )",
@@ -234,6 +238,7 @@ pub mod ops {
                         review_dates::today(),
                     ),
                     ":verified_on": input.verified_on,
+                    ":acquisition_type": input.acquisition_type,
                     ":acquisition_source": input.acquisition_source,
                     ":acquisition_date": input.acquisition_date,
                     ":acquisition_price": input.acquisition_price,
@@ -308,6 +313,7 @@ pub mod ops {
                         estimated_value = :estimated_value,
                         value_updated_on = :value_updated_on,
                         verified_on = :verified_on,
+                        acquisition_type = :acquisition_type,
                         acquisition_source = :acquisition_source,
                         acquisition_date = :acquisition_date,
                         acquisition_price = :acquisition_price,
@@ -338,6 +344,7 @@ pub mod ops {
                             review_dates::today(),
                         ),
                         ":verified_on": input.verified_on,
+                        ":acquisition_type": input.acquisition_type,
                         ":acquisition_source": input.acquisition_source,
                         ":acquisition_date": input.acquisition_date,
                         ":acquisition_price": input.acquisition_price,
@@ -511,7 +518,7 @@ pub mod ops {
         conn: &Connection,
         input: &ListAccessoriesInput,
     ) -> Result<ListAccessoriesOutput, CommandError> {
-        // A short search's `LIKE` reads the same eight values the index
+        // A short search's `LIKE` reads the same nine values the index
         // holds (the kind's name is joined, not stored). How the text is
         // quoted: `SearchTerms`.
         let terms = SearchTerms::new(input.query.as_deref());
@@ -537,7 +544,7 @@ pub mod ops {
                         a.make, a.model, a.serial_number, a.caliber, a.cartridge, a.status,
                         a.thumbnail_photo_id, a.estimated_value, a.insurance_policy_id,
                         a.scheduled_coverage_amount, k.sort_order, a.value_updated_on, a.verified_on,
-                        {sort_value}
+                        {sort_value}, a.acquisition_type, a.acquisition_source
                  FROM accessories a
                  JOIN accessory_kinds k ON k.id = a.accessory_kind_id
                  WHERE (:include_disposed = 1 OR a.status = 'active')
@@ -563,6 +570,7 @@ pub mod ops {
                             OR a.caliber LIKE :like ESCAPE '\\'
                             OR a.cartridge LIKE :like ESCAPE '\\'
                             OR a.acquisition_source LIKE :like ESCAPE '\\'
+                            OR (CASE a.acquisition_type WHEN 'bought' THEN 'Bought' WHEN 'traded' THEN 'Traded' WHEN 'gifted' THEN 'Gift' WHEN 'inherited' THEN 'Inherited' WHEN 'built' THEN 'Built' WHEN 'other' THEN 'Other' END) LIKE :like ESCAPE '\\'
                             OR a.notes LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
                 sort_value = input.sort.sorted_value("a"),
@@ -626,7 +634,9 @@ pub mod ops {
                         verified_on,
                     };
                     let kind_order: i64 = row.get(14)?;
-                    Ok((summary, kind_order))
+                    let acquired: (Option<AcquisitionType>, Option<String>) =
+                        (row.get(18)?, row.get(19)?);
+                    Ok((summary, kind_order, acquired))
                 },
             )
             .map_err(CommandError::from_db)?
@@ -639,7 +649,7 @@ pub mod ops {
         let graph = MountGraph::load(conn)?;
         let hosts: Vec<RecordRef> = rows
             .iter()
-            .filter_map(|(summary, _)| graph.host_of(RecordRef::Accessory(summary.id)))
+            .filter_map(|(summary, ..)| graph.host_of(RecordRef::Accessory(summary.id)))
             .collect();
         let host_labels = mounts::labels(conn, &hosts)?;
 
@@ -651,7 +661,7 @@ pub mod ops {
         let mut order: Vec<GroupOrder> = Vec::new();
         let mut group_index: HashMap<GroupKey, usize> = HashMap::new();
         let mut counts = HashMap::new();
-        for (mut summary, kind_order) in rows {
+        for (mut summary, kind_order, (acquisition_type, acquisition_source)) in rows {
             let record = RecordRef::Accessory(summary.id);
             summary.mounted_on =
                 graph.host_of(record).and_then(|host| host_labels.get(&host).cloned());
@@ -665,18 +675,20 @@ pub mod ops {
                     GroupKey::Text(summary.kind_name.clone()),
                     summary.kind_name.clone(),
                     None,
-                    GroupOrder::Kind(kind_order),
+                    GroupOrder::Listed(kind_order),
                 ),
                 Some(
                     by @ (AccessoryGroupBy::Make
                     | AccessoryGroupBy::Caliber
-                    | AccessoryGroupBy::Cartridge),
+                    | AccessoryGroupBy::Cartridge
+                    | AccessoryGroupBy::AcquisitionSource),
                 ) => {
                     // A make is always there (006 FR-001); caliber and cartridge
                     // may be blank.
                     let value = match by {
                         AccessoryGroupBy::Make => Some(summary.make.clone()),
                         AccessoryGroupBy::Caliber => unspecified(&summary.caliber),
+                        AccessoryGroupBy::AcquisitionSource => unspecified(&acquisition_source),
                         _ => unspecified(&summary.cartridge),
                     };
                     match value {
@@ -694,6 +706,20 @@ pub mod ops {
                         ),
                     }
                 }
+                Some(AccessoryGroupBy::AcquisitionType) => match acquisition_type {
+                    Some(how) => (
+                        GroupKey::Text(how.label().to_string()),
+                        how.label().to_string(),
+                        None,
+                        GroupOrder::Listed(how as i64),
+                    ),
+                    None => (
+                        GroupKey::Text(UNSPECIFIED.to_string()),
+                        UNSPECIFIED.to_string(),
+                        None,
+                        GroupOrder::Last,
+                    ),
+                },
                 Some(AccessoryGroupBy::MountedOn) => match &summary.mounted_on {
                     Some(label) => {
                         let name = mounts::record_name(label);
@@ -744,8 +770,8 @@ pub mod ops {
     #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
     enum GroupOrder {
         First,
-        /// The kind list's position.
-        Kind(i64),
+        /// The position in a fixed list: the kinds', or How acquired's.
+        Listed(i64),
         /// Alphabetical: case-insensitively, then as written.
         Text(CaseFolded),
         /// By the host's name, then the host's kind (firearm first) and id.

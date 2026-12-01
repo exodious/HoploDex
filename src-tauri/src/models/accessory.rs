@@ -7,7 +7,7 @@ use rusqlite::Row;
 use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
-use crate::models::firearm::{DispositionType, FirearmStatus};
+use crate::models::firearm::{AcquisitionType, DispositionType, FirearmStatus};
 use crate::models::record::RecordRef;
 use crate::models::rules::{
     DispositionFields, MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, check_amounts,
@@ -38,6 +38,8 @@ pub struct Accessory {
     pub value_updated_on: Option<String>,
     /// 023 FR-005: as `Firearm::verified_on`.
     pub verified_on: Option<String>,
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
@@ -71,6 +73,7 @@ impl Accessory {
             estimated_value: row.get("estimated_value")?,
             value_updated_on: row.get("value_updated_on")?,
             verified_on: row.get("verified_on")?,
+            acquisition_type: row.get("acquisition_type")?,
             acquisition_source: row.get("acquisition_source")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
@@ -114,6 +117,8 @@ pub struct AccessoryInput {
     #[serde(default)]
     pub verified_on: Option<String>,
     #[serde(default)]
+    /// 027 FR-001.
+    pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
     #[serde(default)]
     pub acquisition_date: Option<String>,
@@ -153,6 +158,7 @@ impl From<&Accessory> for AccessoryInput {
             estimated_value: accessory.estimated_value,
             value_updated_on: accessory.value_updated_on.clone(),
             verified_on: accessory.verified_on.clone(),
+            acquisition_type: accessory.acquisition_type,
             acquisition_source: accessory.acquisition_source.clone(),
             acquisition_date: accessory.acquisition_date.clone(),
             acquisition_price: accessory.acquisition_price,
@@ -216,6 +222,11 @@ pub fn validate_accessory_input(
             EntryField::Caliber,
             input.caliber.as_deref().unwrap_or(""),
             stored.map(|a| a.caliber.as_deref().unwrap_or("")),
+        ),
+        (
+            EntryField::AcquisitionSource,
+            input.acquisition_source.as_deref().unwrap_or(""),
+            stored.map(|a| a.acquisition_source.as_deref().unwrap_or("")),
         ),
     ] {
         if stored_value.is_some_and(|stored| stored.trim() == value.trim()) {

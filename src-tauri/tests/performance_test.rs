@@ -177,6 +177,19 @@ fn firearm_ids(conn: &Connection) -> Vec<i64> {
     ids
 }
 
+/// Every How acquired choice in turn, and none (027 SC-002).
+fn acquired(i: usize) -> Option<&'static str> {
+    [
+        Some("bought"),
+        Some("traded"),
+        Some("gifted"),
+        Some("inherited"),
+        Some("built"),
+        Some("other"),
+        None,
+    ][i % 7]
+}
+
 fn seed_10k_firearms(conn: &Connection) -> Vec<i64> {
     let makes = ["Glock", "Sig", "Ruger", "Smith & Wesson", "Colt"];
     let calibers = ["9mm", ".45 ACP", ".22 LR", ".223", ".308"];
@@ -208,10 +221,12 @@ fn seed_10k_firearms(conn: &Connection) -> Vec<i64> {
                     weight_tenths_oz, capacity, finish, condition,
                     status, origin, year_of_manufacture, country_of_manufacture,
                     importer_name, original_make, original_model, original_serial_number,
-                    cartridge, action_type_id, created_at, updated_at
+                    cartridge, action_type_id, acquisition_type, acquisition_source,
+                    created_at, updated_at
                 ) VALUES (
                     ?23, ?1, ?2, ?3, 0, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13,
-                    'active', ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, datetime('now'), datetime('now')
+                    'active', ?14, ?15, ?16, ?17, ?18, ?19, ?20, ?21, ?22, ?24, ?25,
+                    datetime('now'), datetime('now')
                 )",
             )
             .unwrap();
@@ -272,6 +287,8 @@ fn seed_10k_firearms(conn: &Connection) -> Vec<i64> {
                 },
                 actions[i % actions.len()],
                 support::uid(),
+                acquired(i),
+                format!("Seller {}", i % 2_000),
             ])
             .unwrap();
         }
@@ -538,6 +555,8 @@ fn suggest_entries_completes_within_50ms_at_10k_records_with_10k_distinct_models
         (EntryField::Cartridge, "9", None),
         (EntryField::Cartridge, "", None),
         (EntryField::Caliber, ".2", None),
+        (EntryField::AcquisitionSource, "seller 12", None),
+        (EntryField::AcquisitionSource, "", None),
     ] {
         let input = SuggestEntriesInput { field, text: text.into(), make: make.map(str::to_owned) };
         let started = Instant::now();
@@ -1174,8 +1193,9 @@ fn seed_10k_accessories(conn: &Connection) -> Vec<i64> {
             .prepare(
                 "INSERT INTO accessories (
                     uid, accessory_kind_id, make, model, serial_number, caliber, cartridge,
-                    notes, status, estimated_value, acquisition_source, created_at, updated_at
-                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'active', ?9, ?10,
+                    notes, status, estimated_value, acquisition_source, acquisition_type,
+                    created_at, updated_at
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, 'active', ?9, ?10, ?11,
                            datetime('now'), datetime('now'))",
             )
             .unwrap();
@@ -1194,7 +1214,8 @@ fn seed_10k_accessories(conn: &Connection) -> Vec<i64> {
                     "routine accessory notes"
                 },
                 (i % 3 == 0).then_some(100 + (i % 900) as i64),
-                "Gun show",
+                format!("Shop {}", i % 1_500),
+                acquired(i),
             ])
             .unwrap();
         }
@@ -1545,6 +1566,38 @@ fn accessory_listing_grouping_and_candidates_complete_within_budget_at_10k_plus_
             assert_eq!(count(&found), expected);
         }
     }
+    // 027 SC-002: by Acquired from and the How acquired name, on both pages,
+    // and the collection page's two acquisition groupings.
+    for query in ["Shop 1499", "Inherit"] {
+        let found = within(&format!("list_accessories search {query:?}"), BUDGET_MS, || {
+            accessory_ops::list_accessories(
+                conn,
+                &ListAccessoriesInput { query: Some(query.into()), ..Default::default() },
+            )
+            .unwrap()
+        });
+        assert!(count(&found) >= 1, "{query:?} should match");
+    }
+    for query in ["Seller 1999", "Inherit"] {
+        let found = within(&format!("list_firearms search {query:?}"), BUDGET_MS, || {
+            firearm_ops::list_firearms(
+                conn,
+                &ListFirearmsInput { query: Some(query.into()), ..Default::default() },
+            )
+            .unwrap()
+        });
+        assert!(!found.groups.is_empty(), "{query:?} should match");
+    }
+    for group_by in [GroupBy::AcquisitionType, GroupBy::AcquisitionSource] {
+        let grouped = within(&format!("list_firearms grouped by {group_by:?}"), BUDGET_MS, || {
+            firearm_ops::list_firearms(
+                conn,
+                &ListFirearmsInput { group_by: Some(group_by), ..Default::default() },
+            )
+            .unwrap()
+        });
+        assert!(grouped.groups.len() > 1);
+    }
     let short = within("list_accessories search \"ac\" (LIKE)", BUDGET_MS, || {
         accessory_ops::list_accessories(
             conn,
@@ -1559,6 +1612,8 @@ fn accessory_listing_grouping_and_candidates_complete_within_budget_at_10k_plus_
         AccessoryGroupBy::Make,
         AccessoryGroupBy::Caliber,
         AccessoryGroupBy::Cartridge,
+        AccessoryGroupBy::AcquisitionType,
+        AccessoryGroupBy::AcquisitionSource,
         AccessoryGroupBy::MountedOn,
     ] {
         let grouped =
@@ -1656,6 +1711,8 @@ fn suggest_entries_over_both_tables_completes_within_50ms_at_10k_plus_10k_record
         (EntryField::Cartridge, "9", None),
         (EntryField::Cartridge, "", None),
         (EntryField::Caliber, ".2", None),
+        (EntryField::AcquisitionSource, "seller 12", None),
+        (EntryField::AcquisitionSource, "", None),
     ] {
         let input = SuggestEntriesInput { field, text: text.into(), make: make.map(str::to_owned) };
         let output = within(&format!("suggest_entries({field:?}, {text:?})"), 50, || {
@@ -2138,6 +2195,7 @@ fn opening_a_database_of_10k_plus_10k_records_and_30k_documents_is_within_a_seco
         (EntryField::Caliber, ".2", None),
         (EntryField::RegistrationForm, "", None),
         (EntryField::RegisteredTo, "", None),
+        (EntryField::AcquisitionSource, "", None),
     ] {
         let input = SuggestEntriesInput { field, text: text.into(), make: make.map(str::to_owned) };
         let started = Instant::now();

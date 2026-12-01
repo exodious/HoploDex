@@ -27,6 +27,7 @@ fn base_input() -> FirearmInput {
         estimated_value: None,
         value_updated_on: None,
         verified_on: None,
+        acquisition_type: None,
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,

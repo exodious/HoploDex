@@ -1173,6 +1173,10 @@
 
 .hd-menu {
   min-width: 220px;
+  /* A menu longer than the room under its button scrolls, so every choice
+     stays inside the window (027: Group by's fourth section). */
+  max-height: var(--radix-dropdown-menu-content-available-height);
+  overflow-y: auto;
   padding: var(--space-1);
   border: 1px solid var(--rule);
   border-radius: var(--radius-lg);

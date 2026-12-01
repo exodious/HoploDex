@@ -21,7 +21,7 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
-use hoplodex_lib::models::firearm::{Condition, FirearmInput};
+use hoplodex_lib::models::firearm::{AcquisitionType, Condition, FirearmInput};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
 use rusqlite::Connection;
@@ -83,6 +83,7 @@ pub fn seed_showcase(conn: &Connection) {
             estimated_value: Some(550),
             value_updated_on: None,
             verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2021-03-14"),
             acquisition_price: Some(529),
@@ -135,6 +136,7 @@ pub fn seed_showcase(conn: &Connection) {
             estimated_value: Some(2_800),
             value_updated_on: None,
             verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Estate sale"),
             acquisition_date: text("2018-10-06"),
             insurance_policy_id: Some(collector),
@@ -217,6 +219,7 @@ pub fn seed_showcase(conn: &Connection) {
             estimated_value: Some(650),
             value_updated_on: None,
             verified_on: None,
+            acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2025-09-12"),
             acquisition_price: Some(650),

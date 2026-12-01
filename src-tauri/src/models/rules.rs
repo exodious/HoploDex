@@ -20,7 +20,8 @@ pub(crate) fn is_blank(value: &Option<String>) -> bool {
 /// serial number, a finish, a source or recipient, a firearm's origin
 /// details, and a policy's names, number and contacts (008 research.md §10).
 /// The entry fields keep their own 100
-/// (`services::entry_text::MAX_ENTRY_CHARS`). The frontend repeats it as
+/// (`services::entry_text::MAX_ENTRY_CHARS`), apart from Acquired from, which
+/// takes this one (027 FR-011). The frontend repeats it as
 /// `MAX_SHORT_TEXT_CHARS` in `src/lib/textLimits.ts`; the two must agree.
 pub const MAX_SHORT_TEXT_CHARS: usize = 200;
 

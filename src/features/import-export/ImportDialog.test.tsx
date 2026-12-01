@@ -1354,7 +1354,7 @@ describe("016 policy rows in the Import dialog", () => {
 
     expect(
       screen.getByText(
-        "Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos aren't imported; add them to each record afterwards.",
+        "Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos and documents aren't imported; add them to each record afterwards.",
       ),
     ).toBeInTheDocument();
     expect(

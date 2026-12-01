@@ -674,6 +674,13 @@ for (const theme of ["Light", "Dark"] as const) {
       await openMenu('button[aria-haspopup="menu"][aria-label^="Group by"]');
       await settle();
       await shot(`45-grouping-menu-${suffix}`);
+      // 027: the menu scrolls to its last section in a window this tall.
+      await browser.execute(() => {
+        const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+        menu.scrollTop = menu.scrollHeight;
+      });
+      await settle();
+      await shot(`45b-grouping-menu-scrolled-${suffix}`);
       await browser.execute(() => {
         [...document.querySelectorAll<HTMLElement>('[role="menuitemradio"]')]
           .find((m) => (m.textContent ?? "").trim() === "Registered as")

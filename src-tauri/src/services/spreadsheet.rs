@@ -52,6 +52,7 @@ pub const FIREARM_COLUMNS: &[&str] = &[
     "status",
     "estimated_value",
     "value_updated",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
@@ -103,6 +104,7 @@ pub const ACCESSORY_COLUMNS: &[&str] = &[
     "status",
     "estimated_value",
     "value_updated",
+    "acquisition_type",
     "acquisition_source",
     "acquisition_date",
     "acquisition_price",
@@ -161,6 +163,8 @@ pub struct FirearmExportRow {
     pub estimated_value: String,
     /// 023 FR-020: the value date, `YYYY-MM-DD`, or blank.
     pub value_updated: String,
+    /// 027 FR-015: the stored value, or blank.
+    pub acquisition_type: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
@@ -205,7 +209,7 @@ pub struct FirearmExportRow {
 }
 
 impl FirearmExportRow {
-    fn as_fields(&self) -> [&str; 45] {
+    fn as_fields(&self) -> [&str; 46] {
         [
             &self.record_id,
             &self.make,
@@ -222,6 +226,7 @@ impl FirearmExportRow {
             &self.status,
             &self.estimated_value,
             &self.value_updated,
+            &self.acquisition_type,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
@@ -273,6 +278,8 @@ pub struct AccessoryExportRow {
     pub estimated_value: String,
     /// 023 FR-020: the value date, `YYYY-MM-DD`, or blank.
     pub value_updated: String,
+    /// 027 FR-015: the stored value, or blank.
+    pub acquisition_type: String,
     pub acquisition_source: String,
     pub acquisition_date: String,
     pub acquisition_price: String,
@@ -290,7 +297,7 @@ pub struct AccessoryExportRow {
 }
 
 impl AccessoryExportRow {
-    fn as_fields(&self) -> [&str; 24] {
+    fn as_fields(&self) -> [&str; 25] {
         [
             &self.record_id,
             &self.kind,
@@ -303,6 +310,7 @@ impl AccessoryExportRow {
             &self.status,
             &self.estimated_value,
             &self.value_updated,
+            &self.acquisition_type,
             &self.acquisition_source,
             &self.acquisition_date,
             &self.acquisition_price,
@@ -383,6 +391,7 @@ pub struct RawImportRow {
     pub value_updated: Option<String>,
     /// 023 FR-021: blank means never verified.
     pub last_verified: Option<String>,
+    pub acquisition_type: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -430,6 +439,7 @@ pub struct RawAccessoryRow {
     pub value_updated: Option<String>,
     /// 023 FR-021: blank means never verified.
     pub last_verified: Option<String>,
+    pub acquisition_type: Option<String>,
     pub acquisition_source: Option<String>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<String>,
@@ -553,6 +563,7 @@ impl RawImportRow {
             estimated_value: take("estimated_value"),
             value_updated: take("value_updated"),
             last_verified: take("last_verified"),
+            acquisition_type: take("acquisition_type"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),
@@ -600,6 +611,7 @@ impl RawAccessoryRow {
             estimated_value: take("estimated_value"),
             value_updated: take("value_updated"),
             last_verified: take("last_verified"),
+            acquisition_type: take("acquisition_type"),
             acquisition_source: take("acquisition_source"),
             acquisition_date: take("acquisition_date"),
             acquisition_price: take("acquisition_price"),

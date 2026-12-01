@@ -141,7 +141,14 @@ export interface DerivedCaliber {
 export interface SnappedValue {
   table: ImportTable;
   row: number;
-  field: "make" | "model" | "cartridge" | "caliber" | "registrationForm" | "registeredTo";
+  field:
+    | "make"
+    | "model"
+    | "cartridge"
+    | "caliber"
+    | "registrationForm"
+    | "registeredTo"
+    | "acquisitionSource";
   /** As in the sheet, trimmed. */
   sheetValue: string;
   recordedValue: string;

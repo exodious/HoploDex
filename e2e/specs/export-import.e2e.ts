@@ -54,6 +54,7 @@ const COLUMNS = [
   "estimated_value",
   // 023 FR-020.
   "value_updated",
+  "acquisition_type",
   "acquisition_source",
   "acquisition_date",
   "acquisition_price",

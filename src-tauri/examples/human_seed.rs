@@ -736,6 +736,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
                 ("firearm_type", "Rifle"),
                 ("accessories", "Leather sling, original box"),
                 ("status", "disposed"),
+                ("acquisition_type", "Bought"),
                 ("acquisition_source", "Estate sale"),
                 ("acquisition_date", "2016-05-21"),
                 ("acquisition_price", "450"),
@@ -1556,6 +1557,7 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             // 023 FR-020.
             ("value_updated", "2025-04-20"),
             ("last_verified", "2026-02-11"),
+            ("acquisition_type", "traded"),
             ("acquisition_source", "Online"),
             ("acquisition_date", "2023-05-01"),
             ("acquisition_price", "1000"),

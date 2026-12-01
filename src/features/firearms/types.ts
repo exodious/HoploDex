@@ -9,6 +9,10 @@ export type FirearmStatus = "active" | "disposed";
 
 export type DispositionType = "sold" | "traded" | "gifted" | "destroyed" | "lost_stolen";
 
+/** 027 FR-001: how a firearm or an accessory was acquired; `null` = not
+ * recorded. Mirrors `AcquisitionType` in src-tauri/src/models/firearm.rs. */
+export type AcquisitionType = "bought" | "traded" | "gifted" | "inherited" | "built" | "other";
+
 /** How worn a firearm is (001 FR-039), best first. Distinct from the free-form
  * notes. Mirrors `Condition` in src-tauri/src/models/firearm.rs. */
 export type Condition = "new_in_box" | "like_new" | "excellent" | "good" | "fair" | "poor";
@@ -50,6 +54,7 @@ export interface Firearm {
   valueUpdatedOn: string | null;
   /** 023 FR-005: "YYYY-MM-DD"; `null` = never verified. */
   verifiedOn: string | null;
+  acquisitionType: AcquisitionType | null;
   acquisitionSource: string | null;
   acquisitionDate: string | null;
   acquisitionPrice: number | null;
@@ -138,10 +143,17 @@ export interface ActionTypesOutput {
   allowedByFirearmType: Record<number, number[]>;
 }
 
-/** 004 FR-009 and 005 research.md §7: the six fields with suggestions and
- * snapping. Mirrors `EntryField::ipc_name` in src-tauri/src/services/entry_text.rs. */
+/** 004 FR-009, 005 research.md §7 and 027 FR-008: the fields with suggestions
+ * and snapping. Mirrors `EntryField::ipc_name` in
+ * src-tauri/src/services/entry_text.rs. */
 export type EntryFieldName =
-  "make" | "model" | "cartridge" | "caliber" | "registrationForm" | "registeredTo";
+  | "make"
+  | "model"
+  | "cartridge"
+  | "caliber"
+  | "registrationForm"
+  | "registeredTo"
+  | "acquisitionSource";
 
 /** The caliber a cartridge derives, and whether it was read from the
  * catalog or guessed (004 FR-005). Mirrors `DerivedCaliber` in
@@ -278,6 +290,32 @@ export const DISPOSITION_TYPE_OPTIONS: { value: DispositionType; label: string }
   { value: "destroyed", label: "Destroyed" },
   { value: "lost_stolen", label: "Lost or stolen" },
 ];
+
+/** 027 FR-001, in list order. The labels are kept in step with
+ * `AcquisitionType::label()` and the SQL `CASE` in 0007_acquisition_type.sql
+ * (027 research.md §2). */
+export const ACQUISITION_TYPE_OPTIONS: { value: AcquisitionType; label: string }[] = [
+  { value: "bought", label: "Bought" },
+  { value: "traded", label: "Traded" },
+  { value: "gifted", label: "Gift" },
+  { value: "inherited", label: "Inherited" },
+  { value: "built", label: "Built" },
+  { value: "other", label: "Other" },
+];
+
+/** 027 FR-005: the hint under Acquired from, which follows How acquired. */
+export const ACQUISITION_FROM_HINTS: Record<AcquisitionType, string> = {
+  bought: "The seller, shop or auction.",
+  traded: "Who you traded with.",
+  gifted: "Who gave it to you.",
+  inherited: "Whose estate, or who left it to you.",
+  built: "Who supplied the receiver or main part, if anyone.",
+  other: "Who or where it came from.",
+};
+
+export function acquisitionTypeLabel(type: AcquisitionType | null): string | null {
+  return ACQUISITION_TYPE_OPTIONS.find((o) => o.value === type)?.label ?? null;
+}
 
 export const CONDITION_OPTIONS: { value: Condition; label: string }[] = [
   { value: "new_in_box", label: "New in box" },
