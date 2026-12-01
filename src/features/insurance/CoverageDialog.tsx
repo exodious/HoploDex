@@ -97,8 +97,11 @@ function unscheduledNote(
     const unit = overLimitUnit(subject, blanket);
     if (unit && isGroup(unit)) {
       sentences.push(groupShortfall(unit));
-    } else if ((!together || unit) && value != null && value > each) {
-      sentences.push(`That leaves ${formatDollars(value - each)} of this ${noun} uncovered.`);
+    } else if (value != null && value > each) {
+      const atLeast = together && !unit ? "at least " : "";
+      sentences.push(
+        `That leaves ${atLeast}${formatDollars(value - each)} of this ${noun} uncovered.`,
+      );
     }
   }
   if (value != null) sentences.push(valueNote);

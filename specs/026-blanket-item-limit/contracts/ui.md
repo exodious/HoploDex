@@ -43,6 +43,8 @@ Not in force: "Unscheduled coverage limit {L} — not in force, so it covers not
 | no value, under unscheduled coverage | Unscheduled coverage | as today |
 | no value, excluded accessory | Not insured | as today |
 
+In the coverage dialog's "Not scheduled" note, under Together, a record with no group figure whose own value is $X over {P} adds "That leaves at least $X of this firearm uncovered." ("accessory" for an accessory).
+
 The record page's line under the covering policy reads "Unscheduled coverage" (was "Blanket, not scheduled"); an excluded accessory names no covering policy.
 
 ## Insurance page

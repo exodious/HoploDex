@@ -134,11 +134,11 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
   it("speaks of the pair when a firearm and its mounted accessories share the limit", () => {
     renderDialog(undefined, {
       ...blanket,
-      limitPerRecord: 1_000,
+      limitPerRecord: 5_000,
       mountedAccessoriesShareLimit: true,
     });
     expect(
-      screen.getByText(/pays at most \$1,000 for a firearm and its mounted accessories together\./),
+      screen.getByText(/pays at most \$5,000 for a firearm and its mounted accessories together\./),
     ).not.toHaveTextContent("That leaves");
   });
 
@@ -169,6 +169,24 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     expect(
       screen.getByText(/pays at most \$2,500 for a firearm and its mounted accessories together\./),
     ).toHaveTextContent("Together these are worth $3,200, $700 short.");
+  });
+
+  // 026 FR-012: a scheduled $4,000 rifle has no group figure yet, but alone is
+  // $1,500 over a $2,500 limit.
+  it("gives the least left uncovered for a scheduled record over the shared limit", async () => {
+    const user = userEvent.setup();
+    renderDialog(
+      undefined,
+      { ...blanket, limitPerRecord: 2_500, mountedAccessoriesShareLimit: true },
+      { ...firearm, estimatedValue: 4_000, insurancePolicyId: 7, scheduledCoverageAmount: 4_000 },
+    );
+
+    await user.click(screen.getByRole("combobox", { name: "Policy" }));
+    await user.click(await screen.findByRole("option", { name: /Not scheduled/ }));
+
+    expect(screen.getByText(/pays at most \$2,500/)).toHaveTextContent(
+      "That leaves at least $1,500 of this firearm uncovered.",
+    );
   });
 
   // 026 FR-018
