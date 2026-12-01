@@ -32,4 +32,4 @@ Each table's vocabulary query needs a covering index in order (`every_suggestion
 
 ## §7 Import
 
-**Decision**: `acquisition_type` is read as `disposition_type` is (a fixed list of stored values, any letter case), and a missing column reads as blank, so 0.1.x exports import unchanged. A Replace takes the sheet's value, as for every optional column.
+**Decision**: `acquisition_type` accepts a stored value or the shown name (so `gifted` or Gift), any letter case (FR-016), and a missing column reads as blank, so 0.1.x exports import unchanged. A Replace takes the sheet's value, as for every optional column.

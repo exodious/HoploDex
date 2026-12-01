@@ -11,7 +11,8 @@ use unicode_normalization::UnicodeNormalization;
 
 use crate::models::rules::MAX_SHORT_TEXT_CHARS;
 
-/// 004 FR-015: the longest value, in characters, the four fields accept.
+/// 004 FR-015: the longest value, in characters, an entry field accepts, unless
+/// [`EntryField::max_chars`] gives it another.
 pub const MAX_ENTRY_CHARS: usize = 100;
 
 /// The seven fields with suggestions and snapping (004 FR-009; 005 research.md
@@ -302,9 +303,9 @@ pub fn initialism(text: &str) -> String {
     words(text).iter().filter_map(|word| word.chars().next()).collect()
 }
 
-/// 004 FR-015: once trimmed, at most [`MAX_ENTRY_CHARS`] characters (Unicode
-/// scalar values) and no control characters (Unicode `Cc`); make, model and
-/// caliber must also be non-empty. The message names the field.
+/// 004 FR-015: once trimmed, at most [`EntryField::max_chars`] characters
+/// (Unicode scalar values) and no control characters (Unicode `Cc`); make, model
+/// and caliber must also be non-empty. The message names the field.
 pub fn check_entry_text(field: EntryField, value: &str) -> Result<(), String> {
     let value = value.trim();
     let label = field.label();

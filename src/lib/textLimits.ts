@@ -3,7 +3,8 @@
  * `MAX_SHORT_TEXT_CHARS`, `MAX_LONG_TEXT_CHARS` and `check_text_length` in
  * `src-tauri/src/models/rules.rs` (008 research.md
  * §10). The entry fields (make, model, cartridge, caliber, registration form,
- * registered to) keep their own 100, in `features/firearms/entryText.ts`.
+ * registered to) keep their own 100, in `features/firearms/entryText.ts`;
+ * Acquired from, also an entry field, takes the short maximum (027 FR-011).
  *
  * No `maxLength` attribute is used with these: it cuts pasted text off
  * without saying so. The field shows its error instead, and the backend

@@ -1671,7 +1671,7 @@ pub mod ops {
         }
     }
 
-    /// The snapping context of one import (004 research.md §12): the four fields'
+    /// The snapping context of one import (004 research.md §12): the entry fields'
     /// vocabularies as they were on record when the import started, in
     /// firearms and accessories together, and the sheets' own majority
     /// spellings across both tables. Rows added by the import never enter

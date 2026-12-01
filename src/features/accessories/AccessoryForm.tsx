@@ -415,7 +415,7 @@ export function AccessoryForm({
     setForm((prev) => withCaliber(prev, action));
   }
 
-  /** specs/004 contracts/ui-entry.md §2–§3: settles one of the four fields,
+  /** specs/004 contracts/ui-entry.md §2–§3: settles an entry field,
    * when it was left or a suggestion was picked. Only text that changed since
    * it was last settled and, editing, differs from the saved value is sent
    * (004 FR-014); the answer is applied only if the field still holds what was
