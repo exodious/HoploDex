@@ -174,7 +174,7 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 
 **Decision**: the forms' Value section becomes **Value and verification**, with Estimated replacement value, **Value updated** and **Last verified** in an `hd-form-grid--4` row (the mockup the owner chose).
 
-- **Filling in the value date:** while the user hasn't edited Value updated, changing the amount fills it with today, and putting the amount back to its saved value puts the saved date back. Clearing the amount clears it.
+- **Filling in the value date:** while the user hasn't edited Value updated, changing the amount fills it with today, and putting the amount back to its saved value puts the saved date back. Clearing the amount clears it. Whether it was edited is part of the form's state (`valueDateEdited`), so a draft keeps it: a resumed day can't be told from a typed one by its value, since the form may have filled it in on an earlier date.
 - **The dates' checks:** both use `DateField` and the same checks as Date acquired, plus "Value updated needs an estimated value."
 - **Drafts:** `FORM_VERSION` goes to 6 (FirearmForm) and 3 (AccessoryForm), so drafts kept from before are discarded rather than resumed without the fields (003 research.md §16).
 

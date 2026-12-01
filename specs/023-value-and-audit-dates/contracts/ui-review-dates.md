@@ -53,6 +53,8 @@ The title block (`TitleCell`) gains an optional `note`: one quiet line under the
   - a changed amount fills in today's date;
   - the saved amount puts back the saved date;
   - a cleared amount clears it.
+
+  Leaving the field without changing it isn't an edit. Reverting the amount with its change marker follows the same rule, and reverting Value updated makes it follow the amount again.
 - **Errors** are shown at the field (contracts/tauri-commands.md). The form checks the same rules before sending.
 - **Change markers:** both fields show the 014 markers as every other field does.
 
