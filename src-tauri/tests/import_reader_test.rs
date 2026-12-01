@@ -274,7 +274,7 @@ corpus_cases! {
     a_csv_cell_of_32768_characters => "cell-text-csv",
     a_csv_field_of_200_mb => "field-200mb",
     a_csv_field_of_300_mb => "field-300mb",
-    a_csv_of_25_million_empty_cells => "commas",
+    a_csv_of_empty_cells_past_the_cell_limit => "commas",
     a_csv_one_byte_over_256_mib => "csv-over-256mib",
     a_workbook_cut_in_half => "truncated",
     a_workbook_without_its_directory_end => "truncated-directory",
