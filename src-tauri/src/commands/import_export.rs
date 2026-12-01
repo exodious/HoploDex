@@ -1518,8 +1518,7 @@ pub mod ops {
         AcquisitionType::ALL
             .into_iter()
             .find(|how| {
-                how.as_str().eq_ignore_ascii_case(value)
-                    || how.label().eq_ignore_ascii_case(value)
+                how.as_str().eq_ignore_ascii_case(value) || how.label().eq_ignore_ascii_case(value)
             })
             .ok_or_else(|| {
                 format!(
