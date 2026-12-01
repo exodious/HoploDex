@@ -57,8 +57,9 @@ The VM's disk is 200 GB; set `HOPLODEX_VM_DISK` (in GB) for another size.
 The default image's disk is 140 GB and tart only grows one, so `setup`
 refuses a smaller size, and one below what an existing VM has. Run against an
 existing, stopped VM with a smaller disk, `setup` grows it. Left unset, a
-bigger VM keeps its disk. The disk image takes host space only as the guest
-fills it.
+bigger VM keeps its disk. `setup` fails if the guest's APFS container ends
+up more than 10 GB smaller than the VM's disk. The disk image takes host
+space only as the guest fills it.
 
 `setup` uses the image's `admin` only to grow the guest's APFS container over
 that disk, create the user, turn off sleep,

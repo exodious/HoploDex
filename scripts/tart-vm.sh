@@ -190,12 +190,17 @@ need_desktop() {
   has_desktop || die "$user isn't logged in at the VM's desktop; log in as $user in the VM's window and leave it there"
 }
 
+# The VM's disk size in GB, as tart reports it.
+vm_disk() {
+  tart get "$vm" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Disk"])'
+}
+
 # tart can only grow a disk (GB). A VM already bigger than the default keeps
 # its size.
 grow_disk() {
   [[ "$disk" =~ ^[1-9][0-9]*$ ]] || die "HOPLODEX_VM_DISK must be a whole number of GB, not '$disk'"
   local have
-  have="$(tart get "$vm" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Disk"])')"
+  have="$(vm_disk)"
   if ((disk > have)); then
     tart set "$vm" --disk-size "$disk"
   elif ((disk < have)) && [[ -n "${HOPLODEX_VM_DISK:-}" ]]; then
@@ -230,14 +235,16 @@ cmd_setup() {
   fi
 
   start_vm
-  local ip
+  local ip disk_gb
+  disk_gb="$(vm_disk)"
   ip="$(vm_ip)"
   say "waiting for SSH on $ip"
   wait_for_ssh admin_ssh admin
 
   say "configuring the VM as admin: user $user, sleep, Setup Assistant, auto-login"
   {
-    printf 'user=%q password=%q pubkey=%q\n' "$user" "$(cat "$state/password")" "$(cat "$key.pub")"
+    printf 'user=%q password=%q pubkey=%q disk_gb=%q\n' \
+      "$user" "$(cat "$state/password")" "$(cat "$key.pub")" "$disk_gb"
     cat <<'ADMIN'
 set -euo pipefail
 home="/Users/$user"
@@ -249,6 +256,14 @@ echo y | diskutil repairDisk "${store%s*}" >/dev/null
 if ! out="$(diskutil apfs resizeContainer "$store" 0 </dev/null 2>&1)"; then
   # -69743: the container already fills the disk, as when setup runs again.
   [[ "$out" == *-69743* ]] || { printf '%s\n' "$out" >&2; exit 1; }
+fi
+# Up to 10 GB of the disk may lie outside the container, for the other
+# partitions (ISC, about 0.5 GB, and Recovery, about 5 GB).
+size="$(diskutil info -plist / </dev/null | plutil -extract APFSContainerSize raw -)"
+if ((size < (disk_gb - 10) * 1000000000)); then
+  echo "the guest's APFS container is only $((size / 1000000000)) GB of the VM's $disk_gb GB disk;" \
+    "it didn't grow into the rest" >&2
+  exit 1
 fi
 
 if ! id "$user" >/dev/null 2>&1; then
