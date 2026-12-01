@@ -110,7 +110,7 @@ Log lines: "restore source opened" with the layout (older or current) and durati
 
 ## §11. Mounts
 
-**Decision.** "Mounted on" is a difference when the backup's host exists in the database (by uid) and differs from the current host. For a deleted record the same applies to its host, and the records that were mounted on it and still exist are offered (owner 14A; spec FR-013); each is a choice, never automatic, applied with `mounts::set_mount` so the loop and depth rules (`would_loop`, `too_deep`) refuse what they refuse today. A disposed record is in no mount (006 FR-014), so restoring a disposed record offers none.
+**Decision.** "Mounted on" is a difference when the backup's host exists in the database (by uid) and differs from the current host. For a deleted record the same applies to its host, and the records that were mounted on it and still exist and are active are offered (owner 14A; spec FR-013); each is a choice, never automatic, applied with `mounts::set_mount` so the loop and depth rules (`would_loop`, `too_deep`) refuse what they refuse today. A disposed record is in no mount (006 FR-014), so restoring a disposed record offers none.
 
 ## §12. Photos and documents
 
