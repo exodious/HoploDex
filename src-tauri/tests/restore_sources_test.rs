@@ -315,6 +315,7 @@ fn the_open_database_itself_is_refused_and_keeps_its_lock() {
     let own = world.path();
     let hard = world.dir.path().join("Hard.hoplodex");
     fs::hard_link(&own, &hard).unwrap();
+    #[allow(unused_mut)] // only the unix build adds the symlink
     let mut paths = vec![own.clone(), hard];
     #[cfg(unix)]
     {
