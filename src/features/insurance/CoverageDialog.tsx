@@ -18,7 +18,14 @@ import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/us
 import type { DraftTarget } from "../session/usePendingDraft";
 import { useRecordSubject } from "../firearms/recordSubject";
 import type { RecordSubject, RecordSubjectProps } from "../firearms/recordSubject";
-import { expiryLabel, groupShortfall, isExcluded, isGroup, overLimitUnit } from "./coverage";
+import {
+  expiryLabel,
+  groupShortfall,
+  isExcluded,
+  isGroup,
+  overCoverageLimit,
+  overLimitUnit,
+} from "./coverage";
 import type { AssignCoverageInput, BlanketSummary } from "./types";
 import "../firearms/forms.css";
 
@@ -103,6 +110,9 @@ function unscheduledNote(
         `That leaves ${atLeast}${formatDollars(value - each)} of this ${noun} uncovered.`,
       );
     }
+  }
+  if (value != null && subject.insurancePolicyId == null && blanket.underInsured) {
+    sentences.push(overCoverageLimit(blanket.policyName));
   }
   if (value != null) sentences.push(valueNote);
   return sentences.join(" ");

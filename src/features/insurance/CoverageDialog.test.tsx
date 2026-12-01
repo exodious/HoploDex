@@ -189,6 +189,16 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     );
   });
 
+  // 026 FR-012: both reasons are said when the unscheduled limit is also
+  // exceeded, but only for a record already counted in it.
+  it("also says the unscheduled limit is exceeded, for a record already unscheduled", () => {
+    const over = { ...blanket, limit: 5_000, limitPerRecord: 2_500, underInsured: true };
+    renderDialog(undefined, over);
+    expect(screen.getByText(/pays at most \$2,500 for each firearm\./)).toHaveTextContent(
+      "That leaves $1,300 of this firearm uncovered. The firearms and accessories under Homeowner's blanket count for more than its unscheduled coverage limit.",
+    );
+  });
+
   // 026 FR-018
   it("claims no coverage while the limit per record isn't recorded", () => {
     renderDialog(undefined, { ...blanket, limitPerRecord: null });

@@ -83,6 +83,10 @@ export const isGroup = (unit: OverLimit) =>
 export const groupShortfall = (unit: OverLimit) =>
   `Together these are worth ${formatDollars(unit.value)}, ${formatDollars(unit.short)} short.`;
 
+/** What a policy's unscheduled coverage limit being exceeded means (026 FR-012). */
+export const overCoverageLimit = (policyName: string) =>
+  `The firearms and accessories under ${policyName} count for more than its unscheduled coverage limit.`;
+
 /** Why an unscheduled record is under-insured: over the limit per record, over
  * the coverage's own limit, or both (026 FR-012). */
 function unscheduledShortfall(subject: CoverageSubject, blanket: BlanketSummary | null): string {
@@ -98,9 +102,7 @@ function unscheduledShortfall(subject: CoverageSubject, blanket: BlanketSummary 
     );
   }
   if (!unit || blanket?.underInsured) {
-    reasons.push(
-      `The firearms and accessories under ${name} count for more than its unscheduled coverage limit.`,
-    );
+    reasons.push(overCoverageLimit(name));
   }
   return reasons.join(" ");
 }
