@@ -117,7 +117,7 @@ Input and `ImportResult` are unchanged. The backend now:
 | `OPERATION_STOPPED` | `{ operation: "import", importedCount: 0 }` | `cancel_import` stopped the reading, and only that. Nothing was imported. |
 | `DATABASE_CLOSED` | — | The session ended, or began an immediate close, while the file was read (a lock, screen lock, close, switch, take-over, sleep, shutdown or quit). The helper was killed and nothing was imported. The frontend's scope has ended, so nothing is shown. |
 
-_Amended by [spec 028](../028-import-limits/contracts/spreadsheet-format.md): the row limit is 25,000, so the example reads "more than 25,000 rows"._
+_Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): the row limit is 25,000, so the example reads "more than 25,000 rows"._
 
 `ImportLimit` = `"fileSize" | "unpackedSize" | "zipEntries" | "sheets" |
 "rows" | "columns" | "cells" | "cellText" | "totalText" | "sharedStrings"`.

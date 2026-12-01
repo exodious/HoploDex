@@ -67,7 +67,7 @@ Discard is never the default.
   session. The dialog goes with the collection, and no message about the
   import is shown afterwards (FR-005).
 
-_Amended by [spec 028](../028-import-limits/contracts/spreadsheet-format.md): the row limit is 25,000, so the example reads "more than 25,000 rows"._
+_Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): the row limit is 25,000, so the example reads "more than 25,000 rows"._
 
 _Amended 2026-11-24 (PR 229's follow-ups, milestone 0.1.1): an import that fails or is stopped after saving records (`details.importedCount` above 0, [tauri-commands.md](tauri-commands.md)) never says "Nothing was imported.": a stop says "The import was stopped. <n> records were imported before it stopped.", and another error adds "<n> records were imported before it stopped." to its message. The collection is refreshed and the chosen files are cleared, since importing them again would add those rows twice. A resolution of matching rows stopped the same way adds "<n> matching rows were saved before it stopped." to its error notice and refreshes the collection._
 
