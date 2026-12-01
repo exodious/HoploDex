@@ -6,7 +6,7 @@
 
 **Status**: Final
 
-**Input**: GitHub issue #310, "Import: re-examine 008's import limits and refuse over-limit files sooner": set the import's limits against the supported scale, each with a stated margin, so that the slowest refusal has clear headroom under 008 SC-003's 5 s.
+**Input**: GitHub issue #310, "Import: re-examine 008's import limits and refuse over-limit files sooner": set the import's limits against the supported scale, each with a stated margin, so that the slowest refusal has clear headroom under 008 SC-002's 5 s.
 
 ## Source Request
 

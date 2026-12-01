@@ -54,14 +54,14 @@ const IMPORT_HELPER: &str = "--import-helper";
 
 /// The most a file may cost this process while it is read (008 SC-002).
 const MEMORY_BUDGET: u64 = 512 * 1024 * 1024;
-/// How long a refusal may take (008 SC-003).
+/// How long a refusal may take (008 SC-002).
 const REFUSAL_BUDGET: Duration = Duration::from_secs(5);
 /// The corpus cases a debug build is slow at, since part of their reading is
 /// unoptimized there (HoploDex's own code, and generic code compiled with it).
 /// The zip bomb takes about 2 s in the Linux dev container and over 5 s on a Linux
 /// runner, against 0.15 s in release. A workbook of sixteen sheets past the cell
 /// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, two
-/// million cells) takes about 5 s there against 1.3 s. 008 SC-003's 5 s is a
+/// million cells) takes about 5 s there against 1.3 s. 008 SC-002's 5 s is a
 /// release budget (008 research.md §19), checked as written on the `e2e` profile
 /// in CI's E2E jobs (docs/development/testing.md); a debug build allows
 /// `DEBUG_FACTOR` times as long, which still catches a refusal that hangs.
