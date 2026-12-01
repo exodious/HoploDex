@@ -177,7 +177,7 @@ function lengthErrors(form: FormState): Partial<Record<Field, string>> {
 
 /** Client-side mirror of the backend's validation, so the user gets
  * immediate feedback instead of a round-trip error. */
-function validate(form: FormState): Partial<Record<Field, string>> {
+function validate(form: FormState, saved: FormState): Partial<Record<Field, string>> {
   const errors: Partial<Record<Field, string>> = {};
   if (form.accessoryKindId === "") errors.accessoryKindId = "Choose a kind.";
   // 006 FR-001: required, as a firearm's, so the accessory has a name of its own.
@@ -197,7 +197,7 @@ function validate(form: FormState): Partial<Record<Field, string>> {
     const parsed = parseDollars(form[field]);
     if (!parsed.ok) errors[field] = parsed.error;
   }
-  Object.assign(errors, reviewDateErrors(form));
+  Object.assign(errors, reviewDateErrors(form, saved));
   const acquired = parseDateInput(form.acquisitionDate);
   if (!acquired.ok) errors.acquisitionDate = acquired.error;
   else {
@@ -342,7 +342,7 @@ export function AccessoryForm({
   const [serverError, setServerError] = useState<CommandFailure | null>(null);
   const formRef = useRef<HTMLFormElement>(null);
 
-  const clientErrors = validate(form);
+  const clientErrors = validate(form, pristine);
   const overLength = lengthErrors(form);
   const errorFor = (field: Field): string | undefined =>
     overLength[field] ??
@@ -564,7 +564,7 @@ export function AccessoryForm({
 
     // What the form holds now, after any settle above changed it.
     const form = latestForm.current;
-    const clientErrors = validate(form);
+    const clientErrors = validate(form, pristine);
     setSubmitted(true);
     const firstInvalid = FIELD_ORDER.find((field) => clientErrors[field]);
     if (firstInvalid) {

@@ -18,11 +18,10 @@ export function valueDateFor(amount: string, savedAmount: string, savedDate: str
 }
 
 /** The two fields' errors, keyed as the forms' fields are. */
-export function reviewDateErrors(form: {
-  estimatedValue: string;
-  valueUpdatedOn: string;
-  verifiedOn: string;
-}): Partial<Record<"valueUpdatedOn" | "verifiedOn", string>> {
+export function reviewDateErrors(
+  form: { estimatedValue: string; valueUpdatedOn: string; verifiedOn: string },
+  saved: { estimatedValue: string; valueUpdatedOn: string },
+): Partial<Record<"valueUpdatedOn" | "verifiedOn", string>> {
   const errors: Partial<Record<"valueUpdatedOn" | "verifiedOn", string>> = {};
   for (const [field, label] of [
     ["valueUpdatedOn", "Value updated"],
@@ -35,11 +34,12 @@ export function reviewDateErrors(form: {
       if (future) errors[field] = future;
     }
   }
-  if (
-    !errors.valueUpdatedOn &&
-    form.valueUpdatedOn.trim() !== "" &&
-    amountOf(form.estimatedValue) === null
-  ) {
+  if (form.valueUpdatedOn.trim() === "") {
+    // The save fills a blank with a day wherever the form would have (023 FR-002).
+    if (valueDateFor(form.estimatedValue, saved.estimatedValue, saved.valueUpdatedOn) !== "") {
+      errors.valueUpdatedOn = "Value updated needs a date while there is an estimated value.";
+    }
+  } else if (!errors.valueUpdatedOn && amountOf(form.estimatedValue) === null) {
     errors.valueUpdatedOn = "Value updated needs an estimated value.";
   }
   return errors;

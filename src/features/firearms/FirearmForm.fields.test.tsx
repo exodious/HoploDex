@@ -850,6 +850,24 @@ describe("FirearmForm value and verification dates (023 US1-7)", () => {
     expect(screen.getByText("Last verified can't be in the future.")).toBeInTheDocument();
   });
 
+  it.each([
+    ["unchanged", "1250"],
+    ["changed", "1300"],
+  ])("refuses a cleared Value updated with the amount %s", async (_, to) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<FirearmForm initialValues={saved} onSubmit={onSubmit} />);
+    const amount = screen.getByLabelText("Estimated replacement value");
+    await user.clear(amount);
+    await user.type(amount, to);
+    await user.clear(screen.getByLabelText("Value updated"));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Value updated needs a date while there is an estimated value."),
+    ).toBeInTheDocument();
+  });
+
   it("keeps following the amount after Value updated is only tabbed through", async () => {
     const user = userEvent.setup();
     render(<FirearmForm initialValues={saved} onSubmit={vi.fn()} />);

@@ -55,7 +55,7 @@ The title block (`TitleCell`) gains an optional `note`: one quiet line under the
   - a cleared amount clears it.
 
   Leaving the field without changing it isn't an edit. Reverting the amount with its change marker follows the same rule, and reverting Value updated makes it follow the amount again.
-- **Errors** are shown at the field (contracts/tauri-commands.md). The form checks the same rules before sending.
+- **Errors** are shown at the field (contracts/tauri-commands.md). The form checks the same rules before sending, and also refuses a blank Value updated ("Value updated needs a date while there is an estimated value.") wherever it would have filled in a day: only a record with no saved value date, its amount unchanged, may be saved with the field blank.
 - **Change markers:** both fields show the 014 markers as every other field does.
 
 The form keeps the same widths and grid as the forms' other date fields (`DateField` in an `hd-form-grid--4` row, as Date acquired).

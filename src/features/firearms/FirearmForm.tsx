@@ -594,6 +594,7 @@ function lengthErrors(form: FormState, disposed: boolean): Partial<Record<Field,
  * user gets immediate feedback instead of a round-trip error. */
 function validate(
   form: FormState,
+  saved: FormState,
   disposed: boolean,
   rules: FieldRules,
 ): Partial<Record<Field, string>> {
@@ -621,7 +622,7 @@ function validate(
     const parsed = parseDollars(form[field]);
     if (!parsed.ok) errors[field] = parsed.error;
   }
-  Object.assign(errors, reviewDateErrors(form));
+  Object.assign(errors, reviewDateErrors(form, saved));
   for (const field of ["barrelLength", "overallLength"] as const) {
     // A length the type omits is cleared at save, so it isn't checked.
     if (field === "barrelLength" && !rules.barrelLengthApplies) continue;
@@ -997,7 +998,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   }, [focusField]);
 
   const rules = rulesFor(form.firearmTypeId);
-  const clientErrors = validate(form, disposed, rules);
+  const clientErrors = validate(form, pristine, disposed, rules);
   const overLength = lengthErrors(form, disposed);
   const errorFor = (field: Field): string | undefined =>
     overLength[field] ??
@@ -1431,7 +1432,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     // What the form holds now, after any settle above changed it.
     const form = latestForm.current;
     const rules = rulesFor(form.firearmTypeId);
-    const clientErrors = validate(form, disposed, rules);
+    const clientErrors = validate(form, pristine, disposed, rules);
     setSubmitted(true);
     const firstInvalid = FIELD_ORDER.find((field) => clientErrors[field]);
     if (firstInvalid) {

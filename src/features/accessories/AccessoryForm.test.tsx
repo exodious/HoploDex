@@ -974,6 +974,22 @@ describe("AccessoryForm value and verification dates (023 US5-1)", () => {
     await user.type(field, to);
   };
 
+  it.each([
+    ["unchanged", "1000"],
+    ["changed", "1100"],
+  ])("refuses a cleared Value updated with the amount %s", async (_, to) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<AccessoryForm initialValues={dated} onSubmit={onSubmit} />);
+    await retype(user, screen.getByLabelText(/^Estimated value/), to);
+    await user.clear(screen.getByLabelText("Value updated"));
+    await user.click(screen.getByRole("button", { name: "Save" }));
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(
+      await screen.findByText("Value updated needs a date while there is an estimated value."),
+    ).toBeInTheDocument();
+  });
+
   it("keeps following the amount after Value updated is only tabbed through", async () => {
     const user = userEvent.setup();
     render(<AccessoryForm initialValues={dated} onSubmit={vi.fn()} />);
