@@ -111,7 +111,7 @@ function unscheduledNote(
       );
     }
   }
-  if (value != null && subject.insurancePolicyId == null && blanket.underInsured) {
+  if (value != null && value > 0 && subject.insurancePolicyId == null && blanket.underInsured) {
     sentences.push(overCoverageLimit(blanket.policyName));
   }
   if (value != null) sentences.push(valueNote);

@@ -199,6 +199,18 @@ describe("CoverageDialog (001 FR-014, FR-036)", () => {
     );
   });
 
+  // 026 Edge Cases: a $0 record is never flagged.
+  it("leaves the unscheduled limit unsaid for a record valued at $0", () => {
+    renderDialog(
+      undefined,
+      { ...blanket, limit: 5_000, limitPerRecord: 2_500, underInsured: true },
+      { ...firearm, estimatedValue: 0 },
+    );
+    expect(screen.getByText(/pays at most \$2,500 for each firearm\./)).not.toHaveTextContent(
+      "count for more than its unscheduled coverage limit",
+    );
+  });
+
   // 026 FR-018
   it("claims no coverage while the limit per record isn't recorded", () => {
     renderDialog(undefined, { ...blanket, limitPerRecord: null });
