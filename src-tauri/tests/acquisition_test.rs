@@ -365,7 +365,8 @@ fn an_export_round_trips_how_acquired_and_acquired_from() {
 }
 
 /// 027 US5-2, US5-3, FR-016, FR-017: a sheet without the column imports with
-/// How acquired blank; any letter case is read; another value fails its row.
+/// How acquired blank; a stored value or the shown name is read in any letter
+/// case; another value fails its row.
 #[test]
 fn import_reads_how_acquired_in_any_case_and_refuses_another_value() {
     let db = TestDb::new();
@@ -390,6 +391,7 @@ fn import_reads_how_acquired_in_any_case_and_refuses_another_value() {
     let accessories = sheets::accessory_table(&[
         sheets::accessory_cells("Optic", &[("acquisition_type", "Gifted")]),
         sheets::accessory_cells("Optic", &[("acquisition_type", "Gift")]),
+        sheets::accessory_cells("Optic", &[("acquisition_type", "gift")]),
     ]);
     let result = import(
         &db,
@@ -398,16 +400,14 @@ fn import_reads_how_acquired_in_any_case_and_refuses_another_value() {
             &sheets::csv_in(dir.path(), "accessories.csv", &accessories),
         ],
     );
-    assert_eq!(result.imported_count, 2);
-    let wanted = |value: &str| {
-        format!(
-            "acquisition_type must be bought, traded, gifted, inherited, built or other, not \
-             \"{value}\"."
-        )
-    };
-    assert_eq!(sheets::messages_for(&result.row_errors, "firearms", 2), [wanted("borrowed")]);
-    assert_eq!(sheets::messages_for(&result.row_errors, "accessories", 2), [wanted("Gift")]);
-    assert_eq!(acquisitions(&db, "accessories"), [(Some("gifted".to_owned()), None)]);
+    assert_eq!(result.imported_count, 4);
+    assert_eq!(result.row_errors.len(), 1, "{:?}", result.row_errors);
+    assert_eq!(
+        sheets::messages_for(&result.row_errors, "firearms", 2),
+        ["acquisition_type must be bought, traded, gifted, inherited, built or other, not \
+          \"borrowed\"."]
+    );
+    assert_eq!(acquisitions(&db, "accessories"), vec![(Some("gifted".to_owned()), None); 3]);
 }
 
 /// 027 US5-4, FR-009, FR-011: variants snap to a value on record, else to the

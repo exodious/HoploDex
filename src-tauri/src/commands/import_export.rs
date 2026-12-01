@@ -1513,11 +1513,14 @@ pub mod ops {
         matches!(value.as_deref().map(str::to_uppercase).as_deref(), Some("TRUE"))
     }
 
-    /// 027 FR-016: a stored value, in any letter case.
+    /// 027 FR-016: a stored value or the shown name, in any letter case.
     fn parse_acquisition_type(value: &str) -> Result<AcquisitionType, String> {
         AcquisitionType::ALL
             .into_iter()
-            .find(|how| how.as_str().eq_ignore_ascii_case(value))
+            .find(|how| {
+                how.as_str().eq_ignore_ascii_case(value)
+                    || how.label().eq_ignore_ascii_case(value)
+            })
             .ok_or_else(|| {
                 format!(
                     "acquisition_type must be bought, traded, gifted, inherited, built or other, \

@@ -4,7 +4,7 @@ Both record tables (firearm and accessory) gain `acquisition_type`, just before 
 
 | Column | Export | Import |
 |---|---|---|
-| `acquisition_type` | `bought`, `traded`, `gifted`, `inherited`, `built`, `other`, or blank | Optional column. Any letter case. Blank = not recorded. Any other value fails the row: `acquisition_type must be bought, traded, gifted, inherited, built or other, not "<value>".` |
+| `acquisition_type` | `bought`, `traded`, `gifted`, `inherited`, `built`, `other`, or blank | Optional column. Either the stored value or the shown name (Bought, Traded, Gift, Inherited, Built, Other), any letter case. Blank = not recorded. Any other value fails the row: `acquisition_type must be bought, traded, gifted, inherited, built or other, not "<value>".` |
 | `acquisition_source` | the recorded text | As before, plus: control characters fail the row, and the value is snapped as `make` is (004 FR-026), across both tables and the values on record, each change in the report. Maximum 200 characters. |
 
 **Blank import spreadsheet** hints:

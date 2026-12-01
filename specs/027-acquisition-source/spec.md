@@ -209,7 +209,7 @@ The collector exports their collection and imports spreadsheets, old exports amo
 **Export and import**
 
 - **FR-015**: Export MUST write an `acquisition_type` column just before `acquisition_source` in the firearm and accessory tables, holding `bought`, `traded`, `gifted`, `inherited`, `built`, `other` or blank.
-- **FR-016**: On import, `acquisition_type` MUST be optional, matched ignoring letter case, blank meaning not recorded; any other value MUST fail its row, with a message naming the column, the value and the allowed values.
+- **FR-016**: On import, `acquisition_type` MUST be optional, accept either the stored value or the shown name (so `gifted` or Gift), matched ignoring letter case, blank meaning not recorded; any other value MUST fail its row, with a message naming the column, the value and the allowed values.
 - **FR-017**: The blank import spreadsheet MUST include `acquisition_type` in both record sheets with a hint listing its values, and a spreadsheet exported by 0.1.x MUST import as before.
 
 **Wording**
