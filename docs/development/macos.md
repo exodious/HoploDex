@@ -53,7 +53,15 @@ window. Set `HOPLODEX_VM_DISPLAY` (such as
 `1440x900px`) for a usual screen that suits your own; keep it at least
 1200×800 for the E2E window.
 
-`setup` uses the image's `admin` only to create the user, turn off sleep,
+The VM's disk is 200 GB; set `HOPLODEX_VM_DISK` (in GB) for another size.
+The default image's disk is 140 GB and tart only grows one, so `setup`
+refuses a smaller size, and one below what an existing VM has. Run against an
+existing, stopped VM with a smaller disk, `setup` grows it. Left unset, a
+bigger VM keeps its disk. The disk image takes host space only as the guest
+fills it.
+
+`setup` uses the image's `admin` only to grow the guest's APFS container over
+that disk, create the user, turn off sleep,
 skip the user's Setup Assistant, log it in automatically at boot and give
 Terminal and SSH sessions Accessibility and Screen Recording, and turn off
 the "bypass the private window picker" question macOS otherwise asks each of

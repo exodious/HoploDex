@@ -21,8 +21,8 @@
 #                                   from the VM, e.g. e2e/screenshots-out
 #
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
-# `admin`, passwordless sudo) is used only during setup: to create the test
-# user, turn off sleep, skip the user's Setup Assistant, log it in
+# `admin`, passwordless sudo) is used only during setup: to grow the guest's
+# APFS container over the disk, create the test user, turn off sleep, skip the user's Setup Assistant, log it in
 # automatically at boot, turn off macOS's "bypass the private window picker"
 # question and, where SIP is off, give Terminal and SSH sessions Accessibility
 # and Screen Recording. Everything else runs as the test user, with the
@@ -45,6 +45,11 @@
 #                          ~/.ssh/hoplodex_tart, created if missing)
 #   HOPLODEX_VM_CPUS       CPUs (default 4)
 #   HOPLODEX_VM_MEMORY     memory in MB (default 8192)
+#   HOPLODEX_VM_DISK       disk size in GB (default 200). tart only grows a
+#                          disk, so setup refuses a size below the one the VM
+#                          has, which for a new clone is the image's (140 GB
+#                          for the default image); left unset, a VM with a
+#                          bigger disk keeps it. A running VM isn't resized
 #   HOPLODEX_VM_DISPLAY    the VM's screen, for manual testing and the tests
 #                          (default 1920x1080px)
 #   HOPLODEX_VM_PASSWORD   the test user's password, for a user that already
@@ -71,6 +76,7 @@ user="${HOPLODEX_VM_USER:-hoplotest}"
 key="${HOPLODEX_VM_KEY:-$HOME/.ssh/hoplodex_tart}"
 cpus="${HOPLODEX_VM_CPUS:-4}"
 memory="${HOPLODEX_VM_MEMORY:-8192}"
+disk="${HOPLODEX_VM_DISK:-200}"
 # px, not pt: on a Retina host pt gives the VM a 2x framebuffer. Either needs
 # room for the E2E window (1200x800): with tart's default 1024x768 the
 # screenshot walk's resizeWindow times out.
@@ -184,6 +190,20 @@ need_desktop() {
   has_desktop || die "$user isn't logged in at the VM's desktop; log in as $user in the VM's window and leave it there"
 }
 
+# tart can only grow a disk (GB). A VM already bigger than the default keeps
+# its size.
+grow_disk() {
+  [[ "$disk" =~ ^[1-9][0-9]*$ ]] || die "HOPLODEX_VM_DISK must be a whole number of GB, not '$disk'"
+  local have
+  have="$(tart get "$vm" --format json | python3 -c 'import json,sys; print(json.load(sys.stdin)["Disk"])')"
+  if ((disk > have)); then
+    tart set "$vm" --disk-size "$disk"
+  elif ((disk < have)) && [[ -n "${HOPLODEX_VM_DISK:-}" ]]; then
+    die "HOPLODEX_VM_DISK=$disk is below $vm's $have GB disk (for a new clone, the base image's size);" \
+      "tart can only grow a disk, so use $have or more"
+  fi
+}
+
 cmd_setup() {
   mkdir -p "$state"
   chmod 700 "$state"
@@ -195,6 +215,7 @@ cmd_setup() {
   fi
   if [[ "$(vm_state)" != running ]]; then
     tart set "$vm" --cpu "$cpus" --memory "$memory"
+    grow_disk
   fi
 
   if [[ ! -f "$key" ]]; then
@@ -220,6 +241,12 @@ cmd_setup() {
     cat <<'ADMIN'
 set -euo pipefail
 home="/Users/$user"
+
+# tart set --disk-size only grows the disk: move the partition map's end out to
+# it, then grow the boot volume's APFS container into the new space.
+store="$(diskutil info -plist / | plutil -extract APFSPhysicalStores.0.APFSPhysicalStore raw -)"
+echo y | diskutil repairDisk "${store%s*}" >/dev/null
+diskutil apfs resizeContainer "$store" 0 </dev/null >/dev/null
 if ! id "$user" >/dev/null 2>&1; then
   # A standard user: no -admin.
   sysadminctl -addUser "$user" -fullName "HoploDex tests" -password "$password" \
