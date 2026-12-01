@@ -31,4 +31,4 @@
 
 ## Notes
 
-- The open product choices are listed for the owner; until they are answered the spec states the recommendation for each.
+- The product choices were put to the owner and answered; the spec's Clarifications quote the answers.
