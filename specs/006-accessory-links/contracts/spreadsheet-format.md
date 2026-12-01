@@ -18,6 +18,8 @@ unchanged:
 
 ## Formula injection (CSV)
 
+_Amended 2026-11-30: every CSV field, headers included, is quoted, and the guard applies wherever a program that splits fields on `;` could start a cell: at a cell's start, after each `;` and after each line break (CR or LF) inside it. At each of those places, text that is one of the characters below, possibly behind a run of `'` and `"`, gets one `'` before it, and import removes that one `'`. Export then import returns the exact text of every cell, so the accepted ambiguity below no longer applies to an export. A file written by hand, or exported earlier, loses one `'` wherever one of those places holds a `'` before such text. A multi-line cell of `- ` bullets therefore shows a `'` on each bullet line in a CSV export. XLSX is unchanged._
+
 A spreadsheet program reads a cell that starts with `=`, `+`, `-`, `@`, a
 tab or a carriage return as a formula. The two formats differ:
 
@@ -98,6 +100,8 @@ sheet of every file is recognised by its header row:
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognised._
 
+_Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): a table holds at most 25,000 data rows._
+
 _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-format.md): in a workbook, a sheet whose header has both columns or neither is skipped and named in the report, and only a workbook with no table at all stops the import ("{file}: no sheet is a HoploDex firearm or accessory table. …"); a CSV file is as above._
 
 ## Firearm table: new columns
@@ -112,6 +116,8 @@ All other columns are unchanged, in their order after `record_id`.
 free-text `accessories` column is unchanged (FR-007).
 
 ## Accessory table: columns
+
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): `value_updated` follows `estimated_value` and `last_verified` follows `acquisition_price`._
 
 In export order (`ACCESSORY_COLUMNS`):
 

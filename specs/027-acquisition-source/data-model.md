@@ -1,6 +1,6 @@
 # Data Model: Acquisition Details
 
-## Step `0006_acquisition_type`
+## Step `0007_acquisition_type`
 
 On `firearms` and on `accessories`:
 
@@ -23,6 +23,8 @@ Then `firearms_fts` and `accessories_fts` and their three triggers each are drop
 | `built` | Built |
 | `other` | Other |
 | NULL | (none; "Not recorded" on a record, "Unspecified" as a group) |
+
+Each `_after_update` trigger stays as `0006_review_dates` left it (023 research.md §4): `AFTER UPDATE OF` the columns its body reads, with `acquisition_source` and `acquisition_type` added to the firearms' list and `acquisition_type` to the accessories'.
 
 No existing row changes.
 

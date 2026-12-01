@@ -11,7 +11,14 @@ import {
   invokeFailure,
 } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened, invokeCommand, listedNames } from "../support/ui";
-import { goTo, openFirearm, policyCardText, settle, switchDatabase } from "../support/ui";
+import {
+  goTo,
+  openFirearm,
+  policyCardText,
+  settle,
+  switchDatabase,
+  titleBlock,
+} from "../support/ui";
 import { scratchDocuments, search } from "../support/ui";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { saveBlankSpreadsheet } from "../support/importExport";
@@ -20,6 +27,7 @@ import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { expectWithinBudget } from "../support/budgets";
 import { shot } from "../support/screenshots";
+import { isoDaysFromNow, openRecordNamed, shownDay, titleNote } from "../support/review";
 
 /**
  * End-to-end coverage of 001 US5's acceptance scenarios (001 spec.md),
@@ -44,10 +52,13 @@ const COLUMNS = [
   "accessories",
   "status",
   "estimated_value",
+  // 023 FR-020.
+  "value_updated",
   "acquisition_type",
   "acquisition_source",
   "acquisition_date",
   "acquisition_price",
+  "last_verified",
   "disposition_type",
   "disposition_recipient",
   "disposition_date",
@@ -144,7 +155,7 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
     fs.writeFileSync(
       copyPath,
       exported
-        .replace("ExportE2EGlock,19,,EXP-001", "ExportE2EGlock,Copy,,EXP-002")
+        .replace('"ExportE2EGlock","19","","EXP-001"', '"ExportE2EGlock","Copy","","EXP-002"')
         .replace(/[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}/, ""),
     );
     await importFile(copyPath);
@@ -272,17 +283,19 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
   it("stops reading a large file when asked, and imports nothing (008 US2, Stop reading)", async function () {
     // Three tries at most (expectWithinBudget).
     this.timeout(180000);
-    // 100,000 rows with a long note each: about 180 MB, under the 256 MB file
-    // limit, and slow enough to read that the button can be pressed.
+    // 25,000 rows, the most a table holds (028 FR-001), each with long notes and
+    // accessories text within their 4,000-character limit, so every row is valid:
+    // about 180 MB, under the 256 MB file limit, and slow enough to read that
+    // the button can be pressed.
     const large = path.join(workDir, "large.csv");
-    const note = "n".repeat(1800);
+    const long = { notes: "n".repeat(3600), accessories: "a".repeat(3600) };
     const fd = fs.openSync(large, "w");
     fs.writeSync(fd, `${HEADER}\n`);
     const batch = 1000;
-    for (let start = 0; start < 100_000; start += batch) {
+    for (let start = 0; start < 25_000; start += batch) {
       let chunk = "";
       for (let i = start; i < start + batch; i += 1) {
-        chunk += `${firearmRow("StopE2E", `M${i}`, `STOP-${i}`, { notes: note })}\n`;
+        chunk += `${firearmRow("StopE2E", `M${i}`, `STOP-${i}`, long)}\n`;
       }
       fs.writeSync(fd, chunk);
     }
@@ -386,15 +399,15 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     const accessories = path.join(folder, `${TEMPLATE}-accessories.csv`);
     await expect($(`dd*=${TEMPLATE}-accessories.csv`)).toExist();
     expect(fs.readFileSync(firearms, "utf-8")).toMatch(
-      /^record_id,make,model,[^\n]*,mounted_on\r?\n$/,
+      /^"record_id","make","model",[^\n]*,"mounted_on"\r?\n$/,
     );
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
-      /^record_id,kind,make,[^\n]*,mounted_on\r?\n$/,
+      /^"record_id","kind","make",[^\n]*,"mounted_on"\r?\n$/,
     );
     // 016 FR-001: and the policy table's file.
     await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
     expect(fs.readFileSync(path.join(folder, `${TEMPLATE}-policies.csv`), "utf-8")).toMatch(
-      /^record_id,name,policy_number,[^\n]*,notes\r?\n$/,
+      /^"record_id","name","policy_number",[^\n]*,"notes"\r?\n$/,
     );
     await clickButton("Done");
 
@@ -473,8 +486,8 @@ describe("015 US2 - Import a filled-in template", () => {
 
     // A made-up identifier in the firearm's record_id and the accessory's mounted_on.
     const uid = "0b6c3a8e-1f2d-4c5b-9a7e-3d2f1e0c9b8a";
-    const firearmHeader = fs.readFileSync(firearms, "utf-8").trim();
-    const accessoryHeader = fs.readFileSync(accessories, "utf-8").trim();
+    const firearmHeader = fs.readFileSync(firearms, "utf-8").trim().replaceAll('"', "");
+    const accessoryHeader = fs.readFileSync(accessories, "utf-8").trim().replaceAll('"', "");
     fs.appendFileSync(
       firearms,
       `${templateLine(firearmHeader, {
@@ -592,11 +605,11 @@ async function exportedByMake(workDir: string): Promise<Map<string, Record<strin
   await clickButton("Done");
   const rows = new Map<string, Record<string, string>>();
   for (const file of fs.readdirSync(folder).filter((f) => f.endsWith(".csv"))) {
-    // The 018 rows hold no comma or quote, so a plain split reads them.
+    // Every field is quoted, and the 018 rows hold no quote, so a plain split reads them.
     const [header, ...lines] = fs.readFileSync(path.join(folder, file), "utf-8").trim().split("\n");
-    const names = header.split(",");
+    const names = header.slice(1, -1).split('","');
     for (const line of lines.filter((l) => l.includes("E2E018"))) {
-      const cells = line.split(",");
+      const cells = line.slice(1, -1).split('","');
       const row = Object.fromEntries(names.map((name, i) => [name, cells[i] ?? ""]));
       rows.set(row.make, row);
     }
@@ -1154,7 +1167,70 @@ describe("025 US1 - An export is a complete copy of the collection", () => {
     for (const { kind, written } of attached) {
       expect(fs.readFileSync(path.join(folder, written))).toEqual(contentOf(kind));
       // The last cell of the table's one row.
-      expect(tableOf(kind).trimEnd().endsWith(`,${written}`)).toBe(true);
+      expect(tableOf(kind).trimEnd().endsWith(`,"${written}"`)).toBe(true);
     }
+  });
+});
+
+describe("023 US6 - Dates Travel With the Spreadsheet", () => {
+  it("imports a value's and a verification's days, and an export carries them to another database (023 US6-1, US6-2, SC-006)", async () => {
+    const work = fs.mkdtempSync(path.join(scratchDocuments(), "dates-"));
+    await freshDatabase("Dates source");
+    const appraised = isoDaysFromNow(-200);
+    const seen = isoDaysFromNow(-90);
+    const firearms = path.join(work, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("DatesE2E", "Pistol", "DT-001", {
+          estimated_value: "650",
+          value_updated: appraised,
+          last_verified: seen,
+        }),
+        firearmRow("DatesE2E", "Revolver", "DT-002", { estimated_value: "400" }),
+      ),
+    );
+    await importFiles(firearms);
+    expect(await tally("added")).toBe(2);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+
+    const checkDates = async () => {
+      await goTo("Collection");
+      await openRecordNamed("DatesE2E Pistol");
+      expect(await titleNote("Replacement value")).toBe(
+        `Updated ${await shownDay(appraised)} Still current`,
+      );
+      expect(await titleBlock("Last verified")).toBe(await shownDay(seen));
+      await back();
+      // 023 US6-2: a value with no day given is dated the import's day.
+      await openRecordNamed("DatesE2E Revolver");
+      expect(await titleNote("Replacement value")).toBe(
+        `Updated ${await shownDay(isoDaysFromNow(0))} Still current`,
+      );
+      expect(await titleBlock("Last verified")).toBe("Never");
+      await back();
+    };
+    await checkDates();
+
+    const out = fs.mkdtempSync(path.join(work, "out-"));
+    await clickButton("Export");
+    await chooseExportFolder(out);
+    await clickButton("Export");
+    await $(".hd-outcome__headline*=Exported").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "export never finished",
+    });
+    await clickButton("Done");
+    const exported = fs
+      .readdirSync(out)
+      .filter((f) => f.endsWith(".csv"))
+      .map((f) => path.join(out, f));
+
+    await freshDatabase("Dates target");
+    await importFiles(...exported);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+    await checkDates();
   });
 });

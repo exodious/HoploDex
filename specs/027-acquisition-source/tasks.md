@@ -6,8 +6,8 @@ Tests come first in each phase and fail before the code (constitution II).
 
 ## Phase 1: Foundational (the data layout)
 
-- [x] T001 In `src-tauri/tests/release_upgrade_test.rs`, declare `0006_acquisition_type`'s change (`acquisition_type` NULL on every record row; the two rebuilt indexes' shadow tables) and check each upgraded database's search finds every Acquired from value (FR-007, FR-012, SC-001; US2-1, US2-2)
-- [x] T002 Write `src-tauri/src/db/migrations/0006_acquisition_type.sql` (data-model.md) and register it in `src-tauri/src/db/mod.rs`
+- [x] T001 In `src-tauri/tests/release_upgrade_test.rs`, declare `0007_acquisition_type`'s change (`acquisition_type` NULL on every record row; the two rebuilt indexes' shadow tables) and check each upgraded database's search finds every Acquired from value (FR-007, FR-012, SC-001; US2-1, US2-2)
+- [x] T002 Write `src-tauri/src/db/migrations/0007_acquisition_type.sql` (data-model.md) and register it in `src-tauri/src/db/mod.rs`
 - [x] T003 `AcquisitionType` and `acquisition_type` on the firearm and accessory models, inputs, inserts and updates (`src-tauri/src/models/`, `commands/{firearms,accessories}.rs`); update every place that builds an input (tests, examples)
 
 ## Phase 2: User Story 1 and 2 (record it; keep what was recorded)

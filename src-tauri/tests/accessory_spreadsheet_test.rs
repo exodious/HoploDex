@@ -138,6 +138,8 @@ fn sample_collection(db: &TestDb) -> (usize, usize) {
             caliber: ".308 Winchester".into(),
             cartridge: Some(".308 Winchester".into()),
             estimated_value: Some(2000),
+            value_updated_on: None,
+            verified_on: None,
             acquisition_type: None,
             acquisition_source: Some("Gun show".into()),
             acquisition_date: Some("2022-03-04".into()),
@@ -155,6 +157,8 @@ fn sample_collection(db: &TestDb) -> (usize, usize) {
             serial_number: None,
             no_serial_attested: true,
             estimated_value: Some(600),
+            value_updated_on: None,
+            verified_on: None,
             ..support::firearm("Glock", "19", "")
         },
     );
@@ -572,6 +576,96 @@ fn csv_export_protects_formula_text_and_import_returns_the_exact_text() {
     add_policies(&fresh);
     import(&fresh, &ImportSessionStore::new(), &[&firearms, &accessories]);
     for (index, note) in FORMULA_NOTES.iter().enumerate() {
+        assert_eq!(note_of(&fresh.conn, "firearms", &format!("F{index}")), *note);
+        assert_eq!(note_of(&fresh.conn, "accessories", &format!("M{index}")), *note);
+    }
+}
+
+/// Values that put a formula trigger where a program that splits fields on `;`
+/// would start a cell (after a `;` or a line break, behind a quote or not), a
+/// bulleted note, and values that already hold the guard's own `'` (006 T127,
+/// Constitution V).
+fn separator_notes() -> Vec<String> {
+    let mut notes: Vec<String> = ["=", "+", "-", "@", "\t", "\r"]
+        .iter()
+        .flat_map(|trigger| {
+            ["x;", "x\n", "x\r", "x\r\n", "x;\"", "x\n\"", "x;'\"", "x;\"'"]
+                .map(|before| format!("{before}{trigger}1+1;"))
+        })
+        .collect();
+    notes.extend(
+        [
+            "=a;=b;;=c",
+            ";=lead",
+            "\"=quoted",
+            "x;'=1;",
+            "x;''=1;",
+            "x\n'=1",
+            "'=1",
+            "''-2",
+            "- cleaned\n- oiled\n- stored",
+            "- cleaned\r\n- oiled",
+        ]
+        .map(str::to_owned),
+    );
+    notes
+}
+
+#[test]
+fn csv_export_quotes_every_field_and_guards_formula_text_a_semicolon_reader_would_find() {
+    let db = TestDb::new();
+    let notes = separator_notes();
+    for (index, note) in notes.iter().enumerate() {
+        new_firearm(
+            &db,
+            &FirearmInput {
+                notes: Some(note.clone()),
+                accessories: Some(note.clone()),
+                ..support::firearm("Ruger", "Formula", &format!("F{index}"))
+            },
+        );
+        new_accessory(
+            &db,
+            &accessory_with(
+                OPTIC,
+                json!({ "make": "Leupold", "model": format!("M{index}"), "notes": note }),
+            ),
+        );
+    }
+    let dest = TempDir::new().unwrap();
+
+    let (firearms, accessories) = export_all(&db, dest.path(), "split", SpreadsheetFormat::Csv);
+    let accessories = accessories.expect("the accessory file");
+
+    for path in [&firearms, &accessories] {
+        // Read as a program that splits fields on `;` would.
+        let mut split = csv::ReaderBuilder::new()
+            .delimiter(b';')
+            .has_headers(false)
+            .flexible(true)
+            .from_path(path)
+            .unwrap();
+        for record in split.records() {
+            for field in record.unwrap().iter() {
+                assert!(
+                    !field.starts_with(['=', '+', '-', '@', '\t', '\r']),
+                    "a cell a `;` reader would read as a formula: {field:?}"
+                );
+            }
+        }
+        // Every field is quoted: writing the file's own cells that way gives its bytes.
+        let mut quoted =
+            csv::WriterBuilder::new().quote_style(csv::QuoteStyle::Always).from_writer(Vec::new());
+        for row in sheets::read_csv(path) {
+            quoted.write_record(row).unwrap();
+        }
+        assert_eq!(std::fs::read(path).unwrap(), quoted.into_inner().unwrap());
+    }
+
+    let fresh = TestDb::new();
+    add_policies(&fresh);
+    import(&fresh, &ImportSessionStore::new(), &[&firearms, &accessories]);
+    for (index, note) in notes.iter().enumerate() {
         assert_eq!(note_of(&fresh.conn, "firearms", &format!("F{index}")), *note);
         assert_eq!(note_of(&fresh.conn, "accessories", &format!("M{index}")), *note);
     }

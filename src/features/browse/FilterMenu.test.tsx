@@ -5,33 +5,61 @@ import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { filtersOn } from "./types";
 import type { Filters } from "./types";
 
+const PERIODS = { valueMonths: 12, verificationMonths: 6 };
+
 function renderMenu(filters: Filters, noun: "firearms" | "accessories" = "firearms") {
   const onChange = vi.fn();
-  render(<FilterMenu noun={noun} {...filters} onChange={onChange} />);
+  render(<FilterMenu noun={noun} periods={PERIODS} {...filters} onChange={onChange} />);
   return onChange;
 }
 
 describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
   // 021 FR-006, SC-004: the button says how many filters are on.
   it("names how many filters are on, on screen and in its accessible name", () => {
-    renderMenu({ includeDisposed: false, photos: "any" });
+    renderMenu({ includeDisposed: false, photos: "any", valueUpdated: "any", lastVerified: "any" });
     const none = screen.getByRole("button", { name: "Filter, None" });
     expect(none).toHaveTextContent("FilterNone");
   });
 
   it("counts a photo choice and shown disposed records each as one filter on", () => {
-    expect(filtersOn({ includeDisposed: false, photos: "any" })).toBe(0);
-    expect(filtersOn({ includeDisposed: false, photos: "without" })).toBe(1);
-    expect(filtersOn({ includeDisposed: true, photos: "any" })).toBe(1);
-    expect(filtersOn({ includeDisposed: true, photos: "with" })).toBe(2);
-    renderMenu({ includeDisposed: true, photos: "with" });
+    expect(
+      filtersOn({
+        includeDisposed: false,
+        photos: "any",
+        valueUpdated: "any",
+        lastVerified: "any",
+      }),
+    ).toBe(0);
+    expect(
+      filtersOn({
+        includeDisposed: false,
+        photos: "without",
+        valueUpdated: "any",
+        lastVerified: "any",
+      }),
+    ).toBe(1);
+    expect(
+      filtersOn({ includeDisposed: true, photos: "any", valueUpdated: "any", lastVerified: "any" }),
+    ).toBe(1);
+    expect(
+      filtersOn({
+        includeDisposed: true,
+        photos: "with",
+        valueUpdated: "any",
+        lastVerified: "any",
+      }),
+    ).toBe(2);
+    renderMenu({ includeDisposed: true, photos: "with", valueUpdated: "any", lastVerified: "any" });
     expect(screen.getByRole("button", { name: "Filter, 2 on" })).toHaveTextContent("Filter2 on");
   });
 
   // 021 FR-001, FR-013: two headed groups, the current choices checked.
   it("holds the disposed and photo choices with the current ones checked", async () => {
     const user = userEvent.setup();
-    renderMenu({ includeDisposed: false, photos: "without" }, "accessories");
+    renderMenu(
+      { includeDisposed: false, photos: "without", valueUpdated: "any", lastVerified: "any" },
+      "accessories",
+    );
     await user.click(screen.getByRole("button", { name: "Filter, 1 on" }));
 
     const disposed = await screen.findByRole("group", { name: "Disposed accessories" });
@@ -54,7 +82,12 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
   // 021 FR-006, SC-004: operable by keyboard alone.
   it("chooses a photo filter by keyboard", async () => {
     const user = userEvent.setup();
-    const onChange = renderMenu({ includeDisposed: false, photos: "any" });
+    const onChange = renderMenu({
+      includeDisposed: false,
+      photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+    });
     screen.getByRole("button", { name: "Filter, None" }).focus();
     await user.keyboard("{Enter}");
     // The menu opens on the checked item, Hide; then Show, Any, With photos.
@@ -68,10 +101,53 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
 
   it("shows disposed records when Show is chosen", async () => {
     const user = userEvent.setup();
-    const onChange = renderMenu({ includeDisposed: false, photos: "any" });
+    const onChange = renderMenu({
+      includeDisposed: false,
+      photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+    });
     await user.click(screen.getByRole("button", { name: "Filter, None" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Show" }));
     expect(onChange).toHaveBeenCalledWith({ includeDisposed: true });
+  });
+});
+
+// 023 FR-014 (023 contracts/ui-review-dates.md §6).
+describe("FilterMenu's date choices (023 US2-1, US4-2)", () => {
+  const none = {
+    includeDisposed: false,
+    photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
+  } as const;
+
+  it("offers each date's Any and Over <period> ago, worded with the database's periods", async () => {
+    const user = userEvent.setup();
+    renderMenu({ ...none, lastVerified: "over" });
+    await user.click(screen.getByRole("button", { name: "Filter, 1 on" }));
+    const names = (group: string) =>
+      within(screen.getByRole("group", { name: group }))
+        .getAllByRole("menuitemradio")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]);
+    expect(await screen.findByRole("group", { name: "Value updated" })).toBeInTheDocument();
+    expect(names("Value updated")).toEqual([
+      ["Any", "true"],
+      ["Over a year ago", "false"],
+    ]);
+    expect(names("Last verified")).toEqual([
+      ["Any", "false"],
+      ["Over 6 months ago", "true"],
+    ]);
+  });
+
+  it("counts each date filter as one on, and chooses one", async () => {
+    expect(filtersOn({ ...none, valueUpdated: "over", lastVerified: "over" })).toBe(2);
+    const user = userEvent.setup();
+    const onChange = renderMenu({ ...none });
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Over a year ago" }));
+    expect(onChange).toHaveBeenCalledWith({ valueUpdated: "over" });
   });
 });
 

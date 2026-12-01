@@ -30,6 +30,7 @@ function renderNotes(notes: Partial<DatabaseStatus["notes"]>) {
         },
       },
       lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+      review: { valueMonths: 12, verificationMonths: 12 },
     },
     pendingChanges: null,
     notes: {

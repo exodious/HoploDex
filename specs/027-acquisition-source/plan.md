@@ -4,7 +4,7 @@
 
 ## Summary
 
-Add an optional `acquisition_type` column to firearms and accessories (upgrade step `0006_acquisition_type`), and make Acquired from (`acquisition_source`) the seventh entry field: `EntryField::AcquisitionSource`, with suggestions, snapping and the control-character rule, capped at 200 characters rather than 100. The same step rebuilds the firearms' and accessories' full-text indexes to hold both values and adds the two indexes the suggestion query reads. Forms, record pages, grouping, export, import, the blank spreadsheet and the seed follow. The import dialog says documents aren't imported either.
+Add an optional `acquisition_type` column to firearms and accessories (upgrade step `0007_acquisition_type`), and make Acquired from (`acquisition_source`) the seventh entry field: `EntryField::AcquisitionSource`, with suggestions, snapping and the control-character rule, capped at 200 characters rather than 100. The same step rebuilds the firearms' and accessories' full-text indexes to hold both values and adds the two indexes the suggestion query reads. Forms, record pages, grouping, export, import, the blank spreadsheet and the seed follow. The import dialog says documents aren't imported either.
 
 ## Technical Context
 
@@ -42,7 +42,7 @@ Add an optional `acquisition_type` column to firearms and accessories (upgrade s
 
 Changed:
 
-- `src-tauri/src/db/migrations/0006_acquisition_type.sql` (new), `db/mod.rs`
+- `src-tauri/src/db/migrations/0007_acquisition_type.sql` (new), `db/mod.rs`
 - `src-tauri/src/models/{firearm,accessory}.rs` (the enum, in `firearm.rs`, and the field), `models/mod.rs`
 - `src-tauri/src/services/{entry_text,suggestions,spreadsheet,import_template}.rs`
 - `src-tauri/src/commands/{firearms,accessories,import_export}.rs`
@@ -51,7 +51,7 @@ Changed:
 - `e2e/specs/{record-firearm,export-import}.e2e.ts`
 - `docs/architecture/database.md`; one-line amendment notes in specs 001, 004, 006 and 016
 
-If spec 023's branch (also a `0005`/`0006` step) merges first, this step is renumbered after it on rebase.
+Spec 023 merged first with `0006_review_dates`, so this step is `0007`, and it keeps that step's column-limited update triggers (data-model.md).
 
 ## Close-out (at pull request time)
 

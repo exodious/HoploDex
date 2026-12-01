@@ -76,6 +76,8 @@ const optic: AccessoryDetail = {
   notes: "Zeroed at 100 yards.",
   status: "active",
   estimatedValue: 1000,
+  valueUpdatedOn: null,
+  verifiedOn: null,
   acquisitionType: null,
   acquisitionSource: "Optics Planet",
   acquisitionDate: "2025-03-01",

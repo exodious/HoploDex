@@ -166,6 +166,7 @@ describe("DatabaseGuide with a database open", () => {
         location: { kind: "custom", path: "/mnt/usb/HoploDex backups", available: false },
       },
       lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: true },
+      review: { valueMonths: 12, verificationMonths: 12 },
     },
   } as DatabaseStatus;
 

@@ -158,6 +158,25 @@
   overflow-wrap: anywhere;
 }
 
+/* 023 FR-011: a quiet line under a cell's value, as the record's stamp is; it
+   only lengthens its own cell, so labels and values stay in line. */
+.hd-titleblock dd.hd-titleblock__note {
+  margin-top: 2px;
+  font-size: var(--text-sm);
+  font-weight: 400;
+  color: var(--ink-2);
+}
+
+.hd-titleblock__note .hd-link {
+  font: inherit;
+}
+
+/* 023 contracts/ui-review-dates.md §2: Still current under the value's date. */
+.hd-titleblock__note .hd-titleblock__action {
+  display: block;
+  width: fit-content;
+}
+
 /* ── Sections below the plate ─────────────────────────────────────── */
 
 .hd-record__grid {

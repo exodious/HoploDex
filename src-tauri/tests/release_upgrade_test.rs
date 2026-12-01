@@ -392,6 +392,24 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             }
             rows.sort_by_key(|row| format!("{row:?}"));
         }
+        // 023 FR-019, 023 research.md §1: every record gains a value date and a
+        // verification date, both NULL, and the settings both periods at 12.
+        "0006_review_dates" => {
+            for table in ["firearms", "accessories"] {
+                let rows = expected.tables.get_mut(table).unwrap();
+                assert!(!rows.is_empty(), "the fixture has {table}");
+                for row in rows.iter_mut() {
+                    row.insert("value_updated_on".into(), Cell::Null);
+                    row.insert("verified_on".into(), Cell::Null);
+                }
+                // Rows are ordered by their content, as 019's are.
+                rows.sort_by_key(|row| format!("{row:?}"));
+            }
+            for row in expected.tables.get_mut("collection_settings").unwrap() {
+                row.insert("value_review_months".into(), Cell::Integer(12));
+                row.insert("verification_review_months".into(), Cell::Integer(12));
+            }
+        }
         //
         // 024 FR-011: the policy search index is new, with its own shadow
         // tables, whose bytes the test can't know; no other row changes.
@@ -412,7 +430,7 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // search indexes' shadow tables hold two more values each, so their
         // bytes the test can't know; `acquisition_index_finds_every_source`
         // checks what they hold.
-        "0006_acquisition_type" => {
+        "0007_acquisition_type" => {
             for table in ["firearms", "accessories"] {
                 let rows = expected.tables.get_mut(table).unwrap();
                 assert!(!rows.is_empty(), "the fixture has {table}");

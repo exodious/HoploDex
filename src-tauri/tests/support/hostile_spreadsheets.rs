@@ -106,19 +106,19 @@ pub fn corpus() -> Vec<Case> {
         refused(&[UnpackedSize], None, |d| one(zip_bomb(d)), "zip-bomb"),
         refused(&[ZipEntries], None, |d| one(zip_entries_1001(d)), "zip-entries"),
         refused(&[Sheets], None, |d| one(sheets_17(d)), "sheets-17"),
-        refused(&[Rows], Some("Sheet1"), |d| one(rows_100001_xlsx(d)), "rows-xlsx"),
+        refused(&[Rows], Some("Sheet1"), |d| one(rows_over_xlsx(d)), "rows-over-xlsx"),
         refused(&[Columns], Some("Sheet1"), |d| one(columns_257_xlsx(d)), "columns-xlsx"),
-        refused(&[Cells], Some("Sheet13"), |d| one(cells_6_4m(d)), "cells-16-sheets"),
+        refused(&[Cells], Some("Sheet13"), |d| one(cells_16_sheets(d)), "cells-16-sheets"),
         refused(&[Cells], Some("Sheet1"), |d| one(cells_sparse(d)), "cells-sparse"),
         refused(&[CellText], Some("Sheet1"), |d| one(cell_32768_xlsx(d)), "cell-text-xlsx"),
         refused(&[TotalText], Some("Sheet1"), |d| one(text_over_256mib(d)), "total-text"),
         // CSV.
-        refused(&[Rows], None, |d| one(rows_100001_csv(d)), "rows-csv"),
+        refused(&[Rows], None, |d| one(rows_over_csv(d)), "rows-over-csv"),
         refused(&[Columns], None, |d| one(columns_257_csv(d)), "columns-csv"),
         refused(&[CellText], None, |d| one(cell_32768_csv(d)), "cell-text-csv"),
         refused(&[CellText], None, |d| one(field_200mb_csv(d)), "field-200mb"),
         refused(&[FileSize], None, |d| one(field_300mb_csv(d)), "field-300mb"),
-        refused(&[Cells], None, |d| one(commas_25_6m_cells(d)), "commas"),
+        refused(&[Cells], None, |d| one(commas_past_the_cell_limit(d)), "commas"),
         refused(&[FileSize], None, |d| one(csv_over_256mib(d)), "csv-over-256mib"),
         // Not workbooks.
         unreadable(|d| one(truncated_workbook(d)), "truncated"),
@@ -192,8 +192,8 @@ pub fn valid_export_csv(path: &Path) -> PathBuf {
 }
 
 /// A large CSV within every limit, for a test that stops or locks in the
-/// middle of reading: `data_rows` (at most 100,000) rows of all 42 columns
-/// with 16-character cells, about 700 bytes a row, 70 MB at the most.
+/// middle of reading: `data_rows` (at most [`MAX_ROWS`]) rows of every
+/// column with 64-character cells, about 2.8 KB a row, 70 MB at the most.
 pub fn large_valid_csv(path: &Path, data_rows: usize) -> PathBuf {
     assert!(data_rows <= MAX_ROWS, "a valid file has at most {MAX_ROWS} data rows");
     let mut out = csv_file(path);
@@ -204,7 +204,7 @@ pub fn large_valid_csv(path: &Path, data_rows: usize) -> PathBuf {
             .enumerate()
             .map(|(col, header)| match *header {
                 "firearm_type" => "rifle".to_owned(),
-                _ => format!("r{row:07}c{col:06}x"),
+                _ => format!("r{row:07}c{col:06}{:x<49}", "x"),
             })
             .collect();
         writeln!(out, "{}", cells.join(",")).unwrap();
@@ -379,18 +379,22 @@ pub fn sheets_17(dir: &Path) -> PathBuf {
     path
 }
 
-/// A sheet "Sheet1" with the header and 100,001 data rows.
-pub fn rows_100001_xlsx(dir: &Path) -> PathBuf {
-    let path = dir.join("rows-100001.xlsx");
-    Workbook::plain(1).write(&path, |_, w| {
+/// A sheet "Sheet1" with the header and one data row past [`MAX_ROWS`].
+pub fn rows_over_xlsx(dir: &Path) -> PathBuf {
+    rows_xlsx(&dir.join("rows-over.xlsx"), MAX_ROWS as u32 + 1)
+}
+
+/// A sheet "Sheet1" with the header and `data_rows` short data rows.
+pub fn rows_xlsx(path: &Path, data_rows: u32) -> PathBuf {
+    Workbook::plain(1).write(path, |_, w| {
         w.write_all(b"<sheetData>")?;
         header_row_xml(w, 1)?;
-        for row in 2..=(MAX_ROWS as u32 + 2) {
+        for row in 2..=data_rows + 1 {
             short_row_xml(w, row)?;
         }
         w.write_all(b"</sheetData>")
     });
-    path
+    path.to_owned()
 }
 
 /// A header of 257 cells.
@@ -407,16 +411,18 @@ pub fn columns_257_xlsx(dir: &Path) -> PathBuf {
     path
 }
 
-/// Sixteen sheets (the most allowed) of 100,000 rows (the header and 99,999
-/// data rows) of four short cells: 6.4 million cells, past the 5,000,000 a
-/// little into the thirteenth sheet, with every other limit kept.
-pub fn cells_6_4m(dir: &Path) -> PathBuf {
+/// Sixteen sheets (the most allowed) of 20,000 rows (the header and 19,999
+/// data rows) of eight short cells: 2.56 million cells, past the 2,000,000 in
+/// the thirteenth sheet, with every other limit kept.
+pub fn cells_16_sheets(dir: &Path) -> PathBuf {
     let path = dir.join("cells-16-sheets.xlsx");
     Workbook::plain(MAX_SHEETS).write(&path, |_, w| {
         w.write_all(b"<sheetData>")?;
         header_row_xml(w, 1)?;
-        for row in 2..=MAX_ROWS as u32 {
-            short_row_xml(w, row)?;
+        for row in 2..=20_000 {
+            let cells = ["a", "Acme", "M1", "n", "a", "Acme", "M1", "n"];
+            let cells: Vec<(u32, &str)> = (1..).zip(cells).collect();
+            row_xml(w, row, &cells)?;
         }
         w.write_all(b"</sheetData>")
     });
@@ -424,7 +430,8 @@ pub fn cells_6_4m(dir: &Path) -> PathBuf {
 }
 
 /// A sparse sheet: 20,000 rows with one cell each, at column IV (256, the
-/// most allowed). Each row is padded to 256 cells, 5.12 million in all.
+/// most allowed). Each row is padded to 256 cells, 5.12 million in all, past
+/// the cell limit at about the 7,800th row.
 pub fn cells_sparse(dir: &Path) -> PathBuf {
     let path = dir.join("cells-sparse.xlsx");
     Workbook::plain(1).write(&path, |_, w| {
@@ -680,9 +687,9 @@ fn valid_workbook_bytes(dir: &Path) -> Vec<u8> {
 // ---------------------------------------------------------------------------
 // CSV
 
-/// The header and 100,001 short data rows.
-pub fn rows_100001_csv(dir: &Path) -> PathBuf {
-    let path = dir.join("rows-100001.csv");
+/// The header and one short data row past [`MAX_ROWS`].
+pub fn rows_over_csv(dir: &Path) -> PathBuf {
+    let path = dir.join("rows-over.csv");
     let mut out = csv_file(&path);
     header_line(&mut out);
     for _ in 0..=MAX_ROWS {
@@ -737,9 +744,9 @@ fn big_field_csv(dir: &Path, name: &str, field_bytes: u64) -> PathBuf {
     path
 }
 
-/// The header and 100,000 lines of 255 commas: 25.6 million empty cells in a
-/// 25 MB file, within every limit but the cell count.
-pub fn commas_25_6m_cells(dir: &Path) -> PathBuf {
+/// The header and [`MAX_ROWS`] lines of 255 commas: 6.4 million empty cells in
+/// a 6 MB file, within every limit but the cell count.
+pub fn commas_past_the_cell_limit(dir: &Path) -> PathBuf {
     let path = dir.join("commas.csv");
     let mut out = csv_file(&path);
     let mut header = FIREARM_COLUMNS.join(",");
@@ -774,28 +781,81 @@ pub fn csv_over_256mib(dir: &Path) -> PathBuf {
 // ---------------------------------------------------------------------------
 // Two files
 
-/// A valid table, then a table of 100,001 rows.
+/// A valid table, then a table of one data row past [`MAX_ROWS`].
 pub fn second_file_passes_a_limit(dir: &Path) -> Vec<PathBuf> {
     let first = valid_export_csv(&dir.join("first.csv"));
-    let second = rows_100001_csv(dir);
+    let second = rows_over_csv(dir);
     vec![first, second]
 }
 
-/// Two tables of 12,000 rows of 250 cells (3,000,042 cells each, under the
-/// 5,000,000 limit) that pass it together, in the second file.
+/// Two tables of 5,000 rows of 250 cells (about 1,250,000 cells each, under
+/// the 2,000,000 limit) that pass it together, in the second file.
 pub fn cells_pass_together(dir: &Path) -> Vec<PathBuf> {
     let files = ["cells-a.csv", "cells-b.csv"].map(|name| {
         let path = dir.join(name);
         let mut out = csv_file(&path);
         header_line(&mut out);
         let line = format!("{}\n", ",".repeat(249));
-        for _ in 0..12_000 {
+        for _ in 0..5_000 {
             out.write_all(line.as_bytes()).unwrap();
         }
         finish(out);
         path
     });
     files.to_vec()
+}
+
+// ---------------------------------------------------------------------------
+// The limits' edges (028)
+
+/// A workbook whose one sheet declares every cell a sheet can hold
+/// (`<dimension>`) and holds a header and one row (028 US1-6).
+pub fn overdeclared_dimension_xlsx(dir: &Path) -> PathBuf {
+    let path = dir.join("overdeclared.xlsx");
+    Workbook::plain(1).write(&path, |i, w| {
+        w.write_all(b"<dimension ref=\"A1:XFD1048576\"/>")?;
+        one_row_sheet(i, w)
+    });
+    path
+}
+
+/// A firearm table on "Sheet1", then on "Sheet2" a sheet import skips whose
+/// 20,000 rows are each padded to 100 cells: with the first sheet's, more
+/// than 2,000,000 (028 FR-004).
+pub fn skipped_sheet_past_the_cell_limit(dir: &Path) -> PathBuf {
+    let path = dir.join("skipped-sheet-cells.xlsx");
+    Workbook::plain(2).write(&path, |i, w| {
+        if i == 0 {
+            return one_row_sheet(i, w);
+        }
+        w.write_all(b"<sheetData>")?;
+        row_xml(w, 1, &[(1, "date"), (100, "remarks")])?;
+        for row in 2..=20_000 {
+            row_xml(w, row, &[(100, "x")])?;
+        }
+        w.write_all(b"</sheetData>")
+    });
+    path
+}
+
+/// A CSV of exactly `cells` cells: a header of 100 and rows of 100, then one
+/// short last row for what is left.
+pub fn csv_of_cells(path: &Path, cells: u64) -> PathBuf {
+    const WIDTH: u64 = 100;
+    let mut out = csv_file(path);
+    // Named apart: a table can't name a column twice.
+    writeln!(out, "{}", wide_header(WIDTH as usize).join(",")).unwrap();
+    let line = format!("{}\n", ",".repeat(WIDTH as usize - 1));
+    for _ in 1..cells / WIDTH {
+        out.write_all(line.as_bytes()).unwrap();
+    }
+    let left = cells % WIDTH;
+    if left > 0 {
+        // Not blank: a CSV reader skips an empty line.
+        writeln!(out, "x{}", ",".repeat(left as usize - 1)).unwrap();
+    }
+    finish(out);
+    path.to_owned()
 }
 
 // ---------------------------------------------------------------------------

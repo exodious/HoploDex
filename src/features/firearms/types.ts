@@ -49,6 +49,11 @@ export interface Firearm {
   condition: Condition | null;
   status: FirearmStatus;
   estimatedValue: number | null;
+  /** 023 FR-001: "YYYY-MM-DD", the day the value was last set, changed or
+   * confirmed; `null` = not recorded (and always with no value). */
+  valueUpdatedOn: string | null;
+  /** 023 FR-005: "YYYY-MM-DD"; `null` = never verified. */
+  verifiedOn: string | null;
   acquisitionType: AcquisitionType | null;
   acquisitionSource: string | null;
   acquisitionDate: string | null;
@@ -287,7 +292,7 @@ export const DISPOSITION_TYPE_OPTIONS: { value: DispositionType; label: string }
 ];
 
 /** 027 FR-001, in list order. The labels are kept in step with
- * `AcquisitionType::label()` and the SQL `CASE` in 0006_acquisition_type.sql
+ * `AcquisitionType::label()` and the SQL `CASE` in 0007_acquisition_type.sql
  * (027 research.md §2). */
 export const ACQUISITION_TYPE_OPTIONS: { value: AcquisitionType; label: string }[] = [
   { value: "bought", label: "Bought" },

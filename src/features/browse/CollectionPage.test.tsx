@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { scrollAnchorTo, stubIntersectionObserver } from "../../test/intersectionObserver";
 import { CollectionContext } from "../app/collectionStore";
+import { NavigationContext } from "../app/navigation";
 import type { CollectionState } from "../app/collectionStore";
 import {
   FIREARM_TYPES,
@@ -47,6 +48,10 @@ const summary = {
   thumbnailPhotoId: null,
   genericThumbnailKey: "handgun",
   estimatedValue: 1250,
+  valueUpdatedOn: null,
+  verifiedOn: null,
+  valueOverdue: false,
+  verificationDue: false,
   insuranceWarning: "none" as const,
   insurancePolicyId: null,
   scheduledCoverageAmount: null,
@@ -87,6 +92,8 @@ function renderPage(
     groupBy,
     includeDisposed: false,
     photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
     view: "list",
     sort: DEFAULT_SORT,
     ...more,
@@ -266,6 +273,30 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
     }
   });
 
+  // 023 FR-012: sorted by a date, each record shows that date, in both layouts,
+  // after any other sort line, and the other date only while it's filtered.
+  it("shows each record's date while sorted by it, in the list and in tiles", async () => {
+    listFirearms.mockReset().mockResolvedValue({
+      groups: [
+        {
+          key: "All",
+          firearms: [
+            { ...summary, id: 81, model: "Never", estimatedValue: 500, verifiedOn: null },
+            { ...summary, id: 82, model: "Checked", estimatedValue: 500, verifiedOn: "2025-08-14" },
+          ],
+        },
+      ],
+    });
+    const sort = { by: "verified_on", direction: "asc" } as const;
+    for (const view of ["list", "tile"] as const) {
+      const { unmount } = renderWith(view, sort);
+      expect(await screen.findByText("Never verified")).toBeInTheDocument();
+      expect(screen.getByText("Verified Aug 14, 2025")).toBeInTheDocument();
+      expect(screen.queryByText(/^Value updated|^Value date/)).not.toBeInTheDocument();
+      unmount();
+    }
+  });
+
   function renderWith(view: BrowseState["view"], sort: BrowseState["sort"]) {
     return render(
       <CollectionContext.Provider value={collection}>
@@ -275,6 +306,8 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            valueUpdated: "any",
+            lastVerified: "any",
             view,
             sort,
           }}
@@ -365,6 +398,8 @@ describe("with thousands of firearms", () => {
         includeDisposed: false,
         photos: "any",
         sort: DEFAULT_SORT,
+        valueUpdated: "any",
+        lastVerified: "any",
         view: "list",
       });
       regroup = (groupBy) => setBrowse((current) => ({ ...current, groupBy }));
@@ -394,6 +429,19 @@ describe("with thousands of firearms", () => {
     scrollAnchorTo(500);
     await waitFor(() => expect(rowCount()).toBe(400));
     expect(thumbnailRendered).toHaveBeenCalledTimes(100);
+  });
+
+  // 023 FR-007: ticking a box used to render every row already mounted.
+  it("renders only the row whose box is ticked", async () => {
+    renderMany();
+    await screen.findByText("Colt Model 0");
+    thumbnailRendered.mockClear();
+    const box = document.querySelector("tr [role=checkbox]") as HTMLElement;
+
+    fireEvent.click(box);
+
+    expect(box).toHaveAttribute("aria-checked", "true");
+    expect(thumbnailRendered).toHaveBeenCalledTimes(1);
   });
 
   it("draws no more than the first batch of rows when the grouping changes", async () => {
@@ -454,6 +502,8 @@ function renderFiltered(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -545,6 +595,8 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       groupBy: "make",
       includeDisposed: false,
       photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
       view: "tile",
       sort: DEFAULT_SORT,
     });
@@ -638,5 +690,110 @@ describe("the heading follows a narrowed list (021 FR-009, US4)", () => {
     expect(document.querySelector(".hd-attention")).toHaveTextContent(
       "1 firearm is uninsured or under-insured",
     );
+  });
+});
+
+// 023 FR-007 (023 contracts/ui-review-dates.md §4).
+describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
+  const python = { ...summary, id: 1 };
+  const anaconda = { ...summary, id: 2, model: "Anaconda", serialNumber: "V2" };
+  beforeEach(() => {
+    listFirearms
+      .mockReset()
+      .mockResolvedValue({ groups: [{ key: "All", firearms: [python, anaconda] }] });
+  });
+
+  function Harness({ open }: { open: (route: unknown) => void }) {
+    const [browse, setBrowse] = useState<BrowseState>({
+      query: "",
+      groupBy: undefined,
+      includeDisposed: false,
+      photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+      sort: DEFAULT_SORT,
+      view: "list",
+    });
+    return (
+      <CollectionContext.Provider value={collection}>
+        <NavigationContext.Provider
+          value={{
+            route: { page: "collection" },
+            navigate: () => {},
+            open,
+            back: null,
+            openDialog: () => {},
+          }}
+        >
+          <CollectionPage browse={browse} onBrowseChange={setBrowse} />
+        </NavigationContext.Provider>
+      </CollectionContext.Provider>
+    );
+  }
+
+  it("selects a row from its box, by mouse or Space, without opening the record", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    render(<Harness open={open} />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Colt Python" }));
+    expect(open).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 selected");
+
+    screen.getByRole("checkbox", { name: "Select Colt Anaconda" }).focus();
+    await user.keyboard(" ");
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("2 selected");
+    expect(open).not.toHaveBeenCalled();
+  });
+
+  it("keeps the selection when the view changes, with a box on each tile (023 US3-8)", async () => {
+    const user = userEvent.setup();
+    render(<Harness open={vi.fn()} />);
+
+    await user.click(await screen.findByRole("checkbox", { name: "Select Colt Python" }));
+    await user.click(screen.getByRole("radio", { name: "Tiles" }));
+    expect(await screen.findByRole("checkbox", { name: "Select Colt Python" })).toBeChecked();
+    expect(screen.getByRole("checkbox", { name: "Select Colt Anaconda" })).not.toBeChecked();
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent("1 selected");
+  });
+});
+
+// 023 FR-012, FR-014, FR-015 (023 contracts/ui-review-dates.md §5, §6).
+describe("CollectionPage date filters (023 US2-1, US2-4)", () => {
+  const old = {
+    ...summary,
+    estimatedValue: 900,
+    valueUpdatedOn: "2024-02-02",
+    verifiedOn: null,
+    valueOverdue: true,
+  };
+
+  it("lists by the date filter, shows each record's date, and Reset all clears it", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ valueUpdated: "over" }, () => ({
+      groups: [{ key: "All", firearms: [old] }],
+      shownValue: 900,
+    }));
+    await waitFor(() =>
+      expect(listFirearms).toHaveBeenCalledWith(
+        expect.objectContaining({ valueUpdated: "over", lastVerified: "any" }),
+      ),
+    );
+    expect(await screen.findByText("Value updated Feb 2, 2024")).toBeInTheDocument();
+    expect(screen.queryByText("Never verified")).not.toBeInTheDocument();
+    // 021 FR-009: the heading follows the narrowed list.
+    expect(document.querySelector(".hd-page-sub")).toHaveTextContent(/1 of \d+ firearms?/);
+
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
+    expect(changes.at(-1)).toMatchObject({ valueUpdated: "any", lastVerified: "any", query: "" });
+  });
+
+  it("shows the verification line while filtered by Last verified", async () => {
+    renderFiltered({ lastVerified: "over" }, () => ({
+      groups: [{ key: "All", firearms: [old] }],
+      shownValue: 900,
+    }));
+    expect(await screen.findByText("Never verified")).toBeInTheDocument();
+    expect(screen.queryByText(/^Value updated/)).not.toBeInTheDocument();
   });
 });

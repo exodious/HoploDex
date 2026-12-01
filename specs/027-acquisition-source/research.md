@@ -2,7 +2,7 @@
 
 ## §1 The upgrade step
 
-**Decision**: `0006_acquisition_type` adds the column with `ALTER TABLE … ADD COLUMN` and its `CHECK`, which SQLite allows for a nullable column, so neither record table is rebuilt and no existing row is rewritten. It drops and recreates `firearms_fts` and `accessories_fts` with their triggers (an FTS5 table's columns cannot be altered) and fills each from its table with one `INSERT … SELECT` whose expressions are the triggers', since an external-content index's `'delete'` must be given exactly what was indexed. FTS5's own `'rebuild'` can't be used: both indexes hold columns (the type's name) their content table doesn't have.
+**Decision**: `0007_acquisition_type` adds the column with `ALTER TABLE … ADD COLUMN` and its `CHECK`, which SQLite allows for a nullable column, so neither record table is rebuilt and no existing row is rewritten. It drops and recreates `firearms_fts` and `accessories_fts` with their triggers (an FTS5 table's columns cannot be altered) and fills each from its table with one `INSERT … SELECT` whose expressions are the triggers', since an external-content index's `'delete'` must be given exactly what was indexed. FTS5's own `'rebuild'` can't be used: both indexes hold columns (the type's name) their content table doesn't have.
 
 **Alternatives**: a table rebuild (more risk, nothing gained); a separate index over the two acquisition values (a third `OR` arm in each search, and unlike how every other record field is searched).
 

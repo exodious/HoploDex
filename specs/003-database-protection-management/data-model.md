@@ -36,6 +36,8 @@ Exactly one row. Created with defaults when the database is created.
 Changing any of these is a collection change (FR-025 lists backup and lock
 settings), so the table carries the change-tracking triggers below.
 
+_Amended by [spec 023](../023-value-and-audit-dates/data-model.md#collection-settings-extended): the table gains `value_review_months` and `verification_review_months`._
+
 ### `app_state` (housekeeping; never makes a backup due)
 
 Exactly one row. Written by the application on its own at create, open,

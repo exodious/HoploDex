@@ -12,6 +12,7 @@ import {
 } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
+import { narrows } from "../browse/types";
 import type { BrowseState } from "../browse/types";
 import { ChosenPathField } from "./ChosenPathField";
 import * as importExportService from "./importExportService";
@@ -74,10 +75,11 @@ function exportFilter(browse: BrowseState, firearms: { status: string }[]) {
     photos: browse.photos,
     groupBy: browse.groupBy,
     sort: browse.sort,
+    valueUpdated: browse.valueUpdated,
+    lastVerified: browse.lastVerified,
   };
   const disposedCount = firearms.filter((f) => f.status === "disposed").length;
-  const filterActive =
-    query !== "" || browse.photos !== "any" || (!browse.includeDisposed && disposedCount > 0);
+  const filterActive = narrows(query, browse) || (!browse.includeDisposed && disposedCount > 0);
   return { query, filter, filterActive };
 }
 
@@ -86,13 +88,24 @@ function currentResults({
   query,
   includeDisposed,
   photos,
+  valueUpdated,
+  lastVerified,
 }: {
   query: string;
   includeDisposed: boolean;
   photos: BrowseState["photos"];
+  valueUpdated?: BrowseState["valueUpdated"];
+  lastVerified?: BrowseState["lastVerified"];
 }): string {
+  // 023 FR-015: the date filters narrow what is exported too, said as briefly
+  // as the photo filter is.
+  const dated = [
+    valueUpdated === "over" && "whose value is out of date",
+    lastVerified === "over" && "due for a check",
+  ].filter(Boolean);
   const withPhotos =
-    photos === "with" ? " with photos" : photos === "without" ? " without photos" : "";
+    (photos === "with" ? " with photos" : photos === "without" ? " without photos" : "") +
+    (dated.length > 0 ? ` ${dated.join(" and ")}` : "");
   const notDisposed = includeDisposed ? "" : ", not counting disposed ones";
   if (query) return `Firearms matching “${query}”${withPhotos}${notDisposed}.`;
   if (withPhotos) return `${includeDisposed ? "Firearms" : "Active firearms"}${withPhotos}.`;

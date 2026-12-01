@@ -17,7 +17,14 @@ import { titleBlock } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened } from "../support/ui";
 import { createAccessory } from "../support/accessories";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
-import { shot } from "../support/screenshots";
+import { resizeWindow, shot } from "../support/screenshots";
+import {
+  createDatedOptic,
+  inputBoxes,
+  openRecordNamed,
+  shownDay,
+  titleNote,
+} from "../support/review";
 
 /**
  * End-to-end coverage of 001 US3 (001 spec.md), driven against the real
@@ -778,3 +785,120 @@ describe("024 US3 - The search behaves like the other two", () => {
     await search("");
   });
 });
+
+/** The form's value and date inputs sit level, equally wide and apart, at its
+ * normal width and at the window's smallest (800px), where a label wraps. */
+async function expectInputsLevel(valueLabel: string) {
+  for (const width of [800, 1200]) {
+    await resizeWindow(width, 800);
+    const boxes = await inputBoxes([valueLabel, "Value updated", "Last verified"]);
+    const [value, updated, verified] = boxes.map((box) => box!);
+    expect([updated.top, verified.top]).toEqual([value.top, value.top]);
+    expect(value.right).toBeLessThan(updated.left);
+    expect(updated.right).toBeLessThan(verified.left);
+    // Within a pixel of each other, as the rounded edges of equal columns are.
+    for (const box of [updated, verified]) {
+      expect(Math.abs(box.right - box.left - (value.right - value.left))).toBeLessThanOrEqual(1);
+    }
+  }
+}
+
+describe("023 US1 - See How Old a Value Is", () => {
+  before(async () => {
+    // The journeys above leave their database open when the whole file runs.
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  });
+
+  it("dates a value when it is set, confirmed or changed, and keeps an appraisal's day (023 US1-1, US1-3, US1-4, US1-7)", async () => {
+    // 023 US1-1: a new firearm's value is dated today.
+    await goTo("Collection");
+    await addFirearm({
+      make: "DateE2E",
+      model: "Rifle",
+      serial: "DT-F-1",
+      caliber: ".308",
+      type: "Rifle",
+      valueDollars: "1200",
+    });
+    const today = await shownDay(isoDaysFromNow(0));
+    expect(await titleNote("Replacement value")).toBe(`Updated ${today} Still current`);
+
+    // 023 US1-3, US1-7: a changed amount fills in today, which an appraisal's
+    // day can replace before saving.
+    const appraisal = isoDaysFromNow(-30);
+    await clickButton("Edit");
+    await expectInputsLevel("Estimated replacement value");
+    await fill("Estimated replacement value", "1300");
+    expect(await $("aria/Value updated").getValue()).toBe(isoDaysFromNow(0));
+    await fill("Value updated", appraisal);
+    await clickButton("Save changes");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    expect(await titleNote("Replacement value")).toBe(
+      `Updated ${await shownDay(appraisal)} Still current`,
+    );
+
+    // 023 US1-4: Still current on a value last updated over a year ago.
+    await createDatedOptic({
+      make: "DateE2E",
+      model: "Scope",
+      estimatedValue: 400,
+      valueUpdatedOn: isoDaysFromNow(-400),
+    });
+    await goTo("Accessories");
+    await openRecordNamed("DateE2E Scope");
+    expect(await titleNote("Replacement value")).toBe(
+      `Updated ${await shownDay(isoDaysFromNow(-400))} Still current`,
+    );
+    await clickButton("Still current");
+    await browser.waitUntil(
+      async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
+      { timeoutMsg: "Still current never dated the value today" },
+    );
+    await clickButton("Edit");
+    await expectInputsLevel("Estimated value");
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+  });
+});
+
+describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
+  before(async () => {
+    if (await $("button=Create a new database…").isExisting()) await createDatabase();
+  });
+
+  it("says on the Insurance page how many values are older than the period (023 US2-3)", async () => {
+    // Every value the journeys above set is dated within the year but this one.
+    await createDatedOptic({
+      make: "StaleE2E",
+      model: "Optic",
+      estimatedValue: 250,
+      valueUpdatedOn: isoDaysFromNow(-800),
+    });
+    // A record added through the dialog reloads the collection.
+    await goTo("Collection");
+    await addFirearm({
+      make: "StaleE2E",
+      model: "Reload",
+      serial: "ST-F-1",
+      caliber: "9mm",
+      type: "Handgun",
+      valueDollars: "300",
+    });
+    await goTo("Insurance");
+    await browser.waitUntil(
+      async () =>
+        (await staleLine()) ===
+        "1 accessory has a value not updated in over a year, so these totals may be out of date.",
+      { timeoutMsg: `the out-of-date line read "${await staleLine()}"` },
+    );
+  });
+});
+
+/** The Insurance page's out-of-date line, "" when it isn't shown (023 FR-017). */
+async function staleLine(): Promise<string> {
+  return browser.execute(() =>
+    (document.querySelector<HTMLElement>(".hd-overview__stale")?.textContent ?? "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}

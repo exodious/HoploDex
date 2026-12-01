@@ -43,6 +43,8 @@ _Amended by [spec 003](../../003-database-protection-management/contracts/tauri-
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#firearms-amended): `FirearmInput` gains `mountedOn`, and the returned `Firearm` carries it._
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md): `FirearmInput` and `Firearm` gain `valueUpdatedOn` and `verifiedOn`, and the list summaries the two days and whether each is out of date; `confirm_value`, `mark_verified`, `restore_verified` and `update_review_settings` are new._
+
 - **Input**: `FirearmInput` — all `Firearm` fields from data-model.md
   except `id`, `created_at`, `updated_at`, `thumbnail_photo_id`. This includes
   the FR-039 physical details, which cross the boundary as the stored scaled
@@ -442,6 +444,8 @@ _Amended 2026-11-19 (code scanning alert 110): the input is `{ format, folderTok
 _Amended 2026-11-21 ([spec FR-007](../spec.md)): also `ATTACHMENT_TOO_LARGE` when a record it exports holds a photo over 31 MiB stored before the limits, naming the photo's file and the record as messages name one (006 FR-005): "old.png on Glock 19 is too large to export. HoploDex exports photos of at most 31 MiB."; `details` is `{ limit }` in bytes. The export fails as a whole and removes what it made; it succeeds once that photo is deleted._
 
 _Amended 2026-11-21: when the picked folder may be on another computer (a `\\server\share` path or a drive letter mapped to one on Windows; an NFS, SMB, AFS, Ceph, Coda or 9P mount, or any FUSE mount, which is how gvfs, kio-fuse, sshfs and the Flatpak document portal reach a share, on Linux; a volume not marked local on macOS), the backend asks first in a native confirmation (`services::consent`), "Export to a folder that may be on another computer?", saying the folder may be on another computer, naming it and how many records the export holds, with **Export** and **Cancel**. Cancel writes nothing and is `OPERATION_STOPPED` ("Nothing was exported."), leaving the token for another try._
+
+_Amended 2026-12-01: after that confirmation, the export doesn't list the records again. It writes the ones the confirmation counted, with their field values as they are at the write, so one added or newly matching meanwhile is left out, as is one deleted meanwhile, even if another record has taken its row id; `ExportResult`'s counts say what was written._
 
 - **Input**: `{ format: "csv" | "xlsx", destinationFolder: string, scope: "all" | "filtered", filter?: ListFirearmsInput }`.
 - **Output (progress events, then)**: `{ spreadsheetPath: string, photosFolderPath: string, exportedFirearmCount: number, exportedPhotoCount: number }`.

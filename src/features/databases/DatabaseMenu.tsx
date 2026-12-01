@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useState } from "react";
 import { Button, Icon, LOCK_SHORTCUT, Menu, MenuItem, MenuSeparator } from "../../components";
+import { CollectionContext } from "../app/collectionStore";
 import { useSession } from "../session/sessionStore";
 import { ChangePassphraseDialog } from "./ChangePassphraseDialog";
 import { DatabaseGuide } from "./DatabaseGuide";
@@ -15,6 +16,7 @@ import "./databases.css";
  * holds the database's settings, the passphrase change, the restore dialog and
  * the guide (003 contracts/ui-databases.md §7, §8, §9 and §11 in turn). */
 export function DatabaseMenu() {
+  const collection = useContext(CollectionContext);
   const session = useSession();
   const [dialog, setDialog] = useState<"settings" | "passphrase" | "restore" | "guide" | null>(
     null,
@@ -75,7 +77,12 @@ export function DatabaseMenu() {
         open={dialog === "settings"}
         onOpenChange={(open) => setDialog(open ? "settings" : null)}
         status={status}
-        onSaved={() => void session.refreshStatus()}
+        onSaved={() => {
+          void session.refreshStatus();
+          // 023 US4-3: the lists' flags and the Insurance page's line follow
+          // the review periods. Outside a collection (its tests) there is none.
+          void collection?.refresh();
+        }}
         onRestore={() => {
           setRestoreFrom("settings");
           setDialog("restore");

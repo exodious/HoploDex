@@ -6,6 +6,8 @@ Export is unchanged and still writes every date as `YYYY-MM-DD` text. The blank 
 
 Every date column (`acquisition_date`, `disposition_date`, `registration_approved` in the firearm table; `acquisition_date`, `disposition_date` in the accessory table; and any date column a later table adds) is read the same way.
 
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): the firearm and accessory tables also have the date columns `value_updated` and `last_verified`, read the same way._
+
 **A workbook date cell** (a number the workbook formats as a date or a date and time) reads as the day it holds, in the workbook's date system (1900 or 1904), whatever it is shown as. A time of day it also holds is ignored. A cell formatted as a time of day only, or as a duration, is not a date. An ISO date cell (`t="d"`) reads as its date. A date cell in any other column reads as `YYYY-MM-DD` text.
 
 **Written dates** (a text cell, a general cell holding text, a CSV field), surrounding spaces ignored:

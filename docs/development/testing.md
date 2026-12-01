@@ -99,7 +99,7 @@ count fails. A new loop over the work such a test guards counts its steps too.
 
 ## Release-only tests
 
-**The import's refusal budgets** (008 SC-003: a hostile file is refused within
+**The import's refusal budgets** (008 SC-002: a hostile file is refused within
 5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
 too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
 bomb and the sixteen-sheet workbook) twelve times as long, so there only a

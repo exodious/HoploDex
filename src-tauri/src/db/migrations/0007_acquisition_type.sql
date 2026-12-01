@@ -25,6 +25,8 @@ CREATE INDEX idx_accessories_acquisition_source ON accessories (acquisition_sour
 -- FTS5 table's columns can't be altered, so each is made again, as
 -- 0002_fts5 made it plus those, and filled with the triggers' own
 -- expressions, since a trigger's 'delete' must give exactly what was indexed.
+-- Each update trigger fires only for the columns its body reads, as
+-- 0006_review_dates left it (023 research.md §4), the two new ones included.
 DROP TRIGGER firearms_fts_after_insert;
 DROP TRIGGER firearms_fts_after_delete;
 DROP TRIGGER firearms_fts_after_update;
@@ -165,7 +167,7 @@ BEGIN
     );
 END;
 
-CREATE TRIGGER firearms_fts_after_update AFTER UPDATE ON firearms
+CREATE TRIGGER firearms_fts_after_update AFTER UPDATE OF accessories, acquisition_source, acquisition_type, action_type_id, caliber, cartridge, country_of_manufacture, finish, firearm_type_id, importer_name, make, model, nickname, notes, origin, original_make, original_model, original_serial_number, registered_to, registration_class_id, registration_form, serial_number, year_of_manufacture ON firearms
 BEGIN
     INSERT INTO firearms_fts (
         firearms_fts, rowid, make, model, nickname, serial_number, caliber, notes, accessories, finish, firearm_type_name,
@@ -312,7 +314,7 @@ BEGIN
     );
 END;
 
-CREATE TRIGGER accessories_fts_after_update AFTER UPDATE ON accessories
+CREATE TRIGGER accessories_fts_after_update AFTER UPDATE OF accessory_kind_id, acquisition_source, acquisition_type, caliber, cartridge, make, model, notes, serial_number ON accessories
 BEGIN
     INSERT INTO accessories_fts (
         accessories_fts, rowid, kind_name, make, model, serial_number, caliber, cartridge, acquisition_source, notes,

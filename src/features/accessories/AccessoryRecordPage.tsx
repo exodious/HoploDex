@@ -9,7 +9,9 @@ import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
 import { DisposeDialog } from "../firearms/DisposeDialog";
+import { verifiedValue } from "../browse/reviewWords";
 import { Fact, PlateFigure, TextBlock, TitleCell } from "../firearms/FirearmRecordPage";
+import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
 import { RestoreDialog } from "../firearms/RestoreDialog";
 import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
 import type { DisposeInput, ReverseDispositionInput } from "../firearms/types";
@@ -289,12 +291,40 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
               ? `${dispositionLabel(accessory.dispositionType)} ${formatDate(accessory.dispositionDate)}`
               : "Active"}
           </TitleCell>
-          <TitleCell label="Replacement value">
+          <TitleCell
+            label="Replacement value"
+            note={
+              accessory.estimatedValue != null && (
+                <ValueDateNote
+                  record={{ kind: "accessory", id: accessory.id }}
+                  name={name}
+                  valueUpdatedOn={accessory.valueUpdatedOn}
+                  active={!disposed}
+                  onChanged={handleMediaChanged}
+                />
+              )
+            }
+          >
             <span className="hd-num">{formatDollars(accessory.estimatedValue)}</span>
           </TitleCell>
           <TitleCell label="Acquired">{formatDate(accessory.acquisitionDate)}</TitleCell>
           <TitleCell label="Coverage">
             <Badge tone={coverage.tone}>{coverage.label}</Badge>
+          </TitleCell>
+          {/* 023 FR-011, as on a firearm's record. */}
+          <TitleCell
+            label="Last verified"
+            note={
+              !disposed && (
+                <MarkVerifiedButton
+                  record={{ kind: "accessory", id: accessory.id }}
+                  name={name}
+                  onChanged={handleMediaChanged}
+                />
+              )
+            }
+          >
+            {verifiedValue(accessory.verifiedOn)}
           </TitleCell>
         </dl>
       </article>

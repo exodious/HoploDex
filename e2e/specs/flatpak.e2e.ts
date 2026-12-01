@@ -481,12 +481,13 @@ describe("011 US1 - A Linux User Installs HoploDex as a Flatpak and Keeps Their 
       .filter((name) => name.endsWith(".csv"))
       .map((name) => path.join(exportFolder(), name))
       .find((file) =>
-        fs.readFileSync(file, "utf-8").split(/\r?\n/)[0].split(",").includes("serial_number"),
+        fs.readFileSync(file, "utf-8").split(/\r?\n/)[0].split(",").includes('"serial_number"'),
       );
     expect(sheet).toBeDefined();
     expect(fs.readFileSync(sheet!, "utf-8")).toContain("FlatpakGlock");
     expect(fs.readdirSync(exportFolder()).some((name) => name.endsWith("_photos"))).toBe(true);
-    const columns = fs.readFileSync(sheet!, "utf-8").split(/\r?\n/)[0].split(",");
+    const header = fs.readFileSync(sheet!, "utf-8").split(/\r?\n/)[0];
+    const columns = header.replaceAll('"', "").split(",");
     const row = (make: string, model: string, serial: string) => {
       const cells: Record<string, string> = {
         make,

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { ToastProvider } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import { SessionScopeContext, createSessionScope } from "../session/sessionScope";
 import type { SessionScope } from "../session/sessionScope";
@@ -46,6 +47,13 @@ vi.mock("../mounts/mountsService", () => ({
 vi.mock("../media/PhotoGallery", () => ({ PhotoGallery: () => null }));
 vi.mock("../media/DocumentList", () => ({ DocumentList: () => null }));
 vi.mock("../browse/FirearmThumbnail", () => ({ FirearmThumbnail: () => null }));
+// 023 FR-003, FR-006: Still current and Mark verified.
+const confirmValue = vi.fn();
+const markVerified = vi.fn();
+vi.mock("../review/reviewService", () => ({
+  confirmValue: (_scope: unknown, record: unknown) => confirmValue(record),
+  markVerified: (_scope: unknown, records: unknown) => markVerified(records),
+}));
 
 const firearm: FirearmDetail = {
   id: 1,
@@ -62,6 +70,8 @@ const firearm: FirearmDetail = {
   accessories: null,
   status: "active",
   estimatedValue: 1250,
+  valueUpdatedOn: null,
+  verifiedOn: null,
   acquisitionType: null,
   acquisitionSource: null,
   acquisitionDate: null,
@@ -1030,6 +1040,98 @@ describe("FirearmRecordPage: a resumed draft whose form can't open (008 US1-4)",
     await screen.findByRole("heading", { level: 1 });
     await act(async () => {});
     expect(scope.resumeFailed).not.toHaveBeenCalled();
+  });
+});
+
+// 023 FR-011 (023 contracts/ui-review-dates.md §2).
+describe("FirearmRecordPage value and verification dates (023 US1, US3)", () => {
+  // The messages the actions confirm with are toasts.
+  function renderWithToasts() {
+    render(
+      <ToastProvider>
+        <CollectionContext.Provider value={collection}>
+          <FirearmRecordPage id={1} />
+        </CollectionContext.Provider>
+      </ToastProvider>,
+    );
+  }
+
+  beforeEach(() => {
+    getFirearm.mockReset();
+    confirmValue.mockReset().mockResolvedValue({ valueUpdatedOn: "2026-11-29" });
+    markVerified.mockReset().mockResolvedValue({
+      verifiedOn: "2026-11-29",
+      changes: [],
+      markedCount: 1,
+      mountedCount: 2,
+      disposedLeftOut: 0,
+    });
+  });
+
+  it("shows the value's date under it in the same cell, and Last verified as a cell of its own (023 US1-8)", async () => {
+    getFirearm.mockResolvedValue({ ...firearm, valueUpdatedOn: "2025-03-03", verifiedOn: null });
+    renderPage();
+
+    const value = (await screen.findByText("Replacement value")).closest(".hd-titleblock__cell")!;
+    const [amount, note] = value.querySelectorAll("dd");
+    expect(amount).toHaveTextContent("$1,250");
+    expect(note).toHaveClass("hd-titleblock__note");
+    expect(note).toHaveTextContent("Updated Mar 3, 2025 Still current");
+    const cells = [...document.querySelectorAll(".hd-titleblock__cell dt")].map(
+      (dt) => dt.textContent,
+    );
+    expect(cells.slice(-2)).toEqual(["Coverage", "Last verified"]);
+    const verified = screen.getByText("Last verified").closest(".hd-titleblock__cell")!;
+    expect(verified.querySelector("dd")).toHaveTextContent("Never");
+  });
+
+  it("says a value's date wasn't recorded, and shows no date for a record with no value", async () => {
+    getFirearm.mockResolvedValue({ ...firearm, valueUpdatedOn: null });
+    renderPage();
+    expect(await screen.findByText(/Date not recorded/)).toBeInTheDocument();
+  });
+
+  it("shows no value date without a value", async () => {
+    getFirearm.mockResolvedValue({ ...firearm, estimatedValue: null, valueUpdatedOn: null });
+    renderPage();
+    const value = (await screen.findByText("Replacement value")).closest(".hd-titleblock__cell")!;
+    expect(value.querySelectorAll("dd")).toHaveLength(1);
+  });
+
+  it("marks the value as still current and the record verified, naming the record (023 US1-4, US3-1, US3-4)", async () => {
+    const user = userEvent.setup();
+    getFirearm.mockResolvedValue({ ...firearm, valueUpdatedOn: "2024-01-01", verifiedOn: null });
+    renderWithToasts();
+
+    await user.click(
+      await screen.findByRole("button", { name: /^Mark the value of .* as still current$/ }),
+    );
+    expect(confirmValue).toHaveBeenCalledWith({ kind: "firearm", id: 1 });
+    expect(await screen.findByText(/as still current\.$/)).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: /^Mark .* verified$/ }));
+    expect(markVerified).toHaveBeenCalledWith([{ kind: "firearm", id: 1 }]);
+    expect(
+      await screen.findByText(/verified, with 2 records mounted on it\.$/),
+    ).toBeInTheDocument();
+  });
+
+  it("offers neither action on a disposed record, and still shows its dates (023 US3-9)", async () => {
+    getFirearm.mockResolvedValue({
+      ...firearm,
+      status: "disposed",
+      dispositionType: "sold",
+      dispositionRecipient: "Jane",
+      dispositionDate: "2025-01-01",
+      valueUpdatedOn: "2024-02-02",
+      verifiedOn: "2024-05-05",
+    });
+    renderPage();
+
+    expect(await screen.findByText("Updated Feb 2, 2024")).toBeInTheDocument();
+    expect(screen.getByText("May 5, 2024")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /still current/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Mark .* verified$/ })).not.toBeInTheDocument();
   });
 });
 

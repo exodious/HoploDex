@@ -11,6 +11,8 @@ spreadsheet, matched by a `photo_filenames` column referencing files in the
 sibling photos folder.
 
 ## Columns
+
+_Amended by [spec 023](../../023-value-and-audit-dates/contracts/spreadsheet-format.md): `value_updated` follows `estimated_value` and `last_verified` follows `acquisition_price`._
 _Amended by [spec 006](../../006-accessory-links/contracts/spreadsheet-format.md): the firearm table gains `record_id` and `mounted_on`, and an accessory table is added ("Two tables")._
 
 _Amended by [spec 005](../../005-regulated-item-types/spec.md): four registration columns follow `original_serial_number`; see 005's spreadsheet contract._

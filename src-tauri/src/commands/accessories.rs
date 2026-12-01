@@ -19,6 +19,7 @@ use crate::models::firearm::{AcquisitionType, FirearmStatus};
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
+use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::session::scoped::ScopedSession;
 
 /// Input for `reverse_accessory_disposition`. An accessory has no nickname
@@ -81,6 +82,11 @@ pub struct ListAccessoriesInput {
     /// absent. Accessories have no year of manufacture.
     #[serde(default)]
     pub sort: ListSort,
+    /// 023 FR-014: as `ListFirearmsInput`'s.
+    #[serde(default)]
+    pub value_updated: ReviewFilter,
+    #[serde(default)]
+    pub last_verified: ReviewFilter,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -110,6 +116,11 @@ pub struct AccessorySummary {
     /// doesn't show it and the accessory has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub sort_value: Option<SortValue>,
+    /// 023 FR-001, FR-005, FR-014: as `FirearmSummary`'s.
+    pub value_updated_on: Option<String>,
+    pub verified_on: Option<String>,
+    pub value_overdue: bool,
+    pub verification_due: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -122,8 +133,11 @@ pub struct AccessoryGroup {
 }
 
 #[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ListAccessoriesOutput {
     pub groups: Vec<AccessoryGroup>,
+    /// 023 FR-013: as `ListFirearmsOutput`'s.
+    pub review_periods: ReviewPeriods,
 }
 
 /// Pure, `Connection`-based business logic, mirroring
@@ -193,12 +207,14 @@ pub mod ops {
             conn.execute(
                 "INSERT INTO accessories (
                     uid, accessory_kind_id, make, model, serial_number, caliber, cartridge, notes,
-                    status, estimated_value, acquisition_type, acquisition_source, acquisition_date, acquisition_price,
+                    status, estimated_value, value_updated_on, verified_on,
+                    acquisition_type, acquisition_source, acquisition_date, acquisition_price,
                     disposition_type, disposition_recipient, disposition_date, disposition_price,
                     insurance_policy_id, scheduled_coverage_amount, created_at, updated_at
                 ) VALUES (
                     :uid, :accessory_kind_id, :make, :model, :serial_number, :caliber, :cartridge, :notes,
-                    :status, :estimated_value, :acquisition_type, :acquisition_source, :acquisition_date, :acquisition_price,
+                    :status, :estimated_value, :value_updated_on, :verified_on,
+                    :acquisition_type, :acquisition_source, :acquisition_date, :acquisition_price,
                     :disposition_type, :disposition_recipient, :disposition_date, :disposition_price,
                     :insurance_policy_id, :scheduled_coverage_amount, datetime('now'), datetime('now')
                 )",
@@ -214,6 +230,14 @@ pub mod ops {
                     ":notes": input.notes,
                     ":status": input.status,
                     ":estimated_value": input.estimated_value,
+                    // 023 FR-002: the day sent, or today.
+                    ":value_updated_on": review_dates::value_date_to_store(
+                        None,
+                        input.estimated_value,
+                        input.value_updated_on.as_deref(),
+                        review_dates::today(),
+                    ),
+                    ":verified_on": input.verified_on,
                     ":acquisition_type": input.acquisition_type,
                     ":acquisition_source": input.acquisition_source,
                     ":acquisition_date": input.acquisition_date,
@@ -287,6 +311,8 @@ pub mod ops {
                         notes = :notes,
                         status = :status,
                         estimated_value = :estimated_value,
+                        value_updated_on = :value_updated_on,
+                        verified_on = :verified_on,
                         acquisition_type = :acquisition_type,
                         acquisition_source = :acquisition_source,
                         acquisition_date = :acquisition_date,
@@ -310,6 +336,14 @@ pub mod ops {
                         ":notes": input.notes,
                         ":status": input.status,
                         ":estimated_value": input.estimated_value,
+                        // 023 FR-002, research.md §2, as for a firearm.
+                        ":value_updated_on": review_dates::value_date_to_store(
+                            stored.as_ref().map(|a| (a.estimated_value, a.value_updated_on.as_deref())),
+                            input.estimated_value,
+                            input.value_updated_on.as_deref(),
+                            review_dates::today(),
+                        ),
+                        ":verified_on": input.verified_on,
                         ":acquisition_type": input.acquisition_type,
                         ":acquisition_source": input.acquisition_source,
                         ":acquisition_date": input.acquisition_date,
@@ -497,6 +531,8 @@ pub mod ops {
         }
 
         let insurance = crate::services::insurance_status::load_context(conn)?;
+        let review_periods = ReviewPeriods::load(conn)?;
+        let (value_cutoff, verify_cutoff) = review_periods.cutoffs(review_dates::today()).as_sql();
 
         // Only the columns a summary needs, read by position (as
         // `list_firearms`, for the same 500 ms budget). The order and the
@@ -507,14 +543,18 @@ pub mod ops {
                 "SELECT a.id, a.accessory_kind_id, k.name, k.generic_thumbnail_key,
                         a.make, a.model, a.serial_number, a.caliber, a.cartridge, a.status,
                         a.thumbnail_photo_id, a.estimated_value, a.insurance_policy_id,
-                        a.scheduled_coverage_amount, k.sort_order, {sort_value},
-                        a.acquisition_type, a.acquisition_source
+                        a.scheduled_coverage_amount, k.sort_order, a.value_updated_on, a.verified_on,
+                        {sort_value}, a.acquisition_type, a.acquisition_source
                  FROM accessories a
                  JOIN accessory_kinds k ON k.id = a.accessory_kind_id
                  WHERE (:include_disposed = 1 OR a.status = 'active')
                    -- 021 research.md §1, as list_firearms.
                    AND (:photos = 'any'
                         OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.accessory_id = a.id))
+                   -- 023 FR-014, as list_firearms'.
+                   AND (:value_over = 0 OR (a.estimated_value IS NOT NULL
+                        AND (a.value_updated_on IS NULL OR a.value_updated_on < :value_cutoff)))
+                   AND (:verify_over = 0 OR a.verified_on IS NULL OR a.verified_on < :verify_cutoff)
                    AND (:has_query = 0
                         OR (:short_query = 0 AND a.id IN
                               (SELECT rowid FROM accessories_fts WHERE accessories_fts MATCH :query))
@@ -542,6 +582,10 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
+                    ":value_over": input.value_updated.is_over(),
+                    ":value_cutoff": value_cutoff,
+                    ":verify_over": input.last_verified.is_over(),
+                    ":verify_cutoff": verify_cutoff,
                     ":has_query": terms.has_query,
                     ":short_query": terms.short,
                     ":query": terms.fts,
@@ -551,6 +595,8 @@ pub mod ops {
                     let estimated_value = row.get(11)?;
                     let insurance_policy_id = row.get(12)?;
                     let scheduled_coverage_amount = row.get(13)?;
+                    let value_updated_on: Option<String> = row.get(15)?;
+                    let verified_on: Option<String> = row.get(16)?;
                     let summary = AccessorySummary {
                         id: row.get(0)?,
                         accessory_kind_id: row.get(1)?,
@@ -574,11 +620,22 @@ pub mod ops {
                         scheduled_coverage_amount,
                         mounted_on: None,
                         mounted_counts: RecordCounts::default(),
-                        sort_value: SortValue::from_sql(row.get(15)?),
+                        sort_value: SortValue::from_sql(row.get(17)?),
+                        value_overdue: review_dates::value_overdue(
+                            estimated_value,
+                            value_updated_on.as_deref(),
+                            &value_cutoff,
+                        ),
+                        verification_due: review_dates::verification_due(
+                            verified_on.as_deref(),
+                            &verify_cutoff,
+                        ),
+                        value_updated_on,
+                        verified_on,
                     };
                     let kind_order: i64 = row.get(14)?;
                     let acquired: (Option<AcquisitionType>, Option<String>) =
-                        (row.get(16)?, row.get(17)?);
+                        (row.get(18)?, row.get(19)?);
                     Ok((summary, kind_order, acquired))
                 },
             )
@@ -692,7 +749,10 @@ pub mod ops {
         // group keep the query's make, model, kind order.
         let mut ranked: Vec<(GroupOrder, AccessoryGroup)> = order.into_iter().zip(groups).collect();
         ranked.sort_by(|a, b| a.0.cmp(&b.0));
-        Ok(ListAccessoriesOutput { groups: ranked.into_iter().map(|(_, group)| group).collect() })
+        Ok(ListAccessoriesOutput {
+            groups: ranked.into_iter().map(|(_, group)| group).collect(),
+            review_periods,
+        })
     }
 
     /// The identity of a group while the rows are being sorted into groups.
