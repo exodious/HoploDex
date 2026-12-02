@@ -177,7 +177,7 @@ export function RestoreFromBackupDialog({
         setTarget(next);
         setComparison(result);
         setChosen(new Set(result.differences.filter((d) => d.chosenAtFirst).map((d) => d.key)));
-        setAnswers({});
+        setAnswers(result.nicknameTaken ? { nickname: "" } : {});
       } catch (error) {
         setRefusal(failureText(error));
       }

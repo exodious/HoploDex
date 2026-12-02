@@ -194,4 +194,32 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
     expect(restoreService.compareRestore).toHaveBeenCalledTimes(1);
   });
+  it("restores a deleted firearm whose nickname is taken with no nickname when the field is left empty", async () => {
+    vi.mocked(restoreService.listRestoreDeleted).mockResolvedValue({
+      firearms: [{ backupId: 9, label: "Ruger 10/22", photoCount: 0, documentCount: 0 }],
+      accessories: [],
+      policies: [],
+    });
+    vi.mocked(restoreService.compareRestore).mockResolvedValue({
+      ...COMPARISON,
+      mode: "deleted",
+      differences: [],
+      fields: [{ label: "Notes", value: "kept notes" }],
+      nicknameTaken: true,
+    });
+    const user = userEvent.setup();
+    renderDialog({ subject: undefined });
+
+    await user.click(await screen.findByRole("radio", { name: /2026/ }));
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(await screen.findByRole("button", { name: "Restore…" }));
+    await screen.findByRole("textbox", { name: "Nickname" });
+    await user.click(screen.getByRole("button", { name: "Restore" }));
+
+    await waitFor(() => expect(restoreService.applyRestore).toHaveBeenCalled());
+    expect(restoreService.applyRestore).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ answers: { nickname: "" } }),
+    );
+  });
 });

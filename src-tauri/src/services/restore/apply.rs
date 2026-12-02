@@ -52,8 +52,7 @@ fn check_choices(
         return Err(invalid(reason));
     }
     let known: HashSet<&str> = plan.actions.iter().map(|(key, _)| key.as_str()).collect();
-    if let Some(unknown) = chosen.iter().find(|key| !known.contains(key.as_str())) {
-        let _ = unknown;
+    if chosen.iter().any(|key| !known.contains(key.as_str())) {
         return Err(invalid("Choose from what the comparison shows, then try again."));
     }
     if plan.mode == Mode::Changed && chosen.is_empty() {
