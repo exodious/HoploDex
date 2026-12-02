@@ -56,12 +56,12 @@ Tests are required (constitution II): write each story's tests first and see the
 
 - [x] T028 [P] Seed locations, assignments and limited policies in `src-tauri/examples/{human_seed.rs,support/*.rs}` and the import samples; keep `tests/human_seed_coverage_test.rs` green; update `docs/development/human-testing.md`
 - [x] T029 [P] Add the 10,000 + 10,000 records, 20 locations cases to `src-tauri/tests/performance_test.rs` (lists with group, filter and search; value summary; a move of every record), SC-004
-- [ ] T030 [P] Add the new screens to `e2e/screenshots/screens.e2e.ts`
+- [x] T030 [P] Add the new screens to `e2e/screenshots/screens.e2e.ts`
 - [x] T031 [P] Update `docs/architecture/` (backend, frontend) and `docs/attack-surface.md`
 - [x] T032 [P] Add the one-line `_Amended by [spec 029](…)_` notes to specs 001, 006, 016, 021, 023 and 026 beside what changed
-- [ ] T033 In the Linux dev container, run lint, the tests, the dependency audit, E2E and the screenshot walk
-- [ ] T034 On macOS, run the tests and E2E on the test VM
-- [ ] T035 On Windows, run the tests and E2E on the test VM
+- [x] T033 In the Linux dev container, run lint, the tests, the dependency audit, E2E and the screenshot walk
+- [x] T034 On macOS, run the tests and E2E on the test VM
+- [x] T035 On Windows, run the tests and E2E on the test VM
 - [ ] T036 At pull request time, follow plan.md's "Close-out (at pull request time)"
 
 ## Dependencies
