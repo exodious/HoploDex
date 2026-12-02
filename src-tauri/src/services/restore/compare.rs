@@ -584,13 +584,22 @@ impl Builder<'_> {
         if backup_host.as_ref().map(|(k, u, _)| (*k, u.clone())) == current_uid {
             return Ok(());
         }
-        // The host must be there to mount on.
-        if let Some((kind, uid, name)) = &backup_host
-            && id_by_uid(self.conn, *kind, uid)?.is_none()
-        {
-            self.notes
-                .push(format!("It was mounted on {name}, which is no longer in the collection."));
-            return Ok(());
+        // The host must be there, and active, to mount on.
+        if let Some((kind, uid, name)) = &backup_host {
+            let Some(host_id) = id_by_uid(self.conn, *kind, uid)? else {
+                self.notes.push(format!(
+                    "It was mounted on {name}, which is no longer in the collection."
+                ));
+                return Ok(());
+            };
+            let host_ref = match kind {
+                Kind::Accessory => RecordRef::Accessory(host_id),
+                _ => RecordRef::Firearm(host_id),
+            };
+            if !mounts::is_active(self.conn, host_ref)? {
+                self.notes.push(format!("It was mounted on {name}, which is no longer active."));
+                return Ok(());
+            }
         }
         if self.mode == Mode::Changed || backup_host.is_some() {
             let now = match current_host {

@@ -175,6 +175,7 @@ fn run(
                 // A deleted record's mount: the host is resolved now.
                 if let Action::Mount(Some((kind, uid))) = action
                     && let Some(host) = id_by_uid(conn, *kind, uid)?
+                    && mounts::is_active(conn, record_ref(*kind, host))?
                 {
                     mounts::save_form_mount(
                         conn,
