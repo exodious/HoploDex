@@ -18,7 +18,7 @@ The mockups are `d2` to `d4`; the two changes below are made on top of them and 
 
 - A **new** row: tick, label, hint "Serial … · n photos, n documents · New here".
 - An **already-here** row: hint "Already here: <record>". Unticked is Keep existing (P3 A). Ticked, a `Select` opens under it with "Replace existing" and "Add as new" and no value, labelled with a plain question (change 1): "This record is already here. Replace it, or add it as a new record?". "Add as new" is disabled with its reason where forbidden. A policy offers Replace existing only.
-- A **mounted item** sits indented under its firearm, disabled with "Comes with <firearm> when you choose it" until the firearm is ticked, then ticked and removable (P2 A). It is not listed on its own.
+- A **mounted item** sits indented under its firearm, disabled with "Comes with <firearm> when you choose it" until the firearm is ticked, then ticked and removable (P2 A). It is not listed on its own. Items nest to any depth, indented under the item that carries them; one carried by an already-here or blocked item is still offered, with a hint saying it mounts on the record here or arrives unmounted.
 - A **blocked** row (`status: blocked`): disabled, with its reason.
 - Empty states: no rows ("This database has no firearms."), nothing matches ("Nothing matches “…”.").
 - Screens join the screenshot walk in `e2e/screenshots/screens.e2e.ts`: the source choice, the selection screen with a search, and the policies step.

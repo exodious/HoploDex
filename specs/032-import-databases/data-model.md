@@ -28,7 +28,7 @@ A source is never saved, never written, and dies with the session.
 | `matchedBy` | `identifier` \| `serial` \| `name` or null | Why it matches |
 | `addAsNew` | `allowed` \| `forbidden` | Forbidden where 001 FR-032 would be broken, for `here` rows; with `addAsNewReason` |
 | `policyLabel` | text or null | The policy a record is scheduled on in the source, with whether it is here already and whether it has ended |
-| `items` | `ImportRow[]` | Accessories mounted on a firearm in the source (their `status` as above); an accessory is not listed on its own (owner, P2) |
+| `items` | `ImportRow[]` | Accessories mounted on a firearm in the source, each with its own `items` to any depth (their `status` as above); an accessory is not listed on its own (owner, P2) |
 
 No hidden `uid` reaches the page; `backupId` is a row number valid only for that source.
 
