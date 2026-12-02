@@ -9,7 +9,10 @@ use crate::support;
 use hoplodex_lib::commands::firearms::ops;
 use hoplodex_lib::commands::import_export::ops as import_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
+use hoplodex_lib::commands::photos::ops as photo_ops;
+use hoplodex_lib::commands::restore::ops as restore_ops;
 use hoplodex_lib::services::import_matching::FIND_MATCH_SQL;
+use hoplodex_lib::services::restore::apply::first_photo_sql;
 use rusqlite::Connection;
 use support::{TestDb, firearm};
 
@@ -106,4 +109,46 @@ fn the_policy_search_reads_document_names_from_the_index_alone() {
         plan.iter().any(|step| step.contains("COVERING INDEX idx_document_attachments_policy")),
         "{plan:#?}"
     );
+}
+
+// ---- Photos: a list, a thumbnail and the sort order never read the original ----
+
+/// A photo's name, sort order and thumbnail come after its original in the row,
+/// so each read below must come from an index, never from the row: a record's 50
+/// photos of 15 MiB took 1.4 s to list, and as long to add a photo to
+/// (0011_photo_list_indexes.sql, 001 FR-007). The statements are the app's own.
+#[test]
+fn the_photo_reads_come_from_the_indexes_alone() {
+    let db = TestDb::new();
+    let covered = |name: &str, sql: &str, index: &str| {
+        let plan = plan(&db.conn, sql);
+        assert!(
+            plan.iter().any(|s| s.contains("COVERING INDEX") && s.contains(index)),
+            "{name} should read `{index}` alone, the plan was {plan:#?}"
+        );
+        assert!(
+            !plan.iter().any(|s| s.contains("photos USING INTEGER PRIMARY KEY")),
+            "{name} reads the row: {plan:#?}"
+        );
+    };
+    for (table, column, index) in [
+        ("firearms", "firearm_id", "idx_photos_firearm"),
+        ("accessories", "accessory_id", "idx_photos_accessory"),
+    ] {
+        covered("the next sort order", &photo_ops::next_sort_order_sql(column), index);
+        covered("the next-oldest photo", &photo_ops::next_oldest_sql(column), index);
+        covered("the first photo", &first_photo_sql(table, column), index);
+        // The strip's ids come from the owner's index alone, each photo from the summary's.
+        let list = plan(&db.conn, &photo_ops::list_sql(column));
+        assert!(
+            list.iter().any(|s| s.contains("COVERING INDEX") && s.contains(index)),
+            "the photo list should take its ids from `{index}` alone: {list:#?}"
+        );
+        assert!(
+            list.iter().any(|s| s.contains("COVERING INDEX idx_photos_summary")),
+            "the photo list should read each photo from `idx_photos_summary` alone: {list:#?}"
+        );
+    }
+    covered("a photo by id", &photo_ops::summary_by_id_sql(), "idx_photos_summary");
+    covered("the restore thumbnail", restore_ops::RESTORE_THUMBNAIL_SQL, "idx_photos_summary");
 }

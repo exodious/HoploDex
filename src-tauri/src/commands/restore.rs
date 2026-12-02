@@ -18,6 +18,11 @@ use crate::session::grants::PickKind;
 use crate::session::scoped::ScopedSession;
 
 pub mod ops {
+    /// A photo's thumbnail in the backup, from `idx_photos_summary` alone: in the row
+    /// it comes after the original (0011_photo_list_indexes.sql; `query_plan_test`).
+    pub const RESTORE_THUMBNAIL_SQL: &str =
+        "SELECT thumbnail_bytes FROM photos INDEXED BY idx_photos_summary WHERE id = :id";
+
     use super::*;
 
     use crate::commands::backups::ops::backup_settings;
@@ -324,11 +329,7 @@ pub mod ops {
     ) -> Result<Vec<u8>, CommandError> {
         reading(session, id, source_id, |_, source| {
             source
-                .query_row(
-                    "SELECT thumbnail_bytes FROM photos WHERE id = :id",
-                    named_params! { ":id": photo },
-                    |row| row.get(0),
-                )
+                .query_row(RESTORE_THUMBNAIL_SQL, named_params! { ":id": photo }, |row| row.get(0))
                 .optional()
                 .map_err(CommandError::from_db)?
                 .ok_or_else(|| CommandError::not_found("That photo is not in the backup."))

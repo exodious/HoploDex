@@ -53,17 +53,48 @@ pub mod ops {
         Ok(original)
     }
 
+    // A photo's name, type, sort order, date and thumbnail come after its original
+    // in the row, so a statement that reads one from the row reads the whole
+    // original first, about 2 ms a MiB (0011_photo_list_indexes.sql). The
+    // statements below read them from `idx_photos_summary` and the owner
+    // indexes alone, which `query_plan_test` checks.
+
+    /// One photo's [`PhotoSummary::COLUMNS`] by id. `INDEXED BY`, because the
+    /// planner keeps the rowid, which reads the original.
+    pub fn summary_by_id_sql() -> String {
+        format!(
+            "SELECT {} FROM photos INDEXED BY idx_photos_summary WHERE id = :id",
+            PhotoSummary::COLUMNS
+        )
+    }
+
+    /// The summaries of the photos `owner_column` = `:id`, in order: the ids from
+    /// the owner's index, then each summary from `idx_photos_summary`.
+    pub fn list_sql(owner_column: &str) -> String {
+        format!(
+            "SELECT {} FROM photos INDEXED BY idx_photos_summary
+             WHERE id IN (SELECT id FROM photos WHERE {owner_column} = :id) ORDER BY sort_order",
+            PhotoSummary::COLUMNS
+        )
+    }
+
+    /// The sort order of the next photo of `owner_column` = `:id`.
+    pub fn next_sort_order_sql(owner_column: &str) -> String {
+        format!("SELECT COALESCE(MAX(sort_order) + 1, 0) FROM photos WHERE {owner_column} = :id")
+    }
+
+    /// The photo that becomes the owner's thumbnail when its thumbnail is deleted.
+    pub fn next_oldest_sql(owner_column: &str) -> String {
+        format!("SELECT id FROM photos WHERE {owner_column} = :id ORDER BY sort_order LIMIT 1")
+    }
+
     /// A photo without its original, which only export and the photo viewer
     /// read.
     pub fn get_photo_summary(conn: &Connection, id: i64) -> Result<PhotoSummary, CommandError> {
-        conn.query_row(
-            &format!("SELECT {} FROM photos WHERE id = :id", PhotoSummary::COLUMNS),
-            named_params! { ":id": id },
-            PhotoSummary::from_row,
-        )
-        .optional()
-        .map_err(CommandError::from_db)?
-        .ok_or_else(|| CommandError::not_found("No photo was found with that id."))
+        conn.query_row(&summary_by_id_sql(), named_params! { ":id": id }, PhotoSummary::from_row)
+            .optional()
+            .map_err(CommandError::from_db)?
+            .ok_or_else(|| CommandError::not_found("No photo was found with that id."))
     }
 
     /// A photo's thumbnail; `ATTACHMENT_TOO_LARGE` for one over
@@ -113,13 +144,8 @@ pub mod ops {
         conn: &Connection,
         owner: RecordRef,
     ) -> Result<Vec<PhotoSummary>, CommandError> {
-        let mut stmt = conn
-            .prepare(&format!(
-                "SELECT {} FROM photos WHERE {} = :id ORDER BY sort_order",
-                PhotoSummary::COLUMNS,
-                owner.owner_column()
-            ))
-            .map_err(CommandError::from_db)?;
+        let mut stmt =
+            conn.prepare(&list_sql(owner.owner_column())).map_err(CommandError::from_db)?;
         let rows = stmt
             .query_map(named_params! { ":id": owner.id() }, PhotoSummary::from_row)
             .map_err(CommandError::from_db)?;
@@ -149,7 +175,7 @@ pub mod ops {
         owner: RecordRef,
         file_bytes: &[u8],
         original_filename: &str,
-    ) -> Result<Photo, CommandError> {
+    ) -> Result<PhotoSummary, CommandError> {
         admit_photo(conn, owner, file_bytes.len() as u64)?;
         // The name comes over IPC. A name is only ever a name: no path in it
         // (issue #68; the export checks again, for rows made before this).
@@ -159,10 +185,7 @@ pub mod ops {
 
         let next_sort_order: i64 = conn
             .query_row(
-                &format!(
-                    "SELECT COALESCE(MAX(sort_order) + 1, 0) FROM photos WHERE {} = :id",
-                    owner.owner_column()
-                ),
+                &next_sort_order_sql(owner.owner_column()),
                 named_params! { ":id": owner.id() },
                 |row| row.get(0),
             )
@@ -206,7 +229,8 @@ pub mod ops {
             set_owner_thumbnail(conn, owner, Some(photo_id))?;
         }
 
-        get_photo(conn, photo_id)
+        // Not `get_photo`: that reads back the original just written.
+        get_photo_summary(conn, photo_id)
     }
 
     /// Whether `owner` takes one more photo of `size` bytes: it exists, it has
@@ -243,7 +267,7 @@ pub mod ops {
         owner: RecordRef,
         path: &std::path::Path,
         reach: &Reach,
-    ) -> Result<Photo, CommandError> {
+    ) -> Result<PhotoSummary, CommandError> {
         let path = reach.check(path, Need::AttachPhoto)?;
         let file = read_attachment_file(
             &path,
@@ -264,7 +288,7 @@ pub mod ops {
         owner: RecordRef,
         path: &std::path::Path,
         reach: &Reach,
-    ) -> Result<Photo, CommandError> {
+    ) -> Result<PhotoSummary, CommandError> {
         let path = session.take_drop(id, path)?;
         session.write(id, |conn| add_photo_from_path(conn, owner, &path, reach))
     }
@@ -323,10 +347,7 @@ pub mod ops {
         if was_thumbnail {
             let next_oldest: Option<i64> = conn
                 .query_row(
-                    &format!(
-                        "SELECT id FROM photos WHERE {} = :id ORDER BY sort_order LIMIT 1",
-                        owner.owner_column()
-                    ),
+                    &next_oldest_sql(owner.owner_column()),
                     named_params! { ":id": owner.id() },
                     |row| row.get(0),
                 )
@@ -360,8 +381,7 @@ pub async fn add_photo(
     original_filename: String,
     session: ScopedSession,
 ) -> Result<PhotoSummary, CommandError> {
-    session
-        .write(|conn| ops::add_photo(conn, owner, &file_bytes, &original_filename).map(Into::into))
+    session.write(|conn| ops::add_photo(conn, owner, &file_bytes, &original_filename))
 }
 
 /// Adds a photo dropped onto the window, by the path the drop delivered; only
@@ -374,7 +394,6 @@ pub async fn add_photo_from_path(
     reach: State<'_, Arc<Reach>>,
 ) -> Result<PhotoSummary, CommandError> {
     ops::add_dropped_photo(&session.session, session.id, owner, std::path::Path::new(&path), &reach)
-        .map(Into::into)
 }
 
 /// Just the small cached thumbnail bytes for one photo — lets browse views

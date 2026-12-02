@@ -84,6 +84,8 @@ library) so nothing is left as NEEDS CLARIFICATION going into Phase 1.
   every browse render (rejected — decoding full-resolution images per
   render risks missing the 500ms budget at collection scale).
 
+_Amended 2026-12-02: a row stores the original before the thumbnail, name, date and sort order, so reading any of them read the original too, which made a tile cost the photo's size and a strip a record's photos; `0011_photo_list_indexes.sql` holds them in indexes ([database](../../docs/architecture/database.md))._
+
 ## 5. Key management: keyring crate
 
 _Superseded by [spec 003](../003-database-protection-management/spec.md#relationship-to-feature-001): each database is keyed by a passphrase the user chooses, and the keyring holds only that passphrase, only when the user opts in (003 research.md §1, §10)._
