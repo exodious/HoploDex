@@ -471,6 +471,29 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             }
             rows.sort_by_key(|row| format!("{row:?}"));
         }
+        // 029 FR-014, 029 data-model.md: no location is created, no record
+        // gets one, and every policy's choice of locations is NULL. The two
+        // new tables and the column are the only difference, so only the new
+        // columns are added to the rows.
+        "0010_storage_locations" => {
+            for table in ["firearms", "accessories"] {
+                let rows = expected.tables.get_mut(table).unwrap();
+                assert!(!rows.is_empty(), "the fixture has {table}");
+                for row in rows.iter_mut() {
+                    assert!(row.insert("storage_location_id".into(), Cell::Null).is_none());
+                }
+                rows.sort_by_key(|row| format!("{row:?}"));
+            }
+            let rows = expected.tables.get_mut("insurance_policies").unwrap();
+            for row in rows.iter_mut() {
+                assert!(row.insert("covers_every_storage_location".into(), Cell::Null).is_none());
+            }
+            rows.sort_by_key(|row| format!("{row:?}"));
+            for table in ["storage_locations", "insurance_policy_storage_locations"] {
+                assert!(actual.tables[table].is_empty(), "{table} starts empty");
+                assert!(expected.tables.insert(table.into(), Vec::new()).is_none());
+            }
+        }
         //
         // Only indexes change.
         "0011_photo_list_indexes" => {}

@@ -79,10 +79,13 @@ function PolicyDeleteBody({
   const target = impact?.otherPolicies.find((p) => String(p.id) === targetId);
   // A policy that hasn't expired is still insuring these firearms.
   const strongConfirmation = choice === "unschedule" && impact != null && !impact.isExpired;
+  // 029 FR-010: some may fall to another policy's unscheduled coverage and some not.
   const outcome =
     impact?.unscheduleOutcome === "blanket"
       ? "left to the unscheduled coverage in force"
-      : "uninsured";
+      : impact?.unscheduleOutcome === "mixed"
+        ? "left to the unscheduled coverage in force where it applies, and otherwise uninsured"
+        : "uninsured";
 
   // Shown once what the policy covers is read, so it opens at the size it
   // keeps: the choices below it are most of its height (#116).

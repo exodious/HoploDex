@@ -14,6 +14,7 @@ use support::TestDb;
 
 fn firearm(make: &str, model: &str, caliber: &str, firearm_type_id: i64) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: model.into(),
         serial_number: Some(format!("{make}-{model}")),
@@ -201,6 +202,8 @@ fn summaries_carry_serial_number_and_coverage_assignment() {
             limit_per_record: None,
             mounted_accessories_share_limit: None,
             covers_unattached_accessories: None,
+            covers_every_storage_location: None,
+            storage_location_ids: Vec::new(),
             effective_start_date: "2020-01-01".into(),
             effective_end_date: "2099-01-01".into(),
         },

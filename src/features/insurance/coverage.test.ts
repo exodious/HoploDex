@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import type { Firearm } from "../firearms/types";
-import { coverageShortfall, coverageStatus, expiryLabel } from "./coverage";
+import { blanketAt, blanketOf, coverageShortfall, coverageStatus, expiryLabel } from "./coverage";
+import type { CoveragePlace } from "./coverage";
 import type { BlanketSummary, InsurancePolicy, PolicySummary, ValueSummary } from "./types";
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collectibles rider",
   policyNumber: "P-7",
@@ -28,6 +31,8 @@ const policy: InsurancePolicy = {
 };
 
 const blanket: BlanketSummary = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   policyId: 9,
   policyName: "Homeowner's blanket",
   limit: 1_000_000,
@@ -48,6 +53,7 @@ const accessory = { record: { kind: "accessory" as const, id: 2 }, unattached: t
 
 function firearm(overrides: Partial<Firearm> = {}): Firearm {
   return {
+    storageLocationId: null,
     id: 1,
     make: "Colt",
     model: "Python",
@@ -324,7 +330,10 @@ describe("coverageShortfall", () => {
     collectionTotal: 0,
     firearmsTotal: 0,
     accessoriesTotal: 0,
-    blanket: blanketSummary,
+    unscheduled: blanketSummary ? [blanketSummary] : [],
+    coveringByLocation: blanketSummary
+      ? [{ storageLocationId: null, policyId: blanketSummary.policyId }]
+      : [],
     byPolicy,
     uninsured: [],
   });
@@ -396,5 +405,91 @@ describe("coverageShortfall", () => {
       null,
     );
     expect(coverageShortfall(summary)).toBe(200);
+  });
+});
+
+// 029 FR-009, FR-014: coverage follows where a record is kept.
+describe("coverage by storage location (029)", () => {
+  const policyAt = (policyId: number, policyName: string): BlanketSummary => ({
+    policyId,
+    policyName,
+    limit: 10_000,
+    total: 0,
+    countedTotal: 0,
+    shortfall: 0,
+    firearmCount: 0,
+    accessoryCount: 0,
+    underInsured: false,
+    limitPerRecord: 1_000,
+    mountedAccessoriesShareLimit: false,
+    coversUnattachedAccessories: true,
+    overLimitPerRecord: [],
+    coversEveryStorageLocation: false,
+    storageLocationIds: [],
+  });
+  const home = policyAt(1, "Home cover");
+  const cabin = policyAt(2, "Cabin cover");
+  const summary = {
+    collectionTotal: 0,
+    firearmsTotal: 0,
+    accessoriesTotal: 0,
+    unscheduled: [home, cabin],
+    coveringByLocation: [
+      { storageLocationId: 10, policyId: 1 },
+      { storageLocationId: 20, policyId: 2 },
+    ],
+    byPolicy: [],
+    uninsured: [],
+  } as ValueSummary;
+  const record = {
+    status: "active" as const,
+    insurancePolicyId: null,
+    scheduledCoverageAmount: null,
+    estimatedValue: 500,
+  };
+  const subject = { record: { kind: "firearm" as const, id: 1 } };
+
+  it("finds the policy covering a location, and none for a place nothing covers or no location", () => {
+    expect(blanketAt(summary, 10)).toBe(home);
+    expect(blanketAt(summary, 20)).toBe(cabin);
+    expect(blanketAt(summary, 30)).toBeNull();
+    expect(blanketAt(summary, null)).toBeNull();
+    expect(blanketAt(summary, undefined)).toBeNull();
+    expect(blanketAt(null, 10)).toBeNull();
+    expect(blanketOf(summary, 2)).toBe(cabin);
+  });
+
+  it("gives the reason a record is uninsured: no policy at all, no location, or none at its location", () => {
+    const uninsured = (place: CoveragePlace) =>
+      coverageStatus(record, "uninsured", undefined, null, subject, place).detail;
+    expect(uninsured({ name: null, anyUnscheduled: false })).toBe(
+      "No unscheduled coverage is in force, and it isn't scheduled on a policy.",
+    );
+    expect(uninsured({ name: null, anyUnscheduled: true })).toBe(
+      "It has no storage location, and the unscheduled coverage in force applies only at chosen locations.",
+    );
+    expect(uninsured({ name: "Storage unit", anyUnscheduled: true })).toBe(
+      "No unscheduled coverage in force applies at Storage unit.",
+    );
+  });
+
+  it("says Locations not recorded, naming the policy and what to do", () => {
+    const status = coverageStatus(record, "locations_not_recorded", undefined, home, subject);
+    expect(status.tone).toBe("warn");
+    expect(status.label).toBe("Locations not recorded");
+    expect(status.detail).toBe(
+      "Home cover doesn't say where its unscheduled coverage applies, so coverage can't be confirmed. Edit the policy to choose.",
+    );
+  });
+
+  it("adds up what every unscheduled policy leaves missing", () => {
+    const short = {
+      ...summary,
+      unscheduled: [
+        { ...home, shortfall: 300 },
+        { ...cabin, shortfall: 50 },
+      ],
+    };
+    expect(coverageShortfall(short)).toBe(350);
   });
 });

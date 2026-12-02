@@ -413,7 +413,8 @@ pub fn set_mount(
         )
         .map_err(CommandError::from_db)?;
     }
-    Ok(())
+    // 029 FR-004: what is mounted is wherever its host is.
+    crate::services::storage_locations::settle(conn, item)
 }
 
 /// The mount a record's form saves (006 research.md §8). A disposed record is

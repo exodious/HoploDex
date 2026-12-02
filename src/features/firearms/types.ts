@@ -58,6 +58,8 @@ export interface Firearm {
   acquisitionSource: string | null;
   acquisitionDate: string | null;
   acquisitionPrice: number | null;
+  /** 029 FR-004: where it is kept; `null` = no location. Ignored on save while it is mounted. */
+  storageLocationId: number | null;
   dispositionType: DispositionType | null;
   dispositionRecipient: string | null;
   dispositionDate: string | null;

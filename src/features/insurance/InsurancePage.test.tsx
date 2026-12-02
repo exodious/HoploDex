@@ -22,6 +22,8 @@ import { render } from "../../test/sessionScope";
 vi.mock("./insuranceService");
 
 const blanketPolicy: InsurancePolicy = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   id: 1,
   name: "Homeowner's blanket",
   policyNumber: "HB-1",
@@ -57,6 +59,7 @@ const rider: InsurancePolicy = {
 };
 
 const colt: FirearmSummary = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -84,6 +87,7 @@ const colt: FirearmSummary = {
 
 function accessory(id: number, overrides: Partial<AccessorySummary>): AccessorySummary {
   return {
+    storageLocationId: null,
     id,
     accessoryKindId: 1,
     kindName: "Optic",
@@ -138,21 +142,26 @@ function summaryWith(overrides: Partial<ValueSummary> = {}): ValueSummary {
     collectionTotal: 5_180,
     firearmsTotal: 4_000,
     accessoriesTotal: 1_180,
-    blanket: {
-      policyId: blanketPolicy.id,
-      policyName: blanketPolicy.name,
-      limit: 10_000,
-      total: 4_180,
-      underInsured: false,
-      firearmCount: 1,
-      accessoryCount: 1,
-      countedTotal: 4180,
-      shortfall: 0,
-      limitPerRecord: 10000,
-      mountedAccessoriesShareLimit: false,
-      coversUnattachedAccessories: true,
-      overLimitPerRecord: [],
-    },
+    coveringByLocation: [{ storageLocationId: null, policyId: blanketPolicy.id }],
+    unscheduled: [
+      {
+        policyId: blanketPolicy.id,
+        policyName: blanketPolicy.name,
+        limit: 10_000,
+        total: 4_180,
+        underInsured: false,
+        firearmCount: 1,
+        accessoryCount: 1,
+        countedTotal: 4180,
+        shortfall: 0,
+        limitPerRecord: 10000,
+        mountedAccessoriesShareLimit: false,
+        coversUnattachedAccessories: true,
+        overLimitPerRecord: [],
+        coversEveryStorageLocation: true,
+        storageLocationIds: [],
+      },
+    ],
     byPolicy: [
       {
         policyId: rider.id,
@@ -332,7 +341,8 @@ describe("InsurancePage records no policy covers (006 FR-008)", () => {
     renderPage(
       collectionWith(
         summaryWith({
-          blanket: null,
+          unscheduled: [],
+          coveringByLocation: [],
           uninsured: [{ record: { kind: "accessory", id: bare.id }, estimatedValue: 180 }],
         }),
         [bare],
@@ -397,21 +407,26 @@ describe("InsurancePage coverage overview legend", () => {
       collectionTotal: 7_600,
       firearmsTotal: 7_600,
       accessoriesTotal: 0,
-      blanket: {
-        policyId: blanketPolicy.id,
-        policyName: blanketPolicy.name,
-        limit: 1_000,
-        total: 5_000,
-        underInsured: true,
-        firearmCount: 1,
-        accessoryCount: 0,
-        countedTotal: 5000,
-        shortfall: 4000,
-        limitPerRecord: 1000,
-        mountedAccessoriesShareLimit: false,
-        coversUnattachedAccessories: true,
-        overLimitPerRecord: [],
-      },
+      coveringByLocation: [{ storageLocationId: null, policyId: blanketPolicy.id }],
+      unscheduled: [
+        {
+          coversEveryStorageLocation: true,
+          storageLocationIds: [],
+          policyId: blanketPolicy.id,
+          policyName: blanketPolicy.name,
+          limit: 1_000,
+          total: 5_000,
+          underInsured: true,
+          firearmCount: 1,
+          accessoryCount: 0,
+          countedTotal: 5000,
+          shortfall: 4000,
+          limitPerRecord: 1000,
+          mountedAccessoriesShareLimit: false,
+          coversUnattachedAccessories: true,
+          overLimitPerRecord: [],
+        },
+      ],
       byPolicy: [
         {
           policyId: scheduledPolicy.id,

@@ -626,6 +626,7 @@ fn exporting_on_a_full_disk_says_so_and_removes_what_it_made() {
                     firearm_ids: ids.clone(),
                     accessory_ids: vec![],
                     policy_ids: vec![],
+                    storage_location_ids: vec![],
                 };
                 let err = disk
                     .session

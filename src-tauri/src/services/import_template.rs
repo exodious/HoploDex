@@ -15,8 +15,8 @@ use rust_xlsxwriter::{Format, Note, Workbook};
 use crate::commands::CommandError;
 use crate::models::firearm::{AcquisitionType, Condition, Origin};
 use crate::services::spreadsheet::{
-    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, TableKind,
-    export_error, write_csv_table,
+    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS,
+    STORAGE_LOCATION_COLUMNS, TableKind, export_error, write_csv_table,
 };
 
 /// The fixed lists the notes name, read from the open database so a note
@@ -58,16 +58,18 @@ pub fn columns(table: TableKind) -> Vec<&'static str> {
         TableKind::Firearms => FIREARM_COLUMNS,
         TableKind::Accessories => ACCESSORY_COLUMNS,
         TableKind::Policies => POLICY_COLUMNS,
+        TableKind::StorageLocations => STORAGE_LOCATION_COLUMNS,
     };
     all.iter().copied().filter(|column| !EXPORT_ONLY_COLUMNS.contains(column)).collect()
 }
 
 /// The tables in the order they are written, with the workbook's sheet names
 /// (006 contracts/spreadsheet-format.md "Two tables", 016 FR-001).
-const TABLES: [(TableKind, &str); 3] = [
+const TABLES: [(TableKind, &str); 4] = [
     (TableKind::Firearms, "Firearms"),
     (TableKind::Accessories, "Accessories"),
     (TableKind::Policies, "Policies"),
+    (TableKind::StorageLocations, "Storage locations"),
 ];
 
 const DOLLARS: &str =
@@ -87,7 +89,7 @@ fn one_of(values: impl IntoIterator<Item = impl AsRef<str>>) -> String {
 /// contracts/spreadsheet-format.md "The notes"), or `None` for a column the
 /// template doesn't have.
 pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<String> {
-    use TableKind::{Accessories, Firearms, Policies};
+    use TableKind::{Accessories, Firearms, Policies, StorageLocations};
     let text = match (table, column) {
         (Firearms, "record_id") => "Optional. Leave blank for a new firearm; HoploDex gives it an ID. \
              The ID of a firearm you already have matches that firearm. To mount an accessory on a \
@@ -123,6 +125,22 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
         (Policies, "covers_unattached_accessories") => "Required with unscheduled coverage; \
              otherwise blank. TRUE when the policy covers accessories not mounted on a firearm; \
              otherwise FALSE."
+            .to_owned(),
+        // 029 contracts/spreadsheet-format.md "Blank spreadsheet".
+        (Policies, "covers_every_storage_location") => "Required with unscheduled coverage; \
+             otherwise blank. TRUE when the coverage applies at every storage location, records \
+             with none included; FALSE when only at the locations in covered_storage_locations."
+            .to_owned(),
+        (Policies, "covered_storage_locations") => "Required when covers_every_storage_location is \
+             FALSE; otherwise blank. The names of the storage locations, one to a line. A name \
+             nothing has yet is added."
+            .to_owned(),
+        (StorageLocations, "storage_location_name") => "Required. A name for the place, different \
+             from every other storage location's. Firearms, accessories and policies name it in \
+             storage_location and covered_storage_locations."
+            .to_owned(),
+        (StorageLocations, "storage_location_notes") => "Optional. For example an address or how \
+             it is secured. Notes of a location you already have are kept as they are."
             .to_owned(),
         (Policies, "effective_start_date") => {
             "Required. The date coverage starts, as YYYY-MM-DD, for example 2024-03-01.".to_owned()
@@ -245,6 +263,10 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
         (Firearms, "registered_to") => {
             "Optional. Who it is registered to. Needs registered_as.".to_owned()
         }
+        (Firearms | Accessories, "storage_location") => "Optional. The name of the storage location \
+             it is kept in; a name nothing has yet is added. A mounted item is wherever the item \
+             it is mounted on is."
+            .to_owned(),
         (Firearms, "mounted_on") => "Optional. To record this firearm as mounted on another item, \
              that item's record_id, from either sheet or from your collection."
             .to_owned(),
@@ -302,10 +324,16 @@ pub fn write_csv(
     firearms: impl Write,
     accessories: impl Write,
     policies: impl Write,
+    storage_locations: impl Write,
 ) -> Result<(), CommandError> {
     write_csv_table::<0>(firearms, &columns(TableKind::Firearms), std::iter::empty())?;
     write_csv_table::<0>(accessories, &columns(TableKind::Accessories), std::iter::empty())?;
-    write_csv_table::<0>(policies, &columns(TableKind::Policies), std::iter::empty())
+    write_csv_table::<0>(policies, &columns(TableKind::Policies), std::iter::empty())?;
+    write_csv_table::<0>(
+        storage_locations,
+        &columns(TableKind::StorageLocations),
+        std::iter::empty(),
+    )
 }
 
 #[cfg(test)]
@@ -328,7 +356,7 @@ mod tests {
         let firearms = columns(TableKind::Firearms);
         assert_eq!(firearms.len(), FIREARM_COLUMNS.len() - 2);
         assert_eq!(firearms.first(), Some(&"record_id"));
-        assert_eq!(firearms.last(), Some(&"mounted_on"));
+        assert_eq!(firearms.last(), Some(&"storage_location"));
         assert!(!firearms.contains(&"photo_filenames"));
         let accessories = columns(TableKind::Accessories);
         assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 2);
@@ -363,6 +391,9 @@ mod tests {
                     format!("{:?}", rows[0])
                 }
                 (TableKind::Policies, TableRows::Policies(rows)) => format!("{:?}", rows[0]),
+                (TableKind::StorageLocations, TableRows::StorageLocations(rows)) => {
+                    format!("{:?}", rows[0])
+                }
                 _ => panic!("{table:?} read as another table"),
             };
             for (value, column) in values.iter().zip(&headers) {

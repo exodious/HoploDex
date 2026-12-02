@@ -356,7 +356,8 @@ fn skipped(file: &str, sheet: &str, message: &str) -> SkippedSheet {
     SkippedSheet { file: file.into(), sheet: sheet.into(), message: message.into() }
 }
 
-const NEITHER: &str = "Its header has no firearm_type, kind or policy_number column.";
+const NEITHER: &str =
+    "Its header has no firearm_type, kind, policy_number or storage_location_name column.";
 const BOTH: &str = "Its header has both firearm_type and kind; a table has only one of them.";
 
 #[test]
@@ -411,8 +412,9 @@ fn a_workbook_with_no_table_stops_the_import_and_saves_nothing() {
     // 018 US2-4, FR-013: a sheet that is no table, and sheets that are empty.
     let message = |file: &str| {
         format!(
-            "{file}: no sheet is a HoploDex firearm, accessory or policy table. \
-             A table's header needs a firearm_type, a kind or a policy_number column."
+            "{file}: no sheet is a HoploDex firearm, accessory, policy or storage location \
+             table. A table's header needs a firearm_type, a kind, a policy_number or a \
+             storage_location_name column."
         )
     };
     let dir = TempDir::new().unwrap();
@@ -448,8 +450,9 @@ fn a_csv_with_no_table_a_column_named_twice_and_two_firearm_sheets_stop_as_befor
     let err = import(&db, &[&csv]).unwrap_err();
     assert_eq!(
         err.message,
-        "notes.csv: this isn't a HoploDex firearm, accessory or policy table. \
-         Its header needs a firearm_type, a kind or a policy_number column."
+        "notes.csv: this isn't a HoploDex firearm, accessory, policy or storage location \
+         table. Its header needs a firearm_type, a kind, a policy_number or a \
+         storage_location_name column."
     );
 
     let mut twice = firearm_table(&[firearm_cells("Twice", "A", "W1", &[])]);

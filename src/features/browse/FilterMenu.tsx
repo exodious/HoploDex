@@ -1,6 +1,8 @@
 import { Button, Icon, Menu, MenuRadioGroup, MenuRadioItem, MenuSeparator } from "../../components";
 import type { ReviewPeriods } from "../review/types";
 import { overAgo } from "./reviewWords";
+import { NO_STORAGE_LOCATION } from "../locations/types";
+import type { StorageLocation, StorageLocationFilter } from "../locations/types";
 import { filtersOn } from "./types";
 import type { Filters, PhotoFilter, ReviewFilter } from "./types";
 
@@ -9,7 +11,18 @@ export interface FilterMenuProps extends Filters {
   noun: "firearms" | "accessories";
   /** 023 FR-013: the database's periods, which word the date choices. */
   periods: ReviewPeriods;
+  /** 029 FR-006: the places to choose from, by name. */
+  locations?: StorageLocation[];
   onChange: (patch: Partial<Filters>) => void;
+}
+
+/** A location filter as its menu item's value. */
+function locationValue(filter: StorageLocationFilter): string {
+  return typeof filter === "object" ? `at:${filter.at}` : filter;
+}
+
+function locationFilter(value: string): StorageLocationFilter {
+  return value.startsWith("at:") ? { at: Number(value.slice(3)) } : (value as "any" | "none");
 }
 
 /** The list pages' "Filter" control: a button saying how many filters are on
@@ -22,9 +35,11 @@ export function FilterMenu({
   photos,
   valueUpdated,
   lastVerified,
+  storageLocation,
+  locations = [],
   onChange,
 }: FilterMenuProps) {
-  const on = filtersOn({ includeDisposed, photos, valueUpdated, lastVerified });
+  const on = filtersOn({ includeDisposed, photos, valueUpdated, lastVerified, storageLocation });
   const state = on === 0 ? "None" : `${on} on`;
   return (
     <Menu
@@ -74,6 +89,25 @@ export function FilterMenu({
         <MenuRadioItem value="any">Any</MenuRadioItem>
         <MenuRadioItem value="over">{overAgo(periods.verificationMonths)}</MenuRadioItem>
       </MenuRadioGroup>
+      {/* 029 FR-006: shown once there is a place to choose, and scrolling with the menu. */}
+      {locations.length > 0 && (
+        <>
+          <MenuSeparator />
+          <MenuRadioGroup
+            value={locationValue(storageLocation)}
+            onValueChange={(value) => onChange({ storageLocation: locationFilter(value) })}
+            label="Storage location"
+          >
+            <MenuRadioItem value="any">Any</MenuRadioItem>
+            {locations.map((location) => (
+              <MenuRadioItem key={location.id} value={`at:${location.id}`}>
+                {location.name}
+              </MenuRadioItem>
+            ))}
+            <MenuRadioItem value="none">{NO_STORAGE_LOCATION}</MenuRadioItem>
+          </MenuRadioGroup>
+        </>
+      )}
     </Menu>
   );
 }

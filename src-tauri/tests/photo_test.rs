@@ -16,6 +16,7 @@ use support::{TestDb, sample_png_bytes};
 
 fn sample_firearm() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Glock".into(),
         model: "19".into(),
         serial_number: Some("PH-1".into()),

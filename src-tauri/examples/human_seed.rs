@@ -59,7 +59,9 @@ use hoplodex_lib::services::backups::{
 };
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
-use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS};
+use hoplodex_lib::services::spreadsheet::{
+    ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, STORAGE_LOCATION_COLUMNS,
+};
 use rusqlite::Connection;
 
 #[path = "support/main_collection.rs"]
@@ -93,7 +95,7 @@ const OTHER_MACHINE_NAME: &str = "Workshop PC";
 /// The version of the firearm edit form's kept drafts that this build knows
 /// (`FORM_VERSION` in `src/features/firearms/FirearmForm.tsx`): the seeded
 /// pending changes carry it, so they can be resumed. Keep it in step.
-const FIREARM_FORM_VERSION: i64 = 6;
+const FIREARM_FORM_VERSION: i64 = 7;
 /// The form version of pending changes kept by another version of HoploDex
 /// (`--pending-from`): one this build doesn't know, so they can't be resumed.
 const OTHER_FORM_VERSION: i64 = 3;
@@ -1205,6 +1207,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
 
     write_accessory_import_samples(dir, &row);
     write_policy_import_samples(dir, &row);
+    write_location_import_samples(dir);
     write_over_limit_import_sample(dir);
     write_date_and_sheet_import_samples(dir, &row);
 
@@ -1437,6 +1440,9 @@ fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
                 ("limit_per_firearm_or_accessory", "2500"),
                 ("mounted_accessories_share_limit", "TRUE"),
                 ("covers_unattached_accessories", "FALSE"),
+                // 029 FR-012: one name to a line, each added if no location has it.
+                ("covers_every_storage_location", "FALSE"),
+                ("covered_storage_locations", "Home\nCabin\nStorage unit"),
                 ("effective_start_date", "2031-01-01"),
                 ("effective_end_date", "2032-01-01"),
                 ("company_contact", "1-800-555-0142"),
@@ -1480,6 +1486,7 @@ fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
                 ("firearm_type", "Rifle"),
                 ("insurance_policy_name", "Gun Show Rider"),
                 ("scheduled_coverage_amount", "950"),
+                ("storage_location", "Cabin"),
             ]),
             firearm_row(&[
                 ("make", "Marlin"),
@@ -1493,6 +1500,25 @@ fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             ]),
         ],
     );
+}
+
+/// 029 FR-012: the storage locations table, which is a file of its own.
+/// - `import-storage-locations.csv`: a location the database has, with other
+///   notes (a warning that they weren't changed), one it hasn't (made), a second
+///   row for a name (a row error), and a row with no name (a row error).
+fn write_location_import_samples(dir: &Path) {
+    let mut writer =
+        csv::Writer::from_path(dir.join("import-storage-locations.csv")).expect("create a sample");
+    writer.write_record(STORAGE_LOCATION_COLUMNS).expect("write the header");
+    for record in [
+        ["Home", "Another note, which isn't used: Home is already here."],
+        ["Lake house", "Boat shed, behind the padlocked door."],
+        ["lake house", "A second row for the same place."],
+        ["", "A row with no name."],
+    ] {
+        writer.write_record(record).expect("write a row");
+    }
+    writer.flush().expect("flush an import sample");
 }
 
 /// Record identifiers the accessory samples name each other by. They are
@@ -1562,6 +1588,8 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             // 023 FR-020.
             ("value_updated", "2025-11-02"),
             ("last_verified", "2026-01-15"),
+            // 029 FR-012: what is mounted on it is wherever it is.
+            ("storage_location", "Home"),
         ]),
         // A firearm on an accessory (an upper) of the accessory file.
         firearm_row(&[
@@ -1601,6 +1629,9 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             ("insurance_policy_name", "Vault Schedule"),
             ("scheduled_coverage_amount", "900"),
             ("mounted_on", id::RIFLE),
+            // 029 FR-012: a mounted row's own location is not used, and the report
+            // says so, since the rifle it is on is at home.
+            ("storage_location", "Cabin"),
         ]),
         // A blank caliber, worked out from the cartridge and listed in the
         // report.
@@ -1611,6 +1642,8 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
             ("model", "PMAG"),
             ("cartridge", "9x19mm Parabellum"),
             ("estimated_value", "20"),
+            // 029 FR-012: a name no location has yet is added.
+            ("storage_location", "Range locker"),
         ]),
         row(&[
             ("record_id", id::BARREL),
@@ -1820,7 +1853,7 @@ fn print_summary(conn: &Connection) {
 
     let value = must(insurance_ops::get_value_summary(conn), "the value summary");
     println!("Collection value: ${}", value.collection_total);
-    if let Some(blanket) = value.blanket {
+    if let Some(blanket) = value.unscheduled.into_iter().next() {
         println!(
             "Unscheduled coverage ({}): ${} counted of ${} limit across {} firearms, \
              {} over the limit per record, ${} short",

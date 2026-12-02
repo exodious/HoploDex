@@ -302,6 +302,7 @@ fn makes(table: &ReadTable) -> Vec<String> {
         TableRows::Firearms(rows) => rows.iter().map(|r| r.make.clone().unwrap()).collect(),
         TableRows::Accessories(rows) => rows.iter().map(|r| r.make.clone().unwrap()).collect(),
         TableRows::Policies(rows) => rows.iter().map(|r| r.name.clone().unwrap()).collect(),
+        TableRows::StorageLocations(rows) => rows.iter().map(|r| r.name.clone().unwrap()).collect(),
         TableRows::Skipped(_) => Vec::new(),
     }
 }

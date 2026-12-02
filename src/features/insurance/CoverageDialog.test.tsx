@@ -26,6 +26,8 @@ const policy = {
 } as InsurancePolicy;
 
 const blanket: BlanketSummary = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   policyId: 9,
   policyName: "Homeowner's blanket",
   limit: 1_000_000,
@@ -47,7 +49,15 @@ function collection(blanketInForce: BlanketSummary | null): CollectionState {
     firearmsById: new Map(),
     policies: [policy],
     policiesById: new Map([[policy.id, policy]]),
-    summary: { collectionTotal: 0, blanket: blanketInForce, byPolicy: [], uninsured: [] },
+    summary: {
+      collectionTotal: 0,
+      unscheduled: blanketInForce ? [blanketInForce] : [],
+      coveringByLocation: blanketInForce
+        ? [{ storageLocationId: null, policyId: blanketInForce.policyId }]
+        : [],
+      byPolicy: [],
+      uninsured: [],
+    },
   } as unknown as CollectionState;
 }
 

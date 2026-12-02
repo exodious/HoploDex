@@ -33,6 +33,7 @@ fn warning_for(db: &TestDb, firearm_id: i64, today: &str) -> InsuranceWarning {
         f.estimated_value,
         f.insurance_policy_id,
         f.scheduled_coverage_amount,
+        f.storage_location_id,
         &ctx,
     )
 }
@@ -78,7 +79,7 @@ fn scenario_11_a_new_firearm_is_covered_by_the_blanket_policy_with_no_assignment
 
     assert_eq!(f.insurance_policy_id, None, "nothing is stored per firearm for blanket coverage");
     let ctx = load_context_as_of(&db.conn, date(TODAY)).unwrap();
-    let blanket = ctx.blanket.expect("the policy is in force");
+    let blanket = ctx.blankets.first().expect("the policy is in force");
     assert_eq!(blanket.policy_name, "Blanket");
     assert_eq!(blanket.total, 50_000);
     assert_eq!(blanket.firearm_count, 1);
@@ -97,7 +98,7 @@ fn scenario_4_unscheduled_value_exceeding_the_blanket_limit_flags_every_unschedu
     let b = firearm_ops::create_firearm(&db.conn, &valued("Sig", 50_000), false, None).unwrap();
 
     let ctx = load_context_as_of(&db.conn, date(TODAY)).unwrap();
-    let blanket = ctx.blanket.as_ref().unwrap();
+    let blanket = ctx.blankets.first().unwrap();
     assert_eq!((blanket.total, blanket.limit), (100_000, 80_000));
     assert_eq!(warning_for(&db, a.id, TODAY), InsuranceWarning::UnderInsured);
     assert_eq!(warning_for(&db, b.id, TODAY), InsuranceWarning::UnderInsured);
@@ -119,7 +120,7 @@ fn scheduling_a_firearm_takes_it_out_of_the_blanket_total() {
     insurance_ops::assign_firearm_coverage(&db.conn, b.id, Some(rider.id), Some(50_000)).unwrap();
 
     let ctx = load_context_as_of(&db.conn, date(TODAY)).unwrap();
-    assert_eq!(ctx.blanket.as_ref().unwrap().total, 50_000);
+    assert_eq!(ctx.blankets.first().unwrap().total, 50_000);
     assert_eq!(warning_for(&db, a.id, TODAY), InsuranceWarning::None);
     assert_eq!(warning_for(&db, b.id, TODAY), InsuranceWarning::None);
 }
@@ -148,7 +149,7 @@ fn disposed_firearms_do_not_count_toward_the_blanket_total() {
     .unwrap();
 
     let ctx = load_context_as_of(&db.conn, date(TODAY)).unwrap();
-    assert_eq!(ctx.blanket.unwrap().total, 50_000);
+    assert_eq!(ctx.blankets.first().unwrap().total, 50_000);
 }
 
 #[test]
@@ -230,7 +231,11 @@ fn scenario_12_on_the_boundary_day_the_later_starting_policy_is_the_one_in_force
     .unwrap();
 
     let name = |today: &str| {
-        load_context_as_of(&db.conn, date(today)).unwrap().blanket.map(|b| (b.policy_name, b.limit))
+        load_context_as_of(&db.conn, date(today))
+            .unwrap()
+            .blankets
+            .first()
+            .map(|b| (b.policy_name.clone(), b.limit))
     };
     assert_eq!(name("2026-06-14"), Some(("Outgoing".into(), 100_000)));
     assert_eq!(name("2026-06-15"), Some(("Incoming".into(), 200_000)), "the boundary day");
@@ -396,6 +401,7 @@ fn accessory_warning(db: &TestDb, id: i64, today: &str) -> InsuranceWarning {
         detail["estimatedValue"].as_i64(),
         detail["insurancePolicyId"].as_i64(),
         detail["scheduledCoverageAmount"].as_i64(),
+        detail["storageLocationId"].as_i64(),
         &ctx,
     )
 }
@@ -505,7 +511,8 @@ fn the_blanket_total_counts_unscheduled_active_accessories_and_leaves_out_the_re
     )
     .unwrap();
 
-    let blanket = load_context_as_of(&db.conn, date(TODAY)).unwrap().blanket.unwrap();
+    let blanket =
+        load_context_as_of(&db.conn, date(TODAY)).unwrap().blankets.first().cloned().unwrap();
 
     assert_eq!(blanket.total, 51_180);
     assert_eq!((blanket.firearm_count, blanket.accessory_count), (1, 2));
@@ -567,7 +574,7 @@ fn mount(db: &TestDb, item: RecordRef, host: Option<RecordRef>) {
 }
 
 fn blanket_of(db: &TestDb) -> BlanketInForce {
-    load_context_as_of(&db.conn, date(TODAY)).unwrap().blanket.expect("in force")
+    load_context_as_of(&db.conn, date(TODAY)).unwrap().blankets.first().cloned().expect("in force")
 }
 
 /// 026 US1-1, 026 US1-2: only a value over the limit per record is flagged;
@@ -638,7 +645,7 @@ fn the_limits_of_a_policy_not_in_force_have_no_effect() {
     let id = gun(&db, "A", 5_000);
 
     assert_eq!(warning_for(&db, id, TODAY), InsuranceWarning::Uninsured);
-    assert!(load_context_as_of(&db.conn, date(TODAY)).unwrap().blanket.is_none());
+    assert!(load_context_as_of(&db.conn, date(TODAY)).unwrap().blankets.is_empty());
 }
 
 /// 026 US1-6, 026 FR-004: Separate gives each its own limit; Together shares
@@ -877,7 +884,7 @@ fn the_value_summary_carries_the_unscheduled_coverage() {
     let spare = create_accessory(&db, "Spare", Some(900));
 
     let summary = valuation::get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
-    let blanket = summary.blanket.unwrap();
+    let blanket = summary.unscheduled.first().cloned().unwrap();
     assert_eq!((blanket.total, blanket.counted_total, blanket.shortfall), (4_000, 2_500, 1_500));
     assert!(!blanket.under_insured);
     assert_eq!(blanket.limit_per_record, Some(2_500));

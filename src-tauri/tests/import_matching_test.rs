@@ -21,6 +21,7 @@ fn write_csv(dir: &TempDir, contents: &str) -> std::path::PathBuf {
 
 fn existing_firearm() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Glock".into(),
         model: "19".into(),
         serial_number: Some("ABC123".into()),

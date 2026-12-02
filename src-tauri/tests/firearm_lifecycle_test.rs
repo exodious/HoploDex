@@ -10,6 +10,7 @@ use support::TestDb;
 
 fn sample_input() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Glock".into(),
         model: "19".into(),
         serial_number: Some("ABC123".into()),

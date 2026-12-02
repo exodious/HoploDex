@@ -7,7 +7,7 @@ import { useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
-import { coverageShortfall } from "./coverage";
+import { blanketOf, coverageShortfall } from "./coverage";
 import * as insuranceService from "./insuranceService";
 import { PolicyCard, RecordLinkList } from "./PolicyCard";
 import { usePolicyEditors } from "./PolicyEditors";
@@ -52,12 +52,14 @@ export function InsurancePage({
   const covered = valued.filter((r) => r.insuranceWarning === "none");
   const under = valued.filter((r) => r.insuranceWarning === "under_insured");
   const uninsured = valued.filter((r) => r.insuranceWarning === "uninsured");
-  // 026 FR-018: never counted as covered.
+  // 026 FR-018, 029 FR-014: never counted as covered.
   const unrecorded = valued.filter((r) => r.insuranceWarning === "limit_not_recorded");
+  const placeless = valued.filter((r) => r.insuranceWarning === "locations_not_recorded");
   // 026 FR-006: the unattached accessories the coverage in force leaves out
   // are the only unscheduled records uninsured while it is in force.
-  const blanket = summary?.blanket ?? null;
-  const excludes = blanket != null && (summary?.uninsured.length ?? 0) > 0;
+  // The policies that leave unattached accessories out (029 FR-010).
+  const excluders = (summary?.unscheduled ?? []).filter((b) => !b.coversUnattachedAccessories);
+  const excludes = excluders.length > 0 && (summary?.uninsured.length ?? 0) > 0;
   // 020 FR-001: only an unset value is missing; $0 is a value.
   const unvalued = active.filter((r) => r.estimatedValue == null);
   // 023 FR-017: values older than the database's period, or with no date.
@@ -117,11 +119,13 @@ export function InsurancePage({
         underMissing={coverageShortfall(summary)}
         uninsured={sum(uninsured)}
         unrecorded={sum(unrecorded)}
+        placeless={sum(placeless)}
         counts={{
           covered: kinds(covered),
           under: kinds(under),
           uninsured: kinds(uninsured),
           unrecorded: kinds(unrecorded),
+          placeless: kinds(placeless),
         }}
         unvalued={kinds(unvalued)}
         stale={stale}
@@ -191,7 +195,7 @@ export function InsurancePage({
               <PolicyCard
                 key={policy.id}
                 policy={policy}
-                blanket={summary?.blanket ?? null}
+                blanket={blanketOf(summary, policy.id)}
                 summary={summary?.byPolicy.find((p) => p.policyId === policy.id)}
                 firearms={firearmsOn(policy)}
                 accessories={accessoriesOn(policy)}
@@ -215,7 +219,7 @@ export function InsurancePage({
               title="Uninsured"
               note={
                 excludes
-                  ? `No unscheduled coverage takes them in, or the policy they're scheduled on has expired. ${blanket.policyName} doesn't cover accessories that aren't mounted on a firearm.`
+                  ? `No unscheduled coverage takes them in, or the policy they're scheduled on has expired. ${excluders.map((b) => b.policyName).join(" and ")} ${excluders.length === 1 ? "doesn't" : "don't"} cover accessories that aren't mounted on a firearm.`
                   : "No unscheduled coverage is in force for them, or the policy they're scheduled on has expired."
               }
               records={uninsured}
@@ -296,6 +300,7 @@ function CoverageOverview({
   underMissing,
   uninsured,
   unrecorded,
+  placeless,
   counts,
   unvalued,
   stale,
@@ -309,11 +314,15 @@ function CoverageOverview({
   uninsured: number;
   /** Value whose coverage can't be confirmed (026 FR-018). */
   unrecorded: number;
+  /** Value whose coverage can't be confirmed since the policy doesn't say where
+   * it applies (029 FR-014). */
+  placeless: number;
   counts: {
     covered: RecordCounts;
     under: RecordCounts;
     uninsured: RecordCounts;
     unrecorded: RecordCounts;
+    placeless: RecordCounts;
   };
   /** Current records with no estimated value, which the totals leave out (020 FR-002). */
   unvalued: RecordCounts;
@@ -322,7 +331,7 @@ function CoverageOverview({
   valueMonths: number;
 }) {
   const unvaluedCount = unvalued.firearms + unvalued.accessories;
-  const total = covered + under + uninsured + unrecorded;
+  const total = covered + under + uninsured + unrecorded + placeless;
   if (total === 0) {
     return (
       <p className="hd-overview-note">
@@ -359,6 +368,13 @@ function CoverageOverview({
       value: unrecorded,
       shown: unrecorded,
       count: counts.unrecorded,
+    },
+    {
+      key: "placeless",
+      label: "Locations not recorded",
+      value: placeless,
+      shown: placeless,
+      count: counts.placeless,
     },
   ].filter((s) => s.value > 0);
 

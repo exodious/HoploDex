@@ -380,8 +380,12 @@ fn journey(root: &Path) {
     // An export, and an import of it, which meets a conflict.
     let export = home.join("EXPORT-PLANTED");
     fs::create_dir_all(&export).unwrap();
-    let records =
-        ExportRecords { firearm_ids: vec![firearm.id], accessory_ids: vec![], policy_ids: vec![] };
+    let records = ExportRecords {
+        firearm_ids: vec![firearm.id],
+        accessory_ids: vec![],
+        policy_ids: vec![],
+        storage_location_ids: vec![],
+    };
     let exported = session
         .read(session.current_id(), |conn| {
             import_export_ops::export_collection_stoppable(

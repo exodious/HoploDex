@@ -17,6 +17,7 @@ pub mod project_pages;
 pub mod restore;
 pub mod review;
 mod search_terms;
+pub mod storage_locations;
 pub mod troubleshooting_log;
 
 pub use error::CommandError;

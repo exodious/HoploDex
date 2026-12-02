@@ -4,7 +4,8 @@ import { formatDate } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
-import { useAccessoryKinds, useCollection } from "../app/collectionStore";
+import { useAccessoryKinds, useCollection, useStorageLocations } from "../app/collectionStore";
+import { useLocationName } from "../locations/useHostLocation";
 import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
@@ -17,7 +18,13 @@ import { RestoreDialog } from "../firearms/RestoreDialog";
 import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
 import type { DisposeInput, ReverseDispositionInput } from "../firearms/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
-import { coverageStatus, expiryLabel, isExcluded, isUnattached } from "../insurance/coverage";
+import {
+  blanketAt,
+  coverageStatus,
+  expiryLabel,
+  isExcluded,
+  isUnattached,
+} from "../insurance/coverage";
 import type { AssignCoverageInput } from "../insurance/types";
 import { DocumentList } from "../media/DocumentList";
 import { PhotoGallery } from "../media/PhotoGallery";
@@ -53,6 +60,8 @@ function failureMessage(e: unknown, fallback: string): string {
  * coverage, and (006 US2) its "Mounted on" chain and Mounted section. */
 export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const scope = useSessionScope();
+  const locationName = useLocationName();
+  const { locations } = useStorageLocations();
   const {
     accessoriesById,
     policiesById,
@@ -135,7 +144,8 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   };
   const policy =
     accessory.insurancePolicyId != null ? policiesById.get(accessory.insurancePolicyId) : undefined;
-  const blanket = valueSummary?.blanket ?? null;
+  // 029 FR-009: the unscheduled coverage in force where it is kept.
+  const blanket = blanketAt(valueSummary, accessory.storageLocationId);
   const subject = {
     record: { kind: "accessory" as const, id: accessory.id },
     unattached: isUnattached(accessory.mount.chain),
@@ -159,6 +169,10 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
         policy,
         blanket,
         subject,
+        {
+          name: locations.find((l) => l.id === accessory.storageLocationId)?.name ?? null,
+          anyUnscheduled: (valueSummary?.unscheduled.length ?? 0) > 0,
+        },
       );
 
   async function afterChange(updated: Accessory, message: string) {
@@ -361,6 +375,8 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
               <Fact label="Make">{accessory.make}</Fact>
               <Fact label="Model">{accessory.model}</Fact>
               <Fact label="Serial number">{accessory.serialNumber}</Fact>
+              {/* 029 FR-004, FR-006: where it is kept. */}
+              <Fact label="Storage location">{locationName(accessory.storageLocationId)}</Fact>
               <Fact label="Caliber">{accessory.caliber}</Fact>
               <Fact label="Cartridge">{accessory.cartridge}</Fact>
             </dl>

@@ -9,7 +9,10 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::Value;
 
-use super::compare::{Action, Plan, Resolve, Standing, id_by_uid, record_map, table, uid_of};
+use super::compare::{
+    Action, Plan, Resolve, Standing, id_by_uid, locations_by_id, mark_locations_unrecorded,
+    record_map, table, uid_of,
+};
 use crate::commands::{CommandError, accessories, firearms, insurance};
 use crate::models::accessory::AccessoryInput;
 use crate::models::database::OperationKind;
@@ -245,13 +248,17 @@ pub(crate) fn restore_policy(
     backup_policy: i64,
     with_documents: bool,
 ) -> Result<i64, CommandError> {
-    let map = record_map(source, Kind::Policy, backup_policy)?;
+    let mut map = record_map(source, Kind::Policy, backup_policy)?;
+    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
     let uid = uid_of(source, Kind::Policy, backup_policy)?.unwrap_or_default();
     let created_at = map.get("createdAt").cloned();
     let input: InsurancePolicyInput = serde_json::from_value(Value::Object(map)).map_err(|_| {
         CommandError::new("INTERNAL_ERROR", "A policy couldn't be read from the backup.")
     })?;
     let policy = insurance::ops::create_policy_with_uid(conn, &input, Some(&uid))?;
+    if unrecorded {
+        mark_locations_unrecorded(conn, policy.id)?;
+    }
     if let Some(Value::String(created_at)) = created_at {
         conn.execute(
             "UPDATE insurance_policies SET created_at = :at WHERE id = :id",
@@ -339,6 +346,9 @@ fn bring_back(
     coverage: Option<(Option<i64>, Option<i64>)>,
 ) -> Result<i64, CommandError> {
     let mut map = plan.backup.clone();
+    // Its storage location is the one here with the backup's uid, else none
+    // (029 FR-016).
+    locations_by_id(conn, plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     map.insert("mountedOn".into(), Value::Null);
     if let Some(nickname) = &answers.nickname {
@@ -414,6 +424,7 @@ fn change_record(
     id: i64,
 ) -> Result<(), CommandError> {
     let mut map = overlay(plan, chosen);
+    locations_by_id(conn, plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     if let Some(host) = chosen_mount(conn, plan, chosen)? {
         map.insert(
@@ -502,8 +513,13 @@ fn change_policy(
     chosen: &HashSet<String>,
     id: i64,
 ) -> Result<(), CommandError> {
-    let input: InsurancePolicyInput = parse(overlay(plan, chosen))?;
+    let mut map = overlay(plan, chosen);
+    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
+    let input: InsurancePolicyInput = parse(map)?;
     insurance::ops::update_policy(conn, id, &input)?;
+    if unrecorded {
+        mark_locations_unrecorded(conn, id)?;
+    }
     Ok(())
 }
 

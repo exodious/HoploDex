@@ -146,6 +146,9 @@ pub struct Firearm {
     /// 027 FR-001.
     pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
+    /// 029 FR-004: the effective storage location, a mounted record's being its host's;
+    /// `None` = none. Input for a mounted record is ignored.
+    pub storage_location_id: Option<i64>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
     pub disposition_type: Option<DispositionType>,
@@ -212,6 +215,7 @@ impl Firearm {
             verified_on: row.get("verified_on")?,
             acquisition_type: row.get("acquisition_type")?,
             acquisition_source: row.get("acquisition_source")?,
+            storage_location_id: row.get("storage_location_id")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
             disposition_type: row.get("disposition_type")?,
@@ -283,6 +287,10 @@ pub struct FirearmInput {
     /// 027 FR-001.
     pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
+    /// 029 FR-004: the effective storage location, a mounted record's being its host's;
+    /// `None` = none. Ignored while the saved record is mounted.
+    #[serde(default)]
+    pub storage_location_id: Option<i64>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
     pub disposition_type: Option<DispositionType>,
@@ -352,6 +360,7 @@ impl From<&Firearm> for FirearmInput {
             verified_on: firearm.verified_on.clone(),
             acquisition_type: firearm.acquisition_type,
             acquisition_source: firearm.acquisition_source.clone(),
+            storage_location_id: firearm.storage_location_id,
             acquisition_date: firearm.acquisition_date.clone(),
             acquisition_price: firearm.acquisition_price,
             disposition_type: firearm.disposition_type,

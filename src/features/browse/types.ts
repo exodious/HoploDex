@@ -4,6 +4,7 @@
 import type { FirearmStatus } from "../firearms/types";
 import type { RecordCounts } from "../mounts/recordCounts";
 import type { RecordLabel } from "../mounts/types";
+import type { StorageLocationFilter } from "../locations/types";
 import type { ReviewPeriods } from "../review/types";
 
 export type GroupBy =
@@ -16,9 +17,11 @@ export type GroupBy =
   | "registered_as"
   | "registered_to"
   | "acquisition_type"
-  | "acquisition_source";
+  | "acquisition_source"
+  | "storage_location";
 
-export type InsuranceWarning = "none" | "uninsured" | "under_insured" | "limit_not_recorded";
+export type InsuranceWarning =
+  "none" | "uninsured" | "under_insured" | "limit_not_recorded" | "locations_not_recorded";
 
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";
@@ -34,6 +37,8 @@ export interface Filters {
   photos: PhotoFilter;
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
+  /** 029 FR-006: by where the record is kept. */
+  storageLocation: StorageLocationFilter;
 }
 
 /** The periods before the lists first load: a new database's (023 FR-013). */
@@ -45,6 +50,7 @@ export const NO_FILTERS: Filters = {
   photos: "any",
   valueUpdated: "any",
   lastVerified: "any",
+  storageLocation: "any",
 };
 
 /** How many filters differ from their defaults (021 FR-006). */
@@ -53,10 +59,15 @@ export function filtersOn({
   photos,
   valueUpdated,
   lastVerified,
+  storageLocation,
 }: Filters): number {
-  return [includeDisposed, photos !== "any", valueUpdated !== "any", lastVerified !== "any"].filter(
-    Boolean,
-  ).length;
+  return [
+    includeDisposed,
+    photos !== "any",
+    valueUpdated !== "any",
+    lastVerified !== "any",
+    storageLocation !== "any",
+  ].filter(Boolean).length;
 }
 
 /** Whether a search or a filter other than Disposed narrows the list, which
@@ -66,7 +77,8 @@ export function narrows(query: string, filters: Filters): boolean {
     query !== "" ||
     filters.photos !== "any" ||
     filters.valueUpdated !== "any" ||
-    filters.lastVerified !== "any"
+    filters.lastVerified !== "any" ||
+    filters.storageLocation !== "any"
   );
 }
 
@@ -116,12 +128,15 @@ export interface ListFirearmsInput {
   photos?: PhotoFilter;
   valueUpdated?: ReviewFilter;
   lastVerified?: ReviewFilter;
+  storageLocation?: StorageLocationFilter;
   view?: "list" | "tile";
   sort?: ListSort;
 }
 
 export interface FirearmSummary {
   id: number;
+  /** 029 FR-004: where it is kept; `null` = no location. */
+  storageLocationId: number | null;
   make: string;
   model: string;
   nickname: string | null;
@@ -180,7 +195,7 @@ export interface ListFirearmsOutput {
 
 /** Which heading the grouping menu puts an option under (specs/005
  * contracts/ui-registration.md §6). */
-export type GroupBySection = "firearm" | "maker" | "registration" | "acquisition";
+export type GroupBySection = "firearm" | "maker" | "registration" | "acquisition" | "location";
 
 export const GROUP_BY_OPTIONS: { value: GroupBy; label: string; section: GroupBySection }[] = [
   { value: "type", label: "Type", section: "firearm" },
@@ -193,6 +208,7 @@ export const GROUP_BY_OPTIONS: { value: GroupBy; label: string; section: GroupBy
   { value: "registered_to", label: "Registered to", section: "registration" },
   { value: "acquisition_type", label: "How acquired", section: "acquisition" },
   { value: "acquisition_source", label: "Acquired from", section: "acquisition" },
+  { value: "storage_location", label: "Storage location", section: "location" },
 ];
 
 /** The fixed headings of the grouping menu, in order. */
@@ -201,6 +217,7 @@ export const GROUP_BY_SECTIONS: { section: GroupBySection; heading: string }[] =
   { section: "maker", heading: "Its maker" },
   { section: "registration", heading: "Registration" },
   { section: "acquisition", heading: "Acquisition" },
+  { section: "location", heading: "Where it is kept" },
 ];
 
 /** 004 FR-027: where browsing shows the
@@ -253,6 +270,7 @@ export interface BrowseState {
   /** 023 FR-014. */
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
+  storageLocation: StorageLocationFilter;
   view: "list" | "tile";
   sort: ListSort;
 }

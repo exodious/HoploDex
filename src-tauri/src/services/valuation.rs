@@ -35,8 +35,9 @@ pub struct PolicySummary {
     pub individually_scheduled: Vec<IndividualCoverage>,
 }
 
-/// The blanket policy in force today, against the combined value of every
-/// active record (firearm or accessory) that isn't individually scheduled.
+/// An unscheduled policy in force today, against the combined value of every
+/// active record (firearm or accessory) at the places it covers that isn't
+/// individually scheduled (029 FR-010).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct BlanketSummary {
@@ -57,6 +58,19 @@ pub struct BlanketSummary {
     pub mounted_accessories_share_limit: bool,
     pub covers_unattached_accessories: bool,
     pub over_limit_per_record: Vec<OverLimit>,
+    /// 029 FR-007: `Some(true)` every location, `Some(false)` only those in
+    /// `storage_location_ids`, `None` not recorded (worked out as every location).
+    pub covers_every_storage_location: Option<bool>,
+    pub storage_location_ids: Vec<i64>,
+}
+
+/// A place the unscheduled coverage in force reaches, and the policy that
+/// covers it (029 FR-009, FR-011): `None` is records with no storage location.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CoveringPlace {
+    pub storage_location_id: Option<i64>,
+    pub policy_id: i64,
 }
 
 /// An unscheduled record with no blanket policy in force to cover it, or one
@@ -74,7 +88,10 @@ pub struct ValueSummary {
     pub collection_total: i64,
     pub firearms_total: i64,
     pub accessories_total: i64,
-    pub blanket: Option<BlanketSummary>,
+    /// 029 FR-010: each unscheduled policy covering something today, by name.
+    pub unscheduled: Vec<BlanketSummary>,
+    /// 029 FR-011: which of them covers each place.
+    pub covering_by_location: Vec<CoveringPlace>,
     pub by_policy: Vec<PolicySummary>,
     pub uninsured: Vec<UninsuredRecord>,
 }
@@ -96,10 +113,12 @@ pub fn get_value_summary_as_of(
     // The two tables, one pass each, in one shape.
     let mut stmt = conn
         .prepare(
-            "SELECT 0, id, estimated_value, insurance_policy_id, scheduled_coverage_amount
+            "SELECT 0, id, estimated_value, insurance_policy_id, scheduled_coverage_amount,
+                    storage_location_id
              FROM firearms WHERE status = 'active'
              UNION ALL
-             SELECT 1, id, estimated_value, insurance_policy_id, scheduled_coverage_amount
+             SELECT 1, id, estimated_value, insurance_policy_id, scheduled_coverage_amount,
+                    storage_location_id
              FROM accessories WHERE status = 'active'",
         )
         .map_err(CommandError::from_db)?;
@@ -115,6 +134,7 @@ pub fn get_value_summary_as_of(
                 row.get::<_, Option<i64>>(2)?,
                 row.get::<_, Option<i64>>(3)?,
                 row.get::<_, Option<i64>>(4)?,
+                row.get::<_, Option<i64>>(5)?,
             ))
         })
         .map_err(CommandError::from_db)?;
@@ -124,7 +144,7 @@ pub fn get_value_summary_as_of(
     let mut uninsured = Vec::new();
 
     for row in rows {
-        let (record, estimated_value, policy_id, scheduled_amount) =
+        let (record, estimated_value, policy_id, scheduled_amount, location) =
             row.map_err(CommandError::from_db)?;
         let value = estimated_value.unwrap_or(0);
         match record {
@@ -147,7 +167,7 @@ pub fn get_value_summary_as_of(
             // A record with no value is not listed: no value set is not a
             // warning condition (001 Edge Cases), as for the record's own warning.
             None if value > 0
-                && ctx.blanket.as_ref().is_none_or(|b| b.excluded.contains(&record)) =>
+                && ctx.blanket_at(location).is_none_or(|b| b.excluded.contains(&record)) =>
             {
                 uninsured.push(UninsuredRecord { record, estimated_value: value });
             }
@@ -158,8 +178,19 @@ pub fn get_value_summary_as_of(
     let mut by_policy: Vec<PolicySummary> = by_policy.into_values().collect();
     by_policy.sort_by(|a, b| a.policy_name.cmp(&b.policy_name).then(a.policy_id.cmp(&b.policy_id)));
 
-    let blanket = ctx.blanket.map(|b| BlanketSummary {
+    let mut covering_by_location: Vec<CoveringPlace> = ctx
+        .covering
+        .iter()
+        .map(|(place, index)| CoveringPlace {
+            storage_location_id: *place,
+            policy_id: ctx.blankets[*index].policy_id,
+        })
+        .collect();
+    covering_by_location.sort_by_key(|c| c.storage_location_id);
+    let unscheduled = ctx.blankets.into_iter().map(|b| BlanketSummary {
         under_insured: b.is_over_limit(),
+        covers_every_storage_location: b.applies.every,
+        storage_location_ids: b.applies.locations.iter().copied().collect(),
         counted_total: b.counted,
         shortfall: b.shortfall(),
         limit_per_record: b.limit_per_record,
@@ -178,7 +209,8 @@ pub fn get_value_summary_as_of(
         collection_total: saturating_add(firearms_total, accessories_total),
         firearms_total,
         accessories_total,
-        blanket,
+        unscheduled: unscheduled.collect(),
+        covering_by_location,
         by_policy,
         uninsured,
     })

@@ -1,9 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
+import { waitFor } from "@testing-library/react";
 import { fireEvent, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { CommandFailure } from "../../services/tauriClient";
 import { InsurancePolicyForm } from "./InsurancePolicyForm";
 import { render } from "../../test/sessionScope";
+import { CollectionContext } from "../app/collectionStore";
+import type { CollectionState } from "../app/collectionStore";
 
 async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/Policy name/), "Homeowner's rider");
@@ -22,6 +25,7 @@ async function fillUnscheduled(
   if (each) await user.type(screen.getByLabelText(/^Limit per firearm or accessory/), each);
   await user.click(screen.getByRole("radio", { name: /^Together/ }));
   await user.click(screen.getByRole("radio", { name: /^Not covered/ }));
+  await user.click(screen.getByRole("radio", { name: /^Every location/ }));
 }
 
 describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
@@ -93,17 +97,17 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     );
 
     const radios = screen.getAllByRole("radio");
-    expect(radios).toHaveLength(4);
+    expect(radios).toHaveLength(6);
     for (const radio of radios) {
       expect(radio).not.toBeChecked();
       expect(radio).toBeEnabled();
     }
     await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "1000");
-    expect(screen.getAllByRole("radio")).toHaveLength(4);
+    expect(screen.getAllByRole("radio")).toHaveLength(6);
   });
 
   // 026 US2-7, FR-001, FR-002
-  it("requires all four unscheduled fields, filling none of them in", async () => {
+  it("requires all five unscheduled fields, filling none of them in", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn();
     render(<InsurancePolicyForm onSubmit={onSubmit} />);
@@ -118,6 +122,7 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
       "Enter the limit per firearm or accessory.",
       "Choose how a firearm and its mounted accessories count.",
       "Choose whether accessories not mounted on a firearm are covered.",
+      "Choose where the unscheduled coverage applies.",
     ]) {
       expect(screen.getByText(message)).toBeInTheDocument();
     }
@@ -196,6 +201,8 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     render(
       <InsurancePolicyForm
         initialValues={{
+          coversEveryStorageLocation: null,
+          storageLocationIds: [],
           id: 1,
           name: "Rider",
           policyNumber: "R-1",
@@ -262,6 +269,8 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     render(
       <InsurancePolicyForm
         initialValues={{
+          coversEveryStorageLocation: null,
+          storageLocationIds: [],
           id: 1,
           name: "Rider",
           policyNumber: "R-1",
@@ -405,6 +414,8 @@ describe("014 US1 - See Which Fields I Have Changed (the policy form)", () => {
     agentName: null,
     agentContact: null,
     notes: null,
+    coversEveryStorageLocation: true,
+    storageLocationIds: [],
     blanketCoverageLimit: 1250,
     limitPerRecord: 1250,
     mountedAccessoriesShareLimit: false,
@@ -450,6 +461,7 @@ describe("014 US1 - See Which Fields I Have Changed (the policy form)", () => {
       <InsurancePolicyForm
         initialValues={{
           ...saved,
+          coversEveryStorageLocation: null,
           limitPerRecord: null,
           mountedAccessoriesShareLimit: null,
           coversUnattachedAccessories: false,
@@ -476,5 +488,158 @@ describe("014 US1 - See Which Fields I Have Changed (the policy form)", () => {
     await user.clear(limit);
     await user.type(limit, "01250");
     expect(screen.queryByText("Changed")).not.toBeInTheDocument();
+  });
+});
+
+// 029 FR-007: where the unscheduled coverage applies.
+describe("InsurancePolicyForm where it applies (029 FR-007)", () => {
+  const places = {
+    storageLocations: {
+      locations: [
+        { id: 1, name: "Cabin", notes: null },
+        { id: 2, name: "Home", notes: null },
+        { id: 3, name: "Storage unit", notes: null },
+      ],
+      unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+    },
+    refresh: vi.fn().mockResolvedValue(undefined),
+  } as unknown as CollectionState;
+
+  function renderForm(onSubmit = vi.fn().mockResolvedValue(undefined)) {
+    render(
+      <CollectionContext.Provider value={places}>
+        <InsurancePolicyForm onSubmit={onSubmit} />
+      </CollectionContext.Provider>,
+    );
+    return onSubmit;
+  }
+
+  async function fillAllButWhere(user: ReturnType<typeof userEvent.setup>) {
+    await fillRequired(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "1000");
+    await user.type(screen.getByLabelText(/^Limit per firearm or accessory/), "500");
+    await user.click(screen.getByRole("radio", { name: /^Separate/ }));
+    await user.click(screen.getByRole("radio", { name: /^Covered/ }));
+  }
+
+  it("offers two cards with nothing chosen, and a list of locations only for the second", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+
+    const every = screen.getByRole("radio", { name: /^Every location/ });
+    const chosen = screen.getByRole("radio", { name: /^Only chosen locations/ });
+    expect(every).not.toBeChecked();
+    expect(chosen).not.toBeChecked();
+    expect(screen.queryByRole("button", { name: /^Locations/ })).not.toBeInTheDocument();
+    await user.click(chosen);
+    expect(screen.getByRole("button", { name: /^Locations/ })).toBeInTheDocument();
+    await user.click(every);
+    expect(screen.queryByRole("button", { name: /^Locations/ })).not.toBeInTheDocument();
+  });
+
+  it("refuses to save until it is said where it applies, and then until a location is chosen", async () => {
+    const user = userEvent.setup();
+    const onSubmit = renderForm();
+    await fillAllButWhere(user);
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    expect(screen.getByText("Choose where the unscheduled coverage applies.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: /^Only chosen locations/ }));
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    expect(screen.getByText("Choose at least one location.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("sends every location with no list, or the chosen ones by id", async () => {
+    const user = userEvent.setup();
+    const onSubmit = renderForm();
+    await fillAllButWhere(user);
+
+    await user.click(screen.getByRole("radio", { name: /^Only chosen locations/ }));
+    await user.click(screen.getByRole("button", { name: /^Locations/ }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Home" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Cabin" }));
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Locations/ })).toHaveTextContent("Cabin, Home");
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      coversEveryStorageLocation: false,
+      storageLocationIds: [1, 2],
+    });
+
+    await user.click(screen.getByRole("radio", { name: /^Every location/ }));
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.calls[1][0]).toMatchObject({
+      coversEveryStorageLocation: true,
+      storageLocationIds: [],
+    });
+  });
+
+  it("lists the chosen names on its one line while they fit", async () => {
+    const user = userEvent.setup();
+    renderForm();
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+    await user.click(screen.getByRole("radio", { name: /^Only chosen locations/ }));
+    await user.click(screen.getByRole("button", { name: /^Locations/ }));
+    for (const name of ["Cabin", "Home", "Storage unit"]) {
+      await user.click(await screen.findByRole("menuitemcheckbox", { name }));
+    }
+    await user.keyboard("{Escape}");
+    expect(screen.getByRole("button", { name: /^Locations/ })).toHaveTextContent(
+      "Cabin, Home, Storage unit",
+    );
+  });
+
+  it("shows an upgraded policy's missing choice as nothing chosen, and asks on the next save", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <CollectionContext.Provider value={places}>
+        <InsurancePolicyForm
+          initialValues={{
+            id: 1,
+            name: "Old blanket",
+            policyNumber: "OB-1",
+            insuranceCompany: "Acme",
+            companyContact: null,
+            agentName: null,
+            agentContact: null,
+            notes: null,
+            blanketCoverageLimit: 5_000,
+            limitPerRecord: 1_000,
+            mountedAccessoriesShareLimit: false,
+            coversUnattachedAccessories: true,
+            coversEveryStorageLocation: null,
+            storageLocationIds: [],
+            effectiveStartDate: "2026-01-01",
+            effectiveEndDate: "2026-12-31",
+            createdAt: "",
+            updatedAt: "",
+            isInForce: true,
+            isExpired: false,
+            isExpiringSoon: false,
+            expiringWarning: false,
+            expiredWarning: false,
+          }}
+          onSubmit={onSubmit}
+        />
+      </CollectionContext.Provider>,
+    );
+    expect(screen.getByRole("radio", { name: /^Every location/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Only chosen locations/ })).not.toBeChecked();
+    await user.type(screen.getByLabelText("Agent name"), "Pat");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    expect(screen.getByText("Choose where the unscheduled coverage applies.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 });

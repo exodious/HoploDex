@@ -3,7 +3,7 @@ import { Button, Icon, SegmentedControl } from "../../components";
 import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
-import { firearmName, useCollection } from "../app/collectionStore";
+import { firearmName, useCollection, useStorageLocations } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { useSessionScope } from "../session/sessionScope";
 import { BrowseList } from "./BrowseList";
@@ -61,6 +61,7 @@ interface Listing {
 export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) {
   const scope = useSessionScope();
   const { firearms, summary, loaded, revision, refresh, reviewPeriods } = useCollection();
+  const storageLocations = useStorageLocations();
   const { open, openDialog } = useNavigation();
   const [listing, setListing] = useState<Listing | null>(null);
   const groups = listing?.groups ?? null;
@@ -83,12 +84,28 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
       browse.sort,
       browse.valueUpdated,
       browse.lastVerified,
+      browse.storageLocation,
     ]),
   );
 
   function update(patch: Partial<BrowseState>) {
     onBrowseChange({ ...browse, ...patch });
   }
+
+  // 029 FR-006: a filtered location that is deleted goes back to "Any".
+  const filteredLocation =
+    typeof browse.storageLocation === "object" ? browse.storageLocation.at : undefined;
+  useEffect(() => {
+    if (
+      loaded &&
+      filteredLocation !== undefined &&
+      !storageLocations.locations.some((l) => l.id === filteredLocation)
+    ) {
+      onBrowseChange({ ...browse, storageLocation: "any" });
+    }
+    // `browse` and `onBrowseChange` change with every choice; only a deleted location matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, filteredLocation, storageLocations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -102,6 +119,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         sort: browse.sort,
         valueUpdated: browse.valueUpdated,
         lastVerified: browse.lastVerified,
+        storageLocation: browse.storageLocation,
       })
       .then((result) => {
         if (cancelled) return;
@@ -113,6 +131,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             photos: browse.photos,
             valueUpdated: browse.valueUpdated,
             lastVerified: browse.lastVerified,
+            storageLocation: browse.storageLocation,
           }),
         });
         setSortedBy(browse.sort.by);
@@ -138,6 +157,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     browse.sort,
     browse.valueUpdated,
     browse.lastVerified,
+    browse.storageLocation,
     revision,
   ]);
 
@@ -199,6 +219,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     photos: browse.photos,
     valueUpdated: browse.valueUpdated,
     lastVerified: browse.lastVerified,
+    storageLocation: browse.storageLocation,
   };
   const anyFilterOn = filtersOn(filters) > 0;
   const reviewLines = useMemo(
@@ -285,6 +306,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           noun="firearms"
           periods={reviewPeriods ?? DEFAULT_PERIODS}
           {...filters}
+          locations={storageLocations.locations}
           onChange={update}
         />
         <ResetAllButton
@@ -463,7 +485,12 @@ function AttentionBanner() {
 
   const warned = firearms.filter((f) => f.status === "active" && f.insuranceWarning !== "none");
   // 026 FR-018: neither covered nor known to be short, so counted apart.
-  const unconfirmed = warned.filter((f) => f.insuranceWarning === "limit_not_recorded").length;
+  // 029 FR-014: so is coverage that doesn't say where it applies.
+  const unconfirmed = warned.filter(
+    (f) =>
+      f.insuranceWarning === "limit_not_recorded" ||
+      f.insuranceWarning === "locations_not_recorded",
+  ).length;
   const flagged = warned.length - unconfirmed;
   // The backend's warning flags, which already leave out a blanket policy
   // that has been renewed or replaced (001 FR-028).

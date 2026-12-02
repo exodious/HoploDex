@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, screen, waitFor, within } from "@testing-library/react";
 import { render, TEST_SESSION_ID } from "../../test/sessionScope";
 import userEvent from "@testing-library/user-event";
 import { CollectionContext } from "../app/collectionStore";
@@ -31,6 +31,7 @@ const browse = {
   photos: "any",
   valueUpdated: "any",
   lastVerified: "any",
+  storageLocation: "any",
   view: "list",
   sort: DEFAULT_SORT,
 } as const;
@@ -43,6 +44,7 @@ function scope(overrides: Partial<ExportScope> = {}): ExportScope {
     policyCount: 0,
     includesRegistration: false,
     includesAccessories: true,
+    includesStorageLocations: false,
     ...overrides,
   };
 }
@@ -261,6 +263,23 @@ describe("ExportDialog with accessories (006 US5)", () => {
     );
   });
 
+  // 029 FR-013
+  it("names storage locations and their notes only when the export includes one", async () => {
+    mockScope(scope({ includesStorageLocations: true }));
+    await renderDialog();
+    await waitFor(() =>
+      expect(screen.getByRole("note")).toHaveTextContent(
+        "storage locations, with their names and notes, and where each firearm and accessory is kept",
+      ),
+    );
+
+    cleanup();
+    mockScope(scope({ includesStorageLocations: false }));
+    await renderDialog();
+    await waitFor(() => expect(screen.getByRole("note")).toHaveTextContent(/serial numbers/));
+    expect(screen.getByRole("note")).not.toHaveTextContent(/storage locations/);
+  });
+
   it("words the accessories and the registration details in one sentence", async () => {
     mockScope(scope({ includesAccessories: true, includesRegistration: true }));
     await renderDialog();
@@ -309,7 +328,9 @@ describe("ExportDialog with accessories (006 US5)", () => {
       exportedPhotoCount: 1,
       exportedDocumentCount: 1,
       exportedPolicyCount: 0,
+      exportedStorageLocationCount: 0,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -334,7 +355,9 @@ describe("ExportDialog with accessories (006 US5)", () => {
       exportedPhotoCount: 1,
       exportedDocumentCount: 1,
       exportedPolicyCount: 0,
+      exportedStorageLocationCount: 0,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -424,11 +447,13 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
       spreadsheetPath: "/out/x.csv",
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: "/out/x-policies.csv",
+      storageLocationSpreadsheetPath: null,
       photosFolderPath: "/out/x_photos",
       documentsFolderPath: "/out/x_documents",
       exportedFirearmCount: 49,
       exportedAccessoryCount: 24,
       exportedPolicyCount: 5,
+      exportedStorageLocationCount: 0,
       exportedPhotoCount: 61,
       exportedDocumentCount: 5,
     });
@@ -456,11 +481,13 @@ describe("ExportDialog with insurance policies (016 US3)", () => {
       spreadsheetPath: "/out/x.xlsx",
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
       photosFolderPath: "/out/x_photos",
       documentsFolderPath: "/out/x_documents",
       exportedFirearmCount: 3,
       exportedAccessoryCount: 2,
       exportedPolicyCount: 0,
+      exportedStorageLocationCount: 0,
       exportedPhotoCount: 1,
       exportedDocumentCount: 1,
     });
@@ -502,7 +529,9 @@ describe("ExportDialog folder from the backend's chooser", () => {
       exportedPhotoCount: 0,
       exportedDocumentCount: 0,
       exportedPolicyCount: 0,
+      exportedStorageLocationCount: 0,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     await renderDialog();
 
@@ -585,7 +614,9 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
     exportedPhotoCount: 0,
     exportedDocumentCount: 0,
     exportedPolicyCount: 0,
+    exportedStorageLocationCount: 0,
     policySpreadsheetPath: null,
+    storageLocationSpreadsheetPath: null,
   };
 
   // 022 US3-5, FR-012: the spreadsheet lists them in the page's order.
@@ -630,6 +661,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         sort,
         valueUpdated: "any",
         lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -662,6 +694,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         sort: DEFAULT_SORT,
         valueUpdated: "any",
         lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -796,6 +829,7 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
         sort: DEFAULT_SORT,
         valueUpdated: "any",
         lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -830,7 +864,11 @@ describe("ExportDialog with the date filters (023 US2-5)", () => {
     expect(await description()).toContain("Active firearms whose value is out of date.");
     expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
       scope: "filtered",
-      filter: expect.objectContaining({ valueUpdated: "over", lastVerified: "any" }),
+      filter: expect.objectContaining({
+        valueUpdated: "over",
+        lastVerified: "any",
+        storageLocation: "any",
+      }),
     });
   });
 

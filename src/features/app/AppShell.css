@@ -256,13 +256,26 @@
     display: none;
   }
 
+  /* Four tabs (029 added Locations) with four-digit counts still fit the
+     window's 800px (#108). */
+  .hd-tabs {
+    gap: 0;
+  }
+
   .hd-tab {
-    padding: 0 var(--space-2);
+    gap: 4px;
+    padding: 0 4px;
+    /* Windows' wider letterforms still overflowed at the usual size. */
+    font-size: var(--text-sm);
+  }
+
+  .hd-tab__count {
+    padding: 1px 4px;
   }
 
   .hd-tab[aria-current="page"]::after {
-    left: var(--space-2);
-    right: var(--space-2);
+    left: 4px;
+    right: 4px;
   }
 
   /* Import and Export: the icon alone, named by its text (kept for

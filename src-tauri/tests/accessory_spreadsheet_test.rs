@@ -2230,7 +2230,7 @@ fn a_header_with_neither_stops_the_import_naming_the_file() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "neither.csv: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column."
+        "neither.csv: this isn't a HoploDex firearm, accessory, policy or storage location table. Its header needs a firearm_type, a kind, a policy_number or a storage_location_name column."
     );
 }
 
@@ -2302,7 +2302,7 @@ fn two_firearm_tables_stop_the_import_naming_both_files() {
     assert_stopped_with(&err, &db);
     assert_eq!(
         err.message,
-        "first.csv and second.csv both hold firearms. Pick at most one firearm table, one accessory table and one policy table."
+        "first.csv and second.csv both hold firearms. Pick at most one firearm table, one accessory table, one policy table and one storage locations table."
     );
 }
 

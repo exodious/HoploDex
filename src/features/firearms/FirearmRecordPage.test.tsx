@@ -56,6 +56,7 @@ vi.mock("../review/reviewService", () => ({
 }));
 
 const firearm: FirearmDetail = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -1153,5 +1154,37 @@ describe("FirearmRecordPage acquisition (027 US1-4, FR-006)", () => {
     const how = await screen.findByText("How acquired", { selector: "dt" });
     expect(how.nextElementSibling).toHaveTextContent("Not recorded");
     expect(how.parentElement!.nextElementSibling).toHaveTextContent("Acquired fromGun show");
+  });
+});
+
+// 029 FR-004, FR-006: the page says where the firearm is kept.
+describe("FirearmRecordPage storage location (029 FR-004)", () => {
+  const withLocations = {
+    ...collection,
+    storageLocations: {
+      locations: [{ id: 2, name: "Cabin", notes: null }],
+      unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+    },
+  } as unknown as CollectionState;
+
+  function renderWith(record: FirearmDetail) {
+    getFirearm.mockResolvedValue(record);
+    render(
+      <CollectionContext.Provider value={withLocations}>
+        <FirearmRecordPage id={1} />
+      </CollectionContext.Provider>,
+    );
+  }
+
+  it("names the location, or says there is none", async () => {
+    renderWith({ ...firearm, storageLocationId: 2 });
+    const cell = (await screen.findByText("Storage location")).closest(".hd-titleblock__cell")!;
+    expect(cell).toHaveTextContent("Cabin");
+  });
+
+  it("reads No storage location when it has none", async () => {
+    renderWith({ ...firearm, storageLocationId: null });
+    const cell = (await screen.findByText("Storage location")).closest(".hd-titleblock__cell")!;
+    expect(cell).toHaveTextContent("No storage location");
   });
 });

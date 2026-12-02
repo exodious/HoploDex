@@ -189,6 +189,7 @@ A collector changed a policy's limit and agent by mistake, or deleted a policy. 
 - **FR-014**: A restore MUST save through the same rules as editing, adding and import, apart from entry rules that an unchanged older value is already excused from. It MUST be all or nothing.
 - **FR-015**: A restore that replaces current values MUST be confirmed with the application's standard destructive-action confirmation, naming the record and what is replaced. No extra backup is made first.
 - **FR-016**: A deleted record or policy MUST be restored as the same one (the same hidden identifier, and the same for its photos and documents), with the date it was first created, its past dispositions, and the photos and documents left chosen (all are chosen at first). Its other fields are not chosen one by one.
+  _Amended by [spec 029](../029-storage-locations/spec.md): a deleted record or policy comes back in the storage location whose permanent uid it had, else in none (029 FR-016)._
 - **FR-017**: A restored record whose nickname an active firearm now has MUST ask for another nickname or none. One whose make, model and serial number an active firearm now has (001 FR-032) MUST be refused, naming it.
 - **FR-018**: One record or policy is restored at a time; afterwards the list returns with the backup still open.
 - **FR-019**: Restoring MUST NOT change the backup, any other backup, or the database's passphrase, settings or backup settings.
@@ -200,6 +201,7 @@ A collector changed a policy's limit and agent by mistake, or deleted a policy. 
 - **FR-022**: When that policy has ended, nothing is asked: the record is restored unscheduled, and the comparison says so.
 - **FR-023**: When restoring the policy is not allowed by the policy rules (name in use, unscheduled-coverage overlap), that choice MUST be unavailable with the reason.
 - **FR-024**: A policy restored along with a record MUST come back with its fields and documents. Other records are not scheduled by it.
+  _Amended by [spec 029](../029-storage-locations/spec.md): a restored policy applies at the locations whose uids it had, those that are gone left out (029 FR-016)._
 - **FR-025**: A policy MUST be restorable on its own, changed or deleted, its fields and documents chosen as a record's are. Records scheduled on it in the backup that exist now and are not scheduled on it MUST be listed with the backup's amounts for the user to choose, those unscheduled now chosen at first and those on another policy not.
 
 **Privacy and performance**

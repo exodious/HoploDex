@@ -72,6 +72,11 @@
   background: repeating-linear-gradient(-45deg, var(--ink-3) 0 3px, var(--sheet-sunk) 3px 7px);
 }
 
+/* 029 FR-014: the same, hatched the other way, so the bar tells them apart. */
+.hd-overview__seg--placeless {
+  background: repeating-linear-gradient(45deg, var(--ink-3) 0 3px, var(--sheet-sunk) 3px 7px);
+}
+
 .hd-overview__legend {
   display: flex;
   flex-wrap: wrap;

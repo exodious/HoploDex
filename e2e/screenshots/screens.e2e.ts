@@ -952,8 +952,39 @@ for (const theme of ["Light", "Dark"] as const) {
       // 026 FR-013: the section the checkbox opens.
       await toggle("This policy has unscheduled coverage");
       await shot(`11a-add-policy-unscheduled-${suffix}`, { fullPage: true });
+      // 029 FR-007: where it applies, and the locations it applies at.
+      await choose("Only chosen locations");
+      await shot(`11b-add-policy-where-${suffix}`, { fullPage: true });
       await closeDialog();
       await goTo("Collection");
+    });
+
+    // 029: the Locations page and what it opens.
+    it("storage locations", async () => {
+      await goTo("Locations");
+      await $("table.hd-locations").waitForExist();
+      await shot(`120-storage-locations-${suffix}`, { fullPage: true });
+
+      await openDialog("Add storage location");
+      await shot(`121-add-storage-location-${suffix}`);
+      await closeDialog();
+
+      await clickEl('button[aria-label="Delete Home"]');
+      await $('[role="alertdialog"]').waitForExist();
+      await settle();
+      await shot(`122-delete-storage-location-${suffix}`);
+      await pressEscape();
+      await $('[role="alertdialog"]').waitForExist({ reverse: true });
+
+      await goTo("Collection");
+      const boxes = await $$('.hd-table .hd-col--select button[role="checkbox"]');
+      await boxes[0].click();
+      await clickButton("Move to location…");
+      await $('[role="dialog"]').waitForExist();
+      await settle();
+      await shot(`123-move-to-location-${suffix}`);
+      await closeDialog();
+      await clickButton("Clear selection");
     });
 
     // 009 contracts/ui.md §9: a policy renamed to another's name is refused at

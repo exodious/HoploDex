@@ -159,6 +159,7 @@ fn make_database(options: &Options, db_path: &Path) -> i64 {
 
 fn firearm() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: MAKE.into(),
         model: MODEL.into(),
         serial_number: Some("DC207".into()),

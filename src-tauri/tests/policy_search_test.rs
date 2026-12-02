@@ -121,6 +121,7 @@ fn dates_and_the_blanket_limit_are_not_searched() {
             limit_per_record: Some(987_654),
             mounted_accessories_share_limit: Some(false),
             covers_unattached_accessories: Some(true),
+            covers_every_storage_location: Some(true),
             ..plain("Blanket")
         },
     );

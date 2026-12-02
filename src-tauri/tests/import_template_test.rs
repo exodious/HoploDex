@@ -77,10 +77,11 @@ fn a_workbook_template_holds_the_tables_headers_only() {
 
     let sheets = sheets::read_workbook(&saved.spreadsheet_path);
     let names: Vec<&str> = sheets.iter().map(|(name, _)| name.as_str()).collect();
-    assert_eq!(names, ["Firearms", "Accessories", "Policies"]);
+    assert_eq!(names, ["Firearms", "Accessories", "Policies", "Storage locations"]);
     assert_eq!(sheets[0].1, vec![header(TableKind::Firearms)]);
     assert_eq!(sheets[1].1, vec![header(TableKind::Accessories)]);
     assert_eq!(sheets[2].1, vec![header(TableKind::Policies)]);
+    assert_eq!(sheets[3].1, vec![header(TableKind::StorageLocations)]);
 }
 
 #[test]
@@ -91,7 +92,10 @@ fn a_csv_template_is_the_files_header_lines() {
     let saved = save(&db, dir.path(), SpreadsheetFormat::Csv);
     let accessories = saved.accessory_spreadsheet_path.unwrap();
     let policies = saved.policy_spreadsheet_path.unwrap();
+    let locations = saved.storage_location_spreadsheet_path.unwrap();
     assert_eq!(file_name(&saved.spreadsheet_path), "hoplodex-import-template.csv");
+    assert_eq!(file_name(&locations), "hoplodex-import-template-storage-locations.csv");
+    assert_eq!(sheets::read_csv(&locations), vec![header(TableKind::StorageLocations)]);
     assert_eq!(file_name(&accessories), "hoplodex-import-template-accessories.csv");
     assert_eq!(file_name(&policies), "hoplodex-import-template-policies.csv");
     assert_eq!(sheets::read_csv(&saved.spreadsheet_path), vec![header(TableKind::Firearms)]);
@@ -143,6 +147,7 @@ fn a_name_partly_taken_is_skipped_and_what_was_there_is_untouched() {
         [
             "hoplodex-import-template-2-accessories.csv",
             "hoplodex-import-template-2-policies.csv",
+            "hoplodex-import-template-2-storage-locations.csv",
             "hoplodex-import-template-2.csv",
             "hoplodex-import-template-accessories.csv",
         ]

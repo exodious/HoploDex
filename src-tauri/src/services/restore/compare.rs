@@ -41,6 +41,9 @@ pub const FIREARM_OTHER: &[&str] = &[
     "mountedOn",
     "insurancePolicyId",
     "scheduledCoverageAmount",
+    // 029 FR-016: a deleted record's location is matched by uid (`record_map`);
+    // a changed record keeps the one it has.
+    "storageLocationUid",
 ];
 
 pub const FIREARM_GROUPS: &[Group] = &[
@@ -103,6 +106,7 @@ pub const ACCESSORY_OTHER: &[&str] = &[
     "mountedOn",
     "insurancePolicyId",
     "scheduledCoverageAmount",
+    "storageLocationUid",
 ];
 
 pub const ACCESSORY_GROUPS: &[Group] = &[
@@ -151,6 +155,10 @@ pub const POLICY_GROUPS: &[Group] = &[
             "limitPerRecord",
             "mountedAccessoriesShareLimit",
             "coversUnattachedAccessories",
+            // 029 FR-016: where it applies goes with the unscheduled settings,
+            // its locations matched by uid.
+            "coversEveryStorageLocation",
+            "storageLocationUids",
         ],
     ),
     group("dates", "Effective dates", &["effectiveStartDate", "effectiveEndDate"]),
@@ -308,6 +316,7 @@ pub fn compare_with(
         nickname_taken: false,
     };
     builder.fields(current.as_ref(), &backup)?;
+    builder.locations(&backup)?;
     if kind != Kind::Policy {
         builder.mount(current_id, backup_id)?;
         builder.coverage(current.as_ref(), &backup)?;
@@ -471,8 +480,8 @@ impl Builder<'_> {
                 &key,
                 "field",
                 group.label,
-                show(self.conn, group.cols, current),
-                show(self.conn, group.cols, backup),
+                show_with(self.conn, Some(self.source), group.cols, current),
+                show_with(self.conn, Some(self.source), group.cols, backup),
             );
             self.push(key, Action::Group(group), difference);
         }
@@ -484,11 +493,83 @@ impl Builder<'_> {
         Ok(groups_of(self.kind)
             .iter()
             .filter_map(|group| {
-                let value = show(self.conn, group.cols, backup);
+                let value = show_with(self.conn, Some(self.source), group.cols, backup);
                 (!value.is_empty() && value != "None")
                     .then(|| Line { label: group.label.to_owned(), value })
             })
+            .chain(self.location_line(backup))
             .collect())
+    }
+
+    /// A deleted record's storage location as it comes back, when it is still
+    /// there (029 FR-016).
+    fn location_line(&self, backup: &Map<String, Value>) -> Option<Line> {
+        let uid = backup.get("storageLocationUid")?.as_str()?;
+        let name = location_name(self.conn, uid)?;
+        Some(Line { label: "Storage location".to_owned(), value: name })
+    }
+
+    /// What a restore leaves out of where something was kept or applied,
+    /// because this database has no location with that uid (029 FR-016): said
+    /// before anything is restored.
+    fn locations(&mut self, backup: &Map<String, Value>) -> Result<(), CommandError> {
+        if self.kind != Kind::Policy {
+            if self.mode != Mode::Deleted {
+                return Ok(());
+            }
+            if let Some(Value::String(uid)) = backup.get("storageLocationUid")
+                && location_id(self.conn, uid)?.is_none()
+            {
+                let name = location_name(self.source, uid).unwrap_or_default();
+                self.notes.push(format!(
+                    "It was kept at {name}, which is no longer in the collection, so it comes back with no storage location."
+                ));
+            }
+            return Ok(());
+        }
+        // A changed policy only takes where it applies with its unscheduled
+        // settings, when those are chosen.
+        if self.mode == Mode::Changed
+            && !self.actions.iter().any(
+                |(_, action)| matches!(action, Action::Group(group) if group.name == "blanket"),
+            )
+        {
+            return Ok(());
+        }
+        if backup.get("coversEveryStorageLocation").and_then(Value::as_bool) != Some(false) {
+            return Ok(());
+        }
+        let mut gone = Vec::new();
+        let mut kept = 0;
+        for uid in backup
+            .get("storageLocationUids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if location_id(self.conn, uid)?.is_some() {
+                kept += 1;
+            } else {
+                gone.push(location_name(self.source, uid).unwrap_or_default());
+            }
+        }
+        if gone.is_empty() {
+            return Ok(());
+        }
+        let names = gone.join(", ");
+        self.notes.push(if kept == 0 {
+            format!(
+                "It applied at {names}, none of which is in the collection now, so its unscheduled coverage comes back with its locations not recorded."
+            )
+        } else {
+            format!(
+                "It also applied at {names}, which {} no longer in the collection, so {} left out.",
+                if gone.len() == 1 { "is" } else { "are" },
+                if gone.len() == 1 { "it is" } else { "they are" },
+            )
+        });
+        Ok(())
     }
 
     fn photos(&mut self) -> Result<(), CommandError> {
@@ -743,7 +824,8 @@ impl Builder<'_> {
         &self,
         backup_policy: i64,
     ) -> Result<(bool, Option<String>), CommandError> {
-        let map = record_map(self.source, Kind::Policy, backup_policy)?;
+        let mut map = record_map(self.source, Kind::Policy, backup_policy)?;
+        locations_by_id(self.conn, Kind::Policy, &mut map)?;
         let input: crate::models::insurance_policy::InsurancePolicyInput =
             serde_json::from_value(Value::Object(map)).map_err(|_| {
                 CommandError::new("INTERNAL_ERROR", "That policy couldn't be read from the backup.")
@@ -969,9 +1051,124 @@ pub fn record_map(
         Kind::Policy => serde_json::to_value(insurance::ops::get_policy(conn, id)?),
     };
     match value {
-        Ok(Value::Object(map)) => Ok(map),
+        Ok(Value::Object(mut map)) => {
+            locations_by_uid(conn, kind, &mut map)?;
+            Ok(map)
+        }
         _ => Err(CommandError::new("INTERNAL_ERROR", "A record couldn't be read.")),
     }
+}
+
+fn location_uid(conn: &Connection, id: i64) -> Result<Option<String>, CommandError> {
+    conn.query_row(
+        "SELECT uid FROM storage_locations WHERE id = :id",
+        named_params! { ":id": id },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+fn location_id(conn: &Connection, uid: &str) -> Result<Option<i64>, CommandError> {
+    conn.query_row(
+        "SELECT id FROM storage_locations WHERE uid = :uid",
+        named_params! { ":uid": uid },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+/// A location's name in `conn`, by its uid.
+fn location_name(conn: &Connection, uid: &str) -> Option<String> {
+    conn.query_row(
+        "SELECT name FROM storage_locations WHERE uid = :uid",
+        named_params! { ":uid": uid },
+        |row| row.get(0),
+    )
+    .ok()
+}
+
+/// 029 FR-016: a serialized record names its locations by integer id, which
+/// means something only in the database it was read from. A restore matches a
+/// location by its permanent uid instead, so every map from `record_map` holds a
+/// record's location as `storageLocationUid` and a policy's as the sorted
+/// `storageLocationUids`, never as ids.
+fn locations_by_uid(
+    conn: &Connection,
+    kind: Kind,
+    map: &mut Map<String, Value>,
+) -> Result<(), CommandError> {
+    if kind == Kind::Policy {
+        let mut uids = Vec::new();
+        if let Some(Value::Array(ids)) = map.remove("storageLocationIds") {
+            for id in ids.iter().filter_map(Value::as_i64) {
+                uids.extend(location_uid(conn, id)?);
+            }
+        }
+        uids.sort();
+        map.insert("storageLocationUids".into(), uids.into());
+    } else {
+        let uid = match map.remove("storageLocationId").and_then(|id| id.as_i64()) {
+            Some(id) => location_uid(conn, id)?,
+            None => None,
+        };
+        map.insert("storageLocationUid".into(), uid.map_or(Value::Null, Value::from));
+    }
+    Ok(())
+}
+
+/// The reverse, in the database a record is being written to: the uids become
+/// this database's ids, and one with no location here is left out (a record
+/// then has none). A policy that applies at chosen locations, none of which is
+/// here, or that never had a choice recorded, comes back as "Locations not
+/// recorded" (029 FR-014): the map says "every location" to pass the form's
+/// rule, and the answer `true` tells the caller to mark the policy afterwards
+/// with `mark_locations_unrecorded`.
+pub fn locations_by_id(
+    conn: &Connection,
+    kind: Kind,
+    map: &mut Map<String, Value>,
+) -> Result<bool, CommandError> {
+    if kind != Kind::Policy {
+        let id = match map.remove("storageLocationUid") {
+            Some(Value::String(uid)) => location_id(conn, &uid)?,
+            _ => None,
+        };
+        map.insert("storageLocationId".into(), id.map_or(Value::Null, Value::from));
+        return Ok(false);
+    }
+    let mut ids = Vec::new();
+    if let Some(Value::Array(uids)) = map.remove("storageLocationUids") {
+        for uid in uids.iter().filter_map(Value::as_str) {
+            ids.extend(location_id(conn, uid)?);
+        }
+    }
+    let unscheduled = map.get("blanketCoverageLimit").is_some_and(|limit| !limit.is_null());
+    let every = map.get("coversEveryStorageLocation").and_then(Value::as_bool);
+    let unrecorded = unscheduled && (every.is_none() || (every == Some(false) && ids.is_empty()));
+    if unrecorded {
+        map.insert("coversEveryStorageLocation".into(), Value::Bool(true));
+        ids.clear();
+    }
+    map.insert("storageLocationIds".into(), ids.into());
+    Ok(unrecorded)
+}
+
+/// Puts a policy back in the state a policy from before storage locations is
+/// in: no choice of locations recorded (029 FR-014).
+pub fn mark_locations_unrecorded(conn: &Connection, policy: i64) -> Result<(), CommandError> {
+    conn.execute(
+        "UPDATE insurance_policies SET covers_every_storage_location = NULL WHERE id = :id",
+        named_params! { ":id": policy },
+    )
+    .map_err(CommandError::from_db)?;
+    conn.execute(
+        "DELETE FROM insurance_policy_storage_locations WHERE policy_id = :id",
+        named_params! { ":id": policy },
+    )
+    .map_err(CommandError::from_db)?;
+    Ok(())
 }
 
 fn record_name(conn: &Connection, record: RecordRef) -> String {
@@ -1117,6 +1314,8 @@ fn words(column: &str) -> &'static str {
         "limitPerRecord" => "Limit per firearm or accessory",
         "mountedAccessoriesShareLimit" => "Mounted accessories share the limit",
         "coversUnattachedAccessories" => "Covers accessories not mounted",
+        "coversEveryStorageLocation" => "Where it applies",
+        "storageLocationUids" => "Locations",
         "effectiveStartDate" => "Coverage starts",
         "effectiveEndDate" => "Coverage ends",
         _ => "",
@@ -1162,9 +1361,26 @@ fn lookup(conn: &Connection, table: &str, id: i64) -> String {
     .unwrap_or_else(|_| "Unknown".to_owned())
 }
 
-fn cell(conn: &Connection, column: &str, value: &Value) -> String {
+fn cell(conn: &Connection, backup: Option<&Connection>, column: &str, value: &Value) -> String {
     match (column, value) {
         (_, Value::Null) => String::new(),
+        // 029 FR-016: locations are named by uid, in this database or, when
+        // they are gone from it, in the backup.
+        ("coversEveryStorageLocation", Value::Bool(true)) => "Every location".to_owned(),
+        ("coversEveryStorageLocation", Value::Bool(false)) => "Chosen locations".to_owned(),
+        ("storageLocationUids", Value::Array(uids)) => uids
+            .iter()
+            .filter_map(Value::as_str)
+            .map(|uid| {
+                location_name(conn, uid)
+                    .or_else(|| backup.and_then(|backup| location_name(backup, uid)))
+                    .unwrap_or_else(|| "A location no longer here".to_owned())
+            })
+            .collect::<Vec<_>>()
+            .join(", "),
+        ("storageLocationUid", Value::String(uid)) => location_name(conn, uid)
+            .or_else(|| backup.and_then(|backup| location_name(backup, uid)))
+            .unwrap_or_else(|| "A location no longer here".to_owned()),
         ("noSerialAttested", Value::Bool(true)) => "No serial number".to_owned(),
         (_, Value::Bool(false)) => String::new(),
         (_, Value::Bool(true)) => "Yes".to_owned(),
@@ -1202,14 +1418,24 @@ fn cell(conn: &Connection, column: &str, value: &Value) -> String {
 /// A group's value as the page shows it: a single column's value, or the
 /// non-empty ones of several as "label: value".
 pub fn show(conn: &Connection, cols: &[&str], map: &Map<String, Value>) -> String {
+    show_with(conn, None, cols, map)
+}
+
+/// [`show`], naming a location that is no longer in `conn` from `backup`.
+fn show_with(
+    conn: &Connection,
+    backup: Option<&Connection>,
+    cols: &[&str],
+    map: &Map<String, Value>,
+) -> String {
     if let [only] = cols {
-        let text = cell(conn, only, map.get(*only).unwrap_or(&Value::Null));
+        let text = cell(conn, backup, only, map.get(*only).unwrap_or(&Value::Null));
         return if text.is_empty() { "None".to_owned() } else { text };
     }
     let parts: Vec<String> = cols
         .iter()
         .filter_map(|col| {
-            let text = cell(conn, col, map.get(*col).unwrap_or(&Value::Null));
+            let text = cell(conn, backup, col, map.get(*col).unwrap_or(&Value::Null));
             (!text.is_empty()).then(|| {
                 if *col == "noSerialAttested" { text } else { format!("{}: {text}", words(col)) }
             })

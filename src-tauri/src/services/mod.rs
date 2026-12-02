@@ -29,5 +29,6 @@ pub mod sandbox;
 pub mod scratch;
 pub mod secure_delete;
 pub mod spreadsheet;
+pub mod storage_locations;
 pub mod suggestions;
 pub mod valuation;
