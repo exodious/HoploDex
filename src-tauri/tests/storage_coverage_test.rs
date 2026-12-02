@@ -276,6 +276,14 @@ fn a_form_needs_the_choice_and_real_locations() {
     input.storage_location_ids = vec![home];
     let err = insurance_ops::create_policy(&db.conn, &input).unwrap_err();
     assert!(err.field_errors.unwrap().contains_key("storageLocationIds"));
+    // At most 100 locations on one policy (029 FR-007): 101 are refused, 100 are saved.
+    let many: Vec<i64> = (0..101).map(|n| place(&db, &format!("Place {n}"))).collect();
+    input.covers_every_storage_location = Some(false);
+    input.storage_location_ids = many.clone();
+    let err = insurance_ops::create_policy(&db.conn, &input).unwrap_err();
+    assert_eq!(err.field_errors.unwrap()["storageLocationIds"], "Choose at most 100 locations.");
+    input.storage_location_ids = many[..100].to_vec();
+    assert!(insurance_ops::create_policy(&db.conn, &input).is_ok());
     // Without unscheduled coverage, neither is given.
     let mut rider = policy("R", "2026-01-01", "2026-12-31", None);
     rider.covers_every_storage_location = Some(true);

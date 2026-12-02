@@ -187,9 +187,10 @@ fn check_unscheduled_settings(input: &InsurancePolicyInput, errors: &mut HashMap
     }
 }
 
-/// The most locations one policy can be limited to: far past any collection's
-/// places, and a bound on what the page can send.
-pub const MAX_POLICY_LOCATIONS: usize = 1_000;
+/// The most locations one policy can be limited to (the owner's limit, 029
+/// FR-007): far past any collection's places, and a bound on what the page can
+/// send.
+pub const MAX_POLICY_LOCATIONS: usize = 100;
 
 /// Validation rules from 001 data-model.md's InsurancePolicy section.
 pub fn validate_insurance_policy_input(input: &InsurancePolicyInput) -> Result<(), CommandError> {
