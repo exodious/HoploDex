@@ -142,7 +142,16 @@ pub const POLICY_GROUPS: &[Group] = &[
     group("agent", "Agent", &["agentName"]),
     group("agentContact", "Agent contact", &["agentContact"]),
     group("notes", "Notes", &["notes"]),
-    group("blanket", "Blanket coverage limit", &["blanketCoverageLimit"]),
+    group(
+        "blanket",
+        "Blanket coverage",
+        &[
+            "blanketCoverageLimit",
+            "limitPerRecord",
+            "mountedAccessoriesShareLimit",
+            "coversUnattachedAccessories",
+        ],
+    ),
     group("dates", "Effective dates", &["effectiveStartDate", "effectiveEndDate"]),
 ];
 
@@ -1062,6 +1071,7 @@ fn cell(conn: &Connection, column: &str, value: &Value) -> String {
             | "acquisitionPrice"
             | "dispositionPrice"
             | "blanketCoverageLimit"
+            | "limitPerRecord"
             | "scheduledCoverageAmount",
             Value::Number(n),
         ) => n.as_i64().map(dollars).unwrap_or_default(),

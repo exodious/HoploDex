@@ -293,3 +293,41 @@ fn a_deleted_policy_returns_and_offers_the_records_it_covered() {
         1
     );
 }
+
+// 031 FR-008, FR-023: the blanket limit and the settings 026 ties to it are
+// one choice, so restoring it brings back the limit per record too.
+#[test]
+fn restoring_the_blanket_coverage_restores_the_limit_per_record_with_it() {
+    let world = World::new();
+    let id = world
+        .session
+        .write(world.id(), |conn| {
+            insurance::create_policy(
+                conn,
+                &support::policy("Home", ACTIVE.0, ACTIVE.1, Some(100_000)),
+            )
+        })
+        .unwrap()
+        .id;
+    let backup = world.backup(1);
+    world
+        .session
+        .write(world.id(), |conn| {
+            let mut input = support::policy("Home", ACTIVE.0, ACTIVE.1, Some(200_000));
+            input.limit_per_record = Some(150_000);
+            insurance::update_policy(conn, id, &input)
+        })
+        .unwrap();
+    let source = world.open_typed(&backup).source_id;
+
+    let comparison = world.compare(source, &current(Kind::Policy, id));
+    assert_eq!(keys(&comparison), ["field:blanket"]);
+
+    world
+        .apply(source, &current(Kind::Policy, id), &["field:blanket"], &Answers::default(), true)
+        .unwrap();
+
+    let policy = world.session.read(world.id(), |c| insurance::get_policy(c, id)).unwrap();
+    assert_eq!(policy.blanket_coverage_limit, Some(100_000));
+    assert_eq!(policy.limit_per_record, Some(100_000));
+}

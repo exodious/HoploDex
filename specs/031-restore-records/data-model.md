@@ -57,7 +57,9 @@ Firearm:
 
 Accessory: the same where the column exists (serial number is alone: it has no attestation; its kind is alone) and Status, Estimated value, Coverage, Acquired.
 
-Policy: `effective_start_date` with `effective_end_date` (its save rule orders them); the rest each alone: `name`, `policy_number`, `insurance_company`, `company_contact`, `agent_name`, `agent_contact`, `notes`, `blanket_coverage_limit`.
+Policy: `effective_start_date` with `effective_end_date` (its save rule orders them); `blanket_coverage_limit` with `limit_per_record`, `mounted_accessories_share_limit` and `covers_unattached_accessories` (026's save rule needs them together; the group reads "Blanket coverage"); the rest each alone: `name`, `policy_number`, `insurance_company`, `company_contact`, `agent_name`, `agent_contact`, `notes`.
+
+_Amended 2026-12-01: the unscheduled-coverage settings from #261 join the blanket limit's group._
 
 ## RestoreComparison
 

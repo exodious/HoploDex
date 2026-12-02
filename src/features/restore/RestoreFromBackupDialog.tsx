@@ -156,6 +156,7 @@ export function RestoreFromBackupDialog({
   function show(backup: OpenedBackup) {
     setActive(backup);
     setComparison(null);
+    setDeleted(null);
     setDone(null);
     if (subject) void compare(backup, recordTarget(subject));
     else void loadDeleted(backup);
