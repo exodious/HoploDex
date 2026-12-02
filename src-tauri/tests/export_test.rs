@@ -21,7 +21,12 @@ use tempfile::TempDir;
 
 /// The record set of an export of these firearms alone, no accessory.
 fn firearms(ids: &[i64]) -> ExportRecords {
-    ExportRecords { firearm_ids: ids.to_vec(), accessory_ids: vec![], policy_ids: vec![] }
+    ExportRecords {
+        firearm_ids: ids.to_vec(),
+        accessory_ids: vec![],
+        policy_ids: vec![],
+        storage_location_ids: vec![],
+    }
 }
 
 fn firearm_with_photo(make: &str) -> FirearmInput {
@@ -1233,6 +1238,7 @@ fn an_export_never_uses_a_folder_or_file_that_is_already_there() {
         firearm_ids: vec![rifle.id()],
         accessory_ids: vec![optic.id()],
         policy_ids: vec![],
+        storage_location_ids: vec![],
     };
 
     let result = export_to(&db, &dest, "base", SpreadsheetFormat::Csv, &records);

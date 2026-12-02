@@ -81,6 +81,7 @@ pub const FIREARM_COLUMNS: &[&str] = &[
     "registration_approved",
     "registered_to",
     "mounted_on",
+    "storage_location",
     "photo_filenames",
     "document_filenames",
 ];
@@ -116,6 +117,7 @@ pub const ACCESSORY_COLUMNS: &[&str] = &[
     "insurance_policy_name",
     "scheduled_coverage_amount",
     "mounted_on",
+    "storage_location",
     "photo_filenames",
     "document_filenames",
 ];
@@ -132,6 +134,8 @@ pub const POLICY_COLUMNS: &[&str] = &[
     "limit_per_firearm_or_accessory",
     "mounted_accessories_share_limit",
     "covers_unattached_accessories",
+    "covers_every_storage_location",
+    "covered_storage_locations",
     "effective_start_date",
     "effective_end_date",
     "company_contact",
@@ -140,6 +144,39 @@ pub const POLICY_COLUMNS: &[&str] = &[
     "notes",
     "document_filenames",
 ];
+
+/// The storage locations table's columns, in export order (029 FR-012,
+/// 029 contracts/spreadsheet-format.md). Read by header on import.
+pub const STORAGE_LOCATION_COLUMNS: &[&str] = &["storage_location_name", "storage_location_notes"];
+
+/// One exported storage location row (029 FR-012).
+#[derive(Debug, Clone, Default)]
+pub struct StorageLocationExportRow {
+    pub name: String,
+    pub notes: String,
+}
+
+impl StorageLocationExportRow {
+    fn as_fields(&self) -> [&str; 2] {
+        [&self.name, &self.notes]
+    }
+}
+
+/// One raw storage location row, as [`RawPolicyRow`] is one raw policy row.
+#[derive(Debug, Clone, Default)]
+pub struct RawStorageLocationRow {
+    pub name: Option<String>,
+    pub notes: Option<String>,
+}
+
+impl RawStorageLocationRow {
+    fn from_cells(mut cells: Cells) -> Self {
+        Self {
+            name: cells.take("storage_location_name"),
+            notes: cells.take("storage_location_notes"),
+        }
+    }
+}
 
 /// One exported row — every cell already formatted as display text (blank
 /// string for an absent value), per 001 contracts/spreadsheet-format.md.
@@ -206,13 +243,15 @@ pub struct FirearmExportRow {
     /// The direct host's identifier, a firearm's or an accessory's, or blank
     /// (006 FR-023).
     pub mounted_on: String,
+    /// 029 FR-012: the location's name, or blank for none.
+    pub storage_location: String,
     pub photo_filenames: String,
     /// 025 FR-002: the record's written document names, `;`-separated.
     pub document_filenames: String,
 }
 
 impl FirearmExportRow {
-    fn as_fields(&self) -> [&str; 46] {
+    fn as_fields(&self) -> [&str; 47] {
         [
             &self.record_id,
             &self.make,
@@ -258,6 +297,7 @@ impl FirearmExportRow {
             &self.registration_approved,
             &self.registered_to,
             &self.mounted_on,
+            &self.storage_location,
             &self.photo_filenames,
             &self.document_filenames,
         ]
@@ -295,12 +335,14 @@ pub struct AccessoryExportRow {
     pub insurance_policy_name: String,
     pub scheduled_coverage_amount: String,
     pub mounted_on: String,
+    /// 029 FR-012: the location's name, or blank for none.
+    pub storage_location: String,
     pub photo_filenames: String,
     pub document_filenames: String,
 }
 
 impl AccessoryExportRow {
-    fn as_fields(&self) -> [&str; 25] {
+    fn as_fields(&self) -> [&str; 26] {
         [
             &self.record_id,
             &self.kind,
@@ -325,6 +367,7 @@ impl AccessoryExportRow {
             &self.insurance_policy_name,
             &self.scheduled_coverage_amount,
             &self.mounted_on,
+            &self.storage_location,
             &self.photo_filenames,
             &self.document_filenames,
         ]
@@ -345,6 +388,11 @@ pub struct PolicyExportRow {
     pub limit_per_firearm_or_accessory: String,
     pub mounted_accessories_share_limit: String,
     pub covers_unattached_accessories: String,
+    /// 029 FR-012: `TRUE` or `FALSE`, blank without unscheduled coverage or when
+    /// not recorded.
+    pub covers_every_storage_location: String,
+    /// The chosen locations' names, one per line, when it is `FALSE`.
+    pub covered_storage_locations: String,
     pub effective_start_date: String,
     pub effective_end_date: String,
     pub company_contact: String,
@@ -355,7 +403,7 @@ pub struct PolicyExportRow {
 }
 
 impl PolicyExportRow {
-    fn as_fields(&self) -> [&str; 15] {
+    fn as_fields(&self) -> [&str; 17] {
         [
             &self.record_id,
             &self.name,
@@ -365,6 +413,8 @@ impl PolicyExportRow {
             &self.limit_per_firearm_or_accessory,
             &self.mounted_accessories_share_limit,
             &self.covers_unattached_accessories,
+            &self.covers_every_storage_location,
+            &self.covered_storage_locations,
             &self.effective_start_date,
             &self.effective_end_date,
             &self.company_contact,
@@ -431,6 +481,8 @@ pub struct RawImportRow {
     pub registered_to: Option<String>,
     /// The host's identifier cell (006 FR-023), as found.
     pub mounted_on: Option<String>,
+    /// 029 FR-012.
+    pub storage_location: Option<String>,
 }
 
 /// One raw accessory row, as [`RawImportRow`] is one raw firearm row.
@@ -461,6 +513,8 @@ pub struct RawAccessoryRow {
     pub insurance_policy_name: Option<String>,
     pub scheduled_coverage_amount: Option<String>,
     pub mounted_on: Option<String>,
+    /// 029 FR-012.
+    pub storage_location: Option<String>,
 }
 
 /// One raw policy row, as [`RawImportRow`] is one raw firearm row
@@ -475,6 +529,9 @@ pub struct RawPolicyRow {
     pub limit_per_firearm_or_accessory: Option<String>,
     pub mounted_accessories_share_limit: Option<String>,
     pub covers_unattached_accessories: Option<String>,
+    /// 029 FR-012.
+    pub covers_every_storage_location: Option<String>,
+    pub covered_storage_locations: Option<String>,
     pub effective_start_date: Option<String>,
     pub effective_end_date: Option<String>,
     pub company_contact: Option<String>,
@@ -605,6 +662,7 @@ impl RawImportRow {
             registration_approved: take("registration_approved"),
             registered_to: take("registered_to"),
             mounted_on: take("mounted_on"),
+            storage_location: take("storage_location"),
         }
     }
 }
@@ -636,6 +694,7 @@ impl RawAccessoryRow {
             insurance_policy_name: take("insurance_policy_name"),
             scheduled_coverage_amount: take("scheduled_coverage_amount"),
             mounted_on: take("mounted_on"),
+            storage_location: take("storage_location"),
         }
     }
 }
@@ -652,6 +711,8 @@ impl RawPolicyRow {
             limit_per_firearm_or_accessory: take("limit_per_firearm_or_accessory"),
             mounted_accessories_share_limit: take("mounted_accessories_share_limit"),
             covers_unattached_accessories: take("covers_unattached_accessories"),
+            covers_every_storage_location: take("covers_every_storage_location"),
+            covered_storage_locations: take("covered_storage_locations"),
             effective_start_date: take("effective_start_date"),
             effective_end_date: take("effective_end_date"),
             company_contact: take("company_contact"),
@@ -968,6 +1029,19 @@ pub fn write_policy_csv(
     write_csv_table(out, POLICY_COLUMNS, rows.iter().map(|row| row.as_fields().map(str::to_owned)))
 }
 
+/// Writes the storage locations table as CSV to `out`, as [`write_firearm_csv`]
+/// (029 FR-012).
+pub fn write_storage_location_csv(
+    out: impl std::io::Write,
+    rows: &[StorageLocationExportRow],
+) -> Result<(), CommandError> {
+    write_csv_table(
+        out,
+        STORAGE_LOCATION_COLUMNS,
+        rows.iter().map(|row| row.as_fields().map(str::to_owned)),
+    )
+}
+
 fn write_sheet<'a>(
     workbook: &mut Workbook,
     name: &str,
@@ -994,13 +1068,15 @@ fn write_sheet<'a>(
 /// Writes one workbook: the "Firearms" sheet, the "Accessories" sheet when
 /// `accessories` is given (006 contracts/spreadsheet-format.md "Two
 /// tables"), and the "Policies" sheet after them when `policies` is given
-/// (016 FR-001). The workbook goes to `out`, a file the export created
+/// (016 FR-001), then the "Storage locations" sheet when `storage_locations`
+/// is given (029 FR-012). The workbook goes to `out`, a file the export created
 /// exclusively (issue #74).
 pub fn write_workbook(
     out: impl std::io::Write + std::io::Seek + Send,
     firearms: &[FirearmExportRow],
     accessories: Option<&[AccessoryExportRow]>,
     policies: Option<&[PolicyExportRow]>,
+    storage_locations: Option<&[StorageLocationExportRow]>,
 ) -> Result<(), CommandError> {
     let mut workbook = Workbook::new();
     write_sheet(
@@ -1025,6 +1101,14 @@ pub fn write_workbook(
             policies.iter().map(|row| row.as_fields().to_vec()),
         )?;
     }
+    if let Some(locations) = storage_locations {
+        write_sheet(
+            &mut workbook,
+            "Storage locations",
+            STORAGE_LOCATION_COLUMNS,
+            locations.iter().map(|row| row.as_fields().to_vec()),
+        )?;
+    }
     workbook.save_to_writer(out).map_err(|e| export_error("Failed saving the export file", e))
 }
 
@@ -1035,6 +1119,8 @@ pub enum TableRows {
     Firearms(Vec<RawImportRow>),
     Accessories(Vec<RawAccessoryRow>),
     Policies(Vec<RawPolicyRow>),
+    /// 029 FR-012.
+    StorageLocations(Vec<RawStorageLocationRow>),
     Skipped(NotATable),
 }
 
@@ -1045,6 +1131,8 @@ pub enum TableKind {
     Firearms,
     Accessories,
     Policies,
+    /// 029 FR-012.
+    StorageLocations,
 }
 
 /// A recognised table and where it was read from: the file, and the sheet of
@@ -1076,9 +1164,19 @@ pub fn source(file: &str, sheet: Option<&str>) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NotATable {
     NeitherColumn,
-    /// More than one of the columns that tell the tables apart: the ones it has.
-    Clash(&'static [&'static str]),
+    /// More than one of the columns that tell the tables apart: which of
+    /// [`TELLING_COLUMNS`] it has, as bits.
+    Clash(u8),
 }
+
+/// The columns that tell the tables apart (006 FR-022, 016 FR-007, 029
+/// FR-012), in the order messages name them.
+const TELLING_COLUMNS: [(&str, TableKind); 4] = [
+    ("firearm_type", TableKind::Firearms),
+    ("kind", TableKind::Accessories),
+    ("policy_number", TableKind::Policies),
+    ("storage_location_name", TableKind::StorageLocations),
+];
 
 impl NotATable {
     /// Why a workbook's sheet was skipped, as the import report says it
@@ -1086,10 +1184,11 @@ impl NotATable {
     pub fn notice(self) -> String {
         match self {
             Self::NeitherColumn => {
-                "Its header has no firearm_type, kind or policy_number column.".to_owned()
+                "Its header has no firearm_type, kind, policy_number or storage_location_name column."
+                    .to_owned()
             }
             Self::Clash(found) => {
-                format!("Its header has {}; a table has only one of them.", clashing(found))
+                format!("Its header has {}; a table has only one of them.", clashing(&named(found)))
             }
         }
     }
@@ -1099,15 +1198,26 @@ impl NotATable {
     fn stop(self, source: &str) -> CommandError {
         let message = match self {
             Self::NeitherColumn => format!(
-                "{source}: this isn't a HoploDex firearm, accessory or policy table. \
-                 Its header needs a firearm_type, a kind or a policy_number column."
+                "{source}: this isn't a HoploDex firearm, accessory, policy or storage location \
+                 table. Its header needs a firearm_type, a kind, a policy_number or a \
+                 storage_location_name column."
             ),
             Self::Clash(found) => {
-                format!("{source} has {}; a table has only one of them.", clashing(found))
+                format!("{source} has {}; a table has only one of them.", clashing(&named(found)))
             }
         };
         CommandError::new("VALIDATION_ERROR", message)
     }
+}
+
+/// The names of the telling columns a clash's bits stand for.
+fn named(bits: u8) -> Vec<&'static str> {
+    TELLING_COLUMNS
+        .iter()
+        .enumerate()
+        .filter(|(index, _)| bits & (1 << index) != 0)
+        .map(|(_, (name, _))| *name)
+        .collect()
 }
 
 /// "both kind and policy_number", or "firearm_type, kind and policy_number".
@@ -1119,22 +1229,24 @@ fn clashing(found: &[&str]) -> String {
     }
 }
 
-/// 006 FR-022, 016 FR-007: the header row decides. Exactly one of
-/// `firearm_type` (the firearm table), `kind` (the accessory table) and
-/// `policy_number` (the policy table) makes a table; none, or more than one,
-/// is not a table.
+/// 006 FR-022, 016 FR-007, 029 FR-012: the header row decides. Exactly one of
+/// `firearm_type` (the firearm table), `kind` (the accessory table),
+/// `policy_number` (the policy table) and `storage_location_name` (the storage
+/// locations table) makes a table; none, or more than one, is not a table.
 fn recognise(headers: &[String]) -> Result<TableKind, NotATable> {
     let names: Vec<String> = headers.iter().map(|h| header_name(h)).collect();
-    let has = |wanted: &str| names.iter().any(|name| name == wanted);
-    match (has("firearm_type"), has("kind"), has("policy_number")) {
-        (true, false, false) => Ok(TableKind::Firearms),
-        (false, true, false) => Ok(TableKind::Accessories),
-        (false, false, true) => Ok(TableKind::Policies),
-        (false, false, false) => Err(NotATable::NeitherColumn),
-        (true, true, false) => Err(NotATable::Clash(&["firearm_type", "kind"])),
-        (true, false, true) => Err(NotATable::Clash(&["firearm_type", "policy_number"])),
-        (false, true, true) => Err(NotATable::Clash(&["kind", "policy_number"])),
-        (true, true, true) => Err(NotATable::Clash(&["firearm_type", "kind", "policy_number"])),
+    let present: Vec<(usize, TableKind)> = TELLING_COLUMNS
+        .iter()
+        .enumerate()
+        .filter(|(_, (column, _))| names.iter().any(|name| name == column))
+        .map(|(index, (_, kind))| (index, *kind))
+        .collect();
+    match present.as_slice() {
+        [] => Err(NotATable::NeitherColumn),
+        [(_, kind)] => Ok(*kind),
+        several => {
+            Err(NotATable::Clash(several.iter().fold(0, |bits, (index, _)| bits | 1 << index)))
+        }
     }
 }
 
@@ -1173,6 +1285,7 @@ enum Rows {
     Firearms(HeaderMap, Vec<RawImportRow>),
     Accessories(HeaderMap, Vec<RawAccessoryRow>),
     Policies(HeaderMap, Vec<RawPolicyRow>),
+    StorageLocations(HeaderMap, Vec<RawStorageLocationRow>),
     /// A table of a kind the import already has one of, which is an error
     /// (006 FR-022) whose message needs only the source: its rows are not kept.
     Discarded(TableKind),
@@ -1191,6 +1304,10 @@ fn start(kind: TableKind, headers: &[String], source: &str) -> Result<Rows, Comm
         TableKind::Policies => {
             Rows::Policies(HeaderMap::new(POLICY_COLUMNS, header_refs(), source)?, Vec::new())
         }
+        TableKind::StorageLocations => Rows::StorageLocations(
+            HeaderMap::new(STORAGE_LOCATION_COLUMNS, header_refs(), source)?,
+            Vec::new(),
+        ),
     })
 }
 
@@ -1242,6 +1359,9 @@ impl TableReader {
                 rows.push(RawAccessoryRow::from_cells(map.cells(&cells)));
             }
             Rows::Policies(map, rows) => rows.push(RawPolicyRow::from_cells(map.cells(&cells))),
+            Rows::StorageLocations(map, rows) => {
+                rows.push(RawStorageLocationRow::from_cells(map.cells(&cells)));
+            }
         }
     }
 
@@ -1251,6 +1371,7 @@ impl TableReader {
             Rows::Firearms(..) => Some(TableKind::Firearms),
             Rows::Accessories(..) => Some(TableKind::Accessories),
             Rows::Policies(..) => Some(TableKind::Policies),
+            Rows::StorageLocations(..) => Some(TableKind::StorageLocations),
             Rows::Discarded(kind) => Some(*kind),
             Rows::Waiting | Rows::Blank | Rows::NotATable(_) | Rows::Failed => None,
         }
@@ -1303,9 +1424,11 @@ impl TableReader {
             Rows::Discarded(TableKind::Firearms) => TableRows::Firearms(Vec::new()),
             Rows::Discarded(TableKind::Accessories) => TableRows::Accessories(Vec::new()),
             Rows::Discarded(TableKind::Policies) => TableRows::Policies(Vec::new()),
+            Rows::Discarded(TableKind::StorageLocations) => TableRows::StorageLocations(Vec::new()),
             Rows::Firearms(_, rows) => TableRows::Firearms(rows),
             Rows::Accessories(_, rows) => TableRows::Accessories(rows),
             Rows::Policies(_, rows) => TableRows::Policies(rows),
+            Rows::StorageLocations(_, rows) => TableRows::StorageLocations(rows),
         };
         Ok(Some(ReadTable { file, sheet, rows }))
     }
@@ -1456,14 +1579,13 @@ mod tests {
         assert!(neither.has_header());
         let mut both = TableReader::new();
         both.push_row(header(&["firearm_type", "kind", "make"]));
-        assert_eq!(both.not_a_table(), Some(NotATable::Clash(&["firearm_type", "kind"])));
+        assert_eq!(both.not_a_table(), Some(NotATable::Clash(0b11)));
         // A CSV file's stops the import, as before (018 FR-015).
         let err = neither.finish("t.csv".into(), None).unwrap_err();
         assert_eq!(err.code, "VALIDATION_ERROR");
-        assert!(
-            err.message
-                .starts_with("t.csv: this isn't a HoploDex firearm, accessory or policy table.")
-        );
+        assert!(err.message.starts_with(
+            "t.csv: this isn't a HoploDex firearm, accessory, policy or storage location table."
+        ));
     }
 
     #[test]

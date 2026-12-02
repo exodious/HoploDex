@@ -21,6 +21,9 @@ use crate::models::firearm::{
 };
 use crate::models::insurance_policy::{InsurancePolicyInput, validate_insurance_policy_input};
 use crate::models::record::{DocumentOwner, MountedEntry, RecordLabel, RecordRef};
+use crate::models::storage_location::{
+    StorageLocationInput, check_name as check_location_name, validate_storage_location_input,
+};
 use crate::services::attachments::safe_basename;
 use crate::services::cartridges::{CaliberSource, derive_caliber};
 use crate::services::chooser::{Chooser, ChosenPath, Pick, choose};
@@ -36,10 +39,12 @@ use crate::services::record_id;
 use crate::services::sandbox::{Need, Reach};
 use crate::services::spreadsheet::{
     self, AccessoryExportRow, FirearmExportRow, PolicyExportRow, RawAccessoryRow, RawImportRow,
-    RawPolicyRow, ReadTable, SpreadsheetFormat, TableKind, TableRows, dollars_to_string,
-    parse_import_date, parse_scaled_decimal, parse_whole_dollars, scaled_to_string,
-    write_accessory_csv, write_firearm_csv, write_policy_csv, write_workbook,
+    RawPolicyRow, RawStorageLocationRow, ReadTable, SpreadsheetFormat, StorageLocationExportRow,
+    TableKind, TableRows, dollars_to_string, parse_import_date, parse_scaled_decimal,
+    parse_whole_dollars, scaled_to_string, write_accessory_csv, write_firearm_csv,
+    write_policy_csv, write_storage_location_csv, write_workbook,
 };
+use crate::services::storage_locations;
 use crate::services::suggestions::{FieldVocabulary, SheetSpellings, snap_for_import};
 use crate::session::grants::PickKind;
 use crate::session::operations::{OperationGuard, Operations};
@@ -57,10 +62,15 @@ pub struct ExportResult {
     /// 016 FR-001: the policy CSV file. `None` for a workbook (its "Policies"
     /// sheet is in `spreadsheet_path`) and when the export holds no policy.
     pub policy_spreadsheet_path: Option<PathBuf>,
+    /// 029 FR-012: the storage locations CSV file. `None` for a workbook (its
+    /// "Storage locations" sheet is in `spreadsheet_path`) and when the export
+    /// holds no location.
+    pub storage_location_spreadsheet_path: Option<PathBuf>,
     pub photos_folder_path: PathBuf,
     pub exported_firearm_count: usize,
     pub exported_accessory_count: usize,
     pub exported_policy_count: usize,
+    pub exported_storage_location_count: usize,
     /// Firearm and accessory photos together.
     pub exported_photo_count: usize,
     pub documents_folder_path: PathBuf,
@@ -87,6 +97,9 @@ pub struct ExportRecords {
     pub firearm_ids: Vec<i64>,
     pub accessory_ids: Vec<i64>,
     pub policy_ids: Vec<i64>,
+    /// 029 FR-012: every location for the whole collection; for a filtered
+    /// export, those its records and policies name.
+    pub storage_location_ids: Vec<i64>,
 }
 
 /// What a confirmation counted: its listing, and the identifier each of its
@@ -109,6 +122,9 @@ pub struct ExportScope {
     pub includes_registration: bool,
     /// 006 FR-021's disclosure: the export holds an accessory.
     pub includes_accessories: bool,
+    /// 029 FR-013's disclosure: the export holds a storage location, with its
+    /// name and notes.
+    pub includes_storage_locations: bool,
 }
 
 /// Which table a row, and so a report entry, belongs to (006 FR-022).
@@ -119,6 +135,8 @@ pub enum ImportTable {
     Accessories,
     /// 016 FR-007, FR-013.
     Policies,
+    /// 029 FR-012.
+    StorageLocations,
 }
 
 impl ImportTable {
@@ -128,6 +146,7 @@ impl ImportTable {
             Self::Firearms => "Firearms",
             Self::Accessories => "Accessories",
             Self::Policies => "Policies",
+            Self::StorageLocations => "Storage locations",
         }
     }
 }
@@ -190,6 +209,9 @@ pub struct ImportResult {
     pub imported_accessory_count: usize,
     /// The policy rows among `imported_count` (016 FR-013).
     pub imported_policy_count: usize,
+    /// 029 FR-012: the storage locations the import created, by its Storage
+    /// locations table or by a name another row used. Not in `imported_count`.
+    pub imported_storage_location_count: usize,
     pub updated_count: usize,
     pub skipped_count: usize,
     pub row_errors: Vec<RowError>,
@@ -459,6 +481,7 @@ pub mod ops {
                 firearm_ids: all_ids(conn, "firearms")?,
                 accessory_ids: all_ids(conn, "accessories")?,
                 policy_ids: all_ids(conn, "insurance_policies")?,
+                storage_location_ids: all_ids(conn, "storage_locations")?,
             });
         }
         let default = ListFirearmsInput::default();
@@ -487,7 +510,42 @@ pub mod ops {
         let mut firearm_ids = matched;
         firearm_ids.extend(mounted_firearms);
         let policy_ids = filtered_policy_ids(conn, &firearm_ids, &accessory_ids)?;
-        Ok(ExportRecords { firearm_ids, accessory_ids, policy_ids })
+        let storage_location_ids =
+            filtered_location_ids(conn, &firearm_ids, &accessory_ids, &policy_ids)?;
+        Ok(ExportRecords { firearm_ids, accessory_ids, policy_ids, storage_location_ids })
+    }
+
+    /// 029 FR-012: a filtered export's locations are the ones its firearms,
+    /// accessories and policies name.
+    fn filtered_location_ids(
+        conn: &Connection,
+        firearm_ids: &[i64],
+        accessory_ids: &[i64],
+        policy_ids: &[i64],
+    ) -> Result<Vec<i64>, CommandError> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT id FROM storage_locations
+                 WHERE id IN (SELECT storage_location_id FROM firearms
+                              WHERE id IN (SELECT value FROM json_each(:firearms)))
+                    OR id IN (SELECT storage_location_id FROM accessories
+                              WHERE id IN (SELECT value FROM json_each(:accessories)))
+                    OR id IN (SELECT storage_location_id FROM insurance_policy_storage_locations
+                              WHERE policy_id IN (SELECT value FROM json_each(:policies)))
+                 ORDER BY id",
+            )
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map(
+                named_params! {
+                    ":firearms": json_ids(firearm_ids),
+                    ":accessories": json_ids(accessory_ids),
+                    ":policies": json_ids(policy_ids),
+                },
+                |row| row.get(0),
+            )
+            .map_err(CommandError::from_db)?;
+        rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
     /// 016 FR-003 (016 research.md §3): a filtered export's policies are the ones
@@ -545,6 +603,7 @@ pub mod ops {
             policy_count: records.policy_ids.len(),
             includes_registration,
             includes_accessories: !records.accessory_ids.is_empty(),
+            includes_storage_locations: !records.storage_location_ids.is_empty(),
         })
     }
 
@@ -699,6 +758,9 @@ pub mod ops {
         if !records.policy_ids.is_empty() {
             tables.push(TableKind::Policies);
         }
+        if !records.storage_location_ids.is_empty() {
+            tables.push(TableKind::StorageLocations);
+        }
         let mut reserved = ExportFiles::reserve(destination_folder, base_name, format, &tables)?;
         let exported = export_rows(conn, &reserved, records, on_progress, is_cancelled)
             // A disk that fills while the rows are written names the folder.
@@ -712,6 +774,9 @@ pub mod ops {
                 }
                 if result.policy_spreadsheet_path.is_none() {
                     reserved.discard_sibling(TableKind::Policies);
+                }
+                if result.storage_location_spreadsheet_path.is_none() {
+                    reserved.discard_sibling(TableKind::StorageLocations);
                 }
             }
             Err(_) => reserved.discard(),
@@ -744,8 +809,8 @@ pub mod ops {
         let files = reserve_template(&folder, format)?;
         let written = match &files[..] {
             [(workbook, _)] => import_template::write_workbook(workbook, &lists),
-            [(firearms, _), (accessories, _), (policies, _)] => {
-                import_template::write_csv(firearms, accessories, policies)
+            [(firearms, _), (accessories, _), (policies, _), (locations, _)] => {
+                import_template::write_csv(firearms, accessories, policies, locations)
             }
             _ => Err(CommandError::new("INTERNAL_ERROR", "The template's files weren't made.")),
         };
@@ -774,7 +839,9 @@ pub mod ops {
     ) -> Result<Vec<(std::fs::File, PathBuf)>, CommandError> {
         let suffixes: &[&str] = match format {
             SpreadsheetFormat::Xlsx => &[".xlsx"],
-            SpreadsheetFormat::Csv => &[".csv", "-accessories.csv", "-policies.csv"],
+            SpreadsheetFormat::Csv => {
+                &[".csv", "-accessories.csv", "-policies.csv", "-storage-locations.csv"]
+            }
         };
         let remove = |made: Vec<(std::fs::File, PathBuf)>| {
             for (file, path) in made {
@@ -1085,6 +1152,9 @@ pub mod ops {
         match table {
             TableKind::Accessories => ("accessories", "the accessory export file"),
             TableKind::Policies => ("policies", "the policy export file"),
+            TableKind::StorageLocations => {
+                ("storage-locations", "the storage locations export file")
+            }
             TableKind::Firearms => unreachable!("the firearm table is the spreadsheet itself"),
         }
     }
@@ -1247,7 +1317,8 @@ pub mod ops {
                 "SELECT uid, name, policy_number, insurance_company, blanket_coverage_limit,
                         effective_start_date, effective_end_date, company_contact, agent_name,
                         agent_contact, notes, id, limit_per_record,
-                        mounted_accessories_share_limit, covers_unattached_accessories
+                        mounted_accessories_share_limit, covers_unattached_accessories,
+                        covers_every_storage_location
                  FROM insurance_policies
                  WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id",
             )
@@ -1266,6 +1337,9 @@ pub mod ops {
                     limit_per_firearm_or_accessory: dollars_to_string(row.get(12)?),
                     mounted_accessories_share_limit: choice_to_string(row.get(13)?),
                     covers_unattached_accessories: choice_to_string(row.get(14)?),
+                    covers_every_storage_location: choice_to_string(row.get(15)?),
+                    // Filled from the junction table below.
+                    covered_storage_locations: String::new(),
                     effective_start_date: text(row, 5)?,
                     effective_end_date: text(row, 6)?,
                     company_contact: text(row, 7)?,
@@ -1276,6 +1350,52 @@ pub mod ops {
                     document_filenames: String::new(),
                 };
                 Ok((row.get(11)?, row_of))
+            })
+            .map_err(CommandError::from_db)?;
+        let mut rows = rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)?;
+        // 029 FR-012: the chosen locations' names, one per line, by name.
+        let mut stmt = conn
+            .prepare(
+                "SELECT l.policy_id, s.name FROM insurance_policy_storage_locations l
+                 JOIN storage_locations s ON s.id = l.storage_location_id
+                 WHERE l.policy_id IN (SELECT value FROM json_each(:ids))
+                 ORDER BY s.name COLLATE NOCASE, s.id",
+            )
+            .map_err(CommandError::from_db)?;
+        let mut chosen: HashMap<i64, Vec<String>> = HashMap::new();
+        for pair in stmt
+            .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
+                Ok((row.get::<_, i64>(0)?, row.get::<_, String>(1)?))
+            })
+            .map_err(CommandError::from_db)?
+        {
+            let (policy, name) = pair.map_err(CommandError::from_db)?;
+            chosen.entry(policy).or_default().push(name);
+        }
+        for (id, row) in &mut rows {
+            row.covered_storage_locations = chosen.remove(id).unwrap_or_default().join("\n");
+        }
+        Ok(rows)
+    }
+
+    /// 029 FR-012: the storage locations table's rows, by name.
+    fn location_rows(
+        conn: &Connection,
+        ids: &[i64],
+    ) -> Result<Vec<StorageLocationExportRow>, CommandError> {
+        let mut stmt = conn
+            .prepare(
+                "SELECT name, notes FROM storage_locations
+                 WHERE id IN (SELECT value FROM json_each(:ids))
+                 ORDER BY name COLLATE NOCASE, id",
+            )
+            .map_err(CommandError::from_db)?;
+        let rows = stmt
+            .query_map(named_params! { ":ids": json_ids(ids) }, |row| {
+                Ok(StorageLocationExportRow {
+                    name: row.get(0)?,
+                    notes: row.get::<_, Option<String>>(1)?.unwrap_or_default(),
+                })
             })
             .map_err(CommandError::from_db)?;
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
@@ -1296,6 +1416,7 @@ pub mod ops {
         let registration_classes = names(conn, "registration_classes")?;
         let policies = names(conn, "insurance_policies")?;
         let kinds = names(conn, "accessory_kinds")?;
+        let locations = names(conn, "storage_locations")?;
         let graph = MountGraph::load(conn)?;
         let exported: Vec<RecordRef> = records
             .firearm_ids
@@ -1414,6 +1535,7 @@ pub mod ops {
                 registration_approved: firearm.registration_approved.clone().unwrap_or_default(),
                 registered_to: firearm.registered_to.clone().unwrap_or_default(),
                 mounted_on: mounted_on(owner),
+                storage_location: name_of(&locations, firearm.storage_location_id),
                 photo_filenames,
                 document_filenames,
             });
@@ -1467,6 +1589,7 @@ pub mod ops {
                 insurance_policy_name: name_of(&policies, accessory.insurance_policy_id),
                 scheduled_coverage_amount: dollars_to_string(accessory.scheduled_coverage_amount),
                 mounted_on: mounted_on(owner),
+                storage_location: name_of(&locations, accessory.storage_location_id),
                 photo_filenames,
                 document_filenames,
             });
@@ -1485,6 +1608,7 @@ pub mod ops {
             on_progress(done, total);
         }
         let policy_rows = exported_policies;
+        let location_rows = location_rows(conn, &records.storage_location_ids)?;
 
         if is_cancelled() {
             return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
@@ -1493,8 +1617,10 @@ pub mod ops {
         // (006 contracts/spreadsheet-format.md "Two tables", 016 FR-001).
         let has_accessories = !accessory_rows.is_empty();
         let has_policies = !policy_rows.is_empty();
+        let has_locations = !location_rows.is_empty();
         let mut accessory_spreadsheet_path = None;
         let mut policy_spreadsheet_path = None;
+        let mut storage_location_spreadsheet_path = None;
         match files.format {
             SpreadsheetFormat::Csv => {
                 write_firearm_csv(&files.spreadsheet, &firearm_rows)?;
@@ -1510,22 +1636,31 @@ pub mod ops {
                     write_policy_csv(file, &policy_rows)?;
                     policy_spreadsheet_path = Some(path.clone());
                 }
+                if let (true, Some((file, path))) =
+                    (has_locations, files.sibling(TableKind::StorageLocations))
+                {
+                    write_storage_location_csv(file, &location_rows)?;
+                    storage_location_spreadsheet_path = Some(path.clone());
+                }
             }
             SpreadsheetFormat::Xlsx => write_workbook(
                 &files.spreadsheet,
                 &firearm_rows,
                 has_accessories.then_some(accessory_rows.as_slice()),
                 has_policies.then_some(policy_rows.as_slice()),
+                has_locations.then_some(location_rows.as_slice()),
             )?,
         }
         Ok(ExportResult {
             spreadsheet_path: files.spreadsheet_path.clone(),
             accessory_spreadsheet_path,
             policy_spreadsheet_path,
+            storage_location_spreadsheet_path,
             photos_folder_path: files.photos_folder.clone(),
             exported_firearm_count: firearm_rows.len(),
             exported_accessory_count: accessory_rows.len(),
             exported_policy_count: policy_rows.len(),
+            exported_storage_location_count: location_rows.len(),
             exported_photo_count,
             documents_folder_path: files.documents_folder.clone(),
             exported_document_count,
@@ -1600,6 +1735,9 @@ pub mod ops {
             "valueUpdatedOn" => "value_updated".to_owned(),
             "verifiedOn" => "last_verified".to_owned(),
             "limitPerRecord" => "limit_per_firearm_or_accessory".to_owned(),
+            // 029 FR-012: the record's choice, and the policy's list of choices.
+            "storageLocationId" => "storage_location".to_owned(),
+            "storageLocationIds" => "covered_storage_locations".to_owned(),
             // The column says what the app does (026 FR-019); the stored name
             // and the IPC field keep theirs.
             "blanketCoverageLimit" => "unscheduled_coverage_limit".to_owned(),
@@ -2003,8 +2141,11 @@ pub mod ops {
                 "covers_unattached_accessories",
                 &raw.covers_unattached_accessories,
             )?,
-            // 029 FR-012: read from the sheet by the spreadsheet step.
-            covers_every_storage_location: None,
+            // 029 FR-012: the names are made ids by `import_policy_row`, which can ask the database.
+            covers_every_storage_location: parse_choice(
+                "covers_every_storage_location",
+                &raw.covers_every_storage_location,
+            )?,
             storage_location_ids: Vec::new(),
             effective_start_date: parse_import_date(
                 "effective_start_date",
@@ -2150,7 +2291,7 @@ pub mod ops {
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
-            storage_location_id: None,
+            storage_location_id: location_by_name(conn, "storage_location", &raw.storage_location)?,
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
@@ -2253,7 +2394,7 @@ pub mod ops {
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
-            storage_location_id: None,
+            storage_location_id: location_by_name(conn, "storage_location", &raw.storage_location)?,
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
@@ -2330,6 +2471,9 @@ pub mod ops {
         uid: Option<String>,
         settled: Settled,
         mounted_on: Option<String>,
+        /// 029 FR-012: the row's `storage_location` cell, which a mounted row
+        /// is told doesn't apply when it differs from its host's.
+        location_cell: Option<String>,
         landed: Landed,
     }
 
@@ -2405,11 +2549,13 @@ pub mod ops {
             )?,
         };
         let mounted_on = raw.mounted_on.clone();
+        let location_cell = raw.storage_location.clone();
         if let Some(id) = existing {
             return Ok(Imported {
                 uid,
                 settled,
                 mounted_on,
+                location_cell,
                 landed: Landed::Conflict {
                     existing: Target::Record(RecordRef::Firearm(id)),
                     duplicate_allowed: firearm_ops::check_uniqueness(conn, None, &input).is_ok(),
@@ -2429,6 +2575,7 @@ pub mod ops {
                     uid,
                     settled,
                     mounted_on,
+                    location_cell,
                     landed: Landed::Created {
                         record: Target::Record(RecordRef::Firearm(created.id)),
                         warning,
@@ -2455,12 +2602,14 @@ pub mod ops {
         let (row, settled) = settle_accessory_row(snapping, raw)?;
         let (input, kind_name) = parse_accessory_row(conn, policies, &row)?;
         let mounted_on = raw.mounted_on.clone();
+        let location_cell = raw.storage_location.clone();
         // An accessory has no key but its identifier: no match means new.
         if let Some(id) = by_id {
             return Ok(Imported {
                 uid,
                 settled,
                 mounted_on,
+                location_cell,
                 landed: Landed::Conflict {
                     existing: Target::Record(RecordRef::Accessory(id)),
                     duplicate_allowed: true,
@@ -2478,6 +2627,7 @@ pub mod ops {
                 uid,
                 settled,
                 mounted_on,
+                location_cell,
                 landed: Landed::Created {
                     record: Target::Record(RecordRef::Accessory(created.id)),
                     warning: None,
@@ -2486,6 +2636,106 @@ pub mod ops {
             Err(e) if e.code == "VALIDATION_ERROR" => Err(Fail::Row(row_message(&e))),
             Err(e) => Err(Fail::Fatal(e)),
         }
+    }
+
+    fn location_name(conn: &Connection, id: i64) -> rusqlite::Result<String> {
+        conn.query_row(
+            "SELECT name FROM storage_locations WHERE id = :id",
+            named_params! { ":id": id },
+            |row| row.get(0),
+        )
+    }
+
+    /// 029 FR-012: the location a cell names, ignoring A to Z case and surrounding
+    /// spaces, or one made for it with no notes when none has the name; blank
+    /// is no location. The name follows the form's rules, or the row fails.
+    fn location_by_name(
+        conn: &Connection,
+        column: &str,
+        cell: &Option<String>,
+    ) -> Result<Option<i64>, String> {
+        let Some(name) = cell.as_deref().map(str::trim).filter(|name| !name.is_empty()) else {
+            return Ok(None);
+        };
+        check_location_name(name).map_err(|message| format!("{column}: {message}"))?;
+        let found: Option<i64> = conn
+            .query_row(
+                "SELECT id FROM storage_locations WHERE trim(name) = :name COLLATE NOCASE",
+                named_params! { ":name": name },
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("Database error resolving storage location: {e}"))?;
+        if let Some(id) = found {
+            return Ok(Some(id));
+        }
+        conn.execute(
+            "INSERT INTO storage_locations (name, notes, created_at, updated_at)
+             VALUES (:name, NULL, datetime('now'), datetime('now'))",
+            named_params! { ":name": name },
+        )
+        .map_err(|e| format!("Database error adding a storage location: {e}"))?;
+        Ok(Some(conn.last_insert_rowid()))
+    }
+
+    /// 029 FR-012: the ids of the locations a policy row's cell names, one name
+    /// to a line; blank lines and repeats are ignored.
+    fn policy_locations(conn: &Connection, cell: &Option<String>) -> Result<Vec<i64>, String> {
+        let mut ids = Vec::new();
+        let mut seen = HashSet::new();
+        for line in cell.as_deref().unwrap_or_default().lines() {
+            let name = Some(line.to_owned());
+            if let Some(id) = location_by_name(conn, "covered_storage_locations", &name)?
+                && seen.insert(id)
+            {
+                ids.push(id);
+            }
+        }
+        Ok(ids)
+    }
+
+    /// 029 FR-012: one row of the Storage locations table. A name no location
+    /// has makes one, with the row's notes; one a location has changes
+    /// nothing, and says so when the notes differ. `names` holds the earlier
+    /// rows' names, since a second row for one name is an error.
+    fn import_location_row(
+        conn: &Connection,
+        raw: &RawStorageLocationRow,
+        names: &mut HashSet<String>,
+    ) -> Result<(bool, Option<String>), Fail> {
+        let name = raw.name.as_deref().map(str::trim).filter(|name| !name.is_empty());
+        let name = name.ok_or("storage_location_name: Name is required.")?;
+        check_location_name(name).map_err(|m| format!("storage_location_name: {m}"))?;
+        if !names.insert(name.to_lowercase()) {
+            return Err(Fail::Row(format!(
+                "storage_location_name: {name} is also named by an earlier row."
+            )));
+        }
+        let notes = raw.notes.as_deref().map(str::trim).filter(|notes| !notes.is_empty());
+        let input = StorageLocationInput { name: name.to_owned(), notes: notes.map(str::to_owned) };
+        validate_storage_location_input(&input).map_err(|e| Fail::Row(row_message(&e)))?;
+        let existing: Option<(i64, Option<String>)> = conn
+            .query_row(
+                "SELECT id, notes FROM storage_locations WHERE trim(name) = :name COLLATE NOCASE",
+                named_params! { ":name": name },
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .optional()
+            .map_err(CommandError::from_db)?;
+        if let Some((_, stored)) = existing {
+            let differs = notes.is_some() && notes != stored.as_deref().map(str::trim);
+            return Ok((
+                false,
+                differs.then(|| format!("{name} already exists, so its notes weren't changed.")),
+            ));
+        }
+        conn.execute(
+            "INSERT INTO storage_locations (name, notes, created_at, updated_at)
+             VALUES (:name, :notes, datetime('now'), datetime('now'))",
+            named_params! { ":name": input.name, ":notes": input.notes },
+        )
+        .map_err(CommandError::from_db)?;
+        Ok((true, None))
     }
 
     /// 016 FR-008 to FR-010: one policy row. It matches an existing policy by
@@ -2499,7 +2749,8 @@ pub mod ops {
     ) -> Result<Imported, Fail> {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
         let by_id = matched_by_record_id(conn, ImportTable::Policies, uid.as_deref())?;
-        let input = parse_policy_row(raw)?;
+        let mut input = parse_policy_row(raw)?;
+        input.storage_location_ids = policy_locations(conn, &raw.covered_storage_locations)?;
         let existing = match by_id {
             Some(id) => Some(id),
             None => conn
@@ -2514,6 +2765,7 @@ pub mod ops {
                 uid,
                 settled: Settled::default(),
                 mounted_on: None,
+                location_cell: None,
                 landed: Landed::Conflict {
                     existing: Target::Policy(id),
                     duplicate_allowed: false,
@@ -2535,6 +2787,7 @@ pub mod ops {
                 uid,
                 settled: Settled::default(),
                 mounted_on: None,
+                location_cell: None,
                 landed: Landed::Created { record: Target::Policy(created.id), warning: None },
             }),
             // The name another policy has, or a blanket overlap: one row
@@ -2552,6 +2805,8 @@ pub mod ops {
         /// changed).
         record: RecordRef,
         cell: String,
+        /// 029 FR-012: the row's `storage_location` cell.
+        location_cell: Option<String>,
     }
 
     /// The name a warning gives a record: its make and model.
@@ -2654,7 +2909,26 @@ pub mod ops {
                 continue;
             }
             match mounts::set_mount(conn, &graph, request.record, Some(host), "mountedOn") {
-                Ok(()) => graph.place(request.record, Some(host)),
+                Ok(()) => {
+                    graph.place(request.record, Some(host));
+                    // 029 FR-012: it is where its host is, whatever its own cell says.
+                    if let Some(cell) = request.location_cell.as_deref() {
+                        let place = storage_locations::location_of(conn, request.record)?;
+                        let host_place = match place {
+                            Some(id) => location_name(conn, id).map_err(CommandError::from_db)?,
+                            None => String::new(),
+                        };
+                        if !cell.trim().eq_ignore_ascii_case(host_place.trim()) {
+                            warnings.push(RowError {
+                                table: request.table,
+                                row: request.row,
+                                message: "storage_location: this record is mounted, so it is \
+                                          where its host is."
+                                    .to_owned(),
+                            });
+                        }
+                    }
+                }
                 Err(e) if e.code == "VALIDATION_ERROR" => {
                     warn(warnings, format!("Mounted on {host_id}: {}", e.message));
                 }
@@ -2860,6 +3134,7 @@ pub mod ops {
         imported_count: usize,
         imported_accessory_count: usize,
         imported_policy_count: usize,
+        imported_storage_location_count: usize,
         row_errors: Vec<RowError>,
         conflicts: Vec<ImportConflict>,
         pending: Vec<PendingConflict>,
@@ -2878,7 +3153,32 @@ pub mod ops {
                 ImportTable::Firearms => "firearms",
                 ImportTable::Accessories => "accessories",
                 ImportTable::Policies => "policies",
+                ImportTable::StorageLocations => "storage-locations",
             }
+        }
+
+        /// What one row of the Storage locations table adds to the report
+        /// (029 FR-012): the location it made, and a note that one it names
+        /// already exists with other notes.
+        fn land_location(
+            &mut self,
+            row: usize,
+            result: Result<(bool, Option<String>), Fail>,
+        ) -> Result<(), CommandError> {
+            let table = ImportTable::StorageLocations;
+            match result {
+                Err(Fail::Fatal(e)) => return Err(e),
+                Err(Fail::Row(message)) => self.row_errors.push(RowError { table, row, message }),
+                Ok((created, note)) => {
+                    if created {
+                        self.imported_storage_location_count += 1;
+                    }
+                    if let Some(message) = note {
+                        self.warnings.push(RowError { table, row, message });
+                    }
+                }
+            }
+            Ok(())
         }
 
         fn land(
@@ -2906,19 +3206,26 @@ pub mod ops {
                 &mut self.derived_calibers,
             );
             let mounted_on = imported.mounted_on;
+            let location_cell = imported.location_cell;
             match imported.landed {
                 Landed::Created { record, warning } => {
                     self.imported_count += 1;
                     match table {
                         ImportTable::Accessories => self.imported_accessory_count += 1,
                         ImportTable::Policies => self.imported_policy_count += 1,
-                        ImportTable::Firearms => {}
+                        ImportTable::Firearms | ImportTable::StorageLocations => {}
                     }
                     if let Some(message) = warning {
                         self.warnings.push(RowError { table, row, message });
                     }
                     if let (Some(cell), Target::Record(record)) = (mounted_on, record) {
-                        self.mount_requests.push(MountRequest { table, row, record, cell });
+                        self.mount_requests.push(MountRequest {
+                            table,
+                            row,
+                            record,
+                            cell,
+                            location_cell,
+                        });
                     }
                 }
                 Landed::Conflict {
@@ -3118,18 +3425,18 @@ pub mod ops {
         )
     }
 
-    /// 006 FR-022, 016 FR-007: the files of an import, checked before any is
-    /// read: at least one, and at most three (a firearm, an accessory and a
-    /// policy table).
+    /// 006 FR-022, 016 FR-007, 029 FR-012: the files of an import, checked
+    /// before any is read: at least one, and at most four (a firearm, an
+    /// accessory, a policy and a storage locations table).
     pub fn check_files(files: &[ImportFile]) -> Result<(), CommandError> {
         if files.is_empty() {
             return Err(CommandError::new("VALIDATION_ERROR", "Choose a file to import."));
         }
-        if files.len() > 3 {
+        if files.len() > 4 {
             return Err(CommandError::new(
                 "VALIDATION_ERROR",
-                "Pick at most one firearm table, one accessory table and one policy table: at \
-                 most three files.",
+                "Pick at most one firearm table, one accessory table, one policy table and one \
+                 storage locations table: at most four files.",
             ));
         }
         Ok(())
@@ -3148,6 +3455,7 @@ pub mod ops {
         firearms: Named<RawImportRow>,
         accessories: Named<RawAccessoryRow>,
         policies: Named<RawPolicyRow>,
+        locations: Named<RawStorageLocationRow>,
         skipped: Vec<SkippedSheet>,
     }
 
@@ -3163,7 +3471,7 @@ pub mod ops {
                 "VALIDATION_ERROR",
                 format!(
                     "{} and {} both hold {noun}. Pick at most one firearm table, one accessory \
-                     table and one policy table.",
+                     table, one policy table and one storage locations table.",
                     spreadsheet::source(file, sheet.as_deref()),
                     second.source(),
                 ),
@@ -3178,6 +3486,9 @@ pub mod ops {
                 TableRows::Policies(_) => {
                     collected.policies.as_ref().map(|(p, _)| (p, "insurance policies"))
                 }
+                TableRows::StorageLocations(_) => {
+                    collected.locations.as_ref().map(|(p, _)| (p, "storage locations"))
+                }
                 TableRows::Skipped(_) => None,
             };
             if let Some((first, noun)) = first {
@@ -3188,6 +3499,7 @@ pub mod ops {
                 TableRows::Firearms(rows) => collected.firearms = Some((place, rows)),
                 TableRows::Accessories(rows) => collected.accessories = Some((place, rows)),
                 TableRows::Policies(rows) => collected.policies = Some((place, rows)),
+                TableRows::StorageLocations(rows) => collected.locations = Some((place, rows)),
                 TableRows::Skipped(reason) => collected.skipped.push(SkippedSheet {
                     file: place.0,
                     sheet: place.1.unwrap_or_default(),
@@ -3358,8 +3670,10 @@ pub mod ops {
         let (firearm_place, firearm_rows) = tables.firearms.unwrap_or_default();
         let (accessory_place, accessory_rows) = tables.accessories.unwrap_or_default();
         let (policy_place, policy_rows) = tables.policies.unwrap_or_default();
+        let (_, location_rows) = tables.locations.unwrap_or_default();
         let snapping = Snapping::new(conn, &firearm_rows, &accessory_rows)?;
-        let total = policy_rows.len() + firearm_rows.len() + accessory_rows.len();
+        let total =
+            location_rows.len() + policy_rows.len() + firearm_rows.len() + accessory_rows.len();
         let session_id = format!("import-{}", chrono::Utc::now().timestamp_micros());
 
         let mut run = Run {
@@ -3367,6 +3681,7 @@ pub mod ops {
             imported_count: 0,
             imported_accessory_count: 0,
             imported_policy_count: 0,
+            imported_storage_location_count: 0,
             row_errors: Vec::new(),
             conflicts: Vec::new(),
             pending: Vec::new(),
@@ -3380,7 +3695,26 @@ pub mod ops {
         let mut done = 0;
         let mut batch = Batch::new(conn, record_imported);
 
-        // 016 FR-011: the policies first, so the other tables' rows find the
+        // 029 FR-012: the storage locations first, so the other tables' rows
+        // find the locations this import made, and notes come with a name only
+        // here.
+        let mut location_names = HashSet::new();
+        for (index, raw) in location_rows.iter().enumerate() {
+            if is_cancelled() {
+                return Err(batch.stop());
+            }
+            let result = batch.row(|| match import_location_row(conn, raw, &mut location_names) {
+                Err(Fail::Fatal(e)) => Err(e),
+                other => Ok(other),
+            });
+            let result = result.map_err(|e| batch.end_on(e))?;
+            run.land_location(index + 1, result).map_err(|e| batch.end_on(e))?;
+            batch.end_row(run.imported_count as u64)?;
+            done += 1;
+            on_progress(done, total);
+        }
+
+        // 016 FR-011: the policies next, so the other tables' rows find the
         // policies this import created or matched.
         let mut policies = PolicyNames::new();
         for (index, raw) in policy_rows.iter().enumerate() {
@@ -3457,6 +3791,7 @@ pub mod ops {
             ImportTable::Firearms => firearm_place.clone(),
             ImportTable::Accessories => accessory_place.clone(),
             ImportTable::Policies => policy_place.clone(),
+            ImportTable::StorageLocations => Place::default(),
         };
         list_mounted(conn, &mut run.conflicts, &run.pending, &source, &stop).map_err(saved)?;
 
@@ -3478,6 +3813,7 @@ pub mod ops {
             imported_count: run.imported_count,
             imported_accessory_count: run.imported_accessory_count,
             imported_policy_count: run.imported_policy_count,
+            imported_storage_location_count: run.imported_storage_location_count,
             updated_count: 0,
             skipped_count: 0,
             row_errors: run.row_errors,
@@ -3676,6 +4012,7 @@ pub mod ops {
                             row: conflict.row,
                             record,
                             cell: cell.clone(),
+                            location_cell: None,
                         });
                     }
                     batch.end_row(saved_count)?;

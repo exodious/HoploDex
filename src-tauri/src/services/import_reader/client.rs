@@ -280,8 +280,9 @@ impl Sheets {
             return Err(CommandError::new(
                 "VALIDATION_ERROR",
                 format!(
-                    "{file}: no sheet is a HoploDex firearm, accessory or policy table. \
-                     A table's header needs a firearm_type, a kind or a policy_number column."
+                    "{file}: no sheet is a HoploDex firearm, accessory, policy or storage location \
+                     table. A table's header needs a firearm_type, a kind, a policy_number or a \
+                     storage_location_name column."
                 ),
             ));
         }
