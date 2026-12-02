@@ -284,7 +284,7 @@ export function Slideshow({
       )}
       {shown && !shown.url && (
         <p className="hd-show__message" data-photo={shown.photo.id}>
-          This photo can’t be shown.
+          {shown.problem ?? "This photo can’t be shown."}
         </p>
       )}
       {(empty || error) && (

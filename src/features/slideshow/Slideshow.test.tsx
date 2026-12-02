@@ -6,6 +6,7 @@ import type { FirearmSummary } from "../browse/types";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { loadAppearance, saveAppearance } from "../app/appearance";
+import { CommandFailure } from "../../services/tauriClient";
 import { render } from "../../test/sessionScope";
 import type { PhotoRef } from "./order";
 import { newSlideshow } from "./session";
@@ -344,6 +345,24 @@ describe("030 US1 - Watch the Collection as a Slideshow", () => {
     await start();
     for (let i = 0; i < 3 && onScreen() !== 11; i++) await press("ArrowRight");
     expect(screen.getByText("This photo can’t be shown.")).toBeInTheDocument();
+    await wait(8000);
+    expect(onScreen()).not.toBe(11);
+  });
+
+  it("says a photo has too many pixels when the backend refuses it for that, and goes on", async () => {
+    backend.getPhotoOriginal.mockImplementation(async (id: number) => {
+      if (id === 11) {
+        throw new CommandFailure({
+          code: "ATTACHMENT_TOO_LARGE",
+          message: "This photo has too many pixels to show.",
+        });
+      }
+      return new ArrayBuffer(4);
+    });
+    await start();
+    for (let i = 0; i < 3 && onScreen() !== 11; i++) await press("ArrowRight");
+    expect(screen.getByText("This photo has too many pixels to show.")).toBeInTheDocument();
+    expect(screen.queryByText("This photo can’t be shown.")).not.toBeInTheDocument();
     await wait(8000);
     expect(onScreen()).not.toBe(11);
   });
