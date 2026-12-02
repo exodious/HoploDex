@@ -409,6 +409,93 @@ fn an_import_that_fails_or_stops_after_saving_rows_uses_its_files_up() {
     assert_eq!(fail_with(stopped(0)).unwrap().len(), 1);
 }
 
+/// Makes SQLite fail the statement that calls `lose_drive()` with an I/O
+/// error, as it does when the drive under the file is gone (a real unplugged
+/// drive can't be had on every OS, and an open file keeps working after a
+/// rename).
+fn lose_the_drive_after(conn: &rusqlite::Connection, firearms: usize) {
+    use rusqlite::ffi;
+    unsafe extern "C" fn lose_drive(
+        ctx: *mut ffi::sqlite3_context,
+        _: std::ffi::c_int,
+        _: *mut *mut ffi::sqlite3_value,
+    ) {
+        unsafe { ffi::sqlite3_result_error_code(ctx, ffi::SQLITE_IOERR) };
+    }
+    let rc = unsafe {
+        ffi::sqlite3_create_function_v2(
+            conn.handle(),
+            c"lose_drive".as_ptr(),
+            0,
+            ffi::SQLITE_UTF8 | ffi::SQLITE_INNOCUOUS,
+            std::ptr::null_mut(),
+            Some(lose_drive),
+            None,
+            None,
+            None,
+        )
+    };
+    assert_eq!(rc, ffi::SQLITE_OK);
+    conn.execute_batch(&format!(
+        "CREATE TEMP TRIGGER lost AFTER INSERT ON firearms
+         WHEN (SELECT count(*) FROM firearms) > {firearms}
+         BEGIN SELECT lose_drive(); END;"
+    ))
+    .unwrap();
+}
+
+/// Issue #302: the drive going away part-way through an import.
+#[test]
+fn an_import_cut_off_by_a_lost_drive_says_what_it_saved_and_uses_its_files_up() {
+    use crate::sheets;
+    use hoplodex_lib::commands::import_export::ops::IMPORT_BATCH_ROWS;
+
+    const ROWS: usize = IMPORT_BATCH_ROWS + IMPORT_BATCH_ROWS / 2;
+    let world = World::new();
+    let id = world.id();
+    let rows: Vec<_> = (0..ROWS)
+        .map(|n| sheets::firearm_cells("Colt", "Python", &format!("P{n:04}"), &[]))
+        .collect();
+    let path = sheets::csv_in(world.files.path(), "firearms.csv", &sheets::firearm_table(&rows));
+    let held = world.session.hold_pick(id, PickKind::ImportFile, path.clone()).unwrap();
+    let tokens = std::slice::from_ref(&held);
+    // The firearm the world began with, and the first batch, are saved before
+    // the second batch's first row meets the lost drive.
+    world
+        .session
+        .write(id, |conn| {
+            lose_the_drive_after(conn, IMPORT_BATCH_ROWS + 1);
+            Ok(())
+        })
+        .unwrap();
+
+    let failed = import_export_ops::import_chosen_files(&world.session, id, tokens, |files| {
+        let tables = support::read_files(&files);
+        import_export_ops::import_in_session(
+            &world.session,
+            id,
+            tables,
+            &mut |_, _| {},
+            &|| false,
+            &|_| {},
+        )
+    })
+    .unwrap_err();
+
+    assert_eq!(failed.code, "DATABASE_UNAVAILABLE", "{failed:?}");
+    assert_eq!(failed.imported_count(), Some(IMPORT_BATCH_ROWS as u64));
+    // The files are used up: choosing them again can't add those rows twice.
+    refused(import(&world, tokens, true));
+    let saved = world
+        .session
+        .read(id, |conn| {
+            conn.query_row("SELECT count(*) FROM firearms", [], |row| row.get::<_, i64>(0))
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+    assert_eq!(saved, IMPORT_BATCH_ROWS as i64 + 1, "the batch and the world's own firearm");
+}
+
 /// 016 FR-007: one file to three (a firearm, an accessory and a policy table).
 #[test]
 fn an_import_takes_one_to_four_files() {

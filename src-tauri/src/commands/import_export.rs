@@ -2858,6 +2858,9 @@ pub mod ops {
         cell: String,
         /// 029 FR-012: the row's `storage_location` cell.
         location_cell: Option<String>,
+        /// How many records the run had saved with this row's: the mount is
+        /// for a row that stayed saved only when this many are committed.
+        saved_at: u64,
     }
 
     /// The name a warning gives a record: its make and model.
@@ -3181,6 +3184,44 @@ pub mod ops {
             error.with_imported_count(self.committed)
         }
 
+        /// Issue #303: the run ended on `error` (not a stop) after
+        /// [`end_on`](Self::end_on) committed what it could. A row saved
+        /// without its mount is left unmounted, and an overwritten record
+        /// has lost the one it had, so the mounts of the rows that stayed
+        /// saved are made all the same, as far as the database still lets
+        /// them. The first error is the one to report, and a lost drive is
+        /// left alone.
+        fn mount_saved_rows(
+            &mut self,
+            requests: &mut Vec<MountRequest>,
+            outcomes: &HashMap<String, RecordRef>,
+            error: CommandError,
+        ) -> CommandError {
+            if error.code == CommandError::DATABASE_UNAVAILABLE {
+                return error;
+            }
+            // A transaction SQLite rolled back is gone: this starts afresh.
+            if self.conn.is_autocommit() {
+                self.open = None;
+                self.rows = 0;
+                self.saved = self.committed;
+            }
+            // A row rolled back with its batch has no record to mount.
+            requests.retain(|request| request.saved_at <= self.committed);
+            let mut unmounted = Vec::new();
+            let conn = self.conn;
+            let made =
+                resolve_mounts(conn, requests, outcomes, &mut unmounted, &mut || self.next_mount());
+            let committed = self.commit();
+            if let Err(e) = made.and(committed) {
+                log::error!(
+                    "import: could not mount the rows saved before the failure: {}",
+                    e.code
+                );
+            }
+            error
+        }
+
         /// The rows' saving is stopped: the rows done are committed, and the
         /// stop says how many are saved. A commit that fails is the error.
         fn stop(&mut self) -> CommandError {
@@ -3292,6 +3333,7 @@ pub mod ops {
                             record,
                             cell,
                             location_cell,
+                            saved_at: self.imported_count as u64,
                         });
                     }
                 }
@@ -3764,74 +3806,88 @@ pub mod ops {
         let mut done = 0;
         let mut batch = Batch::new(conn, record_imported);
 
-        // 029 FR-012: the storage locations first, so the other tables' rows
-        // find the locations this import made, and notes come with a name only
-        // here.
-        let mut location_names = HashSet::new();
-        for (index, raw) in location_rows.iter().enumerate() {
-            if is_cancelled() {
-                return Err(batch.stop());
+        let saved_rows = (|| -> Result<(), CommandError> {
+            // 029 FR-012: the storage locations first, so the other tables' rows
+            // find the locations this import made, and notes come with a name only
+            // here.
+            let mut location_names = HashSet::new();
+            for (index, raw) in location_rows.iter().enumerate() {
+                if is_cancelled() {
+                    return Err(batch.stop());
+                }
+                let result =
+                    batch.row(|| match import_location_row(conn, raw, &mut location_names) {
+                        Err(Fail::Fatal(e)) => Err(e),
+                        other => Ok(other),
+                    });
+                let result = result.map_err(|e| batch.end_on(e))?;
+                run.land_location(index + 1, result).map_err(|e| batch.end_on(e))?;
+                batch.end_row(run.imported_count as u64)?;
+                done += 1;
+                on_progress(done, total);
             }
-            let result = batch.row(|| match import_location_row(conn, raw, &mut location_names) {
-                Err(Fail::Fatal(e)) => Err(e),
-                other => Ok(other),
+
+            // 016 FR-011: the policies first, so the other tables' rows find the
+            // policies this import created or matched.
+            let mut policies = PolicyNames::new();
+            for (index, raw) in policy_rows.iter().enumerate() {
+                if is_cancelled() {
+                    return Err(batch.stop());
+                }
+                let result = batch.import_row(|| import_policy_row(conn, raw, &run.seen));
+                let outcome = match &result {
+                    Ok(imported) => match imported.landed.target() {
+                        Target::Policy(id) => Some(PolicyOutcome::Policy(id)),
+                        Target::Record(_) => None,
+                    },
+                    Err(Fail::Row(_)) => Some(PolicyOutcome::Failed(index + 1)),
+                    Err(Fail::Fatal(_)) => None,
+                };
+                if let Some(outcome) = outcome {
+                    note_policy(&mut policies, raw.name.as_deref(), outcome);
+                }
+                run.land(ImportTable::Policies, index + 1, result).map_err(|e| batch.end_on(e))?;
+                batch.end_row(run.imported_count as u64)?;
+                done += 1;
+                on_progress(done, total);
+            }
+            for (index, raw) in firearm_rows.iter().enumerate() {
+                if is_cancelled() {
+                    return Err(batch.stop());
+                }
+                let result = batch
+                    .import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
+                run.land(ImportTable::Firearms, index + 1, result).map_err(|e| batch.end_on(e))?;
+                batch.end_row(run.imported_count as u64)?;
+                done += 1;
+                on_progress(done, total);
+            }
+            for (index, raw) in accessory_rows.iter().enumerate() {
+                if is_cancelled() {
+                    return Err(batch.stop());
+                }
+                let result = batch.import_row(|| {
+                    import_accessory_row(conn, &snapping, &policies, raw, &run.seen)
+                });
+                run.land(ImportTable::Accessories, index + 1, result)
+                    .map_err(|e| batch.end_on(e))?;
+                batch.end_row(run.imported_count as u64)?;
+                done += 1;
+                on_progress(done, total);
+            }
+
+            // A stop from here keeps every row, and reports them all.
+            batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
+            Ok(())
+        })();
+        if let Err(error) = saved_rows {
+            // A stop leaves the rows unmounted, as the mounts' own stop does.
+            return Err(if error.code == "OPERATION_STOPPED" {
+                error
+            } else {
+                batch.mount_saved_rows(&mut run.mount_requests, &run.outcomes, error)
             });
-            let result = result.map_err(|e| batch.end_on(e))?;
-            run.land_location(index + 1, result).map_err(|e| batch.end_on(e))?;
-            batch.end_row(run.imported_count as u64)?;
-            done += 1;
-            on_progress(done, total);
         }
-
-        // 016 FR-011: the policies next, so the other tables' rows find the
-        // policies this import created or matched.
-        let mut policies = PolicyNames::new();
-        for (index, raw) in policy_rows.iter().enumerate() {
-            if is_cancelled() {
-                return Err(batch.stop());
-            }
-            let result = batch.import_row(|| import_policy_row(conn, raw, &run.seen));
-            let outcome = match &result {
-                Ok(imported) => match imported.landed.target() {
-                    Target::Policy(id) => Some(PolicyOutcome::Policy(id)),
-                    Target::Record(_) => None,
-                },
-                Err(Fail::Row(_)) => Some(PolicyOutcome::Failed(index + 1)),
-                Err(Fail::Fatal(_)) => None,
-            };
-            if let Some(outcome) = outcome {
-                note_policy(&mut policies, raw.name.as_deref(), outcome);
-            }
-            run.land(ImportTable::Policies, index + 1, result).map_err(|e| batch.end_on(e))?;
-            batch.end_row(run.imported_count as u64)?;
-            done += 1;
-            on_progress(done, total);
-        }
-        for (index, raw) in firearm_rows.iter().enumerate() {
-            if is_cancelled() {
-                return Err(batch.stop());
-            }
-            let result =
-                batch.import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
-            run.land(ImportTable::Firearms, index + 1, result).map_err(|e| batch.end_on(e))?;
-            batch.end_row(run.imported_count as u64)?;
-            done += 1;
-            on_progress(done, total);
-        }
-        for (index, raw) in accessory_rows.iter().enumerate() {
-            if is_cancelled() {
-                return Err(batch.stop());
-            }
-            let result = batch
-                .import_row(|| import_accessory_row(conn, &snapping, &policies, raw, &run.seen));
-            run.land(ImportTable::Accessories, index + 1, result).map_err(|e| batch.end_on(e))?;
-            batch.end_row(run.imported_count as u64)?;
-            done += 1;
-            on_progress(done, total);
-        }
-
-        // A stop from here keeps every row, and reports them all.
-        batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
         let imported = run.imported_count as u64;
         let stop = || {
             if is_cancelled() {
@@ -3986,134 +4042,150 @@ pub mod ops {
         // The matching rows a stop leaves undecided (issue #249).
         let mut unreached = None;
         let mut pending = pending.into_iter();
-        while let Some(conflict) = pending.next() {
-            if is_cancelled() {
-                unreached = Some(pending.len() + 1);
-                break;
-            }
-            let chosen = explicit.get(conflict.conflict_id.as_str());
-            let action = chosen.map(|r| r.action.as_str()).or(apply_to_remaining).unwrap_or("skip");
-            let with_mounted = chosen.map_or(&[][..], |r| &r.with_mounted[..]);
-            // "skip", or an unrecognized action, leaves the existing record
-            // untouched — never saved, so it never carries a warning.
-            if action != "overwrite" && action != "duplicate" {
-                resolved_count += 1;
-                continue;
-            }
-            // 016 FR-010: a policy is kept or replaced, never added as new.
-            if action == "duplicate" && matches!(conflict.existing, Target::Policy(_)) {
-                unresolved.push(RowError {
-                    table: conflict.table,
-                    row: conflict.row,
-                    message: "A policy is kept or replaced, never added as new.".to_string(),
-                });
-                still_open.push(conflict);
-                continue;
-            }
-            // The row matched a record; it applies only to that record.
-            if record_uid(conn, conflict.existing).ok().as_deref() != Some(&conflict.existing_uid) {
-                unresolved.push(RowError {
-                    table: conflict.table,
-                    row: conflict.row,
-                    message: "The record this row matched has changed since the file was \
-                              read. Import the file again."
-                        .to_string(),
-                });
-                continue;
-            }
-            let overwrite = action == "overwrite";
-            // The record saved (a policy is none: it is never mounted), and
-            // its warning.
-            let outcome: Result<(Option<RecordRef>, Option<String>), CommandError> =
-                batch.row(|| match (&conflict.new_input, conflict.existing) {
-                    (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
-                        let mut input = (**input).clone();
-                        input.storage_location_id = own_location(
-                            conn,
-                            conflict.mounted_on.as_deref(),
-                            &conflict.locations,
-                        )?;
-                        let input = &input;
-                        let saved = if overwrite {
-                            replace(
-                                conn,
-                                RecordRef::Firearm(id),
-                                &conflict.new_input,
-                                with_mounted,
-                                || firearm_ops::update_firearm(conn, id, input, true),
-                            )
-                        } else {
-                            firearm_ops::create_firearm(conn, input, true, None)
-                        };
-                        saved.and_then(|saved| {
-                            let message = original_marks_warning(conn, &saved)?;
-                            Ok((Some(RecordRef::Firearm(saved.id)), message))
-                        })
-                    }
-                    (PendingInput::Accessory(input), Target::Record(RecordRef::Accessory(id))) => {
-                        let mut input = (**input).clone();
-                        input.storage_location_id = own_location(
-                            conn,
-                            conflict.mounted_on.as_deref(),
-                            &conflict.locations,
-                        )?;
-                        let input = &input;
-                        let saved = if overwrite {
-                            replace(
-                                conn,
-                                RecordRef::Accessory(id),
-                                &conflict.new_input,
-                                with_mounted,
-                                || accessory_ops::update_accessory(conn, id, input),
-                            )
-                        } else {
-                            accessory_ops::create_accessory(conn, input, None)
-                        };
-                        saved.map(|saved| (Some(RecordRef::Accessory(saved.id)), None))
-                    }
-                    // Only `overwrite` reaches here: `duplicate` was refused above.
-                    (PendingInput::Policy(input), Target::Policy(id)) => {
-                        let mut input = (**input).clone();
-                        input.storage_location_ids = location_ids(conn, &conflict.locations)?;
-                        insurance_ops::update_policy(conn, id, &input).map(|_| (None, None))
-                    }
-                    // A conflict's input and its record are of one kind.
-                    _ => Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")),
-                });
-            match outcome {
-                Ok((saved, message)) => {
-                    resolved_count += 1;
-                    saved_count += 1;
-                    if let Some(message) = message {
-                        warnings.push(RowError {
-                            table: conflict.table,
-                            row: conflict.row,
-                            message,
-                        });
-                    }
-                    if let (Some(cell), Some(record)) = (&conflict.mounted_on, saved) {
-                        mount_requests.push(MountRequest {
-                            table: conflict.table,
-                            row: conflict.row,
-                            record,
-                            cell: cell.clone(),
-                            location_cell: conflict.locations.first().cloned(),
-                        });
-                    }
-                    batch.end_row(saved_count)?;
+        let saved = (|| -> Result<(), CommandError> {
+            while let Some(conflict) = pending.next() {
+                if is_cancelled() {
+                    unreached = Some(pending.len() + 1);
+                    break;
                 }
-                Err(e) if e.code == "VALIDATION_ERROR" => {
+                let chosen = explicit.get(conflict.conflict_id.as_str());
+                let action =
+                    chosen.map(|r| r.action.as_str()).or(apply_to_remaining).unwrap_or("skip");
+                let with_mounted = chosen.map_or(&[][..], |r| &r.with_mounted[..]);
+                // "skip", or an unrecognized action, leaves the existing record
+                // untouched — never saved, so it never carries a warning.
+                if action != "overwrite" && action != "duplicate" {
+                    resolved_count += 1;
+                    continue;
+                }
+                // 016 FR-010: a policy is kept or replaced, never added as new.
+                if action == "duplicate" && matches!(conflict.existing, Target::Policy(_)) {
                     unresolved.push(RowError {
                         table: conflict.table,
                         row: conflict.row,
-                        message: row_message(&e),
+                        message: "A policy is kept or replaced, never added as new.".to_string(),
                     });
                     still_open.push(conflict);
+                    continue;
                 }
-                Err(e) => return Err(batch.end_on(e)),
+                // The row matched a record; it applies only to that record.
+                if record_uid(conn, conflict.existing).ok().as_deref()
+                    != Some(&conflict.existing_uid)
+                {
+                    unresolved.push(RowError {
+                        table: conflict.table,
+                        row: conflict.row,
+                        message: "The record this row matched has changed since the file was \
+                                  read. Import the file again."
+                            .to_string(),
+                    });
+                    continue;
+                }
+                let overwrite = action == "overwrite";
+                // The record saved (a policy is none: it is never mounted), and
+                // its warning.
+                let outcome: Result<(Option<RecordRef>, Option<String>), CommandError> =
+                    batch.row(|| match (&conflict.new_input, conflict.existing) {
+                        (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
+                            let mut input = (**input).clone();
+                            input.storage_location_id = own_location(
+                                conn,
+                                conflict.mounted_on.as_deref(),
+                                &conflict.locations,
+                            )?;
+                            let input = &input;
+                            let saved = if overwrite {
+                                replace(
+                                    conn,
+                                    RecordRef::Firearm(id),
+                                    &conflict.new_input,
+                                    with_mounted,
+                                    || firearm_ops::update_firearm(conn, id, input, true),
+                                )
+                            } else {
+                                firearm_ops::create_firearm(conn, input, true, None)
+                            };
+                            saved.and_then(|saved| {
+                                let message = original_marks_warning(conn, &saved)?;
+                                Ok((Some(RecordRef::Firearm(saved.id)), message))
+                            })
+                        }
+                        (
+                            PendingInput::Accessory(input),
+                            Target::Record(RecordRef::Accessory(id)),
+                        ) => {
+                            let mut input = (**input).clone();
+                            input.storage_location_id = own_location(
+                                conn,
+                                conflict.mounted_on.as_deref(),
+                                &conflict.locations,
+                            )?;
+                            let input = &input;
+                            let saved = if overwrite {
+                                replace(
+                                    conn,
+                                    RecordRef::Accessory(id),
+                                    &conflict.new_input,
+                                    with_mounted,
+                                    || accessory_ops::update_accessory(conn, id, input),
+                                )
+                            } else {
+                                accessory_ops::create_accessory(conn, input, None)
+                            };
+                            saved.map(|saved| (Some(RecordRef::Accessory(saved.id)), None))
+                        }
+                        // Only `overwrite` reaches here: `duplicate` was refused above.
+                        (PendingInput::Policy(input), Target::Policy(id)) => {
+                            let mut input = (**input).clone();
+                            input.storage_location_ids = location_ids(conn, &conflict.locations)?;
+                            insurance_ops::update_policy(conn, id, &input).map(|_| (None, None))
+                        }
+                        // A conflict's input and its record are of one kind.
+                        _ => Err(CommandError::new(
+                            "INTERNAL_ERROR",
+                            "An unexpected error occurred.",
+                        )),
+                    });
+                match outcome {
+                    Ok((saved, message)) => {
+                        resolved_count += 1;
+                        saved_count += 1;
+                        if let Some(message) = message {
+                            warnings.push(RowError {
+                                table: conflict.table,
+                                row: conflict.row,
+                                message,
+                            });
+                        }
+                        if let (Some(cell), Some(record)) = (&conflict.mounted_on, saved) {
+                            mount_requests.push(MountRequest {
+                                table: conflict.table,
+                                row: conflict.row,
+                                record,
+                                cell: cell.clone(),
+                                location_cell: conflict.locations.first().cloned(),
+                                saved_at: saved_count,
+                            });
+                        }
+                        batch.end_row(saved_count)?;
+                    }
+                    Err(e) if e.code == "VALIDATION_ERROR" => {
+                        unresolved.push(RowError {
+                            table: conflict.table,
+                            row: conflict.row,
+                            message: row_message(&e),
+                        });
+                        still_open.push(conflict);
+                    }
+                    Err(e) => return Err(batch.end_on(e)),
+                }
             }
+            batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
+            Ok(())
+        })();
+        if let Err(error) = saved {
+            return Err(batch.mount_saved_rows(&mut mount_requests, &outcomes, error));
         }
-        batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
