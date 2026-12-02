@@ -29,7 +29,6 @@ pub mod ops {
     use crate::services::machine_settings::MachineSettings;
     use crate::services::passphrase::Passphrase;
     use crate::services::passphrase_dialog::{self, Asked, Field, Request, Retry, Shape, Step};
-    use crate::services::restore::MAX_SOURCES;
     use crate::services::restore::compare::Action;
     use crate::services::restore::source::{Candidate, Phase};
     use crate::services::restore::{apply, compare};
@@ -54,17 +53,13 @@ pub mod ops {
         backup_path: &str,
     ) -> Result<RestoreSourceInfo, CommandError> {
         log::debug!("opening a restore source");
-        let (open_path, database_id, folder, open_count) = session.inspect(id, |open| {
+        let (open_path, database_id, folder) = session.inspect(id, |open| {
             Ok((
                 open.path.clone(),
                 open.database_id.clone(),
                 backup_settings(machine, open)?.folder,
-                open.restore_sources.len(),
             ))
         })?;
-        if open_count >= MAX_SOURCES {
-            return Err(CommandError::restore_too_many_sources(MAX_SOURCES));
-        }
         let chosen = Path::new(backup_path);
         let picked =
             if chosen.parent() == Some(folder.as_path()) {
@@ -143,18 +138,25 @@ pub mod ops {
             Some(result) => result?,
             None => ask_and_open(session, id, dialog, &backup, &attempt)?,
         };
-        let info = RestoreSourceInfo {
+        let mut info = RestoreSourceInfo {
             source_id: source.id(),
             made_at: source.made_at().map(str::to_owned),
             size_bytes: source.size_bytes(),
             upgraded: source.upgraded(),
+            closed_source_ids: Vec::new(),
         };
-        session.inspect_mut(id, |open| {
+        let (_, evicted) = session.inspect_mut(id, |open| {
             if session.lock_generation() != generation {
                 return Err(CommandError::passphrase_cancelled());
             }
-            open.restore_sources.install(source).map(|_| ())
+            Ok(open.restore_sources.install(source))
         })?;
+        // The one used least recently was closed to make room: the page is
+        // told which, and its copy is deleted off this thread (031 FR-006).
+        if let Some(evicted) = evicted {
+            info.closed_source_ids.push(evicted.id());
+            std::thread::spawn(move || drop(evicted));
+        }
         Ok(info)
     }
 

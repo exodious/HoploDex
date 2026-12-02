@@ -13,6 +13,9 @@ pub struct RestoreSourceInfo {
     pub size_bytes: u64,
     /// It was read through a temporary upgraded copy.
     pub upgraded: bool,
+    /// The backup opened least recently, closed to make room for this one
+    /// (at most five are open): its source id means nothing from now on.
+    pub closed_source_ids: Vec<u64>,
 }
 
 /// What a restore is about.

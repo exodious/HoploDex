@@ -25,8 +25,7 @@ with sizes),
   (rolled back, the backup made before it kept) and `UPGRADE_BACKUP_FAILED`
   (that backup couldn't be written, so nothing was upgraded),
 - and for 031's restore from a backup `RESTORE_SOURCE_CLOSED` (the source was
-  closed, locked away or never opened), `RESTORE_TOO_MANY_SOURCES` (eight are
-  open already) and `RESTORE_NOT_THIS_DATABASE` (the file is not a backup or copy
+  closed, locked away or never opened), and `RESTORE_NOT_THIS_DATABASE` (the file is not a backup or copy
   of the open database),
 - and for 011's Flatpak `LOCATION_OUT_OF_REACH` (a location outside what the
   Flatpak may reach, refused before anything is written and never overridable by

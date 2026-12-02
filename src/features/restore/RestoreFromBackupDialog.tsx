@@ -50,6 +50,9 @@ const PHASES: Record<RestoreSourceProgress["phase"], string> = {
   upgrading: "Bringing the copy up to date…",
 };
 
+const CLOSED_FOR_ROOM =
+  "Five backups are open at most, so the one used least recently was closed. Open it again to look in it.";
+
 const CLOSED_NOTE: Record<string, string> = {
   "screen-lock": "The screen locked, so the backups were closed. Open one again to continue.",
   sleep: "The computer went to sleep, so the backups were closed. Open one again to continue.",
@@ -131,7 +134,12 @@ export function RestoreFromBackupDialog({
     try {
       const info = await restoreService.openRestoreSource(scope, path);
       const backup = { path, info };
-      setOpened((now) => [...now, backup]);
+      // Past five, the backend closed the one used least recently (031 FR-006):
+      // choosing it again opens it again, and asks for its passphrase unless
+      // one is saved.
+      const closed = new Set(info.closedSourceIds);
+      setOpened((now) => [...now.filter((o) => !closed.has(o.info.sourceId)), backup]);
+      if (closed.size > 0) setNote(CLOSED_FOR_ROOM);
       show(backup);
     } catch (error) {
       if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED")) {

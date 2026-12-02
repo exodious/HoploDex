@@ -17,9 +17,23 @@ use crate::session::fingerprint::FileId;
 
 pub use source::RestoreSource;
 
-/// The most backups open at once (031 FR-006): each holds a keyed connection
-/// and its cached decrypted pages.
-pub const MAX_SOURCES: usize = 8;
+/// The most backups open at once (031 FR-006, the owner's choice): each holds
+/// a keyed connection and its cached decrypted pages. Opening one more closes
+/// the one used least recently; it is never refused.
+pub const MAX_SOURCES: usize = 5;
+
+/// A count that only goes up, to tell which source was used last.
+static USE_TICKS: AtomicU64 = AtomicU64::new(0);
+
+fn tick() -> u64 {
+    USE_TICKS.fetch_add(1, Ordering::Relaxed) + 1
+}
+
+/// A source and when it was last installed or read from.
+struct Slot {
+    source: RestoreSource,
+    last_used: AtomicU64,
+}
 
 /// The last source id handed out. Ids only go up within a run and `0` is
 /// never issued, so an id from before a lock means nothing to a later source.
@@ -38,45 +52,59 @@ pub(crate) fn next_source_id() -> u64 {
 /// research.md §7). It holds no passphrase and no backup's path.
 #[derive(Default)]
 pub struct RestoreSources {
-    sources: Vec<RestoreSource>,
+    slots: Vec<Slot>,
 }
 
 impl RestoreSources {
     pub fn len(&self) -> usize {
-        self.sources.len()
+        self.slots.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.sources.is_empty()
+        self.slots.is_empty()
     }
 
     /// Whether `file` is already open as a source.
     pub fn holds(&self, file: &FileId) -> bool {
-        self.sources.iter().any(|source| source.is_file(file))
+        self.slots.iter().any(|slot| slot.source.is_file(file))
     }
 
-    /// Keeps `source`, refusing a ninth.
-    pub fn install(&mut self, source: RestoreSource) -> Result<u64, CommandError> {
-        if self.sources.len() >= MAX_SOURCES {
-            return Err(CommandError::restore_too_many_sources(MAX_SOURCES));
-        }
+    /// Keeps `source` as the most recently used. At [`MAX_SOURCES`] the one
+    /// used least recently goes first and is returned with the new id, for the
+    /// caller to drop once it has let go of the session's mutex (securely
+    /// deleting a large temporary copy is not done while holding it).
+    pub fn install(&mut self, source: RestoreSource) -> (u64, Option<RestoreSource>) {
+        let evicted = if self.slots.len() >= MAX_SOURCES {
+            let oldest = self
+                .slots
+                .iter()
+                .enumerate()
+                .min_by_key(|(_, slot)| slot.last_used.load(Ordering::Relaxed))
+                .map(|(at, _)| at);
+            oldest.map(|at| self.slots.remove(at).source)
+        } else {
+            None
+        };
         let id = source.id();
-        self.sources.push(source);
-        Ok(id)
+        self.slots.push(Slot { source, last_used: AtomicU64::new(tick()) });
+        (id, evicted)
     }
 
     /// The source `id`, or `RESTORE_SOURCE_CLOSED`.
     pub fn get(&self, id: u64) -> Result<&RestoreSource, CommandError> {
-        self.sources
+        let slot = self
+            .slots
             .iter()
-            .find(|source| source.id() == id)
-            .ok_or_else(CommandError::restore_source_closed)
+            .find(|slot| slot.source.id() == id)
+            .ok_or_else(CommandError::restore_source_closed)?;
+        slot.last_used.store(tick(), Ordering::Relaxed);
+        Ok(&slot.source)
     }
 
     /// Takes every source out, for the caller to drop once it has let go of
     /// the session's mutex: securely deleting a large temporary copy is not
     /// done while holding it.
     pub fn take_all(&mut self) -> Vec<RestoreSource> {
-        std::mem::take(&mut self.sources)
+        std::mem::take(&mut self.slots).into_iter().map(|slot| slot.source).collect()
     }
 }

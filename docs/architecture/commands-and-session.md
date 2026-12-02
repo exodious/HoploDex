@@ -153,7 +153,7 @@ state.
 `close_restore_sources`, `list_restore_deleted`, `compare_restore`,
 `get_restore_thumbnail`, `apply_restore`) is scoped like the collection's
 commands. A backup is opened as a **restore source**: a read-only second
-connection kept in `OpenDatabase::restore_sources` (at most eight), beside the
+connection kept in `OpenDatabase::restore_sources` (at most five; a sixth closes the one used least recently), beside the
 `imports` store, so every path that drops the `OpenDatabase` (lock, idle lock,
 close, switch, restore, take-over, sleep, shutdown) closes the sources and deletes
 any temporary copy. A screen lock and a sleep close them even where the database

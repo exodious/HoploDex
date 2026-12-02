@@ -14,6 +14,9 @@ export interface RestoreSourceInfo {
   sizeBytes: number;
   /** Read through a temporary upgraded copy. */
   upgraded: boolean;
+  /** The backup used least recently, closed to make room for this one (five
+   * are open at most): its source id means nothing from now on. */
+  closedSourceIds: number[];
 }
 
 export interface RestoreSourceProgress {

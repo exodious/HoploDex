@@ -39,7 +39,7 @@ Everything in this feature that #31 would reuse is written against `RestoreSourc
 **Project Type**: desktop app (Tauri 2)
 **Performance Goals**: constitution IV and the spec's SC-004: the list of deleted records within 1 s of opening, a comparison or a restore without large attachments within 1 s, at 10,000 records in both
 **Constraints**: the backup is never written and its lock never taken from anything; the open database's own file is refused as a source; a passphrase is never kept ([research.md §1, §3](research.md))
-**Scale/Scope**: 10,000 firearms and 10,000 accessories (constitution IV); up to eight backups open at once
+**Scale/Scope**: 10,000 firearms and 10,000 accessories (constitution IV); up to five backups open at once
 
 ## Constitution Check
 
@@ -146,4 +146,4 @@ Check each issue's state first (`gh issue view <n> --json state`); comment only 
 
 ## Complexity Tracking
 
-No constitution violations. One engineering limit worth naming: at most eight backups open at once (a new open past it is refused), which bounds memory held by decrypted pages and keys; it is in the spec (FR-006), not a choice left open.
+No constitution violations. One limit worth naming: at most five backups open at once, which bounds memory held by decrypted pages and keys. It is the owner's choice (Clarifications, 2026-12-02): a sixth closes the least recently used one and is never refused.

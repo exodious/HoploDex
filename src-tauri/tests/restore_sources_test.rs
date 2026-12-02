@@ -128,6 +128,13 @@ impl World {
         self.open_source(backup, &Scripted::answering([Some((TEST_PASSPHRASE, None))])).unwrap()
     }
 
+    /// Whether the source `source_id` is still open.
+    pub(crate) fn is_open(&self, source_id: u64) -> bool {
+        self.session
+            .inspect(self.id(), |open| Ok(open.restore_sources.get(source_id).is_ok()))
+            .unwrap()
+    }
+
     pub(crate) fn source_count(&self) -> usize {
         self.session.inspect(self.id(), |open| Ok(open.restore_sources.len())).unwrap()
     }
@@ -226,25 +233,33 @@ fn a_backup_from_before_a_passphrase_change_opens_with_the_old_passphrase() {
     assert_eq!(world.source_count(), 2);
 }
 
-// 031 US3-2, FR-006: several are open at once, the first stays open, and a
-// ninth is refused.
+// 031 US3-2, FR-006: five are open at once, and a sixth closes the one used
+// least recently, never refusing: reading from one counts as using it.
 #[test]
-fn several_backups_stay_open_and_a_ninth_is_refused() {
+fn a_sixth_backup_closes_the_one_used_least_recently() {
     let world = World::new();
-    let mut first = None;
-    for days in 1..=8 {
-        let info = world.open_typed(&world.backup(days));
-        first.get_or_insert(info.source_id);
+    let ids: Vec<u64> =
+        (1..=5).map(|days| world.open_typed(&world.backup(days)).source_id).collect();
+    assert_eq!(world.source_count(), 5);
+    // The first was read from last, so the second is the one used least.
+    assert_eq!(world.with_source(ids[0], firearm_count), 0, "the first is still readable");
+
+    let sixth = world.open_typed(&world.backup(6));
+
+    assert_eq!(sixth.closed_source_ids, [ids[1]], "the one used least recently was closed");
+    assert_eq!(world.source_count(), 5, "never more than five");
+    assert!(!world.is_open(ids[1]));
+    for kept in [ids[0], ids[2], ids[3], ids[4], sixth.source_id] {
+        assert!(world.is_open(kept));
     }
-    assert_eq!(world.source_count(), 8);
-    assert_eq!(world.with_source(first.unwrap(), firearm_count), 0, "the first is still readable");
 
-    let err = world
-        .open_source(&world.backup(9), &Scripted::answering([Some((TEST_PASSPHRASE, None))]))
-        .unwrap_err();
-
-    assert_eq!(err.code, "RESTORE_TOO_MANY_SOURCES");
-    assert_eq!(world.source_count(), 8);
+    // The closed one opens again, as any backup does (the typed passphrase
+    // here), and closes the next one used least recently: the loop above read
+    // them in turn, so that is the first it read.
+    let again = world.open_typed(&world.backup(2));
+    assert_eq!(again.closed_source_ids, [ids[0]]);
+    assert_ne!(again.source_id, ids[1], "a closed source's id is never reused");
+    assert_eq!(world.source_count(), 5);
 }
 
 // 031 FR-007: the same backup is not opened twice.

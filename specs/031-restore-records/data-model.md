@@ -16,7 +16,7 @@ One backup, opened for reading while the database is open.
 | `size_bytes` | The backup file's length, for display. |
 | `opened_with_upgrade` | Whether it needed the temporary copy, for the dialog's note. |
 
-`RestoreSources` is the `Vec` of these (at most 8), with `open`, `get(source_id)`, `close_all`. It is created empty with the `OpenDatabase` and dropped with it. It holds no passphrase and no backup path: the dialog's list of backups comes from `list_backups`, and a picked file is held by the existing `Pick` mechanism until it is opened.
+`RestoreSources` is the `Vec` of these (at most 5, each with when it was last used, so a sixth closes the least recently used), with `open`, `get(source_id)`, `close_all`. It is created empty with the `OpenDatabase` and dropped with it. It holds no passphrase and no backup path: the dialog's list of backups comes from `list_backups`, and a picked file is held by the existing `Pick` mechanism until it is opened.
 
 **Lifecycle.** Created by `open_restore_source` (installed only if no lock, screen lock or sleep came while it was opened, and the `SessionId` is unchanged); read by the compare and apply commands; ended by `close_restore_sources`, by `restore_sources.close_all()` at a screen lock or sleep, and by dropping the `OpenDatabase` for every other end ([research.md §7](research.md)).
 

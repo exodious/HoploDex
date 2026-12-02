@@ -72,9 +72,13 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
       .mockReset()
       .mockReturnValue(() => {});
     vi.mocked(restoreService.closeRestoreSources).mockReset().mockResolvedValue(undefined);
-    vi.mocked(restoreService.openRestoreSource)
-      .mockReset()
-      .mockResolvedValue({ sourceId: 1, madeAt: BACKUP.madeAt, sizeBytes: 1, upgraded: false });
+    vi.mocked(restoreService.openRestoreSource).mockReset().mockResolvedValue({
+      sourceId: 1,
+      madeAt: BACKUP.madeAt,
+      sizeBytes: 1,
+      upgraded: false,
+      closedSourceIds: [],
+    });
     vi.mocked(restoreService.compareRestore).mockReset().mockResolvedValue(COMPARISON);
     vi.mocked(restoreService.applyRestore)
       .mockReset()
@@ -154,8 +158,20 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
       backups: [BACKUP, older],
     });
     vi.mocked(restoreService.openRestoreSource)
-      .mockResolvedValueOnce({ sourceId: 1, madeAt: BACKUP.madeAt, sizeBytes: 1, upgraded: false })
-      .mockResolvedValueOnce({ sourceId: 2, madeAt: older.madeAt, sizeBytes: 1, upgraded: false });
+      .mockResolvedValueOnce({
+        sourceId: 1,
+        madeAt: BACKUP.madeAt,
+        sizeBytes: 1,
+        upgraded: false,
+        closedSourceIds: [],
+      })
+      .mockResolvedValueOnce({
+        sourceId: 2,
+        madeAt: older.madeAt,
+        sizeBytes: 1,
+        upgraded: false,
+        closedSourceIds: [],
+      });
     vi.mocked(restoreService.listRestoreDeleted)
       .mockResolvedValueOnce({
         firearms: [{ backupId: 9, label: "Ruger 10/22", photoCount: 0, documentCount: 0 }],
@@ -176,6 +192,67 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
     await screen.findByRole("alert");
     expect(screen.queryByText(/Ruger 10\/22/)).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Restore…" })).not.toBeInTheDocument();
+  });
+
+  it("drops a backup the backend closed to make room, says so, and opens it again when chosen", async () => {
+    const older = {
+      ...BACKUP,
+      path: "/b/Mine 2026-10-01 090000 3fa2c9d1.hoplodex",
+      fileName: "Mine 2026-10-01 090000 3fa2c9d1.hoplodex",
+      madeAt: "2026-10-01T09:00:00",
+    };
+    vi.mocked(databasesService.listBackups).mockResolvedValue({
+      folder: "/b",
+      available: true,
+      backups: [BACKUP, older],
+    });
+    vi.mocked(restoreService.openRestoreSource)
+      .mockReset()
+      .mockResolvedValueOnce({
+        sourceId: 1,
+        madeAt: BACKUP.madeAt,
+        sizeBytes: 1,
+        upgraded: false,
+        closedSourceIds: [],
+      })
+      .mockResolvedValueOnce({
+        sourceId: 2,
+        madeAt: older.madeAt,
+        sizeBytes: 1,
+        upgraded: false,
+        closedSourceIds: [1],
+      })
+      .mockResolvedValueOnce({
+        sourceId: 3,
+        madeAt: BACKUP.madeAt,
+        sizeBytes: 1,
+        upgraded: false,
+        closedSourceIds: [],
+      });
+    vi.mocked(restoreService.listRestoreDeleted).mockResolvedValue({
+      firearms: [],
+      accessories: [],
+      policies: [],
+    });
+    const user = userEvent.setup();
+    renderDialog({ subject: undefined });
+
+    await user.click((await screen.findAllByRole("radio"))[0]!);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(await screen.findByRole("button", { name: "Choose another backup" }));
+    await user.click(screen.getAllByRole("radio")[1]!);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(await screen.findByRole("button", { name: "Choose another backup" }));
+
+    expect(screen.getByText(/the one used least recently was closed/)).toBeInTheDocument();
+    expect(screen.getAllByText(/\(open\)/)).toHaveLength(1);
+    await user.click(screen.getAllByRole("radio")[0]!);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(restoreService.openRestoreSource).toHaveBeenCalledTimes(3);
+    expect(restoreService.openRestoreSource).toHaveBeenLastCalledWith(
+      expect.anything(),
+      BACKUP.path,
+    );
   });
 
   it("closes the opened backups when the window goes away, and a new window starts with none", async () => {

@@ -153,17 +153,6 @@ impl CommandError {
         )
     }
 
-    /// 031 FR-006.
-    pub fn restore_too_many_sources(most: usize) -> Self {
-        Self::new(
-            "RESTORE_TOO_MANY_SOURCES",
-            format!(
-                "{most} backups are open already. Close this window and start again to look in \
-                 another."
-            ),
-        )
-    }
-
     /// 031 FR-002, FR-007: a backup of a different database.
     pub fn restore_not_this_database() -> Self {
         Self::new(
