@@ -195,6 +195,7 @@ A collector exports their full collection (including photographs) to a standard 
   _Amended by [spec 005](../005-regulated-item-types/spec.md): the Suppressor type has its own generic thumbnail._
   _Amended by [spec 006](../006-accessory-links/spec.md): applies to accessories too (006 FR-007a, FR-016, FR-020)._
 - **FR-010**: System MUST allow the user to attach arbitrary documents (e.g., PDF files) to a firearm record and reopen them from the record (see FR-035 for the handling of temporary decrypted copies).
+  _Amended 2026-12-02: listing a record's documents read every file whole, since a document's name, type and date are stored after its bytes (about 2 s for 1,000 MiB); `0009_document_indexes.sql` widens the owner indexes to hold them, so the list reads the index alone (`query_plan_test.rs`)._
   _Amended by [spec 006](../006-accessory-links/spec.md): applies to accessories too (006 FR-007a, FR-016, FR-020)._
   _Amended by [spec 007](../007-document-preview/spec.md): only document types can be attached as documents (FR-016); opening a document previews it in the application by default, and opening it in another program takes a confirmation (FR-001, FR-008, FR-013)._
   _Amended 2026-10-11: a firearm or an accessory has at most 50 documents, counted apart from its photographs (FR-007). One more is refused (`ATTACHMENT_LIMIT_REACHED`) and nothing is stored; a batch attaches those up to the limit and says how many were not attached. At the limit the record's Attach control is disabled and its drop strip says why._

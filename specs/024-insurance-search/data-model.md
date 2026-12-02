@@ -14,6 +14,8 @@ Triggers: `insurance_policies_fts_after_insert`, `_after_delete`, `_after_update
 
 From `(policy_id)` to `(policy_id, original_filename)`, still `WHERE policy_id IS NOT NULL` (research.md §6).
 
+_Amended 2026-12-02: `0009_document_indexes` widens it again, to `(policy_id, original_filename, mime_type, created_at)`, so a policy's document list reads the index alone (see [001 FR-010](../001-firearms-inventory/spec.md))._
+
 ## Reused
 
 - `document_names_fts` (007, 019): already holds every document's name, a policy's included.

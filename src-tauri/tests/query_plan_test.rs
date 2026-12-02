@@ -152,3 +152,59 @@ fn the_photo_reads_come_from_the_indexes_alone() {
     covered("a photo by id", &photo_ops::summary_by_id_sql(), "idx_photos_summary");
     covered("the restore thumbnail", restore_ops::RESTORE_THUMBNAIL_SQL, "idx_photos_summary");
 }
+
+// ---- #324: the collection and Accessories pages' short searches ----
+
+/// A short search reads each record's own documents' names from the index
+/// alone, never from rows whose file bytes come before the name.
+#[test]
+fn the_short_searches_read_document_names_from_the_index_alone() {
+    let db = TestDb::new();
+    for (page, sql, index) in [
+        (
+            "collection",
+            format!(
+                "SELECT f.id FROM firearms f WHERE {}",
+                hoplodex_lib::commands::firearms::ops::OWN_DOCUMENT_NAME_LIKE_SQL
+            ),
+            "idx_document_attachments_firearm",
+        ),
+        (
+            "Accessories",
+            format!(
+                "SELECT a.id FROM accessories a WHERE {}",
+                hoplodex_lib::commands::accessories::ops::OWN_DOCUMENT_NAME_LIKE_SQL
+            ),
+            "idx_document_attachments_accessory",
+        ),
+    ] {
+        let plan = plan(&db.conn, &sql);
+        assert!(
+            plan.iter().any(|step| step.contains(&format!("COVERING INDEX {index}"))),
+            "{page}: {plan:#?}"
+        );
+    }
+}
+
+// ---- A record's document list ----
+
+/// The list reads each owner's documents from the index alone, never from rows
+/// whose file bytes come before the name, type and date: 1,000 MiB of documents
+/// took about 2 s to list before.
+#[test]
+fn the_document_list_reads_the_index_alone() {
+    use hoplodex_lib::commands::documents::ops::list_documents_sql;
+    use hoplodex_lib::models::record::DocumentOwner;
+    let db = TestDb::new();
+    for (owner, index) in [
+        (DocumentOwner::Firearm(1), "idx_document_attachments_firearm"),
+        (DocumentOwner::Accessory(1), "idx_document_attachments_accessory"),
+        (DocumentOwner::Policy(1), "idx_document_attachments_policy"),
+    ] {
+        let plan = plan(&db.conn, &list_documents_sql(owner));
+        assert!(
+            plan.iter().any(|step| step.contains(&format!("COVERING INDEX {index}"))),
+            "{plan:#?}"
+        );
+    }
+}
