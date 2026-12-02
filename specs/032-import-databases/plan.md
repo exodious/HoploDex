@@ -139,4 +139,4 @@ Check each issue's state first (`gh issue view <n> --json state`); comment only 
 
 ## Complexity Tracking
 
-No constitution violations. Limits: none of its own (owner, Q8). One open limit is the owner's: how many rows the selection list draws at once (decisions-2 question 1); the code has none until they answer. The five open sources are 031's, shared with backups.
+No constitution violations. Limits: none of its own (owner, Q8). The one limit is the owner's answer to the selection screen (decisions-2 question 1, answered 1A): the list draws at most 200 rows at a time (`MAX_ROWS`), and a search finds the rest. The five open sources are 031's, shared with backups.

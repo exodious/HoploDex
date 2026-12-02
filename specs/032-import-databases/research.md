@@ -1,6 +1,6 @@
 # Research: Import Records from Other HoploDex Databases
 
-Decisions, with what was checked in the code on 2026-12-02 and what else was considered. The owner's decisions are in the spec's Clarifications and are not reopened here. Items marked **pending** wait for the owner's answer on the selection screen (`data/hoplodex-031-import-databases/decisions-2.md`); nothing is built to them.
+Decisions, with what was checked in the code on 2026-12-02 and what else was considered. The owner's decisions are in the spec's Clarifications and are not reopened here. Items once marked **pending** waited for the owner's answer on the selection screen (`data/hoplodex-031-import-databases/decisions-2.md`); they are answered (see the spec's Clarifications), and what was built follows those answers.
 
 ## §1. The source: 031's, with an origin
 
