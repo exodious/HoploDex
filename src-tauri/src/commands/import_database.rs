@@ -223,12 +223,12 @@ pub async fn list_import_records(
 pub async fn check_import(
     source_id: u64,
     choices: Vec<crate::models::import_database::ImportChoice>,
-    answers: crate::models::import_database::ImportAnswers,
     session: ScopedSession,
 ) -> Result<crate::models::import_database::ImportCheck, CommandError> {
     let (open, id) = (session.session.clone(), session.id);
+    // The questions are asked, not answered, here: a check assumes no policy is copied.
     tauri::async_runtime::spawn_blocking(move || {
-        ops::check_import(&open, id, source_id, &choices, &answers)
+        ops::check_import(&open, id, source_id, &choices, &Default::default())
     })
     .await
     .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not check the import: {e}")))?

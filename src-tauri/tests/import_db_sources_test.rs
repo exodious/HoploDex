@@ -58,7 +58,12 @@ impl Other {
         lifecycle::create(&session, &machine, &path, passphrase).unwrap();
         let database_id =
             session.inspect(session.current_id(), |o| Ok(o.database_id.clone())).unwrap();
-        session.write(session.current_id(), |conn| Ok(seed(conn))).unwrap();
+        session
+            .write(session.current_id(), |conn| {
+                seed(conn);
+                Ok(())
+            })
+            .unwrap();
         lifecycle::close_normal(
             &session,
             session.current_id(),

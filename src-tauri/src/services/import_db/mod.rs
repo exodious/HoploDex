@@ -28,6 +28,12 @@ struct Rec {
 
 type Key = (Kind, i64);
 
+/// The items on each host, and which records are items.
+type Graph = (HashMap<Key, Vec<Key>>, HashSet<Key>);
+
+/// A mount's item firearm and accessory, host firearm and accessory (one of each pair).
+type MountRow = (Option<i64>, Option<i64>, Option<i64>, Option<i64>);
+
 fn load(source: &Connection, kind: Kind) -> Result<Vec<Rec>, CommandError> {
     let sql = match kind {
         Kind::Firearm => "SELECT id, make, model, nickname, serial_number FROM firearms",
@@ -60,10 +66,8 @@ fn load(source: &Connection, kind: Kind) -> Result<Vec<Rec>, CommandError> {
 }
 
 /// Every mount of the source: the items on each host, and which records are items.
-fn mount_graph(
-    source: &Connection,
-) -> Result<(HashMap<Key, Vec<Key>>, HashSet<Key>), CommandError> {
-    let rows: Vec<(Option<i64>, Option<i64>, Option<i64>, Option<i64>)> = source
+fn mount_graph(source: &Connection) -> Result<Graph, CommandError> {
+    let rows: Vec<MountRow> = source
         .prepare(
             "SELECT item_firearm_id, item_accessory_id, host_firearm_id, host_accessory_id
              FROM mounts ORDER BY id",
