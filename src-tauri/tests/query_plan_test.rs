@@ -140,3 +140,26 @@ fn the_short_searches_read_document_names_from_the_index_alone() {
         );
     }
 }
+
+// ---- A record's document list ----
+
+/// The list reads each owner's documents from the index alone, never from rows
+/// whose file bytes come before the name, type and date: 1 GiB of documents
+/// took about 2 s to list before.
+#[test]
+fn the_document_list_reads_the_index_alone() {
+    use hoplodex_lib::commands::documents::ops::list_documents_sql;
+    use hoplodex_lib::models::record::DocumentOwner;
+    let db = TestDb::new();
+    for (owner, index) in [
+        (DocumentOwner::Firearm(1), "idx_document_attachments_firearm"),
+        (DocumentOwner::Accessory(1), "idx_document_attachments_accessory"),
+        (DocumentOwner::Policy(1), "idx_document_attachments_policy"),
+    ] {
+        let plan = plan(&db.conn, &list_documents_sql(owner));
+        assert!(
+            plan.iter().any(|step| step.contains(&format!("COVERING INDEX {index}"))),
+            "{plan:#?}"
+        );
+    }
+}
