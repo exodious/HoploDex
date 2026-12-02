@@ -59,6 +59,7 @@ mod import_dates_sheets_test;
 mod import_db_apply_test;
 mod import_db_budget_test;
 mod import_db_list_test;
+mod import_db_locations_test;
 mod import_db_lock_test;
 mod import_db_policy_test;
 mod import_db_sources_test;
