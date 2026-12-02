@@ -5,6 +5,8 @@ import {
   back,
   browser,
   choose,
+  clickEl,
+  dialogFieldError,
   expect,
   goTo,
   groupBy,
@@ -32,6 +34,7 @@ import {
   selectionStatus,
   shownDay,
 } from "../support/review";
+import { addLocation, clickRowButton, groupTitles, locationRow } from "../support/locations";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -712,3 +715,137 @@ async function staleLine(): Promise<string> {
       .trim(),
   );
 }
+
+describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
+  async function recordPageLocation(): Promise<string> {
+    return titleBlock("Storage location");
+  }
+
+  it("adds two locations and refuses a name that is taken (029 US1-1, FR-001)", async () => {
+    await goTo("Locations");
+    await $("h2.hd-empty__title").waitForExist();
+    await addLocation("LocHome", "Main safe");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await addLocation("LocCabin");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    expect(await locationRow("LocHome")).toContain("Main safe");
+    expect(await locationRow("LocCabin")).toContain("Nothing kept here");
+
+    await clickButton("Add storage location");
+    await $('[role="dialog"]').waitForExist();
+    await fill("Name", " lochome ");
+    await clickButton("Add storage location", { settles: false });
+    await browser.waitUntil(async () => (await dialogFieldError("Name")) !== null);
+    expect(await dialogFieldError("Name")).toBe("A storage location with this name already exists.");
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+  });
+
+  it("sets a firearm's location in its form, then groups, filters and finds by it (029 US1-2, FR-006)", async () => {
+    await goTo("Collection");
+    await search("");
+    await openRecordNamed("BrowseSig P226");
+    expect(await recordPageLocation()).toBe("No storage location");
+    await clickButton("Edit");
+    await selectOption("Storage location", "LocCabin");
+    await clickButton("Save changes");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await browser.waitUntil(async () => (await recordPageLocation()) === "LocCabin");
+    await back();
+
+    await groupBy("Storage location");
+    expect(await groupTitles()).toEqual(["LocCabin", "No storage location"]);
+    await groupBy("None");
+
+    await filterBy("Storage location", "LocCabin");
+    await browser.waitUntil(async () => (await listedNames()).join() === "BrowseSig P226", {
+      timeoutMsg: `the location filter listed ${(await listedNames()).join(", ")}`,
+    });
+    await clickButton("Reset all");
+
+    await search("loccab");
+    await browser.waitUntil(async () => (await listedNames()).join() === "BrowseSig P226");
+    await search("");
+  });
+
+  it("moves what is mounted with its host, and keeps it there when unmounted (029 US1-3, FR-004)", async () => {
+    const listed = (await invokeCommand("list_firearms", {
+      input: { query: "BrowseSig" },
+    })) as { groups: { firearms: { id: number }[] }[] };
+    const host = listed.groups[0].firearms[0].id;
+    const optic = await createDatedOptic({ make: "LocE2E", model: "Red dot" });
+    await invokeCommand("mount_record", {
+      input: { item: { kind: "accessory", id: optic }, host: { kind: "firearm", id: host } },
+    });
+    await goTo("Accessories");
+    await search("");
+    await openRecordNamed("LocE2E Red dot");
+    expect(await titleBlock("Storage location")).toBe("LocCabin");
+    await back();
+
+    await invokeCommand("mount_record", {
+      input: { item: { kind: "accessory", id: optic }, host: null },
+    });
+    await goTo("Accessories");
+    await openRecordNamed("LocE2E Red dot");
+    // Unmounting writes nothing: it stays where its host was.
+    expect(await titleBlock("Storage location")).toBe("LocCabin");
+    await back();
+  });
+
+  it("moves selected records from the selection bar, says what it did, and undoes it (029 US1-5, FR-005)", async () => {
+    await goTo("Collection");
+    await search("");
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    await (await selectionBox("BrowseMossberg 500-Browse")).click();
+    await clickButton("Move to location…");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("Move to", "LocHome");
+    await clickButton("Move");
+    await browser.waitUntil(
+      async () => (await selectionStatus()).startsWith("Moved 2 records to LocHome."),
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    await filterBy("Storage location", "LocHome");
+    await browser.waitUntil(async () => (await listedNames()).length === 2);
+    await clickButton("Reset all");
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    await filterBy("Storage location", "No storage location");
+    await browser.waitUntil(
+      async () => !(await listedNames()).includes("BrowseSig P226") && (await listedNames()).length > 2,
+    );
+    expect(await listedNames()).toEqual(
+      expect.arrayContaining(["BrowseRuger 10-22-Browse", "BrowseMossberg 500-Browse"]),
+    );
+    await clickButton("Reset all");
+  });
+
+  it("adds records to a location from its row, and deleting it asks where they go (029 US1-4, US1-6, FR-003, FR-005)", async () => {
+    await goTo("Locations");
+    await clickRowButton("LocHome", "Add firearms and accessories…");
+    await $('[role="dialog"]').waitForExist();
+    await fill("Search", "Ruger");
+    await clickEl('input[type="checkbox"], button[role="checkbox"]');
+    await browser.waitUntil(async () =>
+      (await $('[role="dialog"]').getText()).includes("Move 1 item to LocHome"),
+    );
+    await clickButton("Move 1 item to LocHome");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    expect(await locationRow("LocHome")).toContain("1 firearm");
+
+    await clickRowButton("LocHome", "Delete LocHome");
+    await $('[role="alertdialog"]').waitForExist();
+    expect(await $('[role="alertdialog"]').getText()).toContain("1 firearm");
+    await choose("Leave with no location");
+    await clickButton("Delete storage location");
+    await $('[role="alertdialog"]').waitForExist({ reverse: true });
+    expect(await locationRow("LocHome")).toBeNull();
+    // Nothing was deleted with it.
+    await goTo("Collection");
+    await search("Ruger");
+    expect(await listedNames()).toEqual(["BrowseRuger 10-22-Browse"]);
+    await search("");
+  });
+});
