@@ -91,7 +91,13 @@ body reads, or an edit leaves the record's earlier text in the index
 accessory or an insurance policy (`firearm_id`, `accessory_id`, `policy_id`,
 each `ON DELETE CASCADE`, and a `CHECK` that one is set). The policy column came
 in `0004_policy_documents`, the first step after 0.1.0 and the first to rebuild
-a table the way `db/migrations/README.md` shows.
+a table the way `db/migrations/README.md` shows. A row stores a document's name,
+type and date after its bytes, so reading them from the row reads the whole file
+first. Each owner's index therefore holds them (`idx_document_attachments_*` on
+the owner, `original_filename`, `mime_type`, `created_at`; `0005_policy_search`
+and `0009_document_indexes`), and the short searches, `list_documents` and the
+restore comparison read the index alone (`tests/query_plan_test.rs`). A query
+that needs another of the table's columns must widen the index in a new step.
 
 `app_state.last_saved_version` records the build (`APP_VERSION` in `lib.rs`,
 kept equal to `tauri.conf.json` and `package.json` by

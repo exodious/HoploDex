@@ -52,10 +52,6 @@ pub struct DocumentInfo {
 }
 
 impl DocumentInfo {
-    /// The columns [`DocumentInfo::from_row`] reads.
-    pub const COLUMNS: &str =
-        "id, firearm_id, accessory_id, policy_id, original_filename, mime_type, created_at";
-
     pub fn from_row(row: &Row<'_>) -> rusqlite::Result<Self> {
         Ok(Self {
             id: row.get("id")?,
