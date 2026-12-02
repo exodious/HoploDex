@@ -2858,6 +2858,7 @@ pub mod ops {
             if self.conn.is_autocommit() {
                 self.open = None;
                 self.rows = 0;
+                self.saved = self.committed;
             }
             // A row rolled back with its batch has no record to mount.
             requests.retain(|request| request.saved_at <= self.committed);
