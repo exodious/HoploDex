@@ -145,6 +145,7 @@ describe("DatabaseMenu (003 contracts/ui-databases.md §4)", () => {
       "Database settings…",
       "Change passphrase…",
       "Restore from a backup…",
+      "Restore records from a backup…",
       "About databases and security",
       "About HoploDex",
     ]);

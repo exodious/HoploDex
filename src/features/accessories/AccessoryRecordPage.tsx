@@ -13,6 +13,7 @@ import { DisposeDialog } from "../firearms/DisposeDialog";
 import { verifiedValue } from "../browse/reviewWords";
 import { Fact, PlateFigure, TextBlock, TitleCell } from "../firearms/FirearmRecordPage";
 import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
+import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { RestoreDialog } from "../firearms/RestoreDialog";
 import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
 import type { DisposeInput, ReverseDispositionInput } from "../firearms/types";
@@ -42,7 +43,8 @@ import type { Accessory, AccessoryDetail, AccessoryInput } from "./types";
 import "../firearms/record.css";
 import "./accessories.css";
 
-type RecordDialog = "edit" | "dispose" | "restore" | "delete" | "coverage" | "mountNew";
+type RecordDialog =
+  "edit" | "dispose" | "restore" | "restoreBackup" | "delete" | "coverage" | "mountNew";
 
 export interface AccessoryRecordPageProps {
   id: number;
@@ -253,6 +255,9 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
             Mark disposed
           </Button>
         )}
+        <Button size={size} icon="archive" onClick={() => setDialog("restoreBackup")}>
+          Restore from backup…
+        </Button>
         <Button size={size} variant="ghost" icon="trash" onClick={() => setDialog("delete")}>
           Delete
         </Button>
@@ -534,6 +539,15 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
         mount={accessory.mount}
         onMountChanged={refresh}
       />
+
+      {dialog === "restoreBackup" && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={(isOpen) => !isOpen && setDialog(null)}
+          subject={{ kind: "accessory", id, name }}
+          onRestored={() => void handleMediaChanged()}
+        />
+      )}
 
       <RestoreDialog
         open={dialog === "restore"}

@@ -904,7 +904,14 @@ fn remove_partial(partial: &Path) {
     if let Err(err) = secure_delete::secure_delete_file(partial)
         && err.kind() != io::ErrorKind::NotFound
     {
-        log::warn!("could not remove {}: {err}", crate::logging::place(partial));
+        // A file another program had open is left by the secure delete. The
+        // partial is an encrypted copy and nothing sweeps it once its record
+        // is cleared, so it is unlinked instead.
+        if let Err(err) = fs::remove_file(partial)
+            && err.kind() != io::ErrorKind::NotFound
+        {
+            log::warn!("could not remove {}: {err}", crate::logging::place(partial));
+        }
     }
     remove_journal(partial);
 }

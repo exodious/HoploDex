@@ -227,6 +227,75 @@ fn clearing_opened_documents_overwrites_then_removes_each_copy() {
     );
 }
 
+/// A copy another program has open (sharing read and delete, not write, which
+/// refuses the overwrite) is left in place and reported, not removed: the
+/// next sweep, once the program lets go, overwrites and removes it (001
+/// FR-035). Windows only: no other OS lets a program keep a file from being
+/// opened for writing.
+#[cfg(windows)]
+#[test]
+fn a_copy_another_program_has_open_is_left_for_the_next_sweep() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let scratch = tempfile::TempDir::new().unwrap();
+    let opened = scratch.path().join("opened-documents");
+    std::fs::create_dir_all(opened.join("1")).unwrap();
+    let copy = opened.join("1").join("receipt.pdf");
+    std::fs::write(&copy, SAMPLE_PDF_BYTES).unwrap();
+    let mut survivor = std::fs::File::open(&copy).unwrap();
+    // FILE_SHARE_READ | FILE_SHARE_DELETE
+    let holder = std::fs::OpenOptions::new().read(true).share_mode(1 | 4).open(&copy).unwrap();
+
+    let leftovers = document_ops::clear_opened_documents(&opened);
+
+    assert_eq!(leftovers, vec![copy.clone()]);
+    assert!(copy.exists(), "the copy stays until it can be overwritten");
+
+    drop(holder);
+    assert!(document_ops::clear_opened_documents(&opened).is_empty());
+    assert!(!opened.exists());
+    let mut remaining = Vec::new();
+    std::io::Read::read_to_end(&mut survivor, &mut remaining).unwrap();
+    assert_eq!(remaining.len(), SAMPLE_PDF_BYTES.len());
+    assert!(
+        remaining.iter().all(|&b| b == 0),
+        "contents were overwritten before the file was unlinked"
+    );
+}
+
+/// A program that lets go of the copy within the retry window doesn't stop
+/// the overwrite: one sweep clears it.
+#[cfg(windows)]
+#[test]
+fn a_copy_another_program_has_open_only_briefly_is_cleared_by_the_same_sweep() {
+    use std::os::windows::fs::OpenOptionsExt;
+
+    let scratch = tempfile::TempDir::new().unwrap();
+    let opened = scratch.path().join("opened-documents");
+    std::fs::create_dir_all(opened.join("1")).unwrap();
+    let copy = opened.join("1").join("receipt.pdf");
+    std::fs::write(&copy, SAMPLE_PDF_BYTES).unwrap();
+    let mut survivor = std::fs::File::open(&copy).unwrap();
+    let holder = std::fs::OpenOptions::new().read(true).share_mode(1 | 4).open(&copy).unwrap();
+    let release = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(200));
+        drop(holder);
+    });
+
+    let leftovers = document_ops::clear_opened_documents(&opened);
+    release.join().unwrap();
+
+    assert!(leftovers.is_empty());
+    assert!(!opened.exists());
+    let mut remaining = Vec::new();
+    std::io::Read::read_to_end(&mut survivor, &mut remaining).unwrap();
+    assert_eq!(remaining.len(), SAMPLE_PDF_BYTES.len());
+    assert!(
+        remaining.iter().all(|&b| b == 0),
+        "contents were overwritten before the file was unlinked"
+    );
+}
+
 #[test]
 fn clearing_a_missing_opened_documents_folder_is_a_no_op() {
     let scratch = tempfile::TempDir::new().unwrap();

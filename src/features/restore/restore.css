@@ -1,0 +1,104 @@
+/* Restoring records from a backup (031). Built on the shared table, banner and
+ * field classes; only what is specific to a comparison is here. */
+.hd-restore-compare {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.hd-restore-compare__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.hd-restore-compare h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.hd-restore-table th,
+.hd-restore-table td {
+  vertical-align: top;
+  text-align: start;
+}
+.hd-restore-table tbody th {
+  font-weight: 600;
+}
+.hd-restore-attachments,
+.hd-restore-staying {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-restore-attachments li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+.hd-restore-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 4px;
+}
+.hd-restore-question {
+  border: 1px solid var(--border, #c8c8c8);
+  border-radius: 6px;
+  padding: var(--space-3, 12px);
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-restore-question legend {
+  font-weight: 600;
+  padding-inline: 4px;
+}
+.hd-restore-question label {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: flex-start;
+}
+.hd-restore-fields {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 4px 16px;
+  margin: 0;
+}
+.hd-restore-fields > div {
+  display: contents;
+}
+.hd-restore-fields dt {
+  font-weight: 600;
+}
+.hd-restore-fields dd {
+  margin: 0;
+}
+.hd-restore-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-restore-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+.hd-restore-backups {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  border: 0;
+  padding: 0;
+  margin: 0;
+}
+.hd-restore-backups label {
+  display: flex;
+  gap: var(--space-2, 8px);
+  align-items: center;
+}

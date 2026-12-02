@@ -36,6 +36,8 @@ pub enum Pick {
     UpgradeBackupFolder,
     /// A database file to open.
     DatabaseFile,
+    /// A backup file to restore records from (031 FR-002).
+    BackupFile,
 }
 
 /// Asks the user. Blocks until they answer, so a caller must not hold the
@@ -75,6 +77,13 @@ impl<R: tauri::Runtime> Chooser for NativeChooser<R> {
             Pick::DatabaseFile => dialog
                 .set_title("Open a database file")
                 .add_filter("HoploDex databases", &["hoplodex"])
+                .add_filter("All files", &["*"])
+                .blocking_pick_file()
+                .into_iter()
+                .collect(),
+            Pick::BackupFile => dialog
+                .set_title("Choose a backup file")
+                .add_filter("HoploDex backups", &["hoplodex"])
                 .add_filter("All files", &["*"])
                 .blocking_pick_file()
                 .into_iter()
@@ -165,6 +174,7 @@ fn show_in_sandbox(
 
     let (title, action, accept) = match pick {
         Pick::DatabaseFile => ("Open a database file", FileChooserAction::Open, "_Open"),
+        Pick::BackupFile => ("Choose a backup file", FileChooserAction::Open, "_Open"),
         _ => (folder_title(pick), FileChooserAction::SelectFolder, "_Select"),
     };
     let dialog = gtk::FileChooserDialog::with_buttons(
@@ -181,7 +191,7 @@ fn show_in_sandbox(
     if let Some(first) = folders.first() {
         dialog.set_current_folder(first);
     }
-    if pick == Pick::DatabaseFile {
+    if matches!(pick, Pick::DatabaseFile | Pick::BackupFile) {
         for (name, pattern) in [("HoploDex databases", "*.hoplodex"), ("All files", "*")] {
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(name));
@@ -283,6 +293,7 @@ mod tests {
         for pick in [
             Pick::DatabaseFolder,
             Pick::DatabaseFile,
+            Pick::BackupFile,
             Pick::BackupFolder,
             Pick::UpgradeBackupFolder,
         ] {

@@ -22,6 +22,7 @@ pub mod passphrase_dialog;
 pub mod preview;
 pub mod record_id;
 pub mod registration;
+pub mod restore;
 pub mod review_dates;
 pub mod sandbox;
 pub mod scratch;

@@ -41,6 +41,10 @@ text_enum!(OperationKind {
     // `upgrade_database`; only the backup phase can be stopped (009
     // data-model.md "OperationKind").
     Upgrade => "upgrade",
+    // 031: opening a backup as a restore source (a copy and upgrade of an
+    // older layout can take a while), and applying a restore.
+    OpenRestoreSource => "openRestoreSource",
+    RestoreRecords => "restoreRecords",
 });
 
 text_enum!(DraftKind {

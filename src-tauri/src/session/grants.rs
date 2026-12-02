@@ -48,6 +48,9 @@ pub enum PickKind {
     /// A database file to open (`choose_database_file`), taken by its path,
     /// since the chooser's list shows and opens it by path.
     DatabaseFile,
+    /// A backup file to restore records from (`choose_restore_backup_file`,
+    /// 031 FR-002), taken by its path as `DatabaseFile` is.
+    BackupFile,
 }
 
 struct Dropped {

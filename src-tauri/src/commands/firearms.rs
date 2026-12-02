@@ -796,6 +796,21 @@ pub mod ops {
         input: &FirearmInput,
         confirmed_warnings: bool,
     ) -> Result<Firearm, CommandError> {
+        update_firearm_excusing(conn, id, input, confirmed_warnings, None)
+    }
+
+    /// [`update_firearm`] where `excuse`, when given, is the record whose
+    /// entry-text values the save is excused from the entry rules for, as the
+    /// stored record's are: a restore passes the stored record with the
+    /// backup's values it brings back, which an unchanged older value is
+    /// excused as an edit that leaves it alone (031 research.md §6).
+    pub fn update_firearm_excusing(
+        conn: &Connection,
+        id: i64,
+        input: &FirearmInput,
+        confirmed_warnings: bool,
+        excuse: Option<&Firearm>,
+    ) -> Result<Firearm, CommandError> {
         let input = &input.normalized();
         // A missing record is reported by the update below, after the
         // checks, as before.
@@ -807,7 +822,7 @@ pub mod ops {
             )
             .optional()
             .map_err(CommandError::from_db)?;
-        validate_firearm_input(input, stored.as_ref())?;
+        validate_firearm_input(input, excuse.or(stored.as_ref()))?;
         check_fields_apply(conn, input)?;
         check_registration_class(conn, input)?;
         check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;

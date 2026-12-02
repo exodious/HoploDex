@@ -347,7 +347,7 @@ pub fn exists(conn: &Connection, record: RecordRef) -> Result<bool, CommandError
     Ok(status_of(conn, record)?.is_some())
 }
 
-fn is_active(conn: &Connection, record: RecordRef) -> Result<bool, CommandError> {
+pub fn is_active(conn: &Connection, record: RecordRef) -> Result<bool, CommandError> {
     Ok(status_of(conn, record)? == Some(FirearmStatus::Active))
 }
 

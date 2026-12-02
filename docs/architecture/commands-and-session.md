@@ -146,3 +146,20 @@ the session's staged draft), `notOpened` (back to unresolved) or `discard`, and
 a session that ends in either state leaves the row for the next open.
 `change_passphrase` is refused in both, and `close_database` is served in every
 state.
+
+## Restoring records from a backup (031)
+
+`commands/restore.rs` (`choose_restore_backup_file`, `open_restore_source`,
+`close_restore_sources`, `list_restore_deleted`, `compare_restore`,
+`get_restore_thumbnail`, `apply_restore`) is scoped like the collection's
+commands. A backup is opened as a **restore source**: a read-only second
+connection kept in `OpenDatabase::restore_sources` (at most five; a sixth closes the one used least recently), beside the
+`imports` store, so every path that drops the `OpenDatabase` (lock, idle lock,
+close, switch, restore, take-over, sleep, shutdown) closes the sources and deletes
+any temporary copy. A screen lock and a sleep close them even where the database
+stays open (`Session::close_restore_sources`, which tells the page with
+`restore_sources:closed`), as they drop a held backup check. The passphrase is
+tried from the keyring first and then asked for in the native dialog; no source
+holds one. `apply_restore` runs in `write_open` and a savepoint, as the operation
+`RestoreRecords`, so a lock waits for it and a sleep stops it with a rollback.
+See [specs/031-restore-records/research.md](../../specs/031-restore-records/research.md) §7.

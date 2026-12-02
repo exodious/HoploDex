@@ -473,6 +473,8 @@ jobs:
           for image in ubuntu:24.04 ubuntu:26.04; do
             scripts/check-linux-install.sh "docker.io/library/$image" src-tauri/target/release/bundle/deb/*.deb
           done
+      # A pull request's own uploads (pr-packages-*, 7 days) are separate steps, so
+      # the release steps, their names and the ids the release workflow reads stay as they were.
       # Two artifacts: from one with both paths, the release workflow's draft
       # job would get the deb/ and rpm/ folders instead of a flat list of files.
       - name: Keep the .deb
@@ -483,6 +485,14 @@ jobs:
           name: packages-deb
           path: src-tauri/target/release/bundle/deb/*.deb
           if-no-files-found: error
+      - name: Keep the .deb for the pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-packages-deb
+          path: src-tauri/target/release/bundle/deb/*.deb
+          retention-days: 7
+          if-no-files-found: error
       - name: Keep the .rpm
         id: rpm
         if: inputs.release
@@ -490,6 +500,14 @@ jobs:
         with:
           name: packages-rpm
           path: src-tauri/target/release/bundle/rpm/*.rpm
+          if-no-files-found: error
+      - name: Keep the .rpm for the pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-packages-rpm
+          path: src-tauri/target/release/bundle/rpm/*.rpm
+          retention-days: 7
           if-no-files-found: error
 
   windows-packages:
@@ -534,6 +552,14 @@ jobs:
           name: packages-windows
           path: src-tauri/target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+      - name: Keep the installer for the pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-packages-windows
+          path: src-tauri/target/release/bundle/nsis/*-setup.exe
+          retention-days: 7
+          if-no-files-found: error
 
   macos-packages:
     name: Packages (macOS)
@@ -573,6 +599,14 @@ jobs:
         with:
           name: packages-macos
           path: src-tauri/target/release/bundle/dmg/*.dmg
+          if-no-files-found: error
+      - name: Keep the .dmg for the pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-packages-macos
+          path: src-tauri/target/release/bundle/dmg/*.dmg
+          retention-days: 7
           if-no-files-found: error
 
   flatpak:
@@ -645,4 +679,12 @@ jobs:
         with:
           name: packages-flatpak
           path: flatpak/out/HoploDex-*-x86_64.flatpak
+          if-no-files-found: error
+      - name: Keep the Flatpak for the pull request
+        if: github.event_name == 'pull_request' && steps.scope.outputs.run == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: pr-packages-flatpak
+          path: flatpak/out/HoploDex-*-x86_64.flatpak
+          retention-days: 7
           if-no-files-found: error

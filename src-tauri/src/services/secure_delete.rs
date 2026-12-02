@@ -10,6 +10,8 @@ use std::cell::Cell;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use crate::services::scratch;
 
@@ -43,15 +45,49 @@ fn open_for_wipe(path: &Path) -> io::Result<Option<File>> {
     Ok(Some(file))
 }
 
+/// How often, and how far apart, a busy file is tried again.
+const BUSY_TRIES: u32 = 20;
+const BUSY_WAIT: Duration = Duration::from_millis(50);
+
+/// Whether another program has the file open in a way that refuses the
+/// overwrite (Windows only; elsewhere nothing can keep a file from being
+/// opened for writing): `ERROR_SHARING_VIOLATION`, `ERROR_LOCK_VIOLATION`.
+fn is_busy(err: &io::Error) -> bool {
+    cfg!(windows) && matches!(err.raw_os_error(), Some(32 | 33))
+}
+
 /// Overwrites `path` with zeros (same length), flushes that to disk, asks
 /// the storage to discard the blocks, and removes it. A failed overwrite
-/// doesn't stop the unlink (the file is deleted either way) and only a
-/// failure to unlink is returned. A symlink, or a file with more than one
-/// hard link, is just unlinked: overwriting would write through to the
-/// target, or destroy the other name's contents.
+/// doesn't stop the unlink (the file is deleted either way), with one
+/// exception: a file another program has open, so that it can't be opened
+/// for the overwrite, is tried again for about a second and then left in
+/// place with the error returned, since unlinking it would leave its
+/// contents unwiped; the caller's next cleanup removes it. A symlink, or a
+/// file with more than one hard link, is just unlinked: overwriting would
+/// write through to the target, or destroy the other name's contents.
 pub fn secure_delete_file(path: &Path) -> io::Result<()> {
-    if let Ok(Some(file)) = open_for_wipe(path) {
-        let _ = overwrite_with_zeros(&file, &mut WipeControl::default());
+    let mut tries = 0;
+    loop {
+        match open_for_wipe(path) {
+            Ok(Some(file)) => {
+                let _ = overwrite_with_zeros(&file, &mut WipeControl::default());
+                break;
+            }
+            Ok(None) => break,
+            Err(err) if is_busy(&err) => {
+                tries += 1;
+                if tries >= BUSY_TRIES {
+                    log::debug!(
+                        "a file in {} is in use, so it was not overwritten: leaving it for the \
+                         next cleanup ({err})",
+                        crate::logging::place(path)
+                    );
+                    return Err(err);
+                }
+                thread::sleep(BUSY_WAIT);
+            }
+            Err(_) => break,
+        }
     }
     fs::remove_file(path)
 }

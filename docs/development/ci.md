@@ -54,9 +54,10 @@ in it which ran where. The jobs run natively on pinned images (`ubuntu-26.04`,
 | Packages (macOS) | `npm run tauri build -- --config src-tauri/tauri.bundle.conf.json --bundles app,dmg`, then `scripts/check-no-webdriver.mjs` on the binary and `scripts/check-package.mjs --rename` on the `.dmg`: the `.app` in it has `NOTICES.txt` and a valid ad-hoc signature (`codesign --verify`), and the `.dmg` then takes its release name |
 | Flatpak | `npm run bundle:flatpak`, whose manifest runs `scripts/check-no-webdriver.mjs` on the release binary (the check's variant carries the driver on purpose); then, only when the pull request changes one of the paths [The Flatpak check](flatpak.md#the-flatpak-check) lists, the check's stand-ins and `npm run build && npm run test:flatpak` |
 
-The packages are those a release publishes, built the same way, but a pull
-request's run keeps them nowhere; the jobs show they build and pass their
-checks. `performance_test` and `import_largest_test` don't run
+The packages are those a release publishes, built the same way. A pull
+request's run keeps them for 7 days ([Trying a pull request's
+packages](#trying-a-pull-requests-packages)); only a release keeps them as
+`packages-*`. `performance_test` and `import_largest_test` don't run
 here; [Test](testing.md) says when to run them.
 
 - **One app at a time on Windows and macOS.** E2E there runs one worker
@@ -144,6 +145,19 @@ libsqlite3-sys rebuilds SQLCipher whenever `OPENSSL_DIR` changes) and caches
 it under a key from the manifest, so it is built again only when the pin
 moves. The pin is moved by hand; `npm run audit:openssl` checks the
 OpenSSL it resolves to ([The pinned OpenSSL](dependency-audit.md#the-pinned-openssl)).
+
+## Trying a pull request's packages
+
+A pull request run (not a Markdown-only one) keeps the packages it built as
+artifacts for 7 days, after which GitHub deletes them: `pr-packages-deb`,
+`pr-packages-rpm`, `pr-packages-windows`, `pr-packages-macos` and
+`pr-packages-flatpak`. Download one from the run's Artifacts section (the
+bottom of the run's summary page, or `gh run download <run id> -n <name>`).
+They are separate steps from the release's `packages-*` uploads, which are
+unchanged. The packages are unsigned. On macOS, the first open of the
+unsigned app needs right-click > Open, or `xattr -dr com.apple.quarantine
+<the .app>` after copying it out of the `.dmg`. Nothing else cleans them up:
+each push to the pull request adds a new set, and each expires on its own.
 
 ## The release workflow
 

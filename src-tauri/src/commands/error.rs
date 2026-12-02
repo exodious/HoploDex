@@ -144,6 +144,23 @@ impl CommandError {
         .with_details(path_details(path))
     }
 
+    /// 031: the restore source asked for is closed, locked away or never
+    /// opened.
+    pub fn restore_source_closed() -> Self {
+        Self::new(
+            "RESTORE_SOURCE_CLOSED",
+            "That backup is no longer open. Open it again to continue.",
+        )
+    }
+
+    /// 031 FR-002, FR-007: a backup of a different database.
+    pub fn restore_not_this_database() -> Self {
+        Self::new(
+            "RESTORE_NOT_THIS_DATABASE",
+            "That file is not a backup or copy of this database.",
+        )
+    }
+
     /// 003 FR-014.
     pub fn database_in_use() -> Self {
         Self::new(

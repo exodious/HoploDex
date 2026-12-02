@@ -73,6 +73,7 @@ describe("DatabaseGuide", () => {
     expect(section).toHaveTextContent(/complete copy of the collection/i);
     expect(section).toHaveTextContent(/passphrase the database had when the backup was made/i);
     expect(section).toHaveTextContent(/deleted stay in backups made before/i);
+    expect(section).toHaveTextContent(/restore records from a backup/i);
     expect(section).toHaveTextContent(/same disk/i);
     expect(section).toHaveTextContent(/synced by a cloud service/i);
     expect(section).toHaveTextContent(/spreadsheet export is not a backup/i);

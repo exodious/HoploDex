@@ -27,7 +27,8 @@ use crate::commands::CommandError;
 use crate::commands::import_export::ImportSessionStore;
 use crate::db;
 use crate::models::database::{
-    ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote, PendingState,
+    ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote,
+    OperationKind, PendingState,
 };
 use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
@@ -102,6 +103,11 @@ pub struct OpenDatabase {
     /// sleep, shutdown) drops them, and a later open of the same file starts
     /// with none.
     pub imports: ImportSessionStore,
+    /// The backups opened to restore records from (031). Keyed connections
+    /// to decrypted views of other files, so they belong to this value and
+    /// nothing else: whatever drops the `OpenDatabase` closes them and
+    /// deletes any temporary copy. They hold no passphrase.
+    pub restore_sources: crate::services::restore::RestoreSources,
 }
 
 /// The last [`SessionId`] handed out.
@@ -194,6 +200,7 @@ impl OpenDatabase {
             session_id: SessionId::next(),
             external_open_confirmed: false,
             imports: ImportSessionStore::new(),
+            restore_sources: crate::services::restore::RestoreSources::default(),
         })
     }
 
@@ -288,6 +295,10 @@ pub struct SessionInner {
     closing: Mutex<Closing>,
     /// Signalled when a close under way finishes.
     closing_changed: Condvar,
+    /// The threads deleting closed restore sources' copies, kept so a close
+    /// or shutdown can wait for them: a process that exits while one still
+    /// runs can crash in the SQLCipher teardown (031 FR-029).
+    source_drops: Mutex<Vec<std::thread::JoinHandle<()>>>,
     /// The database waiting for the answer to the upgrade question (009
     /// research.md §4). Separate from `open`, so no collection command, scoped
     /// or not, can reach it.
@@ -444,6 +455,7 @@ impl Session {
             open_path: Mutex::new(None),
             closing: Mutex::new(Closing::default()),
             closing_changed: Condvar::new(),
+            source_drops: Mutex::new(Vec::new()),
             awaiting_upgrade: Mutex::new(None),
             awaiting_drops: AtomicU64::new(0),
             upgrading: AtomicU64::new(0),
@@ -474,6 +486,60 @@ impl Session {
             panic!("a session that has been cloned can't change its web view folders");
         };
         Self(Arc::new(SessionInner { web_view_folders: folders, ..inner }))
+    }
+
+    /// Closes every backup opened to restore records from, deleting any
+    /// temporary copy, and tells the page when there were any (031 FR-029).
+    /// A screen lock and a sleep call it even when the database stays open,
+    /// as they drop a held backup check: a source holds a key and a decrypted
+    /// view of another file. The sources go out of the session's mutex before
+    /// they are dropped, so securely deleting a large copy never holds it.
+    /// A running operation holds the mutex, and a sleep must stop it before
+    /// anything waits for it: so when it is held this closes the sources from
+    /// a thread of its own, as soon as it is free.
+    pub fn close_restore_sources(&self, reason: &str) {
+        // A backup still being opened (an older one is copied and upgraded
+        // first) is no source yet, but holds its key and a copy: stop it too.
+        self.stop_restore_source_open();
+        let taken = match self.open.try_lock() {
+            Ok(mut open) => open.as_mut().map(|open| open.restore_sources.take_all()),
+            Err(std::sync::TryLockError::WouldBlock) => {
+                let session = self.shared();
+                let reason = reason.to_owned();
+                self.spawn_tracked(move || {
+                    let taken = {
+                        let mut open = session.lock();
+                        open.as_mut().map(|open| open.restore_sources.take_all())
+                    };
+                    session.announce_closed_sources(taken.unwrap_or_default(), &reason);
+                });
+                return;
+            }
+            Err(std::sync::TryLockError::Poisoned(_)) => panic!("session mutex poisoned"),
+        };
+        self.announce_closed_sources(taken.unwrap_or_default(), reason);
+    }
+
+    /// Asks a running `OpenRestoreSource` to stop (031 FR-029): its copy and
+    /// upgrade check for the stop once per chunk and after the upgrade. Does
+    /// nothing when another operation, or none, is running.
+    pub fn stop_restore_source_open(&self) -> Option<StoppedOperation> {
+        self.operations().stop_kind(OperationKind::OpenRestoreSource)
+    }
+
+    fn announce_closed_sources(
+        &self,
+        taken: Vec<crate::services::restore::RestoreSource>,
+        reason: &str,
+    ) {
+        if !taken.is_empty() {
+            // Securely deleting a large temporary copy takes a while, and a
+            // sleep or shutdown can't wait for it before the lock: a thread
+            // of its own drops them (a killed run's copy is swept at the next
+            // start, 031 research.md §2).
+            self.drop_in_background(taken);
+            self.events().emit("restore_sources:closed", serde_json::json!({ "reason": reason }));
+        }
     }
 
     /// The session this handle is a handle to, as an `Arc` of its own.
@@ -714,9 +780,43 @@ impl SessionInner {
         self.closing_changed.notify_all();
     }
 
-    /// Waits up to `timeout` for the close under way, if any, to finish.
+    /// Drops `value` on a thread of its own, which [`Self::wait_restore_drops`]
+    /// waits for.
+    pub fn drop_in_background<T: Send + 'static>(&self, value: T) {
+        self.spawn_tracked(move || drop(value));
+    }
+
+    /// Runs `work` on a thread of its own, which [`Self::wait_restore_drops`]
+    /// waits for. Finished threads are forgotten as each new one starts.
+    pub fn spawn_tracked(&self, work: impl FnOnce() + Send + 'static) {
+        let mut drops = self.source_drops.lock().expect("session mutex poisoned");
+        drops.retain(|handle| !handle.is_finished());
+        drops.push(std::thread::spawn(work));
+    }
+
+    /// Waits up to `timeout` for the threads deleting closed restore sources.
+    /// Returns whether none is left running.
+    pub fn wait_restore_drops(&self, timeout: Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let mut drops = self.source_drops.lock().expect("session mutex poisoned");
+            drops.retain(|handle| !handle.is_finished());
+            if drops.is_empty() {
+                return true;
+            }
+            drop(drops);
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Waits up to `timeout` for the close under way, if any, to finish, and
+    /// for the closed restore sources' copies to be deleted.
     /// Returns whether nothing is closing any more.
     pub(crate) fn wait_closed(&self, timeout: Duration) -> bool {
+        self.wait_restore_drops(timeout);
         let closing = self.closing();
         let (_closing, waited) = self
             .closing_changed

@@ -483,14 +483,24 @@ describe("FirearmRecordPage pinned strip (001 FR-041, US1-18)", () => {
     expect(
       within(strip()!).getByRole("button", { name: /Colt Python.*V1.*back to top/ }),
     ).toBeInTheDocument();
-    expect(labels(stripActions())).toEqual(["Edit", "Mark disposed", "Delete"]);
+    expect(labels(stripActions())).toEqual([
+      "Edit",
+      "Mark disposed",
+      "Restore from backup…",
+      "Delete",
+    ]);
     expect(labels(stripActions())).toEqual(labels(headingActions()));
   });
 
   it("offers Restore to collection, not Mark disposed, on a disposed firearm", async () => {
     await scrolledPastPlate({ ...firearm, status: "disposed", dispositionType: "sold" });
 
-    expect(labels(stripActions())).toEqual(["Edit", "Restore to collection", "Delete"]);
+    expect(labels(stripActions())).toEqual([
+      "Edit",
+      "Restore to collection",
+      "Restore from backup…",
+      "Delete",
+    ]);
     expect(labels(stripActions())).toEqual(labels(headingActions()));
   });
 

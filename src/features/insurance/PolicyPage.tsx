@@ -6,6 +6,7 @@ import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DocumentList } from "../media/DocumentList";
 import { blanketOf } from "./coverage";
+import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { PolicyCard } from "./PolicyCard";
 import { accessoryRecord, firearmRecord } from "./records";
 import { usePolicyEditors } from "./PolicyEditors";
@@ -22,6 +23,8 @@ export function PolicyPage({ id }: { id: number }) {
   const { navigate, back } = useNavigation();
   const { edit, remove, dialogs } = usePolicyEditors(() => navigate({ page: "insurance" }));
   const [actions, setActions] = useState<HTMLElement | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  const { refresh } = useCollection();
   const policy = policiesById.get(id);
 
   return (
@@ -51,6 +54,7 @@ export function PolicyPage({ id }: { id: number }) {
                 ]}
                 onEdit={() => edit(policy)}
                 onDelete={() => remove(policy)}
+                onRestoreFromBackup={() => setRestoring(true)}
                 actionsRef={setActions}
               />
             </div>
@@ -68,6 +72,9 @@ export function PolicyPage({ id }: { id: number }) {
                 <Button size="sm" icon="pencil" onClick={() => edit(policy)}>
                   Edit
                 </Button>
+                <Button size="sm" icon="archive" onClick={() => setRestoring(true)}>
+                  Restore from backup…
+                </Button>
                 <Button
                   size="sm"
                   variant="ghost"
@@ -84,6 +91,14 @@ export function PolicyPage({ id }: { id: number }) {
           <Icon name="shield" size={28} />
           <p className="hd-empty__text">This policy no longer exists.</p>
         </div>
+      )}
+      {policy && restoring && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={setRestoring}
+          subject={{ kind: "policy", id: policy.id, name: policy.name }}
+          onRestored={() => void refresh()}
+        />
       )}
       {dialogs}
     </>

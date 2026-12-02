@@ -301,11 +301,22 @@ pub mod ops {
         id: i64,
         input: &AccessoryInput,
     ) -> Result<Accessory, CommandError> {
+        update_accessory_excusing(conn, id, input, None)
+    }
+
+    /// [`update_accessory`] with a record to excuse as the stored one, for a
+    /// restore (031 research.md §6).
+    pub fn update_accessory_excusing(
+        conn: &Connection,
+        id: i64,
+        input: &AccessoryInput,
+        excuse: Option<&Accessory>,
+    ) -> Result<Accessory, CommandError> {
         let input = &input.normalized();
         // A missing record is reported by the update below, after the
         // checks, as for a firearm.
         let stored = find_accessory(conn, id)?;
-        validate(conn, input, stored.as_ref())?;
+        validate(conn, input, excuse.or(stored.as_ref()))?;
         storage_locations::check_input(conn, input.storage_location_id)?;
         // The row and its mount stand or fall together (006 research.md §8).
         mounts::atomically(conn, || {

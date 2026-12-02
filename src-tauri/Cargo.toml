@@ -365,6 +365,12 @@ path = "tests/log_contents_test.rs"
 name = "release_upgrade_test"
 path = "tests/release_upgrade_test.rs"
 
+# An older-layout backup read for a restore (031): the stored release database,
+# keyed with the pinned KDF, as above.
+[[test]]
+name = "restore_upgrade_test"
+path = "tests/restore_upgrade_test.rs"
+
 # Distributed notices arrive on the main thread's run loop, and libtest runs
 # each test on a thread of its own, so this one has its own `main`.
 [[test]]

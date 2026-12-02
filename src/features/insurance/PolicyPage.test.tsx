@@ -10,6 +10,8 @@ import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { NavigationContext } from "../app/navigation";
 import type { Navigation } from "../app/navigation";
+import * as databasesService from "../databases/databasesService";
+import * as restoreService from "../restore/restoreService";
 import * as insuranceService from "./insuranceService";
 import { PolicyPage } from "./PolicyPage";
 import type { InsurancePolicy } from "./types";
@@ -17,6 +19,8 @@ import { FIREARM_TYPES, ACCESSORY_KINDS } from "../../test/collectionFixtures";
 import { render } from "../../test/sessionScope";
 
 vi.mock("./insuranceService");
+vi.mock("../databases/databasesService");
+vi.mock("../restore/restoreService");
 // 019 FR-002: the page's documents are DocumentList's, tested on their own.
 vi.mock("../media/DocumentList", () => ({
   DocumentList: ({ owner }: { owner: { kind: string; id: number } }) => (
@@ -153,7 +157,11 @@ describe("PolicyPage pinned strip (001 FR-041, US3-17)", () => {
     expect(
       within(strip()!).getByRole("button", { name: /Collector Floater.*CF-100.*back to top/ }),
     ).toBeInTheDocument();
-    expect(labels(stripActions())).toEqual(["Edit", "Delete Collector Floater"]);
+    expect(labels(stripActions())).toEqual([
+      "Edit",
+      "Restore from backup…",
+      "Delete Collector Floater",
+    ]);
     expect(labels(stripActions())).toEqual(labels(headingActions()));
   });
 
@@ -198,5 +206,44 @@ describe("019 US1 - Keep a policy's paperwork with the policy", () => {
     // The side column follows the card in reading and Tab order
     // (019 contracts/ui-policy-documents.md §5).
     expect(card.compareDocumentPosition(documents) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});
+
+describe("031 FR-006 - Restoring a policy closes the backups with its window", () => {
+  beforeEach(() => {
+    stubIntersectionObserver();
+    vi.mocked(databasesService.listBackups)
+      .mockReset()
+      .mockResolvedValue({ folder: "/b", available: true, backups: [] });
+    vi.mocked(restoreService.onRestoreSourceProgress)
+      .mockReset()
+      .mockReturnValue(() => {});
+    vi.mocked(restoreService.onRestoreSourcesClosed)
+      .mockReset()
+      .mockReturnValue(() => {});
+    vi.mocked(restoreService.closeRestoreSources).mockReset().mockResolvedValue(undefined);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("closes the opened backups when the window closes and lists them afresh when it reopens", async () => {
+    const user = userEvent.setup();
+    renderPage();
+    expect(databasesService.listBackups).not.toHaveBeenCalled();
+
+    await user.click(screen.getAllByRole("button", { name: "Restore from backup…" })[0]!);
+    await screen.findByRole("dialog", { name: /Restore Collector Floater from a backup/ });
+    expect(databasesService.listBackups).toHaveBeenCalledTimes(1);
+    expect(restoreService.closeRestoreSources).not.toHaveBeenCalled();
+
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(restoreService.closeRestoreSources).toHaveBeenCalledTimes(1);
+
+    await user.click(screen.getAllByRole("button", { name: "Restore from backup…" })[0]!);
+    await screen.findByRole("dialog", { name: /Restore Collector Floater from a backup/ });
+    expect(databasesService.listBackups).toHaveBeenCalledTimes(2);
   });
 });

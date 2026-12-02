@@ -101,14 +101,14 @@ pub mod ops {
     }
 
     /// A database's backup settings as a backup needs them here.
-    struct BackupSettings {
-        folder: PathBuf,
+    pub(crate) struct BackupSettings {
+        pub(crate) folder: PathBuf,
         /// The default folder, made when missing.
         is_default: bool,
         keep: usize,
     }
 
-    fn backup_settings(
+    pub(crate) fn backup_settings(
         machine: &MachineSettings,
         open: &OpenDatabase,
     ) -> Result<BackupSettings, CommandError> {

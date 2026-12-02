@@ -1098,6 +1098,17 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`21-restore-backup-${suffix}`, { fullPage: true });
       await closeDialog();
 
+      // 031: restoring records from a backup, from the Database menu: the
+      // chooser, then what was deleted since the newest backup.
+      await chooseMenuItem("button.hd-db-menu", "Restore records from a backup…");
+      await $$('[role="dialog"] input[type="radio"]')[0].waitForExist();
+      await shot(`120-restore-records-chooser-${suffix}`, { fullPage: true });
+      answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+      await clickEl('[role="dialog"] button[type="submit"]');
+      await $(".hd-restore-compare__head").waitForExist({ timeout: 20000 });
+      await shot(`121-restore-records-deleted-${suffix}`, { fullPage: true });
+      await closeDialog();
+
       await chooseMenuItem("button.hd-db-menu", "About databases and security");
       await $('[role="dialog"] .hd-db-guide').waitForExist();
       await shot(`23-database-guide-${suffix}`);
@@ -1111,6 +1122,32 @@ for (const theme of ["Light", "Dark"] as const) {
 
     // 007 contracts/ui-document-preview.md §10: the
     // Glock's document list, and the viewer on each kind of document.
+    it("restoring a changed record's notes from a backup (031)", async () => {
+      // The record's notes are overwritten, so the newest backup differs: the
+      // comparison, then the restore itself, which puts the notes back as they
+      // were so the rest of the walk is unchanged.
+      await openRecord(RECORD);
+      await openDialog("Edit");
+      await fill("Notes", "Swapped the grips for the walnut set.");
+      await clickButton("Save changes");
+      await $('[role="dialog"]').waitForExist({ reverse: true });
+      await clickButton("Restore from backup…");
+      await $$('[role="dialog"] input[type="radio"]')[0].waitForExist();
+      await settle();
+      answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+      await clickEl('[role="dialog"] button[type="submit"]');
+      await $(".hd-restore-table").waitForExist({ timeout: 20000 });
+      await clickEl('.hd-restore-table [role="checkbox"]');
+      await settle();
+      await shot(`122-restore-records-compare-${suffix}`, { fullPage: true });
+      await clickButton("Restore");
+      await $('[role="alertdialog"]').waitForExist();
+      await shot(`123-restore-records-confirm-${suffix}`, { fullPage: true });
+      await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+      await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+      await back();
+    });
+
     it("the document list and the viewer", async () => {
       await recordPdfReady();
       await openRecord(RECORD);

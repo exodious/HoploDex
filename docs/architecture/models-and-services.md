@@ -225,3 +225,11 @@ too), 0 (the junction table's locations) or NULL (from before 029, worked out as
 every location and warned about as "Locations not recorded", 029 research.md §2
 to §4). The import creates a location a row names when the row saves, and a row
 that fails leaves nothing behind it.
+
+`services/restore/` (031) is the read-only second source and what is done with it:
+`source.rs` opens a backup (through a temporary encrypted, upgraded copy in
+`<cache>/restore-sources/` when its layout is older, deleted securely at close and
+swept at start), `compare.rs` matches records by `uid` and lists the differences
+by the groups of columns a save rule ties together, and `apply.rs` writes the
+chosen ones through the save rules in one savepoint. Nothing past `source.rs` reads
+a backup's path or name, so importing from other databases (#31) can reuse it.
