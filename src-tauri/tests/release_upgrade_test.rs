@@ -452,6 +452,8 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // 026 FR-017: every policy gains the three unscheduled settings,
         // all NULL but "unattached accessories not covered" on one with
         // unscheduled coverage.
+        // Two indexes are replaced; no row changes.
+        "0009_document_name_indexes" => {}
         "0008_unscheduled_limits" => {
             let rows = expected.tables.get_mut("insurance_policies").unwrap();
             let blanket = |row: &Row| !row["blanket_coverage_limit"].is_null();

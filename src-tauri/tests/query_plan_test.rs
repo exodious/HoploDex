@@ -107,3 +107,36 @@ fn the_policy_search_reads_document_names_from_the_index_alone() {
         "{plan:#?}"
     );
 }
+
+// ---- #324: the collection and Accessories pages' short searches ----
+
+/// A short search reads each record's own documents' names from the index
+/// alone, never from rows whose file bytes come before the name.
+#[test]
+fn the_short_searches_read_document_names_from_the_index_alone() {
+    let db = TestDb::new();
+    for (page, sql, index) in [
+        (
+            "collection",
+            format!(
+                "SELECT f.id FROM firearms f WHERE {}",
+                hoplodex_lib::commands::firearms::ops::OWN_DOCUMENT_NAME_LIKE_SQL
+            ),
+            "idx_document_attachments_firearm",
+        ),
+        (
+            "Accessories",
+            format!(
+                "SELECT a.id FROM accessories a WHERE {}",
+                hoplodex_lib::commands::accessories::ops::OWN_DOCUMENT_NAME_LIKE_SQL
+            ),
+            "idx_document_attachments_accessory",
+        ),
+    ] {
+        let plan = plan(&db.conn, &sql);
+        assert!(
+            plan.iter().any(|step| step.contains(&format!("COVERING INDEX {index}"))),
+            "{page}: {plan:#?}"
+        );
+    }
+}

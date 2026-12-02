@@ -1475,6 +1475,67 @@ fn the_policy_search_completes_within_budget_at_10k_plus_10k_records() {
     }
 }
 
+/// 007 FR-015 (007 research.md §19): the collection and Accessories searches
+/// at 10,000 firearms and 10,000 accessories with 600 MiB of documents on 600
+/// records. A document's bytes come before its name in the row, so a one- or
+/// two-character search that read the rows would read all 600 MiB (about 1 ms
+/// per MiB, over the budget on its own); it reads the names from the index.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_short_searches_complete_within_budget_with_large_documents_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    {
+        let bytes = vec![b'%'; 1024 * 1024];
+        let tx = conn.unchecked_transaction().unwrap();
+        for (column, ids) in [("firearm_id", &scale.firearms), ("accessory_id", &scale.accessories)]
+        {
+            let mut attach = tx
+                .prepare(&format!(
+                    "INSERT INTO document_attachments
+                        ({column}, uid, file_bytes, original_filename, mime_type, created_at)
+                     VALUES (?1, ?2, ?3, ?4, 'application/pdf', datetime('now'))"
+                ))
+                .unwrap();
+            // Every 33rd record, 300 of each kind.
+            for (n, id) in ids.iter().step_by(33).take(300).enumerate() {
+                let name = if n == 150 {
+                    "zebraquartz endorsement §.pdf".to_string()
+                } else {
+                    format!("Appraisal {n}.pdf")
+                };
+                attach.execute(params![id, support::uid(), bytes, name]).unwrap();
+            }
+        }
+        tx.commit().unwrap();
+    }
+
+    for (query, expected) in [
+        ("zebraquartz", 1), // three characters: the full-text index
+        ("§", 1),           // short, found only in one document's name
+        ("~", 0),           // short, no match: every record's documents are asked
+        ("zq", 0),
+    ] {
+        let firearms = within(&format!("list_firearms search {query:?}"), BUDGET_MS, || {
+            firearm_ops::list_firearms(
+                conn,
+                &ListFirearmsInput { query: Some(query.into()), ..Default::default() },
+            )
+            .unwrap()
+        });
+        assert_eq!(firearms.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), expected);
+        let accessories = within(&format!("list_accessories search {query:?}"), BUDGET_MS, || {
+            accessory_ops::list_accessories(
+                conn,
+                &ListAccessoriesInput { query: Some(query.into()), ..Default::default() },
+            )
+            .unwrap()
+        });
+        assert_eq!(count(&accessories), expected, "{query}");
+    }
+}
+
 /// 022 FR-014, SC-002 (022 research.md §7): every sort in both directions,
 /// alone, with a search and grouped by type, at 10,000 firearms; and each of
 /// the Accessories page's sorts at 10,000 accessories. Two thirds of each

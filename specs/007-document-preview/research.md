@@ -1072,6 +1072,7 @@ _Amended by [spec 008](../008-hardening-batch/research.md): the helper's core (c
     `OR f.id IN (SELECT d.firearm_id FROM document_attachments d WHERE d.id IN (SELECT rowid FROM document_names_fts WHERE document_names_fts MATCH :query))`.
     The one- and two-character `LIKE` path gains
     `OR EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id AND d.original_filename LIKE :like ESCAPE '\')`.
+    _Amended 2026-12-02: a row's name is stored after its file, so that `LIKE` read every document whole (about 1 s per GiB); `0009_document_name_indexes.sql` widens `idx_document_attachments_firearm` and `_accessory` to hold the name, and `query_plan_test.rs` holds the search to reading it from the index alone (as [024 research.md §6](../024-insurance-search/research.md) did for policies)._
   - **Accessories page search**: `list_accessories` gets the same over
     `accessory_id`.
   - **Mounted records**: only the record's own documents are joined, so
