@@ -209,3 +209,12 @@ swept at start), `compare.rs` matches records by `uid` and lists the differences
 by the groups of columns a save rule ties together, and `apply.rs` writes the
 chosen ones through the save rules in one savepoint. Nothing past `source.rs` reads
 a backup's path or name, so importing from other databases (#31) can reuse it.
+
+`services/import_db/` (032) is that reuse: `mod.rs` lists and searches a source
+(`list`: counts, rows by label with their mounted items, `hide_here`), `matching.rs`
+matches a source record against what is here (`import_matching`'s identifier and
+serial rules, accessories by `uid`) and says whether Add as new is allowed, and
+`apply.rs` runs a batch through 031's `compare_with` and `apply_with` with a
+resolver for what is chosen (`Resolve`), a fresh `uid` for Add as new, and the
+mounts, policy answers and entry-text snapping a batch needs. The wire shapes are
+`models/import_database.rs`.

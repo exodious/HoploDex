@@ -19,6 +19,8 @@ Seven new commands, all scoped to the session ([contracts/tauri-commands.md](con
 
 ### What #31 would add (not built here)
 
+_Amended by [spec 032](../032-import-databases/spec.md): #31 is built there on this mechanism, with a source of origin `other`, the matching beside `uid`, a passphrase asked for the other database, and copy only (move is out)._
+
 #31 (import records from other HoploDex databases) reuses parts 1 to 4 and adds only:
 
 - **Where the source comes from**: a chosen `.hoplodex` file of *another* database, where this feature accepts only a backup or copy of this one. The id check in `open_source` becomes a choice (`SourceKind::Backup` or `SourceKind::OtherDatabase`).

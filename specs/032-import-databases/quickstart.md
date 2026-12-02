@@ -10,7 +10,7 @@ scripts/dev-container.sh npm test                       # Vitest, citations, att
 scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/export-import.e2e.ts --spec e2e/specs/passphrase-dialog.e2e.ts --spec e2e/specs/locking.e2e.ts'
 ```
 
-The budget test is release-gated: `cargo test --release --features test-kdf --test integration import_budget_test:: -- --ignored --nocapture --test-threads=1` (as `performance_test.rs`). On macOS and Windows the same Rust and E2E runs are repeated on the VMs (the per-VM `hoplodex-031-import-databases` folders), since file identity, locking and the temporary copy differ by OS.
+The budget test is release-gated: `cargo test --release --features test-kdf --test integration import_db_budget_test:: -- --ignored --nocapture --test-threads=1` (as `performance_test.rs`). On macOS and Windows the same Rust and E2E runs are repeated on the VMs (the per-VM `hoplodex-031-import-databases` folders), since file identity, locking and the temporary copy differ by OS.
 
 ## Manual (best effort before a release, not a merge gate)
 

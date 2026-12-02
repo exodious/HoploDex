@@ -80,11 +80,11 @@ The three choices map onto the restore's mechanism:
 
 **Decision.** Nothing new beyond the apply's operation. Sources live in `OpenDatabase::restore_sources` and so close, with any temporary copy, on every path that drops the open database: lock, idle lock, screen lock, close, switch, take-over, sleep, shutdown (031 research.md §7; `lifecycle::{lock, screen_locked, will_sleep, close_immediate}`). `open_import_source` is registered as `OpenRestoreSource` and records `lock_generation` as `open_chosen` does, including the recheck right after `begin` (the first commit on this branch, `891088c3`). `close_restore_sources` and the event `restore_sources:closed` are reused. The Import dialog calls `close_restore_sources` when it closes.
 
-**Verification.** `import_lock_test.rs` repeats 031's `restore_lock_test.rs` cases with an other-database source: each of the eight paths leaves no source and no temporary file; a lock landing during the apply leaves nothing saved.
+**Verification.** `import_db_lock_test.rs` repeats 031's `restore_lock_test.rs` cases with an other-database source: each of the eight paths leaves no source and no temporary file; a lock landing during the apply leaves nothing saved.
 
 ## §8. Performance
 
-**Decision.** The budgets are tests: `import_budget_test.rs` (release-gated like `restore_budget_test.rs`) with 10,000 firearms and 10,000 accessories in both databases: listing and a search within 1 s (SC-003), one record's copy under 1 s, and `hideHere` over all rows within the same second. The temporary upgraded copy shows progress as 031 does.
+**Decision.** The budgets are tests: `import_db_budget_test.rs` (release-gated like `restore_budget_test.rs`) with 10,000 firearms and 10,000 accessories in both databases: listing and a search within 1 s (SC-003), one record's copy under 1 s, and `hideHere` over all rows within the same second. The temporary upgraded copy shows progress as 031 does.
 
 ## §9. Logging
 

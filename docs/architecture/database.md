@@ -116,4 +116,5 @@ connection that is `SQLITE_OPEN_READ_ONLY` and `query_only`, in SQLite's normal
 locking mode, so it neither writes the file nor holds it against another program.
 The open database's own file is refused by its identity (`stat`, never an open),
 since closing any other descriptor on it would drop its POSIX lock. There is no
-schema change: every table and `uid` it reads exists since 0.1.0.
+schema change: every table and `uid` it reads exists since 0.1.0. Importing from
+another database (032) opens any HoploDex file the same way, as an `other` source.

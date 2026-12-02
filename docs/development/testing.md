@@ -145,6 +145,14 @@ which the upgrade's timing in this test uses; it is on in every `test-kdf`
 build, but this one can't take `test-kdf`: `db::cipher` refuses it without
 debug assertions, and the budgets must be timed in a release build.
 
+The restore and import budgets (031 SC-004, 032 SC-003) have release-only tests of
+their own in the `integration` program, `restore_budget_test` and `import_db_budget_test`
+(10,000 firearms and 10,000 accessories in both databases; the list, a search, hiding
+the records already here, and a copy each within 1 s). **Run `import_db_budget_test`
+before a pull request that touches `services/import_db/` or the matching it uses**, with
+the same `panic=unwind` and `upgrade-test-steps` as above and `--test integration
+import_db_budget_test:: -- --ignored --nocapture --test-threads=1`.
+
 The import has a release-only test of its own, `import_largest_test.rs`
 (008 research.md §9, SC-003). It writes the largest
 export the app can make, 10,000 firearms, 10,000 accessories and 100
