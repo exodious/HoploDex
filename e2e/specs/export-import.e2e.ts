@@ -20,6 +20,8 @@ import {
   titleBlock,
 } from "../support/ui";
 import { scratchDocuments, search } from "../support/ui";
+import { answerPassphrase, E2E_PASSPHRASE } from "../support/ui";
+import { RIFLE, createAccessory, mountedSectionShows } from "../support/accessories";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { saveBlankSpreadsheet } from "../support/importExport";
 import { writeSheets, writeSheetsWorkbook } from "../support/spreadsheets";
@@ -1251,5 +1253,111 @@ describe("023 US6 - Dates Travel With the Spreadsheet", () => {
     expect(await tally("failed")).toBe(0);
     await clickButton("Done");
     await checkDates();
+  });
+});
+
+/** Opens the Import dialog on "Another HoploDex database" and opens the one
+ * listed first (the newest), answering its passphrase in the native dialog. */
+async function openOtherDatabase() {
+  await clickButton("Import");
+  await clickEl('input[type="radio"][value="database"]');
+  await $(".hd-restore-backups").waitForExist();
+  answerPassphrase(E2E_PASSPHRASE);
+  await clickButton("Open");
+  await $(".hd-checklist").waitForExist({
+    timeout: 15000,
+    timeoutMsg: "the other database never opened",
+  });
+}
+
+/** The selection screen's rows as "label | ticked", for the first level. */
+const checklistRows = () =>
+  browser.execute(() =>
+    [...document.querySelectorAll(".hd-checklist > li")].map(
+      (li) =>
+        `${li.querySelector("label")?.textContent?.trim().split("\n")[0]} | ${li.querySelector('[role="checkbox"]')?.getAttribute("aria-checked")}`,
+    ),
+  );
+
+/** Ticks the row whose label starts with `label`. */
+async function tickRow(label: string) {
+  await browser.waitUntil(
+    () =>
+      browser.execute((wanted: string) => {
+        const row = [...document.querySelectorAll(".hd-checklist > li")].find((li) =>
+          (li.querySelector("label")?.textContent ?? "").trim().startsWith(wanted),
+        );
+        const box = row?.querySelector<HTMLElement>('[role="checkbox"]');
+        box?.click();
+        return Boolean(box);
+      }, label),
+    { timeout: 5000, timeoutMsg: `no row "${label}" to tick` },
+  );
+  await settle();
+}
+
+describe("032 US1 - Copy records from another database", () => {
+  it("copies a firearm with what is mounted on it, then lists it as already here (032 US1-1, US1-2, US2-1)", async () => {
+    // The other database: one rifle with an optic mounted on it.
+    // The earlier stories leave a database open.
+    await switchDatabase();
+    await createDatabase({ name: "Other" });
+    await addFirearm(RIFLE);
+    await back();
+    await createAccessory({
+      kind: "Optic",
+      make: "Nikon",
+      model: "P3",
+      serialNumber: "N1",
+      mountedOn: { kind: "firearm", id: 1 },
+    });
+    await switchDatabase();
+    await createDatabase({ name: "Mine" });
+
+    await openOtherDatabase();
+    expect((await checklistRows()).join("; ")).toContain("LaRue PredatAR | false");
+    await tickRow("LaRue PredatAR");
+    // The optic comes with it, ticked with it.
+    expect(
+      await browser.execute(() =>
+        document
+          .querySelector('.hd-checklist__nested [role="checkbox"]')
+          ?.getAttribute("aria-checked"),
+      ),
+    ).toBe("true");
+    await shot("import-database-selection");
+    await clickEl('.hd-dialog__footer button[type="submit"]');
+    await $(".hd-checklist").waitForExist({ reverse: true, timeout: 15000 });
+
+    expect(await listedNames()).toContain("LaRue PredatAR");
+    await openFirearm("LaRue PredatAR");
+    await mountedSectionShows("Nikon");
+
+    // The same record is now already here, and "Hide" takes it off the list.
+    await back();
+    await openOtherDatabase();
+    expect((await checklistRows()).join("; ")).toContain("LaRue PredatAR | false");
+    expect(await $(".hd-checklist").getText()).toContain("Already here");
+    await clickEl('.hd-bulk input[type="radio"][value="hide"]');
+    await $(".hd-checklist").waitForExist({
+      reverse: true,
+      timeout: 5000,
+      timeoutMsg: "Hide did not take the record already here off the list",
+    });
+    expect(await $(".hd-form-note").getText()).toContain("already here");
+    await clickButton("Cancel");
+  });
+
+  it("asks again after a wrong passphrase and opens with the right one (032 US1-4)", async () => {
+    await clickButton("Import");
+    await clickEl('input[type="radio"][value="database"]');
+    await $(".hd-restore-backups").waitForExist();
+    answerPassphrase("not the passphrase at all", E2E_PASSPHRASE);
+    await clickButton("Open");
+    await $(".hd-checklist").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "the other database never opened after the retry",
+    });
+    await clickButton("Cancel");
   });
 });

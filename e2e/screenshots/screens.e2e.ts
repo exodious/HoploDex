@@ -1004,6 +1004,26 @@ for (const theme of ["Light", "Dark"] as const) {
       await $("h2=Get a blank spreadsheet").waitForExist({ reverse: true });
       await closeDialog();
 
+      // 032 contracts/ui.md: importing from another database. The seeded
+      // "Shared collection" holds the same records as this one, so each is
+      // already here.
+      await openDialog("Import");
+      await clickEl('input[type="radio"][value="database"]');
+      await $(".hd-restore-backups").waitForExist();
+      await settle();
+      await shot(`124-import-database-list-${suffix}`);
+      answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+      await clickButton("Open");
+      await $(".hd-checklist").waitForExist({ timeout: 20000 });
+      await settle();
+      await shot(`125-import-database-selection-${suffix}`, { fullPage: true });
+      // A record already here, ticked: the question about what to do with it.
+      await clickEl('.hd-checklist > li [role="checkbox"]');
+      await settle();
+      await shot(`126-import-database-already-here-${suffix}`, { fullPage: true });
+      await clickButton("Cancel");
+      await $('[role="dialog"]').waitForExist({ reverse: true });
+
       await openDialog("Export");
       await shot(`13-export-${suffix}`);
       await closeDialog();

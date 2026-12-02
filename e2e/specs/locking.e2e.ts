@@ -9,6 +9,8 @@ import {
   $$,
   E2E_PASSPHRASE,
   addFirearm,
+  answerPassphrase,
+  clickEl,
   attachFile,
   browser,
   chooseMenuItem,
@@ -337,6 +339,41 @@ describe("014 US5 - Change What Is Mounted, and Save It with the Record", () => 
     expect((await dialogTitled("Edit Beretta 92FS")).match(/Changed/g)).toBeNull();
     await clickButton("Cancel");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  });
+});
+
+// 032 FR-005, FR-016: a lock while the other database's records are being
+// chosen closes the source and the dialog, and nothing is imported.
+describe("032 US1 - Lock while choosing what to import", () => {
+  it("leaves no import window and no source, and imports nothing (032 FR-005, FR-016)", async () => {
+    // The stories before leave a database open.
+    await chooseMenuItem("button.hd-db-menu", "Lock now");
+    await waitForChooser();
+    await createDatabase({ folder, name: "Import from" });
+    await addFirearm(firearm);
+    await chooseMenuItem("button.hd-db-menu", "Lock now");
+    await waitForChooser();
+    await createDatabase({ folder, name: "Import into" });
+
+    await clickButton("Import");
+    await clickEl('input[type="radio"][value="database"]');
+    await $(".hd-restore-backups").waitForExist();
+    answerPassphrase(E2E_PASSPHRASE);
+    await clickButton("Open");
+    await $(".hd-checklist").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "the source never opened",
+    });
+
+    await pressLockShortcut();
+    await waitForChooser();
+    expect(await $('[role="dialog"]').isExisting()).toBe(false);
+    expect(await browser.execute(() => document.body.textContent ?? "")).not.toContain("LK-1");
+
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    expect(await $('[role="dialog"]').isExisting()).toBe(false);
+    expect(await $$(".hd-row__name")).toHaveLength(0);
   });
 });
 
