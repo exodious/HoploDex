@@ -1018,7 +1018,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await settle();
       await shot(`125-import-database-selection-${suffix}`, { fullPage: true });
       // A record already here, ticked: the question about what to do with it.
-      await clickEl('.hd-checklist > li [role="checkbox"]');
+      await $$('.hd-checklist > li [role="checkbox"]')[0].click();
       await settle();
       await shot(`126-import-database-already-here-${suffix}`, { fullPage: true });
       await clickButton("Cancel");

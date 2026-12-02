@@ -1338,6 +1338,12 @@ describe("032 US1 - Copy records from another database", () => {
     await openOtherDatabase();
     expect((await checklistRows()).join("; ")).toContain("LaRue PredatAR | false");
     expect(await $(".hd-checklist").getText()).toContain("Already here");
+    // Ticked, a record already here asks what to do with it.
+    await tickRow("LaRue PredatAR");
+    expect(await $(".hd-checklist__answer").getText()).toContain(
+      "This record is already here. Replace it, or add it as a new record?",
+    );
+    await shot("import-database-already-here");
     await clickEl('.hd-bulk input[type="radio"][value="hide"]');
     await $(".hd-checklist").waitForExist({
       reverse: true,
