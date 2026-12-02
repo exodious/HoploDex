@@ -87,6 +87,22 @@ pub mod ops {
         .ok_or_else(|| CommandError::not_found("No document was found with that id."))
     }
 
+    /// `list_documents`' statement for `owner`: only columns that
+    /// `idx_document_attachments_*` holds, so no row is read. A row's name,
+    /// type and date follow its file, and reading them from the row reads the
+    /// whole file first. The table's `CHECK` leaves the other two owner
+    /// columns NULL, so they are not read either.
+    pub fn list_documents_sql(owner: DocumentOwner) -> String {
+        let column = owner.owner_column();
+        let [firearm, accessory, policy] = ["firearm_id", "accessory_id", "policy_id"]
+            .map(|c| if c == column { c } else { "NULL" });
+        format!(
+            "SELECT id, {firearm} AS firearm_id, {accessory} AS accessory_id, {policy} AS policy_id,
+                    original_filename, mime_type, created_at
+             FROM document_attachments WHERE {column} = :id ORDER BY created_at, id"
+        )
+    }
+
     /// The owner's documents without their content, which is read only to
     /// preview or reopen one.
     pub fn list_documents(
@@ -94,13 +110,7 @@ pub mod ops {
         owner: impl Into<DocumentOwner>,
     ) -> Result<Vec<DocumentInfo>, CommandError> {
         let owner = owner.into();
-        let mut stmt = conn
-            .prepare(&format!(
-                "SELECT {} FROM document_attachments WHERE {} = :id ORDER BY created_at, id",
-                DocumentInfo::COLUMNS,
-                owner.owner_column()
-            ))
-            .map_err(CommandError::from_db)?;
+        let mut stmt = conn.prepare(&list_documents_sql(owner)).map_err(CommandError::from_db)?;
         let rows = stmt
             .query_map(named_params! { ":id": owner.id() }, DocumentInfo::from_row)
             .map_err(CommandError::from_db)?;

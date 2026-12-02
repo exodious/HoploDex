@@ -174,6 +174,7 @@ _Amended by [spec 017](../017-calmer-document-opening/spec.md): the setting's co
 **Finding documents**
 
 - **FR-015**: The collection search (001 FR-013) MUST also match the original filenames of each firearm's attached documents, and the Accessories page search (006 FR-018) those of each accessory's, in the same way each matches the record's own text, and within the same time budget (search within 500 ms at 10,000 firearms and 10,000 accessories, 006 FR-026). Each page matches only the documents of its own records: a firearm is not found through the documents of an accessory or firearm mounted on it, nor an accessory through those of a record mounted on it (006 FR-018). Attaching or deleting a document MUST update this at once. A record found by a document's name is shown like any other match, without saying which document matched. Photo filenames are not searched. The preview itself offers no search within a document.
+  _Amended 2026-12-02: a one- or two-character search read every document whole to reach the names; the owner indexes now hold the name, so it reads the index alone (see research.md §19)._
 
 **Which files are documents**
 

@@ -143,6 +143,10 @@ pub struct ListAccessoriesOutput {
 /// Pure, `Connection`-based business logic, mirroring
 /// `commands::firearms::ops`.
 pub mod ops {
+    /// As the firearms' (`firearms::ops::OWN_DOCUMENT_NAME_LIKE_SQL`), for
+    /// `idx_document_attachments_accessory`.
+    pub const OWN_DOCUMENT_NAME_LIKE_SQL: &str = "EXISTS (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id AND d.original_filename LIKE :like ESCAPE '\\')";
+
     use super::*;
 
     const NOT_FOUND: &str = "No accessory was found with that id.";
@@ -572,7 +576,7 @@ pub mod ops {
                         -- The names of the accessory's own documents (007 FR-015,
                         -- research.md §19), never those of a record mounted on it.
                         OR (:short_query = 0 AND a.id IN (SELECT d.accessory_id FROM document_attachments d WHERE d.id IN (SELECT rowid FROM document_names_fts WHERE document_names_fts MATCH :query)))
-                        OR (:short_query = 1 AND EXISTS (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id AND d.original_filename LIKE :like ESCAPE '\\'))
+                        OR (:short_query = 1 AND {own_documents})
                         OR (:short_query = 1 AND (
                             k.name LIKE :like ESCAPE '\\'
                             OR a.make LIKE :like ESCAPE '\\'
@@ -584,6 +588,7 @@ pub mod ops {
                             OR (CASE a.acquisition_type WHEN 'bought' THEN 'Bought' WHEN 'traded' THEN 'Traded' WHEN 'gifted' THEN 'Gift' WHEN 'inherited' THEN 'Inherited' WHEN 'built' THEN 'Built' WHEN 'other' THEN 'Other' END) LIKE :like ESCAPE '\\'
                             OR a.notes LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
+                own_documents = OWN_DOCUMENT_NAME_LIKE_SQL,
                 sort_value = input.sort.sorted_value("a"),
                 order_by = input.sort.order_by("a", "a.make, a.model, k.sort_order, a.id"),
             ))

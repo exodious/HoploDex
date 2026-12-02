@@ -281,6 +281,12 @@ pub struct ListFirearmsOutput {
 /// mock Tauri's IPC layer. The `#[tauri::command]` functions below are thin
 /// wrappers that just acquire the connection lock and delegate here.
 pub mod ops {
+    /// A short search's test of a firearm's own documents' names. It reads
+    /// only `idx_document_attachments_firearm` (`query_plan_test`): a row's
+    /// name is stored after its file, so reading the row would read the whole
+    /// file first.
+    pub const OWN_DOCUMENT_NAME_LIKE_SQL: &str = "EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id AND d.original_filename LIKE :like ESCAPE '\\')";
+
     use super::*;
 
     pub fn get_firearm(conn: &Connection, id: i64) -> Result<Firearm, CommandError> {
@@ -1159,7 +1165,7 @@ pub mod ops {
                         -- The names of the firearm's own documents (007 FR-015,
                         -- research.md §19), never those of a record mounted on it.
                         OR (:short_query = 0 AND f.id IN (SELECT d.firearm_id FROM document_attachments d WHERE d.id IN (SELECT rowid FROM document_names_fts WHERE document_names_fts MATCH :query)))
-                        OR (:short_query = 1 AND EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id AND d.original_filename LIKE :like ESCAPE '\\'))
+                        OR (:short_query = 1 AND {own_documents})
                         OR (:short_query = 1 AND (
                             f.make LIKE :like ESCAPE '\\'
                             OR f.model LIKE :like ESCAPE '\\'
@@ -1185,6 +1191,7 @@ pub mod ops {
                             OR (CASE f.origin WHEN 'domestic' THEN 'Domestic' WHEN 'imported' THEN 'Imported' WHEN 'reimported' THEN 'Re-imported' END) LIKE :like ESCAPE '\\'
                             OR (CASE WHEN f.origin = 'reimported' THEN 'United States' ELSE f.country_of_manufacture END) LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
+                own_documents = OWN_DOCUMENT_NAME_LIKE_SQL,
                 sort_value = input.sort.sorted_value("f"),
                 order_by = input.sort.order_by("f", "f.make, f.model, f.id"),
             ))
