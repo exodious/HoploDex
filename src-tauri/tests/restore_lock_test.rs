@@ -133,6 +133,38 @@ fn a_sleep_noticed_on_waking_closes_the_backups_too() {
     assert_eq!(world.source_count(), 0);
 }
 
+// 031 FR-029: the threads that drop the closed backups are waited for, so no
+// process exits with one still running (that crashed, now and then, in the
+// SQLCipher teardown): after each way of closing, none is left and no copy
+// remains, however many times in a row.
+#[test]
+fn the_threads_dropping_closed_backups_are_waited_for() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    for round in 0..30 {
+        for close in [
+            |w: &World| lifecycle::screen_locked(&w.session, &w.machine),
+            |w: &World| lifecycle::will_sleep(&w.session, &w.machine),
+            |w: &World| lifecycle::finish_on_wake(&w.session, &w.machine),
+        ] {
+            with_two_open(&world);
+            close(&world);
+            assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(10)), "{round}");
+            assert_eq!(world.source_count(), 0);
+            assert_eq!(std::fs::read_dir(world.scratch.path()).unwrap().count(), 0);
+        }
+    }
+    // A sixth backup closes the least recently used one, off the thread that
+    // opened it: that drop is waited for too.
+    for age in 1..=6 {
+        world.open_typed(&world.backup(age));
+    }
+    assert_eq!(world.source_count(), 5);
+    assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(10)));
+    lifecycle::close_immediate(&world.session, &world.machine, CloseReason::Sleep);
+    assert!(!world.session.is_open());
+}
+
 // 031 FR-029: a screen lock while the passphrase is being asked takes the
 // dialog down and installs nothing; opening again asks as the first time did.
 #[test]

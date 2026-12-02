@@ -295,6 +295,10 @@ pub struct SessionInner {
     closing: Mutex<Closing>,
     /// Signalled when a close under way finishes.
     closing_changed: Condvar,
+    /// The threads deleting closed restore sources' copies, kept so a close
+    /// or shutdown can wait for them: a process that exits while one still
+    /// runs can crash in the SQLCipher teardown (031 FR-029).
+    source_drops: Mutex<Vec<std::thread::JoinHandle<()>>>,
     /// The database waiting for the answer to the upgrade question (009
     /// research.md §4). Separate from `open`, so no collection command, scoped
     /// or not, can reach it.
@@ -451,6 +455,7 @@ impl Session {
             open_path: Mutex::new(None),
             closing: Mutex::new(Closing::default()),
             closing_changed: Condvar::new(),
+            source_drops: Mutex::new(Vec::new()),
             awaiting_upgrade: Mutex::new(None),
             awaiting_drops: AtomicU64::new(0),
             upgrading: AtomicU64::new(0),
@@ -532,7 +537,7 @@ impl Session {
             // sleep or shutdown can't wait for it before the lock: a thread
             // of its own drops them (a killed run's copy is swept at the next
             // start, 031 research.md §2).
-            std::thread::spawn(move || drop(taken));
+            self.drop_in_background(taken);
             self.events().emit("restore_sources:closed", serde_json::json!({ "reason": reason }));
         }
     }
@@ -775,9 +780,37 @@ impl SessionInner {
         self.closing_changed.notify_all();
     }
 
-    /// Waits up to `timeout` for the close under way, if any, to finish.
+    /// Drops `value` on a thread of its own, which [`Self::wait_restore_drops`]
+    /// waits for. Finished threads are forgotten as each new one starts.
+    pub fn drop_in_background<T: Send + 'static>(&self, value: T) {
+        let mut drops = self.source_drops.lock().expect("session mutex poisoned");
+        drops.retain(|handle| !handle.is_finished());
+        drops.push(std::thread::spawn(move || drop(value)));
+    }
+
+    /// Waits up to `timeout` for the threads deleting closed restore sources.
+    /// Returns whether none is left running.
+    pub fn wait_restore_drops(&self, timeout: Duration) -> bool {
+        let deadline = std::time::Instant::now() + timeout;
+        loop {
+            let mut drops = self.source_drops.lock().expect("session mutex poisoned");
+            drops.retain(|handle| !handle.is_finished());
+            if drops.is_empty() {
+                return true;
+            }
+            drop(drops);
+            if std::time::Instant::now() >= deadline {
+                return false;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+    }
+
+    /// Waits up to `timeout` for the close under way, if any, to finish, and
+    /// for the closed restore sources' copies to be deleted.
     /// Returns whether nothing is closing any more.
     pub(crate) fn wait_closed(&self, timeout: Duration) -> bool {
+        self.wait_restore_drops(timeout);
         let closing = self.closing();
         let (_closing, waited) = self
             .closing_changed

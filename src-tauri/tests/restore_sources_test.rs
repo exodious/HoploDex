@@ -46,6 +46,14 @@ pub(crate) struct World {
     pub(crate) clock: Arc<ManualClock>,
 }
 
+impl Drop for World {
+    /// No test process may exit while a thread deleting a closed backup's
+    /// copy still runs (031 FR-029).
+    fn drop(&mut self) {
+        assert!(self.session.wait_restore_drops(std::time::Duration::from_secs(10)));
+    }
+}
+
 impl World {
     pub(crate) fn new() -> Self {
         Self::with_keyring(Keyring::off())

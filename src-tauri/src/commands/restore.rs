@@ -155,7 +155,7 @@ pub mod ops {
         // told which, and its copy is deleted off this thread (031 FR-006).
         if let Some(evicted) = evicted {
             info.closed_source_ids.push(evicted.id());
-            std::thread::spawn(move || drop(evicted));
+            session.drop_in_background(evicted);
         }
         Ok(info)
     }
