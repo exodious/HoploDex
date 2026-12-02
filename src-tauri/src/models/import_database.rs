@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use super::restore::{InsuranceAnswer, Kind};
+use super::restore::Kind;
 
 /// Whether a record of the other database is already here.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -88,11 +88,19 @@ pub struct ImportChoice {
     pub how: How,
 }
 
+/// The page's answer to one policy question (032 contracts/tauri-commands.md).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ImportPolicyAnswer {
+    WithoutPolicy,
+    AlsoCopyPolicy,
+}
+
 /// What the page answered to the policy questions, by the policy's row in the source.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ImportAnswers {
-    pub insurance: BTreeMap<i64, InsuranceAnswer>,
+    pub insurance: BTreeMap<i64, ImportPolicyAnswer>,
 }
 
 #[derive(Debug, Clone, Serialize)]

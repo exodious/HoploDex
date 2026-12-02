@@ -8,7 +8,7 @@ use crate::support;
 
 use hoplodex_lib::models::import_database::{How, ImportAnswers};
 use hoplodex_lib::models::record::RecordRef;
-use hoplodex_lib::models::restore::{InsuranceAnswer, Kind};
+use hoplodex_lib::models::restore::Kind;
 
 fn scheduled_on(conn: &rusqlite::Connection, firearm: i64, policy: i64, amount: i64) {
     conn.execute(
@@ -95,7 +95,7 @@ fn without_the_policy_the_record_arrives_unscheduled() {
         &world,
         source,
         &[choice(Kind::Firearm, colt, How::New)],
-        &answers(policy, InsuranceAnswer::WithoutPolicy),
+        &answers(policy, "withoutPolicy"),
         false,
     )
     .unwrap();
@@ -118,7 +118,7 @@ fn also_copy_brings_the_policy_and_its_documents_and_schedules_the_record() {
         &world,
         source,
         &[choice(Kind::Firearm, colt, How::New)],
-        &answers(policy, InsuranceAnswer::AlsoRestorePolicy),
+        &answers(policy, "alsoCopyPolicy"),
         false,
     )
     .unwrap();
@@ -220,7 +220,7 @@ fn also_copy_is_unavailable_where_the_policy_cannot_be_made() {
         &world,
         blanket_source,
         &[choice(Kind::Firearm, ruger, How::New)],
-        &answers(policy, InsuranceAnswer::AlsoRestorePolicy),
+        &answers(policy, "alsoCopyPolicy"),
         false,
     )
     .unwrap_err();

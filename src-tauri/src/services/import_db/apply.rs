@@ -16,8 +16,8 @@ use super::matching::{self, Outcome};
 use crate::commands::CommandError;
 use crate::models::database::OperationKind;
 use crate::models::import_database::{
-    How, ImportAnswers, ImportCheck, ImportChoice, ImportPolicyQuestion, ImportRefusal,
-    ImportResult,
+    How, ImportAnswers, ImportCheck, ImportChoice, ImportPolicyAnswer, ImportPolicyQuestion,
+    ImportRefusal, ImportResult,
 };
 use crate::models::restore::{
     Answers, InsuranceAnswer, Kind, RestoreComparison, RestoreResult, RestoreTarget,
@@ -394,7 +394,8 @@ impl Run<'_> {
         asked.records.push(label.to_owned());
         let answer = self.answers.insurance.get(&coverage.backup_policy).copied();
         answers.insurance = Some(match (answer, self.mode) {
-            (Some(answer), _) => answer,
+            (Some(ImportPolicyAnswer::WithoutPolicy), _) => InsuranceAnswer::WithoutPolicy,
+            (Some(ImportPolicyAnswer::AlsoCopyPolicy), _) => InsuranceAnswer::AlsoRestorePolicy,
             (None, RunMode::Check) => InsuranceAnswer::WithoutPolicy,
             (None, RunMode::Apply { .. }) => {
                 return Err(invalid(format!(

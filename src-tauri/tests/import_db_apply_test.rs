@@ -6,15 +6,13 @@ use crate::import_db_sources_test::{Other, open_typed, other_passphrase, seed};
 use crate::restore_sources_test::{World, fingerprint};
 use crate::support;
 
-use std::collections::BTreeMap;
-
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::import_database::ops as import_db;
 use hoplodex_lib::models::import_database::{
     How, ImportAnswers, ImportCheck, ImportChoice, ImportResult,
 };
 use hoplodex_lib::models::record::RecordRef;
-use hoplodex_lib::models::restore::{InsuranceAnswer, Kind};
+use hoplodex_lib::models::restore::Kind;
 
 pub(crate) fn choice(kind: Kind, backup_id: i64, how: How) -> ImportChoice {
     ImportChoice { kind, backup_id, how }
@@ -76,8 +74,10 @@ pub(crate) fn check(world: &World, source: u64, choices: &[ImportChoice]) -> Imp
         .unwrap()
 }
 
-pub(crate) fn answers(policy: i64, answer: InsuranceAnswer) -> ImportAnswers {
-    ImportAnswers { insurance: BTreeMap::from([(policy, answer)]) }
+/// The answer as the page sends it: `wire` is `withoutPolicy` or `alsoCopyPolicy` (032 contracts/tauri-commands.md).
+pub(crate) fn answers(policy: i64, wire: &str) -> ImportAnswers {
+    serde_json::from_value(serde_json::json!({ "insurance": { policy.to_string(): wire } }))
+        .unwrap()
 }
 
 fn one(world: &World, sql: &str) -> String {
