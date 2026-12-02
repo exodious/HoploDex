@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The spec follows the recommended option on each open product decision. Those decisions are with the owner; the spec stays a draft until their answers are in the Clarifications section.
-- Other checks need the owner's answers first, not spec edits: the entry point (FR-001), copy and move (FR-016, FR-017), matching (FR-007, FR-008), policies and mounts (FR-011, FR-012), the other database's saved passphrase (FR-003), and the limits (FR-022).
+- The owner answered the eight product decisions on 2026-12-02 (Clarifications); the spec records their words. Move is out (2A).
+- Still pending with the owner: the selection screen (`decisions-2.md`): rows drawn at once (FR-009), a mounted item only under its host (FR-012) and how a matching record is ticked (FR-008). The requirements it touches are marked **pending**; nothing of that screen is built until answered.
