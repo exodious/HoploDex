@@ -2587,7 +2587,7 @@ pub mod ops {
                 },
             });
         }
-        input.storage_location_id = locations.first().map(|n| location_id(conn, n)).transpose()?;
+        input.storage_location_id = own_location(conn, mounted_on.as_deref(), &locations)?;
         match firearm_ops::create_firearm(conn, &input, true, uid.as_deref()) {
             Ok(created) => {
                 let warning = original_marks_warning(conn, &created)?;
@@ -2646,7 +2646,7 @@ pub mod ops {
                 },
             });
         }
-        input.storage_location_id = locations.first().map(|n| location_id(conn, n)).transpose()?;
+        input.storage_location_id = own_location(conn, mounted_on.as_deref(), &locations)?;
         match accessory_ops::create_accessory(conn, &input, uid.as_deref()) {
             Ok(created) => Ok(Imported {
                 uid,
@@ -2721,6 +2721,20 @@ pub mod ops {
     }
 
     /// 029 FR-012: the locations the names give, made when they are new.
+    /// 029 FR-012: the location a record row's own cell gives. A row that
+    /// names a host (`mounted_on`) makes none yet: `resolve_mounts` does when
+    /// the mount fails, since a mounted record is where its host is.
+    fn own_location(
+        conn: &Connection,
+        mounted_on: Option<&str>,
+        locations: &[String],
+    ) -> Result<Option<i64>, CommandError> {
+        match (mounted_on, locations.first()) {
+            (None, Some(name)) => location_id(conn, name).map(Some),
+            _ => Ok(None),
+        }
+    }
+
     fn location_ids(conn: &Connection, names: &[String]) -> Result<Vec<i64>, CommandError> {
         names.iter().map(|name| location_id(conn, name)).collect()
     }
@@ -2901,75 +2915,82 @@ pub mod ops {
         let (by_uid, active) = record_index(conn)?;
         for request in requests {
             before_each()?;
-            let warn = |warnings: &mut Vec<RowError>, message: String| {
-                warnings.push(RowError {
-                    table: request.table,
-                    row: request.row,
-                    message: format!("{message} Imported unmounted."),
-                });
-            };
-            let Some(host_id) = record_id::parse(&request.cell) else {
-                warn(warnings, format!("Mounted on {}: not a record ID.", request.cell));
-                continue;
-            };
-            // The rows of this import first: a host row that matched an
-            // existing record counts as that record. Then the database.
-            let Some(host) = outcomes.get(&host_id).or_else(|| by_uid.get(&host_id)).copied()
-            else {
-                warn(
-                    warnings,
-                    format!("Mounted on {host_id}: no firearm or accessory has this record ID."),
-                );
-                continue;
-            };
-            if !active.contains(&host) {
-                warn(warnings, format!("Mounted on {host_id}: that {} is disposed.", host.noun()));
-                continue;
-            }
-            if !active.contains(&request.record) {
-                warn(
-                    warnings,
-                    format!(
+            let host_cell = &request.cell;
+            let failure: Option<String> = 'attempt: {
+                let Some(host_id) = record_id::parse(host_cell) else {
+                    break 'attempt Some(format!("Mounted on {host_cell}: not a record ID."));
+                };
+                // The rows of this import first: a host row that matched an
+                // existing record counts as that record. Then the database.
+                let Some(host) = outcomes.get(&host_id).or_else(|| by_uid.get(&host_id)).copied()
+                else {
+                    break 'attempt Some(format!(
+                        "Mounted on {host_id}: no firearm or accessory has this record ID."
+                    ));
+                };
+                if !active.contains(&host) {
+                    break 'attempt Some(format!(
+                        "Mounted on {host_id}: that {} is disposed.",
+                        host.noun()
+                    ));
+                }
+                if !active.contains(&request.record) {
+                    break 'attempt Some(format!(
                         "Mounted on {host_id}: a disposed {} is never mounted.",
                         request.record.noun()
-                    ),
-                );
-                continue;
-            }
-            if graph.would_loop(request.record, host) {
-                let name = mounts::label(conn, host)?
-                    .map_or_else(|| host_id.clone(), |label| record_name(&label));
-                warn(
-                    warnings,
-                    format!("Mounted on {host_id}: it would be mounted on itself through {name}."),
-                );
-                continue;
-            }
-            match mounts::set_mount(conn, &graph, request.record, Some(host), "mountedOn") {
-                Ok(()) => {
-                    graph.place(request.record, Some(host));
-                    // 029 FR-012: it is where its host is, whatever its own cell says.
-                    if let Some(cell) = request.location_cell.as_deref() {
-                        let place = storage_locations::location_of(conn, request.record)?;
-                        let host_place = match place {
-                            Some(id) => location_name(conn, id).map_err(CommandError::from_db)?,
-                            None => String::new(),
-                        };
-                        if !cell.trim().eq_ignore_ascii_case(host_place.trim()) {
-                            warnings.push(RowError {
-                                table: request.table,
-                                row: request.row,
-                                message: "storage_location: this record is mounted, so it is \
-                                          where its host is."
-                                    .to_owned(),
-                            });
+                    ));
+                }
+                if graph.would_loop(request.record, host) {
+                    let name = mounts::label(conn, host)?
+                        .map_or_else(|| host_id.clone(), |label| record_name(&label));
+                    break 'attempt Some(format!(
+                        "Mounted on {host_id}: it would be mounted on itself through {name}."
+                    ));
+                }
+                match mounts::set_mount(conn, &graph, request.record, Some(host), "mountedOn") {
+                    Ok(()) => {
+                        graph.place(request.record, Some(host));
+                        // 029 FR-012: it is where its host is, whatever its own cell says.
+                        if let Some(cell) = request.location_cell.as_deref() {
+                            let place = storage_locations::location_of(conn, request.record)?;
+                            let host_place = match place {
+                                Some(id) => {
+                                    location_name(conn, id).map_err(CommandError::from_db)?
+                                }
+                                None => String::new(),
+                            };
+                            if !cell.trim().eq_ignore_ascii_case(host_place.trim()) {
+                                warnings.push(RowError {
+                                    table: request.table,
+                                    row: request.row,
+                                    message: "storage_location: this record is mounted, so it \
+                                              is where its host is."
+                                        .to_owned(),
+                                });
+                            }
                         }
+                        None
                     }
+                    Err(e) if e.code == "VALIDATION_ERROR" => {
+                        Some(format!("Mounted on {host_id}: {}", e.message))
+                    }
+                    Err(e) => return Err(e),
                 }
-                Err(e) if e.code == "VALIDATION_ERROR" => {
-                    warn(warnings, format!("Mounted on {host_id}: {}", e.message));
+            };
+            let Some(message) = failure else { continue };
+            warnings.push(RowError {
+                table: request.table,
+                row: request.row,
+                message: format!("{message} Imported unmounted."),
+            });
+            // 029 FR-012: left unmounted, the record is where its own cell says
+            // (unless it is still mounted on a host it had), so the location is made now.
+            if let Some(name) = request.location_cell.as_deref().map(str::trim) {
+                if !name.is_empty() && mounts::host_of_record(conn, request.record)?.is_none() {
+                    let id = location_id(conn, name)?;
+                    storage_locations::set_location(conn, request.record, Some(id))?;
+                    storage_locations::spread(conn, request.record)?;
                 }
-                Err(e) => return Err(e),
             }
         }
         Ok(())
@@ -4006,8 +4027,11 @@ pub mod ops {
                 batch.row(|| match (&conflict.new_input, conflict.existing) {
                     (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
                         let mut input = (**input).clone();
-                        input.storage_location_id =
-                            conflict.locations.first().map(|n| location_id(conn, n)).transpose()?;
+                        input.storage_location_id = own_location(
+                            conn,
+                            conflict.mounted_on.as_deref(),
+                            &conflict.locations,
+                        )?;
                         let input = &input;
                         let saved = if overwrite {
                             replace(
@@ -4027,8 +4051,11 @@ pub mod ops {
                     }
                     (PendingInput::Accessory(input), Target::Record(RecordRef::Accessory(id))) => {
                         let mut input = (**input).clone();
-                        input.storage_location_id =
-                            conflict.locations.first().map(|n| location_id(conn, n)).transpose()?;
+                        input.storage_location_id = own_location(
+                            conn,
+                            conflict.mounted_on.as_deref(),
+                            &conflict.locations,
+                        )?;
                         let input = &input;
                         let saved = if overwrite {
                             replace(
@@ -4069,7 +4096,7 @@ pub mod ops {
                             row: conflict.row,
                             record,
                             cell: cell.clone(),
-                            location_cell: None,
+                            location_cell: conflict.locations.first().cloned(),
                         });
                     }
                     batch.end_row(saved_count)?;

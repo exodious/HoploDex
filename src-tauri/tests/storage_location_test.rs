@@ -515,7 +515,7 @@ fn a_record_row_names_its_location_and_a_mounted_row_gets_its_hosts() {
     ];
     let path = sheets::csv_in(dir.path(), "firearms.csv", &firearm_table(&rows));
     let acc_rows =
-        [sheets::accessory_cells("Optic", &[("mounted_on", host), ("storage_location", "Home")])];
+        [sheets::accessory_cells("Optic", &[("mounted_on", host), ("storage_location", "Safe B")])];
     let acc = sheets::csv_in(dir.path(), "accessories.csv", &sheets::accessory_table(&acc_rows));
     let result = import(&db, &[path.as_path(), acc.as_path()]);
     assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
@@ -538,6 +538,33 @@ fn a_record_row_names_its_location_and_a_mounted_row_gets_its_hosts() {
         result.warnings.iter().map(|w| w.message.as_str()).collect::<Vec<_>>(),
         ["storage_location: this record is mounted, so it is where its host is."]
     );
+}
+
+#[test]
+fn a_mounted_row_whose_mount_fails_makes_its_own_location() {
+    let db = TestDb::new();
+    let dir = tempfile::TempDir::new().unwrap();
+    let missing_host = "7f3c9a10-2b4d-4e6a-8c1f-5d0b3a9e7c99";
+    let rows = [sheets::accessory_cells(
+        "Optic",
+        &[("mounted_on", missing_host), ("storage_location", "Safe B")],
+    )];
+    let path = sheets::csv_in(dir.path(), "accessories.csv", &sheets::accessory_table(&rows));
+    let result = import(&db, &[path.as_path()]);
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!(result.warnings.len(), 1, "{:?}", result.warnings);
+    assert!(result.warnings[0].message.ends_with("Imported unmounted."));
+    assert_eq!(location_names(&db), ["Safe B"]);
+    let place: Option<String> = db
+        .conn
+        .query_row(
+            "SELECT (SELECT name FROM storage_locations WHERE id = storage_location_id)
+             FROM accessories",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(place.as_deref(), Some("Safe B"));
 }
 
 /// 029 FR-012: sheets whose three rows each match something already kept (a

@@ -126,7 +126,7 @@ The collector moves their collection to a new database through an export, and ev
 
 **Spreadsheet**
 
-- **FR-012**: Export and import MUST carry each location with its notes (a fourth, Storage locations table), each record's location, and each unscheduled policy's choice of where it applies. A location named by a row and not yet known is created. It is created only when the row is saved or replaced, so a row that fails, or that matches a record and is kept or skipped, leaves none behind. The blank spreadsheet gains the same. As rows are held to the form's rules (016 FR-008, as 026 FR-016 does), a row with unscheduled coverage that doesn't say where it applies is a row error.
+- **FR-012**: Export and import MUST carry each location with its notes (a fourth, Storage locations table), each record's location, and each unscheduled policy's choice of where it applies. A location named by a row and not yet known is created. It is created only when a saved or replaced record ends up in it, so a row that fails, or that matches a record and is kept or skipped, leaves none behind; and a mounted row's own cell creates none while its mount succeeds, since the record is where its host is, but does when the mount fails and the record is left unmounted. The blank spreadsheet gains the same. As rows are held to the form's rules (016 FR-008, as 026 FR-016 does), a row with unscheduled coverage that doesn't say where it applies is a row error.
 - **FR-013**: The export's statement of what leaves the device MUST name storage locations and their notes.
 
 **Storage and upgrade**
