@@ -963,16 +963,16 @@ for (const theme of ["Light", "Dark"] as const) {
     it("storage locations", async () => {
       await goTo("Locations");
       await $("table.hd-locations").waitForExist();
-      await shot(`116-storage-locations-${suffix}`, { fullPage: true });
+      await shot(`120-storage-locations-${suffix}`, { fullPage: true });
 
       await openDialog("Add storage location");
-      await shot(`117-add-storage-location-${suffix}`);
+      await shot(`121-add-storage-location-${suffix}`);
       await closeDialog();
 
       await clickEl('button[aria-label="Delete Home"]');
       await $('[role="alertdialog"]').waitForExist();
       await settle();
-      await shot(`118-delete-storage-location-${suffix}`);
+      await shot(`122-delete-storage-location-${suffix}`);
       await pressEscape();
       await $('[role="alertdialog"]').waitForExist({ reverse: true });
 
@@ -982,7 +982,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await clickButton("Move to location…");
       await $('[role="dialog"]').waitForExist();
       await settle();
-      await shot(`119-move-to-location-${suffix}`);
+      await shot(`123-move-to-location-${suffix}`);
       await closeDialog();
       await clickButton("Clear selection");
     });
