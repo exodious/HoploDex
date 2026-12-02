@@ -628,6 +628,8 @@ fn seed_shared(conn: &Connection) -> SharedRecords {
                 limit_per_record: None,
                 mounted_accessories_share_limit: None,
                 covers_unattached_accessories: None,
+                covers_every_storage_location: None,
+                storage_location_ids: Vec::new(),
                 effective_start_date: day(-60),
                 effective_end_date: day(120),
             },

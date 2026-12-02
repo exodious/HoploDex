@@ -416,6 +416,7 @@ pub fn accessory(make: &str, model: &str) -> hoplodex_lib::models::accessory::Ac
         acquisition_source: None,
         acquisition_date: None,
         acquisition_price: None,
+        storage_location_id: None,
         disposition_type: None,
         disposition_recipient: None,
         disposition_date: None,
