@@ -1,6 +1,6 @@
 # Data Model: Storage Locations
 
-One new migration step, `0009_storage_locations.sql`, numbered after `0008_unscheduled_limits.sql`. It changes no existing row.
+One new migration step, `0010_storage_locations.sql`, numbered after `0009_document_indexes.sql`. It changes no existing row.
 
 ## `storage_locations` (new)
 

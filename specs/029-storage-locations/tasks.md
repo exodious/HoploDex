@@ -6,7 +6,7 @@ Tests are required (constitution II): write each story's tests first and see the
 
 ## Phase 1: Setup
 
-- [x] T001 Once pull request #308 has merged, rebase onto `origin/main`, re-read research.md §2 to §4 against what merged (and #309 if it merged), and pick the migration number. Done: #308 and #309 merged; the insurance code is as planned against (`services/insurance_status.rs`, `valuation.rs`, `commands/insurance.rs` identical to `168d6e59`); the migration is `0009_storage_locations.sql`
+- [x] T001 Once pull request #308 has merged, rebase onto `origin/main`, re-read research.md §2 to §4 against what merged (and #309 if it merged), and pick the migration number. Done: #308 and #309 merged; the insurance code is as planned against (`services/insurance_status.rs`, `valuation.rs`, `commands/insurance.rs` identical to `168d6e59`); the migration was `0009_storage_locations.sql` and is now `0010_storage_locations.sql`, after #325 took 0009 for `0009_document_indexes.sql`
 
 ## Phase 2: Foundational (blocks every story)
 
@@ -69,4 +69,4 @@ Tests are required (constitution II): write each story's tests first and see the
 T001 → T002 to T005 → US1 → US2 → US3 (US2 needs US1's commands and `MultiSelect`; US3 needs US2's policy fields) → Final Phase. The MVP is US1 with US2: shipping either without the other leaves the issue open.
 
 **Parallel**: T003 with T004; T009 with T010; T028 to T032.
-- [x] T037 Give storage locations a permanent hidden uid (0009, unreleased) and have restore from a backup (031) match locations by it, with tests for a location still there, deleted and its integer id reused (029 FR-016)
+- [x] T037 Give storage locations a permanent hidden uid (0010, unreleased) and have restore from a backup (031) match locations by it, with tests for a location still there, deleted and its integer id reused (029 FR-016)

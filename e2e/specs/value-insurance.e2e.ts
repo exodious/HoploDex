@@ -850,6 +850,13 @@ describe("024 US1 - Find a policy by its details", () => {
     await search("no such policy");
     await waitForCards([]);
     await expect($(".hd-empty__text*=Search looks through every policy detail")).toExist();
+    // The compact box must not keep .hd-empty's half-window min-height (which one wins
+    // depends on the order the bundle emits the two stylesheets).
+    expect(
+      await browser.execute(
+        () => getComputedStyle(document.querySelector(".hd-empty--compact")!).minHeight,
+      ),
+    ).toBe("0px");
 
     await pressEscape();
     await waitForCards(all);

@@ -449,6 +449,8 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
                 expected.tables.insert(name.clone(), actual.tables[name].clone());
             }
         }
+        // Three indexes are replaced; no row changes.
+        "0009_document_indexes" => {}
         // 026 FR-017: every policy gains the three unscheduled settings,
         // all NULL but "unattached accessories not covered" on one with
         // unscheduled coverage.
@@ -473,7 +475,7 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // gets one, and every policy's choice of locations is NULL. The two
         // new tables and the column are the only difference, so only the new
         // columns are added to the rows.
-        "0009_storage_locations" => {
+        "0010_storage_locations" => {
             for table in ["firearms", "accessories"] {
                 let rows = expected.tables.get_mut(table).unwrap();
                 assert!(!rows.is_empty(), "the fixture has {table}");
