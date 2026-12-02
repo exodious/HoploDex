@@ -449,6 +449,26 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
                 expected.tables.insert(name.clone(), actual.tables[name].clone());
             }
         }
+        // 026 FR-017: every policy gains the three unscheduled settings,
+        // all NULL but "unattached accessories not covered" on one with
+        // unscheduled coverage.
+        "0008_unscheduled_limits" => {
+            let rows = expected.tables.get_mut("insurance_policies").unwrap();
+            let blanket = |row: &Row| !row["blanket_coverage_limit"].is_null();
+            assert!(rows.iter().any(blanket), "the fixture has a blanket policy");
+            assert!(rows.iter().any(|row| !blanket(row)), "and a schedule-only one");
+            for row in rows.iter_mut() {
+                let covers = if blanket(row) { Cell::Integer(0) } else { Cell::Null };
+                for (column, value) in [
+                    ("limit_per_record", Cell::Null),
+                    ("mounted_accessories_share_limit", Cell::Null),
+                    ("covers_unattached_accessories", covers),
+                ] {
+                    assert!(row.insert(column.into(), value).is_none());
+                }
+            }
+            rows.sort_by_key(|row| format!("{row:?}"));
+        }
         //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.

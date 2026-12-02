@@ -461,16 +461,24 @@ function AttentionBanner() {
   const { firearms, policies } = useCollection();
   const { open } = useNavigation();
 
-  const flagged = firearms.filter((f) => f.status === "active" && f.insuranceWarning !== "none");
+  const warned = firearms.filter((f) => f.status === "active" && f.insuranceWarning !== "none");
+  // 026 FR-018: neither covered nor known to be short, so counted apart.
+  const unconfirmed = warned.filter((f) => f.insuranceWarning === "limit_not_recorded").length;
+  const flagged = warned.length - unconfirmed;
   // The backend's warning flags, which already leave out a blanket policy
   // that has been renewed or replaced (001 FR-028).
   const lapsing = policies.filter((policy) => policy.expiredWarning || policy.expiringWarning);
-  if (flagged.length === 0 && lapsing.length === 0) return null;
+  if (warned.length === 0 && lapsing.length === 0) return null;
 
   const parts: string[] = [];
-  if (flagged.length > 0) {
+  if (flagged > 0) {
     parts.push(
-      `${flagged.length} ${flagged.length === 1 ? "firearm is" : "firearms are"} uninsured or under-insured`,
+      `${flagged} ${flagged === 1 ? "firearm is" : "firearms are"} uninsured or under-insured`,
+    );
+  }
+  if (unconfirmed > 0) {
+    parts.push(
+      `${unconfirmed} ${unconfirmed === 1 ? "firearm has" : "firearms have"} coverage that can’t be confirmed`,
     );
   }
   for (const policy of lapsing) {

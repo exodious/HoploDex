@@ -1,7 +1,7 @@
 // Mirrors "Accessories (new)" in specs/006-accessory-links/contracts/tauri-commands.md
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
-import type { ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
+import type { InsuranceWarning, ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
 import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
@@ -107,7 +107,7 @@ export type AccessorySummary = {
   verifiedOn: string | null;
   valueOverdue: boolean;
   verificationDue: boolean;
-  insuranceWarning: "none" | "uninsured" | "under_insured";
+  insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
   /** Direct host only (006 FR-013). */

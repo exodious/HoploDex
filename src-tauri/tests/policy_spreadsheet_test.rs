@@ -386,6 +386,9 @@ fn us1_1_a_workbook_export_has_a_policies_sheet_with_every_field() {
             "Homeowners Blanket 2025-88120",
             "Cascade Mutual",
             "25000",
+            "25000",
+            "FALSE",
+            "TRUE",
             "2025-01-01",
             "2026-01-01",
             "claims@example.com",
@@ -396,7 +399,7 @@ fn us1_1_a_workbook_export_has_a_policies_sheet_with_every_field() {
         ]
     );
     let schedule = table_row(table, "Collector Schedule");
-    assert_eq!(schedule[sheets::column(table, "blanket_coverage_limit")], "");
+    assert_eq!(schedule[sheets::column(table, "unscheduled_coverage_limit")], "");
 }
 
 /// 016 US1-2, FR-014: a CSV export writes `{base}-policies.csv` beside the
@@ -474,7 +477,15 @@ fn us1_4_an_export_with_no_policy_writes_no_policy_table() {
 fn us1_5_a_policy_table_alone_adds_only_policies() {
     let dir = TempDir::new().unwrap();
     let table = policy_table(&[
-        policy_cells("Home", &[("blanket_coverage_limit", "$10,000")]),
+        policy_cells(
+            "Home",
+            &[
+                ("unscheduled_coverage_limit", "$10,000"),
+                ("limit_per_firearm_or_accessory", "$2,500"),
+                ("mounted_accessories_share_limit", "FALSE"),
+                ("covers_unattached_accessories", "TRUE"),
+            ],
+        ),
         policy_cells("Rider", &[]),
     ]);
     let csv = sheets::csv_in(dir.path(), "policies.csv", &table);
@@ -753,7 +764,10 @@ fn us2_4_a_replacement_the_form_refuses_is_not_applied_and_stays_open() {
                 "Y",
                 &[
                     ("record_id", y_uid.as_str()),
-                    ("blanket_coverage_limit", "1000"),
+                    ("unscheduled_coverage_limit", "1000"),
+                    ("limit_per_firearm_or_accessory", "1000"),
+                    ("mounted_accessories_share_limit", "FALSE"),
+                    ("covers_unattached_accessories", "TRUE"),
                     ("effective_start_date", "2025-06-01"),
                     ("effective_end_date", "2026-06-01"),
                 ],
@@ -779,7 +793,10 @@ fn us2_4_a_replacement_the_form_refuses_is_not_applied_and_stays_open() {
         unresolved[0].2
     );
     assert!(
-        unresolved[1].2.starts_with("effective_start_date: These dates overlap the blanket policy X (2025-01-01 to 2026-01-01)."),
+        unresolved[1].2.starts_with(
+            "effective_start_date: These dates overlap the unscheduled coverage of X \
+             (2025-01-01 to 2026-01-01)."
+        ),
         "{}",
         unresolved[1].2
     );
@@ -981,18 +998,22 @@ fn us4_1_each_rule_broken_is_a_row_error_naming_its_column() {
              Write it as 2030-02-01 or 2030-01-02.",
         ),
         (
-            vec![("blanket_coverage_limit", "-5")],
-            "blanket_coverage_limit: \"-5\" is not a whole-dollar amount",
+            vec![("unscheduled_coverage_limit", "-5")],
+            "unscheduled_coverage_limit: \"-5\" is not a whole-dollar amount",
         ),
         (
-            vec![("blanket_coverage_limit", "100.50")],
-            "blanket_coverage_limit: whole dollars only, but \"100.50\" has cents",
+            vec![("unscheduled_coverage_limit", "100.50")],
+            "unscheduled_coverage_limit: whole dollars only, but \"100.50\" has cents",
         ),
         (
-            vec![("blanket_coverage_limit", "lots")],
-            "blanket_coverage_limit: \"lots\" is not a whole-dollar amount",
+            vec![("unscheduled_coverage_limit", "lots")],
+            "unscheduled_coverage_limit: \"lots\" is not a whole-dollar amount",
         ),
-        (vec![("blanket_coverage_limit", "100000000")], "blanket_coverage_limit: "),
+        (
+            vec![("unscheduled_coverage_limit", "100000000")],
+            "unscheduled_coverage_limit: Unscheduled coverage limit can't be more than \
+             $99,999,999.",
+        ),
         (vec![("name", long_name.as_str())], "name: "),
         (vec![("notes", long_notes.as_str())], "notes: "),
     ];
@@ -1049,7 +1070,10 @@ fn us4_2_of_two_overlapping_blanket_rows_the_first_lands() {
         policy_cells(
             name,
             &[
-                ("blanket_coverage_limit", "1000"),
+                ("unscheduled_coverage_limit", "1000"),
+                ("limit_per_firearm_or_accessory", "1000"),
+                ("mounted_accessories_share_limit", "FALSE"),
+                ("covers_unattached_accessories", "FALSE"),
                 ("effective_start_date", start),
                 ("effective_end_date", end),
             ],
@@ -1070,11 +1094,11 @@ fn us4_2_of_two_overlapping_blanket_rows_the_first_lands() {
     assert!(policy_id(&db.conn, "First").is_some());
     assert_eq!(
         errors_for(&result, "policies", 2),
-        ["effective_start_date: These dates overlap the blanket policy First (2025-01-01 to \
-          2026-01-01). Only one blanket policy can be in force on any day, though a policy may \
-          start on the day another ends."]
+        ["effective_start_date: These dates overlap the unscheduled coverage of First \
+          (2025-01-01 to 2026-01-01). Only one policy with unscheduled coverage can be in force \
+          on any day, though one may start on the day another ends."]
     );
-    assert!(errors_for(&result, "policies", 3)[0].contains("the blanket policy Old"));
+    assert!(errors_for(&result, "policies", 3)[0].contains("the unscheduled coverage of Old"));
 }
 
 /// 016 US4-3, contracts/spreadsheet-format.md "Record ID": a policy row's
@@ -1163,7 +1187,7 @@ fn us4_4_a_row_naming_a_failed_policy_row_fails_too() {
     let dir = TempDir::new().unwrap();
     let policies = policy_csv(
         dir.path(),
-        &[policy_cells("Gun Show Rider", &[("blanket_coverage_limit", "12.50")])],
+        &[policy_cells("Gun Show Rider", &[("unscheduled_coverage_limit", "12.50")])],
     );
     let firearms = firearm_csv(
         dir.path(),
@@ -1284,7 +1308,7 @@ fn sc_003_failed_policy_rows_leave_every_policy_unchanged() {
         dir.path(),
         &[
             policy_cells("New", &[("insurance_company", "")]),
-            policy_cells("Overlap", &[("blanket_coverage_limit", "5")]),
+            policy_cells("Overlap", &[("unscheduled_coverage_limit", "5")]),
             policy_row(&[("name", "Bare")]),
         ],
     );
@@ -1293,4 +1317,131 @@ fn sc_003_failed_policy_rows_leave_every_policy_unchanged() {
 
     assert_eq!(result.row_errors.len(), 3, "{:?}", result.row_errors);
     assert_eq!(policies_dump(&db.conn), before);
+}
+
+// --- The settings of unscheduled coverage (spec 026) ----------------------------
+
+/// A policy row with unscheduled coverage of $10,000, and these cells for its
+/// three settings.
+fn unscheduled_cells(name: &str, per_record: &str, share: &str, covers: &str) -> Vec<String> {
+    policy_cells(
+        name,
+        &[
+            ("unscheduled_coverage_limit", "10000"),
+            ("limit_per_firearm_or_accessory", per_record),
+            ("mounted_accessories_share_limit", share),
+            ("covers_unattached_accessories", covers),
+        ],
+    )
+}
+
+fn settings(conn: &Connection, name: &str) -> (Option<i64>, Option<bool>, Option<bool>) {
+    conn.query_row(
+        "SELECT limit_per_record, mounted_accessories_share_limit, covers_unattached_accessories
+         FROM insurance_policies WHERE name = ?1",
+        [name],
+        |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+    )
+    .unwrap()
+}
+
+/// 026 US3-1, 026 SC-004: every combination survives an export and an import
+/// into an empty database, in both formats.
+#[test]
+fn the_unscheduled_settings_round_trip_in_both_formats() {
+    let source = TestDb::new();
+    let expected = [
+        ("Together", "2020-01-01", Some(2_500), Some(true), Some(false)),
+        ("Separate", "2021-01-01", Some(0), Some(false), Some(true)),
+    ];
+    for (name, start, per_record, share, covers) in expected {
+        let end = format!("{}-12-31", &start[..4]);
+        let input = InsurancePolicyInput {
+            limit_per_record: per_record,
+            mounted_accessories_share_limit: share,
+            covers_unattached_accessories: covers,
+            ..support::policy(name, start, &end, Some(10_000))
+        };
+        new_policy(&source, &input);
+    }
+    new_policy(&source, &support::policy("Schedule only", "2020-01-01", "2099-01-01", None));
+
+    for format in [SpreadsheetFormat::Xlsx, SpreadsheetFormat::Csv] {
+        let dir = TempDir::new().unwrap();
+        let exported = export(&source, dir.path(), format, "all", None);
+        let target = TestDb::new();
+        let files = files_of(&exported);
+        let paths: Vec<&Path> = files.iter().map(PathBuf::as_path).collect();
+
+        let result = import(&target, &ImportSessionStore::new(), &paths);
+
+        assert!(result.row_errors.is_empty(), "{format:?}: {:?}", result.row_errors);
+        for (name, _, per_record, share, covers) in expected {
+            assert_eq!(settings(&target.conn, name), (per_record, share, covers), "{name}");
+        }
+        assert_eq!(settings(&target.conn, "Schedule only"), (None, None, None));
+    }
+}
+
+/// 026 US3-2, 026 US3-4, 026 FR-016: a blank setting on a row with
+/// unscheduled coverage, a value that is neither TRUE nor FALSE, a bad
+/// amount, or a setting without the coverage, is a row error naming its
+/// column.
+#[test]
+fn a_missing_or_bad_unscheduled_setting_is_a_row_error() {
+    let cases = [
+        (
+            unscheduled_cells("A", "", "TRUE", "TRUE"),
+            "limit_per_firearm_or_accessory: Enter the limit per firearm or accessory.",
+        ),
+        (
+            unscheduled_cells("A", "500", "", "TRUE"),
+            "mounted_accessories_share_limit: Enter TRUE or FALSE.",
+        ),
+        (
+            unscheduled_cells("A", "500", "TRUE", ""),
+            "covers_unattached_accessories: Enter TRUE or FALSE.",
+        ),
+        (
+            unscheduled_cells("A", "500", "yes", "TRUE"),
+            "mounted_accessories_share_limit: \"yes\" is neither TRUE nor FALSE",
+        ),
+        (
+            unscheduled_cells("A", "2.50", "TRUE", "TRUE"),
+            "limit_per_firearm_or_accessory: whole dollars only, but \"2.50\" has cents",
+        ),
+        (
+            unscheduled_cells("A", "10001", "TRUE", "TRUE"),
+            "limit_per_firearm_or_accessory: This can't be more than the unscheduled coverage \
+             limit ($10,000).",
+        ),
+        (
+            policy_cells("A", &[("covers_unattached_accessories", "FALSE")]),
+            "covers_unattached_accessories: Leave this out of a policy with no unscheduled \
+             coverage.",
+        ),
+    ];
+    for (cells, expected) in cases {
+        let db = TestDb::new();
+        let dir = TempDir::new().unwrap();
+        let path = policy_csv(dir.path(), &[cells]);
+
+        let result = import(&db, &ImportSessionStore::new(), &[&path]);
+
+        assert_eq!(errors_for(&result, "policies", 1), [expected], "{:?}", result.row_errors);
+        assert_eq!(count(&db.conn, "insurance_policies"), 0, "{expected}");
+    }
+}
+
+/// 026 US3-3: $0 and lower-case choices are read.
+#[test]
+fn a_zero_limit_per_record_and_lower_case_choices_are_read() {
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let path = policy_csv(dir.path(), &[unscheduled_cells("A", "0", "true", "false")]);
+
+    let result = import(&db, &ImportSessionStore::new(), &[&path]);
+
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!(settings(&db.conn, "A"), (Some(0), Some(true), Some(false)));
 }

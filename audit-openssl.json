@@ -60,6 +60,26 @@
       "id": "CVE-2026-84786",
       "reason": "NULL dereference in non-SMTP DANE clients. OpenSSL 3.6.5 is affected: checked 2026-11-24, its source at the openssl-3.6.5 tag lacks the fix the 3.5 and 4.0 commits add. Not reached: the Windows build links OpenSSL only as SQLCipher's crypto provider (libsqlite3-sys 0.40.0 links libcrypto alone, never libssl), and that provider calls only AES-256-CBC, HMAC-SHA1/256/512, PBKDF2-HMAC and RAND. Checked 2026-11-24 in the SQLCipher 4.20.0 it compiles (sqlcipher-src 420.0.0's sqlcipher.c): DANE is used only by TLS clients, and TLS is in libssl, which isn't linked; it makes no X509_ or SSL_ call.",
       "review": "2026-12-17"
+    },
+    {
+      "id": "CVE-2026-120665",
+      "reason": "TLS client certificate check after a HelloRetryRequest rejects ECH. OpenSSL 3.6.5 isn't affected: OpenSSL's advisory says ECH was added in 4.0, and checked 2026-12-01, the file the fix changes, as it is at the openssl-3.6.5 tag, has no ECH code. Not reached: the Windows build links OpenSSL only as SQLCipher's crypto provider (libsqlite3-sys 0.40.0 links libcrypto alone, never libssl), and that provider calls only AES-256-CBC, HMAC-SHA1/256/512, PBKDF2-HMAC and RAND. Checked 2026-12-01 in the SQLCipher 4.20.0 it compiles (sqlcipher-src 420.0.0's sqlcipher.c): TLS is in libssl, which isn't linked.",
+      "review": "2026-12-17"
+    },
+    {
+      "id": "CVE-2026-123780",
+      "reason": "ECH transcript growth in a TLS server. OpenSSL 3.6.5 isn't affected: OpenSSL's advisory says ECH was added in 4.0, and checked 2026-12-01, the file the fix changes, as it is at the openssl-3.6.5 tag, has no ECH code. Not reached: the Windows build links OpenSSL only as SQLCipher's crypto provider (libsqlite3-sys 0.40.0 links libcrypto alone, never libssl), and that provider calls only AES-256-CBC, HMAC-SHA1/256/512, PBKDF2-HMAC and RAND. Checked 2026-12-01 in the SQLCipher 4.20.0 it compiles (sqlcipher-src 420.0.0's sqlcipher.c): TLS is in libssl, which isn't linked.",
+      "review": "2026-12-17"
+    },
+    {
+      "id": "CVE-2026-120666",
+      "reason": "AES-SIV ignores additional authenticated data given after the plaintext. OpenSSL 3.6.5 is affected: checked 2026-12-01, its source at the openssl-3.6.5 tag lacks the fix the 4.0 commits add. Not reached: the Windows build links OpenSSL only as SQLCipher's crypto provider (libsqlite3-sys 0.40.0 links libcrypto alone, never libssl), and that provider calls only AES-256-CBC, HMAC-SHA1/256/512, PBKDF2-HMAC and RAND. Checked 2026-12-01 in the SQLCipher 4.20.0 it compiles (sqlcipher-src 420.0.0's sqlcipher.c): its only cipher is the fixed EVP_aes_256_cbc(); it never uses AES-SIV.",
+      "review": "2026-12-17"
+    },
+    {
+      "id": "CVE-2026-120667",
+      "reason": "Heap overflow re-encoding a cached ASN.1 item above INT_MAX. OpenSSL 3.6.5 is affected: checked 2026-12-01, its source at the openssl-3.6.5 tag lacks the fix the 4.0 commits add. Not reached: the Windows build links OpenSSL only as SQLCipher's crypto provider (libsqlite3-sys 0.40.0 links libcrypto alone, never libssl), and that provider calls only AES-256-CBC, HMAC-SHA1/256/512, PBKDF2-HMAC and RAND. Checked 2026-12-01 in the SQLCipher 4.20.0 it compiles (sqlcipher-src 420.0.0's sqlcipher.c): it makes no d2i_, i2d_, ASN1_, X509_, CMS_, PKCS7_ or PEM_ call, so no certificate, CRL or CSR is parsed or re-encoded.",
+      "review": "2026-12-17"
     }
   ]
 }

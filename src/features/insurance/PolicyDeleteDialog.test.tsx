@@ -221,13 +221,13 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
     expect(insuranceService.deleteInsurancePolicy).not.toHaveBeenCalled();
   });
 
-  it("says unscheduled firearms will be blanket-covered when another blanket policy is in force", async () => {
+  it("says unscheduled firearms are left to other unscheduled coverage when it is in force", async () => {
     const user = userEvent.setup();
     renderDialog({ unscheduleOutcome: "blanket" });
 
     await user.click(await screen.findByRole("radio", { name: /Leave unscheduled/ }));
 
-    expect(screen.getByText(/covered by the blanket policy in force/i)).toBeInTheDocument();
+    expect(screen.getByText(/left to the unscheduled coverage in force/i)).toBeInTheDocument();
   });
 
   // 001 US3-10
@@ -253,7 +253,7 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
   });
 
   // 001 US3-15
-  it("warns how many unscheduled firearms lose their blanket coverage when the blanket policy in force is deleted", async () => {
+  it("warns how many unscheduled firearms lose coverage when the unscheduled coverage in force is deleted", async () => {
     renderDialog({
       scheduledCounts: { firearms: 0, accessories: 0 },
       scheduledRecords: [],
@@ -264,7 +264,7 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
     expect(
       await screen.findByText(/10 firearms and 2 accessories that aren't scheduled/),
     ).toBeInTheDocument();
-    expect(screen.getByText(/lose its blanket coverage/i)).toBeInTheDocument();
+    expect(screen.getByText(/scheduled will lose it/i)).toBeInTheDocument();
   });
 
   it("counts an accessory among the records that lose blanket coverage", async () => {

@@ -1,16 +1,17 @@
+import { useState } from "react";
 import type { Ref } from "react";
-import { Badge, Button, InsuranceWarningBadge } from "../../components";
+import { Badge, Button, Disclosure, InsuranceWarningBadge } from "../../components";
 import { formatDate } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { useNavigation } from "../app/navigation";
 import type { AccessorySummary } from "../accessories/types";
 import type { FirearmSummary } from "../browse/types";
 import { RecordName } from "../mounts/RecordName";
-import type { RecordLabel } from "../mounts/types";
+import type { RecordLabel, RecordRef } from "../mounts/types";
 import { expiryLabel } from "./coverage";
-import { countKinds, kindHeading } from "../mounts/recordCounts";
+import { countKinds, describeCounts, kindHeading } from "../mounts/recordCounts";
 import { accessoryRecord, firearmRecord, refKey, type InsuranceRecord } from "./records";
-import type { BlanketSummary, InsurancePolicy, PolicySummary } from "./types";
+import type { BlanketSummary, InsurancePolicy, OverLimit, PolicySummary } from "./types";
 
 /** One policy: its term, its blanket usage when it is the blanket policy in
  * force, the firearms and accessories scheduled under it, and contacts (001 FR-015, FR-027,
@@ -21,6 +22,7 @@ export function PolicyCard({
   summary,
   firearms,
   accessories,
+  activeRecords,
   onOpen,
   onEdit,
   onDelete,
@@ -36,6 +38,9 @@ export function PolicyCard({
   firearms: FirearmSummary[];
   /** The active accessories scheduled under this policy (006 FR-009). */
   accessories: AccessorySummary[];
+  /** Every active firearm and accessory, to name those over the limit per
+   * record (026 FR-011). */
+  activeRecords: InsuranceRecord[];
   onEdit: () => void;
   onDelete: () => void;
   /** The card's actions: the policy page pins a strip once they scroll away. */
@@ -101,41 +106,20 @@ export function PolicyCard({
 
       {limit != null &&
         (inForce ? (
-          <div className="hd-policy__block">
-            <div className="hd-policy__block-head">
-              <span className="hd-eyebrow">Blanket coverage</span>
-              <span className="hd-muted hd-num">
-                {`${plural(inForce.firearmCount, "firearm", "firearms")} and ${plural(inForce.accessoryCount, "accessory", "accessories")}`}
-              </span>
-            </div>
-            <Meter value={inForce.total} limit={limit} />
-            <p className="hd-policy__figures">
-              <strong className="hd-num">{formatDollars(inForce.total)}</strong>
-              <span className="hd-muted">
-                {" "}
-                of <span className="hd-num">{formatDollars(limit)}</span> limit
-              </span>
-              {inForce.total > limit ? (
-                <InsuranceWarningBadge
-                  kind="under_insured"
-                  label={`Over by ${formatDollars(inForce.total - limit)}`}
-                />
-              ) : (
-                <span className="hd-muted hd-num">
-                  {" "}
-                  · {formatDollars(limit - inForce.total)} to spare
-                </span>
-              )}
-            </p>
-            <p className="hd-policy__note">
-              Covers every firearm and accessory not scheduled individually.
-            </p>
-          </div>
+          <UnscheduledCoverage
+            policy={policy}
+            limit={limit}
+            inForce={inForce}
+            records={activeRecords}
+          />
         ) : (
-          <p className="hd-policy__block hd-muted">
-            Blanket limit <span className="hd-num">{formatDollars(limit)}</span> — not in force, so
-            it covers no firearms.
-          </p>
+          <div className="hd-policy__block">
+            <p className="hd-muted">
+              Unscheduled coverage limit <span className="hd-num">{formatDollars(limit)}</span> —
+              not in force, so it covers nothing.
+            </p>
+            {policy.limitPerRecord == null && <LimitNotRecorded />}
+          </div>
         ))}
 
       {scheduled.length > 0 && (
@@ -177,6 +161,157 @@ export function PolicyCard({
     </article>
   );
 }
+
+/** 026 FR-018: said wherever a limit per record is missing, in place of any
+ * claim about what is covered. */
+function LimitNotRecorded() {
+  return (
+    <p className="hd-policy__alert hd-policy__alert--block">
+      <InsuranceWarningBadge kind="limit_not_recorded" /> The limit per firearm or accessory isn’t
+      recorded, so coverage can’t be confirmed. Edit the policy to enter it.
+    </p>
+  );
+}
+
+/** What the unscheduled coverage in force pays toward, against its limit
+ * (001 FR-036, 026 FR-005, FR-010). */
+function UnscheduledCoverage({
+  policy,
+  limit,
+  inForce,
+  records,
+}: {
+  policy: InsurancePolicy;
+  limit: number;
+  inForce: BlanketSummary;
+  records: InsuranceRecord[];
+}) {
+  const each = inForce.limitPerRecord;
+  const counted = inForce.countedTotal;
+  return (
+    <div className="hd-policy__block">
+      <div className="hd-policy__block-head">
+        <span className="hd-eyebrow">Unscheduled coverage</span>
+        <span className="hd-muted hd-num">
+          {`${plural(inForce.firearmCount, "firearm", "firearms")} and ${plural(inForce.accessoryCount, "accessory", "accessories")}`}
+        </span>
+      </div>
+      <Meter value={counted} limit={limit} />
+      <p className="hd-policy__figures">
+        <strong className="hd-num">{formatDollars(counted)}</strong>
+        <span className="hd-muted">
+          {" "}
+          of <span className="hd-num">{formatDollars(limit)}</span> limit
+        </span>
+        {counted > limit ? (
+          <InsuranceWarningBadge
+            kind="under_insured"
+            label={`Over by ${formatDollars(counted - limit)}`}
+          />
+        ) : (
+          each != null && (
+            <span className="hd-muted hd-num"> · {formatDollars(limit - counted)} to spare</span>
+          )
+        )}
+      </p>
+      {counted < inForce.total && (
+        <p className="hd-policy__note">
+          The records it covers are worth {formatDollars(inForce.total)}; only{" "}
+          {formatDollars(counted)} counts, because of the limit per firearm or accessory.
+        </p>
+      )}
+      {each == null ? (
+        <LimitNotRecorded />
+      ) : (
+        <p className="hd-policy__note">
+          Covers every firearm and accessory not scheduled individually, paying at most{" "}
+          <span className="hd-num">{formatDollars(each)}</span> for each. A firearm and its mounted
+          accessories count {inForce.mountedAccessoriesShareLimit ? "together" : "separately"}.
+        </p>
+      )}
+      {!policy.coversUnattachedAccessories && (
+        <p className="hd-policy__note">Accessories not mounted on a firearm aren’t covered.</p>
+      )}
+      {each != null && inForce.overLimitPerRecord.length > 0 && (
+        <OverLimitList limit={each} over={inForce.overLimitPerRecord} records={records} />
+      )}
+    </div>
+  );
+}
+
+/** 026 FR-011: one warning line that opens into what is over the limit per
+ * record. A firearm counted with its accessories is one row. */
+function OverLimitList({
+  limit,
+  over,
+  records,
+}: {
+  limit: number;
+  over: OverLimit[];
+  records: InsuranceRecord[];
+}) {
+  const [open, setOpen] = useState(false);
+  const named = new Map(records.map((record) => [refKey(record.label.record), record.label]));
+  const members = over.flatMap((unit) => unit.members);
+  const short = over.reduce((total, unit) => total + unit.short, 0);
+  const others = (unit: OverLimit) =>
+    unit.members.filter((member) => !sameRecord(member, unit.record)).length;
+  return (
+    <div className="hd-policy__over">
+      <Disclosure
+        title={
+          <InsuranceWarningBadge
+            kind="under_insured"
+            label={`Over the ${formatDollars(limit)} limit: ${describeCounts(countKinds(members))}`}
+          />
+        }
+        summary={`${formatDollars(short)} short`}
+        open={open}
+        onOpenChange={setOpen}
+      >
+        <table className="hd-mini-table">
+          <thead>
+            <tr>
+              <th scope="col">{kindHeading(countKinds(over.map((unit) => unit.record)))}</th>
+              <th scope="col" className="hd-table__num">
+                Value
+              </th>
+              <th scope="col" className="hd-table__num">
+                Short by
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {over.map((unit) => {
+              const label = named.get(refKey(unit.record));
+              const mounted = others(unit);
+              return (
+                <tr key={refKey(unit.record)}>
+                  <td>
+                    {label && <RecordLink label={label} />}
+                    {mounted > 0 && (
+                      <span className="hd-muted">
+                        {" "}
+                        with {plural(mounted, "accessory", "accessories")}
+                      </span>
+                    )}
+                    {label?.serialNumber && (
+                      <span className="hd-serial hd-mini-table__serial">{label.serialNumber}</span>
+                    )}
+                  </td>
+                  <td className="hd-table__num hd-num">{formatDollars(unit.value)}</td>
+                  <td className="hd-table__num hd-num">{formatDollars(unit.short)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Disclosure>
+    </div>
+  );
+}
+
+const sameRecord = (a: RecordRef, b: RecordRef) => a.kind === b.kind && a.id === b.id;
 
 /** The policy's state today. Which warnings show is the backend's call, so a
  * blanket policy that a successor has taken over from reads as history

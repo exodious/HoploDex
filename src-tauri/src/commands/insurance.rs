@@ -227,9 +227,9 @@ pub mod ops {
             None => Ok(()),
             Some((name, start, end)) => {
                 let message = format!(
-                    "These dates overlap the blanket policy {name} ({start} to {end}). Only one \
-                     blanket policy can be in force on any day, though a policy may start on the \
-                     day another ends."
+                    "These dates overlap the unscheduled coverage of {name} ({start} to {end}). \
+                     Only one policy with unscheduled coverage can be in force on any day, though \
+                     one may start on the day another ends."
                 );
                 Err(CommandError::validation(
                     message.clone(),
@@ -298,10 +298,12 @@ pub mod ops {
         conn.execute(
             "INSERT INTO insurance_policies (
                 uid, name, policy_number, insurance_company, company_contact, agent_name, agent_contact,
-                notes, blanket_coverage_limit, effective_start_date, effective_end_date, created_at, updated_at
+                notes, blanket_coverage_limit, limit_per_record, mounted_accessories_share_limit,
+                covers_unattached_accessories, effective_start_date, effective_end_date, created_at, updated_at
             ) VALUES (
                 :uid, :name, :policy_number, :insurance_company, :company_contact, :agent_name, :agent_contact,
-                :notes, :blanket_coverage_limit, :effective_start_date, :effective_end_date,
+                :notes, :blanket_coverage_limit, :limit_per_record, :mounted_accessories_share_limit,
+                :covers_unattached_accessories, :effective_start_date, :effective_end_date,
                 datetime('now'), datetime('now')
             )",
             named_params! {
@@ -315,6 +317,9 @@ pub mod ops {
                 ":agent_contact": input.agent_contact,
                 ":notes": input.normalized_notes(),
                 ":blanket_coverage_limit": input.blanket_coverage_limit,
+                ":limit_per_record": input.limit_per_record,
+                ":mounted_accessories_share_limit": input.mounted_accessories_share_limit,
+                ":covers_unattached_accessories": input.covers_unattached_accessories,
                 ":effective_start_date": input.effective_start_date,
                 ":effective_end_date": input.effective_end_date,
             },
@@ -343,6 +348,9 @@ pub mod ops {
                     agent_contact = :agent_contact,
                     notes = :notes,
                     blanket_coverage_limit = :blanket_coverage_limit,
+                    limit_per_record = :limit_per_record,
+                    mounted_accessories_share_limit = :mounted_accessories_share_limit,
+                    covers_unattached_accessories = :covers_unattached_accessories,
                     effective_start_date = :effective_start_date,
                     effective_end_date = :effective_end_date,
                     updated_at = datetime('now')
@@ -357,6 +365,9 @@ pub mod ops {
                     ":agent_contact": input.agent_contact,
                     ":notes": input.normalized_notes(),
                     ":blanket_coverage_limit": input.blanket_coverage_limit,
+                    ":limit_per_record": input.limit_per_record,
+                    ":mounted_accessories_share_limit": input.mounted_accessories_share_limit,
+                    ":covers_unattached_accessories": input.covers_unattached_accessories,
                     ":effective_start_date": input.effective_start_date,
                     ":effective_end_date": input.effective_end_date,
                 },
@@ -506,7 +517,7 @@ pub mod ops {
                     && *confirm_unschedule != Some(true)
                 {
                     let outcome = if impact.unschedule_outcome == "blanket" {
-                        "covered by the blanket policy in force"
+                        "left to the unscheduled coverage in force"
                     } else {
                         "uninsured"
                     };

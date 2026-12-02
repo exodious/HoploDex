@@ -1217,6 +1217,25 @@ pub mod ops {
         }
     }
 
+    /// A yes-or-no cell: `TRUE`, `FALSE`, or blank when there is no choice.
+    fn choice_to_string(choice: Option<bool>) -> String {
+        choice.map(|yes| if yes { "TRUE" } else { "FALSE" }.to_owned()).unwrap_or_default()
+    }
+
+    /// 026 FR-016: reads a yes-or-no cell, in any letter case; blank is no
+    /// choice, which the policy's rules refuse where one is needed.
+    fn parse_choice(column: &str, value: &Option<String>) -> Result<Option<bool>, String> {
+        match value.as_deref().map(str::to_uppercase).as_deref() {
+            None => Ok(None),
+            Some("TRUE") => Ok(Some(true)),
+            Some("FALSE") => Ok(Some(false)),
+            Some(_) => Err(format!(
+                "{column}: {:?} is neither TRUE nor FALSE",
+                value.as_deref().unwrap_or_default()
+            )),
+        }
+    }
+
     /// The policies with these ids, in id order, as the policy table's rows
     /// (016 FR-002): stored values, nothing worked out from them.
     fn policy_rows(
@@ -1227,7 +1246,8 @@ pub mod ops {
             .prepare(
                 "SELECT uid, name, policy_number, insurance_company, blanket_coverage_limit,
                         effective_start_date, effective_end_date, company_contact, agent_name,
-                        agent_contact, notes, id
+                        agent_contact, notes, id, limit_per_record,
+                        mounted_accessories_share_limit, covers_unattached_accessories
                  FROM insurance_policies
                  WHERE id IN (SELECT value FROM json_each(:ids)) ORDER BY id",
             )
@@ -1243,6 +1263,9 @@ pub mod ops {
                     policy_number: text(row, 2)?,
                     insurance_company: text(row, 3)?,
                     blanket_coverage_limit: dollars_to_string(row.get(4)?),
+                    limit_per_firearm_or_accessory: dollars_to_string(row.get(12)?),
+                    mounted_accessories_share_limit: choice_to_string(row.get(13)?),
+                    covers_unattached_accessories: choice_to_string(row.get(14)?),
                     effective_start_date: text(row, 5)?,
                     effective_end_date: text(row, 6)?,
                     company_contact: text(row, 7)?,
@@ -1576,6 +1599,10 @@ pub mod ops {
             "accessoryKindId" => "kind".to_owned(),
             "valueUpdatedOn" => "value_updated".to_owned(),
             "verifiedOn" => "last_verified".to_owned(),
+            "limitPerRecord" => "limit_per_firearm_or_accessory".to_owned(),
+            // The column says what the app does (026 FR-019); the stored name
+            // and the IPC field keep theirs.
+            "blanketCoverageLimit" => "unscheduled_coverage_limit".to_owned(),
             // The IPC names are the columns' in camel case.
             other => {
                 let mut column = String::with_capacity(other.len() + 2);
@@ -1961,8 +1988,20 @@ pub mod ops {
             agent_contact: raw.agent_contact.clone(),
             notes: raw.notes.clone(),
             blanket_coverage_limit: parse_whole_dollars(
-                "blanket_coverage_limit",
+                "unscheduled_coverage_limit",
                 &raw.blanket_coverage_limit,
+            )?,
+            limit_per_record: parse_whole_dollars(
+                "limit_per_firearm_or_accessory",
+                &raw.limit_per_firearm_or_accessory,
+            )?,
+            mounted_accessories_share_limit: parse_choice(
+                "mounted_accessories_share_limit",
+                &raw.mounted_accessories_share_limit,
+            )?,
+            covers_unattached_accessories: parse_choice(
+                "covers_unattached_accessories",
+                &raw.covers_unattached_accessories,
             )?,
             effective_start_date: parse_import_date(
                 "effective_start_date",
@@ -1972,7 +2011,24 @@ pub mod ops {
             effective_end_date: parse_import_date("effective_end_date", &raw.effective_end_date)?
                 .unwrap_or_default(),
         };
-        validate_insurance_policy_input(&input).map_err(|e| row_message(&e))?;
+        validate_insurance_policy_input(&input).map_err(|mut e| {
+            // 026 US3-2: a cell can't be "chosen", so say what to type in it.
+            if input.blanket_coverage_limit.is_some()
+                && let Some(fields) = &mut e.field_errors
+            {
+                for (field, given) in [
+                    ("mountedAccessoriesShareLimit", input.mounted_accessories_share_limit),
+                    ("coversUnattachedAccessories", input.covers_unattached_accessories),
+                ] {
+                    if given.is_none()
+                        && let Some(message) = fields.get_mut(field)
+                    {
+                        *message = "Enter TRUE or FALSE.".to_owned();
+                    }
+                }
+            }
+            row_message(&e)
+        })?;
         Ok(input)
     }
 

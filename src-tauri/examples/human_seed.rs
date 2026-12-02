@@ -1399,7 +1399,10 @@ fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
                 ("name", "Homeowners Blanket 2031"),
                 ("policy_number", "HB-2031-10457"),
                 ("insurance_company", "Cascade Mutual"),
-                ("blanket_coverage_limit", "40000"),
+                ("unscheduled_coverage_limit", "40000"),
+                ("limit_per_firearm_or_accessory", "2500"),
+                ("mounted_accessories_share_limit", "TRUE"),
+                ("covers_unattached_accessories", "FALSE"),
                 ("effective_start_date", "2031-01-01"),
                 ("effective_end_date", "2032-01-01"),
                 ("company_contact", "1-800-555-0142"),
@@ -1785,12 +1788,14 @@ fn print_summary(conn: &Connection) {
     println!("Collection value: ${}", value.collection_total);
     if let Some(blanket) = value.blanket {
         println!(
-            "Blanket ({}): ${} of ${} limit across {} firearms, ${} of headroom",
+            "Unscheduled coverage ({}): ${} counted of ${} limit across {} firearms, \
+             {} over the limit per record, ${} short",
             blanket.policy_name,
-            blanket.total,
+            blanket.counted_total,
             blanket.limit,
             blanket.firearm_count,
-            blanket.limit - blanket.total
+            blanket.over_limit_per_record.len(),
+            blanket.shortfall
         );
     }
 }

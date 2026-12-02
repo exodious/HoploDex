@@ -29,11 +29,13 @@ export function Badge({ tone, children, icon = TONE_ICONS[tone] }: BadgeProps) {
   );
 }
 
-export type InsuranceWarningKind = "uninsured" | "under_insured" | "expiring_soon" | "expired";
+export type InsuranceWarningKind =
+  "uninsured" | "under_insured" | "limit_not_recorded" | "expiring_soon" | "expired";
 
 const LABELS: Record<InsuranceWarningKind, string> = {
   uninsured: "Uninsured",
   under_insured: "Under-insured",
+  limit_not_recorded: "Limit not recorded",
   expiring_soon: "Policy expiring soon",
   expired: "Policy expired",
 };

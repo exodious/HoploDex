@@ -6,14 +6,16 @@
 //! loads below; the warning decision is a plain function over the loaded
 //! [`InsuranceContext`], testable without the IPC layer).
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 use chrono::{Duration, NaiveDate};
 use rusqlite::Connection;
 use serde::Serialize;
 
 use crate::commands::CommandError;
+use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_TOTAL_DOLLARS, saturating_add, saturating_total};
+use crate::services::mounts::MountGraph;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -21,6 +23,9 @@ pub enum InsuranceWarning {
     None,
     Uninsured,
     UnderInsured,
+    /// 026 FR-018: under unscheduled coverage whose limit per record isn't
+    /// recorded, so it can't be called covered.
+    LimitNotRecorded,
 }
 
 /// One policy's derived status as of a day (001 data-model.md, "Derived
@@ -43,17 +48,57 @@ pub struct PolicyStatus {
     pub expired_warning: bool,
 }
 
-/// The blanket policy in force on the day, with the total value of the
-/// active records that fall under it (every active firearm and accessory that
-/// is not individually scheduled, 006 FR-009), and how many of each.
+/// The blanket policy in force on the day, with what its unscheduled coverage
+/// covers: every active firearm and accessory that is not individually
+/// scheduled (006 FR-009), less the unattached accessories when it doesn't
+/// cover those (026 FR-006).
 #[derive(Debug, Clone)]
 pub struct BlanketInForce {
     pub policy_id: i64,
     pub policy_name: String,
     pub limit: i64,
+    /// The covered records' combined value.
     pub total: i64,
+    /// 026 FR-005: the same, with each record or group counted only up to the
+    /// limit per record.
+    pub counted: i64,
     pub firearm_count: i64,
     pub accessory_count: i64,
+    /// 026 FR-001: `None` when it isn't recorded.
+    pub limit_per_record: Option<i64>,
+    pub mounted_accessories_share_limit: bool,
+    pub covers_unattached_accessories: bool,
+    /// What is worth more than the limit per record, largest shortfall first.
+    pub over: Vec<OverLimit>,
+    /// Every record in `over`.
+    over_records: HashSet<RecordRef>,
+    /// The unscheduled accessories it doesn't cover (026 FR-006).
+    pub excluded: HashSet<RecordRef>,
+}
+
+impl BlanketInForce {
+    /// 026 FR-005: what it leaves missing, no dollar counted twice.
+    pub fn shortfall(&self) -> i64 {
+        self.total - self.limit.min(self.counted)
+    }
+
+    /// Whether what counts toward its limit is more than the limit.
+    pub fn is_over_limit(&self) -> bool {
+        self.counted > self.limit
+    }
+}
+
+/// A record, or under **Together** a firearm and the accessories mounted on
+/// it, worth more than the limit per record (026 FR-004).
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OverLimit {
+    /// The group's firearm, or the record itself.
+    pub record: RecordRef,
+    /// Every record in it with a value above 0, `record` first if it has one.
+    pub members: Vec<RecordRef>,
+    pub value: i64,
+    pub short: i64,
 }
 
 /// Everything needed to evaluate any firearm's coverage, loaded once per
@@ -69,8 +114,17 @@ struct PolicyDates {
     id: i64,
     name: String,
     blanket_limit: Option<i64>,
+    terms: UnscheduledTerms,
     start: NaiveDate,
     end: NaiveDate,
+}
+
+/// 026 FR-001, FR-002: what goes with a policy's unscheduled coverage.
+#[derive(Debug, Clone, Copy)]
+struct UnscheduledTerms {
+    limit_per_record: Option<i64>,
+    share: bool,
+    covers_unattached: bool,
 }
 
 fn parse_date(text: &str) -> Option<NaiveDate> {
@@ -89,7 +143,8 @@ pub fn load_context_as_of(
 ) -> Result<InsuranceContext, CommandError> {
     let mut stmt = conn
         .prepare(
-            "SELECT id, name, blanket_coverage_limit, effective_start_date, effective_end_date
+            "SELECT id, name, blanket_coverage_limit, effective_start_date, effective_end_date,
+                    limit_per_record, mounted_accessories_share_limit, covers_unattached_accessories
              FROM insurance_policies",
         )
         .map_err(CommandError::from_db)?;
@@ -101,17 +156,24 @@ pub fn load_context_as_of(
                 row.get::<_, Option<i64>>(2)?,
                 row.get::<_, String>(3)?,
                 row.get::<_, String>(4)?,
+                UnscheduledTerms {
+                    limit_per_record: row.get(5)?,
+                    share: row.get::<_, Option<bool>>(6)? == Some(true),
+                    // Only the upgrade's own value, "not covered", can be
+                    // read as missing.
+                    covers_unattached: row.get::<_, Option<bool>>(7)? == Some(true),
+                },
             ))
         })
         .map_err(CommandError::from_db)?;
 
     let mut policies = Vec::new();
     for row in rows {
-        let (id, name, blanket_limit, start, end) = row.map_err(CommandError::from_db)?;
+        let (id, name, blanket_limit, start, end, terms) = row.map_err(CommandError::from_db)?;
         // Dates are validated on write; a row that somehow isn't parseable
         // can't be placed in time, so it takes no part in coverage.
         if let (Some(start), Some(end)) = (parse_date(&start), parse_date(&end)) {
-            policies.push(PolicyDates { id, name, blanket_limit, start, end });
+            policies.push(PolicyDates { id, name, blanket_limit, terms, start, end });
         }
     }
 
@@ -126,44 +188,132 @@ pub fn load_context_as_of(
 
     let blanket = match in_force {
         None => None,
-        Some(policy) => {
-            let (firearm_total, firearm_count) = unscheduled_active(conn, "firearms")?;
-            let (accessory_total, accessory_count) = unscheduled_active(conn, "accessories")?;
-            Some(BlanketInForce {
-                policy_id: policy.id,
-                policy_name: policy.name.clone(),
-                limit: policy.blanket_limit.unwrap_or(0).min(MAX_TOTAL_DOLLARS),
-                total: saturating_add(firearm_total, accessory_total),
-                firearm_count,
-                accessory_count,
-            })
-        }
+        Some(policy) => Some(unscheduled_coverage(
+            conn,
+            policy,
+            policy.blanket_limit.unwrap_or(0).min(MAX_TOTAL_DOLLARS),
+        )?),
     };
 
     Ok(InsuranceContext { policies: statuses, blanket })
 }
 
-/// The summed value and the count of a table's active records that no policy
+/// 026 FR-003 to FR-007: what `policy`'s unscheduled coverage covers of the
+/// collection as it stands, and what is over its two limits.
+fn unscheduled_coverage(
+    conn: &Connection,
+    policy: &PolicyDates,
+    limit: i64,
+) -> Result<BlanketInForce, CommandError> {
+    let terms = policy.terms;
+    let firearms = unscheduled_active(conn, "firearms")?
+        .into_iter()
+        .map(|(id, value)| (RecordRef::Firearm(id), value));
+    let accessories = unscheduled_active(conn, "accessories")?
+        .into_iter()
+        .map(|(id, value)| (RecordRef::Accessory(id), value));
+    let shared = terms.share && terms.limit_per_record.is_some();
+    // One scan of the mounts, only when the answer depends on them.
+    let graph = (shared || !terms.covers_unattached).then(|| MountGraph::load(conn)).transpose()?;
+    // 026 FR-007: the nearest firearm up an accessory's chain of mounts, which
+    // is at most `MAX_MOUNT_DEPTH` long.
+    let firearm_under = |record: RecordRef| {
+        graph.as_ref().and_then(|graph| {
+            graph.chain(record).into_iter().find(|host| matches!(host, RecordRef::Firearm(_)))
+        })
+    };
+
+    // The covered records in units, each under the record that heads it: the
+    // record itself, or under Together an accessory's covered firearm.
+    let mut covered: Vec<(RecordRef, i64)> = firearms.collect();
+    let covered_firearms: HashSet<RecordRef> = covered.iter().map(|(record, _)| *record).collect();
+    let firearm_count = covered.len();
+    let mut excluded = HashSet::new();
+    let mut hosts: HashMap<RecordRef, RecordRef> = HashMap::new();
+    for (record, value) in accessories {
+        let firearm = firearm_under(record);
+        if !terms.covers_unattached && firearm.is_none() {
+            excluded.insert(record);
+            continue;
+        }
+        if shared && let Some(firearm) = firearm.filter(|f| covered_firearms.contains(f)) {
+            hosts.insert(record, firearm);
+        }
+        covered.push((record, value));
+    }
+
+    let total = saturating_total(covered.iter().map(|(_, value)| *value));
+    // Firearms come first in `covered`, so a group's firearm opens it.
+    let mut units: Vec<(RecordRef, Vec<(RecordRef, i64)>)> = Vec::new();
+    let mut unit_of: HashMap<RecordRef, usize> = HashMap::new();
+    for &(record, value) in &covered {
+        let head = hosts.get(&record).copied().unwrap_or(record);
+        let at = *unit_of.entry(head).or_insert_with(|| {
+            units.push((head, Vec::new()));
+            units.len() - 1
+        });
+        units[at].1.push((record, value));
+    }
+
+    let mut counted = 0i64;
+    let mut over = Vec::new();
+    let mut over_records = HashSet::new();
+    for (record, members) in units {
+        let value = saturating_total(members.iter().map(|(_, value)| *value));
+        let cap = terms.limit_per_record.unwrap_or(i64::MAX);
+        counted = saturating_add(counted, value.min(cap));
+        if value > cap {
+            let members: Vec<RecordRef> = members
+                .into_iter()
+                .filter(|(_, value)| *value > 0)
+                .map(|(member, _)| member)
+                .collect();
+            over_records.extend(members.iter().copied());
+            over.push(OverLimit { record, members, value, short: value - cap });
+        }
+    }
+    // Stable, so equal shortfalls keep the records' order.
+    over.sort_by_key(|unit| std::cmp::Reverse(unit.short));
+
+    Ok(BlanketInForce {
+        policy_id: policy.id,
+        policy_name: policy.name.clone(),
+        limit,
+        total,
+        counted,
+        firearm_count: count(firearm_count),
+        accessory_count: count(covered.len() - firearm_count),
+        limit_per_record: terms.limit_per_record,
+        mounted_accessories_share_limit: terms.share,
+        covers_unattached_accessories: terms.covers_unattached,
+        over,
+        over_records,
+        excluded,
+    })
+}
+
+fn count(n: usize) -> i64 {
+    i64::try_from(n).unwrap_or(i64::MAX)
+}
+
+/// The id and value of each of a table's active records that no policy
 /// schedules. `table` is one of the two fixed table names, never user input.
 ///
 /// The values are added here, not with SQL's `SUM`: SQLite raises an integer
 /// overflow error when a sum leaves 64 bits, which would fail every listing
 /// that needs the blanket total (#67). [`saturating_total`] cannot fail, so
 /// oversized rows from an older database only make the total saturate.
-fn unscheduled_active(conn: &Connection, table: &str) -> Result<(i64, i64), CommandError> {
+fn unscheduled_active(conn: &Connection, table: &str) -> Result<Vec<(i64, i64)>, CommandError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT COALESCE(estimated_value, 0)
-             FROM {table} WHERE status = 'active' AND insurance_policy_id IS NULL"
+            "SELECT id, COALESCE(estimated_value, 0)
+             FROM {table} WHERE status = 'active' AND insurance_policy_id IS NULL ORDER BY id"
         ))
         .map_err(CommandError::from_db)?;
-    let values = stmt
-        .query_map([], |row| row.get::<_, i64>(0))
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
         .map_err(CommandError::from_db)?
         .collect::<Result<Vec<_>, _>>()
-        .map_err(CommandError::from_db)?;
-    let count = i64::try_from(values.len()).unwrap_or(i64::MAX);
-    Ok((saturating_total(values), count))
+        .map_err(CommandError::from_db)
 }
 
 fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> PolicyStatus {
@@ -204,6 +354,7 @@ fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> Pol
 /// and `get_value_summary` so the browse views and the value summary never
 /// disagree.
 pub fn record_warning(
+    record: RecordRef,
     estimated_value: Option<i64>,
     insurance_policy_id: Option<i64>,
     scheduled_coverage_amount: Option<i64>,
@@ -227,12 +378,21 @@ pub fn record_warning(
             }
             Some(_) => InsuranceWarning::None,
         },
-        // Unscheduled: covered by the blanket policy in force (001 FR-036), whose
-        // shared limit is compared with the combined value of all of them
-        // (001 FR-017); uninsured when none is in force.
+        // Unscheduled: covered by the blanket policy in force (001 FR-036),
+        // unless it doesn't cover this accessory (026 FR-006). Over the limit
+        // per record, or with the counted total over the shared limit (026
+        // FR-003, FR-005; 001 FR-017), it is under-insured whatever else is
+        // unknown; with the limit per record unrecorded it can't be called
+        // covered (026 FR-018). Uninsured when no policy is in force.
         None => match &ctx.blanket {
             None => InsuranceWarning::Uninsured,
-            Some(blanket) if blanket.total > blanket.limit => InsuranceWarning::UnderInsured,
+            Some(blanket) if blanket.excluded.contains(&record) => InsuranceWarning::Uninsured,
+            Some(blanket) if blanket.over_records.contains(&record) || blanket.is_over_limit() => {
+                InsuranceWarning::UnderInsured
+            }
+            Some(blanket) if blanket.limit_per_record.is_none() => {
+                InsuranceWarning::LimitNotRecorded
+            }
             Some(_) => InsuranceWarning::None,
         },
     }

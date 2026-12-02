@@ -16,8 +16,15 @@ export interface InsurancePolicy {
   agentContact: string | null;
   /** Free-form notes (001 FR-027); null when there are none. */
   notes: string | null;
-  /** Set for a blanket policy (001 FR-036); null for a schedule-only one. */
+  /** The unscheduled coverage limit: set for a blanket policy (001 FR-036),
+   * null for a schedule-only one. */
   blanketCoverageLimit: number | null;
+  /** 026 FR-001: the most unscheduled coverage pays for each firearm or
+   * accessory; null without that coverage, or when not recorded. */
+  limitPerRecord: number | null;
+  /** 026 FR-002: true when a firearm and its mounted accessories share it. */
+  mountedAccessoriesShareLimit: boolean | null;
+  coversUnattachedAccessories: boolean | null;
   effectiveStartDate: string;
   effectiveEndDate: string;
   createdAt: string;
@@ -76,14 +83,36 @@ export interface BlanketSummary {
   policyId: number;
   policyName: string;
   limit: number;
+  /** The combined value of the records it covers. */
   total: number;
+  /** 026 FR-005: each record or group counted up to the limit per record. */
+  countedTotal: number;
+  /** What it leaves missing, no dollar counted twice (026 FR-005). */
+  shortfall: number;
   firearmCount: number;
   accessoryCount: number;
   underInsured: boolean;
+  /** null when it isn't recorded (026 FR-018). */
+  limitPerRecord: number | null;
+  mountedAccessoriesShareLimit: boolean;
+  coversUnattachedAccessories: boolean;
+  /** Largest shortfall first. */
+  overLimitPerRecord: OverLimit[];
+}
+
+/** A record, or a firearm with the accessories mounted on it, worth more than
+ * the limit per record (026 FR-004). */
+export interface OverLimit {
+  /** The group's firearm, or the record itself. */
+  record: RecordRef;
+  /** Every record in it with a value above 0. */
+  members: RecordRef[];
+  value: number;
+  short: number;
 }
 
 /** An unscheduled firearm or accessory with no blanket policy in force to
- * cover it. */
+ * cover it, or an unattached accessory the one in force doesn't (026 FR-006). */
 export interface UninsuredRecord {
   record: RecordRef;
   estimatedValue: number;

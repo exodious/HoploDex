@@ -41,7 +41,13 @@ fn schedule(db: &TestDb, make: &str, policy_id: i64, amount: i64) -> i64 {
 fn warning(db: &TestDb, id: i64) -> InsuranceWarning {
     let f = firearm_ops::get_firearm(&db.conn, id).unwrap();
     let ctx = load_context(&db.conn).unwrap();
-    record_warning(f.estimated_value, f.insurance_policy_id, f.scheduled_coverage_amount, &ctx)
+    record_warning(
+        RecordRef::Firearm(f.id),
+        f.estimated_value,
+        f.insurance_policy_id,
+        f.scheduled_coverage_amount,
+        &ctx,
+    )
 }
 
 fn move_to(target: i64) -> ScheduledFirearmsAction {

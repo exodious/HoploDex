@@ -36,6 +36,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0005_policy_search", include_str!("migrations/0005_policy_search.sql")),
     ("0006_review_dates", include_str!("migrations/0006_review_dates.sql")),
     ("0007_acquisition_type", include_str!("migrations/0007_acquisition_type.sql")),
+    ("0008_unscheduled_limits", include_str!("migrations/0008_unscheduled_limits.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe

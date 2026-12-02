@@ -52,6 +52,12 @@ export function InsurancePage({
   const covered = valued.filter((r) => r.insuranceWarning === "none");
   const under = valued.filter((r) => r.insuranceWarning === "under_insured");
   const uninsured = valued.filter((r) => r.insuranceWarning === "uninsured");
+  // 026 FR-018: never counted as covered.
+  const unrecorded = valued.filter((r) => r.insuranceWarning === "limit_not_recorded");
+  // 026 FR-006: the unattached accessories the coverage in force leaves out
+  // are the only unscheduled records uninsured while it is in force.
+  const blanket = summary?.blanket ?? null;
+  const excludes = blanket != null && (summary?.uninsured.length ?? 0) > 0;
   // 020 FR-001: only an unset value is missing; $0 is a value.
   const unvalued = active.filter((r) => r.estimatedValue == null);
   // 023 FR-017: values older than the database's period, or with no date.
@@ -110,7 +116,13 @@ export function InsurancePage({
         under={sum(under)}
         underMissing={coverageShortfall(summary)}
         uninsured={sum(uninsured)}
-        counts={{ covered: kinds(covered), under: kinds(under), uninsured: kinds(uninsured) }}
+        unrecorded={sum(unrecorded)}
+        counts={{
+          covered: kinds(covered),
+          under: kinds(under),
+          uninsured: kinds(uninsured),
+          unrecorded: kinds(unrecorded),
+        }}
         unvalued={kinds(unvalued)}
         stale={stale}
         valueMonths={reviewPeriods?.valueMonths ?? 12}
@@ -164,10 +176,10 @@ export function InsurancePage({
           <div className="hd-empty hd-empty--compact">
             <Icon name="shield" size={28} />
             <p className="hd-empty__text">
-              Add each policy that covers your firearms and accessories. A blanket policy, with a
-              coverage limit, covers every firearm and accessory you haven't scheduled, with nothing
-              to assign. A policy without a limit covers only the firearms and accessories you
-              schedule on it from their records.
+              Add each policy that covers your firearms and accessories. A policy with unscheduled
+              coverage takes in every firearm and accessory you haven't scheduled, up to its limits,
+              with nothing to assign. A policy without it covers only the firearms and accessories
+              you schedule on it from their records.
             </p>
             <Button variant="primary" icon="plus" onClick={() => add()}>
               Add policy
@@ -183,6 +195,7 @@ export function InsurancePage({
                 summary={summary?.byPolicy.find((p) => p.policyId === policy.id)}
                 firearms={firearmsOn(policy)}
                 accessories={accessoriesOn(policy)}
+                activeRecords={active}
                 onOpen={() => open({ page: "policy", id: policy.id })}
                 onEdit={() => edit(policy)}
                 onDelete={() => remove(policy)}
@@ -200,7 +213,11 @@ export function InsurancePage({
           <div className="hd-gaps">
             <RecordLinkList
               title="Uninsured"
-              note="No blanket policy is in force for them, or the policy they're scheduled on has expired."
+              note={
+                excludes
+                  ? `No unscheduled coverage takes them in, or the policy they're scheduled on has expired. ${blanket.policyName} doesn't cover accessories that aren't mounted on a firearm.`
+                  : "No unscheduled coverage is in force for them, or the policy they're scheduled on has expired."
+              }
               records={uninsured}
               showValue
             />
@@ -208,7 +225,7 @@ export function InsurancePage({
         </section>
       )}
 
-      {/* 020 FR-003: its own section, since some are on a policy or the blanket. */}
+      {/* 020 FR-003: its own section, since some are on a policy or unscheduled. */}
       {unvalued.length > 0 && (
         <section className="hd-insurance-section" aria-labelledby="unvalued-title">
           <h2 className="hd-section-title" id="unvalued-title">
@@ -278,6 +295,7 @@ function CoverageOverview({
   under,
   underMissing,
   uninsured,
+  unrecorded,
   counts,
   unvalued,
   stale,
@@ -289,7 +307,14 @@ function CoverageOverview({
   /** How much coverage those records are short by — what the legend shows. */
   underMissing: number;
   uninsured: number;
-  counts: { covered: RecordCounts; under: RecordCounts; uninsured: RecordCounts };
+  /** Value whose coverage can't be confirmed (026 FR-018). */
+  unrecorded: number;
+  counts: {
+    covered: RecordCounts;
+    under: RecordCounts;
+    uninsured: RecordCounts;
+    unrecorded: RecordCounts;
+  };
   /** Current records with no estimated value, which the totals leave out (020 FR-002). */
   unvalued: RecordCounts;
   /** 023 FR-017: current records whose value is older than the value period. */
@@ -297,7 +322,7 @@ function CoverageOverview({
   valueMonths: number;
 }) {
   const unvaluedCount = unvalued.firearms + unvalued.accessories;
-  const total = covered + under + uninsured;
+  const total = covered + under + uninsured + unrecorded;
   if (total === 0) {
     return (
       <p className="hd-overview-note">
@@ -327,6 +352,13 @@ function CoverageOverview({
       value: uninsured,
       shown: uninsured,
       count: counts.uninsured,
+    },
+    {
+      key: "unrecorded",
+      label: "Limit not recorded",
+      value: unrecorded,
+      shown: unrecorded,
+      count: counts.unrecorded,
     },
   ].filter((s) => s.value > 0);
 

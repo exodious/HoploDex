@@ -6,6 +6,7 @@ import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DocumentList } from "../media/DocumentList";
 import { PolicyCard } from "./PolicyCard";
+import { accessoryRecord, firearmRecord } from "./records";
 import { usePolicyEditors } from "./PolicyEditors";
 import "../firearms/record.css";
 import "./insurance.css";
@@ -43,6 +44,10 @@ export function PolicyPage({ id }: { id: number }) {
                 accessories={accessories.filter(
                   (a) => a.insurancePolicyId === policy.id && a.status === "active",
                 )}
+                activeRecords={[
+                  ...firearms.filter((f) => f.status === "active").map(firearmRecord),
+                  ...accessories.filter((a) => a.status === "active").map(accessoryRecord),
+                ]}
                 onEdit={() => edit(policy)}
                 onDelete={() => remove(policy)}
                 actionsRef={setActions}

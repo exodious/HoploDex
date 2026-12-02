@@ -352,7 +352,7 @@ function ExportForm({
             {scope === "filtered" && (
               <p className="hd-form-note">
                 Includes everything mounted on these firearms, the insurance policies they’re
-                scheduled under, and the blanket policies.
+                scheduled under, and every policy with unscheduled coverage.
               </p>
             )}
           </>
