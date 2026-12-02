@@ -114,7 +114,7 @@ fn restoring_a_coverage_asks_what_to_do_about_the_policy() {
 // and documents and schedules only this record, in one step.
 #[test]
 fn also_restoring_the_policy_schedules_the_record_on_it() {
-    let (world, firearm, old_policy, backup) = scheduled_then_policy_deleted(ACTIVE);
+    let (world, firearm, _old_policy, backup) = scheduled_then_policy_deleted(ACTIVE);
     let other = world.add_firearm("Ruger", "Mk IV", "B2");
     let source = world.open_typed(&backup).source_id;
     let target = current(Kind::Firearm, firearm);
@@ -136,7 +136,6 @@ fn also_restoring_the_policy_schedules_the_record_on_it() {
         count(&world, "SELECT count(*) FROM document_attachments WHERE policy_id IS NOT NULL"),
         1
     );
-    let _ = old_policy;
 }
 
 // 031 US4-1, FR-021: a deleted record scheduled on a gone policy asks too,

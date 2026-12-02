@@ -8,9 +8,9 @@ Errors use the existing codes. New: `RESTORE_SOURCE_CLOSED` (the source is gone:
 
 Opens the OS file chooser in Rust (`Pick::BackupFile`, as `choose_database_file`'s `Pick::DatabaseFile`), holds the pick under the session, returns the chosen path's display shape and a token. `null` when cancelled. A pick made before a lock is gone after it.
 
-## `open_restore_source(backupPath | pickToken) -> RestoreSourceInfo`
+## `open_restore_source(backupPath) -> RestoreSourceInfo`
 
-Opens one backup as a source: the listed path (`list_backups`'s, within the backup folder) or the picked file. Tries the saved passphrase, then asks in the native dialog. Registered as the operation `OpenRestoreSource` (progress event `restore_source:progress { phase: "copying" | "checking" | "upgrading", processed, total }`, stoppable by a lock, sleep or Cancel).
+Opens one backup as a source: the listed path (`list_backups`'s, within the backup folder) or a path `choose_restore_backup_file` returned, which is accepted once. Tries the saved passphrase, then asks in the native dialog. Registered as the operation `OpenRestoreSource` (progress event `restore_source:progress { phase: "copying" | "checking" | "upgrading", processed, total }`, stoppable by a lock, sleep or Cancel).
 
 ```ts
 type RestoreSourceInfo = {
