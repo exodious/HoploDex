@@ -38,6 +38,13 @@ pub fn photo_type(name: &str, head: &[u8]) -> Result<&'static str, CommandError>
 /// untrusted-images/cwe-789/src-tauri/src/models/photo.rs#generate_thumbnail).
 const MAX_PHOTO_SIDE: u32 = 16_384;
 
+/// The most pixels a photo may have to be added or shown: the 512 MiB
+/// `image` decodes within, at the 4 bytes a pixel the web view holds a
+/// decoded photo in. A photo's header says how many it has, and the record
+/// page, the photo viewer and the slideshow read that before the web view
+/// decodes anything ([`check_shown`]).
+pub const MAX_PHOTO_PIXELS: u64 = 512 * 1024 * 1024 / 4;
+
 /// The most pixels a JPEG zune-jpeg might decode through coefficient planes
 /// may have. It keeps one `i16` per pixel and component for a progressive or
 /// multi-scan JPEG before it decodes, outside `image`'s 512 MiB budget, so
@@ -67,14 +74,16 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     };
     let mut bytes = original_bytes;
     let copy;
-    if original_bytes.starts_with(b"\xFF\xD8\xFF") {
-        // The header alone, as zune-jpeg itself reads it: its decode reads
-        // the same frame.
-        let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
-        if u64::from(width) * u64::from(height) > MAX_PLANAR_JPEG_PIXELS {
-            copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
-            bytes = &copy;
-        }
+    // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
+    // the same frame.
+    let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > MAX_PHOTO_PIXELS {
+        return Err(too_large());
+    }
+    if original_bytes.starts_with(b"\xFF\xD8\xFF") && pixels > MAX_PLANAR_JPEG_PIXELS {
+        copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
+        bytes = &copy;
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PHOTO_SIDE);
@@ -90,6 +99,20 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         .encode_image(&thumbnail)
         .map_err(|_| CommandError::new("INTERNAL_ERROR", "Failed to generate a thumbnail."))?;
     Ok(bytes)
+}
+
+/// Refuses a stored photo whose header says it has more than
+/// [`MAX_PHOTO_PIXELS`], or that can't be read, so that the web view is never
+/// handed one to decode. Read from the header alone; nothing is decoded.
+pub fn check_shown(original: &[u8]) -> Result<(), CommandError> {
+    let dimensions = ImageReader::new(Cursor::new(original))
+        .with_guessed_format()
+        .ok()
+        .and_then(|reader| reader.into_dimensions().ok());
+    match dimensions {
+        Some((width, height)) if u64::from(width) * u64::from(height) <= MAX_PHOTO_PIXELS => Ok(()),
+        _ => Err(CommandError::photo_too_many_pixels(MAX_PHOTO_PIXELS)),
+    }
 }
 
 /// A copy of `jpeg` that zune-jpeg 0.4 decodes without coefficient planes,

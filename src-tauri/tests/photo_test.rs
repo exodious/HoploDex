@@ -710,3 +710,66 @@ fn a_baseline_jpeg_over_64_megapixels_is_still_added() {
     assert!(!photo_ops::get_photo_thumbnail(&db.conn, photo.id).unwrap().is_empty());
     assert_eq!(count(&db, "photos"), 1);
 }
+
+/// 001 FR-007: the original of a photo with more
+/// pixels than HoploDex shows is refused from its header, before any of it
+/// reaches the web view, and it stays stored; one at the limit, and an
+/// ordinary photo, are read as before. A header of a few hundred bytes
+/// stands for a small file that declares large dimensions.
+#[test]
+fn a_photo_with_too_many_pixels_is_refused_for_display_and_stays_stored() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let owner = RecordRef::Firearm(firearm.id);
+    let normal = photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "a.png").unwrap();
+    let other = photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "b.png").unwrap();
+    let store = |id: i64, bytes: &[u8]| {
+        db.conn
+            .execute("UPDATE photos SET original_bytes = ?1 WHERE id = ?2", (bytes, id))
+            .unwrap();
+    };
+
+    assert_eq!(photo_ops::get_photo_original(&db.conn, normal.id).unwrap(), sample_png_bytes());
+
+    let at_limit = crafted_jpeg(true, 0xC0, 16_384, 8_192, false);
+    store(normal.id, &at_limit);
+    assert_eq!(photo_ops::get_photo_original(&db.conn, normal.id).unwrap(), at_limit);
+
+    for (name, bytes) in [
+        ("one row past the limit", crafted_jpeg(true, 0xC0, 16_384, 8_193, false)),
+        ("at the side limit", crafted_jpeg(true, 0xC0, 16_384, 16_384, false)),
+        ("not a photo", b"not a photo".to_vec()),
+    ] {
+        store(normal.id, &bytes);
+        let err = photo_ops::get_photo_original(&db.conn, normal.id).unwrap_err();
+        assert_eq!(err.code, "ATTACHMENT_TOO_LARGE", "{name}");
+        assert_eq!(err.message, "This photo has too many pixels to show.", "{name}");
+        assert_eq!(err.details.as_deref(), Some(&json!({ "limitPixels": 134_217_728 })), "{name}");
+        // The photo is untouched, its thumbnail still reads, and its record's other photo opens.
+        assert_eq!(photo_ops::get_photo(&db.conn, normal.id).unwrap().original_bytes, bytes);
+        assert!(!photo_ops::get_photo_thumbnail(&db.conn, normal.id).unwrap().is_empty());
+        photo_ops::get_photo_original(&db.conn, other.id).unwrap();
+    }
+}
+
+/// 001 FR-007: a new photo with more pixels than HoploDex shows is refused
+/// when it is added, from its header and with the same message as one past
+/// the other limits, and nothing is stored.
+#[test]
+fn a_photo_with_too_many_pixels_is_not_added() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let owner = RecordRef::Firearm(firearm.id);
+
+    // Baseline, one component in its first scan: past 64 MP but within the side limit.
+    let err = photo_ops::add_photo(
+        &db.conn,
+        owner,
+        &crafted_jpeg(true, 0xC0, 16_384, 8_193, false),
+        "big.jpg",
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(err.message, "big.jpg has more pixels than HoploDex reads.");
+    assert_eq!(count(&db, "photos"), 0);
+}
