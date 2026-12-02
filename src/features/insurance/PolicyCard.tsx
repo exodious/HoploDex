@@ -26,6 +26,7 @@ export function PolicyCard({
   onOpen,
   onEdit,
   onDelete,
+  onRestoreFromBackup,
   actionsRef,
 }: {
   policy: InsurancePolicy;
@@ -43,6 +44,8 @@ export function PolicyCard({
   activeRecords: InsuranceRecord[];
   onEdit: () => void;
   onDelete: () => void;
+  /** Offered only on the policy's own page (031 FR-001). */
+  onRestoreFromBackup?: () => void;
   /** The card's actions: the policy page pins a strip once they scroll away. */
   actionsRef?: Ref<HTMLDivElement>;
 }) {
@@ -80,6 +83,11 @@ export function PolicyCard({
           <Button size="sm" icon="pencil" onClick={onEdit}>
             Edit
           </Button>
+          {onRestoreFromBackup && (
+            <Button size="sm" icon="archive" onClick={onRestoreFromBackup}>
+              Restore from backup…
+            </Button>
+          )}
           <Button
             size="sm"
             variant="ghost"

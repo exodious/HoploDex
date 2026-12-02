@@ -446,6 +446,13 @@ fn main() {
             }
             // A backup a crash or forced quit cut short (003 research.md §7).
             backups::sweep_unfinished(&machine);
+            // Copies of older backups a killed run left, read for a restore
+            // (031 research.md §2).
+            if let Ok(cache) = app_dirs::cache_dir(app.handle()) {
+                hoplodex_lib::services::restore::source::sweep(
+                    &cache.join(hoplodex_lib::services::restore::source::SCRATCH_DIR),
+                );
+            }
             // Copies the macOS PDF viewer left behind in a run that couldn't
             // delete them (007 FR-003a, research.md §17). A hold for another
             // version is cleared in `decide_at_startup` below.
@@ -702,6 +709,13 @@ fn main() {
             hoplodex_lib::commands::backups::restore_backup,
             hoplodex_lib::commands::backups::check_backup,
             hoplodex_lib::commands::backups::drop_backup_check,
+            hoplodex_lib::commands::restore::choose_restore_backup_file,
+            hoplodex_lib::commands::restore::open_restore_source,
+            hoplodex_lib::commands::restore::close_restore_sources,
+            hoplodex_lib::commands::restore::list_restore_deleted,
+            hoplodex_lib::commands::restore::compare_restore,
+            hoplodex_lib::commands::restore::get_restore_thumbnail,
+            hoplodex_lib::commands::restore::apply_restore,
             hoplodex_lib::commands::backups::delete_all_backups,
             hoplodex_lib::commands::backups::change_passphrase,
             hoplodex_lib::commands::firearms::create_firearm,

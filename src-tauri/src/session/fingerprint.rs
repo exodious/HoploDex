@@ -36,6 +36,21 @@ fn identity(path: &Path, _meta: &fs::Metadata) -> io::Result<FileIdentity> {
     same_file::Handle::from_path(path)
 }
 
+/// Which file is at a path, without its length or time: two paths name the
+/// same file (a link, another spelling) when their ids are equal. A restore
+/// source refuses the open database's own file by this (031 research.md §3),
+/// never by opening it.
+#[derive(Debug, PartialEq, Eq)]
+pub struct FileId(FileIdentity);
+
+impl FileId {
+    /// The id of the file at `path`; fails when it can't be examined.
+    pub fn of(path: &Path) -> io::Result<Self> {
+        let meta = fs::metadata(path)?;
+        Ok(Self(identity(path, &meta)?))
+    }
+}
+
 /// The file at a path, as the session last wrote it: its identity, length
 /// and modification time.
 #[derive(Debug, PartialEq, Eq)]

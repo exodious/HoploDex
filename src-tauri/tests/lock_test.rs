@@ -253,8 +253,13 @@ impl World {
     }
 }
 
-fn join(sleeper: &Mutex<Option<JoinHandle<()>>>) {
+/// Joins the thread that sleeps or locks, then the thread a lock or sleep
+/// leaves to close the restore sources once an operation lets go of the
+/// session: a test process that exits with one running can crash in the
+/// SQLCipher teardown (031 FR-029).
+fn join(world: &World, sleeper: &Mutex<Option<JoinHandle<()>>>) {
     sleeper.lock().unwrap().take().expect("the sleep came").join().unwrap();
+    assert!(world.session.wait_restore_drops(Duration::from_secs(10)));
 }
 
 fn edit_draft(id: i64) -> Draft {
@@ -1004,7 +1009,7 @@ fn a_sleep_interrupts_a_passphrase_change_and_the_old_passphrase_still_opens() {
         &passphrase(),
         &Passphrase::from_input(NEW_PASSPHRASE.to_owned()),
     );
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     assert_eq!(changed.unwrap_err().code, "OPERATION_STOPPED");
@@ -1048,7 +1053,7 @@ fn a_sleep_abandons_a_restore_and_leaves_the_database_as_it_was() {
         false,
         &Reach::Unconfined,
     );
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     assert_eq!(restored.unwrap_err().code, "OPERATION_STOPPED");
@@ -1084,7 +1089,7 @@ fn a_sleep_stops_deleting_the_backups_between_files() {
         &world.machine,
         true,
     );
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     let stopped = deleted.unwrap_err();
@@ -1176,7 +1181,7 @@ fn a_sleep_stops_moving_the_backups_between_files_and_keeps_the_new_location() {
     });
 
     let moved = change_location(&world, &new, ExistingBackupsChoice::Move);
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     let stopped = moved.unwrap_err();
@@ -1213,7 +1218,7 @@ fn a_sleep_stops_deleting_the_backups_at_a_location_change_and_keeps_the_old_loc
     let sleeper = world.sleep_at("backups_delete:progress", |payload| payload["processed"] == 1);
 
     let deleted = change_location(&world, &new, ExistingBackupsChoice::Delete);
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     let stopped = deleted.unwrap_err();
@@ -1277,7 +1282,7 @@ fn sleep_during_the_backup_of(close: impl FnOnce(&World)) {
     });
 
     close(&world);
-    join(&sleeper);
+    join(&world, &sleeper);
     world.events.on_event(|_, _| {});
 
     assert!(!world.session.is_open());
@@ -1546,7 +1551,7 @@ fn a_screen_lock_during_a_restore_locks_the_restored_database_if_either_setting_
         let locker = world.lock_at("restore:progress", replacing, screen_lock());
 
         let restored = restore_open(&world, &backup);
-        join(&locker);
+        join(&world, &locker);
         world.events.on_event(|_, _| {});
 
         if lock_on {
@@ -1575,7 +1580,7 @@ fn lock_now_during_a_restore_locks_the_restored_database() {
     let locker = world.lock_at("restore:progress", replacing, lock_now);
 
     let restored = restore_open(&world, &backup);
-    join(&locker);
+    join(&world, &locker);
     world.events.on_event(|_, _| {});
 
     world.assert_locked_at_once(restored, "lockedByUser", "lock now");
@@ -1590,7 +1595,7 @@ fn a_sleep_during_a_restore_locks_the_restored_database_by_its_own_idle_lock() {
     let locker = world.lock_at("restore:progress", replacing, sleep());
 
     let restored = restore_open(&world, &backup);
-    join(&locker);
+    join(&world, &locker);
     world.events.on_event(|_, _| {});
 
     world.assert_locked_at_once(restored, "sleep", "sleep");
@@ -1626,7 +1631,7 @@ fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database
             false,
             &Reach::Unconfined,
         );
-        join(&locker);
+        join(&world, &locker);
         world.events.on_event(|_, _| {});
 
         world.assert_locked_at_once(restored.map(|_| ()), reason, reason);
@@ -1659,7 +1664,7 @@ fn a_screen_lock_during_an_open_locks_the_database_by_its_own_setting() {
         );
 
         let opened = world.open_with(TEST_PASSPHRASE);
-        join(&locker);
+        join(&world, &locker);
         world.events.on_event(|_, _| {});
 
         if lock_on {
@@ -1683,7 +1688,7 @@ fn a_sleep_during_a_create_locks_the_new_database() {
         world.lock_at("session:closing", |payload| payload["reason"] == "switched", sleep());
 
     let created = lifecycle::create(&world.session, &world.machine, &world.path(), &passphrase());
-    join(&locker);
+    join(&world, &locker);
     world.events.on_event(|_, _| {});
 
     world.assert_locked_at_once(created, "sleep", "create");

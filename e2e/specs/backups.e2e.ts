@@ -12,9 +12,13 @@ import {
   clickButton,
   clickEl,
   createDatabase,
+  editNotes,
   expect,
   goTo,
+  isButtonDisabled,
   listedNames,
+  openFirearm,
+  pressEscape,
   scratchDocuments,
   unlock,
   waitForChooser,
@@ -208,5 +212,94 @@ describe("003 US3 - Automatic Backups and Restoring From One (was us8-backups)",
     expect(backupFiles()).toEqual(made);
     expect(backupFiles(elsewhere)).toEqual([]);
     expect(await restorable()).toBe(made.length);
+  });
+});
+
+/** The record page's text, which holds its notes. */
+async function recordText(): Promise<string> {
+  return $(".hd-record").getText();
+}
+
+/** Opens the backup listed first in the restore dialog, typing its passphrase
+ * in the native dialog (the E2E build answers it from its queue), and waits for
+ * `ready`. */
+async function openNewestBackup(ready: string) {
+  await $('[role="dialog"] input[type="radio"]').waitForExist();
+  await settle();
+  answerPassphrase(E2E_PASSPHRASE);
+  await clickEl('[role="dialog"] button[type="submit"]');
+  await $(ready).waitForExist({ timeout: 20000 });
+}
+
+describe("031 US1 - Put a changed record back", () => {
+  it("restores chosen notes from a listed backup, after the destructive confirmation (031 FR-001, FR-015)", async () => {
+    await closeDatabase();
+    await createDatabase({ folder: `${scratchDocuments()}/Record restore`, name: "Mine" });
+    await addFirearm({
+      make: "Colt",
+      model: "Python",
+      caliber: ".357 Magnum",
+      type: "Handgun",
+      serial: "RR-1",
+      notes: "original notes",
+    });
+    await closeDatabase();
+    await unlock(E2E_PASSPHRASE);
+    await waitForCollection();
+    await openFirearm("Colt Python");
+    await editNotes("overwritten notes");
+    await clickButton("Save changes");
+    await browser.waitUntil(async () => (await recordText()).includes("overwritten notes"));
+
+    await clickButton("Restore from backup\u2026");
+    await openNewestBackup(".hd-restore-table");
+    // Nothing is chosen at first, and Restore waits for a choice.
+    expect(await isButtonDisabled("Restore")).toBe(true);
+    await clickEl('.hd-restore-table [role="checkbox"]');
+    await clickButton("Restore");
+    await $('[role="alertdialog"]').waitForExist();
+    await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+
+    await browser.waitUntil(async () => (await recordText()).includes("original notes"), {
+      timeout: 10000,
+      timeoutMsg: "the notes were not restored",
+    });
+  });
+});
+
+describe("031 US2 - Bring back a deleted record", () => {
+  it("restores a deleted firearm from the Database menu (031 FR-001, FR-009, FR-016)", async () => {
+    await closeDatabase();
+    await createDatabase({ folder: `${scratchDocuments()}/Deleted restore`, name: "Mine again" });
+    await addFirearm({
+      make: "Ruger",
+      model: "Mk IV",
+      caliber: ".22 LR",
+      type: "Handgun",
+      serial: "DR-1",
+    });
+    await closeDatabase();
+    await unlock(E2E_PASSPHRASE);
+    await waitForCollection();
+    await openFirearm("Ruger Mk IV");
+    await clickButton("Delete");
+    await $('[role="alertdialog"]').waitForExist();
+    await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+    await waitForCollection();
+    expect(await listed("Ruger")).toBe(false);
+
+    await chooseMenuItem("button.hd-db-menu", "Restore records from a backup\u2026");
+    await openNewestBackup(".hd-restore-list");
+    await clickButton("Restore\u2026");
+    await $(".hd-restore-compare").waitForExist();
+    await clickButton("Restore");
+    await browser.waitUntil(async () => (await $(".hd-restore-compare").isExisting()) === false, {
+      timeout: 10000,
+    });
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+
+    expect(await listed("Ruger")).toBe(true);
   });
 });

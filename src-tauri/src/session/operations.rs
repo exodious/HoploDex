@@ -209,8 +209,18 @@ impl Operations {
     /// Like [`stop_running`](Self::stop_running), keeping hold of the
     /// operation to learn how far it got once it has ended.
     pub fn stop(&self) -> Option<StoppedOperation> {
+        self.stop_matching(|_| true)
+    }
+
+    /// Like [`stop`](Self::stop), but only if the running operation is a
+    /// `kind`: a lock must not stop a backup that began meanwhile (031 FR-029).
+    pub fn stop_kind(&self, kind: OperationKind) -> Option<StoppedOperation> {
+        self.stop_matching(|running| running == kind)
+    }
+
+    fn stop_matching(&self, wanted: impl Fn(OperationKind) -> bool) -> Option<StoppedOperation> {
         let running = self.lock();
-        let running = running.as_ref()?;
+        let running = running.as_ref().filter(|running| wanted(running.kind))?;
         running.cancel.store(true, Ordering::SeqCst);
         if let Some(interrupt) = &running.interrupt {
             interrupt.interrupt();

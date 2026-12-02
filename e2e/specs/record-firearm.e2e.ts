@@ -283,7 +283,12 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     const past = await barAndPlate();
     expect(past.barBottom).toBeLessThan(0);
     expect(past.plateShown).toBeGreaterThan(100);
-    expect((await pinnedStrip()).actions).toEqual(["Edit", "Mark disposed", "Delete"]);
+    expect((await pinnedStrip()).actions).toEqual([
+      "Edit",
+      "Mark disposed",
+      "Restore from backup…",
+      "Delete",
+    ]);
     // The top bar is solid: the record's own Edit and Mark disposed buttons,
     // scrolled under it, must not show through next to Import and Export.
     const topbarBackground = await browser.execute(
@@ -310,7 +315,7 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
       backKey: "Esc",
       name: "E2EEsc Long",
       stamp: "ESC-1",
-      actions: ["Edit", "Mark disposed", "Delete"],
+      actions: ["Edit", "Mark disposed", "Restore from backup…", "Delete"],
     });
 
     await clickPinned("Edit");

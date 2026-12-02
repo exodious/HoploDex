@@ -32,6 +32,7 @@ import { DispositionHistoryList } from "./DispositionHistoryList";
 import { DisposeDialog } from "./DisposeDialog";
 import { FirearmForm } from "./FirearmForm";
 import type { FocusField } from "./FirearmForm";
+import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { RestoreDialog } from "./RestoreDialog";
 import * as firearmsService from "./firearmsService";
 import {
@@ -51,7 +52,8 @@ import type {
 } from "./types";
 import "./record.css";
 
-type RecordDialog = "edit" | "dispose" | "restore" | "delete" | "coverage" | "mountNew";
+type RecordDialog =
+  "edit" | "dispose" | "restore" | "restoreBackup" | "delete" | "coverage" | "mountNew";
 
 export interface FirearmRecordPageProps {
   id: number;
@@ -252,6 +254,9 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
             Mark disposed
           </Button>
         )}
+        <Button size={size} icon="archive" onClick={() => setDialog("restoreBackup")}>
+          Restore from backup…
+        </Button>
         <Button size={size} variant="ghost" icon="trash" onClick={() => setDialog("delete")}>
           Delete
         </Button>
@@ -600,6 +605,15 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
         mount={firearm.mount}
         onMountChanged={refresh}
       />
+
+      {dialog === "restoreBackup" && (
+        <RestoreFromBackupDialog
+          open
+          onOpenChange={(open) => !open && setDialog(null)}
+          subject={{ kind: "firearm", id, name }}
+          onRestored={() => void handleMediaChanged()}
+        />
+      )}
 
       <RestoreDialog
         open={dialog === "restore"}
