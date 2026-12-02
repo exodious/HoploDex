@@ -344,7 +344,7 @@ describe("014 US5 - Change What Is Mounted, and Save It with the Record", () => 
 
 // 032 FR-005, FR-016: a lock while the other database's records are being
 // chosen closes the source and the dialog, and nothing is imported.
-describe("032 US1 - Lock while choosing what to import", () => {
+describe("032 US1 - Copy records from another database", () => {
   it("leaves no import window and no source, and imports nothing (032 FR-005, FR-016)", async () => {
     // The stories before leave a database open.
     await chooseMenuItem("button.hd-db-menu", "Lock now");
