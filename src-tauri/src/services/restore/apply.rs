@@ -4,7 +4,7 @@
 //! mount, so a restore can't save what the form would refuse, and a refusal or
 //! a stop leaves nothing of it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::Value;
@@ -143,6 +143,7 @@ fn run(
     if chosen.iter().any(|key| key.starts_with("field:")) {
         bump(&mut counts, "fields");
     }
+    let mut copied: HashMap<String, String> = HashMap::new();
     for (key, action) in &plan.actions {
         if !chosen.contains(key) {
             continue;
@@ -152,7 +153,8 @@ fn run(
         }
         match action {
             Action::Photo(photo) => {
-                copy_photo(conn, source, *photo, owner, plan.fresh_uid)?;
+                let (from, stored) = copy_photo(conn, source, *photo, owner, plan.fresh_uid)?;
+                copied.insert(from, stored);
                 bump(&mut counts, "photos");
             }
             Action::Document(document) => {
@@ -207,7 +209,7 @@ fn run(
         }
     }
     if plan.kind != Kind::Policy {
-        set_main_photo(conn, source, plan, chosen, id)?;
+        set_main_photo(conn, source, plan, chosen, &copied, id)?;
     }
     Ok(RestoreResult { record_id: id, kind: plan.kind, restored: counts })
 }
@@ -511,7 +513,7 @@ fn copy_photo(
     backup_photo: i64,
     owner: DocumentOwner,
     fresh_uid: bool,
-) -> Result<(), CommandError> {
+) -> Result<(String, String), CommandError> {
     let row = source
         .query_row(
             "SELECT uid, original_bytes, original_filename, mime_type, thumbnail_bytes,
@@ -532,6 +534,7 @@ fn copy_photo(
         .map_err(CommandError::from_db)?;
     let (uid, bytes, name, mime, thumbnail, sort_order, created_at) = row;
     // A copy of a record that is here already can't take its photos' identifiers.
+    let source_uid = uid.clone();
     let uid = if fresh_uid { crate::services::record_id::generate() } else { uid };
     require_room(conn, owner, "photos", "photos", MAX_PHOTOS_PER_RECORD)?;
     require_size("photo", bytes.len() as u64, MAX_PHOTO_BYTES)?;
@@ -549,7 +552,7 @@ fn copy_photo(
         },
     )
     .map_err(CommandError::from_db)?;
-    Ok(())
+    Ok((source_uid, uid))
 }
 
 fn copy_document(
@@ -593,9 +596,11 @@ fn set_main_photo(
     source: &Connection,
     plan: &Plan,
     chosen: &HashSet<String>,
+    copied: &HashMap<String, String>,
     id: i64,
 ) -> Result<(), CommandError> {
     let table = table(plan.kind);
+    let column = if plan.kind == Kind::Accessory { "accessory_id" } else { "firearm_id" };
     let wanted: Option<String> = if plan.mode == Mode::Deleted {
         source
             .query_row(
@@ -615,16 +620,18 @@ fn set_main_photo(
         })
     };
     if let Some(uid) = wanted {
+        let uid = copied.get(&uid).unwrap_or(&uid);
         conn.execute(
             &format!(
-                "UPDATE {table} SET thumbnail_photo_id = (SELECT id FROM photos WHERE uid = :uid)
-                 WHERE id = :id AND EXISTS (SELECT 1 FROM photos WHERE uid = :uid)"
+                "UPDATE {table} SET thumbnail_photo_id = (
+                     SELECT id FROM photos WHERE uid = :uid AND {column} = :id)
+                 WHERE id = :id AND EXISTS (
+                     SELECT 1 FROM photos WHERE uid = :uid AND {column} = :id)"
             ),
             named_params! { ":uid": uid, ":id": id },
         )
         .map_err(CommandError::from_db)?;
     }
-    let column = if plan.kind == Kind::Accessory { "accessory_id" } else { "firearm_id" };
     conn.execute(
         &format!(
             "UPDATE {table} SET thumbnail_photo_id = (

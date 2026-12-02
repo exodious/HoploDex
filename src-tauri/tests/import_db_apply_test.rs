@@ -416,6 +416,62 @@ fn add_as_new_makes_a_second_record_with_its_own_identifier() {
     );
 }
 
+// 032 US2-4, FR-010: an Add as new copy's main photo is its own copy of the
+// other's main photo, not the photo of the record that shares the source's
+// photo identifiers (an import from a copy of this database).
+#[test]
+fn add_as_new_keeps_the_main_photo_among_its_own_photos() {
+    let world = World::new();
+    let (_other, source) = rich(&world);
+    let colt = backup_id(&world, source, Kind::Firearm, "Colt");
+    apply(
+        &world,
+        source,
+        &[choice(Kind::Firearm, colt, How::New)],
+        &ImportAnswers::default(),
+        false,
+    )
+    .unwrap();
+    world
+        .session
+        .write(world.id(), |conn| {
+            conn.execute(
+                "UPDATE firearms SET status = 'disposed', disposition_type = 'sold',
+                 disposition_recipient = 'x', disposition_date = '2020-01-01'",
+                [],
+            )
+            .map_err(hoplodex_lib::commands::CommandError::from_db)
+        })
+        .unwrap();
+    let thumbnail_of = |newest: bool| {
+        let order = if newest { "DESC" } else { "ASC" };
+        one(
+            &world,
+            &format!(
+                "SELECT f.id || '|' || f.thumbnail_photo_id || '|' || p.firearm_id || '|' || p.original_filename
+                 FROM firearms f JOIN photos p ON p.id = f.thumbnail_photo_id
+                 ORDER BY f.id {order} LIMIT 1"
+            ),
+        )
+    };
+    let before = thumbnail_of(false);
+
+    apply(
+        &world,
+        source,
+        &[choice(Kind::Firearm, colt, How::AddAsNew)],
+        &ImportAnswers::default(),
+        false,
+    )
+    .unwrap();
+
+    let copy = thumbnail_of(true);
+    let parts: Vec<&str> = copy.split('|').collect();
+    assert_eq!(parts[0], parts[2], "the copy's main photo belongs to the copy: {copy}");
+    assert_eq!(parts[3], "back.png", "and is the one that was main in the other database");
+    assert_eq!(thumbnail_of(false), before, "the record that was here keeps its own main photo");
+}
+
 // 032 US2-5: Add as new is refused where a duplicate is forbidden.
 #[test]
 fn add_as_new_is_refused_where_a_duplicate_is_forbidden() {
