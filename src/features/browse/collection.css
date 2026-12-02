@@ -91,7 +91,7 @@
   color: var(--ink-2);
 }
 
-.hd-empty--compact {
+.hd-empty.hd-empty--compact {
   min-height: 0;
   padding: var(--space-10) var(--space-6);
 }
