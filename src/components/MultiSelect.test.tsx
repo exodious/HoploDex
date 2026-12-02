@@ -111,12 +111,14 @@ describe("MultiSelect (029 research.md §6)", () => {
       );
     }
     render(<Many />);
-    await user.click(screen.getByRole("button", { name: "Locations" }));
+    // Named before the list opens, which hides it from the accessibility tree.
+    const trigger = screen.getByRole("button", { name: "Locations" });
+    await user.click(trigger);
     await user.click(await screen.findByRole("menuitemcheckbox", { name: "Safe deposit box" }));
-    expect(screen.getByRole("button", { name: "Locations" })).toHaveTextContent("Safe deposit box");
+    expect(trigger).toHaveTextContent("Safe deposit box");
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Mother-in-law's garage" }));
     await user.click(screen.getByRole("menuitemcheckbox", { name: "Hunting camp up north" }));
-    expect(screen.getByRole("button", { name: "Locations" })).toHaveTextContent("3 locations");
+    expect(trigger).toHaveTextContent("3 locations");
   });
 
   it("says when there is nothing to choose", async () => {
