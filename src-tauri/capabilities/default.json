@@ -52,6 +52,8 @@
     "allow-compare-restore",
     "allow-get-restore-thumbnail",
     "allow-apply-restore",
+    "allow-choose-import-database-file",
+    "allow-open-import-source",
     "allow-create-firearm",
     "allow-update-firearm",
     "allow-dispose-firearm",

@@ -47,6 +47,8 @@ pub const COMMANDS: &[&str] = &[
     "compare_restore",
     "get_restore_thumbnail",
     "apply_restore",
+    "choose_import_database_file",
+    "open_import_source",
     "create_firearm",
     "update_firearm",
     "dispose_firearm",

@@ -716,6 +716,8 @@ fn main() {
             hoplodex_lib::commands::restore::compare_restore,
             hoplodex_lib::commands::restore::get_restore_thumbnail,
             hoplodex_lib::commands::restore::apply_restore,
+            hoplodex_lib::commands::import_database::choose_import_database_file,
+            hoplodex_lib::commands::import_database::open_import_source,
             hoplodex_lib::commands::backups::delete_all_backups,
             hoplodex_lib::commands::backups::change_passphrase,
             hoplodex_lib::commands::firearms::create_firearm,
