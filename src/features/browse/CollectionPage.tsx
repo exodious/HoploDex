@@ -480,7 +480,12 @@ function AttentionBanner() {
 
   const warned = firearms.filter((f) => f.status === "active" && f.insuranceWarning !== "none");
   // 026 FR-018: neither covered nor known to be short, so counted apart.
-  const unconfirmed = warned.filter((f) => f.insuranceWarning === "limit_not_recorded").length;
+  // 029 FR-014: so is coverage that doesn't say where it applies.
+  const unconfirmed = warned.filter(
+    (f) =>
+      f.insuranceWarning === "limit_not_recorded" ||
+      f.insuranceWarning === "locations_not_recorded",
+  ).length;
   const flagged = warned.length - unconfirmed;
   // The backend's warning flags, which already leave out a blanket policy
   // that has been renewed or replaced (001 FR-028).

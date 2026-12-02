@@ -93,6 +93,32 @@ describe("MultiSelect (029 research.md §6)", () => {
     await waitFor(() => expect(screen.queryByRole("menu")).not.toBeInTheDocument());
   });
 
+  it("counts the choices when their names are too many for its one line", async () => {
+    const user = userEvent.setup();
+    const long = ["Safe deposit box", "Mother-in-law's garage", "Hunting camp up north"].map(
+      (label, i) => ({ value: String(i), label }),
+    );
+    function Many() {
+      const [values, setValues] = useState<string[]>([]);
+      return (
+        <MultiSelect
+          label="Locations"
+          noun="locations"
+          values={values}
+          onValuesChange={setValues}
+          options={long}
+        />
+      );
+    }
+    render(<Many />);
+    await user.click(screen.getByRole("button", { name: "Locations" }));
+    await user.click(await screen.findByRole("menuitemcheckbox", { name: "Safe deposit box" }));
+    expect(screen.getByRole("button", { name: "Locations" })).toHaveTextContent("Safe deposit box");
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Mother-in-law's garage" }));
+    await user.click(screen.getByRole("menuitemcheckbox", { name: "Hunting camp up north" }));
+    expect(screen.getByRole("button", { name: "Locations" })).toHaveTextContent("3 locations");
+  });
+
   it("says when there is nothing to choose", async () => {
     const user = userEvent.setup();
     render(

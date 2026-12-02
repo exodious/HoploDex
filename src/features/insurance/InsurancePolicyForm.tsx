@@ -7,6 +7,7 @@ import {
   DateField,
   formChanges,
   MoneyField,
+  MultiSelect,
   TextArea,
   TextField,
   UNREADABLE,
@@ -17,6 +18,8 @@ import { firstRefusedField, focusFormField } from "../../lib/formFocus";
 import { dollarsToInput, formatDollars, parseDollars } from "../../lib/money";
 import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../../lib/textLimits";
 import { CommandFailure } from "../../services/tauriClient";
+import { useStorageLocations } from "../app/collectionStore";
+import { LocationFormDialog } from "../locations/LocationFormDialog";
 import { useSessionScope } from "../session/sessionScope";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
@@ -30,8 +33,9 @@ export interface InsurancePolicyFormProps {
 }
 
 /** The version of this form's kept drafts (003 research.md §16). Raise it when
- * `FormState` changes shape, so older drafts are only discarded. */
-export const FORM_VERSION = 2;
+ * `FormState` changes shape, so older drafts are only discarded. 3: where the
+ * unscheduled coverage applies (029 research.md §7). */
+export const FORM_VERSION = 3;
 
 interface FormState {
   name: string;
@@ -47,6 +51,10 @@ interface FormState {
   limitPerRecord: string;
   mountedShare: "" | "separate" | "together";
   coversUnattached: "" | "covered" | "not_covered";
+  /** 029 FR-007: where it applies; nothing is chosen for a new policy. */
+  appliesWhere: "" | "every" | "chosen";
+  /** The chosen locations' ids, as text, with "chosen". */
+  locationIds: string[];
   effectiveStartDate: string;
   effectiveEndDate: string;
 }
@@ -76,6 +84,8 @@ function toFormState(policy?: InsurancePolicy): FormState {
     limitPerRecord: policy ? dollarsToInput(policy.limitPerRecord) : "",
     mountedShare: choice(policy?.mountedAccessoriesShareLimit, "together", "separate"),
     coversUnattached: choice(policy?.coversUnattachedAccessories, "covered", "not_covered"),
+    appliesWhere: choice(policy?.coversEveryStorageLocation, "every", "chosen"),
+    locationIds: (policy?.storageLocationIds ?? []).map(String),
     effectiveStartDate: policy?.effectiveStartDate ?? "",
     effectiveEndDate: policy?.effectiveEndDate ?? "",
   };
@@ -103,7 +113,7 @@ const TEXT_LIMITS: readonly (readonly [Field, string, number])[] = [
 function lengthErrors(form: FormState): Partial<Record<Field, string>> {
   const errors: Partial<Record<Field, string>> = {};
   for (const [field, label, max] of TEXT_LIMITS) {
-    const problem = textLengthError(label, form[field], max);
+    const problem = textLengthError(label, form[field] as string, max);
     if (problem) errors[field] = problem;
   }
   return errors;
@@ -150,6 +160,11 @@ function unscheduledErrors(form: FormState): Partial<Record<Field, string>> {
   if (!form.coversUnattached) {
     errors.coversUnattached = "Choose whether accessories not mounted on a firearm are covered.";
   }
+  if (!form.appliesWhere) {
+    errors.appliesWhere = "Choose where the unscheduled coverage applies.";
+  } else if (form.appliesWhere === "chosen" && form.locationIds.length === 0) {
+    errors.locationIds = "Choose at least one location.";
+  }
   return errors;
 }
 
@@ -158,12 +173,18 @@ const UNSCHEDULED_FIELDS: readonly Field[] = [
   "limitPerRecord",
   "mountedShare",
   "coversUnattached",
+  "appliesWhere",
+  "locationIds",
 ];
 
 /** What a save stores for `field` (014 FR-002, FR-003). */
 function storedValue(field: Field, form: FormState): string {
   // 026 FR-013: with the box unticked, a save stores none of them.
   if (UNSCHEDULED_FIELDS.includes(field) && !form.hasUnscheduled) return "";
+  // 029 FR-007: the locations only count while "only chosen" is the choice.
+  if (field === "locationIds") {
+    return form.appliesWhere === "chosen" ? [...form.locationIds].sort().join(",") : "";
+  }
   if (field === "blanketCoverageLimit" || field === "limitPerRecord") {
     const parsed = parseDollars(form[field]);
     return parsed.ok ? String(parsed.dollars ?? "") : UNREADABLE;
@@ -172,7 +193,7 @@ function storedValue(field: Field, form: FormState): string {
     const parsed = parseDateInput(form[field]);
     return parsed.ok ? (parsed.iso ?? "") : UNREADABLE;
   }
-  return form[field].trim();
+  return (form[field] as string).trim();
 }
 
 const FIELD_ORDER: Field[] = [
@@ -184,6 +205,8 @@ const FIELD_ORDER: Field[] = [
   "limitPerRecord",
   "mountedShare",
   "coversUnattached",
+  "appliesWhere",
+  "locationIds",
   "effectiveStartDate",
   "effectiveEndDate",
   "companyContact",
@@ -196,6 +219,8 @@ const FIELD_ORDER: Field[] = [
 const SERVER_NAMES: Partial<Record<Field, string>> = {
   mountedShare: "mountedAccessoriesShareLimit",
   coversUnattached: "coversUnattachedAccessories",
+  appliesWhere: "coversEveryStorageLocation",
+  locationIds: "storageLocationIds",
 };
 
 /** What each choice's changed-field marker calls a saved value. */
@@ -205,6 +230,8 @@ const SAVED_CHOICES: Record<string, string> = {
   together: "Together",
   covered: "Covered",
   not_covered: "Not covered",
+  every: "Every location",
+  chosen: "Only chosen locations",
 };
 
 /** Create/edit form for an insurance policy (001 US3, FR-027). Renders its own
@@ -232,6 +259,8 @@ export function InsurancePolicyForm({
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [serverError, setServerError] = useState<CommandFailure | null>(null);
+  const { locations } = useStorageLocations();
+  const [addingLocation, setAddingLocation] = useState(false);
 
   const clientErrors = validate(form);
   const overLength = lengthErrors(form);
@@ -243,10 +272,10 @@ export function InsurancePolicyForm({
   // Blurring an empty field doesn't flag it; "required" errors wait for a
   // submit attempt.
   const touch = (field: Field) => () => {
-    if (form[field].trim() !== "") setTouched((t) => ({ ...t, [field]: true }));
+    if (storedValue(field, form) !== "") setTouched((t) => ({ ...t, [field]: true }));
   };
   const bind = (field: Field) => ({
-    value: form[field],
+    value: form[field] as string,
     onChange: (e: { target: { value: string } }) =>
       setForm((prev) => ({ ...prev, [field]: e.target.value })),
     onBlur: touch(field),
@@ -265,14 +294,25 @@ export function InsurancePolicyForm({
     editing: initialValues != null,
     display: (field) => {
       if (field === "hasUnscheduled") return pristine.hasUnscheduled ? "Ticked" : "Not ticked";
-      if (field === "mountedShare" || field === "coversUnattached") {
+      if (field === "mountedShare" || field === "coversUnattached" || field === "appliesWhere") {
         return SAVED_CHOICES[pristine[field]];
       }
-      return pristine[field];
+      if (field === "locationIds") {
+        return (
+          pristine.locationIds
+            .map((id) => locations.find((l) => String(l.id) === id)?.name)
+            .filter(Boolean)
+            .join(", ") || "None"
+        );
+      }
+      return pristine[field] as string;
     },
     revert: (field) => {
       setTouched((t) => ({ ...t, [field]: false }));
       setForm((prev) => ({ ...prev, [field]: pristine[field] }));
+      // 014 FR-012: back to "only chosen", the locations it had come back too.
+      if (field === "appliesWhere")
+        setForm((prev) => ({ ...prev, locationIds: pristine.locationIds }));
     },
   });
   const requestClose = useCloseGuard(isDirty, () => onCancel?.());
@@ -320,6 +360,10 @@ export function InsurancePolicyForm({
       limitPerRecord: unscheduled ? dollars(form.limitPerRecord) : null,
       mountedAccessoriesShareLimit: unscheduled ? form.mountedShare === "together" : null,
       coversUnattachedAccessories: unscheduled ? form.coversUnattached === "covered" : null,
+      // 029 FR-007: where it applies, and the locations only when chosen.
+      coversEveryStorageLocation: unscheduled ? form.appliesWhere === "every" : null,
+      storageLocationIds:
+        unscheduled && form.appliesWhere === "chosen" ? form.locationIds.map(Number) : [],
       effectiveStartDate: (parseDateInput(form.effectiveStartDate) as { iso: string }).iso,
       effectiveEndDate: (parseDateInput(form.effectiveEndDate) as { iso: string }).iso,
     };
@@ -467,6 +511,48 @@ export function InsurancePolicyForm({
                   change={changeFor("coversUnattached")}
                 />
               </div>
+              <div data-field="appliesWhere">
+                <ChoiceCards<"every" | "chosen">
+                  label="Where it applies"
+                  required
+                  value={form.appliesWhere}
+                  onChange={(appliesWhere) => setForm((prev) => ({ ...prev, appliesWhere }))}
+                  options={[
+                    {
+                      value: "every",
+                      label: "Every location",
+                      description: "Records with no storage location too.",
+                    },
+                    {
+                      value: "chosen",
+                      label: "Only chosen locations",
+                      description: "Only what is kept there.",
+                    },
+                  ]}
+                  error={errorFor("appliesWhere")}
+                  change={changeFor("appliesWhere")}
+                />
+              </div>
+              {form.appliesWhere === "chosen" && (
+                <div data-field="locationIds">
+                  <MultiSelect
+                    label="Locations"
+                    required
+                    noun="locations"
+                    values={form.locationIds}
+                    onValuesChange={(locationIds) => setForm((prev) => ({ ...prev, locationIds }))}
+                    options={locations.map((l) => ({ value: String(l.id), label: l.name }))}
+                    placeholder="Choose locations"
+                    emptyText="No storage locations yet."
+                    action={{
+                      label: "New storage location…",
+                      onSelect: () => setAddingLocation(true),
+                    }}
+                    error={errorFor("locationIds")}
+                    change={changeFor("locationIds")}
+                  />
+                </div>
+              )}
             </>
           )}
         </section>
@@ -548,6 +634,16 @@ export function InsurancePolicyForm({
         </section>
       </div>
 
+      <LocationFormDialog
+        open={addingLocation}
+        onOpenChange={setAddingLocation}
+        onSaved={(saved) =>
+          setForm((prev) => ({
+            ...prev,
+            locationIds: [...new Set([...prev.locationIds, String(saved.id)])],
+          }))
+        }
+      />
       <footer className="hd-dialog__footer">
         <p className="hd-dialog__footer-note">
           <span aria-hidden className="hd-required-mark">

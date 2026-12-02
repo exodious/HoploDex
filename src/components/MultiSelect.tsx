@@ -8,6 +8,9 @@ import { Icon } from "./Icon";
 import { placeFocus } from "./placeFocus";
 import "./components.css";
 
+/** The most characters of names the closed control lists before it counts them. */
+const MAX_LISTED = 40;
+
 export interface MultiSelectOption {
   value: string;
   label: string;
@@ -34,6 +37,9 @@ export interface MultiSelectProps {
   /** A row after the options that runs an action and closes the list, such as
    * "New storage location…". */
   action?: { label: string; onSelect: () => void };
+  /** What the choices are called, in plural, for the closed control's count
+   * ("3 locations") when their names are too many to read on its one line. */
+  noun?: string;
 }
 
 /** A labeled dropdown of checkable choices (029 research.md §6): the closed
@@ -55,6 +61,7 @@ export function MultiSelect({
   fieldClassName,
   change,
   action,
+  noun = "choices",
 }: MultiSelectProps) {
   const { inputId, hintId, errorId, changedId, describedBy } = useFieldIds(
     id,
@@ -66,6 +73,10 @@ export function MultiSelect({
   const triggerRef = useRef<HTMLButtonElement>(null);
   const checked = new Set(values);
   const names = options.filter((o) => checked.has(o.value)).map((o) => o.label);
+  // One line: the names while they fit, else how many there are.
+  const joined = names.join(", ");
+  const closedText =
+    names.length > 1 && joined.length > MAX_LISTED ? `${names.length} ${noun}` : joined;
 
   function toggle(value: string, on: boolean) {
     // Keep the options' order, not the order they were checked in.
@@ -102,7 +113,7 @@ export function MultiSelect({
           data-placeholder={names.length === 0 ? "" : undefined}
         >
           <span className="hd-multiselect__value">
-            {names.length === 0 ? placeholder : names.join(", ")}
+            {names.length === 0 ? placeholder : closedText}
           </span>
           <span className="hd-select__icon">
             <Icon name="chevronRight" size={16} style={{ transform: "rotate(90deg)" }} />

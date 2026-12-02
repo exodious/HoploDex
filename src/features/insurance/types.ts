@@ -25,6 +25,12 @@ export interface InsurancePolicy {
   /** 026 FR-002: true when a firearm and its mounted accessories share it. */
   mountedAccessoriesShareLimit: boolean | null;
   coversUnattachedAccessories: boolean | null;
+  /** 029 FR-007: true when unscheduled coverage applies at every location, false
+   * when only at `storageLocationIds`; null without that coverage, or when it
+   * isn't recorded (a policy from before storage locations). */
+  coversEveryStorageLocation: boolean | null;
+  /** The locations it is limited to; empty unless the choice above is false. */
+  storageLocationIds: number[];
   effectiveStartDate: string;
   effectiveEndDate: string;
   createdAt: string;
@@ -77,8 +83,9 @@ export interface PolicySummary {
   individuallyScheduled: IndividualCoverage[];
 }
 
-/** The blanket policy in force today, against the combined value of every
- * active firearm that isn't individually scheduled. */
+/** An unscheduled policy in force today, against the combined value of every
+ * active firearm and accessory at the places it covers that isn't individually
+ * scheduled (029 FR-010). */
 export interface BlanketSummary {
   policyId: number;
   policyName: string;
@@ -98,6 +105,16 @@ export interface BlanketSummary {
   coversUnattachedAccessories: boolean;
   /** Largest shortfall first. */
   overLimitPerRecord: OverLimit[];
+  /** 029 FR-007: as `InsurancePolicy`'s. */
+  coversEveryStorageLocation: boolean | null;
+  storageLocationIds: number[];
+}
+
+/** A place an unscheduled policy covers today (029 FR-009): a storage
+ * location's id, or null for records with none. */
+export interface CoveringPlace {
+  storageLocationId: number | null;
+  policyId: number;
 }
 
 /** A record, or a firearm with the accessories mounted on it, worth more than
@@ -124,7 +141,10 @@ export interface ValueSummary {
   firearmsTotal: number;
   /** 006 FR-008: the active accessories' subtotal. */
   accessoriesTotal: number;
-  blanket: BlanketSummary | null;
+  /** 029 FR-010: each unscheduled policy covering something today, by name. */
+  unscheduled: BlanketSummary[];
+  /** 029 FR-011: which of them covers each place. */
+  coveringByLocation: CoveringPlace[];
   byPolicy: PolicySummary[];
   uninsured: UninsuredRecord[];
 }
@@ -141,7 +161,7 @@ export interface PolicyDeletionImpact {
    * is the blanket policy in force (none otherwise). */
   blanketCounts: RecordCounts;
   /** What becomes of firearms left unscheduled. */
-  unscheduleOutcome: "blanket" | "uninsured";
+  unscheduleOutcome: "blanket" | "uninsured" | "mixed";
   otherPolicies: { id: number; name: string; isExpired: boolean }[];
   /** The policy's documents, deleted with it (019 FR-006). */
   documentCount: number;

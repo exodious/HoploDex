@@ -4,6 +4,8 @@ import { coverageShortfall, coverageStatus, expiryLabel } from "./coverage";
 import type { BlanketSummary, InsurancePolicy, PolicySummary, ValueSummary } from "./types";
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collectibles rider",
   policyNumber: "P-7",
@@ -28,6 +30,8 @@ const policy: InsurancePolicy = {
 };
 
 const blanket: BlanketSummary = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   policyId: 9,
   policyName: "Homeowner's blanket",
   limit: 1_000_000,
@@ -325,7 +329,10 @@ describe("coverageShortfall", () => {
     collectionTotal: 0,
     firearmsTotal: 0,
     accessoriesTotal: 0,
-    blanket: blanketSummary,
+    unscheduled: blanketSummary ? [blanketSummary] : [],
+    coveringByLocation: blanketSummary
+      ? [{ storageLocationId: null, policyId: blanketSummary.policyId }]
+      : [],
     byPolicy,
     uninsured: [],
   });

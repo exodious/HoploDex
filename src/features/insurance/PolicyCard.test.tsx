@@ -13,6 +13,8 @@ import { render } from "../../test/sessionScope";
 const navigation = { open: vi.fn(), navigate: vi.fn() } as unknown as Navigation;
 
 const base: InsurancePolicy = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   id: 1,
   name: "Homeowner's blanket",
   policyNumber: "HB-1",
@@ -37,6 +39,8 @@ const base: InsurancePolicy = {
 };
 
 const blanketInForce: BlanketSummary = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   policyId: 1,
   policyName: "Homeowner's blanket",
   limit: 10_000,

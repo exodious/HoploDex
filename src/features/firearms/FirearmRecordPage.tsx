@@ -6,7 +6,7 @@ import { formatInches, formatWeight } from "../../lib/measure";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
-import { firearmName, useCollection } from "../app/collectionStore";
+import { firearmName, useCollection, useStorageLocations } from "../app/collectionStore";
 import { useLocationName } from "../locations/useHostLocation";
 import { FirearmName } from "../app/FirearmName";
 import { useNavigation } from "../app/navigation";
@@ -14,7 +14,7 @@ import { RunningHead } from "../app/RunningHead";
 import { FirearmThumbnail } from "../browse/FirearmThumbnail";
 import { verifiedValue } from "../browse/reviewWords";
 import { CoverageDialog } from "../insurance/CoverageDialog";
-import { coverageStatus, expiryLabel } from "../insurance/coverage";
+import { blanketAt, coverageStatus, expiryLabel } from "../insurance/coverage";
 import * as insuranceService from "../insurance/insuranceService";
 import type { AssignCoverageInput } from "../insurance/types";
 import { DocumentList } from "../media/DocumentList";
@@ -67,6 +67,7 @@ function failureMessage(e: unknown, fallback: string): string {
 export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const scope = useSessionScope();
   const locationName = useLocationName();
+  const { locations } = useStorageLocations();
   const {
     firearmsById,
     policiesById,
@@ -139,10 +140,19 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const summary = firearmsById.get(firearm.id);
   const policy =
     firearm.insurancePolicyId != null ? policiesById.get(firearm.insurancePolicyId) : undefined;
-  const blanket = valueSummary?.blanket ?? null;
-  const coverage = coverageStatus(firearm, summary?.insuranceWarning ?? "none", policy, blanket, {
-    record: { kind: "firearm", id: firearm.id },
-  });
+  // 029 FR-009: the unscheduled coverage in force where it is kept.
+  const blanket = blanketAt(valueSummary, firearm.storageLocationId);
+  const coverage = coverageStatus(
+    firearm,
+    summary?.insuranceWarning ?? "none",
+    policy,
+    blanket,
+    { record: { kind: "firearm", id: firearm.id } },
+    {
+      name: locations.find((l) => l.id === firearm.storageLocationId)?.name ?? null,
+      anyUnscheduled: (valueSummary?.unscheduled.length ?? 0) > 0,
+    },
+  );
   // An unscheduled firearm falls under the unscheduled coverage in force.
   const blanketPolicy =
     !policy && blanket && firearm.status === "active"

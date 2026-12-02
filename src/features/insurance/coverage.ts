@@ -26,6 +26,31 @@ export function expiryLabel(
   return `In force until ${formatDate(policy.effectiveEndDate)}`;
 }
 
+/** 029 FR-009: the unscheduled policy covering records at `location` (null: none)
+ * today, if any. */
+export function blanketAt(
+  summary: ValueSummary | null,
+  location: number | null,
+): BlanketSummary | null {
+  const covering = summary?.coveringByLocation.find(
+    (c) => c.storageLocationId === (location ?? null),
+  );
+  return summary?.unscheduled.find((b) => b.policyId === covering?.policyId) ?? null;
+}
+
+/** The unscheduled policy with this id, when it covers anything today. */
+export function blanketOf(summary: ValueSummary | null, policyId: number): BlanketSummary | null {
+  return summary?.unscheduled.find((b) => b.policyId === policyId) ?? null;
+}
+
+/** Where a record is, for the reasons it can be uninsured (029 FR-009). */
+export interface CoveragePlace {
+  /** The storage location's name; null when it has none. */
+  name: string | null;
+  /** Whether any unscheduled coverage is in force today, anywhere. */
+  anyUnscheduled: boolean;
+}
+
 /** What `coverageStatus` reads of a record: the fields a firearm and an
  * accessory share (006 FR-009). */
 export type CoverageRecord = Pick<
@@ -118,6 +143,7 @@ export function coverageStatus(
   policy: InsurancePolicy | undefined,
   blanket: BlanketSummary | null,
   subject: CoverageSubject,
+  place: CoveragePlace = { name: null, anyUnscheduled: blanket != null },
 ): CoverageStatus {
   if (firearm.status === "disposed") {
     return {
@@ -144,7 +170,11 @@ export function coverageStatus(
       detail:
         excluded && blanket
           ? `${blanket.policyName} doesn't cover accessories that aren't mounted on a firearm, and this one isn't scheduled on a policy.`
-          : "No unscheduled coverage is in force, and it isn't scheduled on a policy.",
+          : !place.anyUnscheduled
+            ? "No unscheduled coverage is in force, and it isn't scheduled on a policy."
+            : place.name == null
+              ? "It has no storage location, and the unscheduled coverage in force applies only at chosen locations."
+              : `No unscheduled coverage in force applies at ${place.name}.`,
     };
   }
 
@@ -166,6 +196,14 @@ export function coverageStatus(
       tone: "warn",
       label: "Limit not recorded",
       detail: `${blanket?.policyName ?? "The policy"}'s limit per firearm or accessory isn't recorded, so coverage can't be confirmed. Edit the policy to enter it.`,
+    };
+  }
+
+  if (warning === "locations_not_recorded") {
+    return {
+      tone: "warn",
+      label: "Locations not recorded",
+      detail: `${blanket?.policyName ?? "The policy"} doesn't say where its unscheduled coverage applies, so coverage can't be confirmed. Edit the policy to choose.`,
     };
   }
 
@@ -201,7 +239,7 @@ export function coverageStatus(
  * rules in `services::insurance_status::record_warning`. */
 export function coverageShortfall(summary: ValueSummary | null): number {
   if (!summary) return 0;
-  let missing = summary.blanket?.shortfall ?? 0;
+  let missing = summary.unscheduled.reduce((total, b) => total + b.shortfall, 0);
   for (const policy of summary.byPolicy) {
     if (policy.isExpired) continue;
     for (const entry of policy.individuallyScheduled) {

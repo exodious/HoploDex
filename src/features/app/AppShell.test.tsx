@@ -68,6 +68,8 @@ vi.mock("../insurance/insuranceService", async (importOriginal) => ({
 }));
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collector Floater",
   policyNumber: "CF-100",
@@ -591,7 +593,7 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
 
   it("a policy edit reopens the policy's edit form with the changes", async () => {
     setResumedDraft({
-      formVersion: 2,
+      formVersion: 3,
       kind: "policy",
       mode: "edit",
       targetId: policy.id,
@@ -609,6 +611,8 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
         limitPerRecord: "",
         mountedShare: "",
         coversUnattached: "",
+        appliesWhere: "",
+        locationIds: [],
         effectiveStartDate: "2026-01-01",
         effectiveEndDate: "2027-01-01",
       },

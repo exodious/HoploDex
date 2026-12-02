@@ -230,6 +230,20 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
     expect(screen.getByText(/left to the unscheduled coverage in force/i)).toBeInTheDocument();
   });
 
+  // 029 FR-010
+  it("says some are left to other unscheduled coverage and some uninsured when each place differs", async () => {
+    const user = userEvent.setup();
+    renderDialog({ unscheduleOutcome: "mixed" });
+
+    await user.click(await screen.findByRole("radio", { name: /Leave unscheduled/ }));
+
+    expect(
+      screen.getByText(
+        /left to the unscheduled coverage in force where it applies, and otherwise uninsured/i,
+      ),
+    ).toBeInTheDocument();
+  });
+
   // 001 US3-10
   it("asks only for the warning to be acknowledged when the policy has expired", async () => {
     const user = userEvent.setup();

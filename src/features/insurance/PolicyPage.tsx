@@ -5,6 +5,7 @@ import { useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DocumentList } from "../media/DocumentList";
+import { blanketOf } from "./coverage";
 import { PolicyCard } from "./PolicyCard";
 import { accessoryRecord, firearmRecord } from "./records";
 import { usePolicyEditors } from "./PolicyEditors";
@@ -36,7 +37,7 @@ export function PolicyPage({ id }: { id: number }) {
             <div className="hd-record__main">
               <PolicyCard
                 policy={policy}
-                blanket={summary?.blanket ?? null}
+                blanket={blanketOf(summary, policy.id)}
                 summary={summary?.byPolicy.find((p) => p.policyId === policy.id)}
                 firearms={firearms.filter(
                   (f) => f.insurancePolicyId === policy.id && f.status === "active",

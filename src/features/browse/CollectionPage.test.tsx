@@ -334,6 +334,8 @@ describe("the attention banner's expiring policies (001 FR-028)", () => {
     const end = new Date();
     end.setDate(end.getDate() + days);
     return {
+      coversEveryStorageLocation: true,
+      storageLocationIds: [],
       id,
       name,
       policyNumber: `P-${id}`,

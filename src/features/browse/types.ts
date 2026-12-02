@@ -20,7 +20,8 @@ export type GroupBy =
   | "acquisition_source"
   | "storage_location";
 
-export type InsuranceWarning = "none" | "uninsured" | "under_insured" | "limit_not_recorded";
+export type InsuranceWarning =
+  "none" | "uninsured" | "under_insured" | "limit_not_recorded" | "locations_not_recorded";
 
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";
