@@ -34,7 +34,7 @@ Decisions, with what was checked in the code on 2026-12-02 and what else was con
 - Per-kind totals for the switch come from three `count(*)`s that ignore the query, so the counts are stable while typing.
 - Each returned row is matched against the open database now (§5), so the row says new here or already here, naming the record; "Hide records already here" removes the matched rows from the result, so it needs the matching for every row that passes the query. That is two indexed lookups per row (`uid`, then the identity index `idx_firearms_identity_key`, 008 research.md §19), about 20,000 at the most.
 - Mounted items are returned under their host (their own rows are not listed on their own), photos and documents counts come from `count(*)` on the attachments' owner columns, and no bytes are read.
-- The reply is the first `limit` rows by name, plus `total` (the rows the query and filter matched). `limit` is a required parameter the page sends and the backend does not default or cap: **pending** (decisions-2, question 1; proposed 200). Nothing here is built to a number. If the owner chooses "select all matching" (alternative B), the apply takes a query in place of ids (§6) and the list is unchanged.
+- The reply is the first `limit` rows by name, plus `total` (the rows the query and filter matched). `limit` is a required parameter the page sends (200, the owner's answer P1, as Add to location draws) and the backend does not default or cap. The owner chose "Select all shown" over the drawn rows (1A), so the apply takes ids, not a query (§6).
 
 **Rationale.** FR-009 and SC-003: the page never holds 20,000 rows, the search is a scan of one table's text columns (about 20,000 rows is tens of milliseconds), and the matching is the same code the apply uses, so the list and the save agree.
 
@@ -48,7 +48,7 @@ The three choices map onto the restore's mechanism:
 
 | Choice | What it is | How it runs |
 |---|---|---|
-| Keep existing | a matching record left unticked (pending P3) | nothing |
+| Keep existing | a matching record left unticked (owner, P3) | nothing |
 | New (no match) | bring the record in | `compare` in `Mode::Deleted` shape for a backup id, then `apply::bring_back` with the source's `uid` kept (006 FR-022's rule) |
 | Replace existing | the matching record takes the source's values, as the owner's 3A says: all fields, and the photos and documents the record lacks, none removed | `compare` with an explicit pair (`record_id` and `backup_id` both given, today an error), then every field-group, photo and document difference chosen; the record's mount, its scheduled policy (coverage) and its main photo are not among them, so Replace leaves where it is mounted and how it is insured as they are; the record keeps its identifier here |
 | Add as new | a second record | as New, but with a fresh `uid` (`create_firearm(..., None)`), refused where 001 FR-032 forbids a duplicate; the row says so ahead of time and the page does not offer it |
@@ -96,7 +96,7 @@ The three choices map onto the restore's mechanism:
 
 ## §11. What is not built
 
-Move (owner Q2, 2A): no writable source, no exclusive lock on the other file, no delete or `reclaim_deleted_record` of the other database, no destructive confirmation. The source stays read-only by type (`query_only` is on the connection), and `FR-015` is tested by the file's bytes and modification time. A row cap, page size or "select all matching" (pending P1), a mounted item listed on its own (pending P2) and a select on every already-here row (pending P3) are not built.
+Move (owner Q2, 2A): no writable source, no exclusive lock on the other file, no delete or `reclaim_deleted_record` of the other database, no destructive confirmation. The source stays read-only by type (`query_only` is on the connection), and `FR-015` is tested by the file's bytes and modification time. "Select all matching", a mounted item listed on its own and a select on every already-here row were options the owner did not choose (P1 B, P2 B, P3 B) and are not built.
 
 ## §12. What this added to the spec
 

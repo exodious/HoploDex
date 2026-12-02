@@ -32,4 +32,4 @@
 ## Notes
 
 - The owner answered the eight product decisions on 2026-12-02 (Clarifications); the spec records their words. Move is out (2A).
-- Still pending with the owner: the selection screen (`decisions-2.md`): rows drawn at once (FR-009), a mounted item only under its host (FR-012) and how a matching record is ticked (FR-008). The requirements it touches are marked **pending**; nothing of that screen is built until answered.
+- The owner also answered the selection screen (`decisions-2.md`, 2026-12-02): 1A, 2A, 3A with two changes; nothing is pending (Clarifications).

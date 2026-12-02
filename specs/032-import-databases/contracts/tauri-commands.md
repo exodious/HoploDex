@@ -36,7 +36,7 @@ type ImportList = {
 };
 ```
 
-`kind`: `"firearm" | "accessory" | "policy"`. `query` is trimmed and may be empty. `limit` is **required and pending** (decisions-2 question 1; proposed 200): the backend takes the page's value and applies no default or cap of its own. Reads only; reads no photo or document bytes; refused (`PENDING_CHANGES_UNRESOLVED`) while this database has unresolved pending changes, as every collection read is.
+`kind`: `"firearm" | "accessory" | "policy"`. `query` is trimmed and may be empty. `limit` is required: the page sends 200 (the owner's answer, Clarifications P1, as Add to location draws), and the backend takes the page's value and applies no default or cap of its own. Reads only; reads no photo or document bytes; refused (`PENDING_CHANGES_UNRESOLVED`) while this database has unresolved pending changes, as every collection read is.
 
 ## `check_import(sourceId, choices) -> ImportCheck`
 
@@ -55,7 +55,7 @@ type ApplyImport = {
 
 Recomputes the check; refuses unanswered policy questions (`VALIDATION_ERROR`), any refusal in the check (changing nothing, naming the record), and `confirmed: false` when something would be replaced (`CONFIRMATION_REQUIRED`). Runs as the operation `ImportRecords`, in one transaction through the save rules, stoppable between records; any refusal or stop saves nothing. Marks a backup due as any change does. Never writes the source.
 
-If the owner chooses "select all N matching" (decisions-2, P1 alternative B), `choices` gains a `matching: { query, kind, hideHere }` form resolved in the backend; nothing else changes.
+The owner chose 1A ("Select all shown" ticks only the rows drawn), so `choices` stays a list of rows; there is no `matching` form.
 
 ## Frontend
 

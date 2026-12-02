@@ -12,7 +12,7 @@
 
 **Move is out** (Clarifications Q2): no task writes the other database, takes its exclusive lock or deletes from it. FR-015's test (T017) is what keeps it so.
 
-**Pending**: Phase 6 (the selection screen) is **blocked until the owner answers `data/hoplodex-031-import-databases/decisions-2.md`** (key `032-selection-screen`). Nothing in it is started, and no task states a number of rows: that is the owner's call (P1). Phases 1 to 5 do not depend on the answers; their backend is the same whichever way P1 to P3 are answered, and their commands take the row `limit` as a required parameter from the caller.
+**Unblocked**: the owner answered the selection screen (Clarifications, P1 to P3 and two changes: a plain-question label on the already-here select, and "Hide records already here" and "Select all shown" shown as list controls). Phase 6 is built after Phases 1 to 5; the row count is the owner's 200 (P1).
 
 ## Phase 1: Setup
 
@@ -79,11 +79,11 @@
 
 **Checkpoint**: the backend is complete for copy, replace, add as new, policies and mounts; the only thing not built is the selection screen that drives it.
 
-## Phase 6: The selection screen — BLOCKED, pending the owner's answer
+## Phase 6: The selection screen (owner's answers P1 to P3)
 
-**Do not start until `decisions-2.md` is answered.** First check pull request 320's state (`gh pr view 320 --json state`), since T034 depends on it. When it is: write the owner's words and each option's text into the spec's Clarifications, update the spec's **pending** requirements (FR-006, FR-008, FR-009, FR-012), the mockups' PNGs stay the record, then append the "spec final" status line (the brief), and only then these tasks. P1 decides how many rows the page asks for (the value is the owner's, taken from their answer, never chosen here); P2 whether a mounted item is also listed on its own; P3 how an already-here record is ticked and answered. If the owner chooses "select all matching" (P1 alternative B), T033 adds the `matching` form to `apply_import`'s `choices` and its test first.
+First check pull request 320's state (`gh pr view 320 --json state`), since T034 depends on it. The owner's answers: at most 200 rows drawn, as Add to location draws (P1 A); a mounted item only under its firearm (P2 A); an unticked already-here record keeps what is here, ticking it asks (P3 A); the already-here select is labelled "This record is already here. Replace it, or add it as a new record?"; "Select all shown" and "Hide records already here" are list controls in an `hd-bulk` bar with a `SegmentedControl`, not checkboxes (contracts/ui.md).
 
-- [ ] T033 [US1] [US2] Write the Vitest tests for the selection screen in `src/features/import-export/ImportSelection.test.tsx` (spec FR-006, FR-008, FR-009; contracts/ui.md "Pending"), failing first, as the owner's answer fixes them: the search box calls `list_import_records` (debounced as the collection's search is) and the "Show" switch, "Hide records already here" and the first open do too; ticks are kept by `backupId` across searches, switches and filters; "Select all shown" ticks only the new rows shown; a new row, an already-here row with its select (Replace existing, Add as new with its disabled reason), mounted rows under their firearm disabled until the firearm is ticked; the line "Showing the first N of M. Search to find the rest." when `total` exceeds the rows drawn, N being the `limit` the page sent; empty states; the count on the button and the note of how many need an answer; Enter and keyboard operation; the rows and `aria-label`s follow Add to location's
+- [ ] T033 [US1] [US2] Write the Vitest tests for the selection screen in `src/features/import-export/ImportSelection.test.tsx` (spec FR-006, FR-008, FR-009; contracts/ui.md "The selection screen"), failing first, as contracts/ui.md gives them: the search box calls `list_import_records` (debounced as the collection's search is) and the "Show" switch, "Hide records already here" and the first open do too; ticks are kept by `backupId` across searches, switches and filters; "Select all shown" ticks only the new rows shown; a new row, an already-here row with its select (Replace existing, Add as new with its disabled reason), mounted rows under their firearm disabled until the firearm is ticked; the page sends `limit` 200 and the line "Showing the first 200 of M. Search to find the rest." shows when `total` exceeds the rows drawn; the already-here select's label is the plain question; "Select all shown" and the already-here filter are in the `hd-bulk` bar, not checkboxes; empty states; the count on the button and the note of how many need an answer; Enter and keyboard operation; the rows and `aria-label`s follow Add to location's
 - [ ] T034 [US1] [US2] Build `src/features/import-export/ImportSelection.tsx` and its styles from Add to location's components and `hd-checklist` (in `src/features/locations/` when pull request 320 has merged, else copy its `.hd-checklist` rule beside it and say so in a comment, removing it when 320 lands), making T033 pass; replace T021's placeholder with it
 - [ ] T035 [US1] Add the journey to `e2e/specs/export-import.e2e.ts` (`describe("032 US1 - Copy records from another database")`): choose "Another HoploDex database", open a listed second database with its saved passphrase, search, tick a record with a mounted item, import, see the records with their photos and documents; and a refused file shows its message on the dialog (error mechanism)
 - [ ] T036 [P] [US1] Add the passphrase cases to `e2e/specs/passphrase-dialog.e2e.ts`: the other database's saved passphrase opens it without asking; one without a saved passphrase asks, a wrong entry retries, the right one opens it
@@ -102,7 +102,7 @@
 - [ ] T046 On Linux, run the E2E files `export-import`, `passphrase-dialog` and `locking` after `npm run build` (the E2E build embeds `dist/`), and the screenshot walk (`npm run screenshots`)
 - [ ] T047 Run `tests/human_seed_coverage_test.rs` and confirm no seed or sample change is needed (no schema change)
 - [ ] T048 If pull request 320 (storage locations) has merged by now, merge `origin/main` into the branch (never rebase published commits), run the import's location case (a copied record is in the location here with the source's location uid, otherwise none; 029 FR-016, research.md §10) and add that test to `import_apply_test.rs`; if not, note in the pull request that whichever lands second carries it
-- [ ] T049 [P] Take before and after screenshots from an evidence branch (the Import dialog before: today's; after: the source choice, the selection screen with a search, the policies step) for the pull request's `## Screenshots`
+- [ ] T049 [P] Take before and after screenshots from an evidence branch (the Import dialog before: today's; after: the source choice, the selection screen with a search, the policies step) for the pull request's `## Screenshots`, the selection screen showing the owner's two changes: the plain-question label above the already-here select and the list controls bar ("Select all shown", "Records already here: Show | Hide") that looks different from the per-record checkboxes
 - [ ] T050 Run `/ai-security-review pr` on the branch and fix or escalate its findings; write the pull request's `## Security review` section from it and from the persistence and security note (nothing written to the other file, passphrase handling, plaintext lifetime)
 - [ ] T051 Write the pull request's title and body (`Closes #31` near the top; the performance note against the budgets with T043's times; the persistence and security note; `## Screenshots`; `## Security review`; Move left out as a possible follow-up; the 320 note) and open it through no-mistakes with `--pr-title`, `--pr-body-file`, `--closes 31` and a sanitized `--intent` (the "Captain intent authorized for --intent" section only, no `--yes`, `--no-publish-intent` if it holds a private path), escalating any ask-user finding to Firstmate
 - [ ] T052 After CI is green confirm the pull request is not a draft, then post the close-out of plan.md: check `gh issue view 31 --json state` and the other issues named there, comment only on open ones, and confirm `gh pr view <n> --json closingIssuesReferences` lists #31; append `done [at=<epoch>]: PR {url} checks green` to the status file; commit nothing after the pipeline run
@@ -110,7 +110,7 @@
 ## Dependencies
 
 - Phase 1 → Phase 2 → Phases 3, 4, 5 in order (US2 builds on US1's apply; US3 on both); T017 and the 031 tests guard every step.
-- Phase 6 needs Phases 3 to 5 and the owner's answer; Phase 7 needs Phase 6 (T035 to T038, T049) except T039, T040 and T041, which can start after Phase 5.
+- Phase 6 needs Phases 3 to 5; Phase 7 needs Phase 6 (T035 to T038, T049) except T039, T040 and T041, which can start after Phase 5.
 - Within a phase, the tests (written first, failing) come before the implementation they cover.
 
 ## Parallel opportunities
@@ -122,4 +122,4 @@
 1. Phases 1 and 2 first: the source opens and closes safely. Stop and check the 031 tests.
 2. Phase 3 is the MVP of the backend: list, search and copy new records; run T017's invariant on every change.
 3. Phases 4 and 5 add what makes an import safe on a database that overlaps the open one.
-4. Phase 6 only after the owner answers; Phase 7 last.
+4. Phase 6 after Phases 3 to 5; Phase 7 last.
