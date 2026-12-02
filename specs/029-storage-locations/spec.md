@@ -164,7 +164,7 @@ The collector moves their collection to a new database through an export, and ev
 
 ## Relationship to Other Features
 
-Amends 001 FR-014, FR-015, FR-017, FR-024, FR-028, FR-034 and FR-036 and its single-location assumption, 006 FR-008, FR-009, FR-013 and FR-017, 016's tables, 021's Filter menu, 023 FR-007's selection bar, and 026 FR-003 to FR-008. It is designed on top of spec 026 (pull request #308), which must merge first. Spec 023 (pull request #298) has merged.
+Amends 001 FR-014, FR-015, FR-017, FR-024, FR-028, FR-034 and FR-036 and its single-location assumption, 006 FR-008, FR-009, FR-013 and FR-017, 016's tables, 021's Filter menu, 023 FR-007's selection bar, 026 FR-003 to FR-008, and 031 FR-016 and FR-024 (the location a restored record or policy comes back in, FR-016 here). It is designed on top of spec 026 (pull request #308), which must merge first. Spec 023 (pull request #298) has merged.
 
 ## Source Request
 

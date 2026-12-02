@@ -142,7 +142,8 @@ attachment storage, secure delete,
   `MAX_MOUNT_DEPTH` (16) levels below the top of a chain, so every walk up one is
   bounded, the descendants of a record; `atomically` runs a multi-write change in one savepoint) and
   `record_id` (the random UUID that names a record across export and import;
-  insurance policies, photos and documents carry a `uid` too since 009, in the
+  insurance policies, photos and documents carry a `uid` too since 009 (and
+  storage locations since 029, matched by a restore only), in the
   file only: no IPC type has it, and no export or import either, apart from a
   policy's, which the policy table carries as `record_id` since 016);
 - and for 007 `document_types` (the one allowlist: `classify` checks a file's
