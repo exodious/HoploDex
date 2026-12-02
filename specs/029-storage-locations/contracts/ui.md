@@ -10,7 +10,7 @@ A "Locations" tab between Accessories and Insurance, with the number of location
 
 - **Add / Edit storage location**: Name (required), Notes.
 - **Delete**: says what is kept there; with records, a choice of "Move to another location" (a `LocationSelect` without the deleted one) or "Leave with no location". When it is the only location of a policy, the dialog names the policy, offers no delete, and says to edit the policy first.
-- **Add to {location}**: a search field, "Select all shown", and a checklist of active records. Records already there, and mounted ones ("Mounted on …"), are disabled with that as their hint. At most 200 rows are drawn, with a line saying to search to see the rest. The primary button counts what will move and is disabled at none.
+- **Add to {location}**: a search field, "Select all shown", and a checklist of active records, those with no storage location first and then the rest. Records already there, and mounted ones ("Mounted on …"), are disabled with that as their hint. At most 200 rows are drawn, with a line saying to search to see the rest. The primary button counts what will move and is disabled at none.
 - **Move to location** (selection bar, "Move to location…"): `LocationSelect`, how many will move, and how many mounted or disposed records are left out. The bar then shows the result with Undo, as for Mark verified.
 
 ## Records and lists

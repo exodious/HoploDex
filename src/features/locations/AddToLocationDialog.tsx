@@ -50,12 +50,18 @@ function AddForm({ location, onDone }: { location: StorageLocation; onDone: () =
 
   const rows = useMemo(() => activeRecordRows(collection), [collection]);
   const query = search.trim().toLowerCase();
-  const matching = rows.filter(
+  const found = rows.filter(
     (row) =>
       query === "" ||
       row.name.toLowerCase().includes(query) ||
       (row.serialNumber ?? "").toLowerCase().includes(query),
   );
+  // Records with no storage location first, so the 200 drawn are the ones most
+  // likely to be wanted (029 FR-005); the rest keep their order.
+  const matching = [
+    ...found.filter((row) => row.storageLocationId === null),
+    ...found.filter((row) => row.storageLocationId !== null),
+  ];
   const shown = matching.slice(0, MAX_ROWS);
   const hint = (row: (typeof rows)[number]): string | undefined =>
     row.storageLocationId === location.id

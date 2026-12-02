@@ -128,6 +128,32 @@ describe("AddToLocationDialog (029 FR-005)", () => {
     ).toBeInTheDocument();
   });
 
+  it("lists records with no storage location first, then the rest (029 FR-005)", () => {
+    // Elsewhere: 1 and 3; none: 2 and 4. Names are "Make Model <id>".
+    renderDialog([
+      firearm(1, { storageLocationId: 2 }),
+      firearm(2),
+      firearm(3, { storageLocationId: 2 }),
+      firearm(4),
+    ]);
+    const boxes = ["Make Model 2", "Make Model 4", "Make Model 1", "Make Model 3"].map((name) =>
+      screen.getByRole("checkbox", { name }),
+    );
+    boxes.slice(1).forEach((box, i) => {
+      expect(boxes[i].compareDocumentPosition(box) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    });
+  });
+
+  it("draws the records with no location before the cap cuts the list (029 FR-005)", () => {
+    // 210 at another location, then one with none: the one still makes the 200.
+    renderDialog([
+      ...Array.from({ length: 210 }, (_, i) => firearm(i + 1, { storageLocationId: 2 })),
+      firearm(211),
+    ]);
+    expect(screen.getByRole("checkbox", { name: "Make Model 211" })).toBeInTheDocument();
+    expect(screen.getAllByRole("checkbox")).toHaveLength(MAX_ROWS + 1);
+  });
+
   it("says when nothing matches", async () => {
     const user = userEvent.setup();
     renderDialog([firearm(1)]);
