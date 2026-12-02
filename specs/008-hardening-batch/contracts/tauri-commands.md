@@ -28,6 +28,7 @@ gain the session header below.
   - `skip_backup`, `cancel_import`;
   - `get_document_opening`, `set_document_opening`;
     _Amended 2026-11-23 (code scanning alert plaintext-lifetime/cwe-922): `set_appearance` is unscoped too. Input `{ appearance: { theme: "auto" | "light" | "dark", browseView: "list" | "tile" } }`, output `null`; it saves the page's color mode and layout in `machine.json` and touches no database. The page reads them at start from `window.__HOPLODEX_APPEARANCE__`, which Rust sets before its first script, not through a command._
+    _Amended by [spec 030](../../030-photo-gallery/contracts/tauri-commands.md#set_appearance-amended): `appearance` also takes `slideshowSeconds` and `slideshowAccessories`._
   - `restore_backup`, which requires the header only when it restores the
     open database (no `databasePath`). The header must name the open
     session; anything else is `DATABASE_CLOSED`.

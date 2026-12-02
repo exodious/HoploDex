@@ -738,6 +738,7 @@ fn main() {
             hoplodex_lib::commands::insurance::assign_accessory_coverage,
             hoplodex_lib::commands::insurance::get_value_summary,
             hoplodex_lib::commands::photos::list_photos,
+            hoplodex_lib::commands::photos::list_photo_refs,
             hoplodex_lib::commands::photos::add_photo,
             hoplodex_lib::commands::photos::add_photo_from_path,
             hoplodex_lib::commands::photos::get_photo_thumbnail,

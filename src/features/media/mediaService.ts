@@ -1,5 +1,6 @@
 import { invoke, listen } from "../../services/tauriClient";
 import type { RecordRef } from "../mounts/types";
+import type { PhotoRef } from "../slideshow/order";
 import type { SessionScope } from "../session/sessionScope";
 import type {
   DocumentOpening,
@@ -23,6 +24,12 @@ export function addPhoto(
   originalFilename: string,
 ): Promise<PhotoSummary> {
   return scope.invoke<PhotoSummary>("add_photo", { owner, fileBytes, originalFilename });
+}
+
+/** Every record's photos, as ids and owners (030 contracts/tauri-commands.md
+ * `list_photo_refs`). */
+export function listPhotoRefs(scope: SessionScope): Promise<PhotoRef[]> {
+  return scope.invoke<PhotoRef[]>("list_photo_refs");
 }
 
 /** Adds a photo from a file on disk — what a drop onto the window delivers. */
