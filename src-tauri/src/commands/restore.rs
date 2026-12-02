@@ -113,6 +113,11 @@ pub mod ops {
         let events = session.events();
         let attempt = |passphrase: &Passphrase| {
             let operation = session.operations().begin(OperationKind::OpenRestoreSource, None)?;
+            // A lock that came before this was registered had nothing to stop:
+            // stop here, before a key is derived or a copy made.
+            if session.lock_generation() != generation {
+                return Err(CommandError::passphrase_cancelled());
+            }
             candidate.open(
                 passphrase,
                 open_path,
