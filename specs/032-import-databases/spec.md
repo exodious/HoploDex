@@ -51,6 +51,8 @@ Each decision as it was put to the owner (the option chosen first):
 - **Q7. Backups and copies of this database?** Chosen **A**: "accept them like any other database. They match by identifier first, so they behave as the restore does; restoring one record's old values stays on its page."
 - **Q8. Limits?** Chosen **A**, as proposed: "no new limit: no cap on records chosen at once, on file sizes or on time. What already applies stays: 50 photos, 50 documents and 1 GiB per record (a copy that would pass one is refused naming which), and 031's five open backups, which an open other database counts toward."
 
+A clarify pass over the spec (2026-12-02) found no other ambiguity that changes the design or the tests: the eight decisions, the answers' reading and the three pending items below cover it. Nothing was asked.
+
 Pending (asked in `data/hoplodex-031-import-databases/decisions-2.md`, key `032-selection-screen`; nothing of the selection screen is built until answered; the requirements it touches are marked **pending**):
 
 - **P1. Rows drawn at once.** Proposed: at most 200, as Add to location draws, with "Showing the first 200 of N. Search to find the rest." Alternatives: B, "Select all N matching" ticking every new match; C, another number; D, no cap.
@@ -122,6 +124,7 @@ A copied firearm was scheduled on a policy that only the other database has, and
 - Copying would pass a record's 50-photo, 50-document or 1 GiB limit: refused, saying which.
 - A record whose values newer entry rules would refuse (a longer make): copied as it was, as 031 restores one.
 - A value that differs from a spelling already used here only by letter case or spacing is changed to the spelling here and reported, as the spreadsheet import does (004 FR-026).
+- A firearm's nickname that is already used here: the record arrives without a nickname and the result says so, since a many-record import does not stop to ask (031 asks for one record).
 - Two chosen records that clash with each other (the same make, model and serial number): the second is refused, naming the first.
 
 ## Requirements *(mandatory)*
