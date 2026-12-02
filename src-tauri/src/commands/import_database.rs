@@ -59,9 +59,12 @@ pub mod ops {
             })?)
         };
         // The saved passphrase is only tried for a file the recent list says one
-        // was saved for, under that file's own database id.
-        let saved_id =
-            listed.as_ref().filter(|e| e.passphrase_saved).and_then(|e| e.database_id.clone());
+        // was saved for, under that file's own database id, and not for an entry
+        // re-located since it last opened, as `open_database` does.
+        let saved_id = listed
+            .as_ref()
+            .filter(|e| e.passphrase_saved && !e.located)
+            .and_then(|e| e.database_id.clone());
         let result = open_chosen(
             session,
             id,

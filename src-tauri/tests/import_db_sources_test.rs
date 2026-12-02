@@ -189,6 +189,25 @@ fn a_saved_passphrase_that_does_not_open_it_falls_through_to_the_dialog() {
     assert_eq!(script.asked().len(), 1, "asked once, and not as a retry");
 }
 
+// 032 FR-003: a recent entry re-located onto another file since it last opened
+// does not lend its saved passphrase to that file: the dialog asks, as
+// `open_database` does for it.
+#[cfg(feature = "mock-keyring")]
+#[test]
+fn a_re_located_entrys_saved_passphrase_is_not_tried_on_the_new_file() {
+    let world = World::with_keyring(Keyring::mock(None));
+    let other = Other::empty(&world, "Moved");
+    other.save_passphrase(&world, &Passphrase::from_input(OTHER_PASSPHRASE.to_owned()));
+    let elsewhere = other.path.with_file_name("Elsewhere.hoplodex");
+    std::fs::copy(&other.path, &elsewhere).unwrap();
+    world.machine.locate_recent(&other.path, &elsewhere).unwrap();
+    let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
+
+    open_import(&world, &elsewhere, &script).unwrap();
+
+    assert_eq!(script.asked().len(), 1, "the saved passphrase was not used silently");
+}
+
 // 032 FR-003: no recent entry's saved passphrase, so the dialog asks, and a
 // wrong entry is asked for again.
 #[test]

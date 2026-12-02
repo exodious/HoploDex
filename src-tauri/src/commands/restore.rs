@@ -192,8 +192,10 @@ pub mod ops {
         ) -> Result<crate::services::restore::RestoreSource, CommandError>,
     ) -> Result<crate::services::restore::RestoreSource, CommandError> {
         let other = opening.expected_id.is_none();
-        let name =
-            backup.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default();
+        // A name from the file system, cleaned and cut as every name the dialog shows is.
+        let name = crate::services::consent::display_name(
+            &backup.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default(),
+        );
         let made = backup
             .file_name()
             .and_then(|name| crate::services::backups::made_at_of(&name.to_string_lossy()))
