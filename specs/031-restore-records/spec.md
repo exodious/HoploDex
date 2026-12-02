@@ -124,7 +124,7 @@ A restored firearm was scheduled on a policy that has since been deleted but has
 2. **Given** that question, **When** they also restore the policy, **Then** the policy returns with its fields and documents, and the record is scheduled on it with the backup's amount, all in one step.
 3. **Given** the policy in the backup has ended, **When** the record is restored, **Then** nothing is asked; it comes back unscheduled and this is said.
 4. **Given** the policy still exists in the database, **When** the record's coverage is restored, **Then** it is scheduled on that policy with the backup's amount and nothing is asked.
-5. **Given** a policy that can't be restored (its name is used by another policy now, or it is a blanket policy whose dates overlap another's), **When** the question is asked, **Then** restoring the policy is unavailable and says why.
+5. **Given** a policy that can't be restored (its name is used by another policy now, or it has unscheduled coverage and its dates overlap another's), **When** the question is asked, **Then** restoring the policy is unavailable and says why.
 
 ---
 
@@ -194,7 +194,7 @@ A collector changed a policy's limit and agent by mistake, or deleted a policy. 
 
 - **FR-021**: When what is being restored schedules a record on a policy the database no longer has, and that policy has not ended on the day of the restore, the user MUST be asked to choose between restoring without it (the record is unscheduled) and also restoring the policy, with neither chosen for them. This applies to a deleted record and to the coverage choice of a changed one.
 - **FR-022**: When that policy has ended, nothing is asked: the record is restored unscheduled, and the comparison says so.
-- **FR-023**: When restoring the policy is not allowed by the policy rules (name in use, blanket overlap), that choice MUST be unavailable with the reason.
+- **FR-023**: When restoring the policy is not allowed by the policy rules (name in use, unscheduled-coverage overlap), that choice MUST be unavailable with the reason.
 - **FR-024**: A policy restored along with a record MUST come back with its fields and documents. Other records are not scheduled by it.
 - **FR-025**: A policy MUST be restorable on its own, changed or deleted, its fields and documents chosen as a record's are. Records scheduled on it in the backup that exist now and are not scheduled on it MUST be listed with the backup's amounts for the user to choose, those unscheduled now chosen at first and those on another policy not.
 
