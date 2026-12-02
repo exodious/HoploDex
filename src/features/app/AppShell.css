@@ -265,6 +265,8 @@
   .hd-tab {
     gap: 4px;
     padding: 0 4px;
+    /* Windows' wider letterforms still overflowed at the usual size. */
+    font-size: var(--text-sm);
   }
 
   .hd-tab__count {
