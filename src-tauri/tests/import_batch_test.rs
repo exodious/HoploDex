@@ -547,3 +547,86 @@ fn a_failure_while_mounting_loses_only_the_batch_of_mounts_it_is_in() {
     let kept = BATCH as i64 - 1;
     assert_eq!(whole_mounts(&db.conn), (kept, kept), "the committed batch of mounts stays");
 }
+
+// --- Mounts after a failure (issue #303) -----------------------------------------------------------
+
+#[test]
+fn a_failure_while_saving_rows_still_mounts_the_rows_saved_before_it() {
+    const SAVED: i64 = 4;
+    let mut db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = mounted_files(&dir, MOUNTED);
+    // The fifth accessory's row fails the run: four are saved before it.
+    raise_on(
+        &db.conn,
+        "INSERT ON accessories",
+        &format!("(SELECT count(*) FROM accessories) = {}", SAVED + 1),
+        "ABORT",
+    );
+
+    let run =
+        import(&db.conn, &ImportSessionStore::new(), &[&firearms, &accessories], &|| false, |_| {});
+
+    assert_eq!(imported_count(&run.result.unwrap_err()), ROWS as u64 + SAVED as u64);
+    assert!(db.conn.is_autocommit());
+    db.reopen();
+    assert_eq!(count(&db.conn, "SELECT count(*) FROM accessories"), SAVED);
+    // The four accessories' mounts, and the last firearm's on the first.
+    assert_eq!(whole_mounts(&db.conn), (SAVED + 1, SAVED + 1));
+}
+
+#[test]
+fn a_failure_while_replacing_leaves_the_records_saved_before_it_mounted_as_their_rows_say() {
+    const ITEMS: usize = 3;
+    let mut db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let item = |n: usize| format!("{:08x}-0000-4000-8000-000000000000", 0x100 + n);
+    // Firearm `n` carries accessory `n`; the second file has the same rows,
+    // changed, so each matches the record it made.
+    let files = |name: &str, model: &str| {
+        let firearms = firearms(&dir, &format!("{name}-firearms.csv"), ITEMS, |n| {
+            vec![("record_id", record_id(n)), ("model", model.to_owned())]
+        });
+        let rows: Vec<_> = (1..=ITEMS)
+            .map(|n| {
+                accessory_cells(
+                    "Optic",
+                    &[("record_id", &item(n)), ("model", model), ("mounted_on", &record_id(n))],
+                )
+            })
+            .collect();
+        let accessories =
+            sheets::csv_in(dir.path(), &format!("{name}-accessories.csv"), &accessory_table(&rows));
+        (firearms, accessories)
+    };
+    let store = ImportSessionStore::new();
+    let (firearms, accessories) = files("first", "Python");
+    import(&db.conn, &store, &[&firearms, &accessories], &|| false, |_| {}).result.unwrap();
+    assert_eq!(whole_mounts(&db.conn), (ITEMS as i64, ITEMS as i64));
+    let (firearms, accessories) = files("second", "Anaconda");
+    let again =
+        import(&db.conn, &store, &[&firearms, &accessories], &|| false, |_| {}).result.unwrap();
+    assert_eq!(again.conflicts.len(), 2 * ITEMS);
+    // The last accessory's save fails the run, after the others are saved.
+    raise_on(&db.conn, "UPDATE ON accessories", &format!("NEW.uid = '{}'", item(ITEMS)), "ABORT");
+
+    let failed = ops::resolve_import_conflicts_stoppable(
+        &db.conn,
+        &store,
+        &again.session_id,
+        &[],
+        Some("overwrite"),
+        &|| false,
+        &|_| {},
+    )
+    .unwrap_err();
+
+    // The firearms and all but the last accessory are saved, and every
+    // accessory is still on its firearm: the saved ones re-mounted by their
+    // rows, the last never touched.
+    assert_eq!(imported_count(&failed), 2 * ITEMS as u64 - 1);
+    assert!(db.conn.is_autocommit());
+    db.reopen();
+    assert_eq!(count(&db.conn, "SELECT count(*) FROM accessories WHERE model = 'Anaconda'"), 2);
+    assert_eq!(whole_mounts(&db.conn), (ITEMS as i64, ITEMS as i64));
+}
