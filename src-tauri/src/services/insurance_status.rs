@@ -6,7 +6,7 @@
 //! loads below; the warning decision is a plain function over the loaded
 //! [`InsuranceContext`], testable without the IPC layer).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 use chrono::{Duration, NaiveDate};
 use rusqlite::Connection;
@@ -26,6 +26,10 @@ pub enum InsuranceWarning {
     /// 026 FR-018: under unscheduled coverage whose limit per record isn't
     /// recorded, so it can't be called covered.
     LimitNotRecorded,
+    /// 029 FR-014: under unscheduled coverage that doesn't say where it
+    /// applies (a policy from before storage locations), so it can't be
+    /// called covered. It comes after [`InsuranceWarning::LimitNotRecorded`].
+    LocationsNotRecorded,
 }
 
 /// One policy's derived status as of a day (001 data-model.md, "Derived
@@ -48,6 +52,30 @@ pub struct PolicyStatus {
     pub expired_warning: bool,
 }
 
+/// 029 FR-007: where a policy's unscheduled coverage applies.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Where {
+    /// `Some(true)` every location, `Some(false)` only `locations`, `None` not
+    /// recorded, which is worked out as every location (029 FR-014).
+    pub every: Option<bool>,
+    pub locations: BTreeSet<i64>,
+}
+
+impl Where {
+    /// Whether it applies at a location, `None` being no location.
+    pub fn applies_at(&self, location: Option<i64>) -> bool {
+        match self.every {
+            Some(false) => location.is_some_and(|id| self.locations.contains(&id)),
+            _ => true,
+        }
+    }
+
+    /// Whether it applies at every location, and at records with none.
+    pub fn is_everywhere(&self) -> bool {
+        self.every != Some(false)
+    }
+}
+
 /// The blanket policy in force on the day, with what its unscheduled coverage
 /// covers: every active firearm and accessory that is not individually
 /// scheduled (006 FR-009), less the unattached accessories when it doesn't
@@ -68,6 +96,9 @@ pub struct BlanketInForce {
     pub limit_per_record: Option<i64>,
     pub mounted_accessories_share_limit: bool,
     pub covers_unattached_accessories: bool,
+    /// 029 FR-007: where it applies; every record at one of those places is
+    /// counted here, and no other.
+    pub applies: Where,
     /// What is worth more than the limit per record, largest shortfall first.
     pub over: Vec<OverLimit>,
     /// Every record in `over`.
@@ -107,7 +138,26 @@ pub struct OverLimit {
 #[derive(Debug, Clone)]
 pub struct InsuranceContext {
     pub policies: HashMap<i64, PolicyStatus>,
-    pub blanket: Option<BlanketInForce>,
+    /// 029 FR-009: the unscheduled policies that cover something today, by
+    /// name. Each covers the records at the places `covering` gives it.
+    pub blankets: Vec<BlanketInForce>,
+    /// 029 FR-009: for each location, and `None` for no location, the index in
+    /// `blankets` of the policy covering it. A place with no entry has none.
+    pub covering: HashMap<Option<i64>, usize>,
+    /// Where each unscheduled policy in force today applies, covering or not.
+    pub in_force: HashMap<i64, Where>,
+}
+
+impl InsuranceContext {
+    /// The unscheduled policy covering records at `location` today.
+    pub fn blanket_at(&self, location: Option<i64>) -> Option<&BlanketInForce> {
+        self.covering.get(&location).map(|&index| &self.blankets[index])
+    }
+
+    /// The covering entry for a policy, when it covers anything today.
+    pub fn blanket_of(&self, policy_id: i64) -> Option<&BlanketInForce> {
+        self.blankets.iter().find(|b| b.policy_id == policy_id)
+    }
 }
 
 struct PolicyDates {
@@ -115,6 +165,7 @@ struct PolicyDates {
     name: String,
     blanket_limit: Option<i64>,
     terms: UnscheduledTerms,
+    applies: Where,
     start: NaiveDate,
     end: NaiveDate,
 }
@@ -144,7 +195,8 @@ pub fn load_context_as_of(
     let mut stmt = conn
         .prepare(
             "SELECT id, name, blanket_coverage_limit, effective_start_date, effective_end_date,
-                    limit_per_record, mounted_accessories_share_limit, covers_unattached_accessories
+                    limit_per_record, mounted_accessories_share_limit, covers_unattached_accessories,
+                    covers_every_storage_location
              FROM insurance_policies",
         )
         .map_err(CommandError::from_db)?;
@@ -163,62 +215,128 @@ pub fn load_context_as_of(
                     // read as missing.
                     covers_unattached: row.get::<_, Option<bool>>(7)? == Some(true),
                 },
+                row.get::<_, Option<bool>>(8)?,
             ))
         })
         .map_err(CommandError::from_db)?;
 
+    let mut listed = HashMap::<i64, BTreeSet<i64>>::new();
+    let mut stmt = conn
+        .prepare("SELECT policy_id, storage_location_id FROM insurance_policy_storage_locations")
+        .map_err(CommandError::from_db)?;
+    for pair in stmt
+        .query_map([], |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)))
+        .map_err(CommandError::from_db)?
+    {
+        let (policy, location) = pair.map_err(CommandError::from_db)?;
+        listed.entry(policy).or_default().insert(location);
+    }
+
     let mut policies = Vec::new();
     for row in rows {
-        let (id, name, blanket_limit, start, end, terms) = row.map_err(CommandError::from_db)?;
+        let (id, name, blanket_limit, start, end, terms, every) =
+            row.map_err(CommandError::from_db)?;
         // Dates are validated on write; a row that somehow isn't parseable
         // can't be placed in time, so it takes no part in coverage.
         if let (Some(start), Some(end)) = (parse_date(&start), parse_date(&end)) {
-            policies.push(PolicyDates { id, name, blanket_limit, terms, start, end });
+            let applies = Where { every, locations: listed.remove(&id).unwrap_or_default() };
+            policies.push(PolicyDates { id, name, blanket_limit, terms, applies, start, end });
         }
     }
 
     let statuses: HashMap<i64, PolicyStatus> =
         policies.iter().map(|p| (p.id, status_of(p, &policies, today))).collect();
 
-    // On a shared boundary day the later-starting blanket policy is in force.
-    let in_force = policies
+    // 029 FR-009: for each place, the unscheduled policy in force that applies
+    // there. On a shared boundary day the later-starting one is in force.
+    let in_force: Vec<&PolicyDates> = policies
         .iter()
         .filter(|p| p.blanket_limit.is_some() && p.start <= today && today <= p.end)
-        .max_by_key(|p| (p.start, p.id));
+        .collect();
+    let mut places: Vec<Option<i64>> = vec![None];
+    let mut stmt = conn
+        .prepare("SELECT id FROM storage_locations ORDER BY id")
+        .map_err(CommandError::from_db)?;
+    for id in stmt.query_map([], |row| row.get::<_, i64>(0)).map_err(CommandError::from_db)? {
+        places.push(Some(id.map_err(CommandError::from_db)?));
+    }
+    let mut covering_policy: HashMap<Option<i64>, i64> = HashMap::new();
+    for place in &places {
+        if let Some(policy) = in_force
+            .iter()
+            .filter(|p| p.applies.applies_at(*place))
+            .max_by_key(|p| (p.start, p.id))
+        {
+            covering_policy.insert(*place, policy.id);
+        }
+    }
 
-    let blanket = match in_force {
-        None => None,
-        Some(policy) => Some(unscheduled_coverage(
-            conn,
-            policy,
-            policy.blanket_limit.unwrap_or(0).min(MAX_TOTAL_DOLLARS),
-        )?),
-    };
+    // The covering policies, by name, each worked out over its own records.
+    let mut covering_ids: Vec<&PolicyDates> =
+        in_force.iter().copied().filter(|p| covering_policy.values().any(|id| *id == p.id)).collect();
+    covering_ids.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
+    let mut blankets = Vec::new();
+    let mut covering = HashMap::new();
+    if !covering_ids.is_empty() {
+        let firearms = unscheduled_active(conn, "firearms")?;
+        let accessories = unscheduled_active(conn, "accessories")?;
+        // One scan of the mounts, only when an answer depends on them.
+        let graph = covering_ids
+            .iter()
+            .any(|p| (p.terms.share && p.terms.limit_per_record.is_some()) || !p.terms.covers_unattached)
+            .then(|| MountGraph::load(conn))
+            .transpose()?;
+        for policy in covering_ids {
+            let mine = |records: &[(i64, i64, Option<i64>)]| -> Vec<(i64, i64)> {
+                records
+                    .iter()
+                    .filter(|(_, _, place)| covering_policy.get(place) == Some(&policy.id))
+                    .map(|(id, value, _)| (*id, *value))
+                    .collect()
+            };
+            let index = blankets.len();
+            for (place, id) in &covering_policy {
+                if *id == policy.id {
+                    covering.insert(*place, index);
+                }
+            }
+            blankets.push(unscheduled_coverage(
+                policy,
+                policy.blanket_limit.unwrap_or(0).min(MAX_TOTAL_DOLLARS),
+                mine(&firearms),
+                mine(&accessories),
+                graph.as_ref(),
+            ));
+        }
+    }
 
-    Ok(InsuranceContext { policies: statuses, blanket })
+    Ok(InsuranceContext {
+        policies: statuses,
+        blankets,
+        covering,
+        in_force: in_force.iter().map(|p| (p.id, p.applies.clone())).collect(),
+    })
 }
 
 /// 026 FR-003 to FR-007: what `policy`'s unscheduled coverage covers of the
-/// collection as it stands, and what is over its two limits.
+/// records at the places it covers, and what is over its two limits. `firearms`
+/// and `accessories` are those records' ids and values; `graph` is the mounts,
+/// when the terms need them.
 fn unscheduled_coverage(
-    conn: &Connection,
     policy: &PolicyDates,
     limit: i64,
-) -> Result<BlanketInForce, CommandError> {
+    firearms: Vec<(i64, i64)>,
+    accessories: Vec<(i64, i64)>,
+    graph: Option<&MountGraph>,
+) -> BlanketInForce {
     let terms = policy.terms;
-    let firearms = unscheduled_active(conn, "firearms")?
-        .into_iter()
-        .map(|(id, value)| (RecordRef::Firearm(id), value));
-    let accessories = unscheduled_active(conn, "accessories")?
-        .into_iter()
-        .map(|(id, value)| (RecordRef::Accessory(id), value));
+    let firearms = firearms.into_iter().map(|(id, value)| (RecordRef::Firearm(id), value));
+    let accessories = accessories.into_iter().map(|(id, value)| (RecordRef::Accessory(id), value));
     let shared = terms.share && terms.limit_per_record.is_some();
-    // One scan of the mounts, only when the answer depends on them.
-    let graph = (shared || !terms.covers_unattached).then(|| MountGraph::load(conn)).transpose()?;
     // 026 FR-007: the nearest firearm up an accessory's chain of mounts, which
     // is at most `MAX_MOUNT_DEPTH` long.
     let firearm_under = |record: RecordRef| {
-        graph.as_ref().and_then(|graph| {
+        graph.and_then(|graph| {
             graph.chain(record).into_iter().find(|host| matches!(host, RecordRef::Firearm(_)))
         })
     };
@@ -275,7 +393,7 @@ fn unscheduled_coverage(
     // Stable, so equal shortfalls keep the records' order.
     over.sort_by_key(|unit| std::cmp::Reverse(unit.short));
 
-    Ok(BlanketInForce {
+    BlanketInForce {
         policy_id: policy.id,
         policy_name: policy.name.clone(),
         limit,
@@ -286,10 +404,11 @@ fn unscheduled_coverage(
         limit_per_record: terms.limit_per_record,
         mounted_accessories_share_limit: terms.share,
         covers_unattached_accessories: terms.covers_unattached,
+        applies: policy.applies.clone(),
         over,
         over_records,
         excluded,
-    })
+    }
 }
 
 fn count(n: usize) -> i64 {

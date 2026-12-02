@@ -5,7 +5,6 @@ import {
   back,
   browser,
   choose,
-  clickEl,
   dialogFieldError,
   expect,
   goTo,
@@ -14,6 +13,7 @@ import {
   settle,
   sortBy,
   sortName,
+  toggle,
 } from "../support/ui";
 import {
   E2E_PASSPHRASE,
@@ -34,7 +34,13 @@ import {
   selectionStatus,
   shownDay,
 } from "../support/review";
-import { addLocation, clickRowButton, groupTitles, locationRow } from "../support/locations";
+import {
+  addLocation,
+  clickRowButton,
+  factValue,
+  groupTitles,
+  locationRow,
+} from "../support/locations";
 import { resizeWindow } from "../support/screenshots";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 
@@ -324,6 +330,11 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
           wordmark: getComputedStyle(document.querySelector(".hd-brand__name")!).display,
         };
       });
+      const parts = await browser.execute(() => {
+        const w = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => Math.round(e.getBoundingClientRect().width));
+        return { brand: w(".hd-brand"), tabs: w(".hd-tab"), tools: w(".hd-topbar__tools > *"), inner: w(".hd-topbar__inner") };
+      });
+      throw new Error("MEASURE " + JSON.stringify(parts) + JSON.stringify(fit));
       expect(fit.innerWidth).toBeLessThan(900);
       expect(fit.pageWidth).toBeLessThanOrEqual(fit.innerWidth);
       expect(fit.barWidth).toBeLessThanOrEqual(fit.barClient);
@@ -736,8 +747,13 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await fill("Name", " lochome ");
     await clickButton("Add storage location", { settles: false });
     await browser.waitUntil(async () => (await dialogFieldError("Name")) !== null);
-    expect(await dialogFieldError("Name")).toBe("A storage location with this name already exists.");
+    expect(await dialogFieldError("Name")).toBe(
+      "A storage location with this name already exists.",
+    );
+    // Typed input is asked about before it is discarded (014 FR-021a).
     await clickButton("Cancel");
+    await $('[role="alertdialog"]').waitForExist();
+    await clickButton("Discard changes");
     await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
@@ -780,7 +796,7 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await goTo("Accessories");
     await search("");
     await openRecordNamed("LocE2E Red dot");
-    expect(await titleBlock("Storage location")).toBe("LocCabin");
+    expect(await factValue("Storage location")).toBe("LocCabin");
     await back();
 
     await invokeCommand("mount_record", {
@@ -789,7 +805,7 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await goTo("Accessories");
     await openRecordNamed("LocE2E Red dot");
     // Unmounting writes nothing: it stays where its host was.
-    expect(await titleBlock("Storage location")).toBe("LocCabin");
+    expect(await factValue("Storage location")).toBe("LocCabin");
     await back();
   });
 
@@ -814,7 +830,8 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
     await filterBy("Storage location", "No storage location");
     await browser.waitUntil(
-      async () => !(await listedNames()).includes("BrowseSig P226") && (await listedNames()).length > 2,
+      async () =>
+        !(await listedNames()).includes("BrowseSig P226") && (await listedNames()).length > 2,
     );
     expect(await listedNames()).toEqual(
       expect.arrayContaining(["BrowseRuger 10-22-Browse", "BrowseMossberg 500-Browse"]),
@@ -827,7 +844,7 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await clickRowButton("LocHome", "Add firearms and accessories…");
     await $('[role="dialog"]').waitForExist();
     await fill("Search", "Ruger");
-    await clickEl('input[type="checkbox"], button[role="checkbox"]');
+    await toggle("BrowseRuger 10-22-Browse");
     await browser.waitUntil(async () =>
       (await $('[role="dialog"]').getText()).includes("Move 1 item to LocHome"),
     );

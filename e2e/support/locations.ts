@@ -52,3 +52,13 @@ export async function addLocation(name: string, notes?: string) {
   if (notes) await fill("Notes", notes);
   await clickButton("Add storage location");
 }
+
+/** The value of the record page's fact `label` ("Storage location" on an accessory). */
+export async function factValue(label: string): Promise<string> {
+  return browser.execute((wanted: string) => {
+    const term = [...document.querySelectorAll<HTMLElement>(".hd-facts dt")].find(
+      (dt) => dt.textContent?.trim() === wanted,
+    );
+    return (term?.nextElementSibling?.textContent ?? "").trim();
+  }, label);
+}
