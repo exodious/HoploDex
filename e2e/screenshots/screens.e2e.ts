@@ -1025,7 +1025,7 @@ for (const theme of ["Light", "Dark"] as const) {
       // Untick it, then search: the list narrows to the Marlin, which is
       // scheduled on a policy this database doesn't have.
       await $$('.hd-checklist > li [role="checkbox"]')[0].click();
-      await typeInto('.hd-dialog input[type="search"]', "Marlin");
+      await typeInto('[role="dialog"] input[type="search"]', "Marlin");
       await browser.waitUntil(
         () =>
           browser.execute(
