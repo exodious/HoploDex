@@ -102,6 +102,7 @@ mod seed_sandbox_test;
 mod serial_attestation_test;
 mod session_scope_test;
 mod session_test;
+mod storage_coverage_test;
 mod storage_location_test;
 mod suppressor_test;
 mod take_over_test;
