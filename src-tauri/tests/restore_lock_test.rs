@@ -149,7 +149,10 @@ fn the_threads_dropping_closed_backups_are_waited_for() {
         ] {
             with_two_open(&world);
             close(&world);
-            assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(10)), "{round}");
+            assert!(
+                world.session.wait_restore_drops(std::time::Duration::from_secs(10)),
+                "{round}"
+            );
             assert_eq!(world.source_count(), 0);
             assert_eq!(std::fs::read_dir(world.scratch.path()).unwrap().count(), 0);
         }
