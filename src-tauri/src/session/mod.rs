@@ -1352,7 +1352,10 @@ fn storage_lost_if_unreachable<T>(
     match result {
         Err(err) if err.code == CommandError::DATABASE_UNAVAILABLE => {
             open.storage_lost = true;
-            Err(CommandError::database_unavailable(&open.path))
+            // An import that saved rows before the drive went says how many
+            // (issue #302), so its files are used up, not put back.
+            Err(CommandError::database_unavailable(&open.path)
+                .with_imported_count(err.imported_count().unwrap_or(0)))
         }
         Err(err) => Err(err.located_at(&open.path)),
         Ok(value) => Ok(value),
