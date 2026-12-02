@@ -495,6 +495,9 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             }
         }
         //
+        // Only indexes change.
+        "0011_photo_list_indexes" => {}
+        //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.
         name if name == testing::PHOTOS_REBUILD.0 => {}

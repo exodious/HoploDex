@@ -199,7 +199,10 @@ fn adds_a_photo_dropped_as_a_file_path() {
 
     assert_eq!(photo.original_filename, "Range Day.PNG");
     assert_eq!(photo.mime_type, "image/png");
-    assert_eq!(photo.original_bytes, sample_png_bytes());
+    assert_eq!(
+        photo_ops::get_photo(&db.conn, photo.id).unwrap().original_bytes,
+        sample_png_bytes()
+    );
     let updated = firearm_ops::get_firearm(&db.conn, firearm.id).unwrap();
     assert_eq!(updated.thumbnail_photo_id, Some(photo.id), "the first photo is the thumbnail");
 }
@@ -309,7 +312,10 @@ fn an_accessory_photo_dropped_as_a_file_path_becomes_its_thumbnail() {
 
     assert_eq!(photo.owner, RecordRef::Accessory(id));
     assert_eq!(photo.original_filename, "Scope.PNG");
-    assert_eq!(photo.original_bytes, sample_png_bytes());
+    assert_eq!(
+        photo_ops::get_photo(&db.conn, photo.id).unwrap().original_bytes,
+        sample_png_bytes()
+    );
     assert_eq!(accessory_thumbnail(&db, id), Some(photo.id));
 }
 

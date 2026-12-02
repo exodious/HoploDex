@@ -2702,3 +2702,71 @@ fn list_photo_refs_completes_within_budget_at_10k_records() {
     });
     assert_eq!(refs.len(), 3 * RECORD_COUNT);
 }
+
+// --- A record near its photo limits (0011_photo_list_indexes.sql) -------------
+
+/// A photo's name, thumbnail and sort order sit after its original in the row, so
+/// each read of one used to read every photo of the record: a record of 49 photos
+/// of 15 MiB (the largest photo, 001 FR-007; 735 MiB of the 1 GiB a record may
+/// hold) took 1.4 s to open, as long to add the 50th, and as long to compare for a
+/// restore (031 FR-010). Each is held to constitution IV's 1s, and a browse tile
+/// to its 100ms feedback.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn a_record_of_large_photos_opens_adds_and_compares_within_the_budget() {
+    use hoplodex_lib::commands::photos::ops as photo_ops;
+    use hoplodex_lib::services::restore::compare::attachments;
+
+    let _alone = one_at_a_time();
+    let mut db = TestDb::new();
+    let owner = RecordRef::Firearm(
+        firearm_ops::create_firearm(&db.conn, &firearm("Make", "Large photos", "LP1"), false, None)
+            .unwrap()
+            .id,
+    );
+    db.conn
+        .execute_batch(
+            "INSERT INTO photos (uid, firearm_id, original_bytes, original_filename, mime_type,
+                                 thumbnail_bytes, sort_order, created_at)
+             SELECT printf('%s-%s-4%s-a%s-%s', lower(hex(randomblob(4))),
+                           lower(hex(randomblob(2))), substr(lower(hex(randomblob(2))), 2),
+                           substr(lower(hex(randomblob(2))), 2), lower(hex(randomblob(6)))),
+                    1, zeroblob(15 * 1024 * 1024), 'p.jpg', 'image/jpeg', zeroblob(9000), n.i,
+                    datetime('now')
+             FROM (WITH RECURSIVE n(i) AS (SELECT 0 UNION ALL SELECT i + 1 FROM n WHERE i < 48)
+                   SELECT i FROM n) n",
+        )
+        .unwrap();
+    db.conn.execute_batch("UPDATE firearms SET thumbnail_photo_id = 1 WHERE id = 1").unwrap();
+    // A fresh connection, as the app's first read of the record has.
+    db.reopen();
+
+    let timed = |what: &str, budget_ms: u128, run: &dyn Fn()| {
+        let budget_ms = if cfg!(debug_assertions) { budget_ms * 3 } else { budget_ms };
+        let started = Instant::now();
+        run();
+        let elapsed = started.elapsed();
+        eprintln!("{what} took {elapsed:?} (budget {budget_ms}ms)");
+        assert!(
+            elapsed.as_millis() < budget_ms,
+            "{what} took {}ms, budget {budget_ms}ms",
+            elapsed.as_millis()
+        );
+    };
+    timed("the photo strip of a record of 49 photos of 15 MiB", 1_000, &|| {
+        assert_eq!(photo_ops::list_photos(&db.conn, owner).unwrap().len(), 49);
+    });
+    timed("one browse tile of that record", 100, &|| {
+        assert_eq!(photo_ops::get_photo_thumbnail(&db.conn, 25).unwrap().len(), 9000);
+    });
+    timed("the restore comparison's photos of that record", 1_000, &|| {
+        let rows = attachments(&db.conn, "photos", "original_bytes", "firearm_id", 1).unwrap();
+        assert_eq!(rows.len(), 49);
+    });
+    timed("adding the 50th photo to that record, its sort-order lookup included", 1_000, &|| {
+        let mut png = support::sample_png_bytes();
+        png.resize(64 * 1024, 0);
+        let photo = photo_ops::add_photo(&db.conn, owner, &png, "fiftieth.png").unwrap();
+        assert_eq!(photo.sort_order, 49);
+    });
+}

@@ -44,6 +44,20 @@ so a passphrase change still works. A stored thumbnail over 1 MiB
 (`MAX_THUMBNAIL_BYTES`), or one that isn't a BLOB, which HoploDex never
 writes, reads as empty without being read, and `get_photo_thumbnail`
 refuses it (`ATTACHMENT_TOO_LARGE`).
+
+A photo's name, type, sort order, date and thumbnail are stored after its
+original, so a statement that reads one from the row reads the whole original
+first, about 2 ms a MiB. The photo reads therefore come from indexes alone
+(`0011_photo_list_indexes.sql`, checked by `query_plan_test`): the owner indexes
+`idx_photos_firearm` and `idx_photos_accessory` hold the sort order, name, type and
+date after the owner (the next sort order, the next-oldest photo, the first
+photo and the restore comparison), and `idx_photos_summary`, led by the id,
+holds everything a summary reads, thumbnail included, about 12 KiB of file a
+photo. SQLite keeps the rowid for `WHERE id = ?`, so the photo list, a
+photo's summary and the restore thumbnail name it with `INDEXED BY`
+(`photos::ops::list_sql`, `summary_by_id_sql`, `restore::ops::RESTORE_THUMBNAIL_SQL`).
+A rebuild of `photos` must recreate all three (`testing::PHOTOS_REBUILD` does),
+and a new read of a photo's metadata goes through them, not the row.
 `connect` also turns on SQLCipher's memory security (`cipher_memory_security`),
 which is process-wide and can't be turned off: every block SQLite frees,
 decrypted pages and row values included, is filled with random bytes first
