@@ -632,15 +632,19 @@ fn set_main_photo(
         )
         .map_err(CommandError::from_db)?;
     }
-    conn.execute(
-        &format!(
-            "UPDATE {table} SET thumbnail_photo_id = (
-                 SELECT p.id FROM photos p WHERE p.{column} = {table}.id
-                 ORDER BY p.sort_order, p.id LIMIT 1)
-             WHERE id = :id AND thumbnail_photo_id IS NULL"
-        ),
-        named_params! { ":id": id },
-    )
-    .map_err(CommandError::from_db)?;
+    conn.execute(&first_photo_sql(table, column), named_params! { ":id": id })
+        .map_err(CommandError::from_db)?;
     Ok(())
+}
+
+/// Makes a record's first photo its main one when it has none. The sort order comes
+/// from the owner's index, never the row, where it follows the original
+/// (0011_photo_list_indexes.sql; `query_plan_test`).
+pub fn first_photo_sql(table: &str, column: &str) -> String {
+    format!(
+        "UPDATE {table} SET thumbnail_photo_id = (
+             SELECT p.id FROM photos p WHERE p.{column} = {table}.id
+             ORDER BY p.sort_order, p.id LIMIT 1)
+         WHERE id = :id AND thumbnail_photo_id IS NULL"
+    )
 }

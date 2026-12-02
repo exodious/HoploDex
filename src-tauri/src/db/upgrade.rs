@@ -431,8 +431,10 @@ pub mod testing {
     /// A rebuild of `photos`, which links to firearms and accessories and is
     /// linked from their `thumbnail_photo_id`, in 009 research.md §7's order: it
     /// changes the table's `CHECK` (a sort order is never negative), and
-    /// creates the table's indexes and triggers again, as `0001_initial.sql`
-    /// writes them. Every row, `uid`, owner and thumbnail link is kept.
+    /// creates the table's indexes and triggers again, as the steps up to
+    /// `0011_photo_list_indexes.sql` leave them, as a real rebuild of `photos`
+    /// must: `idx_photos_summary` is named by `INDEXED BY` in the photo reads.
+    /// Every row, `uid`, owner and thumbnail link is kept.
     pub const PHOTOS_REBUILD: (&str, &str) = (
         "9101_test_photos_rebuild",
         "CREATE TABLE new_photos (
@@ -461,8 +463,10 @@ INSERT INTO new_photos (id, uid, firearm_id, accessory_id, original_bytes, origi
     FROM photos;
 DROP TABLE photos;
 ALTER TABLE new_photos RENAME TO photos;
-CREATE INDEX idx_photos_firearm ON photos (firearm_id);
-CREATE INDEX idx_photos_accessory ON photos (accessory_id) WHERE accessory_id IS NOT NULL;
+CREATE INDEX idx_photos_firearm ON photos (firearm_id, sort_order, original_filename, mime_type, created_at);
+CREATE INDEX idx_photos_accessory ON photos (accessory_id, sort_order, original_filename, mime_type, created_at)
+    WHERE accessory_id IS NOT NULL;
+CREATE INDEX idx_photos_summary ON photos (id, firearm_id, accessory_id, original_filename, mime_type, sort_order, created_at, thumbnail_bytes);
 CREATE TRIGGER photos_uid_fixed BEFORE UPDATE OF uid ON photos
 WHEN NEW.uid IS NOT OLD.uid
 BEGIN SELECT RAISE(ABORT, 'a record identifier never changes'); END;

@@ -98,6 +98,8 @@ This is the owner's "be on the watch for issues that come up during locking". Re
 
 **Test.** `restore_budget_test.rs`, release-gated like `performance_test.rs`, at 10,000 + 10,000 records in both the database and the backup, with 1,000 deleted and 1,000 changed: listing under 1 s, a comparison under 1 s, a restore of a record without large attachments under 1 s. Opening, key derivation and any older-layout copy are outside the budget and show progress (spec SC-004).
 
+_Amended 2026-12-02: a photo's name, date and thumbnail follow its original in the row, so the comparison's photo rows read every original after all (1.4-2.8 s for a record of 50 photos of 15 MiB); `0011_photo_list_indexes.sql` makes them read indexes alone ([database](../../docs/architecture/database.md))._
+
 ## §9. Logging
 
 Log lines: "restore source opened" with the layout (older or current) and duration; "restore source closed" with why (the close reason enum); "restore applied" with counts of nothing user-visible beyond fixed text; refusals with HoploDex's own codes. No path (`logging::place` only), no record value, no name of a backup, no count of the user's records (`CLAUDE.md`'s logging rule, 013 FR-016). The existing `log_contents_test.rs` and `log_lines_test.rs` are extended with these lines.
