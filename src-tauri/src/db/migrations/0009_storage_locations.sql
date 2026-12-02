@@ -4,6 +4,16 @@
 -- coverage has no choice recorded, which 029 FR-014 treats as "not recorded".
 CREATE TABLE storage_locations (
     id INTEGER PRIMARY KEY,
+    -- A permanent hidden identifier, made at creation and never changed, as
+    -- policies, records, photos and documents have (029 data-model.md): what a
+    -- restore from a backup matches a location by (029 FR-016). No IPC output
+    -- carries it.
+    uid TEXT NOT NULL UNIQUE CHECK (
+        length(uid) = 36
+        AND uid GLOB '????????-????-4???-????-????????????'
+        AND substr(uid, 20, 1) IN ('8', '9', 'a', 'b')
+        AND NOT (replace(uid, '-', '') GLOB '*[^0-9a-f]*')
+    ),
     name TEXT NOT NULL CHECK (length(trim(name)) > 0),
     notes TEXT,
     created_at TEXT NOT NULL,
@@ -42,6 +52,10 @@ CREATE INDEX idx_policy_storage_locations_location
 
 -- 003 FR-025: every change to collection data records that a backup is due
 -- (see 0001_initial).
+CREATE TRIGGER storage_locations_uid_fixed BEFORE UPDATE OF uid ON storage_locations
+WHEN NEW.uid IS NOT OLD.uid
+BEGIN SELECT RAISE(ABORT, 'a record identifier never changes'); END;
+
 CREATE TRIGGER storage_locations_marks_backup_due_after_insert AFTER INSERT ON storage_locations
 BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;
 

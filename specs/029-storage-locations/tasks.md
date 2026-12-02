@@ -69,3 +69,4 @@ Tests are required (constitution II): write each story's tests first and see the
 T001 → T002 to T005 → US1 → US2 → US3 (US2 needs US1's commands and `MultiSelect`; US3 needs US2's policy fields) → Final Phase. The MVP is US1 with US2: shipping either without the other leaves the issue open.
 
 **Parallel**: T003 with T004; T009 with T010; T028 to T032.
+- [x] T037 Give storage locations a permanent hidden uid (0009, unreleased) and have restore from a backup (031) match locations by it, with tests for a location still there, deleted and its integer id reused (029 FR-016)

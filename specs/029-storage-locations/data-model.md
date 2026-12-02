@@ -7,6 +7,7 @@ One new migration step, `0009_storage_locations.sql`, numbered after `0008_unsch
 | Column | Type | Rule |
 |---|---|---|
 | `id` | INTEGER PK | |
+| `uid` | TEXT NOT NULL UNIQUE | a permanent hidden identifier (version 4 UUID, the same `CHECK` as `firearms.uid`), made at creation, never changed (a trigger refuses an update), never sent to the page or a spreadsheet; a restore from a backup matches a location by it (FR-016) |
 | `name` | TEXT NOT NULL | trimmed, 1 to the short-text maximum, no line breaks or control characters, not "No storage location"; unique on `trim(name) COLLATE NOCASE` |
 | `notes` | TEXT | optional, long-text maximum |
 | `created_at`, `updated_at` | TEXT NOT NULL | as other tables |

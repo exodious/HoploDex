@@ -1416,9 +1416,9 @@ fn storage_locations_complete_within_the_budgets_at_10k_plus_10k_records_in_20_l
     let places: Vec<i64> = (1..=20)
         .map(|n| {
             conn.execute(
-                "INSERT INTO storage_locations (name, created_at, updated_at)
-                 VALUES (?1, datetime('now'), datetime('now'))",
-                [format!("Perf location {n:02}")],
+                "INSERT INTO storage_locations (uid, name, created_at, updated_at)
+                 VALUES (?1, ?2, datetime('now'), datetime('now'))",
+                [hoplodex_lib::services::record_id::generate(), format!("Perf location {n:02}")],
             )
             .unwrap();
             conn.last_insert_rowid()

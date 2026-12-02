@@ -2676,9 +2676,9 @@ pub mod ops {
             return Ok(Some(id));
         }
         conn.execute(
-            "INSERT INTO storage_locations (name, notes, created_at, updated_at)
-             VALUES (:name, NULL, datetime('now'), datetime('now'))",
-            named_params! { ":name": name },
+            "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
+             VALUES (:uid, :name, NULL, datetime('now'), datetime('now'))",
+            named_params! { ":uid": crate::services::record_id::generate(), ":name": name },
         )
         .map_err(|e| format!("Database error adding a storage location: {e}"))?;
         Ok(Some(conn.last_insert_rowid()))
@@ -2736,9 +2736,13 @@ pub mod ops {
             ));
         }
         conn.execute(
-            "INSERT INTO storage_locations (name, notes, created_at, updated_at)
-             VALUES (:name, :notes, datetime('now'), datetime('now'))",
-            named_params! { ":name": input.name, ":notes": input.notes },
+            "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
+             VALUES (:uid, :name, :notes, datetime('now'), datetime('now'))",
+            named_params! {
+                ":uid": crate::services::record_id::generate(),
+                ":name": input.name,
+                ":notes": input.notes,
+            },
         )
         .map_err(CommandError::from_db)?;
         Ok((true, None))

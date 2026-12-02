@@ -99,6 +99,7 @@ mod restore_budget_test;
 mod restore_compare_test;
 mod restore_deleted_test;
 mod restore_insurance_test;
+mod restore_locations_test;
 mod restore_lock_test;
 mod restore_sources_test;
 mod restore_test;

@@ -231,9 +231,13 @@ pub mod ops {
         let input = input.normalized();
         check_name_free(conn, &input.name, None)?;
         conn.execute(
-            "INSERT INTO storage_locations (name, notes, created_at, updated_at)
-             VALUES (:name, :notes, datetime('now'), datetime('now'))",
-            named_params! { ":name": input.name, ":notes": input.notes },
+            "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
+             VALUES (:uid, :name, :notes, datetime('now'), datetime('now'))",
+            named_params! {
+                ":uid": crate::services::record_id::generate(),
+                ":name": input.name,
+                ":notes": input.notes,
+            },
         )
         .map_err(CommandError::from_db)?;
         get(conn, conn.last_insert_rowid())

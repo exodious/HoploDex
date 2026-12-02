@@ -233,3 +233,16 @@ swept at start), `compare.rs` matches records by `uid` and lists the differences
 by the groups of columns a save rule ties together, and `apply.rs` writes the
 chosen ones through the save rules in one savepoint. Nothing past `source.rs` reads
 a backup's path or name, so importing from other databases (#31) can reuse it.
+
+A record's or policy's storage location (029 FR-016) is matched by the location's
+own `uid` (`storage_locations.uid`, hidden like the other identifiers), never by
+the integer id a backup numbers it with, which a deleted and re-made location can
+reuse. `compare::record_map` names a record's location as `storageLocationUid`
+and a policy's as the sorted `storageLocationUids`; `compare::locations_by_id`
+turns them into this database's ids just before a save, leaving out a location
+that is gone (a record then has none; a policy limited to chosen locations that
+has none left, or never had a choice recorded, is put back to "Locations not
+recorded" by `mark_locations_unrecorded` after its save). A changed record keeps
+its location, so `storageLocationUid` is among the columns no group names, while
+a policy's `coversEveryStorageLocation` and `storageLocationUids` travel with its
+"Unscheduled coverage" group.
