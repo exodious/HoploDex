@@ -2865,9 +2865,9 @@ pub mod ops {
             let mut unmounted = Vec::new();
             let conn = self.conn;
             let made =
-                resolve_mounts(conn, requests, outcomes, &mut unmounted, &mut || self.next_mount())
-                    .and_then(|()| self.commit());
-            if let Err(e) = made {
+                resolve_mounts(conn, requests, outcomes, &mut unmounted, &mut || self.next_mount());
+            let committed = self.commit();
+            if let Err(e) = made.and(committed) {
                 log::error!(
                     "import: could not mount the rows saved before the failure: {}",
                     e.code
