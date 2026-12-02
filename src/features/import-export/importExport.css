@@ -238,3 +238,47 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* ── Importing from another database: the selection screen (032) ──────── */
+
+/* Duplicates 029's `.hd-checklist` in features/locations/locations.css, which
+   is on pull request 320 and not yet here; remove this rule when 320 lands. */
+.hd-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+/* The list's own controls, set off from the per-record checkboxes by the
+   bar's rules (032 contracts/ui.md "The selection screen"). */
+.hd-bulk--list {
+  margin: 0;
+  padding: var(--space-2) 0;
+  border-block: 1px solid var(--rule);
+  justify-content: flex-start;
+}
+
+.hd-bulk--list .hd-bulk__label {
+  margin-right: auto;
+}
+
+/* A mounted item sits under its firearm; the already-here question under its
+   record. */
+.hd-checklist__nested {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: var(--space-2) 0 0 var(--space-6);
+  padding: 0;
+  list-style: none;
+}
+
+.hd-checklist__answer {
+  margin: var(--space-2) 0 0 var(--space-6);
+  max-width: 28rem;
+}

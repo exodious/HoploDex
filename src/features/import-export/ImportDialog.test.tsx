@@ -6,7 +6,13 @@ import { CommandFailure } from "../../services/tauriClient";
 import { ToastContext } from "../../components/toastContext";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
+import { SessionContext } from "../session/sessionStore";
+import type { SessionState } from "../session/sessionStore";
+import * as databasesService from "../databases/databasesService";
+import type { RecentDatabase } from "../databases/types";
+import * as restoreService from "../restore/restoreService";
 import { ImportDialog } from "./ImportDialog";
+import * as importDatabaseService from "./importDatabaseService";
 import * as importExportService from "./importExportService";
 import type { RecordLabel } from "../mounts/types";
 import type { ImportConflict, ImportResult } from "./types";
@@ -23,6 +29,9 @@ vi.mock("@tauri-apps/api/event", () => ({
   },
 }));
 vi.mock("./importExportService");
+vi.mock("./importDatabaseService");
+vi.mock("../databases/databasesService");
+vi.mock("../restore/restoreService");
 
 /** The chooser the backend opens answers with `paths`, each with a token. */
 function picks(...paths: string[]) {
@@ -1517,5 +1526,227 @@ describe("016 policy rows in the Import dialog", () => {
     await importWith({ importedCount: 0, conflicts: result.conflicts });
 
     expect(screen.getByText(/Imported no firearms or accessories\./)).toBeInTheDocument();
+  });
+});
+
+// ── Importing from another HoploDex database (032 FR-001, contracts/ui.md
+// "Import dialog") ───────────────────────────────────────────────────────
+
+const entry = (
+  o: Partial<RecentDatabase> & Pick<RecentDatabase, "path" | "name">,
+): RecentDatabase => ({
+  lastOpenedAt: "2026-11-01T10:00:00Z",
+  available: true,
+  passphraseSaved: false,
+  backups: null,
+  changedSinceLeftAt: null,
+  ...o,
+});
+const OPEN_PATH = "/d/Mine.hoplodex";
+const RECENT: RecentDatabase[] = [
+  entry({ path: OPEN_PATH, name: "Mine", lastOpenedAt: "2026-12-01T10:00:00Z" }),
+  entry({ path: "/d/Old.hoplodex", name: "Old", lastOpenedAt: "2026-06-01T10:00:00Z" }),
+  entry({
+    path: "/d/Dad.hoplodex",
+    name: "Dad",
+    lastOpenedAt: "2026-11-20T10:00:00Z",
+    passphraseSaved: true,
+  }),
+  entry({ path: "/d/Gone.hoplodex", name: "Gone", available: false }),
+];
+const SOURCE = {
+  sourceId: 3,
+  origin: "other" as const,
+  name: "Dad",
+  madeAt: null,
+  sizeBytes: 1,
+  upgraded: false,
+  closedSourceIds: [],
+};
+
+describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
+  let progress: (p: { phase: "copying"; processed: number; total: number }) => void;
+
+  beforeEach(() => {
+    vi.mocked(databasesService.getChooserState)
+      .mockReset()
+      .mockResolvedValue({ recent: RECENT } as never);
+    vi.mocked(restoreService.onRestoreSourceProgress)
+      .mockReset()
+      .mockImplementation((handler) => {
+        progress = handler;
+        return () => {};
+      });
+    vi.mocked(restoreService.onRestoreSourcesClosed)
+      .mockReset()
+      .mockReturnValue(() => {});
+    vi.mocked(restoreService.closeRestoreSources).mockReset().mockResolvedValue(undefined);
+    vi.mocked(importDatabaseService.openImportSource).mockReset().mockResolvedValue(SOURCE);
+    vi.mocked(importDatabaseService.chooseImportDatabaseFile).mockReset();
+    vi.mocked(importDatabaseService.listImportRecords)
+      .mockReset()
+      .mockResolvedValue({
+        counts: { firearms: 0, accessories: 0, policies: 0 },
+        total: 0,
+        rows: [],
+      });
+  });
+
+  function renderDialog(open = true) {
+    const session = { status: { path: OPEN_PATH } } as unknown as SessionState;
+    const tree = (isOpen: boolean) => (
+      <SessionContext.Provider value={session}>
+        <CollectionContext.Provider value={collection}>
+          <ImportDialog open={isOpen} onOpenChange={vi.fn()} />
+        </CollectionContext.Provider>
+      </SessionContext.Provider>
+    );
+    const view = render(tree(open));
+    return { ...view, setOpen: (isOpen: boolean) => view.rerender(tree(isOpen)) };
+  }
+
+  async function showDatabases(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("radio", { name: "Another HoploDex database" }));
+  }
+
+  it("opens on spreadsheet files, today's dialog unchanged, with the source choice above it", () => {
+    renderDialog();
+
+    const choice = screen.getByRole("radiogroup", { name: "Import from" });
+    expect(within(choice).getByRole("radio", { name: "Spreadsheet files" })).toBeChecked();
+    expect(screen.getByRole("dialog", { name: "Import from a spreadsheet" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Choose a file…" })).toBeInTheDocument();
+    expect(databasesService.getChooserState).not.toHaveBeenCalled();
+  });
+
+  it("lists the databases opened here, newest first, without the open one", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+
+    const group = await screen.findByRole("group", { name: /Databases on this computer/ });
+    const radios = within(group).getAllByRole("radio");
+    expect(radios.map((radio) => radio.closest("label")?.textContent ?? "")).toEqual([
+      expect.stringContaining("Dad"),
+      expect.stringContaining("Gone"),
+      expect.stringContaining("Old"),
+    ]);
+    expect(radios[0].closest("label")).toHaveTextContent("(passphrase saved)");
+    expect(radios[2].closest("label")).not.toHaveTextContent("(passphrase saved)");
+    expect(radios[1]).toBeDisabled();
+    expect(within(group).getByText("Not found at this location")).toBeInTheDocument();
+    expect(within(group).queryByText(/Mine/)).not.toBeInTheDocument();
+    expect(
+      screen.getByRole("dialog", { name: "Import from another database" }),
+    ).toBeInTheDocument();
+  });
+
+  it("opens the chosen database and shows its records under its name", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+
+    await user.click(screen.getByRole("button", { name: "Open" }));
+
+    expect(importDatabaseService.openImportSource).toHaveBeenCalledWith(SCOPE, "/d/Dad.hoplodex");
+    expect(await screen.findByRole("dialog", { name: "Import from Dad" })).toBeInTheDocument();
+    expect(importDatabaseService.listImportRecords).toHaveBeenCalledWith(
+      SCOPE,
+      3,
+      "",
+      "firearm",
+      false,
+      200,
+    );
+    expect(screen.getByText("This database has no firearms.")).toBeInTheDocument();
+  });
+
+  it("opens a file chosen in the OS chooser, and does nothing when it is cancelled", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+
+    vi.mocked(importDatabaseService.chooseImportDatabaseFile).mockResolvedValueOnce(null);
+    await user.click(screen.getByRole("button", { name: "Choose another database file…" }));
+    expect(importDatabaseService.openImportSource).not.toHaveBeenCalled();
+
+    vi.mocked(importDatabaseService.chooseImportDatabaseFile).mockResolvedValueOnce({
+      token: "t1",
+      path: "/elsewhere/Other.hoplodex",
+    });
+    await user.click(screen.getByRole("button", { name: "Choose another database file…" }));
+    await waitFor(() =>
+      expect(importDatabaseService.openImportSource).toHaveBeenCalledWith(
+        SCOPE,
+        "/elsewhere/Other.hoplodex",
+      ),
+    );
+  });
+
+  it("shows a refusal in its own message on the dialog, and nothing for a cancelled passphrase", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+
+    vi.mocked(importDatabaseService.openImportSource).mockRejectedValueOnce(
+      new CommandFailure({
+        code: "DATABASE_DAMAGED",
+        message: "That file isn't a HoploDex database.",
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "That file isn't a HoploDex database.",
+    );
+
+    vi.mocked(importDatabaseService.openImportSource).mockRejectedValueOnce(
+      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "Cancelled." }),
+    );
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());
+  });
+
+  it("shows the copy's progress while a database opens", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+    vi.mocked(importDatabaseService.openImportSource).mockReturnValue(new Promise(() => {}));
+
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    act(() => progress({ phase: "copying", processed: 1, total: 4 }));
+
+    expect(await screen.findByText("Copying the database to read it…")).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Spreadsheet files" })).toBeDisabled();
+  });
+
+  it("follows the One Enter rule: Enter on a radio only operates it, the submit button opens", async () => {
+    const user = userEvent.setup();
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+
+    screen.getByRole("radio", { name: /Old/ }).focus();
+    await user.keyboard("{Enter}");
+    expect(importDatabaseService.openImportSource).not.toHaveBeenCalled();
+
+    expect(screen.getByRole("button", { name: "Open" })).toHaveAttribute("type", "submit");
+  });
+
+  it("closes the sources with the window, and when the user goes back to spreadsheets", async () => {
+    const user = userEvent.setup();
+    const { setOpen } = renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+
+    await user.click(screen.getByRole("radio", { name: "Spreadsheet files" }));
+    expect(restoreService.closeRestoreSources).toHaveBeenCalledTimes(1);
+
+    await showDatabases(user);
+    setOpen(false);
+    expect(restoreService.closeRestoreSources).toHaveBeenCalledTimes(2);
   });
 });

@@ -210,3 +210,108 @@ export interface ResolveResult {
    * `duplicate` resolution. */
   warnings: RowError[];
 }
+
+// ── Importing records from another HoploDex database (032 data-model.md and
+// 032 contracts/tauri-commands.md) ──────────────────────────────────────────
+
+export type ImportKind = "firearm" | "accessory" | "policy";
+
+/** One record of the other database, as `list_import_records` returns it.
+ * `backupId` is a row number valid only for that source. */
+export interface ImportRow {
+  backupId: number;
+  kind: ImportKind;
+  label: string;
+  serialNumber: string | null;
+  photoCount: number;
+  documentCount: number;
+  /** `here`: matched to a record here; `blocked`: can't be imported at all. */
+  status: "new" | "here" | "blocked";
+  /** Set only for `blocked`. */
+  blockedReason: string | null;
+  /** For `here`: the record it matches, with "(disposed)" when it is. */
+  matchedLabel: string | null;
+  matchedBy: "identifier" | "serial" | "name" | null;
+  /** Meaningful for `here` rows. */
+  addAsNew: "allowed" | "forbidden";
+  addAsNewReason: string | null;
+  /** The policy a record is scheduled on in the source, with whether it is here
+   * already and whether it has ended. */
+  policyLabel: string | null;
+  /** Accessories mounted on a firearm in the source. */
+  items: ImportRow[];
+}
+
+export interface ImportList {
+  /** Ignore the query. */
+  counts: { firearms: number; accessories: number; policies: number };
+  /** Rows matching the query and `hideHere`. */
+  total: number;
+  /** The first `limit`, by label. */
+  rows: ImportRow[];
+}
+
+export interface ImportChoice {
+  kind: ImportKind;
+  backupId: number;
+  /** `new` only for a `new` row; `replace` and `addAsNew` only for a `here` row. */
+  how: "new" | "replace" | "addAsNew";
+}
+
+/** One policy a chosen record is scheduled on that matches none here and has
+ * not ended (031's `InsuranceQuestion`, plus what the step shows). The
+ * contract leaves the field names open: this is the page's assumption. */
+export interface ImportPolicyQuestion {
+  /** The policy's row in the source: what `answers.insurance` is keyed by. */
+  policyBackupId: number;
+  policyName: string;
+  startDate: string;
+  endDate: string;
+  /** The chosen records it would cover. */
+  records: string[];
+  canCopyPolicy: boolean;
+  /** Why "also copy" is unavailable. */
+  reason: string | null;
+}
+
+export interface ImportRefusal {
+  record: string;
+  reason: string;
+}
+
+export interface ImportCheck {
+  policyQuestions: ImportPolicyQuestion[];
+  /** Labels of the records Replace existing would change. */
+  replaces: string[];
+  /** Items that will arrive unmounted, and why. */
+  unmounted: string[];
+  /** Any refusal means the batch is not applied. */
+  refusals: ImportRefusal[];
+  notes: string[];
+}
+
+export type ImportPolicyAnswer = "withoutPolicy" | "alsoCopyPolicy";
+
+export interface ApplyImportInput {
+  sourceId: number;
+  choices: ImportChoice[];
+  answers: { insurance: Record<number, ImportPolicyAnswer> };
+  confirmed: boolean;
+}
+
+interface ImportCounts {
+  firearms: number;
+  accessories: number;
+  policies: number;
+}
+
+/** `apply_import`'s answer (named apart from the spreadsheet import's
+ * `ImportResult`). */
+export interface DatabaseImportResult {
+  created: ImportCounts;
+  replaced: ImportCounts;
+  photos: number;
+  documents: number;
+  mounts: number;
+  notes: string[];
+}

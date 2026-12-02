@@ -486,6 +486,11 @@
   background: var(--niter-wash);
 }
 
+.hd-select__item[data-disabled] {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
 .hd-select__item-text {
   display: flex;
   flex-direction: column;
