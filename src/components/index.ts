@@ -18,6 +18,8 @@ export { Combobox } from "./Combobox";
 export type { ComboboxOption, ComboboxProps } from "./Combobox";
 export { Checkbox } from "./Checkbox";
 export type { CheckboxProps } from "./Checkbox";
+export { MultiSelect } from "./MultiSelect";
+export type { MultiSelectOption, MultiSelectProps } from "./MultiSelect";
 export { Select } from "./Select";
 export type { SelectProps, SelectOption } from "./Select";
 export { SegmentedControl } from "./SegmentedControl";
