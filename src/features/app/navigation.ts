@@ -10,6 +10,8 @@ export type Route =
   | { page: "accessories" }
   | { page: "locations" }
   | { page: "insurance" }
+  /** 030: opening it starts a new slideshow; going back to it resumes one. */
+  | { page: "slideshow" }
   | { page: "policy"; id: number }
   | { page: "firearm"; id: number; from: RecordFrom }
   | { page: "accessory"; id: number; from: RecordFrom };

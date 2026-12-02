@@ -61,6 +61,15 @@ vi.mock("../media/DocumentList", async () => {
   };
 });
 vi.mock("../browse/FirearmThumbnail", () => ({ FirearmThumbnail: () => null }));
+// 030: the slideshow's one photo, of the Colt.
+vi.mock("../media/mediaService", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../media/mediaService")>()),
+  listPhotoRefs: async () => [
+    { id: 51, owner: { kind: "firearm", id: 1 } },
+    { id: 52, owner: { kind: "firearm", id: 1 } },
+  ],
+  getPhotoOriginal: async () => new ArrayBuffer(4),
+}));
 // The Insurance page's search (024); the shell's tests care only that it is kept.
 vi.mock("../insurance/insuranceService", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../insurance/insuranceService")>()),
@@ -1316,5 +1325,101 @@ describe("The top bar's narrow form keeps its accessible names (#108)", () => {
     // Only the wordmark is dropped when the bar narrows: the owl is not.
     expect(document.querySelector(".hd-brand__name--wide")).toHaveTextContent("HoploDex");
     expect(document.querySelector(".hd-brand .hd-brand__mark")).not.toBeNull();
+  });
+});
+
+describe("The slideshow in the app's frame (030)", () => {
+  beforeEach(() => {
+    listFirearms.mockResolvedValue({
+      groups: [{ key: "All", firearms: [summary, uninsured] }],
+      shownValue: 0,
+      reviewPeriods: { valueMonths: 12, verificationMonths: 12 },
+    });
+    getFirearm.mockResolvedValue(detail);
+    URL.createObjectURL = vi.fn(() => "blob:photo");
+    URL.revokeObjectURL = vi.fn();
+  });
+
+  const photo = () => document.querySelector("[data-photo]")?.getAttribute("data-photo");
+
+  async function startSlideshow(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Slideshow" }));
+    await waitFor(() => expect(photo()).toBeDefined());
+  }
+
+  // 030 US1-1, US2-8, US1-12.
+  it("opens from the collection, whatever its search, and Esc or Close returns to it", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await user.type(await screen.findByRole("searchbox"), "nothing like it");
+    await startSlideshow(user);
+    expect(screen.queryByRole("navigation", { name: "Sections" })).toBeNull();
+    await user.keyboard("{Control>}n{/Control}");
+    expect(screen.queryByRole("dialog")).toBeNull();
+    await user.keyboard("{Escape}");
+    onCollection();
+    expect(screen.getByRole("searchbox")).toHaveValue("nothing like it");
+
+    await startSlideshow(user);
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    onCollection();
+  });
+
+  // 030 US3-9, FR-021.
+  it.each(["the back link", "Escape"])(
+    "goes from the caption to the record, and by %s back to the same photo, paused",
+    async (way) => {
+      const user = userEvent.setup();
+      renderShell();
+      await startSlideshow(user);
+      await user.keyboard("{ArrowRight}");
+      await waitFor(() => expect(photo()).toBeDefined());
+      await user.keyboard("i");
+      const left = photo();
+      await user.click(await screen.findByRole("button", { name: "Open record" }));
+      await screen.findByRole("heading", { level: 1, name: "Colt Python" });
+      expect(backLink()).toHaveTextContent("Slideshow");
+      if (way === "Escape") await user.keyboard("{Escape}");
+      else await user.click(backLink()!);
+      await waitFor(() => expect(photo()).toBe(left));
+      expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+      expect(screen.getByRole("group", { name: "Details" })).toBeInTheDocument();
+      // The next Escape is the slideshow's: the caption, then the slideshow.
+      await user.keyboard("{Escape}{Escape}");
+      onCollection();
+    },
+  );
+
+  // 030 SC-005: from the collection to the record and back with no pointer.
+  it("reaches a shown record and returns to its photo with the keyboard alone", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    const tabTo = async (name: string) => {
+      const target = await screen.findByRole("button", { name });
+      for (let i = 0; i < 100 && document.activeElement !== target; i++) await user.tab();
+      expect(target).toHaveFocus();
+    };
+    await tabTo("Slideshow");
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(photo()).toBeDefined());
+    await user.keyboard("i");
+    const shown = photo();
+    await tabTo("Open record");
+    await user.keyboard("{Enter}");
+    await screen.findByRole("heading", { level: 1, name: "Colt Python" });
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(photo()).toBe(shown));
+  });
+
+  // 030 FR-001: each start is a new slideshow, playing, with no caption.
+  it("starts afresh from the button", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await startSlideshow(user);
+    await user.keyboard(" i");
+    await user.click(screen.getByRole("button", { name: "Close" }));
+    await startSlideshow(user);
+    expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    expect(screen.queryByRole("group", { name: "Details" })).toBeNull();
   });
 });

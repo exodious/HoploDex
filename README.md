@@ -19,7 +19,8 @@ Record every firearm and accessory with its photos, papers and value, and see
 what your insurance covers. It all stays on your computer, encrypted with your
 passphrase.
 
-- **Your whole collection:** search it, sort and group it, and see what it's worth.
+- **Your whole collection:** search it, sort and group it, see what it's worth,
+  and watch its photos as a slideshow.
 - **Insurance:** spot anything uninsured, under-insured or about to expire, and
   keep each policy's documents with it.
 - **Paperwork:** photos and documents (PDF, TIFF, Word, Excel and more) with

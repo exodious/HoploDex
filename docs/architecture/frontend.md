@@ -117,6 +117,18 @@ backend lays the PDF's child web view over, reporting its bounds),
 `mediaService.ts` and, for the per-computer "Open documents" setting,
 `documentOpening.ts`.
 
+`features/slideshow/` is the photo slideshow (030), opened by the Collection
+page's button. `AppShell` shows it in place of the top bar and the page (both
+`hidden`, and the shell's own Escape and Ctrl/⌘+N are off), and keeps its
+`SlideshowSession` (`session.ts`: the order, the photos shown, paused, caption)
+so the back trail returns to it from a record; opening the `slideshow` route
+starts a new one, and going back doesn't. `order.ts` is the random order and
+its gap rule (030 research.md §1), pure, with the random source passed in.
+`useSlides.ts` reads originals through `get_photo_original`, one ahead, and
+revokes the blob URLs it no longer needs; `captionInk.ts` picks the caption's
+text color from what lies under it; `useFullScreen.ts` ends, when the
+slideshow goes (a lock included), only a full screen it started.
+
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
 line a row and a tile show for the value they are sorted by; each page passes

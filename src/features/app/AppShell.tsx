@@ -26,6 +26,8 @@ import { firearmName, useCollection } from "./collectionStore";
 import { NavigationContext } from "./navigation";
 import { ThemeToggle } from "./ThemeToggle";
 import { loadAppearance, saveAppearance } from "./appearance";
+import { newSlideshow } from "../slideshow/session";
+import { Slideshow } from "../slideshow/Slideshow";
 import type { Draft } from "../databases/types";
 import { useSessionScope } from "../session/sessionScope";
 import type { BackTarget, Navigation, Route, ShellDialog } from "./navigation";
@@ -115,6 +117,10 @@ export function AppShell() {
   );
   // 024 FR-009: the Insurance page's search, kept as the lists' are.
   const [policySearch, setPolicySearch] = useState("");
+  // 030 research.md §7: kept here, so a record opened from the slideshow
+  // goes back into it. "Disposed" lasts as long as the database is open.
+  const slideshow = useRef(newSlideshow());
+  const [slideshowDisposed, setSlideshowDisposed] = useState(false);
   const [dialog, setDialog] = useState<ShellDialog | null>(() => {
     const resumed = scope.resumed?.draft;
     if (resumed?.mode !== "add") return null;
@@ -137,6 +143,8 @@ export function AppShell() {
 
   const open = useCallback(
     (next: Route) => {
+      // 030 FR-001: a new order each time. Going back doesn't come this way.
+      if (next.page === "slideshow") slideshow.current = newSlideshow();
       // A link to a page already on the trail goes back to it rather than adding a step (#120).
       const index = trail.findIndex(
         (visit) =>
@@ -173,6 +181,8 @@ export function AppShell() {
           return "Accessories";
         case "locations":
           return "Storage locations";
+        case "slideshow":
+          return "Slideshow";
         case "accessory": {
           // 006 FR-005: "{make} {model} · {kind}".
           const accessory = accessoriesById.get(target.id);
@@ -244,8 +254,11 @@ export function AppShell() {
 
   useEffect(() => saveAppearance({ browseView: browse.view }), [browse.view]);
 
-  // Ctrl/⌘+N adds a firearm from anywhere, unless a dialog is already open.
+  // Ctrl/⌘+N adds a firearm from anywhere, unless a dialog is already open or
+  // the slideshow is on.
+  const inSlideshow = route.page === "slideshow";
   useEffect(() => {
+    if (inSlideshow) return;
     function onKeyDown(event: KeyboardEvent) {
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "n") {
         if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
@@ -255,11 +268,13 @@ export function AppShell() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, []);
+  }, [inSlideshow]);
 
   // Escape goes back wherever a back link shows (001 FR-040), unless it's closing a
-  // dialog or popover or the user is typing in a field.
+  // dialog or popover or the user is typing in a field. The slideshow has its
+  // own Escape (030 FR-014).
   useEffect(() => {
+    if (inSlideshow) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape" || event.defaultPrevented || !back) return;
       if (event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return;
@@ -275,7 +290,7 @@ export function AppShell() {
     }
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [back]);
+  }, [back, inSlideshow]);
 
   const navigation = useMemo<Navigation>(
     () => ({ route, navigate, open, back, openDialog: setDialog }),
@@ -319,12 +334,31 @@ export function AppShell() {
         ? "insurance"
         : route.page === "accessory"
           ? "accessories"
-          : route.page;
+          : route.page === "slideshow"
+            ? "collection"
+            : route.page;
 
   return (
     <NavigationContext.Provider value={navigation}>
       <div className="hd-app" ref={app}>
-        <header className="hd-topbar">
+        {/* 030 research.md §7: in place of the frame, so nothing under the
+            slideshow can take focus. */}
+        {route.page === "slideshow" && (
+          <Slideshow
+            session={slideshow.current}
+            showDisposed={slideshowDisposed}
+            onShowDisposedChange={setSlideshowDisposed}
+            onClose={() => (back ? back.go() : navigate({ page: "collection" }))}
+            onOpenRecord={({ kind, id }) =>
+              open({
+                page: kind,
+                id,
+                from: kind === "firearm" ? "collection" : "accessories",
+              })
+            }
+          />
+        )}
+        <header className="hd-topbar" hidden={inSlideshow}>
           <div className="hd-topbar__inner">
             <button
               type="button"
@@ -410,7 +444,7 @@ export function AppShell() {
           </div>
         </header>
 
-        <main className="hd-main">
+        <main className="hd-main" hidden={inSlideshow}>
           {/* The database's notes head each of the three list pages and no
               record page (#59); a dismissal is kept in the session's status,
               so it hides them on all three. */}

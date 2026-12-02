@@ -28,8 +28,10 @@ A new command must also go in `commands_list.rs`'s `COMMANDS` (which `build.rs`
 turns into the app's ACL manifest) and `capabilities/default.json` as
 `allow-<command>`, for the main web view only; `tests/acl_manifest_test.rs`
 fails when the three differ. Of Tauri's own permissions the capability grants
-only what the page uses, `core:event:allow-listen`, `core:event:allow-unlisten`
-and `core:window:allow-set-title`, and no plugin's default set; the same test
+only what the page uses, `core:event:allow-listen`, `core:event:allow-unlisten`,
+`core:window:allow-set-title` and, for the slideshow's full screen (030),
+`core:window:allow-set-fullscreen` and `core:window:allow-is-fullscreen`, and no
+plugin's default set; the same test
 fails when that list changes. An E2E build adds `core:event:allow-emit` at run
 time (`e2e-emit` in `setup()`), since the specs send events from the page.
 
@@ -85,7 +87,7 @@ the page keeps nothing on disk; its data folder is securely deleted before it is
 built, with whatever an earlier version kept there (on macOS, WebKit's
 persistent store under `~/Library/WebKit/<identifier>` and its caches under
 `~/Library/Caches/<identifier>/WebKit` too), and the page's
-color mode and layout come from `machine.json` in an initialization script
+color mode, layout and slideshow options come from `machine.json` in an initialization script
 (`window.__HOPLODEX_APPEARANCE__`) and go back through `set_appearance` (code
 scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
 

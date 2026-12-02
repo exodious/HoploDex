@@ -863,7 +863,8 @@ mod tests {
         assert!(!config.path().join("machine.json.bad").exists(), "the file was not set aside");
     }
 
-    /// The page's color mode and layout outlive the run in `machine.json`, as
+    /// The page's color mode, layout and slideshow options (030 US1-11, US4-3)
+    /// outlive the run in `machine.json`, as
     /// they did in the main web view's own storage before it went incognito
     /// (code scanning alert `plaintext-lifetime/cwe-922`); a file written
     /// before they were kept reads as the defaults.
@@ -873,7 +874,12 @@ mod tests {
         let config = tempfile::TempDir::new().unwrap();
         let settings = MachineSettings::load(config.path()).unwrap();
         assert_eq!(settings.appearance(), Appearance::default());
-        let chosen = Appearance { theme: Theme::Dark, browse_view: BrowseView::Tile };
+        let chosen = Appearance {
+            theme: Theme::Dark,
+            browse_view: BrowseView::Tile,
+            slideshow_seconds: 15.try_into().unwrap(),
+            slideshow_accessories: true,
+        };
         settings.set_appearance(chosen);
         assert_eq!(MachineSettings::load(config.path()).unwrap().appearance(), chosen);
     }
