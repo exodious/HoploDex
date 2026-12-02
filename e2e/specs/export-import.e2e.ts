@@ -1266,7 +1266,7 @@ describe("023 US6 - Dates Travel With the Spreadsheet", () => {
   });
 });
 
-describe("029 US3 - Move a Collection with Its Storage Locations", () => {
+describe("029 US3 - Carry Storage Locations Through the Spreadsheet", () => {
   it("imports the locations, what is kept in them and where a policy applies, and an export carries them on (029 US3-1, US3-2, FR-012, FR-013)", async () => {
     const workDir = fs.mkdtempSync(path.join(scratchDocuments(), "locations-"));
     await freshDatabase("Location source");

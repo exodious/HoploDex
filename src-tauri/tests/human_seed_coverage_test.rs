@@ -573,8 +573,8 @@ fn the_seeded_pending_changes_name_the_version_that_kept_them() {
         assert_eq!(label, "Beretta 92FS — edit");
         assert_eq!(saved.as_deref(), Some(saved_by), "{pending_from:?}");
         assert_eq!(
-            // FirearmForm's FORM_VERSION, 6 since 023 (023 research.md §9).
-            form_version == 6,
+            // FirearmForm's FORM_VERSION, 7 since 029 (029 FR-004).
+            form_version == 7,
             resumable_form,
             "{pending_from:?}: the form version is the current one only without the option"
         );

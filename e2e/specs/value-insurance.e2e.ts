@@ -1036,7 +1036,7 @@ describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () 
     await addLocation("CovCabin");
     await $('[role="dialog"]').waitForExist({ reverse: true });
 
-    // Two policies in force on the same days, one at each location (FR-008).
+    // Two policies in force on the same days, one at each location (029 FR-008).
     const dates = { startDate: "2020-01-01", endDate: isoDaysFromNow(365) };
     await addPolicy({
       name: "CovE2E Home",
@@ -1056,7 +1056,7 @@ describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () 
     expect(await locationRow("CovHome")).toContain("CovE2E Home");
     expect(await locationRow("CovCabin")).toContain("CovE2E Cabin");
 
-    // A firearm with no location has no coverage; moving it to a location gives it that one's (FR-009).
+    // A firearm with no location has no coverage; moving it to a location gives it that one's (029 FR-009).
     await goTo("Collection");
     await addFirearmWithValue({
       make: "CovE2E",
@@ -1074,7 +1074,7 @@ describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () 
     });
     await expect($(".hd-coverage*=CovE2E Cabin")).toExist();
 
-    // CovCabin is the only place CovE2E Cabin applies, so it can't be deleted (FR-003).
+    // CovCabin is the only place CovE2E Cabin applies, so it can't be deleted (029 FR-003).
     await goTo("Locations");
     await clickRowButton("CovCabin", "Delete CovCabin");
     await $('[role="alertdialog"]').waitForExist();
