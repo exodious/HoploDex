@@ -16,6 +16,7 @@ import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } fro
 import { titleBlock } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened, switchDatabase, toggle } from "../support/ui";
 import { createAccessory } from "../support/accessories";
+import { addLocation, clickRowButton, locationRow, pickLocations } from "../support/locations";
 import { invokeCommand } from "../support/ui";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
 import { resizeWindow, shot } from "../support/screenshots";
@@ -57,6 +58,9 @@ interface NewPolicy {
    * covered (they are unless given). */
   perRecordLimitDollars?: string;
   unattached?: "Covered" | "Not covered";
+  /** With unscheduled coverage: the locations it applies at; every location
+   * unless given (029 FR-007). */
+  where?: string[];
   startDate: string;
   endDate: string;
 }
@@ -77,6 +81,12 @@ async function submitPolicy(opts: NewPolicy) {
     );
     await choose("Separate");
     await choose(opts.unattached ?? "Covered");
+    if (opts.where) {
+      await choose("Only chosen locations");
+      await pickLocations("Locations", opts.where);
+    } else {
+      await choose("Every location");
+    }
   }
   await fill("Coverage starts", opts.startDate);
   await fill("Coverage ends", opts.endDate);
@@ -1011,3 +1021,70 @@ async function staleLine(): Promise<string> {
       .trim(),
   );
 }
+
+describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () => {
+  before(async () => {
+    // A database of its own: every policy here applies at chosen locations.
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Location coverage" });
+  });
+
+  it("covers a record by the policy at its location, and refuses to delete the only location of a policy (029 US2-1, US2-2, US2-4, FR-003, FR-008, FR-009)", async () => {
+    await goTo("Locations");
+    await addLocation("CovHome");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await addLocation("CovCabin");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+
+    // Two policies in force on the same days, one at each location (FR-008).
+    const dates = { startDate: "2020-01-01", endDate: isoDaysFromNow(365) };
+    await addPolicy({
+      name: "CovE2E Home",
+      policyNumber: "C-1",
+      unscheduledLimitDollars: "10000",
+      where: ["CovHome"],
+      ...dates,
+    });
+    await addPolicy({
+      name: "CovE2E Cabin",
+      policyNumber: "C-2",
+      unscheduledLimitDollars: "10000",
+      where: ["CovCabin"],
+      ...dates,
+    });
+    await goTo("Locations");
+    expect(await locationRow("CovHome")).toContain("CovE2E Home");
+    expect(await locationRow("CovCabin")).toContain("CovE2E Cabin");
+
+    // A firearm with no location has no coverage; moving it to a location gives it that one's (FR-009).
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "CovE2E",
+      model: "Rifle",
+      serial: "COV-1",
+      valueDollars: "4000",
+    });
+    expect(await titleBlock("Coverage")).toBe("Uninsured");
+    await clickButton("Edit");
+    await selectOption("Storage location", "CovCabin");
+    await clickButton("Save changes");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await browser.waitUntil(async () => (await titleBlock("Coverage")) === "Covered", {
+      timeoutMsg: "moving the firearm to CovCabin didn't cover it",
+    });
+    await expect($(".hd-coverage*=CovE2E Cabin")).toExist();
+
+    // CovCabin is the only place CovE2E Cabin applies, so it can't be deleted (FR-003).
+    await goTo("Locations");
+    await clickRowButton("CovCabin", "Delete CovCabin");
+    await $('[role="alertdialog"]').waitForExist();
+    await browser.waitUntil(
+      async () => (await $('[role="alertdialog"]').getText()).includes("applies only at this"),
+      { timeoutMsg: "the Delete question never named the policy" },
+    );
+    expect(await isButtonDisabled("Delete storage location")).toBe(true);
+    await shot("029-delete-only-location");
+    await clickButton("Cancel");
+    await $('[role="alertdialog"]').waitForExist({ reverse: true });
+  });
+});

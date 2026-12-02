@@ -27,6 +27,7 @@ import type { Cell } from "../support/spreadsheets";
 import { logLines } from "../support/documentPreview";
 import { expectWithinBudget } from "../support/budgets";
 import { shot } from "../support/screenshots";
+import { locationRow } from "../support/locations";
 import { isoDaysFromNow, openRecordNamed, shownDay, titleNote } from "../support/review";
 
 /**
@@ -72,6 +73,8 @@ const COLUMNS = [
   "finish",
   "condition",
   "photo_filenames",
+  // 029 FR-012.
+  "storage_location",
 ];
 const HEADER = COLUMNS.join(",");
 
@@ -399,16 +402,21 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     const accessories = path.join(folder, `${TEMPLATE}-accessories.csv`);
     await expect($(`dd*=${TEMPLATE}-accessories.csv`)).toExist();
     expect(fs.readFileSync(firearms, "utf-8")).toMatch(
-      /^"record_id","make","model",[^\n]*,"mounted_on"\r?\n$/,
+      /^"record_id","make","model",[^\n]*,"mounted_on","storage_location"\r?\n$/,
     );
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
-      /^"record_id","kind","make",[^\n]*,"mounted_on"\r?\n$/,
+      /^"record_id","kind","make",[^\n]*,"mounted_on","storage_location"\r?\n$/,
     );
     // 016 FR-001: and the policy table's file.
     await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
     expect(fs.readFileSync(path.join(folder, `${TEMPLATE}-policies.csv`), "utf-8")).toMatch(
       /^"record_id","name","policy_number",[^\n]*,"notes"\r?\n$/,
     );
+    // 029 FR-012: and the storage locations table's.
+    await expect($(`dd*=${TEMPLATE}-storage-locations.csv`)).toExist();
+    expect(
+      fs.readFileSync(path.join(folder, `${TEMPLATE}-storage-locations.csv`), "utf-8"),
+    ).toMatch(/^"storage_location_name","storage_location_notes"\r?\n$/);
     await clickButton("Done");
 
     // 015 US1-5: the Import dialog is still open beneath it.
@@ -709,7 +717,7 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
     expect(await tally("added")).toBe(1);
     expect(await tally("failed")).toBe(0);
     expect(await sectionItems("Sheets that weren’t imported")).toEqual([
-      "with-notes.xlsx, sheet “Notes”Its header has no firearm_type, kind or policy_number column.",
+      "with-notes.xlsx, sheet “Notes”Its header has no firearm_type, kind, policy_number or storage_location_name column.",
     ]);
     await expect($(".hd-sr-only*=1 sheet wasn’t imported.")).toExist();
     await clickButton("Done");
@@ -795,6 +803,8 @@ const POLICY_COLUMNS = [
   "limit_per_firearm_or_accessory",
   "mounted_accessories_share_limit",
   "covers_unattached_accessories",
+  "covers_every_storage_location",
+  "covered_storage_locations",
   "effective_start_date",
   "effective_end_date",
   "company_contact",
@@ -823,6 +833,8 @@ function policyRow(name: string, extra: Record<string, string> = {}): Record<str
       limit_per_firearm_or_accessory: extra.unscheduled_coverage_limit,
       mounted_accessories_share_limit: "FALSE",
       covers_unattached_accessories: "TRUE",
+      // 029 FR-012: and where it applies.
+      covers_every_storage_location: "TRUE",
     }),
     ...extra,
   };
@@ -1251,5 +1263,81 @@ describe("023 US6 - Dates Travel With the Spreadsheet", () => {
     expect(await tally("failed")).toBe(0);
     await clickButton("Done");
     await checkDates();
+  });
+});
+
+describe("029 US3 - Move a Collection with Its Storage Locations", () => {
+  it("imports the locations, what is kept in them and where a policy applies, and an export carries them on (029 US3-1, US3-2, FR-012, FR-013)", async () => {
+    const workDir = fs.mkdtempSync(path.join(scratchDocuments(), "locations-"));
+    await freshDatabase("Location source");
+    const locations = path.join(workDir, "locations.csv");
+    fs.writeFileSync(
+      locations,
+      '"storage_location_name","storage_location_notes"\nLocE2E Home,Main safe\nLocE2E Cabin,\n',
+    );
+    const policies = path.join(workDir, "policies.csv");
+    fs.writeFileSync(
+      policies,
+      policyCsv(
+        policyRow("LocE2E Blanket", {
+          unscheduled_coverage_limit: "5000",
+          covers_every_storage_location: "FALSE",
+          covered_storage_locations: '"LocE2E Home\nLocE2E Cabin"',
+        }),
+      ),
+    );
+    const firearms = path.join(workDir, "firearms.csv");
+    fs.writeFileSync(
+      firearms,
+      csvFile(
+        firearmRow("LocE2EGlock", "19", "LOC-001", { storage_location: "LocE2E Home" }),
+        // A location the locations file doesn't have is made by the row naming it.
+        firearmRow("LocE2ESig", "P226", "LOC-002", { storage_location: "LocE2E Shed" }),
+      ),
+    );
+    await importFiles(locations, policies, firearms);
+    // Two firearms and the policy, and the two locations the file lists (the
+    // third, made by a firearm's row, is not counted by itself).
+    expect(await tally("added")).toBe(3);
+    expect(await tally("locations added")).toBe(2);
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+
+    await goTo("Locations");
+    expect(await locationRow("LocE2E Home")).toContain("Main safe");
+    expect(await locationRow("LocE2E Home")).toContain("1 firearm");
+    expect(await locationRow("LocE2E Home")).toContain("LocE2E Blanket");
+    expect(await locationRow("LocE2E Shed")).toContain("1 firearm");
+    expect(await locationRow("LocE2E Shed")).not.toContain("LocE2E Blanket");
+
+    const out = fs.mkdtempSync(path.join(workDir, "out-"));
+    await clickButton("Export");
+    await expect($('[role="note"]')).toHaveText(expect.stringContaining("storage locations"));
+    await chooseExportFolder(out);
+    await clickButton("Export");
+    await $(".hd-outcome__headline*=Exported").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "export never finished",
+    });
+    await expect($(".hd-outcome__headline*=3 storage locations")).toExist();
+    await expect($(".hd-paths").$("dt=Storage locations")).toExist();
+    await clickButton("Done");
+    const exported = fs.readdirSync(out).filter((f) => f.endsWith("-storage-locations.csv"));
+    expect(exported).toHaveLength(1);
+    expect(fs.readFileSync(path.join(out, exported[0]), "utf-8")).toContain("LocE2E Home");
+
+    // The files import into an empty database and bring the same places.
+    await freshDatabase("Location target");
+    await importFiles(
+      ...fs
+        .readdirSync(out)
+        .filter((f) => f.endsWith(".csv"))
+        .map((f) => path.join(out, f)),
+    );
+    expect(await tally("failed")).toBe(0);
+    await clickButton("Done");
+    await goTo("Locations");
+    expect(await locationRow("LocE2E Home")).toContain("Main safe");
+    expect(await locationRow("LocE2E Home")).toContain("1 firearm");
   });
 });

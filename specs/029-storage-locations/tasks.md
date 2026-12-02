@@ -29,7 +29,7 @@ Tests are required (constitution II): write each story's tests first and see the
 - [x] T013 [US1] Add the field to `FirearmForm` and `AccessoryForm` (disabled with the host's location while mounted; `FORM_VERSION` raised; a resumed draft's missing location goes back to the saved one) and "Storage location" to both record pages, with Vitest
 - [x] T014 [US1] Add the Group by option and the Filter menu's radio group (scrolling when long; counted, reset, in "N of M"; a deleted location goes back to "Any") in `src/features/browse/` and `src/features/accessories/`, with Vitest
 - [x] T015 [US1] Add `MoveToLocationDialog.tsx` and the "Move to location…" button, result line and Undo to `src/features/browse/SelectionBar.tsx`, on both list pages, with Vitest
-- [ ] T016 [US1] Add `describe("029 US1 - Say Where Each Firearm and Accessory Is Kept")` to `e2e/specs/browse-search.e2e.ts` per plan.md's Test Levels, with the dialog's duplicate-name field error
+- [x] T016 [US1] Add `describe("029 US1 - Say Where Each Firearm and Accessory Is Kept")` to `e2e/specs/browse-search.e2e.ts` per plan.md's Test Levels, with the dialog's duplicate-name field error
 
 ## Phase 4: US2 - Insure each location with its own unscheduled coverage (P1)
 
@@ -41,7 +41,7 @@ Tests are required (constitution II): write each story's tests first and see the
 - [x] T020 [US2] Update `services/valuation.rs` (`unscheduled`, `coveringByLocation`) and the deletion impact and confirmation text
 - [x] T021 [US2] Policy form: "Where it applies" cards and the `MultiSelect` of locations with "New storage location…", nothing preselected, field errors, `FORM_VERSION` raised, in `src/features/insurance/InsurancePolicyForm.tsx`, with Vitest
 - [x] T022 [US2] Update `src/features/insurance/{types.ts,coverage.ts,PolicyCard.tsx,PolicyPage.tsx,InsurancePage.tsx,CoverageDialog.tsx,PolicyDeleteDialog.tsx}`, `components/InsuranceWarningBadge.tsx` and both record pages for several policies, the reasons and "Locations not recorded" (contracts/ui.md), with Vitest
-- [ ] T023 [US2] Add `describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage")` to `e2e/specs/value-insurance.e2e.ts`, with the refused delete of a policy's only location; update its existing steps for the required choice
+- [x] T023 [US2] Add `describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage")` to `e2e/specs/value-insurance.e2e.ts`, with the refused delete of a policy's only location; update its existing steps for the required choice
 
 ## Phase 5: US3 - Carry storage locations through the spreadsheet (P3)
 
@@ -55,7 +55,7 @@ Tests are required (constitution II): write each story's tests first and see the
 ## Final Phase: Polish and close-out
 
 - [x] T028 [P] Seed locations, assignments and limited policies in `src-tauri/examples/{human_seed.rs,support/*.rs}` and the import samples; keep `tests/human_seed_coverage_test.rs` green; update `docs/development/human-testing.md`
-- [ ] T029 [P] Add the 10,000 + 10,000 records, 20 locations cases to `src-tauri/tests/performance_test.rs` (lists with group, filter and search; value summary; a move of every record), SC-004
+- [x] T029 [P] Add the 10,000 + 10,000 records, 20 locations cases to `src-tauri/tests/performance_test.rs` (lists with group, filter and search; value summary; a move of every record), SC-004
 - [ ] T030 [P] Add the new screens to `e2e/screenshots/screens.e2e.ts`
 - [x] T031 [P] Update `docs/architecture/` (backend, frontend) and `docs/attack-surface.md`
 - [x] T032 [P] Add the one-line `_Amended by [spec 029](…)_` notes to specs 001, 006, 016, 021, 023 and 026 beside what changed

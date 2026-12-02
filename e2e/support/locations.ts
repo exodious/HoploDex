@@ -1,6 +1,6 @@
 // What the storage location specs share (029).
 
-import { $, browser, clickButton, fill, settle } from "./ui";
+import { $, browser, clickButton, fill, openMenu, pressEscape, settle } from "./ui";
 
 /** The text of the Storage locations table's row for `name`, whitespace collapsed. */
 export async function locationRow(name: string): Promise<string | null> {
@@ -61,4 +61,32 @@ export async function factValue(label: string): Promise<string> {
     );
     return (term?.nextElementSibling?.textContent ?? "").trim();
   }, label);
+}
+
+/** Checks the locations named `names` in the multi-select labelled `label`,
+ * then closes its list (029 research.md §6). */
+export async function pickLocations(label: string, names: string[]) {
+  const id = await browser.execute((wanted: string) => {
+    const labelEl = [...document.querySelectorAll("label")].find(
+      (l) => l.textContent?.replace("*", "").trim() === wanted,
+    );
+    return labelEl?.getAttribute("for") ?? null;
+  }, label);
+  if (!id) throw new Error(`no multi-select labelled "${label}"`);
+  await openMenu(`[id="${id}"]`);
+  for (const name of names) {
+    await browser.waitUntil(
+      () =>
+        browser.execute((wanted: string) => {
+          const item = [
+            ...document.querySelectorAll<HTMLElement>('[role="menuitemcheckbox"]'),
+          ].find((i) => (i.textContent ?? "").trim() === wanted);
+          item?.click();
+          return Boolean(item);
+        }, name),
+      { timeout: 5000, timeoutMsg: `no location "${name}" in "${label}"` },
+    );
+  }
+  await pressEscape();
+  await settle();
 }
