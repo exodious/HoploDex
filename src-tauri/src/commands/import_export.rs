@@ -2720,7 +2720,6 @@ pub mod ops {
         Ok(names)
     }
 
-    /// 029 FR-012: the locations the names give, made when they are new.
     /// 029 FR-012: the location a record row's own cell gives. A row that
     /// names a host (`mounted_on`) makes none yet: `resolve_mounts` does when
     /// the mount fails, since a mounted record is where its host is.
@@ -2735,6 +2734,7 @@ pub mod ops {
         }
     }
 
+    /// 029 FR-012: the locations the names give, made when they are new.
     fn location_ids(conn: &Connection, names: &[String]) -> Result<Vec<i64>, CommandError> {
         names.iter().map(|name| location_id(conn, name)).collect()
     }
@@ -2985,12 +2985,13 @@ pub mod ops {
             });
             // 029 FR-012: left unmounted, the record is where its own cell says
             // (unless it is still mounted on a host it had), so the location is made now.
-            if let Some(name) = request.location_cell.as_deref().map(str::trim) {
-                if !name.is_empty() && mounts::host_of_record(conn, request.record)?.is_none() {
-                    let id = location_id(conn, name)?;
-                    storage_locations::set_location(conn, request.record, Some(id))?;
-                    storage_locations::spread(conn, request.record)?;
-                }
+            if let Some(name) = request.location_cell.as_deref().map(str::trim)
+                && !name.is_empty()
+                && mounts::host_of_record(conn, request.record)?.is_none()
+            {
+                let id = location_id(conn, name)?;
+                storage_locations::set_location(conn, request.record, Some(id))?;
+                storage_locations::spread(conn, request.record)?;
             }
         }
         Ok(())
