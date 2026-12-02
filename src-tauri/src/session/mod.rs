@@ -506,7 +506,7 @@ impl Session {
             Err(std::sync::TryLockError::WouldBlock) => {
                 let session = self.shared();
                 let reason = reason.to_owned();
-                std::thread::spawn(move || {
+                self.spawn_tracked(move || {
                     let taken = {
                         let mut open = session.lock();
                         open.as_mut().map(|open| open.restore_sources.take_all())
@@ -781,11 +781,17 @@ impl SessionInner {
     }
 
     /// Drops `value` on a thread of its own, which [`Self::wait_restore_drops`]
-    /// waits for. Finished threads are forgotten as each new one starts.
+    /// waits for.
     pub fn drop_in_background<T: Send + 'static>(&self, value: T) {
+        self.spawn_tracked(move || drop(value));
+    }
+
+    /// Runs `work` on a thread of its own, which [`Self::wait_restore_drops`]
+    /// waits for. Finished threads are forgotten as each new one starts.
+    pub fn spawn_tracked(&self, work: impl FnOnce() + Send + 'static) {
         let mut drops = self.source_drops.lock().expect("session mutex poisoned");
         drops.retain(|handle| !handle.is_finished());
-        drops.push(std::thread::spawn(move || drop(value)));
+        drops.push(std::thread::spawn(work));
     }
 
     /// Waits up to `timeout` for the threads deleting closed restore sources.
