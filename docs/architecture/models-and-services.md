@@ -32,11 +32,12 @@ together, or a policy's documents, which only the backend holds;
 ## `services/`
 
 `services/` holds pure/domain logic: spreadsheet import/export
-(`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS` and `POLICY_COLUMNS` are the canonical
-column lists, one per table; import recognises each sheet's table by its header
-(`firearm_type`, `kind` or `policy_number`) and reads columns by header, so a
-sheet exported before a column existed still imports, and one file to three can
-carry the tables; a workbook's sheet that is no table comes
+(`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS`, `POLICY_COLUMNS` and
+`STORAGE_LOCATION_COLUMNS` are the canonical column lists, one per table; import
+recognises each sheet's table by its header (`firearm_type`, `kind`,
+`policy_number` or `storage_location_name`, the last since 029) and reads
+columns by header, so a sheet exported before a column existed still imports,
+and one file to four can carry the tables; a workbook's sheet that is no table comes
 through as `TableRows::Skipped` and is named in the report, and a workbook with
 no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
 date column's text by trying a fixed list of `chrono` patterns, and
@@ -54,7 +55,7 @@ document with `documents::mark_untrusted` where the folder can hold the mark,
 spreadsheet (`import_template`: the columns import reads, without the export-only
 `EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
-as text; 015, with the policy table 016), import matching,
+as text; 015, with the policy table 016 and the storage locations table 029), import matching,
 insurance status (`insurance_status::load_context`, loaded once per listing or
 summary: each policy's dates, and the unscheduled coverage in force, with what it
 covers, what counts toward its limit and what is over its limit per record, read
