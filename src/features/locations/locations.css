@@ -1,0 +1,35 @@
+/* Storage locations (029): the page's table and the checklist dialogs. */
+
+.hd-locations__name {
+  font-weight: 600;
+}
+
+.hd-locations__notes {
+  display: block;
+  margin-top: 2px;
+  color: var(--ink-2);
+  font-size: var(--text-sm);
+  white-space: pre-line;
+}
+
+.hd-locations__actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-1);
+}
+
+.hd-locations .hd-row {
+  cursor: default;
+}
+
+.hd-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  max-height: 320px;
+  margin: 0;
+  padding: var(--space-1) 0;
+  overflow-y: auto;
+  list-style: none;
+}

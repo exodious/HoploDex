@@ -7,6 +7,7 @@ import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
 import { firearmName, useCollection } from "../app/collectionStore";
+import { useLocationName } from "../locations/useHostLocation";
 import { FirearmName } from "../app/FirearmName";
 import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
@@ -65,6 +66,7 @@ function failureMessage(e: unknown, fallback: string): string {
  * photos, documents, acquisition and disposition history. */
 export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const scope = useSessionScope();
+  const locationName = useLocationName();
   const {
     firearmsById,
     policiesById,
@@ -310,6 +312,8 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
           {/* 005 FR-003: a type with no action
               shows no Action cell. */}
           {type.actionTypeApplies && <TitleCell label="Action">{actionName ?? "—"}</TitleCell>}
+          {/* 029 FR-004, FR-006: where it is kept. */}
+          <TitleCell label="Storage location">{locationName(firearm.storageLocationId)}</TitleCell>
           <TitleCell label="Status">
             {disposed
               ? `${dispositionLabel(firearm.dispositionType)} ${formatDate(firearm.dispositionDate)}`

@@ -58,13 +58,15 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
 
   const refresh = useCallback(async () => {
     try {
-      const [listing, accessoryListing, valueSummary, policyList, locationList] = await Promise.all([
-        browseService.listFirearms(scope, { includeDisposed: true }),
-        listAccessories(scope, { includeDisposed: true }),
-        insuranceService.getValueSummary(scope),
-        insuranceService.listInsurancePolicies(scope),
-        locationService.listStorageLocations(scope),
-      ]);
+      const [listing, accessoryListing, valueSummary, policyList, locationList] = await Promise.all(
+        [
+          browseService.listFirearms(scope, { includeDisposed: true }),
+          listAccessories(scope, { includeDisposed: true }),
+          insuranceService.getValueSummary(scope),
+          insuranceService.listInsurancePolicies(scope),
+          locationService.listStorageLocations(scope),
+        ],
+      );
       setFirearms(listing.groups.flatMap((group) => group.firearms));
       setReviewPeriods(listing.reviewPeriods);
       setAccessories(accessoryListing.groups.flatMap((group) => group.accessories));

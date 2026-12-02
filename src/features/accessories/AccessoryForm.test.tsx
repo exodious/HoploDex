@@ -655,8 +655,8 @@ describe("AccessoryForm unsaved changes (006 FR-027)", () => {
     expect(screen.getByLabelText(/^Notes/)).toHaveValue("Zeroed at 100 yards.");
   });
 
-  it("is version 3 of its drafts, with the review dates (023 research.md §9)", () => {
-    expect(FORM_VERSION).toBe(3);
+  it("is version 4 of its drafts, with the storage location (029 research.md §7)", () => {
+    expect(FORM_VERSION).toBe(4);
   });
 });
 

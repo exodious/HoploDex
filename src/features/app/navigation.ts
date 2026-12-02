@@ -8,6 +8,7 @@ export type RecordFrom = "accessories" | "collection" | "insurance" | "firearm" 
 export type Route =
   | { page: "collection" }
   | { page: "accessories" }
+  | { page: "locations" }
   | { page: "insurance" }
   | { page: "policy"; id: number }
   | { page: "firearm"; id: number; from: RecordFrom }

@@ -17,7 +17,9 @@ import { firstRefusedField, focusFormField } from "../../lib/formFocus";
 import { dollarsToInput, parseDollars } from "../../lib/money";
 import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../../lib/textLimits";
 import { CommandFailure } from "../../services/tauriClient";
-import { useAccessoryKinds } from "../app/collectionStore";
+import { useAccessoryKinds, useStorageLocations } from "../app/collectionStore";
+import { LocationSelect } from "../locations/LocationSelect";
+import { useHostLocation, useLocationName } from "../locations/useHostLocation";
 import { caliberHint, caliberReducer } from "../firearms/caliberDerivation";
 import type { CaliberAction, CaliberMode, CaliberState } from "../firearms/caliberDerivation";
 import { EntryField } from "../firearms/EntryField";
@@ -71,8 +73,8 @@ export interface AccessoryFormProps {
 /** The version of this form's kept drafts (specs/003 research.md §16). Raise
  * it when `FormState` changes shape, so older drafts are only discarded. 2: the
  * Mounted list's changes (014 research.md §8). 3: Value updated and Last
- * verified (023 research.md §9). */
-export const FORM_VERSION = 3;
+ * verified (023 research.md §9). 4: the storage location (029 research.md §7). */
+export const FORM_VERSION = 4;
 
 /** The How acquired drop-down's value for a blank choice, which the select
  * can't hold as "". */
@@ -111,6 +113,9 @@ interface FormState {
   /** 006 FR-010: the record it is mounted on, as the
    * chooser names it; `null` is not mounted. */
   mountedOn: RecordLabel | null;
+  /** 029 FR-004: a location id, "" for none. Ignored on save while the accessory
+   * is mounted, which shows its host's location instead. */
+  storageLocationId: string;
   notes: string;
   estimatedValue: string;
   /** 023 FR-004, FR-009: as FirearmForm's. */
@@ -145,6 +150,8 @@ function toFormState(
     caliberPrompt: "",
     cartridge: accessory?.cartridge ?? "",
     serialNumber: accessory?.serialNumber ?? "",
+    storageLocationId:
+      accessory?.storageLocationId == null ? "" : String(accessory.storageLocationId),
     mountedOn: accessory
       ? accessory.mountedOn
         ? (accessory.mount?.chain[0] ?? null)
@@ -245,6 +252,7 @@ const FIELD_ORDER: Field[] = [
   "serialNumber",
   "mountedOn",
   "mounted",
+  "storageLocationId",
   "estimatedValue",
   "valueUpdatedOn",
   "verifiedOn",
@@ -334,6 +342,25 @@ export function AccessoryForm({
   }, [focusField]);
   useResumedDraftTaken(target);
   const [pristine] = useState(() => toFormState(initialValues, presetMountedOn));
+  // 029 FR-004: the storage location, which a mounted accessory takes from its host.
+  const { locations } = useStorageLocations();
+  const locationName = useLocationName();
+  const mountedLocation = useHostLocation(
+    initialValues?.status === "disposed" ? null : (form.mountedOn?.record ?? null),
+  );
+  const formLocation = form.storageLocationId === "" ? null : Number(form.storageLocationId);
+  // A resumed draft's location that no longer exists goes back to the saved
+  // one (014 FR-020; 029 research.md §7).
+  useEffect(() => {
+    if (
+      form.storageLocationId !== "" &&
+      !locations.some((location) => String(location.id) === form.storageLocationId)
+    ) {
+      setForm((prev) => ({ ...prev, storageLocationId: pristine.storageLocationId }));
+    }
+    // When the locations change; the form's own choice is checked then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locations]);
   function updateAmount(text: string) {
     setForm((prev) => ({
       ...prev,
@@ -532,6 +559,10 @@ export function AccessoryForm({
         return acquisitionTypeLabel(pristine.acquisitionType || null) ?? "Not recorded";
       if (field === "mountedOn")
         return pristine.mountedOn ? recordNameText(pristine.mountedOn) : "Not mounted";
+      if (field === "storageLocationId")
+        return locationName(
+          pristine.storageLocationId === "" ? null : Number(pristine.storageLocationId),
+        );
       return String(pristine[field] ?? "");
     },
     revert: (field) => {
@@ -614,7 +645,7 @@ export function AccessoryForm({
     // Status, disposition and coverage are the record page's and its
     // dialogs' to change, so a save here keeps what the record has.
     const input: AccessoryInput = {
-      storageLocationId: null,
+      storageLocationId: form.storageLocationId === "" ? null : Number(form.storageLocationId),
       accessoryKindId: Number(form.accessoryKindId),
       make: form.make.trim(),
       model: form.model.trim(),
@@ -817,6 +848,21 @@ export function AccessoryForm({
               />
             </div>
           )}
+          {/* 029 FR-004: a mounted accessory is where its host is. */}
+          <div data-field="storageLocationId">
+            <LocationSelect
+              value={mountedLocation !== undefined ? mountedLocation : formLocation}
+              onChange={(id) => update("storageLocationId", id == null ? "" : String(id))}
+              disabled={form.mountedOn != null && !disposed}
+              hint={
+                form.mountedOn != null && !disposed
+                  ? `It is wherever ${recordNameText(form.mountedOn)} is. Unmount it to choose another location.`
+                  : "Where this accessory is kept."
+              }
+              error={errorFor("storageLocationId")}
+              change={changeFor("storageLocationId")}
+            />
+          </div>
           {initialValues && !disposed && (
             <MountedEditor
               record={{ kind: "accessory", id: initialValues.id }}

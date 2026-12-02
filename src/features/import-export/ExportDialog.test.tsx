@@ -30,7 +30,8 @@ const browse = {
   includeDisposed: false,
   photos: "any",
   valueUpdated: "any",
-  lastVerified: "any", storageLocation: "any",
+  lastVerified: "any",
+  storageLocation: "any",
   view: "list",
   sort: DEFAULT_SORT,
 } as const;
@@ -629,7 +630,8 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         groupBy: "type",
         sort,
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -661,7 +663,8 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         photos: "any",
         sort: DEFAULT_SORT,
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -795,7 +798,8 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
         photos: "without",
         sort: DEFAULT_SORT,
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       },
     });
   });
@@ -830,7 +834,11 @@ describe("ExportDialog with the date filters (023 US2-5)", () => {
     expect(await description()).toContain("Active firearms whose value is out of date.");
     expect(importExportService.getExportScope).toHaveBeenCalledWith(expect.anything(), {
       scope: "filtered",
-      filter: expect.objectContaining({ valueUpdated: "over", lastVerified: "any", storageLocation: "any" }),
+      filter: expect.objectContaining({
+        valueUpdated: "over",
+        lastVerified: "any",
+        storageLocation: "any",
+      }),
     });
   });
 

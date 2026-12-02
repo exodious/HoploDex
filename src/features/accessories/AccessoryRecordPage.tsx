@@ -5,6 +5,7 @@ import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
 import { useAccessoryKinds, useCollection } from "../app/collectionStore";
+import { useLocationName } from "../locations/useHostLocation";
 import { useNavigation } from "../app/navigation";
 import { RunningHead } from "../app/RunningHead";
 import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
@@ -51,6 +52,7 @@ function failureMessage(e: unknown, fallback: string): string {
  * coverage, and (006 US2) its "Mounted on" chain and Mounted section. */
 export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const scope = useSessionScope();
+  const locationName = useLocationName();
   const {
     accessoriesById,
     policiesById,
@@ -356,6 +358,8 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
               <Fact label="Make">{accessory.make}</Fact>
               <Fact label="Model">{accessory.model}</Fact>
               <Fact label="Serial number">{accessory.serialNumber}</Fact>
+              {/* 029 FR-004, FR-006: where it is kept. */}
+              <Fact label="Storage location">{locationName(accessory.storageLocationId)}</Fact>
               <Fact label="Caliber">{accessory.caliber}</Fact>
               <Fact label="Cartridge">{accessory.cartridge}</Fact>
             </dl>

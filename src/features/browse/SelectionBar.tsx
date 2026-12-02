@@ -2,8 +2,14 @@ import { useEffect, useState } from "react";
 import { Button, ConfirmDialog, useToast } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import type { RecordRef } from "../mounts/types";
+import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
+import {
+  moveToStorageLocation,
+  restoreStorageLocations,
+} from "../locations/storageLocationService";
+import { movedText } from "../locations/words";
+import { useStorageLocations } from "../app/collectionStore";
 import { markVerified, restoreVerified } from "../review/reviewService";
-import type { VerifiedChange } from "../review/types";
 import { useSessionScope } from "../session/sessionScope";
 import { markedText } from "./reviewWords";
 import { selectedRecords, type Selection } from "./selection";
@@ -20,8 +26,10 @@ export interface SelectionBarProps {
 
 interface Result {
   text: string;
-  /** What Undo puts back; none once undone. */
-  changes: VerifiedChange[] | null;
+  /** Puts back what the action changed; none once undone. */
+  undo: (() => Promise<unknown>) | null;
+  /** What to say when it can't be put back. */
+  undoFailure: string;
 }
 
 function records(n: number): string {
@@ -36,7 +44,9 @@ function records(n: number): string {
 export function SelectionBar({ selection, listed, isDisposed, onChanged }: SelectionBarProps) {
   const scope = useSessionScope();
   const notify = useToast();
+  const { locations } = useStorageLocations();
   const [confirming, setConfirming] = useState<number | null>(null);
+  const [moving, setMoving] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const count = selection.selected.size;
@@ -53,7 +63,11 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     try {
       const out = await markVerified(scope, chosen);
       selection.clear();
-      setResult({ text: markedText(out), changes: out.changes });
+      setResult({
+        text: markedText(out),
+        undo: () => restoreVerified(scope, out.changes),
+        undoFailure: "The dates couldn't be put back.",
+      });
       await onChanged();
     } catch (e) {
       notify(
@@ -65,14 +79,36 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     }
   }
 
-  async function undo(changes: VerifiedChange[]) {
+  /** 029 FR-005: the chosen records, and what is mounted on them, to a location. */
+  async function move(storageLocationId: number | null) {
     setBusy(true);
     try {
-      await restoreVerified(scope, changes);
-      setResult({ text: "Undone.", changes: null });
+      const out = await moveToStorageLocation(scope, chosen, storageLocationId);
+      const place =
+        locations.find((l) => l.id === storageLocationId)?.name ?? "no storage location";
+      setMoving(false);
+      selection.clear();
+      setResult({
+        text: movedText(out, place),
+        undo: () => restoreStorageLocations(scope, out.changes),
+        undoFailure: "The records couldn't be put back.",
+      });
       await onChanged();
     } catch (e) {
-      notify(e instanceof CommandFailure ? e.message : "The dates couldn't be put back.", "error");
+      notify(e instanceof CommandFailure ? e.message : "The records couldn't be moved.", "error");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function undo(result: Result) {
+    setBusy(true);
+    try {
+      await result.undo?.();
+      setResult({ text: "Undone.", undo: null, undoFailure: "" });
+      await onChanged();
+    } catch (e) {
+      notify(e instanceof CommandFailure ? e.message : result.undoFailure, "error");
     } finally {
       setBusy(false);
     }
@@ -105,6 +141,16 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           >
             Mark verified
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="folder"
+            disabled={busy || active.length === 0}
+            title={active.length === 0 ? "Only disposed records are selected" : undefined}
+            onClick={() => setMoving(true)}
+          >
+            Move to location…
+          </Button>
           {count < listed.length && (
             <Button size="sm" variant="secondary" onClick={selection.selectAll}>
               Select all {listed.length}
@@ -115,17 +161,25 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           </Button>
         </>
       ) : (
-        result?.changes && (
+        result?.undo && (
           <Button
             size="sm"
             variant="secondary"
             icon="revert"
             disabled={busy}
-            onClick={() => void undo(result.changes!)}
+            onClick={() => void undo(result)}
           >
             Undo
           </Button>
         )
+      )}
+      {moving && (
+        <MoveToLocationDialog
+          open
+          onOpenChange={(open) => !open && setMoving(false)}
+          chosen={chosen}
+          onMove={move}
+        />
       )}
       {shown && (
         <ConfirmDialog

@@ -8,9 +8,14 @@ import { NO_STORAGE_LOCATION } from "./types";
 const NONE = "none";
 const NEW = "new";
 
-export type LocationSelectProps = Omit<SelectProps, "value" | "onValueChange" | "options"> & {
-  /** The chosen location's id; `null` is no location. */
-  value: number | null;
+export type LocationSelectProps = Omit<
+  SelectProps,
+  "value" | "onValueChange" | "options" | "label"
+> & {
+  label?: string;
+  /** The chosen location's id; `null` is no location, and `undefined` nothing
+   * chosen yet, which shows the placeholder. */
+  value: number | null | undefined;
   onChange: (id: number | null) => void;
   /** Left out of the choices, such as a location being deleted. */
   except?: number;
@@ -43,7 +48,7 @@ export function LocationSelect({
       <Select
         {...props}
         label={label}
-        value={value == null ? NONE : String(value)}
+        value={value === undefined ? undefined : value === null ? NONE : String(value)}
         onValueChange={(next) => {
           if (next === NEW) setAdding(true);
           else onChange(next === NONE ? null : Number(next));

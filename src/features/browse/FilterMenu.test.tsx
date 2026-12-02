@@ -16,7 +16,13 @@ function renderMenu(filters: Filters, noun: "firearms" | "accessories" = "firear
 describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
   // 021 FR-006, SC-004: the button says how many filters are on.
   it("names how many filters are on, on screen and in its accessible name", () => {
-    renderMenu({ includeDisposed: false, photos: "any", valueUpdated: "any", lastVerified: "any", storageLocation: "any" });
+    renderMenu({
+      includeDisposed: false,
+      photos: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+      storageLocation: "any",
+    });
     const none = screen.getByRole("button", { name: "Filter, None" });
     expect(none).toHaveTextContent("FilterNone");
   });
@@ -27,7 +33,8 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
         includeDisposed: false,
         photos: "any",
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       }),
     ).toBe(0);
     expect(
@@ -35,21 +42,35 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
         includeDisposed: false,
         photos: "without",
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       }),
     ).toBe(1);
     expect(
-      filtersOn({ includeDisposed: true, photos: "any", valueUpdated: "any", lastVerified: "any", storageLocation: "any" }),
+      filtersOn({
+        includeDisposed: true,
+        photos: "any",
+        valueUpdated: "any",
+        lastVerified: "any",
+        storageLocation: "any",
+      }),
     ).toBe(1);
     expect(
       filtersOn({
         includeDisposed: true,
         photos: "with",
         valueUpdated: "any",
-        lastVerified: "any", storageLocation: "any",
+        lastVerified: "any",
+        storageLocation: "any",
       }),
     ).toBe(2);
-    renderMenu({ includeDisposed: true, photos: "with", valueUpdated: "any", lastVerified: "any", storageLocation: "any" });
+    renderMenu({
+      includeDisposed: true,
+      photos: "with",
+      valueUpdated: "any",
+      lastVerified: "any",
+      storageLocation: "any",
+    });
     expect(screen.getByRole("button", { name: "Filter, 2 on" })).toHaveTextContent("Filter2 on");
   });
 
@@ -57,7 +78,13 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
   it("holds the disposed and photo choices with the current ones checked", async () => {
     const user = userEvent.setup();
     renderMenu(
-      { includeDisposed: false, photos: "without", valueUpdated: "any", lastVerified: "any", storageLocation: "any" },
+      {
+        includeDisposed: false,
+        photos: "without",
+        valueUpdated: "any",
+        lastVerified: "any",
+        storageLocation: "any",
+      },
       "accessories",
     );
     await user.click(screen.getByRole("button", { name: "Filter, 1 on" }));
@@ -86,7 +113,8 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       includeDisposed: false,
       photos: "any",
       valueUpdated: "any",
-      lastVerified: "any", storageLocation: "any",
+      lastVerified: "any",
+      storageLocation: "any",
     });
     screen.getByRole("button", { name: "Filter, None" }).focus();
     await user.keyboard("{Enter}");
@@ -105,7 +133,8 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       includeDisposed: false,
       photos: "any",
       valueUpdated: "any",
-      lastVerified: "any", storageLocation: "any",
+      lastVerified: "any",
+      storageLocation: "any",
     });
     await user.click(screen.getByRole("button", { name: "Filter, None" }));
     await user.click(await screen.findByRole("menuitemradio", { name: "Show" }));
@@ -119,7 +148,8 @@ describe("FilterMenu's date choices (023 US2-1, US4-2)", () => {
     includeDisposed: false,
     photos: "any",
     valueUpdated: "any",
-    lastVerified: "any", storageLocation: "any",
+    lastVerified: "any",
+    storageLocation: "any",
   } as const;
 
   it("offers each date's Any and Over <period> ago, worded with the database's periods", async () => {
