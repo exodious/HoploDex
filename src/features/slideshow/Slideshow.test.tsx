@@ -40,6 +40,7 @@ vi.mock("../../services/tauriClient", async (importOriginal) => ({
 function firearm(id: number, over: Partial<FirearmSummary> = {}): FirearmSummary {
   return {
     id,
+    storageLocationId: null,
     make: "Make",
     model: `Firearm ${id}`,
     nickname: null,
@@ -68,6 +69,7 @@ function firearm(id: number, over: Partial<FirearmSummary> = {}): FirearmSummary
 
 const optic: AccessorySummary = {
   id: 1,
+  storageLocationId: null,
   accessoryKindId: 1,
   kindName: "Optic",
   genericThumbnailKey: "optic",
