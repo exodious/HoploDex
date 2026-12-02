@@ -26,7 +26,7 @@ Five new commands, all scoped ([contracts/tauri-commands.md](contracts/tauri-com
 
 **Language/Version**: Rust (edition 2024), TypeScript with React 18
 **Primary Dependencies**: none added (rusqlite with SQLCipher, already linked)
-**Storage**: the open database only. No schema change, so no migration step, no `released.txt` change and no human-seed column. The other database is read, never written; an older-layout one is read through 031's temporary encrypted copy in the app's cache folder, securely deleted at close and at the next start ([research.md §1](research.md))
+**Storage**: the open database only. No schema change, so no migration step, no `released.txt` change and no human-seed column (the seed's "Shared collection" still gains a firearm scheduled on a policy "Main collection" lacks, for the screenshot walk's policies step). The other database is read, never written; an older-layout one is read through 031's temporary encrypted copy in the app's cache folder, securely deleted at close and at the next start ([research.md §1](research.md))
 **Testing**: Rust integration tests against real SQLCipher databases made by the app's own code (`src-tauri/tests/import_*.rs`, with `restore_*.rs` kept green), Vitest for the dialog, WebdriverIO E2E for the journey, the passphrase cases and locking
 **Target Platform**: Linux, macOS, Windows (the tests run on all three: Linux in the dev container, macOS and Windows on the VMs)
 **Project Type**: desktop app (Tauri 2)

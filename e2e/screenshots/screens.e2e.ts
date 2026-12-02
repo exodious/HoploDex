@@ -1006,7 +1006,8 @@ for (const theme of ["Light", "Dark"] as const) {
 
       // 032 contracts/ui.md: importing from another database. The seeded
       // "Shared collection" holds the same records as this one, so each is
-      // already here.
+      // already here, but for a Marlin scheduled on a policy this database
+      // lacks.
       await openDialog("Import");
       await clickEl('input[type="radio"][value="database"]');
       await $(".hd-restore-backups").waitForExist();
@@ -1042,6 +1043,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await $(".hd-restore-question").waitForExist({ timeout: 10000 });
       await settle();
       await shot(`128-import-database-policies-${suffix}`, { fullPage: true });
+      await clickButton("Back");
       await clickButton("Cancel");
       await $('[role="dialog"]').waitForExist({ reverse: true });
 
