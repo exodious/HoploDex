@@ -1,0 +1,62 @@
+import { useState } from "react";
+import { Select } from "../../components";
+import type { SelectProps } from "../../components";
+import { useStorageLocations } from "../app/collectionStore";
+import { LocationFormDialog } from "./LocationFormDialog";
+import { NO_STORAGE_LOCATION } from "./types";
+
+const NONE = "none";
+const NEW = "new";
+
+export type LocationSelectProps = Omit<SelectProps, "value" | "onValueChange" | "options"> & {
+  /** The chosen location's id; `null` is no location. */
+  value: number | null;
+  onChange: (id: number | null) => void;
+  /** Left out of the choices, such as a location being deleted. */
+  except?: number;
+  /** Offer "New storage location…" (029 FR-002). On by default. */
+  canAdd?: boolean;
+};
+
+/** One storage location, or none, chosen from a list that can add a new one
+ * (029 FR-002). The same control on the record forms, the location filter
+ * dialogs and the delete dialog, so each says "No storage location" alike. */
+export function LocationSelect({
+  value,
+  onChange,
+  except,
+  canAdd = true,
+  label = "Storage location",
+  ...props
+}: LocationSelectProps) {
+  const { locations } = useStorageLocations();
+  const [adding, setAdding] = useState(false);
+  const options = [
+    { value: NONE, label: NO_STORAGE_LOCATION },
+    ...locations
+      .filter((location) => location.id !== except)
+      .map((location) => ({ value: String(location.id), label: location.name })),
+    ...(canAdd ? [{ value: NEW, label: "New storage location…" }] : []),
+  ];
+  return (
+    <>
+      <Select
+        {...props}
+        label={label}
+        value={value == null ? NONE : String(value)}
+        onValueChange={(next) => {
+          if (next === NEW) setAdding(true);
+          else onChange(next === NONE ? null : Number(next));
+        }}
+        options={options}
+      />
+      {canAdd && (
+        <LocationFormDialog
+          open={adding}
+          onOpenChange={setAdding}
+          onSaved={(saved) => onChange(saved.id)}
+        />
+      )}
+    </>
+  );
+}

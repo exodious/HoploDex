@@ -42,6 +42,7 @@ function initialBrowseState(): BrowseState {
     photos: "any",
     valueUpdated: "any",
     lastVerified: "any",
+    storageLocation: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };
@@ -56,6 +57,7 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
     photos: "any",
     valueUpdated: "any",
     lastVerified: "any",
+    storageLocation: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };

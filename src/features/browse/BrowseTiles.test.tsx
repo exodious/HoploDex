@@ -21,6 +21,7 @@ vi.mock("./FirearmThumbnail", async () => {
 
 function summary(overrides: Partial<FirearmSummary>): FirearmSummary {
   return {
+    storageLocationId: null,
     id: 1,
     make: "Glock",
     model: "17",

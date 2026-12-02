@@ -66,6 +66,7 @@ vi.mock("../media/DocumentList", () => ({
 vi.mock("../browse/FirearmThumbnail", () => ({ FirearmThumbnail: () => null }));
 
 const optic: AccessoryDetail = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   make: "Leupold",

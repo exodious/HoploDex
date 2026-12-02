@@ -56,6 +56,7 @@ const blanketInForce: BlanketSummary = {
 // a firearm is, and is listed with the scheduled firearms by `RecordName`.
 function accessorySummary(id: number, overrides: Partial<AccessorySummary> = {}): AccessorySummary {
   return {
+    storageLocationId: null,
     id,
     accessoryKindId: 1,
     kindName: "Optic",
@@ -83,6 +84,7 @@ function accessorySummary(id: number, overrides: Partial<AccessorySummary> = {})
 
 function firearmSummary(id: number, overrides: Partial<FirearmSummary> = {}): FirearmSummary {
   return {
+    storageLocationId: null,
     id,
     make: "Colt",
     model: `Model ${id}`,

@@ -56,6 +56,7 @@ vi.mock("../review/reviewService", () => ({
 }));
 
 const firearm: FirearmDetail = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",

@@ -55,6 +55,7 @@ const summary = {
   insuranceWarning: "none" as const,
   insurancePolicyId: null,
   scheduledCoverageAmount: null,
+  storageLocationId: null,
   mountedOn: null,
   mountedCounts: { firearms: 0, accessories: 0 },
 };
@@ -88,6 +89,7 @@ function renderPage(
 ) {
   const changes: BrowseState[] = [];
   const browse: BrowseState = {
+    storageLocation: "any",
     query: "",
     groupBy,
     includeDisposed: false,
@@ -147,6 +149,7 @@ describe("the Group by menu (specs/005 contracts/ui-registration.md §6, FR-016)
       "Registered to",
       "How acquired",
       "Acquired from",
+      "Storage location",
     ]);
     expect(within(menu).getByRole("group", { name: "Acquisition" })).toHaveTextContent(
       /How acquiredAcquired from/,
@@ -302,6 +305,7 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
       <CollectionContext.Provider value={collection}>
         <CollectionPage
           browse={{
+            storageLocation: "any",
             query: "",
             groupBy: undefined,
             includeDisposed: false,
@@ -396,6 +400,7 @@ describe("with thousands of firearms", () => {
     let regroup: (groupBy: BrowseState["groupBy"]) => void = () => {};
     function Harness() {
       const [browse, setBrowse] = useState<BrowseState>({
+        storageLocation: "any",
         query: "",
         groupBy: undefined,
         includeDisposed: false,
@@ -507,6 +512,7 @@ function renderFiltered(
       photos: "any",
       valueUpdated: "any",
       lastVerified: "any",
+      storageLocation: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -600,6 +606,7 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       photos: "any",
       valueUpdated: "any",
       lastVerified: "any",
+      storageLocation: "any",
       view: "tile",
       sort: DEFAULT_SORT,
     });
@@ -708,6 +715,7 @@ describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
 
   function Harness({ open }: { open: (route: unknown) => void }) {
     const [browse, setBrowse] = useState<BrowseState>({
+      storageLocation: "any",
       query: "",
       groupBy: undefined,
       includeDisposed: false,

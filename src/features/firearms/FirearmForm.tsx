@@ -1475,6 +1475,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     const weightTenths = weight.ok ? weight.value : null;
 
     const input: FirearmInput = {
+      storageLocationId: null,
       make: form.make.trim(),
       model: form.model.trim(),
       nickname: blankToNull(form.nickname),

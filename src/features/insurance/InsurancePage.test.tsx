@@ -57,6 +57,7 @@ const rider: InsurancePolicy = {
 };
 
 const colt: FirearmSummary = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -84,6 +85,7 @@ const colt: FirearmSummary = {
 
 function accessory(id: number, overrides: Partial<AccessorySummary>): AccessorySummary {
   return {
+    storageLocationId: null,
     id,
     accessoryKindId: 1,
     kindName: "Optic",

@@ -77,6 +77,7 @@ function exportFilter(browse: BrowseState, firearms: { status: string }[]) {
     sort: browse.sort,
     valueUpdated: browse.valueUpdated,
     lastVerified: browse.lastVerified,
+    storageLocation: browse.storageLocation,
   };
   const disposedCount = firearms.filter((f) => f.status === "disposed").length;
   const filterActive = narrows(query, browse) || (!browse.includeDisposed && disposedCount > 0);

@@ -92,6 +92,7 @@ const policy: InsurancePolicy = {
 };
 
 const summary: FirearmSummary = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -130,6 +131,7 @@ const uninsured: FirearmSummary = {
 };
 
 const detail: FirearmDetail = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -182,6 +184,7 @@ const detail: FirearmDetail = {
 };
 
 const opticSummary: AccessorySummary = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   kindName: "Optic",
@@ -206,6 +209,7 @@ const opticSummary: AccessorySummary = {
 };
 
 const opticDetail: AccessoryDetail = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   make: "Leupold",

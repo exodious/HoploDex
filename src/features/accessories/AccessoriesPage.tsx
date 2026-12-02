@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Checkbox, Icon, SegmentedControl } from "../../components";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
-import { useCollection } from "../app/collectionStore";
+import { useCollection, useStorageLocations } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { CoverageCell } from "../browse/CoverageCell";
 import { FirearmThumbnail } from "../browse/FirearmThumbnail";
@@ -26,6 +26,7 @@ import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/s
 import { SortMenu } from "../browse/SortMenu";
 import { ACCESSORY_SORT_OPTIONS } from "../browse/types";
 import type { ListSort, SortBy } from "../browse/types";
+import type { StorageLocationFilter } from "../locations/types";
 import { hasAny } from "../mounts/recordCounts";
 import { RecordName } from "../mounts/RecordName";
 import type { RecordRef } from "../mounts/types";
@@ -46,6 +47,7 @@ export interface AccessoryBrowseState {
   /** 023 FR-014. */
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
+  storageLocation: StorageLocationFilter;
   view: "list" | "tile";
   sort: ListSort;
 }
@@ -91,6 +93,7 @@ const GROUP_BY_OPTIONS: GroupByOption<AccessoryGroupBy>[] = [
   { value: "acquisition_type", label: "How acquired" },
   { value: "acquisition_source", label: "Acquired from" },
   { value: "mounted_on", label: "Mounted on" },
+  { value: "storage_location", label: "Storage location" },
 ];
 
 /** An accessory's name (006 FR-005) as one string. */
@@ -104,6 +107,7 @@ function nameOf(accessory: AccessorySummary): string {
 export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps) {
   const scope = useSessionScope();
   const { accessories, loaded, revision, refresh, reviewPeriods } = useCollection();
+  const storageLocations = useStorageLocations();
   const { open, openDialog } = useNavigation();
   // The list as fetched, with whether its search or photo choice narrowed it
   // (021 FR-009, FR-013: the heading follows the list it describes).
@@ -129,12 +133,28 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
       browse.sort,
       browse.valueUpdated,
       browse.lastVerified,
+      browse.storageLocation,
     ]),
   );
 
   function update(patch: Partial<AccessoryBrowseState>) {
     onBrowseChange({ ...browse, ...patch });
   }
+
+  // 029 FR-006: a filtered location that is deleted goes back to "Any".
+  const filteredLocation =
+    typeof browse.storageLocation === "object" ? browse.storageLocation.at : undefined;
+  useEffect(() => {
+    if (
+      loaded &&
+      filteredLocation !== undefined &&
+      !storageLocations.locations.some((l) => l.id === filteredLocation)
+    ) {
+      onBrowseChange({ ...browse, storageLocation: "any" });
+    }
+    // `browse` and `onBrowseChange` change with every choice; only a deleted location matters.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, filteredLocation, storageLocations]);
 
   useEffect(() => {
     let cancelled = false;
@@ -148,6 +168,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         sort: browse.sort,
         valueUpdated: browse.valueUpdated,
         lastVerified: browse.lastVerified,
+        storageLocation: browse.storageLocation,
       })
       .then((result) => {
         if (cancelled) return;
@@ -158,6 +179,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             photos: browse.photos,
             valueUpdated: browse.valueUpdated,
             lastVerified: browse.lastVerified,
+            storageLocation: browse.storageLocation,
           }),
         });
         setSortedBy(browse.sort.by);
@@ -183,6 +205,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     browse.sort,
     browse.valueUpdated,
     browse.lastVerified,
+    browse.storageLocation,
     revision,
   ]);
 
@@ -196,6 +219,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     photos: browse.photos,
     valueUpdated: browse.valueUpdated,
     lastVerified: browse.lastVerified,
+    storageLocation: browse.storageLocation,
   };
   const anyFilterOn = filtersOn(filters) > 0;
   const reviewLines = useMemo(
@@ -308,6 +332,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           noun="accessories"
           periods={reviewPeriods ?? DEFAULT_PERIODS}
           {...filters}
+          locations={storageLocations.locations}
           onChange={update}
         />
         <ResetAllButton

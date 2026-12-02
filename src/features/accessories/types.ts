@@ -2,6 +2,7 @@
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
 import type { InsuranceWarning, ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
+import type { StorageLocationFilter } from "../locations/types";
 import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
@@ -47,6 +48,8 @@ export type AccessoryInput = {
   dispositionPrice: number | null;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
+  /** 029 FR-004: where it is kept; `null` = no location. Ignored on save while it is mounted. */
+  storageLocationId: number | null;
   /** 006 FR-010; same errors as FirearmInput's. */
   mountedOn: RecordRef | null;
 };
@@ -72,7 +75,8 @@ export type AccessoryGroupBy =
   | "cartridge"
   | "acquisition_type"
   | "acquisition_source"
-  | "mounted_on";
+  | "mounted_on"
+  | "storage_location";
 
 export type ListAccessoriesInput = {
   /** 006 FR-018: every text field; 1-2 chars use LIKE. */
@@ -87,6 +91,8 @@ export type ListAccessoriesInput = {
   /** 023 FR-014. */
   valueUpdated?: ReviewFilter;
   lastVerified?: ReviewFilter;
+  /** 029 FR-006. */
+  storageLocation?: StorageLocationFilter;
 };
 
 export type AccessorySummary = {
@@ -110,6 +116,8 @@ export type AccessorySummary = {
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
+  /** 029 FR-004: where it is kept; `null` = no location. */
+  storageLocationId: number | null;
   /** Direct host only (006 FR-013). */
   mountedOn: RecordLabel | null;
   /** 006 FR-016: everything below it, at any depth, by kind. */

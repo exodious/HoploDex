@@ -90,6 +90,7 @@ async function nameIt(user: ReturnType<typeof userEvent.setup>) {
 }
 
 const saved: Accessory = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   make: "Leupold",

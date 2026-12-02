@@ -48,6 +48,7 @@ const accessory = { record: { kind: "accessory" as const, id: 2 }, unattached: t
 
 function firearm(overrides: Partial<Firearm> = {}): Firearm {
   return {
+    storageLocationId: null,
     id: 1,
     make: "Colt",
     model: "Python",

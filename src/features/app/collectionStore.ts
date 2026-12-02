@@ -8,6 +8,7 @@ import type {
   RegistrationClassesOutput,
 } from "../firearms/types";
 import type { InsurancePolicy, ValueSummary } from "../insurance/types";
+import type { ListStorageLocationsOutput } from "../locations/types";
 
 /**
  * Everything the app shows about the collection as a whole: every firearm's
@@ -28,6 +29,9 @@ export interface CollectionState {
   /** 023 FR-013: the periods the summaries' flags use; unknown until the lists
    * first load. */
   reviewPeriods?: ReviewPeriods;
+  /** 029 FR-002: the storage locations by name, with what is kept at each; unknown
+   * until the collection first loads. */
+  storageLocations?: ListStorageLocationsOutput;
   policies: InsurancePolicy[];
   policiesById: Map<number, InsurancePolicy>;
   /** 004 FR-017: the fixed action list and
@@ -68,6 +72,18 @@ export function useCollection(): CollectionState {
   const state = useContext(CollectionContext);
   if (!state) throw new Error("useCollection must be used inside CollectionProvider");
   return state;
+}
+
+/** Before the list has loaded, or outside a provider: no locations. */
+export const NO_STORAGE_LOCATIONS: ListStorageLocationsOutput = {
+  locations: [],
+  unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+};
+
+/** The storage locations, for a view that may render on its own (as the
+ * tests do): none without a provider, rather than an error. */
+export function useStorageLocations(): ListStorageLocationsOutput {
+  return useContext(CollectionContext)?.storageLocations ?? NO_STORAGE_LOCATIONS;
 }
 
 /** Before the list has loaded, or outside a provider: no actions to offer. */

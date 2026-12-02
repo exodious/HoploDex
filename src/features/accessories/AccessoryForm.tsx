@@ -614,6 +614,7 @@ export function AccessoryForm({
     // Status, disposition and coverage are the record page's and its
     // dialogs' to change, so a save here keeps what the record has.
     const input: AccessoryInput = {
+      storageLocationId: null,
       accessoryKindId: Number(form.accessoryKindId),
       make: form.make.trim(),
       model: form.model.trim(),
