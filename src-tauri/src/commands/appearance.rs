@@ -1,7 +1,8 @@
-//! The page's color mode and layout, kept in `machine.json` because the main
-//! web view keeps no storage (code scanning alert `plaintext-lifetime/cwe-922`).
-//! Unscoped: it touches no database. The page reads it at start from
-//! `window.__HOPLODEX_APPEARANCE__`, which `main.rs` sets.
+//! The page's color mode, layout and slideshow options, kept in
+//! `machine.json` because the main web view keeps no storage (code scanning
+//! alert `plaintext-lifetime/cwe-922`). Unscoped: it touches no database. The
+//! page reads it at start from `window.__HOPLODEX_APPEARANCE__`, which
+//! `main.rs` sets.
 
 use tauri::State;
 

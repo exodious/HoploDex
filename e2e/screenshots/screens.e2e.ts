@@ -456,6 +456,58 @@ for (const theme of ["Light", "Dark"] as const) {
       await clickButton("Clear selection");
     });
 
+    it("the slideshow, its controls, caption and options (030)", async () => {
+      // A fixed random source, so each run shows the same photos.
+      await browser.execute(() => {
+        const page = window as unknown as { __random?: () => number };
+        page.__random = Math.random;
+        Math.random = () => 0;
+      });
+      await clickButton("Slideshow");
+      await browser.execute(() => {
+        Math.random = (window as unknown as { __random: () => number }).__random;
+      });
+      const photo = () =>
+        browser.waitUntil(
+          () =>
+            browser.execute(() => {
+              const img = document.querySelector<HTMLImageElement>("img[data-photo]");
+              return Boolean(img?.complete && img.naturalWidth > 0);
+            }),
+          { timeoutMsg: "the slideshow showed no photo" },
+        );
+      await photo();
+      await browser.keys([" "]);
+      // At rest the photo is alone; any key or pointer move brings the controls.
+      await browser.waitUntil(
+        async () => (await $(".hd-show").getAttribute("data-controls")) === "hidden",
+        { timeout: 8000, timeoutMsg: "the slideshow's controls never faded" },
+      );
+      await settle();
+      await shot(`116-slideshow-photo-alone-${suffix}`);
+
+      await browser.keys(["i"]);
+      await $(".hd-show__caption").waitForExist();
+      await settle();
+      await shot(`117-slideshow-caption-and-controls-${suffix}`);
+
+      await openMenu(".hd-show__options");
+      await settle();
+      await shot(`118-slideshow-options-${suffix}`);
+      await pressEscape();
+
+      // The window's minimum width: the caption and the buttons stay apart.
+      await resizeWindow(800, SCREENSHOT_WINDOW.height);
+      await browser.keys(["Shift"]);
+      await settle();
+      await shot(`119-slideshow-minimum-width-${suffix}`);
+      await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
+
+      await browser.keys(["Shift"]);
+      await clickButton("Close");
+      await $$(".hd-row__name")[0].waitForExist();
+    });
+
     it("firearm record and its dialogs", async () => {
       await openRecord(RECORD);
       await shot(`04-record-${suffix}`, { fullPage: true });

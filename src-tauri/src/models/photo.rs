@@ -213,6 +213,14 @@ impl Photo {
     }
 }
 
+/// A photo and whose it is, and nothing else of it: how the slideshow learns
+/// which photos there are (030 research.md §2).
+#[derive(Debug, Clone, Serialize)]
+pub struct PhotoRef {
+    pub id: i64,
+    pub owner: RecordRef,
+}
+
 /// The frontend-facing DTO for a photo — omits `original_bytes` (only ever
 /// needed server-side for export) to keep `list_photos`/`add_photo`
 /// payloads small.

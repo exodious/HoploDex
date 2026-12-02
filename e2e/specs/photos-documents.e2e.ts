@@ -9,6 +9,7 @@ import {
   addFirearm,
   attachFile,
   back,
+  backLinkShown,
   browser,
   clickButton,
   dropFiles,
@@ -19,11 +20,14 @@ import {
   invokeCommand,
   invokeFailure,
   listedNames,
+  openMenu,
+  pressEscape,
   scratchDocuments,
   search,
   selectOption,
   settle,
   switchDatabase,
+  windowIsFullScreen,
 } from "../support/ui";
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createAccessory } from "../support/accessories";
@@ -712,5 +716,221 @@ describe("021 US5 - Filter the Accessories Page the Same Way", () => {
       ["E2EPhotoFilter Optic · Optic", "E2EPhotoFilter Sling · Sling"],
       "after Reset all",
     );
+  });
+});
+
+// Feature 030's journeys, one per story (030 plan.md Test Levels). The describes
+// share their records and one slideshow, in order. The order itself, the
+// controls' fading and the caption's color are Vitest.
+const MAKE = "E2ESlideshow";
+
+/** The id of the photo on screen, once one is up. */
+async function photoOnScreen(): Promise<string> {
+  await $("[data-photo]").waitForExist({ timeout: 8000 });
+  return (await $("[data-photo]").getAttribute("data-photo")) ?? "";
+}
+
+/** Waits for a photo other than `before` to come on screen, and returns it. */
+async function nextPhoto(before: string, timeout = 8000): Promise<string> {
+  await browser.waitUntil(async () => (await photoOnScreen()) !== before, {
+    timeout,
+    timeoutMsg: `the slideshow stayed on photo ${before}`,
+  });
+  return photoOnScreen();
+}
+
+/** The name the photo on screen belongs to. */
+async function photoName(): Promise<string> {
+  return (await $("img.hd-show__photo[data-photo]").getAttribute("alt")) ?? "";
+}
+
+/** Picks `item` of the Options menu's group `group`. */
+async function slideshowOption(group: string, item: string) {
+  await openMenu(".hd-show__options");
+  await browser.waitUntil(
+    () =>
+      browser.execute(
+        (wanted: string, label: string) => {
+          const found = [...document.querySelectorAll('[role="menu"] [role="group"]')]
+            .find(
+              (g) =>
+                document.getElementById(g.getAttribute("aria-labelledby") ?? "")?.textContent ===
+                wanted,
+            )
+            ?.querySelectorAll<HTMLElement>('[role="menuitemradio"]');
+          const choice = [...(found ?? [])].find((m) => m.textContent?.trim() === label);
+          choice?.click();
+          return Boolean(choice);
+        },
+        group,
+        item,
+      ),
+    { timeout: 5000, timeoutMsg: `no "${item}" under "${group}" in Options` },
+  );
+  await browser.waitUntil(async () => !(await $('[role="menu"]').isExisting()), {
+    timeoutMsg: "the Options menu never closed",
+  });
+}
+
+async function captionLines(): Promise<string[]> {
+  return browser.execute(() =>
+    [...(document.querySelector(".hd-show__caption")?.children ?? [])].map(
+      (child) => child.textContent ?? "",
+    ),
+  );
+}
+
+async function waitForFullScreen(wanted: boolean) {
+  await browser.waitUntil(async () => (await windowIsFullScreen()) === wanted, {
+    timeout: 10000,
+    timeoutMsg: `the window never ${wanted ? "entered" : "left"} full screen`,
+  });
+}
+
+describe("030 US1 - Watch the Collection as a Slideshow", () => {
+  before(async () => {
+    await switchDatabase();
+    await createDatabase({ name: "Slideshow" });
+    for (const [model, serial] of [
+      ["First", "SS-SERIAL-1"],
+      ["Second", "SS-SERIAL-2"],
+      ["Bare", "SS-SERIAL-3"],
+    ]) {
+      await addFirearm({ make: MAKE, model, caliber: "9mm", type: "Handgun", serial });
+      if (model !== "Bare") await addPhotoHere();
+      await back();
+    }
+    await createAccessory({ kind: "Optic", make: MAKE, model: "Optic" });
+    await goTo("Accessories");
+    await clickButton("Add accessory");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("Kind", "Sling");
+    await fill("Make", MAKE);
+    await fill("Model", "Sling");
+    await clickButton("Save");
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    await addPhotoHere();
+    await goTo("Collection");
+  });
+
+  // 030 US1-1, US1-2: it plays by itself, over firearms with photos alone.
+  it("starts from the collection and moves on by itself, past firearms without photos", async () => {
+    await clickButton("Slideshow");
+    const first = await photoOnScreen();
+    await expect($(".hd-topbar")).not.toBeDisplayed();
+    // 030 FR-008: dark under the app's light theme too, its controls' text light.
+    const underLight = await browser.execute(() => {
+      document.documentElement.setAttribute("data-theme", "light");
+      const color = getComputedStyle(document.querySelector(".hd-show__options")!).color;
+      document.documentElement.removeAttribute("data-theme");
+      return color;
+    });
+    expect(underLight).toBe("rgb(230, 233, 236)");
+    // The photo decoded: a refused blob URL would leave it empty.
+    await browser.waitUntil(
+      () =>
+        browser.execute(
+          () =>
+            (document.querySelector<HTMLImageElement>("img[data-photo]")?.naturalWidth ?? 0) > 0,
+        ),
+      { timeoutMsg: "the photo never rendered" },
+    );
+    const names = [await photoName()];
+    await slideshowOption("Time per photo", "5 seconds");
+    const second = await nextPhoto(first, 15000);
+    names.push(await photoName());
+    await nextPhoto(second, 15000);
+    names.push(await photoName());
+    // Two firearms with photos take turns; the third, without, never shows.
+    expect(names[1]).not.toBe(names[0]);
+    expect(names[2]).toBe(names[0]);
+    expect([...new Set(names)].sort()).toEqual([`${MAKE} First`, `${MAKE} Second`]);
+  });
+});
+
+describe("030 US2 - Move Through It by Hand", () => {
+  // 030 US2-1, US2-2, US2-4, US2-7, US2-8.
+  it("goes forward and back by key, pauses, fills the screen and closes", async () => {
+    await browser.keys([" "]);
+    await $("button=Play").waitForExist();
+    const first = await photoOnScreen();
+    await browser.keys(["ArrowRight"]);
+    const second = await nextPhoto(first);
+    await browser.keys(["ArrowLeft"]);
+    expect(await nextPhoto(second)).toBe(first);
+    await browser.keys(["ArrowRight"]);
+    expect(await nextPhoto(first)).toBe(second);
+
+    expect(await windowIsFullScreen()).toBe(false);
+    await browser.keys(["f"]);
+    await waitForFullScreen(true);
+    await browser.keys(["f"]);
+    await waitForFullScreen(false);
+    // Closing ends the full screen the slideshow started.
+    await browser.keys(["f"]);
+    await waitForFullScreen(true);
+    await browser.keys(["Escape"]);
+    await expect($(".hd-show")).not.toExist();
+    await waitForFullScreen(false);
+    await expect($("h1=Collection")).toBeDisplayed();
+  });
+});
+
+describe("030 US3 - See What a Photo Is, and Open Its Record", () => {
+  // 030 US3-1, US3-4, US3-6, US3-9. The keyboard-alone journey (030 SC-005) is
+  // AppShell.test.tsx: WebDriver's keys neither move focus nor press a button.
+  it("captions the photo, opens its record and comes back to it, paused", async () => {
+    await clickButton("Slideshow");
+    await photoOnScreen();
+    await browser.keys(["i"]);
+    await $(".hd-show__caption").waitForExist();
+    const photo = await photoOnScreen();
+    const name = await photoName();
+    expect(await captionLines()).toEqual([name, "Handgun", "Open record"]);
+    // No serial number or caliber anywhere on the screen (030 FR-020).
+    const page = await browser.execute(() => document.querySelector(".hd-show")!.innerHTML);
+    expect(page).not.toMatch(/SS-SERIAL|9mm/);
+
+    await clickButton("Open record");
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    expect((await $("#record-name").getText()).replace(/\s+/g, " ")).toBe(name);
+    expect((await backLinkShown()).label).toBe("Slideshow");
+    await pressEscape();
+    expect(await photoOnScreen()).toBe(photo);
+    await $("button=Play").waitForExist();
+    await expect($(".hd-show__caption")).toExist();
+  });
+});
+
+describe("030 US4 - Include Accessory Photos", () => {
+  // 030 US4-1, US4-2, US4-5.
+  it("shows accessory photos once Options includes them, and opens an accessory", async () => {
+    const seen = async () => {
+      const names = new Set<string>();
+      for (let i = 0; i < 6; i++) {
+        const before = await photoOnScreen();
+        names.add(await photoName());
+        await browser.keys(["ArrowRight"]);
+        await nextPhoto(before);
+      }
+      return [...names].sort();
+    };
+    expect(await seen()).toEqual([`${MAKE} First`, `${MAKE} Second`]);
+    await slideshowOption("Accessory photos", "Show");
+    expect(await seen()).toEqual([`${MAKE} First`, `${MAKE} Second`, `${MAKE} Sling`]);
+
+    while ((await photoName()) !== `${MAKE} Sling`) {
+      const before = await photoOnScreen();
+      await browser.keys(["ArrowRight"]);
+      await nextPhoto(before);
+    }
+    expect(await captionLines()).toEqual([`${MAKE} Sling`, "Sling", "Open record"]);
+    await clickButton("Open record");
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    expect((await backLinkShown()).label).toBe("Slideshow");
+    await back();
+    await photoOnScreen();
+    await clickButton("Close");
+    await expect($("h1=Collection")).toBeDisplayed();
   });
 });

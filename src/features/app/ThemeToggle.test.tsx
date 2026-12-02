@@ -36,10 +36,16 @@ describe("the color mode control", () => {
     expect(themeAttribute()).toBeNull();
     // Kept on this computer, not in the web view (code scanning alert
     // plaintext-lifetime/cwe-922).
+    const saved = (theme: string) => ({
+      theme,
+      browseView: "list",
+      slideshowSeconds: 8,
+      slideshowAccessories: false,
+    });
     expect(backend.invoke.mock.calls).toEqual([
-      ["set_appearance", { appearance: { theme: "dark", browseView: "list" } }],
-      ["set_appearance", { appearance: { theme: "light", browseView: "list" } }],
-      ["set_appearance", { appearance: { theme: "auto", browseView: "list" } }],
+      ["set_appearance", { appearance: saved("dark") }],
+      ["set_appearance", { appearance: saved("light") }],
+      ["set_appearance", { appearance: saved("auto") }],
     ]);
   });
 });

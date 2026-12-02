@@ -292,6 +292,11 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
+          {/* 030 FR-001: it starts playing at once, whatever the search and
+              filters. */}
+          <Button size="sm" icon="play" onClick={() => open({ page: "slideshow" })}>
+            Slideshow
+          </Button>
           <SegmentedControl<BrowseState["view"]>
             label="View"
             hideLabel

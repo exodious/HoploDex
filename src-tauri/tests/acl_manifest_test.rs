@@ -114,7 +114,8 @@ fn every_capability_is_for_the_main_web_view_alone() {
 }
 
 /// The page's only uses of Tauri's own commands: listening for events (the
-/// backend's, and Tauri's file drops) and setting the window's title. No
+/// backend's, and Tauri's file drops), setting the window's title, and the
+/// slideshow's full screen (030 research.md §3). No
 /// `core:default` or `dialog:default`, which grant far more; an E2E build adds
 /// `core:event:allow-emit` at run time for its specs (main.rs).
 #[test]
@@ -123,9 +124,14 @@ fn the_page_gets_only_the_plugin_permissions_it_uses() {
     for (_, capability) in capabilities() {
         granted.extend(permission_names(&capability).into_iter().filter(|p| p.contains(':')));
     }
-    let expected: BTreeSet<String> =
-        ["core:event:allow-listen", "core:event:allow-unlisten", "core:window:allow-set-title"]
-            .map(String::from)
-            .into();
+    let expected: BTreeSet<String> = [
+        "core:event:allow-listen",
+        "core:event:allow-unlisten",
+        "core:window:allow-is-fullscreen",
+        "core:window:allow-set-fullscreen",
+        "core:window:allow-set-title",
+    ]
+    .map(String::from)
+    .into();
     assert_eq!(granted, expected, "the capabilities' plugin permissions changed");
 }
