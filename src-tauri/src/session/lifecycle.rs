@@ -195,6 +195,10 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
         // It can only fail when nothing is open any more.
         close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
     }
+    // A closed restore source's copy may still be being securely deleted on
+    // its own thread, from an eviction or a lock; the exit that follows must
+    // not cut it short (031 FR-029).
+    session.wait_restore_drops(IMMEDIATE_WAIT);
 }
 
 /// Wraps a freshly opened connection for the session, warms what the first

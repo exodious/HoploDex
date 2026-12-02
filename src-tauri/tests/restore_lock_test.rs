@@ -276,6 +276,27 @@ fn a_screen_lock_leaves_another_operation_running() {
     assert!(!operation.is_cancelled());
 }
 
+// 031 FR-029: a quit returns only after the copy of a closed backup is deleted,
+// where an eviction or a lock handed that to a thread of its own, so the exit
+// that follows doesn't cut the delete short.
+#[test]
+fn a_quit_waits_for_a_closed_backups_copy_to_be_deleted() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    let world = World::new();
+    let finished = Arc::new(AtomicBool::new(false));
+    let deleting = Arc::clone(&finished);
+    world.session.spawn_tracked(move || {
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        deleting.store(true, Ordering::SeqCst);
+    });
+
+    lifecycle::quit(&world.session, &world.machine);
+
+    assert!(finished.load(Ordering::SeqCst), "the quit returned before the delete finished");
+    assert!(!world.session.is_open());
+}
+
 // 031 FR-029, SC-005: an apply that is stopped part way (a sleep, a shutdown)
 // leaves the collection exactly as it was, whatever it had written by then.
 #[test]
