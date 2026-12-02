@@ -11,9 +11,10 @@ use crate::models::firearm::{
 };
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::models::rules::{MAX_SHORT_TEXT_CHARS, check_text_length};
+use crate::models::storage_location::NO_LOCATION;
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
-use crate::services::storage_locations;
+use crate::services::storage_locations::{self, LocationFilter};
 use crate::session::scoped::ScopedSession;
 
 /// Input for the `dispose_firearm` and `dispose_accessory` commands, per
@@ -150,6 +151,9 @@ pub enum GroupBy {
     /// to" text, alphabetical; every firearm with none, classified or not,
     /// is "Unspecified" and last.
     RegisteredTo,
+    /// 029 FR-006: keyed by the location's name, alphabetical, with the
+    /// firearms that have none last as "No storage location".
+    StorageLocation,
 }
 
 /// The group of firearms with no value for the grouping field, always last
@@ -196,6 +200,9 @@ pub struct ListFirearmsInput {
     /// 023 FR-014: items not verified within the verification period.
     #[serde(default)]
     pub last_verified: ReviewFilter,
+    /// 029 FR-006: by where the firearm is kept; `Any` when left out.
+    #[serde(default)]
+    pub storage_location: LocationFilter,
     /// Informational only — list/tile views return the same data shape.
     pub view: Option<String>,
     /// 022 FR-001: the order within each group; make and model, A to Z,
@@ -257,6 +264,8 @@ pub struct FirearmSummary {
     /// 023 FR-014, FR-017 (023 research.md §5): out of date by the database's periods.
     pub value_overdue: bool,
     pub verification_due: bool,
+    /// 029 FR-004: where it is kept; `None` = no location.
+    pub storage_location_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -1116,6 +1125,8 @@ pub mod ops {
         // origin and country values only exist inside its triggers
         // (0002_fts5.sql). How the text is quoted: `SearchTerms`.
         let terms = SearchTerms::new(input.query.as_deref());
+        let (loc_mode, loc_id) = input.storage_location.as_sql();
+        let location_ids = storage_locations::matching_ids(conn, input.query.as_deref())?;
 
         let insurance = crate::services::insurance_status::load_context(conn)?;
         let review_periods = ReviewPeriods::load(conn)?;
@@ -1132,7 +1143,8 @@ pub mod ops {
                         f.status, f.thumbnail_photo_id, f.estimated_value, f.insurance_policy_id,
                         f.scheduled_coverage_amount, f.origin,
                         ft.name, ft.generic_thumbnail_key, at.name, rc.name, f.registered_to,
-                        f.value_updated_on, f.verified_on, {sort_value}, f.acquisition_type, f.acquisition_source
+                        f.value_updated_on, f.verified_on, {sort_value}, f.acquisition_type, f.acquisition_source,
+                        f.storage_location_id
                  FROM firearms f
                  JOIN firearm_types ft ON ft.id = f.firearm_type_id
                  LEFT JOIN action_types at ON at.id = f.action_type_id
@@ -1149,7 +1161,10 @@ pub mod ops {
                    AND (:value_over = 0 OR (f.estimated_value IS NOT NULL
                         AND (f.value_updated_on IS NULL OR f.value_updated_on < :value_cutoff)))
                    AND (:verify_over = 0 OR f.verified_on IS NULL OR f.verified_on < :verify_cutoff)
+                   {location_filter}
                    AND (:has_query = 0
+                        -- 029 research.md §9: a location's name finds its records.
+                        OR f.storage_location_id IN (SELECT value FROM json_each(:loc_ids))
                         OR (:short_query = 0 AND f.id IN (SELECT rowid FROM firearms_fts WHERE firearms_fts MATCH :query))
                         -- The names of the firearm's own documents (007 FR-015,
                         -- research.md §19), never those of a record mounted on it.
@@ -1182,6 +1197,7 @@ pub mod ops {
                  ORDER BY {order_by}",
                 sort_value = input.sort.sorted_value("f"),
                 order_by = input.sort.order_by("f", "f.make, f.model, f.id"),
+                location_filter = storage_locations::filter_sql("f"),
             ))
             .map_err(CommandError::from_db)?;
         let rows = stmt
@@ -1197,6 +1213,9 @@ pub mod ops {
                     ":short_query": terms.short,
                     ":query": terms.fts,
                     ":like": terms.like,
+                    ":loc_mode": loc_mode,
+                    ":loc_id": loc_id,
+                    ":loc_ids": location_ids,
                 },
                 |row| {
                     let estimated_value = row.get(9)?;
@@ -1243,6 +1262,7 @@ pub mod ops {
                         ),
                         value_updated_on,
                         verified_on,
+                        storage_location_id: row.get(23)?,
                     };
                     let registered_to: Option<String> = row.get(17)?;
                     let acquired: (Option<AcquisitionType>, Option<String>) =
@@ -1269,6 +1289,10 @@ pub mod ops {
         let mut counts = std::collections::HashMap::new();
         let shown_value = shown_value(conn, &graph, rows_read.iter().map(|(summary, ..)| summary))?;
 
+        let location_names = match input.group_by {
+            Some(GroupBy::StorageLocation) => storage_locations::names(conn)?,
+            _ => Default::default(),
+        };
         let mut summaries = Vec::new();
         for (mut summary, origin, registered_to, (acquisition_type, acquisition_source)) in
             rows_read
@@ -1301,6 +1325,10 @@ pub mod ops {
                 Some(GroupBy::AcquisitionSource) => {
                     acquisition_source.unwrap_or_else(|| UNSPECIFIED.to_string())
                 }
+                Some(GroupBy::StorageLocation) => summary
+                    .storage_location_id
+                    .and_then(|id| location_names.get(&id).cloned())
+                    .unwrap_or_else(|| NO_LOCATION.to_string()),
                 None => "All".to_string(),
             };
             summaries.push((key, summary));
@@ -1378,6 +1406,9 @@ pub mod ops {
             Some(GroupBy::RegisteredTo | GroupBy::AcquisitionSource) => groups.sort_by(|a, b| {
                 (a.key == UNSPECIFIED, &a.key).cmp(&(b.key == UNSPECIFIED, &b.key))
             }),
+            Some(GroupBy::StorageLocation) => {
+                groups.sort_by(|a, b| storage_locations::group_order(&a.key, &b.key));
+            }
             _ => groups.sort_by(|a, b| a.key.cmp(&b.key)),
         }
 

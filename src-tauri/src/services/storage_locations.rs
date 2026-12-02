@@ -128,3 +128,70 @@ pub fn check_input(conn: &Connection, location: Option<i64>) -> Result<(), Comma
         _ => Ok(()),
     }
 }
+
+/// 029 FR-006: which records a list keeps by where they are; `Any` when left out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum LocationFilter {
+    #[default]
+    Any,
+    /// Records with no location.
+    None,
+    /// Records at one location.
+    At(i64),
+}
+
+impl LocationFilter {
+    /// The values a list statement binds as `:loc_mode` and `:loc_id`.
+    pub fn as_sql(self) -> (&'static str, Option<i64>) {
+        match self {
+            Self::Any => ("any", None),
+            Self::None => ("none", None),
+            Self::At(id) => ("at", Some(id)),
+        }
+    }
+}
+
+/// The part of a list statement that applies a [`LocationFilter`] to the
+/// table aliased `alias`.
+pub fn filter_sql(alias: &str) -> String {
+    format!(
+        "AND (:loc_mode = 'any'
+              OR (:loc_mode = 'none' AND {alias}.storage_location_id IS NULL)
+              OR (:loc_mode = 'at' AND {alias}.storage_location_id = :loc_id))"
+    )
+}
+
+/// Every location's name by id, for a list's group names.
+pub fn names(conn: &Connection) -> Result<std::collections::HashMap<i64, String>, CommandError> {
+    conn.prepare("SELECT id, name FROM storage_locations")
+        .and_then(|mut stmt| {
+            stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_, _>>()
+        })
+        .map_err(CommandError::from_db)
+}
+
+/// 029 research.md §9: the ids of the locations whose name contains `query`,
+/// ignoring case, as the JSON array a list statement binds as `:loc_ids`. Done
+/// over the short list of locations, so a rename needs no re-indexing and a
+/// one or two character search finds them too.
+pub fn matching_ids(conn: &Connection, query: Option<&str>) -> Result<String, CommandError> {
+    let wanted = query.map(|q| q.trim().to_lowercase()).filter(|q| !q.is_empty());
+    let ids: Vec<i64> = match wanted {
+        Some(wanted) => names(conn)?
+            .into_iter()
+            .filter(|(_, name)| name.to_lowercase().contains(&wanted))
+            .map(|(id, _)| id)
+            .collect(),
+        None => Vec::new(),
+    };
+    serde_json::to_string(&ids)
+        .map_err(|_| CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."))
+}
+
+/// How a list orders its groups by location: by name, then "No storage
+/// location" last (029 FR-006).
+pub fn group_order(a: &str, b: &str) -> std::cmp::Ordering {
+    use crate::models::storage_location::NO_LOCATION;
+    ((a == NO_LOCATION), a.to_lowercase(), a).cmp(&((b == NO_LOCATION), b.to_lowercase(), b))
+}

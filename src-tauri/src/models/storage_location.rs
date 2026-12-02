@@ -14,7 +14,7 @@ use crate::models::rules::{
 /// named it (029 FR-001).
 pub const NO_LOCATION: &str = "No storage location";
 
-#[derive(Debug, Clone, Serialize)]
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct StorageLocation {
     pub id: i64,

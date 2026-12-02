@@ -20,7 +20,8 @@ use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
-use crate::services::storage_locations;
+use crate::services::storage_locations::{self, LocationFilter};
+use crate::models::storage_location::NO_LOCATION;
 use crate::session::scoped::ScopedSession;
 
 /// Input for `reverse_accessory_disposition`. An accessory has no nickname
@@ -61,6 +62,8 @@ pub enum AccessoryGroupBy {
     AcquisitionSource,
     /// One group per host record, sorted by its name, "Not mounted" last.
     MountedOn,
+    /// 029 FR-006: the location's name, alphabetical, "No storage location" last.
+    StorageLocation,
 }
 
 /// The group of accessories that sit on no host, always last (006 FR-017).
@@ -88,6 +91,9 @@ pub struct ListAccessoriesInput {
     pub value_updated: ReviewFilter,
     #[serde(default)]
     pub last_verified: ReviewFilter,
+    /// 029 FR-006: by where the accessory is kept; `Any` when left out.
+    #[serde(default)]
+    pub storage_location: LocationFilter,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -122,6 +128,8 @@ pub struct AccessorySummary {
     pub verified_on: Option<String>,
     pub value_overdue: bool,
     pub verification_due: bool,
+    /// 029 FR-004: where it is kept; `None` = no location.
+    pub storage_location_id: Option<i64>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -532,6 +540,8 @@ pub mod ops {
         // holds (the kind's name is joined, not stored). How the text is
         // quoted: `SearchTerms`.
         let terms = SearchTerms::new(input.query.as_deref());
+        let (loc_mode, loc_id) = input.storage_location.as_sql();
+        let location_ids = storage_locations::matching_ids(conn, input.query.as_deref())?;
 
         if input.sort.by == SortBy::YearOfManufacture {
             return Err(CommandError::new(
@@ -554,7 +564,8 @@ pub mod ops {
                         a.make, a.model, a.serial_number, a.caliber, a.cartridge, a.status,
                         a.thumbnail_photo_id, a.estimated_value, a.insurance_policy_id,
                         a.scheduled_coverage_amount, k.sort_order, a.value_updated_on, a.verified_on,
-                        {sort_value}, a.acquisition_type, a.acquisition_source
+                        {sort_value}, a.acquisition_type, a.acquisition_source,
+                        a.storage_location_id
                  FROM accessories a
                  JOIN accessory_kinds k ON k.id = a.accessory_kind_id
                  WHERE (:include_disposed = 1 OR a.status = 'active')
@@ -565,7 +576,10 @@ pub mod ops {
                    AND (:value_over = 0 OR (a.estimated_value IS NOT NULL
                         AND (a.value_updated_on IS NULL OR a.value_updated_on < :value_cutoff)))
                    AND (:verify_over = 0 OR a.verified_on IS NULL OR a.verified_on < :verify_cutoff)
+                   {location_filter}
                    AND (:has_query = 0
+                        -- 029 research.md §9: a location's name finds its records.
+                        OR a.storage_location_id IN (SELECT value FROM json_each(:loc_ids))
                         OR (:short_query = 0 AND a.id IN
                               (SELECT rowid FROM accessories_fts WHERE accessories_fts MATCH :query))
                         -- The names of the accessory's own documents (007 FR-015,
@@ -585,6 +599,7 @@ pub mod ops {
                  ORDER BY {order_by}",
                 sort_value = input.sort.sorted_value("a"),
                 order_by = input.sort.order_by("a", "a.make, a.model, k.sort_order, a.id"),
+                location_filter = storage_locations::filter_sql("a"),
             ))
             .map_err(CommandError::from_db)?;
         let rows = stmt
@@ -600,6 +615,9 @@ pub mod ops {
                     ":short_query": terms.short,
                     ":query": terms.fts,
                     ":like": terms.like,
+                    ":loc_mode": loc_mode,
+                    ":loc_id": loc_id,
+                    ":loc_ids": location_ids,
                 },
                 |row| {
                     let estimated_value = row.get(11)?;
@@ -643,6 +661,7 @@ pub mod ops {
                         ),
                         value_updated_on,
                         verified_on,
+                        storage_location_id: row.get(20)?,
                     };
                     let kind_order: i64 = row.get(14)?;
                     let acquired: (Option<AcquisitionType>, Option<String>) =
@@ -672,6 +691,10 @@ pub mod ops {
         let mut order: Vec<GroupOrder> = Vec::new();
         let mut group_index: HashMap<GroupKey, usize> = HashMap::new();
         let mut counts = HashMap::new();
+        let location_names = match input.group_by {
+            Some(AccessoryGroupBy::StorageLocation) => storage_locations::names(conn)?,
+            _ => HashMap::new(),
+        };
         for (mut summary, kind_order, (acquisition_type, acquisition_source)) in rows {
             let record = RecordRef::Accessory(summary.id);
             summary.mounted_on =
@@ -747,6 +770,22 @@ pub mod ops {
                     }
                     None => (GroupKey::NotMounted, NOT_MOUNTED.to_string(), None, GroupOrder::Last),
                 },
+                Some(AccessoryGroupBy::StorageLocation) => {
+                    match summary.storage_location_id.and_then(|id| location_names.get(&id)) {
+                        Some(name) => (
+                            GroupKey::Text(name.clone()),
+                            name.clone(),
+                            None,
+                            GroupOrder::Text(name.clone().into()),
+                        ),
+                        None => (
+                            GroupKey::Text(NO_LOCATION.to_string()),
+                            NO_LOCATION.to_string(),
+                            None,
+                            GroupOrder::Last,
+                        ),
+                    }
+                }
             };
             let index = *group_index.entry(key).or_insert_with(|| {
                 groups.push(AccessoryGroup { key: heading, host, accessories: Vec::new() });
