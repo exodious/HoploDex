@@ -19,12 +19,14 @@ use hoplodex_lib::commands::firearms::{
 };
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
+use hoplodex_lib::commands::storage_locations::ops as location_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{
     AcquisitionType, Condition, DispositionType, FirearmInput, FirearmStatus, Origin,
 };
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
+use hoplodex_lib::models::storage_location::StorageLocationInput;
 use rusqlite::Connection;
 
 // Ids seeded by migration 0003_seed_firearm_types.
@@ -189,7 +191,7 @@ pub struct Policies {
 /// Policy dates are relative to today so every insurance state is on show
 /// whenever the database is seeded: in force, expiring soon, expired, and
 /// an expired blanket policy that a renewal has replaced.
-pub fn seed_policies(conn: &Connection) -> Policies {
+pub fn seed_policies(conn: &Connection, places: &Places) -> Policies {
     let policy = |name: &str,
                   number: &str,
                   company: &str,
@@ -210,8 +212,10 @@ pub fn seed_policies(conn: &Connection) -> Policies {
             limit_per_record: limit.map(|_| 2_500),
             mounted_accessories_share_limit: limit.map(|_| false),
             covers_unattached_accessories: limit.map(|_| true),
-            covers_every_storage_location: limit.map(|_| true),
-            storage_location_ids: Vec::new(),
+            // 029 FR-007: the ended blanket policy applied at home only, as
+            // its renewal does (so the renewal takes over everywhere it did).
+            covers_every_storage_location: limit.map(|_| false),
+            storage_location_ids: if limit.is_some() { vec![places.home] } else { Vec::new() },
             effective_start_date: day(start),
             effective_end_date: day(end),
         }
@@ -267,7 +271,7 @@ pub fn seed_policies(conn: &Connection) -> Policies {
 /// The blanket policy in force today. The caller sizes `limit` so the
 /// unscheduled firearms sit comfortably under it whatever `--extra` adds:
 /// the app starts with a healthy blanket that one more firearm can tip over.
-pub fn seed_blanket(conn: &Connection, limit: i64) {
+pub fn seed_blanket(conn: &Connection, limit: i64, places: &Places) {
     let input = InsurancePolicyInput {
         name: "Homeowners Blanket 2026".into(),
         policy_number: "HB-2026-90311".into(),
@@ -284,17 +288,118 @@ pub fn seed_blanket(conn: &Connection, limit: i64) {
         limit_per_record: Some(2_000),
         mounted_accessories_share_limit: Some(true),
         covers_unattached_accessories: Some(false),
-        covers_every_storage_location: Some(true),
-        storage_location_ids: Vec::new(),
+        // 029 FR-007: at home only; the cabin has a policy of its own.
+        covers_every_storage_location: Some(false),
+        storage_location_ids: vec![places.home],
         effective_start_date: day(-165),
         effective_end_date: day(200),
     };
     must(insurance_ops::create_policy(conn, &input), "the current blanket policy");
+    // 029 FR-008, FR-009: a second unscheduled policy in force, at the cabin.
+    let cabin = InsurancePolicyInput {
+        name: "Cabin Blanket 2026".into(),
+        policy_number: "CB-2026-44120".into(),
+        insurance_company: "Northern Mutual".into(),
+        company_contact: text("1-800-555-0177"),
+        agent_name: text("Sam Lindqvist"),
+        agent_contact: text("sam.lindqvist@example.com"),
+        notes: text("Covers what is kept at the cabin."),
+        blanket_coverage_limit: Some(9_000),
+        limit_per_record: Some(3_000),
+        mounted_accessories_share_limit: Some(false),
+        covers_unattached_accessories: Some(true),
+        covers_every_storage_location: Some(false),
+        storage_location_ids: vec![places.cabin],
+        effective_start_date: day(-120),
+        effective_end_date: day(200),
+    };
+    must(insurance_ops::create_policy(conn, &cabin), "the cabin's unscheduled policy");
+    // 029 FR-007: next year's, which applies at every location, and starts the
+    // day the two above end, so it is the only unscheduled policy in force then.
+    let next = InsurancePolicyInput {
+        name: "Homeowners Blanket 2027".into(),
+        policy_number: "HB-2027-90311".into(),
+        effective_start_date: day(200),
+        effective_end_date: day(565),
+        covers_every_storage_location: Some(true),
+        storage_location_ids: Vec::new(),
+        notes: text("The renewal, quoted for every place the collection is kept."),
+        ..InsurancePolicyInput {
+            name: String::new(),
+            policy_number: String::new(),
+            insurance_company: "Cascade Mutual".into(),
+            company_contact: text("1-800-555-0142"),
+            agent_name: text("Pat Alvarez"),
+            agent_contact: text("pat.alvarez@example.com"),
+            notes: None,
+            blanket_coverage_limit: Some(30_000),
+            limit_per_record: Some(2_500),
+            mounted_accessories_share_limit: Some(true),
+            covers_unattached_accessories: Some(true),
+            covers_every_storage_location: None,
+            storage_location_ids: Vec::new(),
+            effective_start_date: String::new(),
+            effective_end_date: String::new(),
+        }
+    };
+    must(insurance_ops::create_policy(conn, &next), "next year's unscheduled policy");
+}
+
+/// 029: the storage locations of the main collection.
+pub struct Places {
+    pub home: i64,
+    pub cabin: i64,
+}
+
+/// Three places, one of them empty, so the Storage locations page shows a
+/// location with notes, one without and one with nothing kept there.
+pub fn seed_locations(conn: &Connection) -> Places {
+    let add = |name: &str, notes: Option<&str>| {
+        let input = StorageLocationInput { name: name.into(), notes: notes.map(str::to_owned) };
+        must(location_ops::create_storage_location(conn, &input), name).id
+    };
+    let home = add("Home", Some("The gun safe in the basement.\nCombination is in the lockbox."));
+    let cabin = add("Cabin", Some("Locked cabinet. The road is closed in winter."));
+    add("Storage unit", None);
+    Places { home, cabin }
+}
+
+/// 029 FR-005: everything is at home but every seventh firearm and accessory,
+/// which are at the cabin, and the last firearms, which have no location, so
+/// each coverage reason is on show. What is mounted goes with its host.
+fn seed_placements(conn: &Connection, places: &Places) {
+    let ids = |table: &str| -> Vec<i64> {
+        let mut stmt = must(
+            conn.prepare(&format!("SELECT id FROM {table} WHERE status = 'active' ORDER BY id")),
+            table,
+        );
+        must(stmt.query_map([], |row| row.get(0)), table).map(|id| must(id, table)).collect()
+    };
+    let records: Vec<RecordRef> = ids("firearms")
+        .into_iter()
+        .map(RecordRef::Firearm)
+        .chain(ids("accessories").into_iter().map(RecordRef::Accessory))
+        .collect();
+    let to = |records: Vec<RecordRef>, place: Option<i64>| {
+        if !records.is_empty() {
+            must(location_ops::move_to_storage_location(conn, &records, place), "a placement");
+        }
+    };
+    to(records.clone(), Some(places.home));
+    let firearms = ids("firearms");
+    to(
+        records.iter().copied().enumerate().filter(|(i, _)| i % 7 == 3).map(|(_, r)| r).collect(),
+        Some(places.cabin),
+    );
+    // A move leaves out what is mounted on something that stays, so these two
+    // last firearms are moved with what is mounted on them.
+    to(firearms.iter().rev().take(2).copied().map(RecordRef::Firearm).collect(), None);
 }
 
 /// `pub` so `tests/human_seed_coverage_test.rs` can run it.
 pub fn seed(conn: &Connection, extra: usize, mode: Images) {
-    let policies = seed_policies(conn);
+    let places = seed_locations(conn);
+    let policies = seed_policies(conn, &places);
     // 019 FR-013: the Collector Schedule's own paperwork, on its page.
     for (name, bytes) in [
         (
@@ -318,7 +423,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     }
     let extras = generated_firearms(extra);
     let extras_value: i64 = extras.iter().filter_map(|f| f.estimated_value).sum();
-    seed_blanket(conn, 12_000 + extras_value + ACCESSORY_BLANKET_ALLOWANCE);
+    seed_blanket(conn, 12_000 + extras_value + ACCESSORY_BLANKET_ALLOWANCE, &places);
 
     let add = |input: FirearmInput| {
         let label = format!("{} {}", input.make, input.model);
@@ -1233,6 +1338,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
 
     seed_accessories(conn, &policies, glock, mode);
     seed_mounts(conn);
+    seed_placements(conn, &places);
 }
 
 /// A valid active accessory with only the required fields.

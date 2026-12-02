@@ -364,7 +364,7 @@ fn firearms_are_grouped_filtered_and_found_by_location() {
     // A location's name finds its records, from one character, in any case; a
     // rename needs no re-indexing.
     assert_eq!(serials(json!({ "query": "cab" })), ["C1", "C2"]);
-    assert_eq!(serials(json!({ "query": "H" })).contains(&"H1".to_string()), true);
+    assert!(serials(json!({ "query": "H" })).contains(&"H1".to_string()));
     assert_eq!(serials(json!({ "query": "HOME" })), ["H1"]);
     let renamed = StorageLocationInput { name: "Lodge".into(), notes: None };
     ops::update_storage_location(&db.conn, cabin, &renamed).unwrap();
@@ -404,4 +404,138 @@ fn accessories_are_grouped_filtered_and_found_by_location() {
     assert_eq!(flat(json!({ "storageLocation": { "at": home } })), ["H1"]);
     assert_eq!(flat(json!({ "storageLocation": "none" })), ["N1"]);
     assert_eq!(flat(json!({ "query": "cabin" })), ["C1"]);
+}
+
+// --- 029 US3, FR-012, FR-013: through the spreadsheet ---------------------------------------------
+
+use crate::sheets::{self, firearm_cells, firearm_table, policy_cells, policy_table};
+use hoplodex_lib::commands::import_export::{ImportResult, ImportSessionStore};
+
+fn location_names(db: &TestDb) -> Vec<String> {
+    let listed = ops::list_storage_locations(&db.conn).unwrap();
+    listed.locations.into_iter().map(|l| l.location.name).collect()
+}
+
+fn import(db: &TestDb, paths: &[&std::path::Path]) -> ImportResult {
+    sheets::import(&db.conn, &ImportSessionStore::new(), paths).unwrap()
+}
+
+fn locations_of_policy(db: &TestDb, name: &str) -> (Option<bool>, Vec<String>) {
+    let every: Option<bool> = db
+        .conn
+        .query_row(
+            "SELECT covers_every_storage_location FROM insurance_policies WHERE name = ?1",
+            [name],
+            |row| row.get(0),
+        )
+        .unwrap();
+    let mut stmt = db
+        .conn
+        .prepare(
+            "SELECT s.name FROM insurance_policy_storage_locations l
+             JOIN insurance_policies p ON p.id = l.policy_id
+             JOIN storage_locations s ON s.id = l.storage_location_id
+             WHERE p.name = ?1 ORDER BY s.name",
+        )
+        .unwrap();
+    let names = stmt.query_map([name], |row| row.get(0)).unwrap().map(|n| n.unwrap()).collect();
+    (every, names)
+}
+
+#[test]
+fn a_policy_row_names_its_locations_one_to_a_line_in_both_formats_and_makes_the_unknown_ones() {
+    let rows = [policy_cells(
+        "Cabin cover",
+        &[
+            ("unscheduled_coverage_limit", "5000"),
+            ("limit_per_firearm_or_accessory", "1000"),
+            ("mounted_accessories_share_limit", "FALSE"),
+            ("covers_unattached_accessories", "TRUE"),
+            ("covers_every_storage_location", "FALSE"),
+            ("covered_storage_locations", "Cabin\n\n  boat SHED \ncabin"),
+        ],
+    )];
+    let dir = tempfile::TempDir::new().unwrap();
+    let csv = sheets::csv_in(dir.path(), "policies.csv", &policy_table(&rows));
+    let book = dir.path().join("policies.xlsx");
+    sheets::write_workbook(&book, &[("Policies", &policy_table(&rows))]);
+    for path in [&csv, &book] {
+        let db = TestDb::new();
+        location(&db, "Boat shed");
+        let result = import(&db, &[path.as_path()]);
+        assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+        assert_eq!(result.imported_policy_count, 1);
+        // "Boat shed" was there, in another case; "Cabin" is new and made once.
+        assert_eq!(location_names(&db), ["Boat shed", "Cabin"]);
+        assert_eq!(
+            locations_of_policy(&db, "Cabin cover"),
+            (Some(false), vec!["Boat shed".into(), "Cabin".into()])
+        );
+    }
+}
+
+#[test]
+fn an_unscheduled_policy_row_without_where_it_applies_is_a_row_error() {
+    let db = TestDb::new();
+    let dir = tempfile::TempDir::new().unwrap();
+    let rows = [policy_cells(
+        "Blanket",
+        &[
+            ("unscheduled_coverage_limit", "5000"),
+            ("limit_per_firearm_or_accessory", "1000"),
+            ("mounted_accessories_share_limit", "FALSE"),
+            ("covers_unattached_accessories", "TRUE"),
+            // The helper adds "every location" unless the column is named.
+            ("covers_every_storage_location", ""),
+        ],
+    )];
+    let path = sheets::csv_in(dir.path(), "policies.csv", &policy_table(&rows));
+    let result = import(&db, &[path.as_path()]);
+    assert_eq!(result.imported_policy_count, 0);
+    assert_eq!(
+        result.row_errors[0].message,
+        "covers_every_storage_location: Choose where the unscheduled coverage applies."
+    );
+}
+
+#[test]
+fn a_record_row_names_its_location_and_a_mounted_row_gets_its_hosts() {
+    let db = TestDb::new();
+    let dir = tempfile::TempDir::new().unwrap();
+    let host = "7f3c9a10-2b4d-4e6a-8c1f-5d0b3a9e7c01";
+    let rows = [
+        firearm_cells(
+            "Daniel Defense",
+            "DDM4",
+            "D-1",
+            &[("record_id", host), ("storage_location", "  Cabin  ")],
+        ),
+        firearm_cells("Tikka", "T3x", "T-1", &[("storage_location", "Home")]),
+        firearm_cells("Ruger", "Mini-14", "R-1", &[]),
+    ];
+    let path = sheets::csv_in(dir.path(), "firearms.csv", &firearm_table(&rows));
+    let acc_rows =
+        [sheets::accessory_cells("Optic", &[("mounted_on", host), ("storage_location", "Home")])];
+    let acc = sheets::csv_in(dir.path(), "accessories.csv", &sheets::accessory_table(&acc_rows));
+    let result = import(&db, &[path.as_path(), acc.as_path()]);
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!(location_names(&db), ["Cabin", "Home"]);
+    let at =
+        |sql: &str| -> Option<String> { db.conn.query_row(sql, [], |row| row.get(0)).unwrap() };
+    let name = "(SELECT name FROM storage_locations WHERE id = storage_location_id)";
+    assert_eq!(
+        at(&format!("SELECT {name} FROM firearms WHERE make = 'Daniel Defense'")).as_deref(),
+        Some("Cabin")
+    );
+    assert_eq!(
+        at(&format!("SELECT {name} FROM firearms WHERE make = 'Tikka'")).as_deref(),
+        Some("Home")
+    );
+    assert_eq!(at(&format!("SELECT {name} FROM firearms WHERE make = 'Ruger'")), None);
+    // The optic is where its host is, and the row says its own cell wasn't used.
+    assert_eq!(at(&format!("SELECT {name} FROM accessories")).as_deref(), Some("Cabin"));
+    assert_eq!(
+        result.warnings.iter().map(|w| w.message.as_str()).collect::<Vec<_>>(),
+        ["storage_location: this record is mounted, so it is where its host is."]
+    );
 }

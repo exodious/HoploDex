@@ -2118,7 +2118,10 @@ pub mod ops {
     /// (016 FR-008): the rules that need the rest of the collection (a name
     /// no other policy has, one blanket policy in force a day) are applied
     /// when it is saved.
-    fn parse_policy_row(raw: &RawPolicyRow) -> Result<InsurancePolicyInput, String> {
+    fn parse_policy_row(
+        raw: &RawPolicyRow,
+        storage_location_ids: Vec<i64>,
+    ) -> Result<InsurancePolicyInput, String> {
         let text = |cell: &Option<String>| cell.clone().unwrap_or_default();
         let input = InsurancePolicyInput {
             name: text(&raw.name),
@@ -2144,12 +2147,12 @@ pub mod ops {
                 "covers_unattached_accessories",
                 &raw.covers_unattached_accessories,
             )?,
-            // 029 FR-012: the names are made ids by `import_policy_row`, which can ask the database.
+            // 029 FR-012: the names, made ids by `import_policy_row`, which can ask the database.
             covers_every_storage_location: parse_choice(
                 "covers_every_storage_location",
                 &raw.covers_every_storage_location,
             )?,
-            storage_location_ids: Vec::new(),
+            storage_location_ids,
             effective_start_date: parse_import_date(
                 "effective_start_date",
                 &raw.effective_start_date,
@@ -2752,8 +2755,7 @@ pub mod ops {
     ) -> Result<Imported, Fail> {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
         let by_id = matched_by_record_id(conn, ImportTable::Policies, uid.as_deref())?;
-        let mut input = parse_policy_row(raw)?;
-        input.storage_location_ids = policy_locations(conn, &raw.covered_storage_locations)?;
+        let input = parse_policy_row(raw, policy_locations(conn, &raw.covered_storage_locations)?)?;
         let existing = match by_id {
             Some(id) => Some(id),
             None => conn
@@ -3071,10 +3073,18 @@ pub mod ops {
             &mut self,
             body: impl FnOnce() -> Result<Imported, Fail>,
         ) -> Result<Imported, Fail> {
-            self.row(|| match body() {
+            // A row that fails leaves nothing behind it, a storage location
+            // only it named included (029 FR-012).
+            const ROW_FAILED: &str = "IMPORT_ROW_FAILED";
+            match self.row(|| match body() {
+                Ok(imported) => Ok(imported),
+                Err(Fail::Row(message)) => Err(CommandError::new(ROW_FAILED, message)),
                 Err(Fail::Fatal(e)) => Err(e),
-                other => Ok(other),
-            })?
+            }) {
+                Ok(imported) => Ok(imported),
+                Err(e) if e.code == ROW_FAILED => Err(Fail::Row(e.message)),
+                Err(e) => Err(Fail::Fatal(e)),
+            }
         }
 
         /// Ends a row, `saved` records now saved in all, and commits a full

@@ -23,7 +23,9 @@ use crate::support;
 use hoplodex_lib::db;
 use hoplodex_lib::services::machine_settings::MachineIdentity;
 use hoplodex_lib::services::passphrase::Passphrase;
-use hoplodex_lib::services::spreadsheet::{ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS};
+use hoplodex_lib::services::spreadsheet::{
+    ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, STORAGE_LOCATION_COLUMNS,
+};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -234,6 +236,7 @@ fn the_import_samples_use_every_spreadsheet_column() {
     let mut firearm_used: BTreeSet<String> = BTreeSet::new();
     let mut accessory_used: BTreeSet<String> = BTreeSet::new();
     let mut policy_used: BTreeSet<String> = BTreeSet::new();
+    let mut location_used: BTreeSet<String> = BTreeSet::new();
     let mut files = 0;
     for entry in std::fs::read_dir(dir.path()).unwrap() {
         let path = entry.unwrap().path();
@@ -245,9 +248,11 @@ fn the_import_samples_use_every_spreadsheet_column() {
         let headers: Vec<String> = reader.headers().unwrap().iter().map(str::to_owned).collect();
         let is_accessory_table = headers == ACCESSORY_COLUMNS;
         let is_policy_table = headers == POLICY_COLUMNS;
+        let is_location_table = headers == STORAGE_LOCATION_COLUMNS;
         assert!(
             is_accessory_table
                 || is_policy_table
+                || is_location_table
                 || firearm_headers.iter().any(|known| &headers == known),
             "{} does not have any table's columns",
             path.display()
@@ -256,6 +261,8 @@ fn the_import_samples_use_every_spreadsheet_column() {
             &mut accessory_used
         } else if is_policy_table {
             &mut policy_used
+        } else if is_location_table {
+            &mut location_used
         } else {
             &mut firearm_used
         };
@@ -273,6 +280,7 @@ fn the_import_samples_use_every_spreadsheet_column() {
         ("firearm", FIREARM_COLUMNS, &firearm_used),
         ("accessory", ACCESSORY_COLUMNS, &accessory_used),
         ("policy", POLICY_COLUMNS, &policy_used),
+        ("storage locations", STORAGE_LOCATION_COLUMNS, &location_used),
     ] {
         let blank: Vec<_> = columns
             .iter()
@@ -392,7 +400,13 @@ fn the_accessory_import_samples_show_each_part_of_the_report() {
         let db = fresh();
         let result = import(&db, &names);
         assert!(result.row_errors.is_empty(), "{names:?}: {:?}", result.row_errors);
-        assert!(result.warnings.is_empty(), "{names:?}: {:?}", result.warnings);
+        // 029 FR-012: the optic's own location differs from its host's.
+        let warnings: Vec<&str> = result.warnings.iter().map(|w| w.message.as_str()).collect();
+        assert_eq!(
+            warnings,
+            ["storage_location: this record is mounted, so it is where its host is."],
+            "{names:?}"
+        );
         assert_eq!((result.imported_count, result.imported_accessory_count), (9, 7), "{names:?}");
         // The optic on the rifle, the rail on the optic, the suppressor on the upper.
         assert_eq!(count(&db, "SELECT COUNT(*) FROM mounts"), 3, "{names:?}");
