@@ -238,13 +238,15 @@ impl Run<'_> {
         }
     }
 
-    fn count(&mut self, ran: &RestoreResult) {
+    fn count(&mut self, kind: Kind, ran: &RestoreResult) {
         let n = |key: &str| ran.restored.get(key).copied().unwrap_or(0);
         self.result.photos += n("photos");
         self.result.documents += n("documents");
         self.result.mounts += n("mounts");
         // A policy copied for a record's sake.
-        self.result.created.policies += n("policy");
+        if kind != Kind::Policy {
+            self.result.created.policies += n("policy");
+        }
     }
 
     fn one(&mut self, item: &Item, cancel: &dyn Fn() -> bool) -> Result<(), CommandError> {
@@ -337,7 +339,7 @@ impl Run<'_> {
             resolver.added.borrow_mut().insert((kind, uid), ran.record_id);
         }
         self.tally(kind, how == How::Replace);
-        self.count(&ran);
+        self.count(kind, &ran);
         self.check.notes.extend(notes);
         Ok(())
     }

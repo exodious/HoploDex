@@ -68,12 +68,15 @@ pub fn find(
                 bool,
                 Option<i64>,
             ) = source
-                .query_row(
+                .prepare_cached(
                     "SELECT make, model, serial_number, no_serial_attested, year_of_manufacture
-                         FROM firearms WHERE id = :id",
-                    named_params! { ":id": backup_id },
-                    |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+                     FROM firearms WHERE id = :id",
                 )
+                .and_then(|mut stmt| {
+                    stmt.query_row(named_params! { ":id": backup_id }, |row| {
+                        Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?))
+                    })
+                })
                 .map_err(CommandError::from_db)?;
             let serial = serial.filter(|serial| !serial.trim().is_empty());
             match serial {

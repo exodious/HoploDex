@@ -473,3 +473,62 @@ fn a_stop_saves_nothing() {
     assert_eq!(stopped.unwrap().code, "OPERATION_STOPPED");
     assert_eq!(count(&world, "firearms"), 0);
 }
+
+// 032 FR-015, FR-020, SC-002: after every list, check and apply, a refused one
+// included, the other file's length, time and bytes are the same, and the open
+// database's passphrase and settings and the other's are as they were.
+#[test]
+fn nothing_of_the_other_database_changes_whatever_is_done() {
+    let world = World::new();
+    let (other, source) = rich(&world);
+    world.add_firearm("Colt", "Python", "a100");
+    let before = fingerprint(&other.path);
+    let settings = || {
+        world
+            .session
+            .read(world.id(), |conn| {
+                Ok(conn
+                    .query_row("SELECT group_concat(key || '=' || value) FROM settings", [], |r| {
+                        r.get::<_, Option<String>>(0)
+                    })
+                    .unwrap_or_default())
+            })
+            .unwrap()
+    };
+    let settings_before = settings();
+    let colt = backup_id(&world, source, Kind::Firearm, "Colt");
+    let scope = backup_id(&world, source, Kind::Accessory, "Leupold");
+
+    let _ = import_db::list_import_records(
+        &world.session,
+        world.id(),
+        source,
+        "",
+        Kind::Firearm,
+        false,
+        200,
+    );
+    let _ = check(&world, source, &[choice(Kind::Firearm, colt, How::Replace)]);
+    // Refused (needs confirming), then taken.
+    let _ = apply(
+        &world,
+        source,
+        &[choice(Kind::Firearm, colt, How::Replace)],
+        &ImportAnswers::default(),
+        false,
+    );
+    apply(
+        &world,
+        source,
+        &[choice(Kind::Firearm, colt, How::Replace), choice(Kind::Accessory, scope, How::New)],
+        &ImportAnswers::default(),
+        true,
+    )
+    .unwrap();
+
+    assert_eq!(fingerprint(&other.path), before);
+    assert_eq!(settings(), settings_before);
+    world.with_source(source, |conn| {
+        assert!(conn.execute("DELETE FROM firearms", []).is_err(), "the source stays read-only");
+    });
+}

@@ -929,13 +929,11 @@ fn owner_column(kind: Kind) -> &'static str {
 
 /// A record's `uid` in `conn`, if it is there.
 pub fn uid_of(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        &format!("SELECT uid FROM {} WHERE id = :id", table(kind)),
-        named_params! { ":id": id },
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(CommandError::from_db)
+    conn.prepare_cached(&format!("SELECT uid FROM {} WHERE id = :id", table(kind)))
+        .and_then(|mut stmt| {
+            stmt.query_row(named_params! { ":id": id }, |row| row.get(0)).optional()
+        })
+        .map_err(CommandError::from_db)
 }
 
 /// The id in `conn` of the record with `uid`, if it is there.
