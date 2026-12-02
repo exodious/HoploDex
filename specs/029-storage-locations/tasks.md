@@ -6,7 +6,7 @@ Tests are required (constitution II): write each story's tests first and see the
 
 ## Phase 1: Setup
 
-- [ ] T001 Once pull request #308 has merged, rebase onto `origin/main`, re-read research.md §2 to §4 against what merged (and #309 if it merged), and pick the migration number
+- [x] T001 Once pull request #308 has merged, rebase onto `origin/main`, re-read research.md §2 to §4 against what merged (and #309 if it merged), and pick the migration number. Done: #308 and #309 merged; the insurance code is as planned against (`services/insurance_status.rs`, `valuation.rs`, `commands/insurance.rs` identical to `168d6e59`); the migration is `0009_storage_locations.sql`
 
 ## Phase 2: Foundational (blocks every story)
 

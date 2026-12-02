@@ -1,6 +1,6 @@
 # Data Model: Storage Locations
 
-One new migration step, numbered after whatever is last on `main` when this branch is brought up to date. It changes no existing row.
+One new migration step, `0009_storage_locations.sql`, numbered after `0008_unscheduled_limits.sql`. It changes no existing row.
 
 ## `storage_locations` (new)
 
