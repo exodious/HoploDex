@@ -202,6 +202,8 @@ fn summaries_carry_serial_number_and_coverage_assignment() {
             limit_per_record: None,
             mounted_accessories_share_limit: None,
             covers_unattached_accessories: None,
+            covers_every_storage_location: None,
+            storage_location_ids: Vec::new(),
             effective_start_date: "2020-01-01".into(),
             effective_end_date: "2099-01-01".into(),
         },

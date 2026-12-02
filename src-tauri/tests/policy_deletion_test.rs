@@ -46,6 +46,7 @@ fn warning(db: &TestDb, id: i64) -> InsuranceWarning {
         f.estimated_value,
         f.insurance_policy_id,
         f.scheduled_coverage_amount,
+        f.storage_location_id,
         &ctx,
     )
 }

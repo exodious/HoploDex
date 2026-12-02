@@ -1224,6 +1224,7 @@ pub mod ops {
                     let origin: Option<Origin> = row.get(12)?;
                     let value_updated_on: Option<String> = row.get(18)?;
                     let verified_on: Option<String> = row.get(19)?;
+                    let storage_location_id: Option<i64> = row.get(23)?;
                     let summary = FirearmSummary {
                         id: row.get(0)?,
                         make: row.get(1)?,
@@ -1240,6 +1241,7 @@ pub mod ops {
                             estimated_value,
                             insurance_policy_id,
                             scheduled_coverage_amount,
+                            storage_location_id,
                             &insurance,
                         ),
                         insurance_policy_id,
@@ -1262,7 +1264,7 @@ pub mod ops {
                         ),
                         value_updated_on,
                         verified_on,
-                        storage_location_id: row.get(23)?,
+                        storage_location_id,
                     };
                     let registered_to: Option<String> = row.get(17)?;
                     let acquired: (Option<AcquisitionType>, Option<String>) =

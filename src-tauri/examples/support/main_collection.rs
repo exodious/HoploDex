@@ -210,6 +210,8 @@ pub fn seed_policies(conn: &Connection) -> Policies {
             limit_per_record: limit.map(|_| 2_500),
             mounted_accessories_share_limit: limit.map(|_| false),
             covers_unattached_accessories: limit.map(|_| true),
+            covers_every_storage_location: limit.map(|_| true),
+            storage_location_ids: Vec::new(),
             effective_start_date: day(start),
             effective_end_date: day(end),
         }
@@ -282,6 +284,8 @@ pub fn seed_blanket(conn: &Connection, limit: i64) {
         limit_per_record: Some(2_000),
         mounted_accessories_share_limit: Some(true),
         covers_unattached_accessories: Some(false),
+        covers_every_storage_location: Some(true),
+        storage_location_ids: Vec::new(),
         effective_start_date: day(-165),
         effective_end_date: day(200),
     };

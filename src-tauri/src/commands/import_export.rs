@@ -2003,6 +2003,9 @@ pub mod ops {
                 "covers_unattached_accessories",
                 &raw.covers_unattached_accessories,
             )?,
+            // 029 FR-012: read from the sheet by the spreadsheet step.
+            covers_every_storage_location: None,
+            storage_location_ids: Vec::new(),
             effective_start_date: parse_import_date(
                 "effective_start_date",
                 &raw.effective_start_date,

@@ -1786,7 +1786,7 @@ fn print_summary(conn: &Connection) {
 
     let value = must(insurance_ops::get_value_summary(conn), "the value summary");
     println!("Collection value: ${}", value.collection_total);
-    if let Some(blanket) = value.blanket {
+    if let Some(blanket) = value.unscheduled.into_iter().next() {
         println!(
             "Unscheduled coverage ({}): ${} counted of ${} limit across {} firearms, \
              {} over the limit per record, ${} short",

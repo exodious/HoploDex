@@ -29,6 +29,13 @@ pub struct InsurancePolicy {
     pub mounted_accessories_share_limit: Option<bool>,
     /// 026 FR-002: whether it covers accessories not mounted on a firearm.
     pub covers_unattached_accessories: Option<bool>,
+    /// 029 FR-007: `Some(true)` unscheduled coverage applies at every location,
+    /// `Some(false)` only at `storage_location_ids`, `None` without it, or
+    /// on a policy from before storage locations (not recorded).
+    pub covers_every_storage_location: Option<bool>,
+    /// The locations it is limited to, by id; empty unless the choice above is `false`.
+    /// Filled in by the commands that return a policy, not by `from_row`.
+    pub storage_location_ids: Vec<i64>,
     pub effective_start_date: String,
     pub effective_end_date: String,
     pub created_at: String,
@@ -50,6 +57,8 @@ impl InsurancePolicy {
             limit_per_record: row.get("limit_per_record")?,
             mounted_accessories_share_limit: row.get("mounted_accessories_share_limit")?,
             covers_unattached_accessories: row.get("covers_unattached_accessories")?,
+            covers_every_storage_location: row.get("covers_every_storage_location")?,
+            storage_location_ids: Vec::new(),
             effective_start_date: row.get("effective_start_date")?,
             effective_end_date: row.get("effective_end_date")?,
             created_at: row.get("created_at")?,
@@ -79,6 +88,12 @@ pub struct InsurancePolicyInput {
     pub mounted_accessories_share_limit: Option<bool>,
     /// 026 FR-002: whether it covers accessories not mounted on a firearm.
     pub covers_unattached_accessories: Option<bool>,
+    /// 029 FR-007: required with unscheduled coverage, absent without it.
+    #[serde(default)]
+    pub covers_every_storage_location: Option<bool>,
+    /// The locations when the choice above is `false`; empty otherwise.
+    #[serde(default)]
+    pub storage_location_ids: Vec<i64>,
     pub effective_start_date: String,
     pub effective_end_date: String,
 }
@@ -102,6 +117,8 @@ fn check_unscheduled_settings(input: &InsurancePolicyInput, errors: &mut HashMap
             ("limitPerRecord", input.limit_per_record.is_some()),
             ("mountedAccessoriesShareLimit", input.mounted_accessories_share_limit.is_some()),
             ("coversUnattachedAccessories", input.covers_unattached_accessories.is_some()),
+            ("coversEveryStorageLocation", input.covers_every_storage_location.is_some()),
+            ("storageLocationIds", !input.storage_location_ids.is_empty()),
         ] {
             if given {
                 refuse(field, "Leave this out of a policy with no unscheduled coverage.".into());
@@ -142,7 +159,37 @@ fn check_unscheduled_settings(input: &InsurancePolicyInput, errors: &mut HashMap
             "Choose whether accessories not mounted on a firearm are covered.".into(),
         );
     }
+    // 029 FR-007 (029 data-model.md "Validation"): where it applies. That each
+    // location exists is checked against the database, with the policy saved.
+    match input.covers_every_storage_location {
+        None => {
+            errors.insert(
+                "coversEveryStorageLocation".into(),
+                "Choose where the unscheduled coverage applies.".into(),
+            );
+        }
+        Some(true) if !input.storage_location_ids.is_empty() => {
+            errors.insert(
+                "storageLocationIds".into(),
+                "Leave the locations out when the coverage applies at every location.".into(),
+            );
+        }
+        Some(false) if input.storage_location_ids.is_empty() => {
+            errors.insert("storageLocationIds".into(), "Choose at least one location.".into());
+        }
+        Some(false) if input.storage_location_ids.len() > MAX_POLICY_LOCATIONS => {
+            errors.insert(
+                "storageLocationIds".into(),
+                format!("Choose at most {MAX_POLICY_LOCATIONS} locations."),
+            );
+        }
+        Some(_) => {}
+    }
 }
+
+/// The most locations one policy can be limited to: far past any collection's
+/// places, and a bound on what the page can send.
+pub const MAX_POLICY_LOCATIONS: usize = 1_000;
 
 /// Validation rules from 001 data-model.md's InsurancePolicy section.
 pub fn validate_insurance_policy_input(input: &InsurancePolicyInput) -> Result<(), CommandError> {

@@ -415,6 +415,10 @@ pub fn policy(name: &str, start: &str, end: &str, limit: Option<i64>) -> Insuran
         limit_per_record: limit,
         mounted_accessories_share_limit: limit.map(|_| false),
         covers_unattached_accessories: limit.map(|_| true),
+        // 029: unscheduled coverage applies at every location, as it did before
+        // there were locations.
+        covers_every_storage_location: limit.map(|_| true),
+        storage_location_ids: Vec::new(),
         effective_start_date: start.into(),
         effective_end_date: end.into(),
     }

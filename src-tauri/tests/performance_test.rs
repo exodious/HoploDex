@@ -630,7 +630,7 @@ fn get_value_summary_completes_within_budget_at_10k_records() {
     let elapsed = started.elapsed();
 
     assert!(summary.collection_total > 0);
-    assert!(summary.blanket.as_ref().is_some_and(|b| b.firearm_count > 0));
+    assert!(summary.unscheduled.first().is_some_and(|b| b.firearm_count > 0));
     assert!(!summary.by_policy.is_empty());
     assert!(
         elapsed.as_millis() < BUDGET_MS,
@@ -2334,7 +2334,7 @@ fn coverage_through_the_mounts_completes_within_budget_at_10k_plus_10k_records()
     });
     let summary =
         within("get_value_summary under shared limits", 1_000, || get_value_summary(conn).unwrap());
-    let blanket = summary.blanket.expect("in force");
+    let blanket = summary.unscheduled.first().cloned().expect("in force");
     assert!(!blanket.over_limit_per_record.is_empty() && !summary.uninsured.is_empty());
 }
 

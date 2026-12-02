@@ -262,18 +262,19 @@ pub fn load_context_as_of(
     }
     let mut covering_policy: HashMap<Option<i64>, i64> = HashMap::new();
     for place in &places {
-        if let Some(policy) = in_force
-            .iter()
-            .filter(|p| p.applies.applies_at(*place))
-            .max_by_key(|p| (p.start, p.id))
+        if let Some(policy) =
+            in_force.iter().filter(|p| p.applies.applies_at(*place)).max_by_key(|p| (p.start, p.id))
         {
             covering_policy.insert(*place, policy.id);
         }
     }
 
     // The covering policies, by name, each worked out over its own records.
-    let mut covering_ids: Vec<&PolicyDates> =
-        in_force.iter().copied().filter(|p| covering_policy.values().any(|id| *id == p.id)).collect();
+    let mut covering_ids: Vec<&PolicyDates> = in_force
+        .iter()
+        .copied()
+        .filter(|p| covering_policy.values().any(|id| *id == p.id))
+        .collect();
     covering_ids.sort_by(|a, b| a.name.cmp(&b.name).then(a.id.cmp(&b.id)));
     let mut blankets = Vec::new();
     let mut covering = HashMap::new();
@@ -283,7 +284,9 @@ pub fn load_context_as_of(
         // One scan of the mounts, only when an answer depends on them.
         let graph = covering_ids
             .iter()
-            .any(|p| (p.terms.share && p.terms.limit_per_record.is_some()) || !p.terms.covers_unattached)
+            .any(|p| {
+                (p.terms.share && p.terms.limit_per_record.is_some()) || !p.terms.covers_unattached
+            })
             .then(|| MountGraph::load(conn))
             .transpose()?;
         for policy in covering_ids {
@@ -415,21 +418,24 @@ fn count(n: usize) -> i64 {
     i64::try_from(n).unwrap_or(i64::MAX)
 }
 
-/// The id and value of each of a table's active records that no policy
-/// schedules. `table` is one of the two fixed table names, never user input.
+/// The id, value and storage location of each of a table's active records that
+/// no policy schedules. `table` is one of the two fixed table names, never user input.
 ///
 /// The values are added here, not with SQL's `SUM`: SQLite raises an integer
 /// overflow error when a sum leaves 64 bits, which would fail every listing
 /// that needs the blanket total (#67). [`saturating_total`] cannot fail, so
 /// oversized rows from an older database only make the total saturate.
-fn unscheduled_active(conn: &Connection, table: &str) -> Result<Vec<(i64, i64)>, CommandError> {
+fn unscheduled_active(
+    conn: &Connection,
+    table: &str,
+) -> Result<Vec<(i64, i64, Option<i64>)>, CommandError> {
     let mut stmt = conn
         .prepare(&format!(
-            "SELECT id, COALESCE(estimated_value, 0)
+            "SELECT id, COALESCE(estimated_value, 0), storage_location_id
              FROM {table} WHERE status = 'active' AND insurance_policy_id IS NULL ORDER BY id"
         ))
         .map_err(CommandError::from_db)?;
-    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+    stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)))
         .map_err(CommandError::from_db)?
         .collect::<Result<Vec<_>, _>>()
         .map_err(CommandError::from_db)
@@ -440,21 +446,38 @@ fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> Pol
     let is_expired = policy.end < today;
     let is_expiring_soon = !is_expired && (policy.end - today).num_days() <= 30;
 
-    // 001 FR-028: a blanket policy's lapse doesn't warrant a warning when another
-    // blanket policy takes over. An expiring warning is suppressed while a
-    // successor starts no later than the day after this one ends (no gap); an
-    // expired one once any later-starting blanket policy exists (history).
+    // 001 FR-028: a blanket policy's lapse doesn't warrant a warning when others
+    // take over. An expiring warning is suppressed while successors start no
+    // later than the day after this one ends (no gap); an expired one once any
+    // later-starting policies exist (history). 029 research.md §3: the
+    // successors must take over every place it applies at. One that applies at
+    // every location is taken over only by another that does, since only that
+    // covers records with no location; one limited to chosen locations, when
+    // each of them has a successor applying there.
     let is_blanket = policy.blanket_limit.is_some();
-    let successors = || {
-        all.iter().filter(move |other| {
-            is_blanket
-                && other.blanket_limit.is_some()
-                && other.id != policy.id
-                && other.start > policy.start
-        })
+    let taken_over = |latest_start: Option<NaiveDate>| {
+        is_blanket && {
+            let successors = || {
+                all.iter().filter(move |other| {
+                    other.blanket_limit.is_some()
+                        && other.id != policy.id
+                        && other.start > policy.start
+                        && latest_start.is_none_or(|day| other.start <= day)
+                })
+            };
+            if policy.applies.is_everywhere() {
+                successors().any(|s| s.applies.is_everywhere())
+            } else {
+                policy
+                    .applies
+                    .locations
+                    .iter()
+                    .all(|place| successors().any(|s| s.applies.applies_at(Some(*place))))
+            }
+        }
     };
-    let seamless_successor = successors().any(|s| s.start <= policy.end + Duration::days(1));
-    let any_successor = successors().next().is_some();
+    let seamless_successor = taken_over(Some(policy.end + Duration::days(1)));
+    let any_successor = taken_over(None);
 
     PolicyStatus {
         id: policy.id,
@@ -477,6 +500,7 @@ pub fn record_warning(
     estimated_value: Option<i64>,
     insurance_policy_id: Option<i64>,
     scheduled_coverage_amount: Option<i64>,
+    storage_location_id: Option<i64>,
     ctx: &InsuranceContext,
 ) -> InsuranceWarning {
     // Edge Case: no value set is not itself a warning condition.
@@ -503,7 +527,10 @@ pub fn record_warning(
         // FR-003, FR-005; 001 FR-017), it is under-insured whatever else is
         // unknown; with the limit per record unrecorded it can't be called
         // covered (026 FR-018). Uninsured when no policy is in force.
-        None => match &ctx.blanket {
+        // 029 FR-009: the policy covering the record's location; none covers a
+        // location no policy in force applies at, nor a record with no
+        // location unless a policy applies at every location.
+        None => match ctx.blanket_at(storage_location_id) {
             None => InsuranceWarning::Uninsured,
             Some(blanket) if blanket.excluded.contains(&record) => InsuranceWarning::Uninsured,
             Some(blanket) if blanket.over_records.contains(&record) || blanket.is_over_limit() => {
@@ -511,6 +538,10 @@ pub fn record_warning(
             }
             Some(blanket) if blanket.limit_per_record.is_none() => {
                 InsuranceWarning::LimitNotRecorded
+            }
+            // 029 FR-014: worked out as every location, never called covered.
+            Some(blanket) if blanket.applies.every.is_none() => {
+                InsuranceWarning::LocationsNotRecorded
             }
             Some(_) => InsuranceWarning::None,
         },

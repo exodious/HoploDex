@@ -625,6 +625,7 @@ pub mod ops {
                     let scheduled_coverage_amount = row.get(13)?;
                     let value_updated_on: Option<String> = row.get(15)?;
                     let verified_on: Option<String> = row.get(16)?;
+                    let storage_location_id: Option<i64> = row.get(20)?;
                     let summary = AccessorySummary {
                         id: row.get(0)?,
                         accessory_kind_id: row.get(1)?,
@@ -643,6 +644,7 @@ pub mod ops {
                             estimated_value,
                             insurance_policy_id,
                             scheduled_coverage_amount,
+                            storage_location_id,
                             &insurance,
                         ),
                         insurance_policy_id,
@@ -661,7 +663,7 @@ pub mod ops {
                         ),
                         value_updated_on,
                         verified_on,
-                        storage_location_id: row.get(20)?,
+                        storage_location_id,
                     };
                     let kind_order: i64 = row.get(14)?;
                     let acquired: (Option<AcquisitionType>, Option<String>) =
