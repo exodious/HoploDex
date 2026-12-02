@@ -224,8 +224,9 @@ policy over its own records, and `record_warning` takes the record's location. A
 policy's `covers_every_storage_location` is 1 (every location, records with none
 too), 0 (the junction table's locations) or NULL (from before 029, worked out as
 every location and warned about as "Locations not recorded", 029 research.md §2
-to §4). The import creates a location a row names when the row saves, and a row
-that fails leaves nothing behind it.
+to §4). The import creates a location a row names only when a saved or replaced
+record ends up in it (a mounted row's own cell only if its mount fails, 029
+FR-012), and a row that fails leaves nothing behind it.
 
 `services/restore/` (031) is the read-only second source and what is done with it:
 `source.rs` opens a backup (through a temporary encrypted, upgraded copy in
