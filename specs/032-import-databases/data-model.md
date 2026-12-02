@@ -22,7 +22,8 @@ A source is never saved, never written, and dies with the session.
 | `label` | text | `compare::describe`'s name for a record or a policy |
 | `serialNumber` | text or null | |
 | `photoCount`, `documentCount` | integer | Counts only, no bytes (a policy: documents) |
-| `status` | `new` \| `here` | Matched to a record here (§5 of research) or not |
+| `status` | `new` \| `here` \| `blocked` | Matched to a record here (§5 of research) or not; `blocked` is a row that cannot be imported at all, with `blockedReason` (for example its identifier is held by a record of another kind here), shown disabled with that reason |
+| `blockedReason` | text or null | Set only for `blocked` |
 | `matchedLabel` | text or null | For `here`: the name of the record it matches, with "(disposed)" when it is |
 | `matchedBy` | `identifier` \| `serial` \| `name` or null | Why it matches |
 | `addAsNew` | `allowed` \| `forbidden` | Forbidden where 001 FR-032 would be broken, for `here` rows; with `addAsNewReason` |

@@ -50,7 +50,7 @@ The three choices map onto the restore's mechanism:
 |---|---|---|
 | Keep existing | a matching record left unticked (pending P3) | nothing |
 | New (no match) | bring the record in | `compare` in `Mode::Deleted` shape for a backup id, then `apply::bring_back` with the source's `uid` kept (006 FR-022's rule) |
-| Replace existing | the matching record takes the source's values | `compare` with an explicit pair (`record_id` and `backup_id` both given, today an error), then every difference chosen, as 031's "Choose all" does; the record keeps its identifier here |
+| Replace existing | the matching record takes the source's values, as the owner's 3A says: all fields, and the photos and documents the record lacks, none removed | `compare` with an explicit pair (`record_id` and `backup_id` both given, today an error), then every field-group, photo and document difference chosen; the record's mount, its scheduled policy (coverage) and its main photo are not among them, so Replace leaves where it is mounted and how it is insured as they are; the record keeps its identifier here |
 | Add as new | a second record | as New, but with a fresh `uid` (`create_firearm(..., None)`), refused where 001 FR-032 forbids a duplicate; the row says so ahead of time and the page does not offer it |
 
 `compare` and `apply` gain parameters, not copies: an explicit pair, a flag for a fresh uid, and the words (the notes say "the other database", not "the backup"). A test checks they never read a file path (031's plan promised it).

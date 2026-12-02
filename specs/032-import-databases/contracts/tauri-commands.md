@@ -17,7 +17,7 @@ type RestoreSourceInfo = {
   sourceId: number;
   origin: "backup" | "other";
   name: string;               // the file name without its extension
-  madeAt: string | null;      // the backup stamp; for an other database, when it was last saved
+  madeAt: string | null;      // the backup stamp or file-name time of a backup; null for an other database
   sizeBytes: number;
   upgraded: boolean;
   closedSourceIds: number[];  // least recently used, closed to make room (at most five open)
