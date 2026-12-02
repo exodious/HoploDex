@@ -18,6 +18,7 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::import_database::ops as import_db;
 use hoplodex_lib::db;
 use hoplodex_lib::models::restore::{Origin, RestoreSourceInfo};
+#[cfg(feature = "mock-keyring")]
 use hoplodex_lib::services::keyring::Keyring;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
@@ -38,6 +39,8 @@ pub(crate) fn other_passphrase() -> Passphrase {
 /// closed, so it is a file on disk that the open one has never held.
 pub(crate) struct Other {
     pub(crate) path: PathBuf,
+    /// Read only by the saved-passphrase cases, which need `mock-keyring`.
+    #[cfg_attr(not(feature = "mock-keyring"), allow(dead_code))]
     pub(crate) database_id: String,
 }
 
