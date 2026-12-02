@@ -1,0 +1,185 @@
+# Feature Specification: Import Records from Other HoploDex Databases
+
+**Feature Branch**: `fm/hoplodex-031-import-databases`
+
+**Created**: 2026-12-02
+
+**Status**: Draft. The owner's decisions are pending; the requirements below follow the recommendation on each, and the Clarifications section will hold their words once given.
+
+**Input**: GitHub issue #31, "Import records from other HoploDex databases".
+
+## Source Request
+
+From issue #31, verbatim:
+
+> users should be able to import (copy, or move) records from other hoplodex databases, not just spreadsheets. This may not be a very common use case, but it exists nonetheless. If not for the previous feature about restoring from backups then this feature might not be worth implementing by itself, but it doesn't sound like a big stretch to have both features if either one was implemented.
+
+The issue was moved into 0.2.0 by the owner: "pull in the 0.3.0 items to 0.2.0 and add them to the queue". Spec 031 (restore individual records from a backup, merged in #318) built the mechanism this shares: a read-only second source opened beside the open database, a comparison of its records with the collection, and an apply through the save rules in one transaction (031 plan.md "What #31 would add").
+
+## What is true today
+
+Checked in the code on 2026-12-02.
+
+- The only ways to bring records in are a spreadsheet (001, 006, 016, 018, 028) and, from a backup of the *same* database, 031. 031 refuses any file that is not this database's (031 FR-002, FR-007).
+- A database is one encrypted file with its own passphrase and its own hidden database identifier. Opening one beside the open one reads a second key and a second file; 031's source does exactly that, read-only (031 FR-004).
+- Every record, photo, document and policy has a hidden identifier, set when it is created (009 FR-001). A spreadsheet row that carries one keeps it on a new record (006 FR-022), so a record that travelled between databases by spreadsheet is the same record in both.
+- The spreadsheet import matches a row to an existing record by its identifier first and otherwise by make, model and serial number, ignoring case and spacing, with a year-of-manufacture exception (001 FR-026, 002 FR-008); a match is a conflict the user resolves as Keep existing, Replace existing or Add as new, and "Add as new" is withheld where 001 FR-032 forbids a duplicate (006, 016). Policies match by identifier, then by name (016 FR-009).
+- A spreadsheet carries no photos, documents or coverage amounts apart from the policy a row names; a database carries all of them (031 FR-012, FR-021).
+- A saved passphrase is kept per database, under the database's identifier, and the recent-databases list remembers, per file path, that one was saved (003 FR-017).
+- Deleting a record removes it, its photos and documents, and its words from the search index, and the file is compacted afterwards, so nothing of it stays in the file (001, 004 SC-005; constitution V). A backup made earlier still holds it, which the backup settings already say (003 FR-029).
+- A database made by an earlier version has an older data layout; 031 reads such a backup through a temporary encrypted copy that is upgraded and securely deleted.
+
+## Clarifications
+
+_Not yet answered. The owner's answers will be recorded here, verbatim, with the text of each option as it was put to them._
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Copy records from another database (Priority: P1)
+
+A collector keeps a second database for a relative's collection, or an old one from before they reorganised. From the Database menu they choose to import records from another database, pick the file from the list of databases this computer has opened (or browse to one), give its passphrase if asked, see what that database holds, tick the firearms and accessories they want, and copy them. The other database is not changed.
+
+**Why this priority**: It is the issue's request, and the choosing and the saving every other story uses.
+
+**Independent Test**: Make a second database with firearms, accessories, photos and documents, copy some into the open one, and compare each field, photo and document; check the second file's bytes and modification time.
+
+**Acceptance Scenarios**:
+
+1. **Given** another database, **When** the user opens it from the import window and gives its passphrase, **Then** its firearms, accessories and policies are listed, each marked as new here, as already here (naming the record it matches), or as one this database can't take (naming why), and nothing is chosen.
+2. **Given** that list, **When** the user chooses some new records and copies them, **Then** each arrives as a new record with every field, its photos, its documents and its past dispositions, and nothing else in the open database changes.
+3. **Given** a chosen record, **When** it is copied, **Then** its hidden identifier, photos' and documents' content, names and dates added, and its created and "value updated" dates are the other database's, so the copy is the same record and a later import of it is recognised.
+4. **Given** the other database is in use by another program (or another running HoploDex), damaged, not a HoploDex database, or from a newer version, **When** the user tries to open it, **Then** it is refused with the reason and the open database is unaffected.
+5. **Given** a record that the save rules refuse here (make, model and serial number of an active firearm, a name already in use), **When** the user copies, **Then** nothing is changed and the clash is named.
+
+---
+
+### User Story 2 - Records that are already here (Priority: P1)
+
+The other database holds some firearms that the open one has too (the same serial number, or the same record from an earlier copy). The list says so, and for each the collector chooses to keep what is here, replace it with the other database's, or add it as a second record, as the spreadsheet import offers.
+
+**Why this priority**: Without it an import duplicates records silently or refuses a whole batch.
+
+**Independent Test**: Import a database that overlaps in each way (same identifier, same make/model/serial, the same serial with a different year, a no-serial firearm) and check what each choice does.
+
+**Acceptance Scenarios**:
+
+1. **Given** a record in the other database whose identifier a record here has, **When** the list is shown, **Then** it is marked as already here and the user must choose Keep existing, Replace existing or Add as new; nothing is chosen for them.
+2. **Given** a firearm with no matching identifier whose make, model and serial number a record here has (letter case and spacing ignored, a year that differs excepted), **When** the list is shown, **Then** it is marked as already here by the same rule.
+3. **Given** Replace existing, **When** the record is saved, **Then** its fields take the other database's through the save rules, its photos and documents that this record lacks are added, none is removed, and a restored value keeps the other database's dates.
+4. **Given** Add as new, **When** the record is saved, **Then** it is a second record with a new identifier, and the choice is unavailable where 001 FR-032 forbids a duplicate.
+5. **Given** Keep existing, **When** the import runs, **Then** that record is neither changed nor, in a move, removed from the other database.
+
+---
+
+### User Story 3 - Move records (Priority: P2)
+
+The collector is splitting a database in two. They choose Move instead of Copy, tick the records, confirm, and the records are saved in the open database and then removed from the other one.
+
+**Why this priority**: The issue names it, but a copy and then a delete in the other database does the same job by hand.
+
+**Independent Test**: Move records with photos, documents and a mount; check that they are in the open database whole, are gone from the other file, and that nothing of them is left in the other file's bytes.
+
+**Acceptance Scenarios**:
+
+1. **Given** the Move choice, **When** the user chooses records, **Then** the confirmation names the other database and how many of each kind will be removed from it, and Cancel is where focus starts.
+2. **Given** a confirmed move, **When** it runs, **Then** the records are saved in the open database first, all or nothing, and only then removed from the other database, which is compacted so nothing of them stays in it.
+3. **Given** the removal from the other database fails or is cut short (a lock, a sleep, the file taken), **When** the move ends, **Then** every record is in the open database, those not yet removed are still in the other, and the window says which; nothing is lost.
+4. **Given** the other database is in an older data layout, **When** the user chooses Move, **Then** it is refused, saying to open it in HoploDex once first; Copy still works.
+5. **Given** a record removed from the other database that a backup of it still holds, **When** the move is confirmed, **Then** the confirmation says backups of that database still hold it, as the backup settings do.
+
+---
+
+### User Story 4 - Policies and mounts come along sensibly (Priority: P2)
+
+A copied firearm was scheduled on a policy that only the other database has, and has accessories mounted on it. The collector is asked about the policy and sees the mounts.
+
+**Why this priority**: Importing the firearm alone would silently change how it is insured and where its accessories are.
+
+**Independent Test**: Copy a scheduled, mounted firearm in each combination of policy known or unknown here and host and items chosen or not.
+
+**Acceptance Scenarios**:
+
+1. **Given** a chosen record scheduled on a policy that no policy here matches (by identifier, then name), and that has not ended, **When** the user copies, **Then** they must choose between copying the record unscheduled and also copying the policy, with neither chosen for them; an ended policy asks nothing and the record arrives unscheduled, which is said.
+2. **Given** a policy here that matches, **When** the record is copied, **Then** it is scheduled on that policy with the other database's amount and nothing is asked.
+3. **Given** policies listed on their own, **When** the user chooses one, **Then** it is copied with its documents, matched and resolved as a record is.
+4. **Given** a chosen firearm with items mounted on it in the other database, **When** it is listed, **Then** its mounted items are chosen with it and the user can untick any; a chosen item whose host is neither chosen nor already here arrives unmounted and the window says so.
+
+---
+
+### Edge Cases
+
+- The database locks (idle, manual, screen lock), closes, switches or sleeps while the other database is open, a list is being built, or an import runs: it follows 031 FR-029. Every source closes, nothing chosen is kept, an import that has started saves all of what was chosen or none of it, and unlocking never resumes it.
+- The chosen file is the open database itself or another name for it: refused before it is read.
+- The chosen file is a backup or copy of the open database: accepted and matched like any other (identifier first); restoring one record's old values is still done from its page (031).
+- The other database was upgraded or changed by its owner between listing and copying: what can't be read is reported and nothing is half saved.
+- Copying would pass a record's 50-photo, 50-document or 1 GiB limit: refused, saying which.
+- A record whose values newer entry rules would refuse (a longer make): copied as it was, as 031 restores one.
+- A value that differs from a spelling already used here only by letter case or spacing is changed to the spelling here and reported, as the spreadsheet import does (004 FR-026).
+- Two chosen records that clash with each other (the same make, model and serial number): the second is refused, naming the first.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+**Starting and opening**
+
+- **FR-001**: The Database menu MUST offer "Import records from another database…". The spreadsheet Import dialog MUST say where it is. The window MUST list the other databases this computer has opened, newest first with their names, and "Choose another database file…" through the OS chooser; no command takes a path from the page that the backend did not list or the user did not pick.
+- **FR-002**: The other database MUST be opened as 031's source is: read-only, never writing the file, never taking another program's lock, never touching the open database's lock, and refused if it is the open database's own file by identity (031 FR-004, research.md §3).
+- **FR-003**: The other database's passphrase MUST be tried from its own saved passphrase first, when the recent list says one was saved for that file, and only if that does not open it asked for in the application's native passphrase dialog. Every passphrase MUST be handled as 003 FR-007 and 031 FR-003 require: never shown to the page, logged or kept, and wiped once the database is open. A wrong guess with the saved passphrase MUST NOT show as the user's wrong entry.
+- **FR-004**: A file that is missing, damaged, not a HoploDex database, from a newer version or in use MUST be refused with the reason, leaving the open database unaffected. A database in an older layout MUST be readable without being changed (031 FR-005).
+- **FR-005**: An open source MUST count among 031's open backups: at most five are open at once, opening a sixth closes the one used least recently and is never refused (031 FR-006). It MUST be closed, with any temporary copy deleted, when the window closes or the database locks, closes or switches.
+
+**Listing and choosing**
+
+- **FR-006**: The window MUST list the other database's firearms, accessories and policies, and for each say whether it is new here, matches a record here (naming it), or can't be imported (naming why). Mounted items are shown under their host. Nothing is chosen until the user chooses it, with a control to choose every new one.
+- **FR-007**: A record MUST match one here by hidden identifier first, among records of its own kind, then a firearm by make, model and serial number as the spreadsheet import does (001 FR-026, 002 FR-008), and a policy by name (016 FR-009). A firearm with no serial number matches by identifier only.
+- **FR-008**: For every record that matches, the user MUST choose Keep existing, Replace existing or Add as new, with none chosen for them; Add as new is unavailable where 001 FR-032 forbids it, and a policy never offers it (016).
+- **FR-009**: The list MUST filter and search as the collection's lists do, and stay usable with 10,000 firearms and 10,000 accessories (constitution IV).
+
+**What comes with a record**
+
+- **FR-010**: A copied record MUST arrive with all its fields, past dispositions, photos (and which is the main photo) and documents, with the other database's hidden identifiers, created and "value updated" and "verified" dates, content byte for byte (031 FR-016, SC-001). Replace existing adds the photos and documents the record lacks and never removes one (031 decision 7A).
+- **FR-011**: A chosen record scheduled on a policy that matches none here and that has not ended MUST ask: copy it unscheduled, or also copy the policy with its documents, neither preselected; an ended policy asks nothing (031 FR-021, FR-022). A matching policy here is used with the other database's amount. A policy that can't be copied (its name is in use, unscheduled-coverage overlap) makes that answer unavailable, with the reason (031 FR-023).
+- **FR-012**: A chosen firearm's mounted items MUST be chosen with it, each one removable; a mounted item whose host is not copied and not here arrives unmounted and the window says so. A mount here is made through the same rules as any mount (006), so one they refuse is reported.
+- **FR-013**: Entry text MUST be snapped to the spellings already in use here and the changes reported, as the spreadsheet import does (004 FR-026). Values that newer rules refuse are excused when unchanged (031 research.md §6).
+
+**Saving**
+
+- **FR-014**: A copy MUST save through the same rules as adding and editing, all or nothing, in one transaction, and be confirmed (the standard confirmation, naming what is replaced) when it replaces anything. It MUST NOT make an extra backup. It makes a backup due (031 FR-020).
+- **FR-015**: A copy MUST never write the other database, and its bytes and modification time MUST be the same after as before (031 SC-002).
+- **FR-016**: Move MUST be a choice beside Copy, defaulting to Copy. It MUST first save the records here as a copy does, and only then remove them from the other database, in that order, through that database's own delete (its photos, documents, search entries and, afterwards, its free space), under its exclusive lock. Records that were kept, skipped or refused are not removed. It MUST be refused for a database in an older layout, for one in use, and when the file can't be written, before anything is saved, saying why.
+- **FR-017**: Move MUST be confirmed with the standard destructive confirmation (focus on Cancel) naming the other database and how many firearms, accessories and policies leave it, and saying that its backups still hold them. It MUST NOT make a backup of the other database first.
+- **FR-018**: A move that is cut short after the records were saved here MUST leave them saved, say which were removed and which not, and keep nothing to resume; running it again lists the rest as already here.
+
+**Privacy, locking, performance**
+
+- **FR-019**: A lock, close, switch or sleep MUST end every source and any copy as 031 FR-029 says; an import that has started finishes whole or not at all, and a move's removal stops between records (each removal is complete) and says what was left.
+- **FR-020**: A log line MUST hold nothing from a record, nothing of the other database's name or path beyond its shape, and no passphrase (013 FR-016).
+- **FR-021**: Opening, listing, choosing and saving MUST NOT block the window; whatever can take over a second shows progress, does not count as idle time (003 FR-034) and is stopped safely by a lock or sleep (031 FR-028).
+- **FR-022**: This feature adds no limit of its own: no cap on the records chosen at once, on sizes or on time, beyond the limits records already have (50 photos, 50 documents, 1 GiB per record) and 031's five open sources.
+- **FR-023**: This feature MUST NOT change the schema, the open database's passphrase, settings or backup settings, or the other database's passphrase, settings or backups.
+
+### Key Entities
+
+- **Other database source**: a HoploDex database opened for reading during an import, in the open database's session. It is 031's source with a different origin; it is never saved.
+- **Import choice**: a record or policy ticked for import, with, where it matches, one of Keep existing, Replace existing, Add as new, and, for a scheduled record, the policy answer.
+- **Move**: an import whose chosen records are removed from the other database after they are saved here.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: After a copy, every chosen record equals the other database's (fields, photos and documents byte for byte), and every other record of the open database is unchanged.
+- **SC-002**: Across every test of a copy, the other file's bytes and modification time are the same after as before; the open database's lock holds throughout.
+- **SC-003**: After a move, the chosen records are in the open database whole, are absent from the other, and none of their words (names, serial numbers, notes, file names) is found in the other file's bytes.
+- **SC-004**: With 10,000 firearms and 10,000 accessories in both, the list appears within 1 second of the other database opening (apart from deriving its key and copying an older layout, which show progress), and a copy of one record without large attachments takes under 1 second.
+- **SC-005**: A refused or interrupted import leaves the open database exactly as it was, and an interrupted move never leaves a record in neither database.
+- **SC-006**: A collector can copy a handful of records from another database they have opened here before in under a minute, passphrase included.
+
+## Assumptions
+
+- "Records" are firearms and accessories (006 treats them alike) and insurance policies, as 031 and 016 treat them.
+- Importing needs the open database open; a database that doesn't open is restored whole, as today (003 FR-028).
+- The fixed lists (firearm types, actions, registration classes, accessory kinds) are the same in every database; no version has let a user change them, so a type that exists in only one database cannot arise. Entry text (make, model, caliber and the like) is free text, snapped as above.
+- Storage locations (spec 029, not yet merged) are not imported here; whichever feature lands second carries them.
+- A crafted database is outside the threat model (owner, 2026-11-23); a damaged or older one is in scope and handled.
