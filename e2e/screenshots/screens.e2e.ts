@@ -1021,6 +1021,27 @@ for (const theme of ["Light", "Dark"] as const) {
       await $$('.hd-checklist > li [role="checkbox"]')[0].click();
       await settle();
       await shot(`126-import-database-already-here-${suffix}`, { fullPage: true });
+      // Untick it, then search: the list narrows to the Marlin, which is
+      // scheduled on a policy this database doesn't have.
+      await $$('.hd-checklist > li [role="checkbox"]')[0].click();
+      await typeInto('.hd-dialog input[type="search"]', "Marlin");
+      await browser.waitUntil(
+        () =>
+          browser.execute(
+            () =>
+              document.querySelectorAll(".hd-checklist > li").length === 1 &&
+              (document.querySelector(".hd-checklist > li")?.textContent ?? "").includes("Marlin"),
+          ),
+        { timeout: 10000, timeoutMsg: "the search never narrowed the list to the Marlin" },
+      );
+      await settle();
+      await shot(`127-import-database-search-${suffix}`, { fullPage: true });
+      // 032 US3: choosing it asks what to do about its policy.
+      await $('.hd-checklist > li [role="checkbox"]').click();
+      await clickEl('.hd-dialog__footer button[type="submit"]');
+      await $(".hd-restore-question").waitForExist({ timeout: 10000 });
+      await settle();
+      await shot(`128-import-database-policies-${suffix}`, { fullPage: true });
       await clickButton("Cancel");
       await $('[role="dialog"]').waitForExist({ reverse: true });
 

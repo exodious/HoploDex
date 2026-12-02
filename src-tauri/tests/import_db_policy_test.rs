@@ -453,5 +453,28 @@ fn an_item_is_mounted_on_a_host_added_as_new() {
     .unwrap();
 
     assert_eq!(count(&world, "firearms"), 2);
+    // 032 FR-012: on the copy just added, not on the disposed Colt that shares the source's identifier.
+    let (hosts, on_new, on_old) = world
+        .session
+        .read(world.id(), |conn| {
+            let ids: Vec<i64> = conn
+                .prepare("SELECT id FROM firearms ORDER BY id")
+                .unwrap()
+                .query_map([], |r| r.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap();
+            let on = |id: i64| {
+                conn.query_row(
+                    "SELECT COUNT(*) FROM mounts WHERE host_firearm_id = ?1",
+                    [id],
+                    |r| r.get::<_, i64>(0),
+                )
+                .unwrap()
+            };
+            Ok((ids.len(), on(ids[1]), on(ids[0])))
+        })
+        .unwrap();
+    assert_eq!((hosts, on_new, on_old), (2, 1, 0));
     assert_eq!(mounted_on(&world, "Leupold").as_deref(), Some("Colt"));
 }

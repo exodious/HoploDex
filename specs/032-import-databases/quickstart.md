@@ -7,7 +7,7 @@ Run everything through the dev container (`DEVELOPMENT.md`). Nothing here touche
 ```bash
 scripts/dev-container.sh bash -c 'cd src-tauri && cargo nextest run --features test-kdf,mock-keyring -E "test(/^import_/) + test(/^restore_/)"'
 scripts/dev-container.sh npm test                       # Vitest, citations, attack surface
-scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/export-import.e2e.ts --spec e2e/specs/passphrase-dialog.e2e.ts --spec e2e/specs/locking.e2e.ts'
+scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/export-import.e2e.ts --spec e2e/specs/locking.e2e.ts'
 ```
 
 The budget test is release-gated: `CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --release --features upgrade-test-steps --test integration import_db_budget_test:: -- --ignored --nocapture --test-threads=1`. On macOS and Windows the same Rust and E2E runs are repeated on the VMs (the per-VM `hoplodex-031-import-databases` folders), since file identity, locking and the temporary copy differ by OS.

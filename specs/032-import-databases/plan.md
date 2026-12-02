@@ -61,7 +61,7 @@ Every scenario is tested; each is placed at the cheapest level that shows it. Th
 
 | Story | E2E journey | Other E2E (error mechanism, real app, security) | Scenarios tested in Rust or Vitest |
 |-------|-------------|-------------------------------------------------|------------------------------------|
-| US1 Copy records from another database | From the toolbar's Import: choose "Another HoploDex database", pick a listed one, tick records, import, see them with their photos, in `export-import.e2e.ts` | the saved passphrase opens a listed database without asking, and a wrong one asks again: one test in `passphrase-dialog.e2e.ts`, which owns the native-dialog setup; a refused file (not a database) shows its message on the dialog: one test (error mechanism); **locking**: with the selection screen open a manual lock then unlock leaves no source and no window, in `locking.e2e.ts` (real app only) | US1-1 → `import_db_sources_test.rs` (open, listing, saved passphrase by the recent entry, no entry asks, a copy of this database accepted, the open file refused, damaged, foreign, newer, in use, older layout); US1-2, US1-3 → `import_db_apply_test.rs` (every field, photo, document and history byte for byte, the other file's bytes and modification time unchanged); US1-4 → `import_db_sources_test.rs`; US1-5 → `import_db_apply_test.rs` (a refusal changes nothing, names the clash); US1-6 → `import_db_list_test.rs` (search, counts, `hideHere`, `limit` as given, ticks are the page's) and Vitest (`ImportSelection.test.tsx`) |
+| US1 Copy records from another database | From the toolbar's Import: choose "Another HoploDex database", pick a listed one, tick records, import, see them with their photos, in `export-import.e2e.ts` | a wrong passphrase asks again and the right one opens it: one test in `export-import.e2e.ts` (its queue answers the native dialog); **locking**: with the selection screen open a manual lock then unlock leaves no source and no window, in `locking.e2e.ts` (real app only) | US1-1 → `import_db_sources_test.rs` (open, listing, saved passphrase by the recent entry, no entry asks, a copy of this database accepted, the open file refused, damaged, foreign, newer, in use, older layout); US1-2, US1-3 → `import_db_apply_test.rs` (every field, photo, document and history byte for byte, the other file's bytes and modification time unchanged); US1-4 → `import_db_sources_test.rs` (the saved passphrase opens a listed database without asking, through `mock-keyring`) and Vitest (`ImportDialog.test.tsx`, a refused file shows its message on the dialog); US1-5 → `import_db_apply_test.rs` (a refusal changes nothing, names the clash); US1-6 → `import_db_list_test.rs` (search, counts, `hideHere`, `limit` as given, ticks are the page's) and Vitest (`ImportSelection.test.tsx`) |
 | US2 Records that are already here | none beyond US1's journey | none | US2-1, US2-2 → `import_db_list_test.rs` (by identifier, by serial, the year exception, no serial, disposed matches, kind isolation); US2-3, US2-4 → `import_db_apply_test.rs` (Replace adds missing photos and documents and removes none, keeps the record's identifier; Add as new makes a fresh identifier and is refused where 001 FR-032 forbids it); US2-5 → `import_db_apply_test.rs` (Keep existing changes nothing) |
 | US3 Policies and mounts | none beyond US1's | none | US3-1 to US3-3 → `import_db_policy_test.rs` (both answers, an ended policy, a matching policy here with the other amount, a policy copied on its own, a name in use, an unscheduled-coverage overlap); US3-4 → `import_db_policy_test.rs` (mounts resolved in a batch, host here or copied or neither, an item unticked, the id map for a fresh uid) |
 
@@ -77,7 +77,7 @@ Every scenario is tested; each is placed at the cheapest level that shows it. Th
 - The budgets: `import_db_budget_test.rs` (release-gated like `restore_budget_test.rs`).
 - `docs/attack-surface.md` is checked by `scripts/attack-surface.mjs` (`npm test`); the commands by `acl_manifest_test.rs` and `session_scope_test.rs`; citations by `scripts/citations.mjs`.
 
-The screenshot walk gets the new screens (the source choice, the selection screen with a search, the policies step) in `e2e/screenshots/screens.e2e.ts`. E2E journeys join `export-import.e2e.ts`, `passphrase-dialog.e2e.ts` and `locking.e2e.ts`; no new file is started.
+The screenshot walk gets the new screens (the source choice, the selection screen with a search, the policies step) in `e2e/screenshots/screens.e2e.ts`. E2E journeys join `export-import.e2e.ts` and `locking.e2e.ts`; no new file is started.
 
 ## Project Structure
 
@@ -120,7 +120,7 @@ src/
 ├── features/import-export/              # ImportDialog gains the source choice and the databases list;
 │   │                                    #   ImportDatabaseList, ImportSelection, ImportPolicies,
 │   │                                    #   importDatabaseService.ts, types.ts, importExport.css, tests
-e2e/specs/export-import.e2e.ts, passphrase-dialog.e2e.ts, locking.e2e.ts
+e2e/specs/export-import.e2e.ts, locking.e2e.ts
 e2e/screenshots/screens.e2e.ts
 docs/attack-surface.md, docs/architecture/*.md, docs/development/testing.md
 ```
