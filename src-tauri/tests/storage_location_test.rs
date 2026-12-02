@@ -52,7 +52,9 @@ fn add_accessory(db: &TestDb, model: &str, at: Option<i64>, on: Option<RecordRef
 /// Where the record is kept.
 fn at(db: &TestDb, record: RecordRef) -> Option<i64> {
     match record {
-        RecordRef::Firearm(id) => firearm_ops::get_firearm(&db.conn, id).unwrap().storage_location_id,
+        RecordRef::Firearm(id) => {
+            firearm_ops::get_firearm(&db.conn, id).unwrap().storage_location_id
+        }
         RecordRef::Accessory(id) => {
             accessory_ops::get_accessory(&db.conn, id).unwrap().accessory.storage_location_id
         }
@@ -71,7 +73,9 @@ fn dispose(db: &TestDb, record: RecordRef) {
     .unwrap();
     match record {
         RecordRef::Firearm(id) => firearm_ops::dispose_firearm(&db.conn, id, &input).map(|_| ()),
-        RecordRef::Accessory(id) => accessory_ops::dispose_accessory(&db.conn, id, &input).map(|_| ()),
+        RecordRef::Accessory(id) => {
+            accessory_ops::dispose_accessory(&db.conn, id, &input).map(|_| ())
+        }
     }
     .unwrap();
 }
@@ -89,15 +93,23 @@ fn a_location_is_added_renamed_and_listed_by_name() {
     let home = location(&db, "Home");
     let cabin = location(&db, "cabin");
     let listed = serde_json::to_value(ops::list_storage_locations(&db.conn).unwrap()).unwrap();
-    let names: Vec<&str> =
-        listed["locations"].as_array().unwrap().iter().map(|l| l["name"].as_str().unwrap()).collect();
+    let names: Vec<&str> = listed["locations"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|l| l["name"].as_str().unwrap())
+        .collect();
     assert_eq!(names, ["cabin", "Home"]);
     assert_eq!(listed["locations"][0]["firearmCount"], 0);
     assert_eq!(listed["unassigned"]["firearmCount"], 0);
 
-    let renamed = StorageLocationInput { name: "  Hunting cabin ".into(), notes: Some("  Up north ".into()) };
+    let renamed =
+        StorageLocationInput { name: "  Hunting cabin ".into(), notes: Some("  Up north ".into()) };
     let updated = ops::update_storage_location(&db.conn, cabin, &renamed).unwrap();
-    assert_eq!((updated.name.as_str(), updated.notes.as_deref()), ("Hunting cabin", Some("Up north")));
+    assert_eq!(
+        (updated.name.as_str(), updated.notes.as_deref()),
+        ("Hunting cabin", Some("Up north"))
+    );
     assert_eq!(ops::get_deletion_impact(&db.conn, home).unwrap().counts.total(), 0);
 }
 
@@ -106,8 +118,11 @@ fn a_name_is_refused_when_blank_taken_on_two_lines_or_the_lists_heading() {
     let db = TestDb::new();
     let home = location(&db, "Home");
     let try_name = |name: &str| {
-        ops::create_storage_location(&db.conn, &StorageLocationInput { name: name.into(), notes: None })
-            .unwrap_err()
+        ops::create_storage_location(
+            &db.conn,
+            &StorageLocationInput { name: name.into(), notes: None },
+        )
+        .unwrap_err()
     };
     assert_eq!(field_error(&try_name("   "), "name"), "Name is required.");
     assert_eq!(
@@ -138,12 +153,16 @@ fn a_record_is_saved_with_its_location_and_an_unknown_one_is_a_field_error() {
     let optic = add_accessory(&db, "Scope", Some(cabin), None);
     assert_eq!((at(&db, gun), at(&db, optic)), (Some(cabin), Some(cabin)));
 
-    let input = FirearmInput { storage_location_id: Some(cabin + 100), ..firearm("Ruger", "Other", "A2") };
+    let input =
+        FirearmInput { storage_location_id: Some(cabin + 100), ..firearm("Ruger", "Other", "A2") };
     let err = firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap_err();
     assert_eq!(field_error(&err, "storageLocationId"), "That storage location no longer exists.");
     let RecordRef::Firearm(id) = gun else { unreachable!() };
     let none = FirearmInput { storage_location_id: None, ..firearm("Ruger", "Precision", "A1") };
-    assert_eq!(firearm_ops::update_firearm(&db.conn, id, &none, false).unwrap().storage_location_id, None);
+    assert_eq!(
+        firearm_ops::update_firearm(&db.conn, id, &none, false).unwrap().storage_location_id,
+        None
+    );
 }
 
 #[test]
@@ -157,16 +176,23 @@ fn a_mounted_record_is_where_its_host_is_and_keeps_it_when_unmounted() {
     let light = add_accessory(&db, "Light", Some(home), Some(optic));
     // Moving the host moves everything below it, at any depth.
     assert_eq!(mv(&db, &[gun], Some(cabin)).unwrap()["mountedCount"], 2);
-    assert_eq!((at(&db, gun), at(&db, optic), at(&db, light)), (Some(cabin), Some(cabin), Some(cabin)));
+    assert_eq!(
+        (at(&db, gun), at(&db, optic), at(&db, light)),
+        (Some(cabin), Some(cabin), Some(cabin))
+    );
     // Saving the host with another location does too.
     let RecordRef::Firearm(id) = gun else { unreachable!() };
-    let to_home = FirearmInput { storage_location_id: Some(home), ..firearm("Ruger", "Precision", "A1") };
+    let to_home =
+        FirearmInput { storage_location_id: Some(home), ..firearm("Ruger", "Precision", "A1") };
     firearm_ops::update_firearm(&db.conn, id, &to_home, false).unwrap();
     assert_eq!((at(&db, optic), at(&db, light)), (Some(home), Some(home)));
     // Unmounting writes nothing: the optic stays where it was.
     mount(&db, optic, None);
     mv(&db, &[gun], Some(cabin)).unwrap();
-    assert_eq!((at(&db, gun), at(&db, optic), at(&db, light)), (Some(cabin), Some(home), Some(home)));
+    assert_eq!(
+        (at(&db, gun), at(&db, optic), at(&db, light)),
+        (Some(cabin), Some(home), Some(home))
+    );
     // Mounting it somewhere else takes the new host's place.
     mount(&db, optic, Some(gun));
     assert_eq!((at(&db, optic), at(&db, light)), (Some(cabin), Some(cabin)));
@@ -256,7 +282,8 @@ fn an_undo_skips_a_record_that_is_mounted_now_and_follows_a_restored_host() {
     assert_eq!(restored.restored_count, 1);
     assert_eq!((at(&db, gun), at(&db, optic)), (Some(home), Some(cabin)));
     // A location that is gone, or a record that is, is not found.
-    let gone: Vec<LocationChange> = vec![LocationChange { record: gun, previous: Some(cabin + 100) }];
+    let gone: Vec<LocationChange> =
+        vec![LocationChange { record: gun, previous: Some(cabin + 100) }];
     assert_eq!(ops::restore_storage_locations(&db.conn, &gone).unwrap_err().code, "NOT_FOUND");
 }
 
@@ -274,8 +301,14 @@ fn deleting_a_location_moves_its_records_to_the_chosen_place_and_loses_none() {
     assert_eq!(impact["counts"], json!({ "firearms": 1, "accessories": 1 }));
     assert_eq!(impact["disposedCounts"], json!({ "firearms": 1, "accessories": 0 }));
 
-    assert_eq!(ops::delete_storage_location(&db.conn, cabin, Some(cabin)).unwrap_err().code, "VALIDATION_ERROR");
-    assert_eq!(ops::delete_storage_location(&db.conn, cabin, Some(home + 100)).unwrap_err().code, "VALIDATION_ERROR");
+    assert_eq!(
+        ops::delete_storage_location(&db.conn, cabin, Some(cabin)).unwrap_err().code,
+        "VALIDATION_ERROR"
+    );
+    assert_eq!(
+        ops::delete_storage_location(&db.conn, cabin, Some(home + 100)).unwrap_err().code,
+        "VALIDATION_ERROR"
+    );
     assert_eq!(ops::delete_storage_location(&db.conn, cabin, Some(home)).unwrap().moved_count, 3);
     assert_eq!([at(&db, gun), at(&db, optic), at(&db, sold)], [Some(home); 3]);
     assert_eq!(ops::delete_storage_location(&db.conn, cabin, None).unwrap_err().code, "NOT_FOUND");
@@ -296,7 +329,9 @@ fn listed(db: &TestDb, extra: Value) -> Vec<(String, Vec<String>)> {
         .unwrap()
         .groups
         .into_iter()
-        .map(|g| (g.key, g.firearms.into_iter().map(|f| f.serial_number.unwrap_or_default()).collect()))
+        .map(|g| {
+            (g.key, g.firearms.into_iter().map(|f| f.serial_number.unwrap_or_default()).collect())
+        })
         .collect()
 }
 

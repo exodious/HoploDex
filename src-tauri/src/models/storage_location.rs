@@ -41,7 +41,12 @@ impl StorageLocationInput {
     pub fn normalized(&self) -> Self {
         Self {
             name: self.name.trim().to_owned(),
-            notes: self.notes.as_deref().map(str::trim).filter(|n| !n.is_empty()).map(str::to_owned),
+            notes: self
+                .notes
+                .as_deref()
+                .map(str::trim)
+                .filter(|n| !n.is_empty())
+                .map(str::to_owned),
         }
     }
 }
@@ -58,7 +63,9 @@ pub fn check_name(name: &str) -> Result<(), String> {
         return Err("Name has to fit on one line.".into());
     }
     if name.eq_ignore_ascii_case(NO_LOCATION) {
-        return Err(format!("\"{NO_LOCATION}\" is what the lists call records with no location, so it can't be a location's name."));
+        return Err(format!(
+            "\"{NO_LOCATION}\" is what the lists call records with no location, so it can't be a location's name."
+        ));
     }
     Ok(())
 }

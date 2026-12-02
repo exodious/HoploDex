@@ -17,11 +17,11 @@ use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_inp
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{AcquisitionType, FirearmStatus};
 use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
+use crate::models::storage_location::NO_LOCATION;
 use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::services::storage_locations::{self, LocationFilter};
-use crate::models::storage_location::NO_LOCATION;
 use crate::session::scoped::ScopedSession;
 
 /// Input for `reverse_accessory_disposition`. An accessory has no nickname

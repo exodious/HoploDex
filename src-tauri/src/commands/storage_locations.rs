@@ -116,7 +116,11 @@ pub mod ops {
 
     const NOT_FOUND: &str = "No storage location was found with that id.";
 
-    fn totals(conn: &Connection, filter: &str, id: Option<i64>) -> Result<LocationTotals, CommandError> {
+    fn totals(
+        conn: &Connection,
+        filter: &str,
+        id: Option<i64>,
+    ) -> Result<LocationTotals, CommandError> {
         let mut out = LocationTotals::default();
         for (table, is_firearm) in [("firearms", true), ("accessories", false)] {
             let (count, value): (i64, i64) = conn
@@ -156,7 +160,9 @@ pub mod ops {
     }
 
     /// 029 FR-002: every location by name, with what is kept there.
-    pub fn list_storage_locations(conn: &Connection) -> Result<ListStorageLocationsOutput, CommandError> {
+    pub fn list_storage_locations(
+        conn: &Connection,
+    ) -> Result<ListStorageLocationsOutput, CommandError> {
         let locations = conn
             .prepare(
                 "SELECT id, name, notes FROM storage_locations
@@ -195,7 +201,11 @@ pub mod ops {
 
     /// The name is taken by another location, ignoring case and surrounding
     /// space (029 FR-001).
-    fn check_name_free(conn: &Connection, name: &str, except: Option<i64>) -> Result<(), CommandError> {
+    fn check_name_free(
+        conn: &Connection,
+        name: &str,
+        except: Option<i64>,
+    ) -> Result<(), CommandError> {
         let taken: bool = conn
             .query_row(
                 "SELECT EXISTS (SELECT 1 FROM storage_locations
@@ -206,8 +216,9 @@ pub mod ops {
             .map_err(CommandError::from_db)?;
         if taken {
             let message = "A storage location with this name already exists.";
-            return Err(CommandError::validation(message, Default::default())
-                .on_field("name", message));
+            return Err(
+                CommandError::validation(message, Default::default()).on_field("name", message)
+            );
         }
         Ok(())
     }
@@ -267,9 +278,16 @@ pub mod ops {
             .and_then(|rows| rows.collect::<Result<Vec<_>, _>>())
             .map_err(CommandError::from_db)?;
         Ok(DeletionImpact {
-            counts: RecordCounts { firearms: totals.firearm_count, accessories: totals.accessory_count },
+            counts: RecordCounts {
+                firearms: totals.firearm_count,
+                accessories: totals.accessory_count,
+            },
             disposed_counts: disposed(conn, id)?,
-            only_location_of: rows.iter().filter(|(_, only)| *only).map(|(p, _)| p.clone()).collect(),
+            only_location_of: rows
+                .iter()
+                .filter(|(_, only)| *only)
+                .map(|(p, _)| p.clone())
+                .collect(),
             policies: rows.into_iter().map(|(p, _)| p).collect(),
         })
     }
@@ -285,7 +303,8 @@ pub mod ops {
     ) -> Result<DeleteOutput, CommandError> {
         let impact = get_deletion_impact(conn, id)?;
         if !impact.only_location_of.is_empty() {
-            let names: Vec<String> = impact.only_location_of.iter().map(|p| p.name.clone()).collect();
+            let names: Vec<String> =
+                impact.only_location_of.iter().map(|p| p.name.clone()).collect();
             return Err(CommandError::new(
                 ONLY_FOR_POLICY,
                 format!(
@@ -352,8 +371,9 @@ pub mod ops {
             if ids.is_empty() {
                 continue;
             }
-            let json = serde_json::to_string(&ids)
-                .map_err(|_| CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."))?;
+            let json = serde_json::to_string(&ids).map_err(|_| {
+                CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")
+            })?;
             let mut stmt = conn
                 .prepare(&format!(
                     "SELECT id, status = 'active', storage_location_id FROM {table}
@@ -390,8 +410,9 @@ pub mod ops {
             if rows.is_empty() {
                 continue;
             }
-            let json = serde_json::to_string(&rows)
-                .map_err(|_| CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."))?;
+            let json = serde_json::to_string(&rows).map_err(|_| {
+                CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")
+            })?;
             conn.execute(
                 &format!(
                     "UPDATE {table} SET storage_location_id = changed.value ->> 1
@@ -442,7 +463,8 @@ pub mod ops {
                  mounted on something goes where that goes.",
             ));
         }
-        let mounted_left_out = active.len() - active.iter().filter(|r| in_moving.contains(r)).count();
+        let mounted_left_out =
+            active.len() - active.iter().filter(|r| in_moving.contains(r)).count();
         let others: Vec<RecordRef> =
             moving.iter().copied().filter(|r| !states.contains_key(r)).collect();
         let other_states = current(conn, &others)?;
@@ -539,7 +561,9 @@ pub async fn move_to_storage_location(
     input: MoveInput,
     session: ScopedSession,
 ) -> Result<MoveOutput, CommandError> {
-    session.write(|conn| ops::move_to_storage_location(conn, &input.records, input.storage_location_id))
+    session.write(|conn| {
+        ops::move_to_storage_location(conn, &input.records, input.storage_location_id)
+    })
 }
 
 #[tauri::command]
