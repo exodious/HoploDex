@@ -11,6 +11,7 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::{Map, Value};
 
 use crate::commands::{CommandError, accessories, firearms, insurance};
+use crate::models::firearm::{AcquisitionType, Condition, Origin};
 use crate::models::record::RecordRef;
 use crate::models::restore::{
     Difference, InsuranceQuestion, Kind, Line, Mode, RestoreComparison, RestoreTarget,
@@ -1046,26 +1047,76 @@ pub fn attachments(
 
 // -- Showing values ----------------------------------------------------------
 
-fn words(column: &str) -> String {
+/// A column's label inside a multi-column group, in the words the record page
+/// uses (`FirearmRecordPage.tsx`'s facts and title cells, `FirearmForm.tsx`'s
+/// Value updated) and the policy form's labels (`InsurancePolicyForm.tsx`).
+fn words(column: &str) -> &'static str {
     match column {
-        "blanketCoverageLimit" => return "Unscheduled coverage limit".to_owned(),
-        "limitPerRecord" => return "Limit per firearm or accessory".to_owned(),
-        "mountedAccessoriesShareLimit" => return "Mounted accessories share the limit".to_owned(),
-        "coversUnattachedAccessories" => return "Covers accessories not mounted".to_owned(),
-        _ => {}
+        "serialNumber" => "Serial number",
+        "firearmTypeId" => "Type",
+        "actionTypeId" => "Action",
+        "barrelLengthHundredths" => "Barrel length",
+        "capacity" => "Capacity",
+        "origin" => "Origin",
+        "yearOfManufacture" => "Year of manufacture",
+        "countryOfManufacture" => "Country of manufacture",
+        "importerName" => "Importer",
+        "originalMake" => "Original maker",
+        "originalModel" => "Original model",
+        "originalSerialNumber" => "Original serial number",
+        "registrationClassId" => "Registered as",
+        "registrationForm" => "Form",
+        "registrationApproved" => "Approved",
+        "registeredTo" => "Registered to",
+        "status" => "Status",
+        "dispositionType" => "Disposition",
+        "dispositionRecipient" => "Transferred to",
+        "dispositionDate" => "Date",
+        "dispositionPrice" => "Price received",
+        "estimatedValue" => "Replacement value",
+        "valueUpdatedOn" => "Value updated",
+        "acquisitionType" => "How acquired",
+        "acquisitionSource" => "Acquired from",
+        "acquisitionDate" => "Date acquired",
+        "acquisitionPrice" => "Price paid",
+        "blanketCoverageLimit" => "Unscheduled coverage limit",
+        "limitPerRecord" => "Limit per firearm or accessory",
+        "mountedAccessoriesShareLimit" => "Mounted accessories share the limit",
+        "coversUnattachedAccessories" => "Covers accessories not mounted",
+        "effectiveStartDate" => "Coverage starts",
+        "effectiveEndDate" => "Coverage ends",
+        _ => "",
     }
-    let mut out = String::new();
-    for (i, c) in column.chars().enumerate() {
-        if c.is_uppercase() {
-            out.push(' ');
-            out.extend(c.to_lowercase());
-        } else if i == 0 {
-            out.extend(c.to_uppercase());
-        } else {
-            out.push(c);
+}
+
+/// An enum column's stored text as the record page shows it
+/// (`types.ts`'s `*_OPTIONS`; `Origin`, `AcquisitionType` and `Condition`
+/// carry the same labels). Every other string is shown as stored.
+fn enum_label(column: &str, text: &str) -> Option<String> {
+    let quoted = || Value::String(text.to_owned());
+    match column {
+        "origin" => serde_json::from_value::<Origin>(quoted()).ok().map(|v| v.label().to_owned()),
+        "acquisitionType" => {
+            serde_json::from_value::<AcquisitionType>(quoted()).ok().map(|v| v.label().to_owned())
         }
+        "condition" => {
+            serde_json::from_value::<Condition>(quoted()).ok().map(|v| v.label().to_owned())
+        }
+        "status" => match text {
+            "active" => Some("Active".to_owned()),
+            "disposed" => Some("Disposed".to_owned()),
+            _ => None,
+        },
+        "dispositionType" => match text {
+            "sold" => Some("Sold".to_owned()),
+            "traded" => Some("Traded".to_owned()),
+            "gifted" => Some("Gifted".to_owned()),
+            "destroyed" => Some("Destroyed".to_owned()),
+            "lost_stolen" => Some("Lost or stolen".to_owned()),
+            _ => None,
+        },
+        _ => None,
     }
-    out
 }
 
 fn lookup(conn: &Connection, table: &str, id: i64) -> String {
@@ -1109,7 +1160,7 @@ fn cell(conn: &Connection, column: &str, value: &Value) -> String {
         ("accessoryKindId", Value::Number(n)) => {
             lookup(conn, "accessory_kinds", n.as_i64().unwrap_or(0))
         }
-        (_, Value::String(text)) => text.replace('_', " "),
+        (_, Value::String(text)) => enum_label(column, text).unwrap_or_else(|| text.clone()),
         (_, other) => other.to_string(),
     }
 }

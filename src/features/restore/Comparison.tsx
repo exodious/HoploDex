@@ -197,8 +197,8 @@ export function Comparison({
         <section aria-label="Staying as they are">
           <h3>Added since, and staying</h3>
           <ul className="hd-restore-staying">
-            {comparison.staying.map((line) => (
-              <li key={`${line.value}-${line.label}`}>
+            {comparison.staying.map((line, index) => (
+              <li key={`${index}-${line.value}-${line.label}`}>
                 {line.label} <span className="hd-hint">({line.value})</span>
               </li>
             ))}

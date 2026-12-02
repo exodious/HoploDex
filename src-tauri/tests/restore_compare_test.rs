@@ -13,7 +13,7 @@ use hoplodex_lib::commands::accessories::ops as accessories;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::insurance::ops as insurance;
 use hoplodex_lib::commands::restore::ops as restore;
-use hoplodex_lib::models::firearm::{Firearm, FirearmInput};
+use hoplodex_lib::models::firearm::{Condition, Firearm, FirearmInput};
 use hoplodex_lib::models::restore::{
     Answers, Kind, RestoreComparison, RestoreResult, RestoreTarget,
 };
@@ -144,6 +144,61 @@ fn tied_columns_are_one_choice() {
     assert_eq!(keys(&comparison), ["field:serial"]);
     assert_eq!(comparison.differences[0].now, "No serial number");
     assert_eq!(comparison.differences[0].backup, "Serial number: A1");
+}
+
+// 031 FR-010: a value is shown as stored (an underscore in a serial number or
+// in notes is not a space), and a group reads in the record page's words, with
+// the page's labels for enum values and no column name. Oracle: what the
+// record page shows (`FirearmRecordPage.tsx`, `types.ts`'s `*_OPTIONS`).
+#[test]
+fn values_and_labels_read_as_the_record_page_does() {
+    let world = World::new();
+    let id = world.add_firearm("Colt", "Python", "AB_123");
+    world.edit(id, |f| {
+        f.notes = Some("see file_2024.pdf".into());
+        f.condition = Some(Condition::LikeNew);
+        f.capacity = Some(6);
+        f.barrel_length_hundredths = Some(425);
+        f.registration_class_id = Some(1);
+        f.registration_form = Some("Form 4".into());
+        f.registered_to = Some("The Trust".into());
+    });
+    let backup = world.backup(1);
+    world.edit(id, |f| {
+        f.serial_number = Some("AB-123".into());
+        f.notes = Some("see file 2024.pdf".into());
+        f.condition = Some(Condition::Excellent);
+        f.capacity = Some(7);
+        f.registration_form = Some("Form 1".into());
+    });
+    let source = world.open_typed(&backup).source_id;
+
+    let comparison = world.compare(source, &current(Kind::Firearm, id));
+
+    let shown = |key: &str| {
+        let d = comparison.differences.iter().find(|d| d.key == key).unwrap_or_else(|| {
+            panic!("no {key} in {:?}", keys(&comparison));
+        });
+        (d.now.clone(), d.backup.clone())
+    };
+    assert_eq!(
+        shown("field:serial"),
+        ("Serial number: AB-123".into(), "Serial number: AB_123".into())
+    );
+    assert_eq!(shown("field:notes"), ("see file 2024.pdf".into(), "see file_2024.pdf".into()));
+    assert_eq!(shown("field:condition"), ("Excellent".into(), "Like new".into()));
+    let (_, type_backup) = shown("field:type");
+    assert!(type_backup.contains("Barrel length: 4.25 in"), "{type_backup}");
+    assert!(type_backup.contains("Capacity: 6"), "{type_backup}");
+    assert!(type_backup.starts_with("Type: "), "{type_backup}");
+    let (registration_now, registration_backup) = shown("field:registration");
+    assert!(registration_backup.starts_with("Registered as: "), "{registration_backup}");
+    assert!(registration_backup.contains("Form: Form 4"), "{registration_backup}");
+    assert!(registration_now.contains("Form: Form 1"), "{registration_now}");
+    for text in [&type_backup, &registration_backup] {
+        let lower = text.to_lowercase();
+        assert!(!lower.contains(" id") && !lower.contains("hundredths"), "{text}");
+    }
 }
 
 // 031 FR-010: every column of a record is in exactly one group (or is one the

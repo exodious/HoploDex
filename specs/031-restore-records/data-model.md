@@ -32,8 +32,8 @@ One choice in a comparison. `key` is the string the page sends back.
 | Main photo | `main-photo` | which photo now and in the backup | `thumbnail_photo_id`, by photo uid |
 | Mount | `mount` | the host now and in the backup, named | `mounts::set_mount` |
 | Coverage | `coverage` | the policy and amount now and in the backup | sets, or unschedules when the policy has ended (a note says so) |
-| Mounted item (deleted record) | `mounted-item:<backup row id>` | the item, where it is now | mounts it on the restored record |
-| Policy's record (policy) | `policy-record:<backup row id>` | the record, its backup amount, where it is now | schedules it on the policy |
+| Mounted item (deleted record) | `mounted-item:<kind>:<backup row id>` | the item, where it is now | mounts it on the restored record |
+| Policy's record (policy) | `policy-record:<kind>:<backup row id>` | the record, its backup amount, where it is now | schedules it on the policy |
 
 Only what differs is a Difference. Photos and documents present only now are listed as "stays" and have no key.
 
@@ -51,11 +51,14 @@ Firearm:
 | Registration | `registration_class_id`, `registration_form`, `registration_approved`, `registered_to` |
 | Status | `status`, `disposition_type`, `disposition_recipient`, `disposition_date`, `disposition_price` |
 | Estimated value | `estimated_value`, `value_updated_on` |
-| Coverage | `insurance_policy_id`, `scheduled_coverage_amount` |
 | Acquired | `acquisition_type`, `acquisition_source`, `acquisition_date`, `acquisition_price` (027's rules tie them; confirmed against the validator when `tasks.md` is done) |
 | Each of the rest, alone | `make`, `model`, `caliber`, `cartridge`, `nickname`, `notes`, `accessories`, `overall_length_hundredths`, `weight_tenths_oz`, `finish`, `condition`, `verified_on` |
 
-Accessory: the same where the column exists (serial number is alone: it has no attestation; its kind is alone) and Status, Estimated value, Coverage, Acquired.
+Accessory: the same where the column exists (serial number is alone: it has no attestation; its kind is alone) and Status, Estimated value, Acquired.
+
+Coverage (`insurance_policy_id` with `scheduled_coverage_amount`) is not a tied group: it is its own `coverage` choice, outside the groups, for a firearm and an accessory.
+
+_Amended 2026-12-02: coverage is the `coverage` choice, not a group; mounted-item and policy-record keys carry the record's kind (`<kind>` is `firearm`, `accessory` or `policy`)._
 
 Policy: `effective_start_date` with `effective_end_date` (its save rule orders them); `blanket_coverage_limit` with `limit_per_record`, `mounted_accessories_share_limit` and `covers_unattached_accessories` (026's save rule needs them together; the group reads "Unscheduled coverage"); the rest each alone: `name`, `policy_number`, `insurance_company`, `company_contact`, `agent_name`, `agent_contact`, `notes`.
 
@@ -74,8 +77,10 @@ What `compare_restore` returns for one record or policy (serialized in the contr
 - `insuranceQuestion`: `null` or `{ policyName, canRestorePolicy, reason }` ([research.md §10](research.md))
 - `notes`: what the window says without asking (an ended policy, a mount that can't be offered because the host is gone)
 - `nicknameTaken`: for a deleted firearm, whether an active firearm has its nickname, so the dialog asks for another
-- `identityClash`: for a deleted firearm, the clashing active firearm's name (the restore is refused naming it), else `null`
-- `limitProblem`: `null`, or which limit (photos, documents, size) the chosen attachments would pass: recomputed on apply
+- `fields`: for a deleted record, its fields as it comes back
+- `refusal`: `null`, or why the restore is refused (a clashing active firearm named, or a photo, document or size limit the chosen attachments would pass: recomputed on apply)
+
+_Amended 2026-12-02: `identityClash` and `limitProblem` are the single `refusal` text._
 
 ## Result
 
