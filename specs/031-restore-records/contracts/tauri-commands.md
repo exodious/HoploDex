@@ -64,7 +64,7 @@ type ApplyRestore = {
   chosenKeys: string[];                            // keys from the latest comparison
   answers: {
     insurance?: "withoutPolicy" | "alsoRestorePolicy";
-    nickname?: string | null;                      // a deleted firearm whose nickname is taken
+    nickname?: string | null;                      // a deleted firearm whose nickname is taken: another one, or "" for none (the page sends "" until one is typed)
   };
   confirmed: boolean;
 };
