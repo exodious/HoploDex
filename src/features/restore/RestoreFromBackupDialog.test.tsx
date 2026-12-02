@@ -46,7 +46,7 @@ const COMPARISON: RestoreComparison = {
 
 function renderDialog(props: Partial<RestoreFromBackupDialogProps> = {}) {
   const onRestored = vi.fn();
-  render(
+  const { unmount } = render(
     <SessionScopeWrapper>
       <RestoreFromBackupDialog
         open
@@ -57,7 +57,7 @@ function renderDialog(props: Partial<RestoreFromBackupDialogProps> = {}) {
       />
     </SessionScopeWrapper>,
   );
-  return { onRestored };
+  return { onRestored, unmount };
 }
 
 describe("RestoreFromBackupDialog (031 US1)", () => {
@@ -140,5 +140,58 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
 
     await screen.findByText(/Ruger 10\/22/);
     expect(screen.getByRole("button", { name: "Restore…" })).toBeInTheDocument();
+  });
+  it("drops the previous backup's deleted list when another backup is opened, even if the new list fails", async () => {
+    const older = {
+      ...BACKUP,
+      path: "/b/Mine 2026-10-01 090000 3fa2c9d1.hoplodex",
+      fileName: "Mine 2026-10-01 090000 3fa2c9d1.hoplodex",
+      madeAt: "2026-10-01T09:00:00",
+    };
+    vi.mocked(databasesService.listBackups).mockResolvedValue({
+      folder: "/b",
+      available: true,
+      backups: [BACKUP, older],
+    });
+    vi.mocked(restoreService.openRestoreSource)
+      .mockResolvedValueOnce({ sourceId: 1, madeAt: BACKUP.madeAt, sizeBytes: 1, upgraded: false })
+      .mockResolvedValueOnce({ sourceId: 2, madeAt: older.madeAt, sizeBytes: 1, upgraded: false });
+    vi.mocked(restoreService.listRestoreDeleted)
+      .mockResolvedValueOnce({
+        firearms: [{ backupId: 9, label: "Ruger 10/22", photoCount: 0, documentCount: 0 }],
+        accessories: [],
+        policies: [],
+      })
+      .mockRejectedValueOnce(new Error("That backup can't be read."));
+    const user = userEvent.setup();
+    renderDialog({ subject: undefined });
+
+    await user.click((await screen.findAllByRole("radio"))[0]!);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await screen.findByText(/Ruger 10\/22/);
+    await user.click(screen.getByRole("button", { name: "Choose another backup" }));
+    await user.click(screen.getAllByRole("radio")[1]!);
+    await user.click(screen.getByRole("button", { name: "Open" }));
+
+    await screen.findByRole("alert");
+    expect(screen.queryByText(/Ruger 10\/22/)).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Restore…" })).not.toBeInTheDocument();
+  });
+
+  it("closes the opened backups when the window goes away, and a new window starts with none", async () => {
+    const user = userEvent.setup();
+    const { unmount } = renderDialog();
+    await user.click(await screen.findByRole("radio", { name: /2026/ }));
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await screen.findByRole("table");
+    expect(restoreService.closeRestoreSources).not.toHaveBeenCalled();
+
+    unmount();
+    expect(restoreService.closeRestoreSources).toHaveBeenCalledTimes(1);
+
+    renderDialog();
+    await screen.findByRole("radio", { name: /2026/ });
+    expect(screen.queryByRole("table")).not.toBeInTheDocument();
+    expect(restoreService.compareRestore).toHaveBeenCalledTimes(1);
   });
 });

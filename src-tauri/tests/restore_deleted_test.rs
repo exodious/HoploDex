@@ -43,7 +43,7 @@ fn the_list_holds_exactly_what_was_deleted() {
     let world = World::new();
     let gone_firearm = world.add_firearm("Colt", "Python", "A1");
     let changed = world.add_firearm("Ruger", "Mk IV", "B2");
-    let kept = world.add_firearm("Glock", "19", "C3");
+    world.add_firearm("Glock", "19", "C3");
     let backup = world.backup(1);
     delete_firearm(&world, gone_firearm);
     world.edit(changed, |f| f.notes = Some("edited".into()));
@@ -54,7 +54,6 @@ fn the_list_holds_exactly_what_was_deleted() {
     assert_eq!(list.firearms.len(), 1);
     assert_eq!(list.firearms[0].label, "Colt Python");
     assert!(list.accessories.is_empty() && list.policies.is_empty());
-    let _ = kept;
 }
 
 // 031 US2-2, FR-016: the same record, with its fields, creation date, past
@@ -233,8 +232,8 @@ fn remounting_is_always_a_choice() {
     let list = restore::list_restore_deleted(&world.session, world.id(), source).unwrap();
     let target = gone(Kind::Firearm, list.firearms[0].backup_id);
     let comparison = world.compare(source, &target);
-    let item = comparison.differences.iter().find(|d| d.section == "mountedItem");
-    assert!(item.is_some());
+    let item = comparison.differences.iter().find(|d| d.section == "mountedItem").unwrap();
+    assert!(item.chosen_at_first);
 }
 
 // 031 FR-013: an item disposed since the backup can't be mounted, so a deleted

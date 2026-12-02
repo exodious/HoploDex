@@ -144,7 +144,7 @@ pub const POLICY_GROUPS: &[Group] = &[
     group("notes", "Notes", &["notes"]),
     group(
         "blanket",
-        "Blanket coverage",
+        "Unscheduled coverage",
         &[
             "blanketCoverageLimit",
             "limitPerRecord",
@@ -1036,6 +1036,13 @@ pub fn attachments(
 // -- Showing values ----------------------------------------------------------
 
 fn words(column: &str) -> String {
+    match column {
+        "blanketCoverageLimit" => return "Unscheduled coverage limit".to_owned(),
+        "limitPerRecord" => return "Limit per firearm or accessory".to_owned(),
+        "mountedAccessoriesShareLimit" => return "Mounted accessories share the limit".to_owned(),
+        "coversUnattachedAccessories" => return "Covers accessories not mounted".to_owned(),
+        _ => {}
+    }
     let mut out = String::new();
     for (i, c) in column.chars().enumerate() {
         if c.is_uppercase() {

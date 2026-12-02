@@ -322,6 +322,10 @@ fn restoring_the_blanket_coverage_restores_the_limit_per_record_with_it() {
 
     let comparison = world.compare(source, &current(Kind::Policy, id));
     assert_eq!(keys(&comparison), ["field:blanket"]);
+    let row = &comparison.differences[0];
+    assert_eq!(row.label, "Unscheduled coverage");
+    assert!(row.now.contains("Limit per firearm or accessory: $150,000"), "{}", row.now);
+    assert!(row.backup.contains("Limit per firearm or accessory: $100,000"), "{}", row.backup);
 
     world
         .apply(source, &current(Kind::Policy, id), &["field:blanket"], &Answers::default(), true)

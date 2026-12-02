@@ -4,11 +4,8 @@
 
 use crate::support;
 
-use std::fs;
-
 use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::photos::ops as photos;
-use hoplodex_lib::commands::restore::ops as restore;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::models::restore::{Answers, Kind};
 use rusqlite::Connection;
@@ -319,5 +316,4 @@ fn a_restore_past_the_photo_limit_changes_nothing() {
 
     assert_eq!(err.code, "ATTACHMENT_LIMIT_REACHED");
     assert_eq!(rows(&world, PHOTOS).len(), 50);
-    let _ = (fs::metadata(world.path()), restore::close_restore_sources);
 }
