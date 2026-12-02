@@ -145,6 +145,19 @@ it under a key from the manifest, so it is built again only when the pin
 moves. The pin is moved by hand; `npm run audit:openssl` checks the
 OpenSSL it resolves to ([The pinned OpenSSL](dependency-audit.md#the-pinned-openssl)).
 
+## Trying a pull request's packages
+
+A pull request run (not a Markdown-only one) keeps the packages it built as
+artifacts for 7 days, after which GitHub deletes them: `pr-packages-deb`,
+`pr-packages-rpm`, `pr-packages-windows`, `pr-packages-macos` and
+`pr-packages-flatpak`. Download one from the run's Artifacts section (the
+bottom of the run's summary page, or `gh run download <run id> -n <name>`).
+They are separate steps from the release's `packages-*` uploads, which are
+unchanged. The packages are unsigned. On macOS, the first open of the
+unsigned app needs right-click > Open, or `xattr -dr com.apple.quarantine
+<the .app>` after copying it out of the `.dmg`. Nothing else cleans them up:
+each push to the pull request adds a new set, and each expires on its own.
+
 ## The release workflow
 
 `.github/workflows/release.yml` (#19) runs on a `v*` tag and opens a draft
