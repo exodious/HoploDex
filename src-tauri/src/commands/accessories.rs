@@ -200,8 +200,19 @@ pub mod ops {
         input: &AccessoryInput,
         uid: Option<&str>,
     ) -> Result<Accessory, CommandError> {
+        create_accessory_excusing(conn, input, uid, None)
+    }
+
+    /// [`create_accessory`] with a record to excuse from the entry rules, as
+    /// [`firearms::ops::create_firearm_excusing`] does (032 FR-013).
+    pub fn create_accessory_excusing(
+        conn: &Connection,
+        input: &AccessoryInput,
+        uid: Option<&str>,
+        excuse: Option<&Accessory>,
+    ) -> Result<Accessory, CommandError> {
         let input = &input.normalized();
-        validate(conn, input, None)?;
+        validate(conn, input, excuse)?;
         // The row and its mount stand or fall together (006 research.md §8).
         let id = mounts::atomically(conn, || {
             conn.execute(

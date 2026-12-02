@@ -3,6 +3,7 @@
 //! it against what is here, and (in [`apply`]) copies what the user chose. It
 //! never writes the source (032 FR-015).
 
+pub mod apply;
 pub mod matching;
 
 use std::collections::{HashMap, HashSet};

@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::Value;
 
-use super::compare::{Action, Plan, Standing, id_by_uid, record_map, table, uid_of};
+use super::compare::{Action, Plan, Resolve, Standing, id_by_uid, record_map, table, uid_of};
 use crate::commands::{CommandError, accessories, firearms, insurance};
 use crate::models::accessory::AccessoryInput;
 use crate::models::database::OperationKind;
@@ -32,8 +32,22 @@ pub fn apply(
     answers: &Answers,
     cancel: &dyn Fn() -> bool,
 ) -> Result<RestoreResult, CommandError> {
+    apply_with(conn, source, plan, chosen, answers, cancel, &|kind, uid| id_by_uid(conn, kind, uid))
+}
+
+/// [`apply`] with the way a source record's identifier is found here, as
+/// [`super::compare::compare_with`] takes it (032 research.md §6).
+pub fn apply_with(
+    conn: &Connection,
+    source: &Connection,
+    plan: &Plan,
+    chosen: &HashSet<String>,
+    answers: &Answers,
+    cancel: &dyn Fn() -> bool,
+    resolve: Resolve,
+) -> Result<RestoreResult, CommandError> {
     check_choices(plan, chosen, answers)?;
-    mounts::atomically(conn, || run(conn, source, plan, chosen, answers, cancel))
+    mounts::atomically(conn, || run(conn, source, plan, chosen, answers, cancel, resolve))
 }
 
 fn invalid(message: &str) -> CommandError {
@@ -97,6 +111,7 @@ fn run(
     chosen: &HashSet<String>,
     answers: &Answers,
     cancel: &dyn Fn() -> bool,
+    resolve: Resolve,
 ) -> Result<RestoreResult, CommandError> {
     let mut counts = BTreeMap::new();
     let deleted = plan.mode == Mode::Deleted;
@@ -137,11 +152,11 @@ fn run(
         }
         match action {
             Action::Photo(photo) => {
-                copy_photo(conn, source, *photo, owner)?;
+                copy_photo(conn, source, *photo, owner, plan.fresh_uid)?;
                 bump(&mut counts, "photos");
             }
             Action::Document(document) => {
-                copy_document(conn, source, *document, owner)?;
+                copy_document(conn, source, *document, owner, plan.fresh_uid)?;
                 bump(&mut counts, "documents");
             }
             Action::MountedItem(kind, uid) => {
@@ -174,7 +189,7 @@ fn run(
             Action::Mount(_) if deleted => {
                 // A deleted record's mount: the host is resolved now.
                 if let Action::Mount(Some((kind, uid))) = action
-                    && let Some(host) = id_by_uid(conn, *kind, uid)?
+                    && let Some(host) = resolve(*kind, uid)?
                     && mounts::is_active(conn, record_ref(*kind, host))?
                 {
                     mounts::save_form_mount(
@@ -222,7 +237,7 @@ fn coverage_target(
 
 /// Makes a policy that is gone again, as the same policy with its documents
 /// (031 FR-016, FR-024).
-fn restore_policy(
+pub(crate) fn restore_policy(
     conn: &Connection,
     source: &Connection,
     backup_policy: i64,
@@ -252,7 +267,7 @@ fn restore_policy(
             })
             .map_err(CommandError::from_db)?;
         for document in documents {
-            copy_document(conn, source, document, DocumentOwner::Policy(policy.id))?;
+            copy_document(conn, source, document, DocumentOwner::Policy(policy.id), false)?;
         }
     }
     Ok(policy.id)
@@ -335,11 +350,15 @@ fn bring_back(
     let id = match plan.kind {
         Kind::Firearm => {
             let input: FirearmInput = parse(map)?;
-            firearms::ops::create_firearm(conn, &input, true, Some(&plan.uid))?.id
+            let uid = (!plan.fresh_uid).then_some(plan.uid.as_str());
+            let excuse = firearms::ops::get_firearm(source, plan.backup_id)?;
+            firearms::ops::create_firearm_excusing(conn, &input, true, uid, Some(&excuse))?.id
         }
         _ => {
             let input: AccessoryInput = parse(map)?;
-            accessories::ops::create_accessory(conn, &input, Some(&plan.uid))?.id
+            let uid = (!plan.fresh_uid).then_some(plan.uid.as_str());
+            let excuse = accessories::ops::get_accessory(source, plan.backup_id)?.accessory;
+            accessories::ops::create_accessory_excusing(conn, &input, uid, Some(&excuse))?.id
         }
     };
     if let Some(created_at) = created_at {
@@ -491,6 +510,7 @@ fn copy_photo(
     source: &Connection,
     backup_photo: i64,
     owner: DocumentOwner,
+    fresh_uid: bool,
 ) -> Result<(), CommandError> {
     let row = source
         .query_row(
@@ -511,6 +531,8 @@ fn copy_photo(
         )
         .map_err(CommandError::from_db)?;
     let (uid, bytes, name, mime, thumbnail, sort_order, created_at) = row;
+    // A copy of a record that is here already can't take its photos' identifiers.
+    let uid = if fresh_uid { crate::services::record_id::generate() } else { uid };
     require_room(conn, owner, "photos", "photos", MAX_PHOTOS_PER_RECORD)?;
     require_size("photo", bytes.len() as u64, MAX_PHOTO_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;
@@ -535,6 +557,7 @@ fn copy_document(
     source: &Connection,
     backup_document: i64,
     owner: DocumentOwner,
+    fresh_uid: bool,
 ) -> Result<(), CommandError> {
     let (uid, bytes, name, mime, created_at): (String, Vec<u8>, String, String, String) = source
         .query_row(
@@ -544,6 +567,7 @@ fn copy_document(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
         )
         .map_err(CommandError::from_db)?;
+    let uid = if fresh_uid { crate::services::record_id::generate() } else { uid };
     require_room(conn, owner, "document_attachments", "documents", MAX_DOCUMENTS_PER_RECORD)?;
     require_size("document", bytes.len() as u64, MAX_DOCUMENT_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;

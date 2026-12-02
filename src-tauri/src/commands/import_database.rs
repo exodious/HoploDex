@@ -21,10 +21,14 @@ pub mod ops {
     use super::*;
 
     use crate::commands::restore::ops::{Opening, open_chosen, reading};
-    use crate::models::import_database::ImportList;
+    use crate::models::database::OperationKind;
+    use crate::models::import_database::{
+        ImportAnswers, ImportCheck, ImportChoice, ImportList, ImportResult,
+    };
     use crate::models::restore::Kind;
     use crate::models::restore::RestoreSourceInfo;
     use crate::services::import_db;
+    use crate::services::import_db::apply::{self as import_apply, RunMode};
     use crate::services::machine_settings::MachineSettings;
     use crate::session::SessionId;
 
@@ -74,6 +78,61 @@ pub mod ops {
             session.put_back_pick(id, PickKind::ImportDatabase, token, chosen.into());
         }
         result
+    }
+
+    /// Plans the import without saving anything: the policy questions, what
+    /// replacing would change, what arrives unmounted, what is refused and the
+    /// notes (032 FR-014; 032 contracts/tauri-commands.md).
+    pub fn check_import(
+        session: &Session,
+        id: SessionId,
+        source_id: u64,
+        choices: &[ImportChoice],
+        answers: &ImportAnswers,
+    ) -> Result<ImportCheck, CommandError> {
+        session.trial_open(id, |open| {
+            let source = open.restore_sources.get(source_id)?.conn();
+            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            let ran = import_apply::run(
+                &open.conn,
+                source,
+                choices,
+                answers,
+                RunMode::Check,
+                &today,
+                &|| false,
+            )?;
+            Ok(ran.check)
+        })
+    }
+
+    /// Copies what the user chose, all or nothing, as the operation
+    /// `ImportRecords` (032 FR-008 to FR-014): the check is made again here, so
+    /// an unanswered policy question or a refusal saves nothing, and replacing
+    /// needs `confirmed`. Never writes the source.
+    pub fn apply_import(
+        session: &Session,
+        id: SessionId,
+        source_id: u64,
+        choices: &[ImportChoice],
+        answers: &ImportAnswers,
+        confirmed: bool,
+    ) -> Result<ImportResult, CommandError> {
+        let operation = session.operations().begin(OperationKind::ImportRecords, None)?;
+        session.write_open(id, |open| {
+            let source = open.restore_sources.get(source_id)?.conn();
+            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            let ran = import_apply::run(
+                &open.conn,
+                source,
+                choices,
+                answers,
+                RunMode::Apply { confirmed },
+                &today,
+                &|| operation.is_cancelled(),
+            )?;
+            Ok(ran.result)
+        })
     }
 
     /// Lists and searches the source (032 FR-006, FR-009): the first `limit`
@@ -136,4 +195,58 @@ pub async fn open_import_source(
     })
     .await
     .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not open the database: {e}")))?
+}
+
+/// Lists and searches the other database's records.
+#[tauri::command]
+pub async fn list_import_records(
+    source_id: u64,
+    query: String,
+    kind: crate::models::restore::Kind,
+    hide_here: bool,
+    limit: usize,
+    session: ScopedSession,
+) -> Result<crate::models::import_database::ImportList, CommandError> {
+    ops::list_import_records(
+        &session.session,
+        session.id,
+        source_id,
+        &query,
+        kind,
+        hide_here,
+        limit,
+    )
+}
+
+/// Plans the import without saving anything.
+#[tauri::command]
+pub async fn check_import(
+    source_id: u64,
+    choices: Vec<crate::models::import_database::ImportChoice>,
+    answers: crate::models::import_database::ImportAnswers,
+    session: ScopedSession,
+) -> Result<crate::models::import_database::ImportCheck, CommandError> {
+    let (open, id) = (session.session.clone(), session.id);
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::check_import(&open, id, source_id, &choices, &answers)
+    })
+    .await
+    .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not check the import: {e}")))?
+}
+
+/// Copies what the user chose from the other database.
+#[tauri::command]
+pub async fn apply_import(
+    source_id: u64,
+    choices: Vec<crate::models::import_database::ImportChoice>,
+    answers: crate::models::import_database::ImportAnswers,
+    confirmed: bool,
+    session: ScopedSession,
+) -> Result<crate::models::import_database::ImportResult, CommandError> {
+    let (open, id) = (session.session.clone(), session.id);
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::apply_import(&open, id, source_id, &choices, &answers, confirmed)
+    })
+    .await
+    .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not import: {e}")))?
 }

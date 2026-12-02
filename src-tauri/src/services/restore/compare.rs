@@ -203,8 +203,17 @@ pub enum Standing {
     GoneEnded,
 }
 
+/// Finds the record here that a record of the source's identifier stands for
+/// (`kind`, hidden identifier). A restore finds it by that identifier; an import
+/// also finds one it added under a new identifier, and one that is the same
+/// firearm by its serial number (032 research.md §6).
+pub type Resolve<'a> = &'a dyn Fn(Kind, &str) -> Result<Option<i64>, CommandError>;
+
 /// What a comparison found, with what to do for each key.
 pub struct Plan {
+    /// Bring the record in under an identifier of its own, not the source's
+    /// (032 "Add as new").
+    pub fresh_uid: bool,
     pub kind: Kind,
     pub mode: Mode,
     pub current_id: Option<i64>,
@@ -224,8 +233,30 @@ pub fn compare(
     target: &RestoreTarget,
     today: &str,
 ) -> Result<Plan, CommandError> {
+    compare_with(conn, source, target, today, &|kind, uid| id_by_uid(conn, kind, uid), false)
+}
+
+/// [`compare`] with the way a source record's identifier is found here, and, for
+/// an import, a record that is here already taken as a new one (`as_new`) or
+/// named by both its ids (`record_id` and `backup_id`: a match the import found
+/// by its serial number or name, whose identifier differs).
+pub fn compare_with(
+    conn: &Connection,
+    source: &Connection,
+    target: &RestoreTarget,
+    today: &str,
+    resolve: Resolve,
+    as_new: bool,
+) -> Result<Plan, CommandError> {
     let kind = target.kind;
     let (current_id, backup_id, mode) = match (target.record_id, target.backup_id) {
+        (Some(id), Some(backup_id)) => {
+            uid_of(conn, kind, id)?
+                .ok_or_else(|| CommandError::not_found("That record is no longer there."))?;
+            uid_of(source, kind, backup_id)?
+                .ok_or_else(|| CommandError::not_found("That is not in the other database."))?;
+            (Some(id), backup_id, Mode::Changed)
+        }
         (Some(id), None) => {
             let uid = uid_of(conn, kind, id)?
                 .ok_or_else(|| CommandError::not_found("That record is no longer there."))?;
@@ -237,7 +268,7 @@ pub fn compare(
         (None, Some(backup_id)) => {
             let uid = uid_of(source, kind, backup_id)?
                 .ok_or_else(|| CommandError::not_found("That is not in the backup."))?;
-            if id_by_uid(conn, kind, &uid)?.is_some() {
+            if !as_new && id_by_uid(conn, kind, &uid)?.is_some() {
                 return Err(CommandError::validation(
                     "That is in the collection already.",
                     Default::default(),
@@ -259,6 +290,7 @@ pub fn compare(
         None => None,
     };
     let mut builder = Builder {
+        resolve,
         conn,
         source,
         kind,
@@ -304,6 +336,7 @@ pub fn compare(
         ..
     } = builder;
     Ok(Plan {
+        fresh_uid: as_new,
         kind,
         mode,
         current_id,
@@ -363,6 +396,7 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
         refusal: None,
     };
     Ok(Plan {
+        fresh_uid: false,
         kind,
         mode: Mode::Changed,
         current_id: Some(id),
@@ -377,6 +411,7 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
 }
 
 struct Builder<'a> {
+    resolve: Resolve<'a>,
     conn: &'a Connection,
     source: &'a Connection,
     kind: Kind,
@@ -588,7 +623,7 @@ impl Builder<'_> {
         }
         // The host must be there, and active, to mount on.
         if let Some((kind, uid, name)) = &backup_host {
-            let Some(host_id) = id_by_uid(self.conn, *kind, uid)? else {
+            let Some(host_id) = (self.resolve)(*kind, uid)? else {
                 self.notes.push(format!(
                     "It was mounted on {name}, which is no longer in the collection."
                 ));
@@ -653,7 +688,7 @@ impl Builder<'_> {
         };
         let standing = match &backup_uid {
             None => None,
-            Some(uid) => Some(match id_by_uid(self.conn, Kind::Policy, uid)? {
+            Some(uid) => Some(match (self.resolve)(Kind::Policy, uid)? {
                 Some(id) => Standing::Exists(id),
                 None if ended => Standing::GoneEnded,
                 None => Standing::GoneActive,
