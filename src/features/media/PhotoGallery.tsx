@@ -310,6 +310,7 @@ function PhotoViewer({
   const scope = useSessionScope();
   const photo = photos[index];
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
+  const [cantShow, setCantShow] = useState<string | null>(null);
   const hasPrev = index > 0;
   const hasNext = index < photos.length - 1;
 
@@ -317,6 +318,7 @@ function PhotoViewer({
     let url: string | null = null;
     let cancelled = false;
     setOriginalUrl(null);
+    setCantShow(null);
     mediaService
       .getPhotoOriginal(scope, photo.id)
       .then((buffer) => {
@@ -324,8 +326,9 @@ function PhotoViewer({
         url = URL.createObjectURL(new Blob([buffer], { type: photo.mimeType }));
         setOriginalUrl(url);
       })
-      .catch(() => {
-        // The thumbnail stays on screen; nothing else to do.
+      .catch((e) => {
+        // A photo with too many pixels is said so; any other failure leaves the thumbnail on screen.
+        if (!cancelled && isTooLarge(e)) setCantShow(e.message);
       });
     return () => {
       cancelled = true;
@@ -379,13 +382,20 @@ function PhotoViewer({
           if (e.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
         }}
       >
-        <img
-          src={originalUrl ?? bytesToDataUrl(photo.thumbnailBytes, "image/jpeg")}
-          alt={`Photo ${index + 1} of ${photos.length}`}
-          className={
-            originalUrl ? "hd-viewer__image" : "hd-viewer__image hd-viewer__image--loading"
-          }
-        />
+        {cantShow ? (
+          <div className="hd-preview__state">
+            <Icon name="alert" size={28} className="hd-preview__state-icon" />
+            <p role="status">{cantShow}</p>
+          </div>
+        ) : (
+          <img
+            src={originalUrl ?? bytesToDataUrl(photo.thumbnailBytes, "image/jpeg")}
+            alt={`Photo ${index + 1} of ${photos.length}`}
+            className={
+              originalUrl ? "hd-viewer__image" : "hd-viewer__image hd-viewer__image--loading"
+            }
+          />
+        )}
       </div>
     </Dialog>
   );

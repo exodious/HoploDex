@@ -38,6 +38,13 @@ pub fn photo_type(name: &str, head: &[u8]) -> Result<&'static str, CommandError>
 /// untrusted-images/cwe-789/src-tauri/src/models/photo.rs#generate_thumbnail).
 const MAX_PHOTO_SIDE: u32 = 16_384;
 
+/// The most pixels a photo may have to be added or shown: the 512 MiB
+/// `image` decodes within, at the 4 bytes a pixel the web view holds a
+/// decoded photo in. A photo's header says how many it has, and the record
+/// page, the photo viewer and the slideshow read that before the web view
+/// decodes anything ([`check_shown`]).
+pub const MAX_PHOTO_PIXELS: u64 = 512 * 1024 * 1024 / 4;
+
 /// The most pixels a JPEG zune-jpeg might decode through coefficient planes
 /// may have. It keeps one `i16` per pixel and component for a progressive or
 /// multi-scan JPEG before it decodes, outside `image`'s 512 MiB budget, so
@@ -61,20 +68,30 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
             format!("{name} has more pixels than HoploDex reads."),
         )
     };
+    let undecodable = || CommandError::new("VALIDATION_ERROR", "Could not decode the image file.");
     let decode_failed = |err: ImageError| match err {
         ImageError::Limits(_) => too_large(),
-        _ => CommandError::new("VALIDATION_ERROR", "Could not decode the image file."),
+        _ => undecodable(),
     };
     let mut bytes = original_bytes;
     let copy;
-    if original_bytes.starts_with(b"\xFF\xD8\xFF") {
-        // The header alone, as zune-jpeg itself reads it: its decode reads
-        // the same frame.
-        let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
-        if u64::from(width) * u64::from(height) > MAX_PLANAR_JPEG_PIXELS {
-            copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
-            bytes = &copy;
-        }
+    let jpeg = original_bytes.starts_with(b"\xFF\xD8\xFF");
+    // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
+    // the same frame.
+    let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
+    // A JPEG is refused unless the frame zune-jpeg reads is the one a strict
+    // walk of its segments finds, which is also the one the page's decoder
+    // reads, so the limits below judge the frame that is shown.
+    if jpeg && jpeg_frame(original_bytes) != Some((width, height)) {
+        return Err(undecodable());
+    }
+    let pixels = u64::from(width) * u64::from(height);
+    if pixels > MAX_PHOTO_PIXELS {
+        return Err(too_large());
+    }
+    if jpeg && pixels > MAX_PLANAR_JPEG_PIXELS {
+        copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
+        bytes = &copy;
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PHOTO_SIDE);
@@ -90,6 +107,67 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         .encode_image(&thumbnail)
         .map_err(|_| CommandError::new("INTERNAL_ERROR", "Failed to generate a thumbnail."))?;
     Ok(bytes)
+}
+
+/// Refuses a stored photo whose header says it has more than
+/// [`MAX_PHOTO_PIXELS`], or that can't be read, so that the page is never
+/// handed one over the limit. Read from the header alone; nothing is decoded,
+/// and a JPEG's size is the one [`jpeg_frame`] finds.
+pub fn check_shown(original: &[u8]) -> Result<(), CommandError> {
+    let dimensions = if original.starts_with(b"\xFF\xD8\xFF") {
+        jpeg_frame(original)
+    } else {
+        ImageReader::new(Cursor::new(original))
+            .with_guessed_format()
+            .ok()
+            .and_then(|reader| reader.into_dimensions().ok())
+    };
+    match dimensions {
+        Some((width, height)) if u64::from(width) * u64::from(height) <= MAX_PHOTO_PIXELS => Ok(()),
+        _ => Err(CommandError::photo_too_many_pixels(MAX_PHOTO_PIXELS)),
+    }
+}
+
+/// A JPEG's size, `(width, height)`, from its first frame marker (SOF0 to
+/// SOF15, less DHT, JPG and DAC), found as a decoder finds it: each segment
+/// is passed over by the length it states, so what a comment or an APPn
+/// segment holds is never read as a marker. `None` for a JPEG that reaches
+/// its scan, its end or anything but a marker before a frame, or whose frame
+/// is cut short or says a side of 0.
+fn jpeg_frame(jpeg: &[u8]) -> Option<(u32, u32)> {
+    if !jpeg.starts_with(b"\xFF\xD8") {
+        return None;
+    }
+    let mut at = 2;
+    loop {
+        if *jpeg.get(at)? != 0xFF {
+            return None;
+        }
+        // Any run of 0xFF fill bytes may come before a marker's code.
+        while *jpeg.get(at + 1)? == 0xFF {
+            at += 1;
+        }
+        let marker = jpeg[at + 1];
+        at += 2;
+        match marker {
+            0x00 | 0xD8 | 0xD9 | 0xDA => return None,
+            // Markers with no length: TEM and RST0 to RST7.
+            0x01 | 0xD0..=0xD7 => continue,
+            _ => {}
+        }
+        let length = usize::from(u16::from_be_bytes([*jpeg.get(at)?, *jpeg.get(at + 1)?]));
+        if length < 2 {
+            return None;
+        }
+        let body = jpeg.get(at + 2..at + length)?;
+        if (0xC0..=0xCF).contains(&marker) && !matches!(marker, 0xC4 | 0xC8 | 0xCC) {
+            // Precision (1 byte), height, width (2 bytes each), then components.
+            let &[_, h1, h2, w1, w2, ..] = body else { return None };
+            let (height, width) = (u16::from_be_bytes([h1, h2]), u16::from_be_bytes([w1, w2]));
+            return (width > 0 && height > 0).then_some((width.into(), height.into()));
+        }
+        at += length;
+    }
 }
 
 /// A copy of `jpeg` that zune-jpeg 0.4 decodes without coefficient planes,

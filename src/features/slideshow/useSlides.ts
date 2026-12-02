@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { getFirearm } from "../firearms/firearmsService";
+import { isTooLarge } from "../media/attachmentLimits";
 import { getPhotoOriginal } from "../media/mediaService";
 import { useSessionScope } from "../session/sessionScope";
 import type { SessionScope } from "../session/sessionScope";
@@ -10,6 +11,9 @@ export interface Slide {
   photo: PhotoRef;
   /** Null when the photo can't be read or shown. */
   url: string | null;
+  /** What to say in place of a photo that is refused for its pixel count; null for any other
+   * failure, which gets the general message. */
+  problem: string | null;
   /** The decoded photo, which the caption's color is read from. */
   image: HTMLImageElement | null;
   /** 030 FR-020: a firearm's, which its summary doesn't carry. */
@@ -20,7 +24,7 @@ export interface Slide {
 async function readPhoto(
   scope: SessionScope,
   id: number,
-): Promise<{ url: string | null; image: HTMLImageElement | null }> {
+): Promise<{ url: string | null; image: HTMLImageElement | null; problem: string | null }> {
   let url: string | null = null;
   try {
     const bytes = await getPhotoOriginal(scope, id);
@@ -30,10 +34,10 @@ async function readPhoto(
     const image = new Image();
     image.src = url;
     await image.decode?.();
-    return { url, image };
-  } catch {
+    return { url, image, problem: null };
+  } catch (e) {
     if (url) URL.revokeObjectURL(url);
-    return { url: null, image: null };
+    return { url: null, image: null, problem: isTooLarge(e) ? e.message : null };
   }
 }
 

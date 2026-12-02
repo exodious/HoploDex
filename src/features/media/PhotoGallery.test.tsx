@@ -285,6 +285,31 @@ describe("PhotoGallery: choosing the thumbnail (001 US4-2)", () => {
   });
 });
 
+describe("PhotoGallery: a photo with too many pixels (001 FR-007)", () => {
+  it("says so in the viewer in place of the photo, and the next photo still opens", async () => {
+    const user = userEvent.setup();
+    const MESSAGE = "This photo has too many pixels to show.";
+    backend.invoke.mockImplementation(async (command: string, args: { photoId?: number } = {}) => {
+      if (command === "list_photos") return [photo(1, "Big.jpg"), photo(2, "Fine.jpg")];
+      if (command === "get_photo_original") {
+        if (args.photoId === 1)
+          throw new CommandFailure({ code: "ATTACHMENT_TOO_LARGE", message: MESSAGE });
+        return new ArrayBuffer(0);
+      }
+      throw new Error(`unexpected command ${command}`);
+    });
+    renderGallery(createSessionScope(1));
+
+    await user.click(await screen.findByRole("button", { name: "View Big.jpg" }));
+    expect(await screen.findByText(MESSAGE)).toBeInTheDocument();
+    expect(screen.queryByRole("img", { name: /Photo 1 of 2/ })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Next photo" }));
+    expect(await screen.findByRole("img", { name: "Photo 2 of 2" })).toBeInTheDocument();
+    expect(screen.queryByText(MESSAGE)).not.toBeInTheDocument();
+  });
+});
+
 describe("PhotoGallery: size limits (001 FR-007, amended 2026-11-04)", () => {
   const TOO_LARGE = "A photo can be at most 15 MiB.";
 

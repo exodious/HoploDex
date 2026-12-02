@@ -538,6 +538,14 @@ impl CommandError {
         Self::new("ATTACHMENT_TOO_LARGE", message).with_details(Some(json!({ "limit": limit })))
     }
 
+    /// A stored photo has more pixels than HoploDex shows
+    /// (`ATTACHMENT_TOO_LARGE`); `limit` is in pixels, not bytes. The photo
+    /// stays stored, and its record's other photos stay usable.
+    pub fn photo_too_many_pixels(limit: u64) -> Self {
+        Self::new("ATTACHMENT_TOO_LARGE", "This photo has too many pixels to show.")
+            .with_details(Some(json!({ "limitPixels": limit })))
+    }
+
     /// Reading a stored photo or document failed: `ATTACHMENT_TOO_LARGE` when
     /// it is longer than any connection reads (`db::MAX_VALUE_BYTES`), as one
     /// stored before the limits of 001 FR-007 and FR-010 can be (amended

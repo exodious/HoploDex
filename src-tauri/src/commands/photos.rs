@@ -7,7 +7,7 @@ use tauri::State;
 use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
 use crate::models::photo::{
-    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, generate_thumbnail, photo_type,
+    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, generate_thumbnail, photo_type,
 };
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
@@ -41,6 +41,16 @@ pub mod ops {
         .optional()
         .map_err(|e| CommandError::from_attachment_read(e, "photo"))?
         .ok_or_else(|| CommandError::not_found("No photo was found with that id."))
+    }
+
+    /// A photo's original for the web view to show: `ATTACHMENT_TOO_LARGE`
+    /// when its header says it has more pixels than
+    /// [`MAX_PHOTO_PIXELS`](crate::models::photo::MAX_PHOTO_PIXELS), before any
+    /// of it leaves the backend.
+    pub fn get_photo_original(conn: &Connection, id: i64) -> Result<Vec<u8>, CommandError> {
+        let original = get_photo(conn, id)?.original_bytes;
+        check_shown(&original)?;
+        Ok(original)
     }
 
     /// A photo without its original, which only export and the photo viewer
@@ -388,8 +398,7 @@ pub async fn get_photo_original(
     photo_id: i64,
     session: ScopedSession,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    session
-        .read(|conn| Ok(tauri::ipc::Response::new(ops::get_photo(conn, photo_id)?.original_bytes)))
+    session.read(|conn| Ok(tauri::ipc::Response::new(ops::get_photo_original(conn, photo_id)?)))
 }
 
 #[tauri::command]
