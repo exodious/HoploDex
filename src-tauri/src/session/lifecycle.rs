@@ -299,6 +299,12 @@ pub fn close_normal(
         closing.normal = session.open_path();
         closing.normal_id = id;
     }
+    // A backup still being opened to restore records from holds its key and
+    // a copy: it stops before the close goes on, and its operation ends
+    // before the close's own backup needs the slot (031 FR-029).
+    if let Some(stopped) = session.stop_restore_source_open() {
+        session.operations().wait_ended(&stopped, IMMEDIATE_WAIT);
+    }
     let Some(mut open) = session.take(id) else {
         finish_closing(session);
         return Err(CommandError::database_closed());

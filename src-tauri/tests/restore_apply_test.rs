@@ -264,6 +264,38 @@ fn removed_photos_and_documents_come_back_and_added_ones_stay() {
     assert!(keys(&again).iter().all(|k| !k.starts_with("photo:") && !k.starts_with("document:")));
 }
 
+// 031 FR-012, SC-001: a backup whose stored date is not the usual text (damaged,
+// or written by something else) is described whole and compared without a
+// panic, even where cutting it to its date part would split a character.
+#[test]
+fn an_odd_stored_date_in_a_backup_is_compared_without_a_panic() {
+    let world = World::new();
+    let id = world.add_firearm("Colt", "Python", "A1");
+    add_photo(&world, id, "odd.png");
+    world
+        .session
+        .write(world.id(), |conn| {
+            conn.execute(
+                "UPDATE photos SET created_at = 'a\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}'",
+                [],
+            )
+            .map_err(hoplodex_lib::commands::CommandError::from_db)
+        })
+        .unwrap();
+    let backup = world.backup(1);
+    delete_all(&world, "DELETE FROM photos");
+    let source = world.open_typed(&backup).source_id;
+
+    let comparison = world.compare(source, &current(Kind::Firearm, id));
+
+    let photo = comparison
+        .differences
+        .iter()
+        .find(|d| d.key.starts_with("photo:"))
+        .expect("the removed photo is listed");
+    assert!(photo.backup.contains("a\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}\u{e9}"), "{photo:?}");
+}
+
 // 031 FR-012: the main photo is a choice when it differs.
 #[test]
 fn the_main_photo_can_be_put_back() {

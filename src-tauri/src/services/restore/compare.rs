@@ -983,7 +983,9 @@ impl Attachment {
             "{}, {}, added {}",
             self.name,
             size_text(self.size),
-            &self.created_at[..self.created_at.len().min(10)]
+            // The date part; a backup's own odd text is shown whole, never sliced
+            // through a character.
+            self.created_at.get(..10).unwrap_or(&self.created_at)
         )
     }
 }

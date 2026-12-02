@@ -27,7 +27,8 @@ use crate::commands::CommandError;
 use crate::commands::import_export::ImportSessionStore;
 use crate::db;
 use crate::models::database::{
-    ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote, PendingState,
+    ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote,
+    OperationKind, PendingState,
 };
 use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
@@ -492,6 +493,9 @@ impl Session {
     /// anything waits for it: so when it is held this closes the sources from
     /// a thread of its own, as soon as it is free.
     pub fn close_restore_sources(&self, reason: &str) {
+        // A backup still being opened (an older one is copied and upgraded
+        // first) is no source yet, but holds its key and a copy: stop it too.
+        self.stop_restore_source_open();
         let taken = match self.open.try_lock() {
             Ok(mut open) => open.as_mut().map(|open| open.restore_sources.take_all()),
             Err(std::sync::TryLockError::WouldBlock) => {
@@ -509,6 +513,13 @@ impl Session {
             Err(std::sync::TryLockError::Poisoned(_)) => panic!("session mutex poisoned"),
         };
         self.announce_closed_sources(taken.unwrap_or_default(), reason);
+    }
+
+    /// Asks a running `OpenRestoreSource` to stop (031 FR-029): its copy and
+    /// upgrade check for the stop once per chunk and after the upgrade. Does
+    /// nothing when another operation, or none, is running.
+    pub fn stop_restore_source_open(&self) -> Option<StoppedOperation> {
+        self.operations().stop_kind(OperationKind::OpenRestoreSource)
     }
 
     fn announce_closed_sources(

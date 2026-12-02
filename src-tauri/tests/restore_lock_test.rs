@@ -9,7 +9,7 @@ use crate::support;
 use std::sync::Arc;
 
 use hoplodex_lib::commands::databases::ops as databases;
-use hoplodex_lib::models::database::{CloseReason, LockSettingsInput};
+use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
 use hoplodex_lib::session::lifecycle;
 use support::TEST_PASSPHRASE;
 
@@ -172,6 +172,73 @@ fn a_screen_lock_while_asking_installs_nothing() {
     let again = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
     world.open_source(&backup, &again).unwrap();
     assert_eq!(again.asked().len(), 1, "it asks again, as the first time did");
+}
+
+/// A restore source being opened, as `open_restore_source` is while it copies
+/// and upgrades an older backup: it runs until it is asked to stop, and says
+/// whether it was.
+fn opening_in_flight(world: &World) -> std::thread::JoinHandle<bool> {
+    let operations = world.session.operations_handle();
+    let (began, running) = std::sync::mpsc::channel();
+    let thread = std::thread::spawn(move || {
+        let operation = operations.begin(OperationKind::OpenRestoreSource, None).unwrap();
+        began.send(()).unwrap();
+        let start = std::time::Instant::now();
+        while !operation.is_cancelled() {
+            if start.elapsed() > std::time::Duration::from_secs(10) {
+                return false;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+        true
+    });
+    running.recv().unwrap();
+    thread
+}
+
+// 031 FR-029: a lock, a close and a switch stop a backup that is still being
+// opened, so its key and temporary copy don't outlive them, and the close
+// goes on after it has ended.
+#[test]
+fn a_lock_and_a_close_stop_a_backup_still_being_opened() {
+    for reason in [CloseReason::LockedByUser, CloseReason::Idle, CloseReason::Closed] {
+        let world = World::new();
+        let opening = opening_in_flight(&world);
+
+        lifecycle::close_normal(&world.session, world.id(), &world.machine, reason).unwrap();
+
+        assert!(opening.join().unwrap(), "{reason:?} didn't stop it");
+        assert!(!world.session.is_open(), "{reason:?}");
+    }
+}
+
+// 031 FR-029: a screen lock and a sleep stop it where the database stays open.
+#[test]
+fn a_screen_lock_and_a_sleep_stop_a_backup_still_being_opened() {
+    let world = World::new();
+    set_locks(&world, false, false);
+
+    let opening = opening_in_flight(&world);
+    lifecycle::screen_locked(&world.session, &world.machine);
+    assert!(opening.join().unwrap(), "a screen lock didn't stop it");
+
+    let opening = opening_in_flight(&world);
+    lifecycle::will_sleep(&world.session, &world.machine);
+    assert!(opening.join().unwrap(), "a sleep didn't stop it");
+    assert!(world.session.is_open());
+}
+
+// 031 FR-029: only the opening of a backup is stopped by it; another
+// operation, here a backup, runs on.
+#[test]
+fn a_screen_lock_leaves_another_operation_running() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    let operation = world.session.operations().begin(OperationKind::Backup, None).unwrap();
+
+    lifecycle::screen_locked(&world.session, &world.machine);
+
+    assert!(!operation.is_cancelled());
 }
 
 // 031 FR-029, SC-005: an apply that is stopped part way (a sleep, a shutdown)
