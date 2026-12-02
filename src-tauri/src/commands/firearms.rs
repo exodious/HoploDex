@@ -13,6 +13,7 @@ use crate::models::record::{MountDetail, RecordCounts, RecordLabel, RecordRef};
 use crate::models::rules::{MAX_SHORT_TEXT_CHARS, check_text_length};
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
+use crate::services::storage_locations;
 use crate::session::scoped::ScopedSession;
 
 /// Input for the `dispose_firearm` and `dispose_accessory` commands, per
@@ -683,6 +684,7 @@ pub mod ops {
         check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
         check_uniqueness(conn, None, input)?;
         check_original_marks_warning(conn, None, input, confirmed_warnings)?;
+        storage_locations::check_input(conn, input.storage_location_id)?;
         // The row and its mount stand or fall together (006 research.md §8).
         let id = mounts::atomically(conn, || {
             conn.execute(
@@ -693,6 +695,7 @@ pub mod ops {
                     capacity, finish, condition, status, estimated_value,
                     value_updated_on, verified_on,
                     acquisition_type, acquisition_source, acquisition_date, acquisition_price,
+                    storage_location_id,
                     disposition_type, disposition_recipient, disposition_date, disposition_price,
                     insurance_policy_id, scheduled_coverage_amount,
                     origin, year_of_manufacture, country_of_manufacture, importer_name,
@@ -706,6 +709,7 @@ pub mod ops {
                     :capacity, :finish, :condition, :status, :estimated_value,
                     :value_updated_on, :verified_on,
                     :acquisition_type, :acquisition_source, :acquisition_date, :acquisition_price,
+                    :storage_location_id,
                     :disposition_type, :disposition_recipient, :disposition_date, :disposition_price,
                     :insurance_policy_id, :scheduled_coverage_amount,
                     :origin, :year_of_manufacture, :country_of_manufacture, :importer_name,
@@ -747,6 +751,7 @@ pub mod ops {
                     ":acquisition_source": input.acquisition_source,
                     ":acquisition_date": input.acquisition_date,
                     ":acquisition_price": input.acquisition_price,
+                    ":storage_location_id": input.storage_location_id,
                     ":disposition_type": input.disposition_type,
                     ":disposition_recipient": input.disposition_recipient,
                     ":disposition_date": input.disposition_date,
@@ -769,6 +774,7 @@ pub mod ops {
             .map_err(CommandError::from_db)?;
             let id = conn.last_insert_rowid();
             mounts::save_form_mount(conn, RecordRef::Firearm(id), input.status, input.mounted_on)?;
+            storage_locations::settle(conn, RecordRef::Firearm(id))?;
             Ok(id)
         })?;
 
@@ -798,6 +804,7 @@ pub mod ops {
         check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
         check_uniqueness(conn, Some(id), input)?;
         check_original_marks_warning(conn, Some(id), input, confirmed_warnings)?;
+        storage_locations::check_input(conn, input.storage_location_id)?;
         // The row and its mount stand or fall together (006 research.md §8).
         mounts::atomically(conn, || {
             // A disposed record is in no mount (006 FR-014), and the status
@@ -833,6 +840,7 @@ pub mod ops {
                         acquisition_source = :acquisition_source,
                         acquisition_date = :acquisition_date,
                         acquisition_price = :acquisition_price,
+                        storage_location_id = :storage_location_id,
                         disposition_type = :disposition_type,
                         disposition_recipient = :disposition_recipient,
                         disposition_date = :disposition_date,
@@ -886,6 +894,7 @@ pub mod ops {
                         ":acquisition_source": input.acquisition_source,
                         ":acquisition_date": input.acquisition_date,
                         ":acquisition_price": input.acquisition_price,
+                        ":storage_location_id": input.storage_location_id,
                         ":disposition_type": input.disposition_type,
                         ":disposition_recipient": input.disposition_recipient,
                         ":disposition_date": input.disposition_date,
@@ -917,6 +926,7 @@ pub mod ops {
                     input.mounted_on,
                 )?;
             }
+            storage_locations::settle(conn, RecordRef::Firearm(id))?;
             Ok(())
         })?;
         get_firearm(conn, id)

@@ -9,6 +9,7 @@ use support::TestDb;
 
 fn base_input() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Colt".into(),
         model: "1911".into(),
         serial_number: Some("CO1911".into()),

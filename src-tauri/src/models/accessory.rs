@@ -41,6 +41,9 @@ pub struct Accessory {
     /// 027 FR-001.
     pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
+    /// 029 FR-004: the effective storage location, a mounted record's being its host's;
+    /// `None` = none. Input for a mounted record is ignored.
+    pub storage_location_id: Option<i64>,
     pub acquisition_date: Option<String>,
     pub acquisition_price: Option<i64>,
     pub disposition_type: Option<DispositionType>,
@@ -75,6 +78,7 @@ impl Accessory {
             verified_on: row.get("verified_on")?,
             acquisition_type: row.get("acquisition_type")?,
             acquisition_source: row.get("acquisition_source")?,
+            storage_location_id: row.get("storage_location_id")?,
             acquisition_date: row.get("acquisition_date")?,
             acquisition_price: row.get("acquisition_price")?,
             disposition_type: row.get("disposition_type")?,
@@ -120,6 +124,10 @@ pub struct AccessoryInput {
     /// 027 FR-001.
     pub acquisition_type: Option<AcquisitionType>,
     pub acquisition_source: Option<String>,
+    /// 029 FR-004: the effective storage location, a mounted record's being its host's;
+    /// `None` = none. Ignored while the saved record is mounted.
+    #[serde(default)]
+    pub storage_location_id: Option<i64>,
     #[serde(default)]
     pub acquisition_date: Option<String>,
     #[serde(default)]
@@ -160,6 +168,7 @@ impl From<&Accessory> for AccessoryInput {
             verified_on: accessory.verified_on.clone(),
             acquisition_type: accessory.acquisition_type,
             acquisition_source: accessory.acquisition_source.clone(),
+            storage_location_id: accessory.storage_location_id,
             acquisition_date: accessory.acquisition_date.clone(),
             acquisition_price: accessory.acquisition_price,
             disposition_type: accessory.disposition_type,

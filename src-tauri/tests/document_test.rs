@@ -21,6 +21,7 @@ use support::{TestDb, document_fixture};
 
 fn sample_firearm() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Glock".into(),
         model: "19".into(),
         serial_number: Some("DOC-1".into()),

@@ -129,6 +129,7 @@ pub fn text(value: &str) -> Option<String> {
 /// they exercise with struct-update syntax.
 pub fn base(make: &str, model: &str, serial: &str, caliber: &str, type_id: i64) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: model.into(),
         serial_number: text(serial),
@@ -1233,6 +1234,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
 /// A valid active accessory with only the required fields.
 pub fn bare_accessory(kind: i64, make: &str, model: &str) -> AccessoryInput {
     AccessoryInput {
+        storage_location_id: None,
         accessory_kind_id: kind,
         make: make.into(),
         model: model.into(),

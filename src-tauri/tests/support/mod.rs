@@ -350,6 +350,7 @@ pub fn uid() -> String {
 #[allow(dead_code)]
 pub fn firearm(make: &str, model: &str, serial: &str) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: model.into(),
         serial_number: Some(serial.into()),

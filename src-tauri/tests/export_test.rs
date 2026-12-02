@@ -26,6 +26,7 @@ fn firearms(ids: &[i64]) -> ExportRecords {
 
 fn firearm_with_photo(make: &str) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: "M".into(),
         serial_number: Some(format!("{make}-SN")),

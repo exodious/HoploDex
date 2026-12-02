@@ -14,6 +14,7 @@ use support::TestDb;
 
 fn firearm(make: &str, model: &str, caliber: &str, firearm_type_id: i64) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: model.into(),
         serial_number: Some(format!("{make}-{model}")),
