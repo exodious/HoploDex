@@ -809,3 +809,91 @@ fn list_photo_refs_names_every_records_photos_by_id_and_owner() {
         ])
     );
 }
+
+/// A JPEG of `real` size whose frame marker is preceded by a comment (and,
+/// with `short_app0`, by two APP0 segments of length 6) that holds a frame
+/// marker of its own, of size `inner`.
+fn jpeg_with_marker_in_comment(real: (u16, u16), inner: (u16, u16), short_app0: bool) -> Vec<u8> {
+    let base = crafted_jpeg(true, 0xC0, real.0, real.1, false);
+    let mut frame = 2;
+    while base[frame + 1] != 0xC0 {
+        frame += 2 + usize::from(u16::from_be_bytes([base[frame + 2], base[frame + 3]]));
+    }
+    let [ih, il] = inner.1.to_be_bytes();
+    let [iw, ilw] = inner.0.to_be_bytes();
+    let comment = [
+        &[0xFF, 0xFE, 0x00, 0x0F][..],
+        &[0xFF, 0xC0, 0x00, 0x0B, 0x08, ih, il, iw, ilw, 0x01, 0x01, 0x11, 0x00],
+    ]
+    .concat();
+    let app0: &[u8] = if short_app0 { b"\xFF\xE0\x00\x06JFIF" } else { b"" };
+    [&base[..2], app0, &comment, &base[2..frame], app0, &base[frame..]].concat()
+}
+
+/// A JPEG's size is the one its real frame marker says: a marker inside a
+/// comment or another segment is passed over by that segment's length, on
+/// add and on display.
+#[test]
+fn a_jpegs_size_is_judged_by_its_frame_marker_and_not_by_one_inside_a_segment() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let owner = RecordRef::Firearm(firearm.id);
+    let shown = |bytes: &[u8]| {
+        db.conn.execute("UPDATE photos SET original_bytes = ?1", [bytes]).unwrap();
+    };
+    let ordinary = photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "a.png").unwrap();
+
+    // A small frame with a large size in its comment is the small photo it is.
+    let small = jpeg_with_marker_in_comment((16, 16), (16_384, 16_384), false);
+    photo_ops::add_photo(&db.conn, owner, &small, "small.jpg").unwrap();
+    for short_app0 in [false, true] {
+        shown(&jpeg_with_marker_in_comment((16, 16), (16_384, 16_384), short_app0));
+        photo_ops::get_photo_original(&db.conn, ordinary.id).unwrap();
+    }
+
+    // A large frame with a small size in its comment is the large one: refused
+    // for display, and not added.
+    for short_app0 in [false, true] {
+        shown(&jpeg_with_marker_in_comment((16_384, 16_384), (16, 16), short_app0));
+        let err = photo_ops::get_photo_original(&db.conn, ordinary.id).unwrap_err();
+        assert_eq!(err.code, "ATTACHMENT_TOO_LARGE", "short_app0 {short_app0}");
+    }
+    let before = count(&db, "photos");
+    for (name, bytes) in [
+        ("plain", jpeg_with_marker_in_comment((16_384, 16_384), (16, 16), false)),
+        ("short APP0", jpeg_with_marker_in_comment((8_000, 8_000), (16, 16), true)),
+    ] {
+        let err = photo_ops::add_photo(&db.conn, owner, &bytes, "big.jpg").unwrap_err();
+        assert_eq!(err.code, "VALIDATION_ERROR", "{name}");
+    }
+    assert_eq!(count(&db, "photos"), before);
+}
+
+/// Ordinary JPEGs are as before: baseline, with an Exif segment that holds a
+/// frame marker of its own (as a thumbnail's does), and progressive.
+#[test]
+fn ordinary_jpegs_are_added_and_shown_as_before() {
+    let db = TestDb::new();
+    let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
+    let owner = RecordRef::Firearm(firearm.id);
+
+    let baseline = crafted_jpeg(false, 0xC0, 16, 16, false);
+    let exif = [
+        &[0xFF, 0xE1, 0x00, 0x15][..],
+        b"Exif\0\0",
+        &[0xFF, 0xC0, 0x00, 0x0B, 0x08, 0x00, 0x01, 0x00, 0x01, 0x01, 0x01, 0x11, 0x00],
+    ]
+    .concat();
+    let with_exif = [&baseline[..2], &exif, &baseline[2..]].concat();
+    for (name, bytes) in [("baseline", baseline), ("exif", with_exif)] {
+        let photo = photo_ops::add_photo(&db.conn, owner, &bytes, "photo.jpg").unwrap();
+        assert_eq!(photo_ops::get_photo_original(&db.conn, photo.id).unwrap(), bytes, "{name}");
+    }
+
+    let progressive = crafted_jpeg(true, 0xC2, 4_000, 3_000, false);
+    let photo = photo_ops::get_photo(&db.conn, 1).unwrap();
+    db.conn
+        .execute("UPDATE photos SET original_bytes = ?1 WHERE id = ?2", (&progressive, photo.id))
+        .unwrap();
+    assert_eq!(photo_ops::get_photo_original(&db.conn, photo.id).unwrap(), progressive);
+}
