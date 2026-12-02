@@ -20,8 +20,11 @@ use crate::session::scoped::ScopedSession;
 pub mod ops {
     use super::*;
 
-    use crate::commands::restore::ops::{Opening, open_chosen};
+    use crate::commands::restore::ops::{Opening, open_chosen, reading};
+    use crate::models::import_database::ImportList;
+    use crate::models::restore::Kind;
     use crate::models::restore::RestoreSourceInfo;
+    use crate::services::import_db;
     use crate::services::machine_settings::MachineSettings;
     use crate::session::SessionId;
 
@@ -71,6 +74,24 @@ pub mod ops {
             session.put_back_pick(id, PickKind::ImportDatabase, token, chosen.into());
         }
         result
+    }
+
+    /// Lists and searches the source (032 FR-006, FR-009): the first `limit`
+    /// rows of `kind` matching `query`, counts per kind, and the total matched.
+    /// Reads only; refused while pending changes wait, as every collection read is.
+    pub fn list_import_records(
+        session: &Session,
+        id: SessionId,
+        source_id: u64,
+        query: &str,
+        kind: Kind,
+        hide_here: bool,
+        limit: usize,
+    ) -> Result<ImportList, CommandError> {
+        reading(session, id, source_id, |conn, source| {
+            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            import_db::list(conn, source, query, kind, hide_here, limit, &today)
+        })
     }
 }
 

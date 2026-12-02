@@ -48,6 +48,7 @@ pub mod document_attachment;
 pub mod document_opening;
 pub mod firearm;
 pub mod firearm_type;
+pub mod import_database;
 pub mod insurance_policy;
 pub mod photo;
 pub mod record;

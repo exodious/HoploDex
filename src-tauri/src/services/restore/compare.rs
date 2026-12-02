@@ -329,20 +329,21 @@ pub fn compare(
     })
 }
 
+/// A firearm's or accessory's name: make and model, then a nickname in quotes.
+pub fn name_of(make: &str, model: &str, nickname: Option<&str>) -> String {
+    let name = format!("{make} {model}").trim().to_owned();
+    match nickname.filter(|nickname| !nickname.is_empty()) {
+        Some(nickname) => format!("{name} \u{201C}{nickname}\u{201D}"),
+        None => name,
+    }
+}
+
 /// The record's name for a heading.
 pub fn describe(map: &Map<String, Value>, kind: Kind) -> String {
     let text = |key: &str| map.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
     match kind {
         Kind::Policy => text("name"),
-        _ => {
-            let mut name = format!("{} {}", text("make"), text("model")).trim().to_owned();
-            if let Some(nickname) = map.get("nickname").and_then(Value::as_str)
-                && !nickname.is_empty()
-            {
-                name = format!("{name} \u{201C}{nickname}\u{201D}");
-            }
-            name
-        }
+        _ => name_of(&text("make"), &text("model"), map.get("nickname").and_then(Value::as_str)),
     }
 }
 

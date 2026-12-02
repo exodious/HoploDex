@@ -56,6 +56,7 @@ mod identity_uniqueness_test;
 mod import_batch_test;
 mod import_binding_test;
 mod import_dates_sheets_test;
+mod import_db_list_test;
 mod import_db_lock_test;
 mod import_db_sources_test;
 mod import_export_test;

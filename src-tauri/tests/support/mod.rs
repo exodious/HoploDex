@@ -396,6 +396,35 @@ pub fn firearm(make: &str, model: &str, serial: &str) -> FirearmInput {
     }
 }
 
+/// A valid accessory (kind 1, a seeded one) named `make` `model`.
+#[allow(dead_code)]
+pub fn accessory(make: &str, model: &str) -> hoplodex_lib::models::accessory::AccessoryInput {
+    hoplodex_lib::models::accessory::AccessoryInput {
+        accessory_kind_id: 1,
+        make: make.into(),
+        model: model.into(),
+        serial_number: None,
+        caliber: None,
+        cartridge: None,
+        notes: None,
+        status: FirearmStatus::Active,
+        estimated_value: None,
+        value_updated_on: None,
+        verified_on: None,
+        acquisition_type: None,
+        acquisition_source: None,
+        acquisition_date: None,
+        acquisition_price: None,
+        disposition_type: None,
+        disposition_recipient: None,
+        disposition_date: None,
+        disposition_price: None,
+        insurance_policy_id: None,
+        scheduled_coverage_amount: None,
+        mounted_on: None,
+    }
+}
+
 /// A valid policy running `start` to `end` (ISO dates); a `limit` makes it
 /// a blanket policy, `None` a schedule-only one.
 #[allow(dead_code)]

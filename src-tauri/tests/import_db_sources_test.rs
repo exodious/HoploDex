@@ -198,7 +198,7 @@ fn without_a_saved_passphrase_the_dialog_asks_and_asks_again_after_a_wrong_one()
     assert_eq!(world.source_count(), 1);
 }
 
-// 032 Q7, FR-002: a backup and a copy of the open database are accepted as
+// 032 Q7, 032 FR-002: a backup and a copy of the open database are accepted as
 // any other database (they are not refused for being this database's).
 #[test]
 fn a_backup_or_copy_of_this_database_is_accepted() {
@@ -368,4 +368,58 @@ fn the_same_database_is_not_opened_twice() {
 
     assert_eq!(err.code, "VALIDATION_ERROR");
     assert_eq!(world.source_count(), 1);
+}
+
+/// What the import tests put in a database made by [`Other::make`], on its connection.
+pub(crate) mod seed {
+    use super::*;
+    use hoplodex_lib::commands::accessories::ops as accessories;
+    use hoplodex_lib::commands::insurance::ops as insurance;
+    use hoplodex_lib::models::firearm::FirearmStatus;
+    use hoplodex_lib::models::record::RecordRef;
+    use hoplodex_lib::services::mounts;
+
+    pub(crate) fn firearm(
+        conn: &rusqlite::Connection,
+        make: &str,
+        model: &str,
+        serial: &str,
+    ) -> i64 {
+        firearms::create_firearm(conn, &support::firearm(make, model, serial), false, None)
+            .unwrap()
+            .id
+    }
+
+    pub(crate) fn accessory(conn: &rusqlite::Connection, make: &str, model: &str) -> i64 {
+        accessories::create_accessory(conn, &support::accessory(make, model), None).unwrap().id
+    }
+
+    pub(crate) fn policy(conn: &rusqlite::Connection, name: &str, start: &str, end: &str) -> i64 {
+        insurance::create_policy(conn, &support::policy(name, start, end, None)).unwrap().id
+    }
+
+    pub(crate) fn mount(conn: &rusqlite::Connection, item: RecordRef, host: RecordRef) {
+        mounts::save_form_mount(conn, item, FirearmStatus::Active, Some(host)).unwrap();
+    }
+
+    pub(crate) fn photo(conn: &rusqlite::Connection, owner: RecordRef, name: &str) {
+        hoplodex_lib::commands::photos::ops::add_photo(
+            conn,
+            owner,
+            &support::sample_png_bytes(),
+            name,
+        )
+        .unwrap();
+    }
+
+    pub(crate) fn document(conn: &rusqlite::Connection, owner: RecordRef, name: &str) {
+        use hoplodex_lib::models::record::DocumentOwner;
+        hoplodex_lib::commands::documents::ops::add_document(
+            conn,
+            DocumentOwner::from(owner),
+            name.as_bytes(),
+            name,
+        )
+        .unwrap();
+    }
 }

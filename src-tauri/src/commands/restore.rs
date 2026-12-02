@@ -248,7 +248,7 @@ pub mod ops {
 
     /// Runs `look` on the open database's connection and the source's, for a
     /// read: refused while pending changes wait, as every collection read is.
-    fn reading<T>(
+    pub(crate) fn reading<T>(
         session: &Session,
         id: SessionId,
         source_id: u64,
