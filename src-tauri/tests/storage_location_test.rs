@@ -539,3 +539,123 @@ fn a_record_row_names_its_location_and_a_mounted_row_gets_its_hosts() {
         ["storage_location: this record is mounted, so it is where its host is."]
     );
 }
+
+/// 029 FR-012: sheets whose three rows each match something already kept (a
+/// firearm by make, model and serial number, an accessory by its record ID, a
+/// policy by name) and name locations that don't exist yet. Returns the
+/// database and the import's result and store.
+fn matched_rows_naming_new_locations() -> (TestDb, ImportResult, ImportSessionStore) {
+    let db = TestDb::new();
+    add_firearm(&db, "R-1", None);
+    add_accessory(&db, "Scope", None, None);
+    let accessory_uid: String =
+        db.conn.query_row("SELECT uid FROM accessories", [], |row| row.get(0)).unwrap();
+    let dir = tempfile::TempDir::new().unwrap();
+    let first = [policy_cells("Cover", &[])];
+    let first = sheets::csv_in(dir.path(), "first.csv", &policy_table(&first));
+    assert_eq!(import(&db, &[first.as_path()]).imported_policy_count, 1);
+    assert!(location_names(&db).is_empty());
+
+    let firearms = [firearm_cells("Ruger", "Precision", "R-1", &[("storage_location", "Vault")])];
+    let accessories = [sheets::accessory_cells(
+        "Optic",
+        &[("record_id", &accessory_uid), ("storage_location", "Vault")],
+    )];
+    let policies = [policy_cells(
+        "Cover",
+        &[
+            ("unscheduled_coverage_limit", "5000"),
+            ("limit_per_firearm_or_accessory", "1000"),
+            ("mounted_accessories_share_limit", "FALSE"),
+            ("covers_unattached_accessories", "TRUE"),
+            ("covers_every_storage_location", "FALSE"),
+            ("covered_storage_locations", "Annex\nVault"),
+        ],
+    )];
+    let paths = [
+        sheets::csv_in(dir.path(), "firearms.csv", &firearm_table(&firearms)),
+        sheets::csv_in(dir.path(), "accessories.csv", &sheets::accessory_table(&accessories)),
+        sheets::csv_in(dir.path(), "policies.csv", &policy_table(&policies)),
+    ];
+    let store = ImportSessionStore::new();
+    let result = sheets::import(&db.conn, &store, &paths.each_ref().map(|p| p.as_path())).unwrap();
+    assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+    assert_eq!(result.conflicts.len(), 3, "{:?}", result.conflicts);
+    (db, result, store)
+}
+
+#[test]
+fn a_matched_row_that_is_kept_or_skipped_leaves_the_locations_it_names_unmade() {
+    use hoplodex_lib::commands::import_export::ops as import_ops;
+    let (db, result, store) = matched_rows_naming_new_locations();
+    // Nothing is made while the rows wait to be decided.
+    assert!(location_names(&db).is_empty());
+    let resolved = import_ops::resolve_import_conflicts(
+        &db.conn,
+        &store,
+        &result.session_id,
+        &[],
+        Some("skip"),
+    )
+    .unwrap();
+    assert_eq!(resolved.resolved_count, 3);
+    assert!(location_names(&db).is_empty());
+}
+
+#[test]
+fn a_matched_row_that_overwrites_or_is_added_makes_its_locations_once() {
+    use hoplodex_lib::commands::import_export::{ConflictResolution, ops as import_ops};
+    let (db, result, store) = matched_rows_naming_new_locations();
+    let pick = |table: &str, action: &str| ConflictResolution {
+        conflict_id: result
+            .conflicts
+            .iter()
+            .map(|c| c.conflict_id.clone())
+            .find(|id| id.contains(table))
+            .unwrap(),
+        action: action.into(),
+        with_mounted: Vec::new(),
+    };
+    // The firearm and the policy overwrite theirs; the accessory is added as a new one.
+    let resolutions = [
+        pick("firearms", "overwrite"),
+        pick("accessories", "duplicate"),
+        pick("policies", "overwrite"),
+    ];
+    let resolved = import_ops::resolve_import_conflicts(
+        &db.conn,
+        &store,
+        &result.session_id,
+        &resolutions,
+        None,
+    )
+    .unwrap();
+    assert!(resolved.unresolved.is_empty(), "{:?}", resolved.unresolved);
+    assert_eq!(location_names(&db), ["Annex", "Vault"]);
+    assert_eq!(
+        locations_of_policy(&db, "Cover"),
+        (Some(false), vec!["Annex".into(), "Vault".into()])
+    );
+    let kept: Vec<Option<String>> = db
+        .conn
+        .prepare(
+            "SELECT (SELECT name FROM storage_locations WHERE id = storage_location_id)
+             FROM accessories ORDER BY id",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(|name| name.unwrap())
+        .collect();
+    // The original accessory is untouched; the one added is kept in the new location.
+    assert_eq!(kept, [None, Some("Vault".to_string())]);
+    let firearm_at: Option<String> = db
+        .conn
+        .query_row(
+            "SELECT (SELECT name FROM storage_locations WHERE id = storage_location_id) FROM firearms",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(firearm_at.as_deref(), Some("Vault"));
+}

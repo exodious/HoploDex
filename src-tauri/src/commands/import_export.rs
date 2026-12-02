@@ -363,6 +363,9 @@ struct PendingConflict {
     /// matched (issue #64).
     existing_uid: String,
     new_input: PendingInput,
+    /// 029 FR-012: the location names the row gives, made when it overwrites
+    /// or is added as a duplicate.
+    locations: Vec<String>,
     /// The row's `mounted_on` cell, applied when the row overwrites or is
     /// added as a duplicate (006 research.md §18).
     mounted_on: Option<String>,
@@ -2147,7 +2150,8 @@ pub mod ops {
                 "covers_unattached_accessories",
                 &raw.covers_unattached_accessories,
             )?,
-            // 029 FR-012: the names, made ids by `import_policy_row`, which can ask the database.
+            // 029 FR-012: `storage_location_ids` only counts the names here; `import_policy_row`
+            // and the conflict's resolution make the ids when the row is saved.
             covers_every_storage_location: parse_choice(
                 "covers_every_storage_location",
                 &raw.covers_every_storage_location,
@@ -2297,7 +2301,8 @@ pub mod ops {
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
-            storage_location_id: location_by_name(conn, "storage_location", &raw.storage_location)?,
+            // 029 FR-012: made when the row is saved (`location_id`), never while it is parsed.
+            storage_location_id: None,
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
@@ -2400,7 +2405,8 @@ pub mod ops {
             verified_on: parse_import_date("last_verified", &raw.last_verified)?,
             acquisition_type,
             acquisition_source: raw.acquisition_source.clone(),
-            storage_location_id: location_by_name(conn, "storage_location", &raw.storage_location)?,
+            // 029 FR-012: made when the row is saved (`location_id`), never while it is parsed.
+            storage_location_id: None,
             acquisition_date: parse_import_date("acquisition_date", &raw.acquisition_date)?,
             acquisition_price: parse_whole_dollars("acquisition_price", &raw.acquisition_price)?,
             disposition_type,
@@ -2459,6 +2465,9 @@ pub mod ops {
             serial_number: Option<String>,
             kind_name: Option<String>,
             policy: Option<PolicyConflictLabel>,
+            /// 029 FR-012: the location names the row gives, made when it
+            /// overwrites or is added.
+            locations: Vec<String>,
         },
     }
 
@@ -2541,7 +2550,10 @@ pub mod ops {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
         let by_id = matched_by_record_id(conn, ImportTable::Firearms, uid.as_deref())?;
         let (row, settled) = settle_row(snapping, raw)?;
-        let input = parse_row(conn, policies, &row)?;
+        let mut input = parse_row(conn, policies, &row)?;
+        let locations = location_cell("storage_location", row.storage_location.as_deref())?
+            .into_iter()
+            .collect::<Vec<_>>();
         // The identifier first, then 001's make, model and serial number.
         let existing = match by_id {
             Some(id) => Some(id),
@@ -2570,10 +2582,12 @@ pub mod ops {
                     serial_number: input.serial_number.clone(),
                     kind_name: None,
                     policy: None,
+                    locations,
                     input: PendingInput::Firearm(Box::new(input)),
                 },
             });
         }
+        input.storage_location_id = locations.first().map(|n| location_id(conn, n)).transpose()?;
         match firearm_ops::create_firearm(conn, &input, true, uid.as_deref()) {
             Ok(created) => {
                 let warning = original_marks_warning(conn, &created)?;
@@ -2606,7 +2620,10 @@ pub mod ops {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
         let by_id = matched_by_record_id(conn, ImportTable::Accessories, uid.as_deref())?;
         let (row, settled) = settle_accessory_row(snapping, raw)?;
-        let (input, kind_name) = parse_accessory_row(conn, policies, &row)?;
+        let (mut input, kind_name) = parse_accessory_row(conn, policies, &row)?;
+        let locations = location_cell("storage_location", row.storage_location.as_deref())?
+            .into_iter()
+            .collect::<Vec<_>>();
         let mounted_on = raw.mounted_on.clone();
         let location_cell = raw.storage_location.clone();
         // An accessory has no key but its identifier: no match means new.
@@ -2624,10 +2641,12 @@ pub mod ops {
                     serial_number: input.serial_number.clone(),
                     kind_name: Some(kind_name),
                     policy: None,
+                    locations,
                     input: PendingInput::Accessory(Box::new(input)),
                 },
             });
         }
+        input.storage_location_id = locations.first().map(|n| location_id(conn, n)).transpose()?;
         match accessory_ops::create_accessory(conn, &input, uid.as_deref()) {
             Ok(created) => Ok(Imported {
                 uid,
@@ -2652,18 +2671,21 @@ pub mod ops {
         )
     }
 
-    /// 029 FR-012: the location a cell names, ignoring A to Z case and surrounding
-    /// spaces, or one made for it with no notes when none has the name; blank
-    /// is no location. The name follows the form's rules, or the row fails.
-    fn location_by_name(
-        conn: &Connection,
-        column: &str,
-        cell: &Option<String>,
-    ) -> Result<Option<i64>, String> {
-        let Some(name) = cell.as_deref().map(str::trim).filter(|name| !name.is_empty()) else {
+    /// 029 FR-012: the name a cell gives a location, trimmed; blank is none. It
+    /// follows the form's rules, or the row fails. The location itself is made
+    /// by `location_id` when the row is saved, so a row that is kept, skipped
+    /// or failed leaves none behind.
+    fn location_cell(column: &str, cell: Option<&str>) -> Result<Option<String>, String> {
+        let Some(name) = cell.map(str::trim).filter(|name| !name.is_empty()) else {
             return Ok(None);
         };
         check_location_name(name).map_err(|message| format!("{column}: {message}"))?;
+        Ok(Some(name.to_owned()))
+    }
+
+    /// 029 FR-012: the location a name gives, ignoring A to Z case, or one made
+    /// for it with no notes when none has the name.
+    fn location_id(conn: &Connection, name: &str) -> Result<i64, CommandError> {
         let found: Option<i64> = conn
             .query_row(
                 "SELECT id FROM storage_locations WHERE trim(name) = :name COLLATE NOCASE",
@@ -2671,33 +2693,36 @@ pub mod ops {
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|e| format!("Database error resolving storage location: {e}"))?;
+            .map_err(CommandError::from_db)?;
         if let Some(id) = found {
-            return Ok(Some(id));
+            return Ok(id);
         }
         conn.execute(
             "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
              VALUES (:uid, :name, NULL, datetime('now'), datetime('now'))",
             named_params! { ":uid": crate::services::record_id::generate(), ":name": name },
         )
-        .map_err(|e| format!("Database error adding a storage location: {e}"))?;
-        Ok(Some(conn.last_insert_rowid()))
+        .map_err(CommandError::from_db)?;
+        Ok(conn.last_insert_rowid())
     }
 
-    /// 029 FR-012: the ids of the locations a policy row's cell names, one name
-    /// to a line; blank lines and repeats are ignored.
-    fn policy_locations(conn: &Connection, cell: &Option<String>) -> Result<Vec<i64>, String> {
-        let mut ids = Vec::new();
-        let mut seen = HashSet::new();
+    /// 029 FR-012: the names a policy row's cell gives, one to a line; blank
+    /// lines and repeats are ignored.
+    fn policy_locations(cell: &Option<String>) -> Result<Vec<String>, String> {
+        let mut names: Vec<String> = Vec::new();
         for line in cell.as_deref().unwrap_or_default().lines() {
-            let name = Some(line.to_owned());
-            if let Some(id) = location_by_name(conn, "covered_storage_locations", &name)?
-                && seen.insert(id)
+            if let Some(name) = location_cell("covered_storage_locations", Some(line))?
+                && !names.iter().any(|seen| seen.eq_ignore_ascii_case(&name))
             {
-                ids.push(id);
+                names.push(name);
             }
         }
-        Ok(ids)
+        Ok(names)
+    }
+
+    /// 029 FR-012: the locations the names give, made when they are new.
+    fn location_ids(conn: &Connection, names: &[String]) -> Result<Vec<i64>, CommandError> {
+        names.iter().map(|name| location_id(conn, name)).collect()
     }
 
     /// 029 FR-012: one row of the Storage locations table. A name no location
@@ -2759,7 +2784,8 @@ pub mod ops {
     ) -> Result<Imported, Fail> {
         let uid = row_record_id(raw.record_id.as_deref(), seen)?;
         let by_id = matched_by_record_id(conn, ImportTable::Policies, uid.as_deref())?;
-        let input = parse_policy_row(raw, policy_locations(conn, &raw.covered_storage_locations)?)?;
+        let locations = policy_locations(&raw.covered_storage_locations)?;
+        let mut input = parse_policy_row(raw, vec![0; locations.len()])?;
         let existing = match by_id {
             Some(id) => Some(id),
             None => conn
@@ -2787,10 +2813,12 @@ pub mod ops {
                         insurance_company: input.insurance_company.clone(),
                         policy_number: input.policy_number.clone(),
                     }),
+                    locations,
                     input: PendingInput::Policy(Box::new(input)),
                 },
             });
         }
+        input.storage_location_ids = location_ids(conn, &locations)?;
         match insurance_ops::create_policy_with_uid(conn, &input, uid.as_deref()) {
             Ok(created) => Ok(Imported {
                 uid,
@@ -3254,6 +3282,7 @@ pub mod ops {
                     serial_number,
                     kind_name,
                     policy,
+                    locations,
                 } => {
                     let conflict_id =
                         format!("{}-{}-row-{row}", self.session_id, Self::table_label(table));
@@ -3286,6 +3315,7 @@ pub mod ops {
                         // Read once the run ends, where there is a connection.
                         existing_uid: String::new(),
                         new_input: input,
+                        locations,
                         mounted_on,
                     });
                 }
@@ -3975,6 +4005,10 @@ pub mod ops {
             let outcome: Result<(Option<RecordRef>, Option<String>), CommandError> =
                 batch.row(|| match (&conflict.new_input, conflict.existing) {
                     (PendingInput::Firearm(input), Target::Record(RecordRef::Firearm(id))) => {
+                        let mut input = (**input).clone();
+                        input.storage_location_id =
+                            conflict.locations.first().map(|n| location_id(conn, n)).transpose()?;
+                        let input = &input;
                         let saved = if overwrite {
                             replace(
                                 conn,
@@ -3992,6 +4026,10 @@ pub mod ops {
                         })
                     }
                     (PendingInput::Accessory(input), Target::Record(RecordRef::Accessory(id))) => {
+                        let mut input = (**input).clone();
+                        input.storage_location_id =
+                            conflict.locations.first().map(|n| location_id(conn, n)).transpose()?;
+                        let input = &input;
                         let saved = if overwrite {
                             replace(
                                 conn,
@@ -4007,7 +4045,9 @@ pub mod ops {
                     }
                     // Only `overwrite` reaches here: `duplicate` was refused above.
                     (PendingInput::Policy(input), Target::Policy(id)) => {
-                        insurance_ops::update_policy(conn, id, input).map(|_| (None, None))
+                        let mut input = (**input).clone();
+                        input.storage_location_ids = location_ids(conn, &conflict.locations)?;
+                        insurance_ops::update_policy(conn, id, &input).map(|_| (None, None))
                     }
                     // A conflict's input and its record are of one kind.
                     _ => Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")),
