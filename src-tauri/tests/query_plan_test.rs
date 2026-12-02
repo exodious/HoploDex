@@ -144,7 +144,7 @@ fn the_short_searches_read_document_names_from_the_index_alone() {
 // ---- A record's document list ----
 
 /// The list reads each owner's documents from the index alone, never from rows
-/// whose file bytes come before the name, type and date: 1 GiB of documents
+/// whose file bytes come before the name, type and date: 1,000 MiB of documents
 /// took about 2 s to list before.
 #[test]
 fn the_document_list_reads_the_index_alone() {

@@ -2,7 +2,7 @@
 -- its file, so anything that asked for them read the file whole first: a
 -- one- or two-character search on the collection or Accessories page (LIKE on
 -- the name), and a record's document list and the restore comparison (about
--- 1 to 2 ms per MiB, over 1 s for a record near its 1 GiB). The three owner
+-- 1 to 2 ms per MiB, over 1 s for a record near its limit of 1,024 MiB). The three owner
 -- indexes now hold the name, type and date after the owner, so each reads the
 -- index alone. 0001 and 0004 made them on the owner, and 0005 added the name
 -- to the policies'; the foreign keys' cascades and every lookup by owner

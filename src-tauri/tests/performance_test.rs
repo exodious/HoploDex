@@ -1538,7 +1538,7 @@ fn the_short_searches_complete_within_budget_with_large_documents_at_10k_plus_10
 
 /// 001 FR-010, constitution IV (opening a record within 1 s): a record's
 /// document list and the restore comparison's read of its documents, with
-/// 50 documents of 20 MiB (1,000 MiB, under the 1 GiB a record may hold) on a
+/// 50 documents of 20 MiB (1,000 MiB, under the 1,024 MiB a record may hold) on a
 /// firearm, an accessory and a policy. A document's name, type and date come
 /// after its bytes in the row, so reading them from the rows read all 1,000
 /// MiB (about 2 s); they come from the index.
