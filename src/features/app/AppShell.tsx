@@ -22,7 +22,7 @@ import { InsurancePage } from "../insurance/InsurancePage";
 import { StorageLocationsPage } from "../locations/StorageLocationsPage";
 import { PolicyPage } from "../insurance/PolicyPage";
 import { BrandMark } from "./BrandMark";
-import { firearmName, useCollection, useStorageLocations } from "./collectionStore";
+import { firearmName, useCollection } from "./collectionStore";
 import { NavigationContext } from "./navigation";
 import { ThemeToggle } from "./ThemeToggle";
 import { loadAppearance, saveAppearance } from "./appearance";
@@ -284,7 +284,6 @@ export function AppShell() {
 
   const activeCount = firearms.filter((f) => f.status === "active").length;
   const accessoryCount = accessories.filter((a) => a.status === "active").length;
-  const locationCount = useStorageLocations().locations.length;
   // Only firearms are counted: lapsing policies are called out on the
   // Insurance page itself, and mixing them in made the number keep
   // counting a policy after the firearm that prompted it was gone.
@@ -363,7 +362,6 @@ export function AppShell() {
                 onClick={() => navigate({ page: "locations" })}
               >
                 Locations
-                <span className="hd-tab__count hd-num">{locationCount}</span>
               </button>
               <button
                 type="button"

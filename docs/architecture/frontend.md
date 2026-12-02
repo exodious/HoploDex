@@ -100,6 +100,16 @@ text), `MountChooser` (the "Mounted on" combobox),
 `MountedList`/`MountedSection` (the flat depth-first Mounted list and its Mount
 menu), `MountedOnChain` and `DeleteMountedNote`.
 
+`features/locations/` (029) holds the Storage locations page (the Locations tab),
+the add, edit, delete, "Add firearms and accessories…" and "Move to location…"
+dialogs, `LocationSelect` (one location, or none, with "New storage location…") and
+the service; the collection store holds the locations beside the policies, so a
+form, a filter and the policy form read them without another call. A form shows
+a mounted record's host's location, disabled (`useHostLocation`). The policy
+form's "Locations" is the shared `components/MultiSelect`, a dropdown of checkable
+rows on Radix's dropdown menu that stays open while rows toggle; coverage
+reads the unscheduled policy covering a record's location with `blanketAt`.
+
 `features/media/` holds photos and documents: `DocumentList` (a firearm's,
 an accessory's or, on `PolicyPage` beside the policy card, a policy's
 documents, 019), `DocumentPreview` (the viewer, a dialog over the record), `PreviewSurface` (the page area the

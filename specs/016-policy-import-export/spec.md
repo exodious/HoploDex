@@ -120,8 +120,10 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 **Export**
 
 - **FR-001**: The spreadsheet export MUST write insurance policies as a third table, beside the firearm and accessory tables (006 FR-020): a "Policies" sheet in the workbook, or a policy CSV file beside the firearm and accessory files. The policy table is written only when the export includes a policy.
+  _Amended by [spec 029](../029-storage-locations/spec.md): a fourth table, Storage locations, travels with the others (029 FR-012)._
 - **FR-002**: The policy table MUST hold every field of a policy (001 FR-027): its record identifier (009 FR-001), name, policy number, insurance company, blanket coverage limit (blank for a policy with none), effective start and end dates, company contact, agent name, agent contact and notes. Nothing worked out from the dates (in force, expired, expiring) is written. Column names and positions are set in the spreadsheet contract.
   _Amended by [spec 026](../026-blanket-item-limit/spec.md): the blanket coverage limit's column is `unscheduled_coverage_limit`, and the three settings of unscheduled coverage follow it (026 FR-016)._
+  _Amended by [spec 029](../029-storage-locations/spec.md): the policy table also says where unscheduled coverage applies (029 FR-012)._
 - **FR-003**: An export of the whole collection MUST include every policy: current, expired and future, whether or not any record names it. An export of the collection page's filtered results MUST include the policies its firearm and accessory rows name plus every blanket policy, and no other (US3-3).
 - **FR-004**: Policies have no documents yet (issue #118), so the export writes no policy documents; when #118 adds them, whether they are exported is decided with the rule that the export writes no documents for any record.
   _Amended by [spec 019](../019-policy-documents/spec.md): policies can have documents now; the export still writes none of them, as for every record, and an import that changes a policy's details keeps them (019 FR-010). Exporting them is #291._

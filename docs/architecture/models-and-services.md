@@ -201,3 +201,26 @@ record mounted below one, each once, one statement per kind) and
 `restore_verified`, its Undo; each changes one column and nothing else of a
 record (023 research.md §3). `commands/databases.rs`'s
 `update_review_settings` saves the periods.
+
+For 029, a record's place is its `storage_location_id` (`storage_locations`
+holds each place's name and notes; `models/storage_location.rs` has the name
+rules). The column always holds the record's effective location, so a mounted
+record's is its host's: `services::storage_locations::settle` copies it down the
+mounts (one indexed query per host) after every record save and in
+`mounts::set_mount`, the one writer that mounts, and an unmount writes nothing,
+so a record keeps what it had (029 research.md §1). `commands/storage_locations.rs`
+holds the commands: the places, their deletion (every record there moves first,
+disposed ones too; refused while a policy applies only there), and
+`move_to_storage_location` with its Undo, which leave out disposed records and
+mounted ones whose host isn't moving. The lists group, filter and search by
+location in their own statements: a location's name is matched in Rust over the
+short list of locations and the ids are bound in, so a rename needs no
+re-indexing. Unscheduled coverage works out per place:
+`services::insurance_status` finds, for each location and for none, the one
+unscheduled policy in force that applies there (`covering`), counts each
+policy over its own records, and `record_warning` takes the record's location. A
+policy's `covers_every_storage_location` is 1 (every location, records with none
+too), 0 (the junction table's locations) or NULL (from before 029, worked out as
+every location and warned about as "Locations not recorded", 029 research.md §2
+to §4). The import creates a location a row names when the row saves, and a row
+that fails leaves nothing behind it.

@@ -330,11 +330,6 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
           wordmark: getComputedStyle(document.querySelector(".hd-brand__name")!).display,
         };
       });
-      const parts = await browser.execute(() => {
-        const w = (sel: string) => [...document.querySelectorAll<HTMLElement>(sel)].map((e) => Math.round(e.getBoundingClientRect().width));
-        return { brand: w(".hd-brand"), tabs: w(".hd-tab"), tools: w(".hd-topbar__tools > *"), inner: w(".hd-topbar__inner") };
-      });
-      throw new Error("MEASURE " + JSON.stringify(parts) + JSON.stringify(fit));
       expect(fit.innerWidth).toBeLessThan(900);
       expect(fit.pageWidth).toBeLessThanOrEqual(fit.innerWidth);
       expect(fit.barWidth).toBeLessThanOrEqual(fit.barClient);
@@ -753,7 +748,7 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     // Typed input is asked about before it is discarded (014 FR-021a).
     await clickButton("Cancel");
     await $('[role="alertdialog"]').waitForExist();
-    await clickButton("Discard changes");
+    await clickButton("Discard");
     await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
