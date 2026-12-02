@@ -13,8 +13,19 @@ async function fillRequired(user: ReturnType<typeof userEvent.setup>) {
   await user.type(screen.getByLabelText(/Coverage ends/), "2026-12-31");
 }
 
+/** Ticks the box and fills the four fields it opens, the limit aside. */
+async function fillUnscheduled(
+  user: ReturnType<typeof userEvent.setup>,
+  { each = "500" }: { each?: string } = {},
+) {
+  await user.click(screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }));
+  if (each) await user.type(screen.getByLabelText(/^Limit per firearm or accessory/), each);
+  await user.click(screen.getByRole("radio", { name: /^Together/ }));
+  await user.click(screen.getByRole("radio", { name: /^Not covered/ }));
+}
+
 describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
-  it("makes the blanket limit optional: blank submits null, a schedule-only policy", async () => {
+  it("saves a schedule-only policy while unscheduled coverage is unticked", async () => {
     const user = userEvent.setup();
     const onSubmit = vi.fn().mockResolvedValue(undefined);
     render(<InsurancePolicyForm onSubmit={onSubmit} />);
@@ -32,7 +43,8 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     render(<InsurancePolicyForm onSubmit={onSubmit} />);
 
     await fillRequired(user);
-    await user.type(screen.getByLabelText("Blanket coverage limit"), "25,000");
+    await fillUnscheduled(user);
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "25,000");
     await user.click(screen.getByRole("button", { name: "Add policy" }));
 
     expect(onSubmit.mock.calls[0][0].blanketCoverageLimit).toBe(25_000);
@@ -44,31 +56,125 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     render(<InsurancePolicyForm onSubmit={onSubmit} />);
 
     await fillRequired(user);
-    await user.type(screen.getByLabelText("Blanket coverage limit"), "100000000");
+    await fillUnscheduled(user);
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "100000000");
     await user.click(screen.getByRole("button", { name: "Add policy" }));
 
     expect(screen.getByText("Enter an amount of $99,999,999 or less.")).toBeInTheDocument();
     expect(onSubmit).not.toHaveBeenCalled();
 
-    const limit = screen.getByLabelText("Blanket coverage limit");
+    const limit = screen.getByLabelText(/^Unscheduled coverage limit/);
     await user.clear(limit);
     await user.type(limit, "99999999");
     await user.click(screen.getByRole("button", { name: "Add policy" }));
     expect(onSubmit.mock.calls[0][0].blanketCoverageLimit).toBe(99_999_999);
   });
 
-  it("explains what the limit means", () => {
+  it("explains what the limit means", async () => {
+    const user = userEvent.setup();
     render(<InsurancePolicyForm onSubmit={vi.fn()} />);
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
 
     expect(
       screen.getByText(/every firearm and accessory not scheduled individually/i, { exact: false }),
     ).toBeInTheDocument();
   });
 
+  // 026 FR-013: the whole section opens at once, and typing adds nothing.
+  it("opens every unscheduled field when the box is ticked, none from typing", async () => {
+    const user = userEvent.setup();
+    render(<InsurancePolicyForm onSubmit={vi.fn()} />);
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
+
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+
+    const radios = screen.getAllByRole("radio");
+    expect(radios).toHaveLength(4);
+    for (const radio of radios) {
+      expect(radio).not.toBeChecked();
+      expect(radio).toBeEnabled();
+    }
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "1000");
+    expect(screen.getAllByRole("radio")).toHaveLength(4);
+  });
+
+  // 026 US2-7, FR-001, FR-002
+  it("requires all four unscheduled fields, filling none of them in", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(<InsurancePolicyForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+
+    for (const message of [
+      "Enter the unscheduled coverage limit.",
+      "Enter the limit per firearm or accessory.",
+      "Choose how a firearm and its mounted accessories count.",
+      "Choose whether accessories not mounted on a firearm are covered.",
+    ]) {
+      expect(screen.getByText(message)).toBeInTheDocument();
+    }
+    expect(onSubmit).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/^Unscheduled coverage limit/)).toHaveFocus();
+  });
+
+  // 026 FR-001
+  it("refuses a limit per record above the unscheduled limit, and sends 0 as typed", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<InsurancePolicyForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await fillUnscheduled(user, { each: "25000" });
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "10000");
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    expect(
+      screen.getByText("This can't be more than the unscheduled coverage limit ($10,000)."),
+    ).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+
+    const each = screen.getByLabelText(/^Limit per firearm or accessory/);
+    await user.clear(each);
+    await user.type(each, "0");
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      blanketCoverageLimit: 10_000,
+      limitPerRecord: 0,
+      mountedAccessoriesShareLimit: true,
+      coversUnattachedAccessories: false,
+    });
+  });
+
+  it("sends no unscheduled settings once the box is unticked again", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(<InsurancePolicyForm onSubmit={onSubmit} />);
+    await fillRequired(user);
+    await fillUnscheduled(user);
+    await user.click(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add policy" }));
+
+    expect(onSubmit.mock.calls[0][0]).toMatchObject({
+      blanketCoverageLimit: null,
+      limitPerRecord: null,
+      mountedAccessoriesShareLimit: null,
+      coversUnattachedAccessories: null,
+    });
+  });
+
   // 001 US3-12
   it("shows the backend's overlap message, naming the other policy, on the start date", async () => {
     const user = userEvent.setup();
-    const message = "These dates overlap the blanket policy Old policy (2025-01-01 to 2026-01-01).";
+    const message =
+      "These dates overlap the unscheduled coverage of Old policy (2025-01-01 to 2026-01-01).";
     const onSubmit = vi.fn().mockRejectedValue(
       new CommandFailure({
         code: "VALIDATION_ERROR",
@@ -79,13 +185,14 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
     render(<InsurancePolicyForm onSubmit={onSubmit} />);
 
     await fillRequired(user);
-    await user.type(screen.getByLabelText("Blanket coverage limit"), "1000");
+    await fillUnscheduled(user);
+    await user.type(screen.getByLabelText(/^Unscheduled coverage limit/), "1000");
     await user.click(screen.getByRole("button", { name: "Add policy" }));
 
     expect(await screen.findByText(message)).toBeInTheDocument();
   });
 
-  it("prefills an existing schedule-only policy with a blank limit", () => {
+  it("prefills an existing schedule-only policy with the box unticked", () => {
     render(
       <InsurancePolicyForm
         initialValues={{
@@ -98,6 +205,9 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
           agentContact: null,
           notes: null,
           blanketCoverageLimit: null,
+          limitPerRecord: null,
+          mountedAccessoriesShareLimit: null,
+          coversUnattachedAccessories: null,
           effectiveStartDate: "2026-01-01",
           effectiveEndDate: "2026-12-31",
           createdAt: "",
@@ -112,7 +222,10 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
       />,
     );
 
-    expect(screen.getByLabelText("Blanket coverage limit")).toHaveValue("");
+    expect(
+      screen.getByRole("checkbox", { name: "This policy has unscheduled coverage" }),
+    ).not.toBeChecked();
+    expect(screen.queryByLabelText(/^Unscheduled coverage limit/)).not.toBeInTheDocument();
   });
 
   // 001 US3-16
@@ -158,6 +271,9 @@ describe("InsurancePolicyForm (001 FR-027, FR-036)", () => {
           agentContact: null,
           notes: "Keep the appraisal with this policy.",
           blanketCoverageLimit: null,
+          limitPerRecord: null,
+          mountedAccessoriesShareLimit: null,
+          coversUnattachedAccessories: null,
           effectiveStartDate: "2026-01-01",
           effectiveEndDate: "2026-12-31",
           createdAt: "",
@@ -290,6 +406,9 @@ describe("014 US1 - See Which Fields I Have Changed (the policy form)", () => {
     agentContact: null,
     notes: null,
     blanketCoverageLimit: 1250,
+    limitPerRecord: 1250,
+    mountedAccessoriesShareLimit: false,
+    coversUnattachedAccessories: true,
     effectiveStartDate: "2026-01-01",
     effectiveEndDate: "2026-12-31",
     createdAt: "",
@@ -323,10 +442,37 @@ describe("014 US1 - See Which Fields I Have Changed (the policy form)", () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it("compares the blanket limit in whole dollars (014 FR-002)", async () => {
+  // 026 FR-018: a policy from before the upgrade has no limit per record.
+  it("asks an upgraded policy for what it never recorded on its next save", async () => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn();
+    render(
+      <InsurancePolicyForm
+        initialValues={{
+          ...saved,
+          limitPerRecord: null,
+          mountedAccessoriesShareLimit: null,
+          coversUnattachedAccessories: false,
+        }}
+        onSubmit={onSubmit}
+      />,
+    );
+    expect(screen.getByLabelText(/^Limit per firearm or accessory/)).toHaveValue("");
+    expect(screen.getByRole("radio", { name: /^Separate/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Together/ })).not.toBeChecked();
+    expect(screen.getByRole("radio", { name: /^Not covered/ })).toBeChecked();
+
+    await user.type(screen.getByLabelText("Agent name"), "Pat");
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+    expect(screen.getByText("Enter the limit per firearm or accessory.")).toBeInTheDocument();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("compares the unscheduled limit in whole dollars (014 FR-002)", async () => {
     const user = userEvent.setup();
     render(<InsurancePolicyForm initialValues={saved} onSubmit={vi.fn()} />);
-    const limit = screen.getByLabelText(/^Blanket coverage limit/);
+    const limit = screen.getByLabelText(/^Unscheduled coverage limit/);
     await user.clear(limit);
     await user.type(limit, "01250");
     expect(screen.queryByText("Changed")).not.toBeInTheDocument();

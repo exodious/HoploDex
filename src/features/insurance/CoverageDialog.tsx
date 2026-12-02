@@ -18,8 +18,15 @@ import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/us
 import type { DraftTarget } from "../session/usePendingDraft";
 import { useRecordSubject } from "../firearms/recordSubject";
 import type { RecordSubject, RecordSubjectProps } from "../firearms/recordSubject";
-import { expiryLabel } from "./coverage";
-import type { AssignCoverageInput } from "./types";
+import {
+  expiryLabel,
+  groupShortfall,
+  isExcluded,
+  isGroup,
+  overCoverageLimit,
+  overLimitUnit,
+} from "./coverage";
+import type { AssignCoverageInput, BlanketSummary } from "./types";
 import "../firearms/forms.css";
 
 const NOT_SCHEDULED = "none";
@@ -28,25 +35,87 @@ export type CoverageDialogProps = RecordSubjectProps & {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSave: (input: AssignCoverageInput) => Promise<void>;
+  /** An accessory on no firearm, which unscheduled coverage may leave out
+   * (026 FR-006, FR-007). */
+  unattached?: boolean;
 };
 
 /** Schedules a firearm or an accessory under an insurance policy with its own
  * coverage amount, or leaves it unscheduled (001 US3, FR-014, FR-036;
- * 006 FR-009). An unscheduled record needs no assignment: the blanket policy
- * in force covers it. */
-export function CoverageDialog({ open, onOpenChange, onSave, ...record }: CoverageDialogProps) {
+ * 006 FR-009). An unscheduled record needs no assignment: the unscheduled
+ * coverage in force takes it in. */
+export function CoverageDialog({
+  open,
+  onOpenChange,
+  onSave,
+  unattached,
+  ...record
+}: CoverageDialogProps) {
   const subject = useRecordSubject(record as RecordSubjectProps);
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="Insurance coverage"
-      description={`Whether ${subject.name} is scheduled on its own policy, or covered by your blanket policy.`}
+      description={`Whether ${subject.name} is scheduled on its own policy, or left to your unscheduled coverage.`}
       bare
     >
-      <CoverageForm subject={subject} onSave={onSave} onCancel={() => onOpenChange(false)} />
+      <CoverageForm
+        subject={subject}
+        unattached={unattached}
+        onSave={onSave}
+        onCancel={() => onOpenChange(false)}
+      />
     </Dialog>
   );
+}
+
+/** What leaving the record unscheduled means today (026 FR-012, FR-018). */
+function unscheduledNote(
+  subject: RecordSubject,
+  blanket: BlanketSummary | null,
+  excluded: boolean,
+  valueNote: string,
+): string {
+  const { noun, estimatedValue: value } = subject;
+  if (!blanket) {
+    return `No unscheduled coverage is in force, so an unscheduled ${noun} is uninsured. Add a policy with unscheduled coverage on the Insurance page, or schedule this ${noun} on a policy.`;
+  }
+  if (excluded) {
+    return `${blanket.policyName} doesn't cover accessories that aren't mounted on a firearm, so this accessory would be uninsured. Mount it on a firearm, or schedule it on a policy.`;
+  }
+  const others = noun === "firearm" ? "every other firearm" : "everything else";
+  const sentences = [
+    `Not scheduled, so it falls under the unscheduled coverage of ${blanket.policyName}, along with ${others} that isn't scheduled.`,
+    `Its value counts toward that coverage's ${formatDollars(blanket.limit)} limit.`,
+  ];
+  const each = blanket.limitPerRecord;
+  if (each == null) {
+    sentences.push(
+      "The limit per firearm or accessory isn't recorded, so coverage can't be confirmed.",
+    );
+  } else {
+    const together = blanket.mountedAccessoriesShareLimit;
+    sentences.push(
+      together
+        ? `It pays at most ${formatDollars(each)} for a firearm and its mounted accessories together.`
+        : `It pays at most ${formatDollars(each)} for each ${noun}.`,
+    );
+    const unit = overLimitUnit(subject, blanket);
+    if (unit && isGroup(unit)) {
+      sentences.push(groupShortfall(unit));
+    } else if (value != null && value > each) {
+      const atLeast = together && !unit ? "at least " : "";
+      sentences.push(
+        `That leaves ${atLeast}${formatDollars(value - each)} of this ${noun} uncovered.`,
+      );
+    }
+  }
+  if (value != null && value > 0 && subject.insurancePolicyId == null && blanket.underInsured) {
+    sentences.push(overCoverageLimit(blanket.policyName));
+  }
+  if (value != null) sentences.push(valueNote);
+  return sentences.join(" ");
 }
 
 /** The version of this form's kept drafts (003 research.md §16). Raise it when
@@ -61,10 +130,12 @@ interface CoverageValues {
 
 function CoverageForm({
   subject,
+  unattached,
   onSave,
   onCancel,
 }: {
   subject: RecordSubject;
+  unattached?: boolean;
   onSave: (input: AssignCoverageInput) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -112,6 +183,10 @@ function CoverageForm({
       ? `Its estimated replacement value is ${formatDollars(subject.estimatedValue)}.`
       : "It has no estimated value yet, so coverage can't be checked.";
   const blanket = summary?.blanket ?? null;
+  const excluded = isExcluded(
+    { record: { kind: subject.kind, id: subject.id }, unattached },
+    blanket,
+  );
   const parsedAmount = parseDollars(amount);
   const amountError = !scheduled
     ? undefined
@@ -198,8 +273,8 @@ function CoverageForm({
         <div className="hd-dialog__body">
           <p className="hd-form-note">
             You haven’t added any insurance policies yet. Add one on the Insurance page, then come
-            back to schedule this {subject.noun} on it. A blanket policy covers every firearm and
-            accessory you don’t schedule, with no assignment needed.
+            back to schedule this {subject.noun} on it. A policy’s unscheduled coverage takes in
+            what you don’t schedule, with no assignment needed.
           </p>
         </div>
         <footer className="hd-dialog__footer">
@@ -230,7 +305,11 @@ function CoverageForm({
             {
               value: NOT_SCHEDULED,
               label: "Not scheduled",
-              detail: blanket ? `Covered by ${blanket.policyName}` : "Uninsured today",
+              detail: excluded
+                ? "Uninsured: not mounted on a firearm"
+                : blanket
+                  ? `Unscheduled coverage of ${blanket.policyName}`
+                  : "Uninsured today",
             },
             ...policies.map((p) => ({
               value: String(p.id),
@@ -241,11 +320,7 @@ function CoverageForm({
           change={changeFor("policyId")}
         />
         {!scheduled && (
-          <p className="hd-form-note">
-            {blanket
-              ? `Not scheduled, so it's covered by ${blanket.policyName}, along with ${subject.noun === "firearm" ? "every other firearm" : "everything else"} that isn't scheduled. Its value counts toward that policy's ${formatDollars(blanket.limit)} limit.${subject.estimatedValue != null ? ` ${valueNote}` : ""}`
-              : `No blanket policy is in force, so an unscheduled ${subject.noun} is uninsured. Add a blanket policy on the Insurance page, or schedule this ${subject.noun} on a policy.`}
-          </p>
+          <p className="hd-form-note">{unscheduledNote(subject, blanket, excluded, valueNote)}</p>
         )}
         {scheduled && (
           <MoneyField

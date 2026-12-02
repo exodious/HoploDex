@@ -13,7 +13,7 @@ use serde::Serialize;
 use crate::commands::CommandError;
 use crate::models::record::RecordRef;
 use crate::models::rules::saturating_add;
-use crate::services::insurance_status::{InsuranceContext, load_context_as_of};
+use crate::services::insurance_status::{InsuranceContext, OverLimit, load_context_as_of};
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -43,13 +43,24 @@ pub struct BlanketSummary {
     pub policy_id: i64,
     pub policy_name: String,
     pub limit: i64,
+    /// The combined value of the records it covers.
     pub total: i64,
+    /// 026 FR-005: with each counted only up to the limit per record.
+    pub counted_total: i64,
+    /// What it leaves missing, no dollar counted twice (026 FR-005).
+    pub shortfall: i64,
     pub firearm_count: i64,
     pub accessory_count: i64,
     pub under_insured: bool,
+    /// `None` when it isn't recorded (026 FR-018).
+    pub limit_per_record: Option<i64>,
+    pub mounted_accessories_share_limit: bool,
+    pub covers_unattached_accessories: bool,
+    pub over_limit_per_record: Vec<OverLimit>,
 }
 
-/// An unscheduled record with no blanket policy in force to cover it.
+/// An unscheduled record with no blanket policy in force to cover it, or one
+/// the policy in force doesn't (026 FR-006).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct UninsuredRecord {
@@ -135,7 +146,9 @@ pub fn get_value_summary_as_of(
             }
             // A record with no value is not listed: no value set is not a
             // warning condition (001 Edge Cases), as for the record's own warning.
-            None if ctx.blanket.is_none() && value > 0 => {
+            None if value > 0
+                && ctx.blanket.as_ref().is_none_or(|b| b.excluded.contains(&record)) =>
+            {
                 uninsured.push(UninsuredRecord { record, estimated_value: value });
             }
             None => {}
@@ -146,7 +159,13 @@ pub fn get_value_summary_as_of(
     by_policy.sort_by(|a, b| a.policy_name.cmp(&b.policy_name).then(a.policy_id.cmp(&b.policy_id)));
 
     let blanket = ctx.blanket.map(|b| BlanketSummary {
-        under_insured: b.total > b.limit,
+        under_insured: b.is_over_limit(),
+        counted_total: b.counted,
+        shortfall: b.shortfall(),
+        limit_per_record: b.limit_per_record,
+        mounted_accessories_share_limit: b.mounted_accessories_share_limit,
+        covers_unattached_accessories: b.covers_unattached_accessories,
+        over_limit_per_record: b.over,
         policy_id: b.policy_id,
         policy_name: b.policy_name,
         limit: b.limit,

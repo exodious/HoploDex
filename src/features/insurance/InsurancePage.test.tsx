@@ -31,6 +31,9 @@ const blanketPolicy: InsurancePolicy = {
   agentContact: null,
   notes: null,
   blanketCoverageLimit: 10_000,
+  limitPerRecord: 10_000,
+  mountedAccessoriesShareLimit: false,
+  coversUnattachedAccessories: true,
   effectiveStartDate: "2025-07-01",
   effectiveEndDate: "2099-06-30",
   createdAt: "",
@@ -48,6 +51,9 @@ const rider: InsurancePolicy = {
   name: "Optics rider",
   policyNumber: "OR-2",
   blanketCoverageLimit: null,
+  limitPerRecord: null,
+  mountedAccessoriesShareLimit: null,
+  coversUnattachedAccessories: null,
 };
 
 const colt: FirearmSummary = {
@@ -140,6 +146,12 @@ function summaryWith(overrides: Partial<ValueSummary> = {}): ValueSummary {
       underInsured: false,
       firearmCount: 1,
       accessoryCount: 1,
+      countedTotal: 4180,
+      shortfall: 0,
+      limitPerRecord: 10000,
+      mountedAccessoriesShareLimit: false,
+      coversUnattachedAccessories: true,
+      overLimitPerRecord: [],
     },
     byPolicy: [
       {
@@ -287,7 +299,7 @@ describe("InsurancePage policies (006 FR-009)", () => {
     expect(
       screen.getByText(/Add each policy that covers your firearms and accessories\./),
     ).toHaveTextContent(
-      "Add each policy that covers your firearms and accessories. A blanket policy, with a coverage limit, covers every firearm and accessory you haven't scheduled, with nothing to assign. A policy without a limit covers only the firearms and accessories you schedule on it from their records.",
+      "Add each policy that covers your firearms and accessories. A policy with unscheduled coverage takes in every firearm and accessory you haven't scheduled, up to its limits, with nothing to assign. A policy without it covers only the firearms and accessories you schedule on it from their records.",
     );
   });
 
@@ -393,6 +405,12 @@ describe("InsurancePage coverage overview legend", () => {
         underInsured: true,
         firearmCount: 1,
         accessoryCount: 0,
+        countedTotal: 5000,
+        shortfall: 4000,
+        limitPerRecord: 1000,
+        mountedAccessoriesShareLimit: false,
+        coversUnattachedAccessories: true,
+        overLimitPerRecord: [],
       },
       byPolicy: [
         {

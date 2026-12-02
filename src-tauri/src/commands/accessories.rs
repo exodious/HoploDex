@@ -611,6 +611,7 @@ pub mod ops {
                         thumbnail_photo_id: row.get(10)?,
                         estimated_value,
                         insurance_warning: crate::services::insurance_status::record_warning(
+                            crate::models::record::RecordRef::Accessory(row.get(0)?),
                             estimated_value,
                             insurance_policy_id,
                             scheduled_coverage_amount,

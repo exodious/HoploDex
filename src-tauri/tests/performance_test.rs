@@ -70,6 +70,7 @@ use hoplodex_lib::models::database::{
     BackupLocationInput, BackupOutcome, BackupSettingsInput, CloseReason, ExistingBackupsChoice,
 };
 use hoplodex_lib::models::firearm::{FirearmInput, Origin};
+use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::services::backups;
 use hoplodex_lib::services::entry_text::EntryField;
@@ -2284,6 +2285,57 @@ fn the_photo_filter_lists_within_budget_at_10k_plus_10k_records() {
             }
         }
     }
+}
+
+/// 026 SC-003: coverage worked out through the mounts (**Together**, and
+/// unattached accessories not covered) at 10,000 firearms, 10,000 accessories
+/// and 5,000 mounts: listing and searching within the search budget, the
+/// value summary the Insurance page reads within the action budget.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn coverage_through_the_mounts_completes_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    let input = InsurancePolicyInput {
+        limit_per_record: Some(500),
+        mounted_accessories_share_limit: Some(true),
+        covers_unattached_accessories: Some(false),
+        ..policy("Perf unscheduled", "2020-01-01", "2099-01-01", Some(99_999_999))
+    };
+    insurance_ops::create_policy(conn, &input).unwrap();
+    conn.execute_batch("UPDATE firearms SET estimated_value = 400 WHERE id % 3 = 0").unwrap();
+
+    let listed = within("list_firearms under shared limits", BUDGET_MS, || {
+        firearm_ops::list_firearms(conn, &ListFirearmsInput::default()).unwrap()
+    });
+    assert!(
+        listed
+            .groups
+            .iter()
+            .flat_map(|g| &g.firearms)
+            .any(|f| f.insurance_warning == InsuranceWarning::UnderInsured),
+        "some firearm and its mounted accessories are over the limit per record"
+    );
+    let listed = within("list_accessories under shared limits", BUDGET_MS, || {
+        accessory_ops::list_accessories(conn, &ListAccessoriesInput::default()).unwrap()
+    });
+    assert!(
+        listed
+            .groups
+            .iter()
+            .flat_map(|g| &g.accessories)
+            .any(|a| a.insurance_warning == InsuranceWarning::Uninsured),
+        "the unattached accessories are uninsured"
+    );
+    within("searching accessories under shared limits", BUDGET_MS, || {
+        let input = ListAccessoriesInput { query: Some("accxyzzy".into()), ..Default::default() };
+        accessory_ops::list_accessories(conn, &input).unwrap()
+    });
+    let summary =
+        within("get_value_summary under shared limits", 1_000, || get_value_summary(conn).unwrap());
+    let blanket = summary.blanket.expect("in force");
+    assert!(!blanket.over_limit_per_record.is_empty() && !summary.uninsured.is_empty());
 }
 
 // --- Feature 023: the lists by value and verification dates ----------------------

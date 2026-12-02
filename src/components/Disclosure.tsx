@@ -4,7 +4,8 @@ import { Icon } from "./Icon";
 import "./components.css";
 
 export interface DisclosureProps {
-  title: string;
+  /** Plain text, or the warning badge that heads a folded list (026 FR-011). */
+  title: ReactNode;
   /** One line under the title saying what the group holds. While closed it
    * should read back what is recorded, so closing never hides a value. */
   summary?: ReactNode;

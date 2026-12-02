@@ -2,6 +2,8 @@ import { useRef, useState } from "react";
 import type { FormEvent } from "react";
 import {
   Button,
+  Checkbox,
+  ChoiceCards,
   DateField,
   formChanges,
   MoneyField,
@@ -12,7 +14,7 @@ import {
 } from "../../components";
 import { parseDateInput } from "../../lib/dates";
 import { firstRefusedField, focusFormField } from "../../lib/formFocus";
-import { dollarsToInput, parseDollars } from "../../lib/money";
+import { dollarsToInput, formatDollars, parseDollars } from "../../lib/money";
 import { MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, textLengthError } from "../../lib/textLimits";
 import { CommandFailure } from "../../services/tauriClient";
 import { useSessionScope } from "../session/sessionScope";
@@ -29,7 +31,7 @@ export interface InsurancePolicyFormProps {
 
 /** The version of this form's kept drafts (003 research.md §16). Raise it when
  * `FormState` changes shape, so older drafts are only discarded. */
-export const FORM_VERSION = 1;
+export const FORM_VERSION = 2;
 
 interface FormState {
   name: string;
@@ -39,12 +41,26 @@ interface FormState {
   agentName: string;
   agentContact: string;
   notes: string;
+  /** "yes" while the checkbox is ticked (026 FR-013). */
+  hasUnscheduled: "" | "yes";
   blanketCoverageLimit: string;
+  limitPerRecord: string;
+  mountedShare: "" | "separate" | "together";
+  coversUnattached: "" | "covered" | "not_covered";
   effectiveStartDate: string;
   effectiveEndDate: string;
 }
 
 type Field = keyof FormState;
+
+/** A recorded yes-or-no as its card's value, or "" when there is none. */
+function choice<Y extends string, N extends string>(
+  recorded: boolean | null | undefined,
+  yes: Y,
+  no: N,
+): Y | N | "" {
+  return recorded == null ? "" : recorded ? yes : no;
+}
 
 function toFormState(policy?: InsurancePolicy): FormState {
   return {
@@ -55,7 +71,11 @@ function toFormState(policy?: InsurancePolicy): FormState {
     agentName: policy?.agentName ?? "",
     agentContact: policy?.agentContact ?? "",
     notes: policy?.notes ?? "",
+    hasUnscheduled: policy?.blanketCoverageLimit != null ? "yes" : "",
     blanketCoverageLimit: policy ? dollarsToInput(policy.blanketCoverageLimit) : "",
+    limitPerRecord: policy ? dollarsToInput(policy.limitPerRecord) : "",
+    mountedShare: choice(policy?.mountedAccessoriesShareLimit, "together", "separate"),
+    coversUnattached: choice(policy?.coversUnattachedAccessories, "covered", "not_covered"),
     effectiveStartDate: policy?.effectiveStartDate ?? "",
     effectiveEndDate: policy?.effectiveEndDate ?? "",
   };
@@ -95,8 +115,7 @@ function validate(form: FormState): Partial<Record<Field, string>> {
   if (form.policyNumber.trim() === "") errors.policyNumber = "Enter the policy number.";
   if (form.insuranceCompany.trim() === "") errors.insuranceCompany = "Enter the insurance company.";
   Object.assign(errors, lengthErrors(form));
-  const limit = parseDollars(form.blanketCoverageLimit);
-  if (!limit.ok) errors.blanketCoverageLimit = limit.error;
+  if (form.hasUnscheduled) Object.assign(errors, unscheduledErrors(form));
 
   const start = parseDateInput(form.effectiveStartDate);
   const end = parseDateInput(form.effectiveEndDate);
@@ -110,10 +129,43 @@ function validate(form: FormState): Partial<Record<Field, string>> {
   return errors;
 }
 
+/** 026 FR-001, FR-002: with the box ticked all four are required. */
+function unscheduledErrors(form: FormState): Partial<Record<Field, string>> {
+  const errors: Partial<Record<Field, string>> = {};
+  const limit = parseDollars(form.blanketCoverageLimit);
+  if (!limit.ok) errors.blanketCoverageLimit = limit.error;
+  else if (limit.dollars == null) {
+    errors.blanketCoverageLimit = "Enter the unscheduled coverage limit.";
+  }
+  const each = parseDollars(form.limitPerRecord);
+  if (!each.ok) errors.limitPerRecord = each.error;
+  else if (each.dollars == null) {
+    errors.limitPerRecord = "Enter the limit per firearm or accessory.";
+  } else if (limit.ok && limit.dollars != null && each.dollars > limit.dollars) {
+    errors.limitPerRecord = `This can't be more than the unscheduled coverage limit (${formatDollars(limit.dollars)}).`;
+  }
+  if (!form.mountedShare) {
+    errors.mountedShare = "Choose how a firearm and its mounted accessories count.";
+  }
+  if (!form.coversUnattached) {
+    errors.coversUnattached = "Choose whether accessories not mounted on a firearm are covered.";
+  }
+  return errors;
+}
+
+const UNSCHEDULED_FIELDS: readonly Field[] = [
+  "blanketCoverageLimit",
+  "limitPerRecord",
+  "mountedShare",
+  "coversUnattached",
+];
+
 /** What a save stores for `field` (014 FR-002, FR-003). */
 function storedValue(field: Field, form: FormState): string {
-  if (field === "blanketCoverageLimit") {
-    const parsed = parseDollars(form.blanketCoverageLimit);
+  // 026 FR-013: with the box unticked, a save stores none of them.
+  if (UNSCHEDULED_FIELDS.includes(field) && !form.hasUnscheduled) return "";
+  if (field === "blanketCoverageLimit" || field === "limitPerRecord") {
+    const parsed = parseDollars(form[field]);
     return parsed.ok ? String(parsed.dollars ?? "") : UNREADABLE;
   }
   if (field === "effectiveStartDate" || field === "effectiveEndDate") {
@@ -127,7 +179,11 @@ const FIELD_ORDER: Field[] = [
   "name",
   "policyNumber",
   "insuranceCompany",
+  "hasUnscheduled",
   "blanketCoverageLimit",
+  "limitPerRecord",
+  "mountedShare",
+  "coversUnattached",
   "effectiveStartDate",
   "effectiveEndDate",
   "companyContact",
@@ -135,6 +191,21 @@ const FIELD_ORDER: Field[] = [
   "agentContact",
   "notes",
 ];
+
+/** The server's names for the fields it calls something else. */
+const SERVER_NAMES: Partial<Record<Field, string>> = {
+  mountedShare: "mountedAccessoriesShareLimit",
+  coversUnattached: "coversUnattachedAccessories",
+};
+
+/** What each choice's changed-field marker calls a saved value. */
+const SAVED_CHOICES: Record<string, string> = {
+  yes: "Ticked",
+  separate: "Separate",
+  together: "Together",
+  covered: "Covered",
+  not_covered: "Not covered",
+};
 
 /** Create/edit form for an insurance policy (001 US3, FR-027). Renders its own
  * dialog body and footer (use inside `<Dialog bare>`). */
@@ -167,7 +238,7 @@ export function InsurancePolicyForm({
   const errorFor = (field: Field): string | undefined =>
     overLength[field] ??
     (touched[field] || submitted
-      ? (clientErrors[field] ?? serverError?.fieldErrors?.[field])
+      ? (clientErrors[field] ?? serverError?.fieldErrors?.[SERVER_NAMES[field] ?? field])
       : undefined);
   // Blurring an empty field doesn't flag it; "required" errors wait for a
   // submit attempt.
@@ -192,7 +263,13 @@ export function InsurancePolicyForm({
     fields: FIELD_ORDER,
     stored: storedValue,
     editing: initialValues != null,
-    display: (field) => pristine[field],
+    display: (field) => {
+      if (field === "hasUnscheduled") return pristine.hasUnscheduled ? "Ticked" : "Not ticked";
+      if (field === "mountedShare" || field === "coversUnattached") {
+        return SAVED_CHOICES[pristine[field]];
+      }
+      return pristine[field];
+    },
     revert: (field) => {
       setTouched((t) => ({ ...t, [field]: false }));
       setForm((prev) => ({ ...prev, [field]: pristine[field] }));
@@ -225,7 +302,11 @@ export function InsurancePolicyForm({
       return false;
     }
 
-    const limit = parseDollars(form.blanketCoverageLimit);
+    const dollars = (text: string) => {
+      const parsed = parseDollars(text);
+      return parsed.ok ? parsed.dollars : null;
+    };
+    const unscheduled = form.hasUnscheduled !== "";
     const input: InsurancePolicyInput = {
       name: form.name.trim(),
       policyNumber: form.policyNumber.trim(),
@@ -234,8 +315,11 @@ export function InsurancePolicyForm({
       agentName: blankToNull(form.agentName),
       agentContact: blankToNull(form.agentContact),
       notes: blankToNull(form.notes),
-      // Blank means no blanket limit: a schedule-only policy (001 FR-036).
-      blanketCoverageLimit: limit.ok ? limit.dollars : null,
+      // Unticked, it is a schedule-only policy (001 FR-036, 026 FR-013).
+      blanketCoverageLimit: unscheduled ? dollars(form.blanketCoverageLimit) : null,
+      limitPerRecord: unscheduled ? dollars(form.limitPerRecord) : null,
+      mountedAccessoriesShareLimit: unscheduled ? form.mountedShare === "together" : null,
+      coversUnattachedAccessories: unscheduled ? form.coversUnattached === "covered" : null,
       effectiveStartDate: (parseDateInput(form.effectiveStartDate) as { iso: string }).iso,
       effectiveEndDate: (parseDateInput(form.effectiveEndDate) as { iso: string }).iso,
     };
@@ -250,7 +334,7 @@ export function InsurancePolicyForm({
         setServerError(error);
         // A field the backend refused (009 FR-008: a duplicate name) takes the
         // focus, as a field the form's own check refused does.
-        const refused = firstRefusedField(FIELD_ORDER, error.fieldErrors);
+        const refused = firstRefusedField(FIELD_ORDER, error.fieldErrors, SERVER_NAMES);
         if (refused) focusFormField(formRef.current, refused);
         return false;
       }
@@ -296,18 +380,95 @@ export function InsurancePolicyForm({
               <TextField label="Insurance company" required {...bind("insuranceCompany")} />
             </div>
           </div>
-          <div data-field="blanketCoverageLimit">
-            <MoneyField
-              label="Blanket coverage limit"
-              value={form.blanketCoverageLimit}
-              onValueChange={set("blanketCoverageLimit")}
-              onBlur={touch("blanketCoverageLimit")}
-              error={errorFor("blanketCoverageLimit")}
-              change={changeFor("blanketCoverageLimit")}
-              fieldClassName="hd-field--quarter"
-              hint="Makes this a blanket policy: its limit is shared by every firearm and accessory not scheduled individually while it is in force. Leave blank for a policy that only covers the firearms and accessories scheduled on it."
+        </section>
+
+        <section className="hd-form-section" aria-labelledby="pf-unscheduled">
+          <h3 className="hd-form-section__title" id="pf-unscheduled">
+            Unscheduled coverage
+          </h3>
+          <div data-field="hasUnscheduled">
+            <Checkbox
+              label="This policy has unscheduled coverage"
+              checked={form.hasUnscheduled === "yes"}
+              onCheckedChange={(on) =>
+                setForm((prev) => ({ ...prev, hasUnscheduled: on ? "yes" : "" }))
+              }
+              change={changeFor("hasUnscheduled")}
+              hint="Covers firearms and accessories that aren't scheduled. Leave off for a policy that covers only what is scheduled on it."
             />
           </div>
+          {form.hasUnscheduled && (
+            <>
+              <div data-field="blanketCoverageLimit">
+                <MoneyField
+                  label="Unscheduled coverage limit"
+                  required
+                  value={form.blanketCoverageLimit}
+                  onValueChange={set("blanketCoverageLimit")}
+                  onBlur={touch("blanketCoverageLimit")}
+                  error={errorFor("blanketCoverageLimit")}
+                  change={changeFor("blanketCoverageLimit")}
+                  fieldClassName="hd-field--quarter"
+                  hint="Shared by every firearm and accessory not scheduled individually, while the policy is in force."
+                />
+              </div>
+              <div data-field="limitPerRecord">
+                <MoneyField
+                  label="Limit per firearm or accessory"
+                  required
+                  value={form.limitPerRecord}
+                  onValueChange={set("limitPerRecord")}
+                  onBlur={touch("limitPerRecord")}
+                  error={errorFor("limitPerRecord")}
+                  change={changeFor("limitPerRecord")}
+                  fieldClassName="hd-field--quarter"
+                  hint="The most this policy pays for each unscheduled firearm or accessory."
+                />
+              </div>
+              <div data-field="mountedShare">
+                <ChoiceCards<"separate" | "together">
+                  label="How a firearm and its mounted accessories count"
+                  required
+                  value={form.mountedShare}
+                  onChange={(mountedShare) => setForm((prev) => ({ ...prev, mountedShare }))}
+                  options={[
+                    {
+                      value: "separate",
+                      label: "Separate",
+                      description: "Each has its own limit.",
+                    },
+                    { value: "together", label: "Together", description: "They share one limit." },
+                  ]}
+                  error={errorFor("mountedShare")}
+                  change={changeFor("mountedShare")}
+                />
+              </div>
+              <div data-field="coversUnattached">
+                <ChoiceCards<"covered" | "not_covered">
+                  label="Accessories not mounted on a firearm"
+                  required
+                  value={form.coversUnattached}
+                  onChange={(coversUnattached) =>
+                    setForm((prev) => ({ ...prev, coversUnattached }))
+                  }
+                  options={[
+                    {
+                      value: "covered",
+                      label: "Covered",
+                      description: "The policy covers them too.",
+                    },
+                    {
+                      value: "not_covered",
+                      label: "Not covered",
+                      description: "Covered only while mounted.",
+                    },
+                  ]}
+                  error={errorFor("coversUnattached")}
+                  change={changeFor("coversUnattached")}
+                />
+              </div>
+            </>
+          )}
         </section>
 
         <section className="hd-form-section" aria-labelledby="pf-term">

@@ -55,6 +55,8 @@ _Amended by [spec 018](../../018-import-dates-and-sheets/contracts/spreadsheet-f
 
 In export order (`POLICY_COLUMNS`):
 
+_Amended by [spec 026](../../026-blanket-item-limit/contracts/spreadsheet-format.md): `blanket_coverage_limit` is named `unscheduled_coverage_limit`, and three columns follow it: `limit_per_firearm_or_accessory`, `mounted_accessories_share_limit` and `covers_unattached_accessories`, which a row with an unscheduled coverage limit requires._
+
 | # | Column | Export | Import rule |
 |---|---|---|---|
 | 1 | `record_id` | the policy's identifier (a lowercase UUID) | optional; see "Record ID" |
@@ -107,6 +109,8 @@ Spec 015 landed first, so this feature adds the policy table to the blank spread
 - a "Policies" sheet after "Accessories" in the workbook, or `hoplodex-import-template-policies.csv`;
 - with all of `POLICY_COLUMNS` (none is export-only);
 - with these header notes:
+
+_Amended by [spec 026](../../026-blanket-item-limit/contracts/spreadsheet-format.md): the coverage limit's column is `unscheduled_coverage_limit`, its note says "The unscheduled coverage limit.", and the three columns that follow it have notes of their own._
 
 | Column | Note |
 |---|---|

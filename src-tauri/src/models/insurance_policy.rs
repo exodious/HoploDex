@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::CommandError;
 use crate::models::rules::{
     MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, check_optional_text_length, check_text_length,
-    checked_amount,
+    checked_amount, thousands,
 };
 
 #[derive(Debug, Clone, Serialize)]
@@ -22,6 +22,13 @@ pub struct InsurancePolicy {
     pub notes: Option<String>,
     /// Set for a blanket policy (001 FR-036), absent for a schedule-only one.
     pub blanket_coverage_limit: Option<i64>,
+    /// 026 FR-001: the most unscheduled coverage pays for each record. `None`
+    /// without that coverage, or on a policy from before the field.
+    pub limit_per_record: Option<i64>,
+    /// 026 FR-002: whether a firearm and its mounted accessories share it.
+    pub mounted_accessories_share_limit: Option<bool>,
+    /// 026 FR-002: whether it covers accessories not mounted on a firearm.
+    pub covers_unattached_accessories: Option<bool>,
     pub effective_start_date: String,
     pub effective_end_date: String,
     pub created_at: String,
@@ -40,6 +47,9 @@ impl InsurancePolicy {
             agent_contact: row.get("agent_contact")?,
             notes: row.get("notes")?,
             blanket_coverage_limit: row.get("blanket_coverage_limit")?,
+            limit_per_record: row.get("limit_per_record")?,
+            mounted_accessories_share_limit: row.get("mounted_accessories_share_limit")?,
+            covers_unattached_accessories: row.get("covers_unattached_accessories")?,
             effective_start_date: row.get("effective_start_date")?,
             effective_end_date: row.get("effective_end_date")?,
             created_at: row.get("created_at")?,
@@ -62,6 +72,13 @@ pub struct InsurancePolicyInput {
     pub notes: Option<String>,
     /// Set for a blanket policy (001 FR-036), absent for a schedule-only one.
     pub blanket_coverage_limit: Option<i64>,
+    /// 026 FR-001: the most unscheduled coverage pays for each record. `None`
+    /// without that coverage, or on a policy from before the field.
+    pub limit_per_record: Option<i64>,
+    /// 026 FR-002: whether a firearm and its mounted accessories share it.
+    pub mounted_accessories_share_limit: Option<bool>,
+    /// 026 FR-002: whether it covers accessories not mounted on a firearm.
+    pub covers_unattached_accessories: Option<bool>,
     pub effective_start_date: String,
     pub effective_end_date: String,
 }
@@ -71,6 +88,59 @@ impl InsurancePolicyInput {
     /// notes at all (001 FR-027).
     pub fn normalized_notes(&self) -> Option<&str> {
         self.notes.as_deref().map(str::trim).filter(|notes| !notes.is_empty())
+    }
+}
+
+/// 026 FR-001, FR-002 (026 data-model.md "Validation"): the settings that go
+/// with unscheduled coverage are all there with it and all absent without it.
+fn check_unscheduled_settings(input: &InsurancePolicyInput, errors: &mut HashMap<String, String>) {
+    let mut refuse = |field: &str, message: String| {
+        errors.entry(field.into()).or_insert(message);
+    };
+    let Some(coverage) = input.blanket_coverage_limit else {
+        for (field, given) in [
+            ("limitPerRecord", input.limit_per_record.is_some()),
+            ("mountedAccessoriesShareLimit", input.mounted_accessories_share_limit.is_some()),
+            ("coversUnattachedAccessories", input.covers_unattached_accessories.is_some()),
+        ] {
+            if given {
+                refuse(field, "Leave this out of a policy with no unscheduled coverage.".into());
+            }
+        }
+        return;
+    };
+    match input.limit_per_record {
+        None => refuse("limitPerRecord", "Enter the limit per firearm or accessory.".into()),
+        Some(limit) if limit > coverage && coverage >= 0 => refuse(
+            "limitPerRecord",
+            format!(
+                "This can't be more than the unscheduled coverage limit (${}).",
+                thousands(coverage.unsigned_abs())
+            ),
+        ),
+        Some(_) => {}
+    }
+    let mut limit_errors = HashMap::new();
+    checked_amount(
+        "limitPerRecord",
+        "Limit per firearm or accessory",
+        input.limit_per_record,
+        &mut limit_errors,
+    );
+    for (field, message) in limit_errors {
+        errors.insert(field, message);
+    }
+    if input.mounted_accessories_share_limit.is_none() {
+        errors.insert(
+            "mountedAccessoriesShareLimit".into(),
+            "Choose how a firearm and its mounted accessories count.".into(),
+        );
+    }
+    if input.covers_unattached_accessories.is_none() {
+        errors.insert(
+            "coversUnattachedAccessories".into(),
+            "Choose whether accessories not mounted on a firearm are covered.".into(),
+        );
     }
 }
 
@@ -107,10 +177,11 @@ pub fn validate_insurance_policy_input(input: &InsurancePolicyInput) -> Result<(
     }
     checked_amount(
         "blanketCoverageLimit",
-        "Blanket coverage limit",
+        "Unscheduled coverage limit",
         input.blanket_coverage_limit,
         &mut errors,
     );
+    check_unscheduled_settings(input, &mut errors);
 
     match (
         chrono::NaiveDate::parse_from_str(&input.effective_start_date, "%Y-%m-%d"),

@@ -36,9 +36,11 @@ changes** (008 quickstart.md, US4). Without it, the
 pending changes are this build's and resume.
 
 The seed (`src-tauri/examples/human_seed.rs`) goes through the app's own
-command layer, so it covers photos, documents, dispositions and every
-insurance state: healthy, under-insured, uninsured (expired policy), and a
-policy expiring soon. Policy dates are relative to the day it is seeded.
+command layer, so it covers photos, documents, dispositions and the
+insurance states: healthy, under-insured (including over the unscheduled
+coverage's limit per firearm or accessory, alone and as a firearm with its
+mounted accessories), uninsured (expired policy, or a spare accessory the
+unscheduled coverage doesn't cover), and a policy expiring soon. Policy dates are relative to the day it is seeded.
 Some firearms carry real photos from `src-tauri/examples/seed-photos/`, all
 public domain or freely licensed, whose `README.md` records each one's
 source, license and the credit line to use if they appear on a web page; one

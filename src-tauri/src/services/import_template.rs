@@ -107,10 +107,23 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
             .to_owned(),
         (Policies, "policy_number") => "Required. As on the policy.".to_owned(),
         (Policies, "insurance_company") => "Required. The insurer.".to_owned(),
-        (Policies, "blanket_coverage_limit") => format!(
-            "Optional. Leave blank for a policy that covers only what is scheduled under it. \
-             {DOLLARS}"
+        (Policies, "unscheduled_coverage_limit") => format!(
+            "Optional. The unscheduled coverage limit. Leave blank for a policy that covers only \
+             what is scheduled under it. {DOLLARS}"
         ),
+        // 026 contracts/spreadsheet-format.md "Header notes".
+        (Policies, "limit_per_firearm_or_accessory") => format!(
+            "Required with unscheduled coverage; otherwise blank. The most the policy pays for \
+             each unscheduled firearm or accessory. {DOLLARS}"
+        ),
+        (Policies, "mounted_accessories_share_limit") => "Required with unscheduled coverage; \
+             otherwise blank. TRUE when a firearm and its mounted accessories share one limit; \
+             FALSE when each has its own."
+            .to_owned(),
+        (Policies, "covers_unattached_accessories") => "Required with unscheduled coverage; \
+             otherwise blank. TRUE when the policy covers accessories not mounted on a firearm; \
+             otherwise FALSE."
+            .to_owned(),
         (Policies, "effective_start_date") => {
             "Required. The date coverage starts, as YYYY-MM-DD, for example 2024-03-01.".to_owned()
         }

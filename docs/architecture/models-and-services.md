@@ -55,7 +55,12 @@ spreadsheet (`import_template`: the columns import reads, without the export-onl
 `EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
 as text; 015, with the policy table 016), import matching,
-insurance status, valuation, attachment storage, secure delete,
+insurance status (`insurance_status::load_context`, loaded once per listing or
+summary: each policy's dates, and the unscheduled coverage in force, with what it
+covers, what counts toward its limit and what is over its limit per record, read
+through one scan of the mounts only when its terms need them; `record_warning`
+reads it, so lists and the value summary can't disagree; 026), valuation,
+attachment storage, secure delete,
 
 - and for 003 `passphrase` (NFC-normalized, zeroized) and `passphrase_dialog`
   (amended 2026-11-04 to 003 FR-007: the one place a passphrase is typed, a

@@ -128,7 +128,10 @@ pub const POLICY_COLUMNS: &[&str] = &[
     "name",
     "policy_number",
     "insurance_company",
-    "blanket_coverage_limit",
+    "unscheduled_coverage_limit",
+    "limit_per_firearm_or_accessory",
+    "mounted_accessories_share_limit",
+    "covers_unattached_accessories",
     "effective_start_date",
     "effective_end_date",
     "company_contact",
@@ -337,6 +340,11 @@ pub struct PolicyExportRow {
     pub insurance_company: String,
     /// Blank for a policy with no blanket coverage.
     pub blanket_coverage_limit: String,
+    /// 026 FR-016: these three go with unscheduled coverage; `TRUE`, `FALSE`
+    /// or blank for the two choices.
+    pub limit_per_firearm_or_accessory: String,
+    pub mounted_accessories_share_limit: String,
+    pub covers_unattached_accessories: String,
     pub effective_start_date: String,
     pub effective_end_date: String,
     pub company_contact: String,
@@ -347,13 +355,16 @@ pub struct PolicyExportRow {
 }
 
 impl PolicyExportRow {
-    fn as_fields(&self) -> [&str; 12] {
+    fn as_fields(&self) -> [&str; 15] {
         [
             &self.record_id,
             &self.name,
             &self.policy_number,
             &self.insurance_company,
             &self.blanket_coverage_limit,
+            &self.limit_per_firearm_or_accessory,
+            &self.mounted_accessories_share_limit,
+            &self.covers_unattached_accessories,
             &self.effective_start_date,
             &self.effective_end_date,
             &self.company_contact,
@@ -461,6 +472,9 @@ pub struct RawPolicyRow {
     pub policy_number: Option<String>,
     pub insurance_company: Option<String>,
     pub blanket_coverage_limit: Option<String>,
+    pub limit_per_firearm_or_accessory: Option<String>,
+    pub mounted_accessories_share_limit: Option<String>,
+    pub covers_unattached_accessories: Option<String>,
     pub effective_start_date: Option<String>,
     pub effective_end_date: Option<String>,
     pub company_contact: Option<String>,
@@ -634,7 +648,10 @@ impl RawPolicyRow {
             name: take("name"),
             policy_number: take("policy_number"),
             insurance_company: take("insurance_company"),
-            blanket_coverage_limit: take("blanket_coverage_limit"),
+            blanket_coverage_limit: take("unscheduled_coverage_limit"),
+            limit_per_firearm_or_accessory: take("limit_per_firearm_or_accessory"),
+            mounted_accessories_share_limit: take("mounted_accessories_share_limit"),
+            covers_unattached_accessories: take("covers_unattached_accessories"),
             effective_start_date: take("effective_start_date"),
             effective_end_date: take("effective_end_date"),
             company_contact: take("company_contact"),

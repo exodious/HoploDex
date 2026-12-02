@@ -77,6 +77,9 @@ const policy: InsurancePolicy = {
   agentContact: null,
   notes: null,
   blanketCoverageLimit: null,
+  limitPerRecord: null,
+  mountedAccessoriesShareLimit: null,
+  coversUnattachedAccessories: null,
   effectiveStartDate: "2026-01-01",
   effectiveEndDate: "2027-01-01",
   createdAt: "2026-01-01 00:00:00",
@@ -584,7 +587,7 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
 
   it("a policy edit reopens the policy's edit form with the changes", async () => {
     setResumedDraft({
-      formVersion: 1,
+      formVersion: 2,
       kind: "policy",
       mode: "edit",
       targetId: policy.id,
@@ -598,6 +601,10 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
         agentContact: "",
         notes: "",
         blanketCoverageLimit: "",
+        hasUnscheduled: "",
+        limitPerRecord: "",
+        mountedShare: "",
+        coversUnattached: "",
         effectiveStartDate: "2026-01-01",
         effectiveEndDate: "2027-01-01",
       },

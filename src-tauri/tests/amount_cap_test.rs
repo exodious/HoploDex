@@ -201,7 +201,7 @@ fn a_policy_limit_at_the_cap_is_accepted_and_one_above_it_is_refused() {
     assert_eq!(err.code, "VALIDATION_ERROR");
     assert_eq!(
         field_error(&err, "blanketCoverageLimit"),
-        Some(format!("Blanket coverage limit{TOO_MUCH}"))
+        Some(format!("Unscheduled coverage limit{TOO_MUCH}"))
     );
 
     let err = insurance_ops::update_policy(
@@ -336,9 +336,10 @@ fn rows_above_the_cap_from_an_older_database_still_list_and_value() {
     db.conn
         .execute(
             "INSERT INTO insurance_policies (uid, name, policy_number, insurance_company,
-                 blanket_coverage_limit, effective_start_date, effective_end_date,
-                 created_at, updated_at)
-             VALUES (?2, 'Old blanket', 'OB-1', 'Acme', ?1, '2020-01-01', '2099-12-31', 'now', 'now')",
+                 blanket_coverage_limit, covers_unattached_accessories, effective_start_date,
+                 effective_end_date, created_at, updated_at)
+             VALUES (?2, 'Old blanket', 'OB-1', 'Acme', ?1, 1, '2020-01-01', '2099-12-31', 'now',
+                 'now')",
             rusqlite::params![i64::MAX, support::uid()],
         )
         .unwrap();

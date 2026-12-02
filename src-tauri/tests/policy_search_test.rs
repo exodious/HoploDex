@@ -114,7 +114,16 @@ fn a_blank_query_lists_every_policy_in_name_order() {
 #[test]
 fn dates_and_the_blanket_limit_are_not_searched() {
     let db = TestDb::new();
-    add(&db, InsurancePolicyInput { blanket_coverage_limit: Some(987_654), ..plain("Blanket") });
+    add(
+        &db,
+        InsurancePolicyInput {
+            blanket_coverage_limit: Some(987_654),
+            limit_per_record: Some(987_654),
+            mounted_accessories_share_limit: Some(false),
+            covers_unattached_accessories: Some(true),
+            ..plain("Blanket")
+        },
+    );
     for query in ["2031-02-03", "2032", "987654", "987,654"] {
         assert!(found(&db, query).is_empty(), "{query}");
     }
