@@ -415,6 +415,69 @@ describe("ImportSelection: Import N records (032 FR-008, FR-010, FR-012)", () =>
     ]);
   });
 
+  describe("a firearm that carries a rail that carries an optic (032 FR-012)", () => {
+    const OPTIC = row({ kind: "accessory", backupId: 103, label: "Aimpoint T2" });
+    const RAIL = row({ kind: "accessory", backupId: 102, label: "Picatinny rail", items: [OPTIC] });
+    const FAMILY = [row({ backupId: 9, label: "Remington 700", items: [RAIL] })];
+
+    beforeEach(() => {
+      vi.mocked(importDatabaseService.listImportRecords).mockImplementation(
+        fakeList({ firearm: FAMILY, accessory: [], policy: [] }),
+      );
+    });
+
+    it("sends all three when the firearm is chosen, each level under its host", async () => {
+      const { user } = setup();
+      const optic = await box("Aimpoint T2");
+      expect(optic).toBeDisabled();
+      expect(optic).toHaveAccessibleDescription(
+        "Comes with Picatinny rail when you choose it · On Remington 700 > Picatinny rail",
+      );
+      await user.click(await box("Remington 700"));
+      expect(importButton(3)).toBeEnabled();
+      await user.click(importButton(3));
+      await waitFor(() => expect(importDatabaseService.checkImport).toHaveBeenCalled());
+      expect(vi.mocked(importDatabaseService.checkImport).mock.calls[0][2]).toEqual([
+        { kind: "firearm", backupId: 9, how: "new" },
+        { kind: "accessory", backupId: 102, how: "new" },
+        { kind: "accessory", backupId: 103, how: "new" },
+      ]);
+    });
+
+    it("unticking the rail unticks the optic it carries, and neither is sent", async () => {
+      const { user } = setup();
+      await user.click(await box("Remington 700"));
+      await user.click(await box("Picatinny rail"));
+      expect(await box("Aimpoint T2")).not.toBeChecked();
+      expect(await box("Aimpoint T2")).toBeDisabled();
+      await user.click(importButton(1));
+      await waitFor(() => expect(importDatabaseService.checkImport).toHaveBeenCalled());
+      expect(vi.mocked(importDatabaseService.checkImport).mock.calls[0][2]).toEqual([
+        { kind: "firearm", backupId: 9, how: "new" },
+      ]);
+    });
+
+    it("shows the host with the optic under it when the search matches only the optic's make", async () => {
+      vi.mocked(importDatabaseService.listImportRecords).mockImplementation(
+        (_scope, _id, query, kind, _hide, limit) =>
+          Promise.resolve({
+            counts: { firearms: 1, accessories: 0, policies: 0 },
+            total: 1,
+            rows:
+              kind === "firearm" && query.toLowerCase().includes("aimpoint")
+                ? FAMILY.slice(0, limit)
+                : [],
+          }),
+      );
+      const { user } = setup();
+      await user.type(await screen.findByRole("searchbox", { name: "Search" }), "Aimpoint");
+      expect(await box("Remington 700")).toBeInTheDocument();
+      expect(await box("Aimpoint T2")).toHaveAccessibleDescription(
+        expect.stringContaining("On Remington 700 > Picatinny rail"),
+      );
+    });
+  });
+
   it("sends the answer for an already-here record, after a confirmation that names what is replaced", async () => {
     vi.mocked(importDatabaseService.checkImport).mockResolvedValue({
       ...NOTHING_TO_ASK,

@@ -150,10 +150,13 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
     };
   }, [scope, source.sourceId, query, kind, hideHere]);
 
-  // A mounted item comes with its firearm unless it was unticked; one that is
-  // already here or blocked is never brought in with it.
-  const itemsOf = (host: ImportRow) =>
-    host.items.filter((item) => item.status === "new" && !itemsOff.has(keyOf(item)));
+  // A mounted item comes with its host unless it was unticked, at every depth
+  // (032 FR-012); one that is already here or blocked is never brought in with
+  // it, and neither is anything it carries.
+  const itemsOf = (host: ImportRow): ImportRow[] =>
+    host.items.flatMap((item) =>
+      item.status === "new" && !itemsOff.has(keyOf(item)) ? [item, ...itemsOf(item)] : [],
+    );
   const picked = [...chosen.values()];
   const total = picked.length + picked.reduce((n, row) => n + itemsOf(row).length, 0);
   const unanswered = picked.filter((row) => row.status === "here" && !answers.has(keyOf(row)));
@@ -316,6 +319,35 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
     );
   }
 
+  // The items a host carries, each level under its host; the path names the
+  // hosts above a deeper item, so a search hit on it shows where it sits (032 FR-012).
+  function nestedItems(host: ImportRow, included: boolean, trail: string[]) {
+    if (host.items.length === 0) return null;
+    return (
+      <ul className="hd-checklist__nested" aria-label={`Mounted on ${host.label}`}>
+        {host.items.map((item) => {
+          const on = included && item.status === "new" && !itemsOff.has(keyOf(item));
+          const path = trail.length > 1 ? `On ${trail.join(" > ")}` : null;
+          const hint = included
+            ? [rowHint(item), path].filter(Boolean).join(" · ")
+            : [`Comes with ${host.label} when you choose it`, path].filter(Boolean).join(" · ");
+          return (
+            <li key={keyOf(item)}>
+              <Checkbox
+                label={item.label}
+                hint={hint}
+                checked={on}
+                disabled={!included || item.status !== "new"}
+                onCheckedChange={(value) => tickItem(item, value)}
+              />
+              {nestedItems(item, on, [...trail, item.label])}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
+
   const shown = list?.rows ?? [];
   const label = (name: string, n: number | undefined) =>
     n === undefined ? name : `${name} (${n})`;
@@ -425,23 +457,7 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
                       />
                     </div>
                   )}
-                  {row.items.length > 0 && (
-                    <ul className="hd-checklist__nested" aria-label={`Mounted on ${row.label}`}>
-                      {row.items.map((item) => (
-                        <li key={keyOf(item)}>
-                          <Checkbox
-                            label={item.label}
-                            hint={
-                              !ticked ? `Comes with ${row.label} when you choose it` : rowHint(item)
-                            }
-                            checked={ticked && item.status === "new" && !itemsOff.has(keyOf(item))}
-                            disabled={!ticked || item.status !== "new"}
-                            onCheckedChange={(on) => tickItem(item, on)}
-                          />
-                        </li>
-                      ))}
-                    </ul>
-                  )}
+                  {nestedItems(row, ticked, [row.label])}
                 </li>
               );
             })}
