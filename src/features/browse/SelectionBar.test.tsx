@@ -2,6 +2,8 @@ import { act, renderHook, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components";
+import { CollectionContext } from "../app/collectionStore";
+import type { CollectionState } from "../app/collectionStore";
 import { render } from "../../test/sessionScope";
 import type { RecordRef } from "../mounts/types";
 import { SelectionBar } from "./SelectionBar";
@@ -12,6 +14,16 @@ const restoreVerified = vi.fn();
 vi.mock("../review/reviewService", () => ({
   markVerified: (_scope: unknown, records: unknown) => markVerified(records),
   restoreVerified: (_scope: unknown, changes: unknown) => restoreVerified(changes),
+}));
+
+const moveToStorageLocation = vi.fn();
+const restoreStorageLocations = vi.fn();
+vi.mock("../locations/storageLocationService", () => ({
+  moveToStorageLocation: (_scope: unknown, records: unknown, id: unknown) =>
+    moveToStorageLocation(records, id),
+  restoreStorageLocations: (_scope: unknown, changes: unknown) => restoreStorageLocations(changes),
+  createStorageLocation: vi.fn(),
+  updateStorageLocation: vi.fn(),
 }));
 
 const rifle: RecordRef = { kind: "firearm", id: 1 };
@@ -137,5 +149,98 @@ describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () =
     const mark = screen.getByRole("button", { name: "Mark verified" });
     expect(mark).toBeDisabled();
     expect(mark).toHaveAttribute("title", "Only disposed records are selected");
+  });
+});
+
+// 029 FR-005: "Move to location…" and its Undo.
+describe("SelectionBar Move to location (029 FR-005)", () => {
+  const optic: RecordRef = { kind: "accessory", id: 9 };
+  const summary = (id: number, extra: object = {}) => ({ id, status: "active", ...extra });
+  const collection = {
+    firearmsById: new Map([
+      [1, summary(1)],
+      [2, summary(2)],
+      [3, summary(3, { status: "disposed" })],
+    ]),
+    accessoriesById: new Map([
+      [9, summary(9, { mountedOn: { record: { kind: "firearm", id: 7 } } })],
+    ]),
+    refresh: vi.fn(),
+    storageLocations: {
+      locations: [
+        { id: 1, name: "Cabin" },
+        { id: 2, name: "Home" },
+      ],
+      unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+    },
+  } as unknown as CollectionState;
+
+  beforeEach(() => {
+    moveToStorageLocation.mockReset().mockResolvedValue({
+      changes: [{ record: rifle, previous: null }],
+      movedCount: 2,
+      mountedCount: 1,
+      mountedLeftOut: 1,
+      disposedLeftOut: 1,
+    });
+    restoreStorageLocations.mockReset().mockResolvedValue({ restoredCount: 1 });
+  });
+
+  function setupMove(selected: RecordRef[]) {
+    const { result } = renderHook(() => useSelection([...listed, optic]));
+    act(() => selected.forEach((r) => result.current.toggle(r, true)));
+    const onChanged = vi.fn();
+    const view = (selection: Selection) => (
+      <CollectionContext.Provider value={collection}>
+        <ToastProvider>
+          <SelectionBar
+            selection={selection}
+            listed={[...listed, optic]}
+            isDisposed={(r) => r.id === sold.id && r.kind === "firearm"}
+            onChanged={onChanged}
+          />
+        </ToastProvider>
+      </CollectionContext.Provider>
+    );
+    const rendered = render(view(result.current));
+    return {
+      selection: result,
+      onChanged,
+      rerender: () => rendered.rerender(view(result.current)),
+    };
+  }
+
+  it("counts what moves and what is left out, moves to the chosen place and offers Undo", async () => {
+    const user = userEvent.setup();
+    const { onChanged, selection, rerender } = setupMove([rifle, pistol, sold, optic]);
+
+    await user.click(screen.getByRole("button", { name: "Move to location…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to a storage location" });
+    expect(within(dialog).getByRole("status")).toHaveTextContent(
+      "2 selected records move. Left out: 1 disposed and 1 mounted on something that isn't being moved.",
+    );
+    expect(within(dialog).getByRole("button", { name: "Move" })).toBeDisabled();
+
+    await user.click(within(dialog).getByRole("combobox", { name: /Move to/ }));
+    await user.click(await screen.findByRole("option", { name: "Cabin" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+
+    expect(moveToStorageLocation).toHaveBeenCalledWith([rifle, pistol, sold, optic], 1);
+    expect(onChanged).toHaveBeenCalled();
+    rerender();
+    expect(selection.current.selected.size).toBe(0);
+    const bar = screen.getByRole("region", { name: "Selection" });
+    expect(within(bar).getByRole("status")).toHaveTextContent(
+      "Moved 2 records to Cabin. 1 record mounted on them went too. Left out: 1 disposed and 1 mounted on something that stayed.",
+    );
+
+    await user.click(within(bar).getByRole("button", { name: "Undo" }));
+    expect(restoreStorageLocations).toHaveBeenCalledWith([{ record: rifle, previous: null }]);
+    expect(await within(bar).findByText("Undone.")).toBeInTheDocument();
+  });
+
+  it("is disabled when only disposed records are selected", () => {
+    setupMove([sold]);
+    expect(screen.getByRole("button", { name: "Move to location…" })).toBeDisabled();
   });
 });

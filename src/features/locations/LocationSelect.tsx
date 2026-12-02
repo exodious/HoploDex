@@ -48,7 +48,8 @@ export function LocationSelect({
       <Select
         {...props}
         label={label}
-        value={value === undefined ? undefined : value === null ? NONE : String(value)}
+        // "" is nothing chosen (the placeholder), and keeps the control controlled.
+        value={value === undefined ? "" : value === null ? NONE : String(value)}
         onValueChange={(next) => {
           if (next === NEW) setAdding(true);
           else onChange(next === NONE ? null : Number(next));

@@ -195,3 +195,73 @@ describe("ResetAllButton (021 contracts/ui-filters.md §3)", () => {
     expect(onReset).toHaveBeenCalledTimes(1);
   });
 });
+
+// 029 FR-006: the storage location choice.
+describe("FilterMenu's storage location group (029 FR-006)", () => {
+  const none = {
+    includeDisposed: false,
+    photos: "any",
+    valueUpdated: "any",
+    lastVerified: "any",
+    storageLocation: "any",
+  } as const;
+  const locations = [
+    { id: 1, name: "Cabin", notes: null },
+    { id: 2, name: "Home", notes: null },
+  ];
+
+  it("offers Any, each location and No storage location, with the current choice checked", async () => {
+    const user = userEvent.setup();
+    render(
+      <FilterMenu
+        noun="firearms"
+        periods={PERIODS}
+        {...none}
+        storageLocation={{ at: 2 }}
+        locations={locations}
+        onChange={vi.fn()}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Filter, 1 on" }));
+    const group = await screen.findByRole("group", { name: "Storage location" });
+    expect(
+      within(group)
+        .getAllByRole("menuitemradio")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Any", "false"],
+      ["Cabin", "false"],
+      ["Home", "true"],
+      ["No storage location", "false"],
+    ]);
+  });
+
+  it("reports the choice as a filter, and counts it as one on", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(
+      <FilterMenu
+        noun="accessories"
+        periods={PERIODS}
+        {...none}
+        locations={locations}
+        onChange={onChange}
+      />,
+    );
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Cabin" }));
+    expect(onChange).toHaveBeenLastCalledWith({ storageLocation: { at: 1 } });
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "No storage location" }));
+    expect(onChange).toHaveBeenLastCalledWith({ storageLocation: "none" });
+    expect(filtersOn({ ...none, storageLocation: "none" })).toBe(1);
+  });
+
+  it("leaves the group out until there is a location to choose", async () => {
+    const user = userEvent.setup();
+    renderMenu({ ...none });
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await screen.findByRole("group", { name: "Photos" });
+    expect(screen.queryByRole("group", { name: "Storage location" })).not.toBeInTheDocument();
+  });
+});

@@ -11,7 +11,7 @@ export function movedText(out: MoveToStorageLocationOutput, place: string): stri
   const parts = [`Moved ${records(out.movedCount)} to ${place}.`];
   if (out.mountedCount > 0) {
     parts.push(
-      `${records(out.mountedCount)} mounted on ${out.mountedCount === 1 ? "it" : "them"} went too.`,
+      `${records(out.mountedCount)} mounted on ${out.movedCount === 1 ? "it" : "them"} went too.`,
     );
   }
   const left = [

@@ -632,13 +632,15 @@ describe("The Accessories tab (006 FR-016)", () => {
     });
   });
 
-  it("puts the tabs in the order Collection, Accessories, Insurance", () => {
+  it("puts the tabs in the order Collection, Accessories, Locations, Insurance", () => {
     renderShell();
 
     const tabs = within(screen.getByRole("navigation", { name: "Sections" }))
       .getAllByRole("button")
-      .map((tab) => /^(Collection|Accessories|Insurance)/.exec(tab.textContent ?? "")?.[1]);
-    expect(tabs).toEqual(["Collection", "Accessories", "Insurance"]);
+      .map(
+        (tab) => /^(Collection|Accessories|Locations|Insurance)/.exec(tab.textContent ?? "")?.[1],
+      );
+    expect(tabs).toEqual(["Collection", "Accessories", "Locations", "Insurance"]);
   });
 
   it("opens the Accessories page from its tab, and marks the tab current", async () => {
