@@ -25,6 +25,8 @@ export interface RecordSubject {
   estimatedValue: number | null;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
+  /** 029 FR-004: where it is kept; null when it has no location. */
+  storageLocationId: number | null;
   dispositionType: Firearm["dispositionType"];
   dispositionRecipient: string | null;
   dispositionDate: string | null;
@@ -53,6 +55,7 @@ export function useRecordSubject({ firearm, accessory }: RecordSubjectProps): Re
       estimatedValue: accessory.estimatedValue,
       insurancePolicyId: accessory.insurancePolicyId,
       scheduledCoverageAmount: accessory.scheduledCoverageAmount,
+      storageLocationId: accessory.storageLocationId,
       dispositionType: accessory.dispositionType,
       dispositionRecipient: accessory.dispositionRecipient,
       dispositionDate: accessory.dispositionDate,
@@ -69,6 +72,7 @@ export function useRecordSubject({ firearm, accessory }: RecordSubjectProps): Re
     estimatedValue: firearm.estimatedValue,
     insurancePolicyId: firearm.insurancePolicyId,
     scheduledCoverageAmount: firearm.scheduledCoverageAmount,
+    storageLocationId: firearm.storageLocationId,
     dispositionType: firearm.dispositionType,
     dispositionRecipient: firearm.dispositionRecipient,
     dispositionDate: firearm.dispositionDate,

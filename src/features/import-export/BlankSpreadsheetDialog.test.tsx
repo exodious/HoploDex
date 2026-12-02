@@ -59,6 +59,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     const { onOpenChange } = renderDialog();
 
@@ -83,6 +84,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
       spreadsheetPath: "/out/hoplodex-import-template.csv",
       accessorySpreadsheetPath: "/out/hoplodex-import-template-accessories.csv",
       policySpreadsheetPath: "/out/hoplodex-import-template-policies.csv",
+      storageLocationSpreadsheetPath: null,
     });
     renderDialog();
 
@@ -121,6 +123,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     renderDialog();
     await chooseFolder(user, "/out");

@@ -36,6 +36,7 @@ describe("FirearmName", () => {
 
 function summary(id: number, nickname: string | null): FirearmSummary {
   return {
+    storageLocationId: null,
     id,
     make: "Glock",
     model: "19",

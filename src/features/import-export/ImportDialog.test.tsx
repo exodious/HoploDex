@@ -48,6 +48,7 @@ const result: ImportResult = {
   importedCount: 1,
   importedAccessoryCount: 0,
   importedPolicyCount: 0,
+  importedStorageLocationCount: 0,
   updatedCount: 0,
   skippedCount: 0,
   rowErrors: [],
@@ -467,6 +468,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
   const FIREARMS = "/data/firearms.csv";
   const ACCESSORIES = "/data/accessories.xlsx";
   const POLICIES = "/data/policies.csv";
+  const LOCATIONS = "/data/storage-locations.csv";
 
   function renderDialog() {
     render(
@@ -482,11 +484,13 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     vi.mocked(importExportService.resolveImportConflicts).mockReset();
   });
 
-  it("says that one file, or the firearm, accessory and policy files together, may be chosen", () => {
+  it("says that one file, or the firearm, accessory, policy and storage location files together, may be chosen", () => {
     renderDialog();
 
     expect(
-      screen.getByText(/Choose one file, or the firearm, accessory and policy files together/),
+      screen.getByText(
+        /Choose one file, or the firearm, accessory, policy and storage location files together/,
+      ),
     ).toBeInTheDocument();
   });
 
@@ -549,9 +553,9 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
   });
 
   // Issue #56, 016 FR-007: the picker never takes the import past its three files.
-  it("offers no more files once three are chosen, until one is removed", async () => {
+  it("offers no more files once four are chosen, until one is removed", async () => {
     const user = userEvent.setup();
-    picks(FIREARMS, ACCESSORIES, POLICIES);
+    picks(FIREARMS, ACCESSORIES, POLICIES, LOCATIONS);
     renderDialog();
 
     await choose(user);
@@ -559,7 +563,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     expect(screen.getByRole("button", { name: "Choose a file…" })).toBeDisabled();
     expect(
       screen.getByText(
-        "Three files chosen, the most one import takes. Remove one to choose another.",
+        "Four files chosen, the most one import takes. Remove one to choose another.",
       ),
     ).toBeInTheDocument();
 
@@ -568,10 +572,10 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     expect(screen.getByRole("button", { name: "Choose a file…" })).toBeEnabled();
   });
 
-  it("adds nothing, and says so, when a pick would make more than three files", async () => {
+  it("adds nothing, and says so, when a pick would make more than four files", async () => {
     const user = userEvent.setup();
     picks(FIREARMS);
-    picks(ACCESSORIES, POLICIES, "/data/other.csv");
+    picks(ACCESSORIES, POLICIES, LOCATIONS, "/data/other.csv");
     renderDialog();
 
     await choose(user);
@@ -579,7 +583,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
 
     expect(
       screen.getByText(
-        "An import takes at most three files: one of firearms, one of accessories and one of insurance policies. Nothing was added.",
+        "An import takes at most four files: one of firearms, one of accessories, one of insurance policies and one of storage locations. Nothing was added.",
       ),
     ).toBeInTheDocument();
     expect(screen.getByText(FIREARMS)).toBeInTheDocument();
@@ -587,14 +591,14 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     expect(screen.queryByText("/data/other.csv")).not.toBeInTheDocument();
   });
 
-  it("adds nothing when four files are picked at once", async () => {
+  it("adds nothing when five files are picked at once", async () => {
     const user = userEvent.setup();
-    picks(FIREARMS, ACCESSORIES, POLICIES, "/data/other.csv");
+    picks(FIREARMS, ACCESSORIES, POLICIES, LOCATIONS, "/data/other.csv");
     renderDialog();
 
     await choose(user);
 
-    expect(screen.getByText(/An import takes at most three files/)).toBeInTheDocument();
+    expect(screen.getByText(/An import takes at most four files/)).toBeInTheDocument();
     expect(screen.queryByRole("list", { name: "Files to import" })).not.toBeInTheDocument();
   });
 
@@ -1178,6 +1182,7 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
       spreadsheetPath: "/out/hoplodex-import-template.xlsx",
       accessorySpreadsheetPath: null,
       policySpreadsheetPath: null,
+      storageLocationSpreadsheetPath: null,
     });
     renderDialog();
     await chooseFile(user, "/data/firearms.csv");
@@ -1359,7 +1364,7 @@ describe("016 policy rows in the Import dialog", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "Choose one file, or the firearm, accessory and policy files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on.",
+        "Choose one file, or the firearm, accessory, policy and storage location files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on.",
       ),
     ).toBeInTheDocument();
   });

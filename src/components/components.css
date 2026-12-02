@@ -1384,3 +1384,44 @@
   background: var(--sheet);
   border-color: var(--rule-strong);
 }
+
+/* ── Multi-select (029 research.md §6) ───────────────────────────────── */
+
+.hd-multiselect__value {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.hd-multiselect__content {
+  min-width: var(--radix-dropdown-menu-trigger-width);
+  max-height: min(320px, var(--radix-dropdown-menu-content-available-height));
+}
+
+.hd-multiselect__item {
+  gap: var(--space-3);
+}
+
+.hd-multiselect__box {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--rule-strong);
+  border-radius: var(--radius-sm);
+  background: var(--sheet);
+  color: var(--niter);
+}
+
+.hd-multiselect__item[data-state="checked"] .hd-multiselect__box {
+  border-color: var(--niter);
+}
+
+.hd-multiselect__empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-2);
+  font-size: var(--text-md);
+}

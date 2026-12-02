@@ -49,6 +49,7 @@ pub const DOCUMENT: &[u8] =
 /// The fixture's one firearm.
 pub fn firearm() -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: "Smith & Wesson".into(),
         model: "Model 19".into(),
         serial_number: Some("K123456".into()),

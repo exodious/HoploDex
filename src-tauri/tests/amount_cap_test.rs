@@ -310,7 +310,7 @@ fn totals_over_many_near_cap_rows_are_exact_and_mix_firearms_and_accessories() {
     assert_eq!(summary.firearms_total, 120 * CAP);
     assert_eq!(summary.accessories_total, 80 * CAP);
     assert_eq!(summary.collection_total, 200 * CAP);
-    let blanket = summary.blanket.expect("the blanket policy is in force");
+    let blanket = summary.unscheduled.first().cloned().expect("the blanket policy is in force");
     assert_eq!(blanket.total, 200 * CAP);
     assert_eq!((blanket.firearm_count, blanket.accessory_count), (120, 80));
     assert!(blanket.under_insured);
@@ -368,7 +368,7 @@ fn rows_above_the_cap_from_an_older_database_still_list_and_value() {
     assert_eq!(summary.firearms_total, CEILING);
     assert_eq!(summary.accessories_total, CEILING);
     assert_eq!(summary.collection_total, CEILING);
-    let blanket = summary.blanket.expect("in force");
+    let blanket = summary.unscheduled.first().cloned().expect("in force");
     assert_eq!(blanket.total, CEILING);
     assert_eq!(blanket.limit, CEILING);
     assert_eq!((blanket.firearm_count, blanket.accessory_count), (4, 3));

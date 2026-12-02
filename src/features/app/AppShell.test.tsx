@@ -77,6 +77,8 @@ vi.mock("../insurance/insuranceService", async (importOriginal) => ({
 }));
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collector Floater",
   policyNumber: "CF-100",
@@ -101,6 +103,7 @@ const policy: InsurancePolicy = {
 };
 
 const summary: FirearmSummary = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -139,6 +142,7 @@ const uninsured: FirearmSummary = {
 };
 
 const detail: FirearmDetail = {
+  storageLocationId: null,
   id: 1,
   make: "Colt",
   model: "Python",
@@ -191,6 +195,7 @@ const detail: FirearmDetail = {
 };
 
 const opticSummary: AccessorySummary = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   kindName: "Optic",
@@ -215,6 +220,7 @@ const opticSummary: AccessorySummary = {
 };
 
 const opticDetail: AccessoryDetail = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   make: "Leupold",
@@ -596,7 +602,7 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
 
   it("a policy edit reopens the policy's edit form with the changes", async () => {
     setResumedDraft({
-      formVersion: 2,
+      formVersion: 3,
       kind: "policy",
       mode: "edit",
       targetId: policy.id,
@@ -614,6 +620,8 @@ describe("Resumed pending changes open where their form is (003 FR-039)", () => 
         limitPerRecord: "",
         mountedShare: "",
         coversUnattached: "",
+        appliesWhere: "",
+        locationIds: [],
         effectiveStartDate: "2026-01-01",
         effectiveEndDate: "2027-01-01",
       },
@@ -637,13 +645,15 @@ describe("The Accessories tab (006 FR-016)", () => {
     });
   });
 
-  it("puts the tabs in the order Collection, Accessories, Insurance", () => {
+  it("puts the tabs in the order Collection, Accessories, Locations, Insurance", () => {
     renderShell();
 
     const tabs = within(screen.getByRole("navigation", { name: "Sections" }))
       .getAllByRole("button")
-      .map((tab) => /^(Collection|Accessories|Insurance)/.exec(tab.textContent ?? "")?.[1]);
-    expect(tabs).toEqual(["Collection", "Accessories", "Insurance"]);
+      .map(
+        (tab) => /^(Collection|Accessories|Locations|Insurance)/.exec(tab.textContent ?? "")?.[1],
+      );
+    expect(tabs).toEqual(["Collection", "Accessories", "Locations", "Insurance"]);
   });
 
   it("opens the Accessories page from its tab, and marks the tab current", async () => {

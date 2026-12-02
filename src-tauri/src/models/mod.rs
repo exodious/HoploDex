@@ -54,6 +54,7 @@ pub mod record;
 pub mod registration;
 pub mod restore;
 pub(crate) mod rules;
+pub mod storage_location;
 pub mod troubleshooting_log;
 
 pub use document_attachment::DocumentAttachment;

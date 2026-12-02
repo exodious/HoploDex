@@ -350,6 +350,7 @@ pub fn uid() -> String {
 #[allow(dead_code)]
 pub fn firearm(make: &str, model: &str, serial: &str) -> FirearmInput {
     FirearmInput {
+        storage_location_id: None,
         make: make.into(),
         model: model.into(),
         serial_number: Some(serial.into()),
@@ -414,6 +415,10 @@ pub fn policy(name: &str, start: &str, end: &str, limit: Option<i64>) -> Insuran
         limit_per_record: limit,
         mounted_accessories_share_limit: limit.map(|_| false),
         covers_unattached_accessories: limit.map(|_| true),
+        // 029: unscheduled coverage applies at every location, as it did before
+        // there were locations.
+        covers_every_storage_location: limit.map(|_| true),
+        storage_location_ids: Vec::new(),
         effective_start_date: start.into(),
         effective_end_date: end.into(),
     }
@@ -469,6 +474,7 @@ pub fn firearm_records(ids: &[i64]) -> hoplodex_lib::commands::import_export::Ex
         firearm_ids: ids.to_vec(),
         accessory_ids: Vec::new(),
         policy_ids: Vec::new(),
+        storage_location_ids: Vec::new(),
     }
 }
 

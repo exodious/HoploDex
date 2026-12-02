@@ -42,6 +42,7 @@ import {
   useActionTypes,
   useFirearmTypes,
   useRegistrationClasses,
+  useStorageLocations,
 } from "../app/collectionStore";
 import { TypeDrawing } from "../browse/TypeDrawing";
 import { useSessionScope } from "../session/sessionScope";
@@ -52,6 +53,9 @@ import { IdentificationGuide } from "./IdentificationGuide";
 import type { GuidePart } from "./IdentificationGuide";
 import { caliberHint, caliberReducer } from "./caliberDerivation";
 import type { CaliberAction, CaliberMode, CaliberState } from "./caliberDerivation";
+import { LocationSelect } from "../locations/LocationSelect";
+import { useHostLocation, useLocationName } from "../locations/useHostLocation";
+import { NO_STORAGE_LOCATION } from "../locations/types";
 import { MountChooser } from "../mounts/MountChooser";
 import { MountedEditor } from "../mounts/MountedEditor";
 import {
@@ -427,8 +431,8 @@ export interface FirearmFormProps {
  * cartridge and the caliber's state (004 research.md §8). 3: the registration
  * classification and details (005). 4: the Mounted on choice (006 research.md
  * §19). 5: the Mounted list's changes (014 research.md §8). 6: Value updated and
- * Last verified (023 research.md §9). */
-export const FORM_VERSION = 6;
+ * Last verified (023 research.md §9). 7: the storage location (029 research.md §7). */
+export const FORM_VERSION = 7;
 
 interface FormState {
   make: string;
@@ -449,6 +453,9 @@ interface FormState {
   /** 006 FR-010: the record it is mounted on, as the
    * chooser names it; `null` is not mounted. */
   mountedOn: RecordLabel | null;
+  /** 029 FR-004: a location id, "" for none. Ignored on save while the firearm
+   * is mounted, which shows its host's location instead. */
+  storageLocationId: string;
   serialNumber: string;
   noSerialAttested: boolean;
   notes: string;
@@ -524,6 +531,7 @@ function toFormState(firearm?: FirearmFormProps["initialValues"]): FormState {
     firearmTypeId: firearm ? String(firearm.firearmTypeId) : "",
     actionTypeId: firearm?.actionTypeId == null ? "" : String(firearm.actionTypeId),
     mountedOn: firearm?.mountedOn ? (firearm.mount?.chain[0] ?? null) : null,
+    storageLocationId: firearm?.storageLocationId == null ? "" : String(firearm.storageLocationId),
     serialNumber: firearm?.serialNumber ?? "",
     noSerialAttested: firearm?.noSerialAttested ?? false,
     notes: firearm?.notes ?? "",
@@ -714,6 +722,7 @@ const FIELD_ORDER: Field[] = [
   "actionTypeId",
   "mountedOn",
   "mounted",
+  "storageLocationId",
   "cartridge",
   "caliber",
   "serialNumber",
@@ -936,6 +945,23 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
   // cleared it, until an action is chosen or the type changes again.
   const [actionNote, setActionNote] = useState("");
   const actionTypes = useActionTypes();
+  // 029 FR-004: the storage location, which a mounted firearm takes from its host.
+  const { locations } = useStorageLocations();
+  const locationName = useLocationName();
+  const mountedLocation = useHostLocation(disposed ? null : (form.mountedOn?.record ?? null));
+  const formLocation = form.storageLocationId === "" ? null : Number(form.storageLocationId);
+  // A resumed draft's location that no longer exists goes back to the saved
+  // one (014 FR-020; 029 research.md §7).
+  useEffect(() => {
+    if (
+      form.storageLocationId !== "" &&
+      !locations.some((location) => String(location.id) === form.storageLocationId)
+    ) {
+      setForm((prev) => ({ ...prev, storageLocationId: pristine.storageLocationId }));
+    }
+    // When the locations change; the form's own choice is checked then.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [locations]);
   const firearmTypes = useFirearmTypes();
   const registrationClasses = useRegistrationClasses();
   // 005 FR-003: the fields the type in effect
@@ -1299,6 +1325,12 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
         return acquisitionTypeLabel(saved.acquisitionType || null) ?? "Not recorded";
       case "mountedOn":
         return saved.mountedOn ? savedText(recordNameText(saved.mountedOn)) : "Not mounted";
+      case "storageLocationId":
+        return savedText(
+          saved.storageLocationId === ""
+            ? NO_STORAGE_LOCATION
+            : locationName(Number(saved.storageLocationId)),
+        );
       case "noSerialAttested":
         return saved.noSerialAttested ? "Checked" : "Not checked";
       case "weightPounds": {
@@ -1475,6 +1507,7 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     const weightTenths = weight.ok ? weight.value : null;
 
     const input: FirearmInput = {
+      storageLocationId: form.storageLocationId === "" ? null : Number(form.storageLocationId),
       make: form.make.trim(),
       model: form.model.trim(),
       nickname: blankToNull(form.nickname),
@@ -1751,6 +1784,21 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
                 />
               </div>
             )}
+            {/* 029 FR-004: a mounted firearm is where its host is. */}
+            <div data-field="storageLocationId">
+              <LocationSelect
+                value={mountedLocation !== undefined ? mountedLocation : formLocation}
+                onChange={(id) => update("storageLocationId", id == null ? "" : String(id))}
+                disabled={form.mountedOn != null && !disposed}
+                hint={
+                  form.mountedOn != null && !disposed
+                    ? `It is wherever ${recordNameText(form.mountedOn)} is. Unmount it to choose another location.`
+                    : "Where this firearm is kept."
+                }
+                error={errorFor("storageLocationId")}
+                change={changeFor("storageLocationId")}
+              />
+            </div>
             {initialValues && !disposed && (
               <MountedEditor
                 record={{ kind: "firearm", id: initialValues.id }}

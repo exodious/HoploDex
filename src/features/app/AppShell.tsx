@@ -19,6 +19,7 @@ import type { FirearmInput } from "../firearms/types";
 import { ExportDialog } from "../import-export/ExportDialog";
 import { ImportDialog } from "../import-export/ImportDialog";
 import { InsurancePage } from "../insurance/InsurancePage";
+import { StorageLocationsPage } from "../locations/StorageLocationsPage";
 import { PolicyPage } from "../insurance/PolicyPage";
 import { BrandMark } from "./BrandMark";
 import { firearmName, useCollection } from "./collectionStore";
@@ -44,6 +45,7 @@ function initialBrowseState(): BrowseState {
     photos: "any",
     valueUpdated: "any",
     lastVerified: "any",
+    storageLocation: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };
@@ -58,6 +60,7 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
     photos: "any",
     valueUpdated: "any",
     lastVerified: "any",
+    storageLocation: "any",
     view: initialView(),
     sort: DEFAULT_SORT,
   };
@@ -176,6 +179,8 @@ export function AppShell() {
         }
         case "accessories":
           return "Accessories";
+        case "locations":
+          return "Storage locations";
         case "slideshow":
           return "Slideshow";
         case "accessory": {
@@ -387,6 +392,14 @@ export function AppShell() {
               <button
                 type="button"
                 className="hd-tab"
+                aria-current={section === "locations" ? "page" : undefined}
+                onClick={() => navigate({ page: "locations" })}
+              >
+                Locations
+              </button>
+              <button
+                type="button"
+                className="hd-tab"
                 aria-current={section === "insurance" ? "page" : undefined}
                 onClick={() => navigate({ page: "insurance" })}
               >
@@ -437,6 +450,7 @@ export function AppShell() {
               so it hides them on all three. */}
           {(route.page === "collection" ||
             route.page === "accessories" ||
+            route.page === "locations" ||
             route.page === "insurance") && <DatabaseNotes />}
           {route.page === "collection" && (
             <CollectionPage browse={browse} onBrowseChange={setBrowse} />
@@ -444,6 +458,7 @@ export function AppShell() {
           {route.page === "accessories" && (
             <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
           )}
+          {route.page === "locations" && <StorageLocationsPage />}
           {route.page === "insurance" && (
             <InsurancePage search={policySearch} onSearchChange={setPolicySearch} />
           )}

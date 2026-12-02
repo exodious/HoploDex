@@ -99,6 +99,13 @@ pub fn policy_cells(name: &str, extra: &[(&str, &str)]) -> Vec<String> {
         ("effective_end_date", "2099-01-01"),
     ];
     cells.extend_from_slice(extra);
+    // 029 FR-012: unscheduled coverage says where it applies; these rows say
+    // everywhere, as every row did before storage locations, unless a test says.
+    let unscheduled = extra.iter().any(|(column, _)| *column == "unscheduled_coverage_limit");
+    let says_where = extra.iter().any(|(column, _)| *column == "covers_every_storage_location");
+    if unscheduled && !says_where {
+        cells.push(("covers_every_storage_location", "TRUE"));
+    }
     policy_row(&cells)
 }
 

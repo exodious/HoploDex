@@ -3,6 +3,7 @@ import type { Ref } from "react";
 import { Badge, Button, Disclosure, InsuranceWarningBadge } from "../../components";
 import { formatDate } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
+import { useStorageLocations } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import type { AccessorySummary } from "../accessories/types";
 import type { FirearmSummary } from "../browse/types";
@@ -127,6 +128,7 @@ export function PolicyCard({
               not in force, so it covers nothing.
             </p>
             {policy.limitPerRecord == null && <LimitNotRecorded />}
+            <AppliesAt policy={policy} />
           </div>
         ))}
 
@@ -167,6 +169,28 @@ export function PolicyCard({
         </div>
       )}
     </article>
+  );
+}
+
+/** 029 FR-007, FR-011: where the unscheduled coverage applies, or that it
+ * isn't recorded, in place of any claim about what is covered (029 FR-014). */
+function AppliesAt({ policy }: { policy: InsurancePolicy }) {
+  const { locations } = useStorageLocations();
+  if (policy.coversEveryStorageLocation == null) {
+    return (
+      <p className="hd-policy__alert hd-policy__alert--block">
+        <InsuranceWarningBadge kind="locations_not_recorded" /> Where this policy’s unscheduled
+        coverage applies isn’t recorded, so coverage can’t be confirmed. Edit the policy to choose.
+      </p>
+    );
+  }
+  const names = policy.storageLocationIds
+    .map((id) => locations.find((l) => l.id === id)?.name)
+    .filter((name): name is string => name != null);
+  return (
+    <p className="hd-policy__note">
+      Applies at: {policy.coversEveryStorageLocation ? "every location" : names.join(", ")}
+    </p>
   );
 }
 
@@ -217,7 +241,8 @@ function UnscheduledCoverage({
             label={`Over by ${formatDollars(counted - limit)}`}
           />
         ) : (
-          each != null && (
+          each != null &&
+          policy.coversEveryStorageLocation != null && (
             <span className="hd-muted hd-num"> · {formatDollars(limit - counted)} to spare</span>
           )
         )}
@@ -228,6 +253,7 @@ function UnscheduledCoverage({
           {formatDollars(counted)} counts, because of the limit per firearm or accessory.
         </p>
       )}
+      <AppliesAt policy={policy} />
       {each == null ? (
         <LimitNotRecorded />
       ) : (

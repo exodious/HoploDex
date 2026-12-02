@@ -389,6 +389,9 @@ fn us1_1_a_workbook_export_has_a_policies_sheet_with_every_field() {
             "25000",
             "FALSE",
             "TRUE",
+            // 029 FR-012: it applies at every location, with none to name.
+            "TRUE",
+            "",
             "2025-01-01",
             "2026-01-01",
             "claims@example.com",
@@ -576,16 +579,16 @@ fn four_files_or_two_policy_tables_stop_the_import_before_any_row_is_saved() {
     assert_eq!(
         err.message,
         "first.csv and second.csv both hold insurance policies. Pick at most one firearm table, \
-         one accessory table and one policy table."
+         one accessory table, one policy table and one storage locations table."
     );
 
     let files: Vec<hoplodex_lib::commands::import_export::ImportFile> =
-        [&first, &second, &first, &second].iter().map(|p| sheets::import_file(p)).collect();
+        [&first, &second, &first, &second, &first].iter().map(|p| sheets::import_file(p)).collect();
     let err = import_export_ops::check_files(&files).unwrap_err();
     assert_eq!(
         err.message,
-        "Pick at most one firearm table, one accessory table and one policy table: at most three \
-         files."
+        "Pick at most one firearm table, one accessory table, one policy table and one \
+         storage locations table: at most four files."
     );
     assert_eq!(count(&db.conn, "insurance_policies"), 0);
 }
@@ -795,7 +798,7 @@ fn us2_4_a_replacement_the_form_refuses_is_not_applied_and_stays_open() {
     assert!(
         unresolved[1].2.starts_with(
             "effective_start_date: These dates overlap the unscheduled coverage of X \
-             (2025-01-01 to 2026-01-01)."
+             (2025-01-01 to 2026-01-01) at every location."
         ),
         "{}",
         unresolved[1].2
@@ -1095,8 +1098,9 @@ fn us4_2_of_two_overlapping_blanket_rows_the_first_lands() {
     assert_eq!(
         errors_for(&result, "policies", 2),
         ["effective_start_date: These dates overlap the unscheduled coverage of First \
-          (2025-01-01 to 2026-01-01). Only one policy with unscheduled coverage can be in force \
-          on any day, though one may start on the day another ends."]
+          (2025-01-01 to 2026-01-01) at every location. Only one policy with unscheduled \
+          coverage can be in force at a storage location on any day, though one may start on \
+          the day another ends."]
     );
     assert!(errors_for(&result, "policies", 3)[0].contains("the unscheduled coverage of Old"));
 }

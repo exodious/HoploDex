@@ -37,6 +37,8 @@ const policy = {
   limitPerRecord: null,
   mountedAccessoriesShareLimit: null,
   coversUnattachedAccessories: null,
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   effectiveStartDate: "2026-01-01",
   effectiveEndDate: "2027-01-01",
   createdAt: "2026-01-01 00:00:00",

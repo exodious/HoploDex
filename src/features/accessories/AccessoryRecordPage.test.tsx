@@ -66,6 +66,7 @@ vi.mock("../media/DocumentList", () => ({
 vi.mock("../browse/FirearmThumbnail", () => ({ FirearmThumbnail: () => null }));
 
 const optic: AccessoryDetail = {
+  storageLocationId: null,
   id: 3,
   accessoryKindId: 1,
   make: "Leupold",
@@ -285,13 +286,21 @@ describe("AccessoryRecordPage layout (006 contracts/ui-accessories.md §12)", ()
     expect(screen.getByTestId("documents")).toHaveAttribute("data-owner", owner);
   });
 
-  it("lists kind, make, model, serial number, caliber and cartridge under Details", async () => {
+  it("lists kind, make, model, serial number, storage location, caliber and cartridge under Details", async () => {
     renderPage();
 
     await screen.findByRole("heading", { level: 1, name: NAME });
     const details = screen.getByRole("region", { name: "Details" });
     const labels = Array.from(details.querySelectorAll("dt")).map((dt) => dt.textContent);
-    expect(labels).toEqual(["Kind", "Make", "Model", "Serial number", "Caliber", "Cartridge"]);
+    expect(labels).toEqual([
+      "Kind",
+      "Make",
+      "Model",
+      "Serial number",
+      "Storage location",
+      "Caliber",
+      "Cartridge",
+    ]);
     expect(fact(details, "Kind")).toHaveTextContent("Optic");
     expect(fact(details, "Make")).toHaveTextContent("Leupold");
     expect(fact(details, "Model")).toHaveTextContent("VX-5HD 3-15x44");
@@ -814,5 +823,37 @@ describe("AccessoryRecordPage acquisition (027 US1-2, US1-4, FR-006)", () => {
     const how = await screen.findByText("How acquired", { selector: "dt" });
     expect(how.nextElementSibling).toHaveTextContent("Gift");
     expect(how.parentElement!.nextElementSibling).toHaveTextContent("Acquired fromOptics Planet");
+  });
+});
+
+// 029 FR-004, FR-006: the page says where the accessory is kept.
+describe("AccessoryRecordPage storage location (029 FR-004)", () => {
+  const withLocations = {
+    ...collection,
+    storageLocations: {
+      locations: [{ id: 2, name: "Cabin", notes: null }],
+      unassigned: { firearmCount: 0, accessoryCount: 0, value: 0 },
+    },
+  } as unknown as CollectionState;
+
+  function renderWith(record: unknown) {
+    getAccessory.mockResolvedValue(record);
+    render(
+      <CollectionContext.Provider value={withLocations}>
+        <AccessoryRecordPage id={3} />
+      </CollectionContext.Provider>,
+    );
+  }
+
+  it("names the location, or says there is none", async () => {
+    renderWith({ ...optic, storageLocationId: 2 });
+    const row = (await screen.findByText("Storage location", { selector: "dt" })).parentElement!;
+    expect(row).toHaveTextContent("Cabin");
+  });
+
+  it("reads No storage location when it has none", async () => {
+    renderWith({ ...optic, storageLocationId: null });
+    const row = (await screen.findByText("Storage location", { selector: "dt" })).parentElement!;
+    expect(row).toHaveTextContent("No storage location");
   });
 });

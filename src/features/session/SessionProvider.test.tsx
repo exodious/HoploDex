@@ -223,6 +223,8 @@ describe("SessionProvider (003 US1)", () => {
 const SHARED = "/mnt/nas/family/Shared collection.hoplodex";
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collector Floater",
   policyNumber: "CF-100",

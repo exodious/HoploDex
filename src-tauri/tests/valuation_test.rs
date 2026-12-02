@@ -80,7 +80,7 @@ fn scenario_6_breaks_down_into_the_blanket_policy_scheduled_firearms_and_uninsur
     let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
 
     assert_eq!(summary.collection_total, 120_000);
-    let b = summary.blanket.expect("a blanket policy is in force");
+    let b = summary.unscheduled.first().cloned().expect("a blanket policy is in force");
     assert_eq!((b.policy_id, b.policy_name.as_str()), (blanket.id, "Blanket"));
     assert_eq!((b.limit, b.total, b.firearm_count), (60_000, 70_000, 2));
     assert!(b.under_insured, "the unscheduled firearms are worth more than the limit");
@@ -106,7 +106,7 @@ fn with_no_blanket_policy_in_force_unscheduled_firearms_are_the_uninsured_group(
 
     let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
 
-    assert!(summary.blanket.is_none());
+    assert!(summary.unscheduled.is_empty());
     let mut ids: Vec<_> =
         summary.uninsured.iter().map(|u| (u.record.id(), u.estimated_value)).collect();
     ids.sort();
@@ -129,7 +129,7 @@ fn scenario_13_entering_a_blanket_policy_moves_the_firearms_out_of_uninsured_wit
 
     let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
     assert!(summary.uninsured.is_empty());
-    assert!(!summary.blanket.unwrap().under_insured);
+    assert!(!summary.unscheduled.first().cloned().unwrap().under_insured);
 }
 
 #[test]
@@ -310,7 +310,7 @@ fn the_blanket_total_includes_unscheduled_active_accessories_with_a_count_of_eac
 
     let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
 
-    let b = summary.blanket.expect("a blanket policy is in force");
+    let b = summary.unscheduled.first().cloned().expect("a blanket policy is in force");
     assert_eq!(b.policy_id, blanket.id);
     assert_eq!(b.total, 50_000 + 1000 + 180, "unscheduled active firearms and accessories");
     assert_eq!((b.firearm_count, b.accessory_count), (1, 2));
@@ -329,12 +329,22 @@ fn a_blanket_total_over_the_limit_counts_the_accessories_that_push_it_there() {
     .unwrap();
     create_accessory(&db, "VX-5HD", Some(1000));
 
-    let within = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap().blanket.unwrap();
+    let within = get_value_summary_as_of(&db.conn, date(TODAY))
+        .unwrap()
+        .unscheduled
+        .first()
+        .cloned()
+        .unwrap();
     assert_eq!((within.total, within.under_insured), (1000, false));
 
     create_accessory(&db, "Aimpoint", Some(180));
 
-    let over = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap().blanket.unwrap();
+    let over = get_value_summary_as_of(&db.conn, date(TODAY))
+        .unwrap()
+        .unscheduled
+        .first()
+        .cloned()
+        .unwrap();
     assert_eq!((over.total, over.limit, over.under_insured), (1180, 1_100, true));
     assert_eq!((over.firearm_count, over.accessory_count), (0, 2));
 }
@@ -375,7 +385,7 @@ fn an_accessory_with_no_policy_in_force_is_uninsured_by_record() {
 
     let summary = get_value_summary_as_of(&db.conn, date(TODAY)).unwrap();
 
-    assert!(summary.blanket.is_none());
+    assert!(summary.unscheduled.is_empty());
     let mut uninsured: Vec<_> =
         summary.uninsured.iter().map(|u| (u.record, u.estimated_value)).collect();
     uninsured.sort_by_key(|(record, _)| (record.kind() as u8, record.id()));
@@ -474,7 +484,7 @@ fn records_with_no_value_or_zero_add_nothing_and_are_never_warned_about() {
         uninsured.sort();
         if blanket_in_force {
             assert!(uninsured.is_empty());
-            let blanket = summary.blanket.unwrap();
+            let blanket = summary.unscheduled.first().cloned().unwrap();
             assert_eq!(blanket.total, 700, "nothing added to the blanket total (020 US3-2)");
             assert!(!blanket.under_insured);
         } else {

@@ -18,6 +18,8 @@ import type {
 } from "../firearms/types";
 import * as insuranceService from "../insurance/insuranceService";
 import type { InsurancePolicy, ValueSummary } from "../insurance/types";
+import * as locationService from "../locations/storageLocationService";
+import type { ListStorageLocationsOutput } from "../locations/types";
 import { loadDocumentOpening } from "../media/documentOpening";
 import { useSessionScope } from "../session/sessionScope";
 import {
@@ -26,6 +28,7 @@ import {
   NO_ACTION_TYPES,
   NO_FIREARM_TYPES,
   NO_REGISTRATION_CLASSES,
+  NO_STORAGE_LOCATIONS,
 } from "./collectionStore";
 import type { CollectionState } from "./collectionStore";
 
@@ -47,23 +50,29 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
   const [summary, setSummary] = useState<ValueSummary | null>(null);
   const [reviewPeriods, setReviewPeriods] = useState<ReviewPeriods | undefined>(undefined);
   const [policies, setPolicies] = useState<InsurancePolicy[]>([]);
+  const [storageLocations, setStorageLocations] =
+    useState<ListStorageLocationsOutput>(NO_STORAGE_LOCATIONS);
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [revision, setRevision] = useState(0);
 
   const refresh = useCallback(async () => {
     try {
-      const [listing, accessoryListing, valueSummary, policyList] = await Promise.all([
-        browseService.listFirearms(scope, { includeDisposed: true }),
-        listAccessories(scope, { includeDisposed: true }),
-        insuranceService.getValueSummary(scope),
-        insuranceService.listInsurancePolicies(scope),
-      ]);
+      const [listing, accessoryListing, valueSummary, policyList, locationList] = await Promise.all(
+        [
+          browseService.listFirearms(scope, { includeDisposed: true }),
+          listAccessories(scope, { includeDisposed: true }),
+          insuranceService.getValueSummary(scope),
+          insuranceService.listInsurancePolicies(scope),
+          locationService.listStorageLocations(scope),
+        ],
+      );
       setFirearms(listing.groups.flatMap((group) => group.firearms));
       setReviewPeriods(listing.reviewPeriods);
       setAccessories(accessoryListing.groups.flatMap((group) => group.accessories));
       setSummary(valueSummary);
       setPolicies(policyList);
+      setStorageLocations(locationList);
       setError(null);
     } catch (e) {
       setError(
@@ -146,6 +155,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       accessories,
       accessoriesById: new Map(accessories.map((a) => [a.id, a])),
       summary,
+      storageLocations,
       policies,
       policiesById: new Map(policies.map((p) => [p.id, p])),
       actionTypes,
@@ -166,6 +176,7 @@ export function CollectionProvider({ children }: { children: ReactNode }) {
       firearms,
       accessories,
       summary,
+      storageLocations,
       policies,
       actionTypes,
       actionTypesFailed,

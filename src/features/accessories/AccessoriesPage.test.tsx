@@ -12,6 +12,7 @@ import { AccessoriesPage } from "./AccessoriesPage";
 import type { RecordLabel } from "../mounts/types";
 import { DEFAULT_SORT } from "../browse/types";
 import type { ListSort } from "../browse/types";
+import type { StorageLocationFilter } from "../locations/types";
 import type {
   AccessoryGroup,
   AccessoryGroupBy,
@@ -57,6 +58,7 @@ vi.mock("../browse/FirearmThumbnail", async () => {
 
 function summary(overrides: Partial<AccessorySummary>): AccessorySummary {
   return {
+    storageLocationId: null,
     id: 1,
     accessoryKindId: 1,
     kindName: "Optic",
@@ -144,6 +146,7 @@ type Browse = {
   photos: "any" | "with" | "without";
   valueUpdated: "any" | "over";
   lastVerified: "any" | "over";
+  storageLocation: StorageLocationFilter;
   view: "list" | "tile";
   sort: ListSort;
 };
@@ -178,6 +181,7 @@ function renderPage(
       photos: "any",
       valueUpdated: "any",
       lastVerified: "any",
+      storageLocation: "any",
       view: "list",
       sort: DEFAULT_SORT,
       ...initial,
@@ -355,6 +359,7 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
       <CollectionContext.Provider value={collectionWith(accessories)}>
         <AccessoriesPage
           browse={{
+            storageLocation: "any",
             query: "",
             groupBy: undefined,
             includeDisposed: false,
@@ -813,6 +818,7 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       "How acquired",
       "Acquired from",
       "Mounted on",
+      "Storage location",
     ]);
     expect(
       items
@@ -1168,6 +1174,7 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       photos: "any",
       valueUpdated: "any",
       lastVerified: "any",
+      storageLocation: "any",
       view: "list",
       sort: DEFAULT_SORT,
     });

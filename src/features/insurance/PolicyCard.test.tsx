@@ -13,6 +13,8 @@ import { render } from "../../test/sessionScope";
 const navigation = { open: vi.fn(), navigate: vi.fn() } as unknown as Navigation;
 
 const base: InsurancePolicy = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   id: 1,
   name: "Homeowner's blanket",
   policyNumber: "HB-1",
@@ -37,6 +39,8 @@ const base: InsurancePolicy = {
 };
 
 const blanketInForce: BlanketSummary = {
+  coversEveryStorageLocation: true,
+  storageLocationIds: [],
   policyId: 1,
   policyName: "Homeowner's blanket",
   limit: 10_000,
@@ -56,6 +60,7 @@ const blanketInForce: BlanketSummary = {
 // a firearm is, and is listed with the scheduled firearms by `RecordName`.
 function accessorySummary(id: number, overrides: Partial<AccessorySummary> = {}): AccessorySummary {
   return {
+    storageLocationId: null,
     id,
     accessoryKindId: 1,
     kindName: "Optic",
@@ -83,6 +88,7 @@ function accessorySummary(id: number, overrides: Partial<AccessorySummary> = {})
 
 function firearmSummary(id: number, overrides: Partial<FirearmSummary> = {}): FirearmSummary {
   return {
+    storageLocationId: null,
     id,
     make: "Colt",
     model: `Model ${id}`,

@@ -32,11 +32,12 @@ together, or a policy's documents, which only the backend holds;
 ## `services/`
 
 `services/` holds pure/domain logic: spreadsheet import/export
-(`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS` and `POLICY_COLUMNS` are the canonical
-column lists, one per table; import recognises each sheet's table by its header
-(`firearm_type`, `kind` or `policy_number`) and reads columns by header, so a
-sheet exported before a column existed still imports, and one file to three can
-carry the tables; a workbook's sheet that is no table comes
+(`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS`, `POLICY_COLUMNS` and
+`STORAGE_LOCATION_COLUMNS` are the canonical column lists, one per table; import
+recognises each sheet's table by its header (`firearm_type`, `kind`,
+`policy_number` or `storage_location_name`, the last since 029) and reads
+columns by header, so a sheet exported before a column existed still imports,
+and one file to four can carry the tables; a workbook's sheet that is no table comes
 through as `TableRows::Skipped` and is named in the report, and a workbook with
 no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
 date column's text by trying a fixed list of `chrono` patterns, and
@@ -54,7 +55,7 @@ document with `documents::mark_untrusted` where the folder can hold the mark,
 spreadsheet (`import_template`: the columns import reads, without the export-only
 `EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
-as text; 015, with the policy table 016), import matching,
+as text; 015, with the policy table 016 and the storage locations table 029), import matching,
 insurance status (`insurance_status::load_context`, loaded once per listing or
 summary: each policy's dates, and the unscheduled coverage in force, with what it
 covers, what counts toward its limit and what is over its limit per record, read
@@ -141,7 +142,8 @@ attachment storage, secure delete,
   `MAX_MOUNT_DEPTH` (16) levels below the top of a chain, so every walk up one is
   bounded, the descendants of a record; `atomically` runs a multi-write change in one savepoint) and
   `record_id` (the random UUID that names a record across export and import;
-  insurance policies, photos and documents carry a `uid` too since 009, in the
+  insurance policies, photos and documents carry a `uid` too since 009 (and
+  storage locations since 029, matched by a restore only), in the
   file only: no IPC type has it, and no export or import either, apart from a
   policy's, which the policy table carries as `record_id` since 016);
 - and for 007 `document_types` (the one allowlist: `classify` checks a file's
@@ -202,6 +204,30 @@ record mounted below one, each once, one statement per kind) and
 record (023 research.md §3). `commands/databases.rs`'s
 `update_review_settings` saves the periods.
 
+For 029, a record's place is its `storage_location_id` (`storage_locations`
+holds each place's name and notes; `models/storage_location.rs` has the name
+rules). The column always holds the record's effective location, so a mounted
+record's is its host's: `services::storage_locations::settle` copies it down the
+mounts (one indexed query per host) after every record save and in
+`mounts::set_mount`, the one writer that mounts, and an unmount writes nothing,
+so a record keeps what it had (029 research.md §1). `commands/storage_locations.rs`
+holds the commands: the places, their deletion (every record there moves first,
+disposed ones too; refused while a policy applies only there), and
+`move_to_storage_location` with its Undo, which leave out disposed records and
+mounted ones whose host isn't moving. The lists group, filter and search by
+location in their own statements: a location's name is matched in Rust over the
+short list of locations and the ids are bound in, so a rename needs no
+re-indexing. Unscheduled coverage works out per place:
+`services::insurance_status` finds, for each location and for none, the one
+unscheduled policy in force that applies there (`covering`), counts each
+policy over its own records, and `record_warning` takes the record's location. A
+policy's `covers_every_storage_location` is 1 (every location, records with none
+too), 0 (the junction table's locations) or NULL (from before 029, worked out as
+every location and warned about as "Locations not recorded", 029 research.md §2
+to §4). The import creates a location a row names only when a saved or replaced
+record ends up in it (a mounted row's own cell only if its mount fails, 029
+FR-012), and a row that fails leaves nothing behind it.
+
 `services/restore/` (031) is the read-only second source and what is done with it:
 `source.rs` opens a backup (through a temporary encrypted, upgraded copy in
 `<cache>/restore-sources/` when its layout is older, deleted securely at close and
@@ -209,3 +235,16 @@ swept at start), `compare.rs` matches records by `uid` and lists the differences
 by the groups of columns a save rule ties together, and `apply.rs` writes the
 chosen ones through the save rules in one savepoint. Nothing past `source.rs` reads
 a backup's path or name, so importing from other databases (#31) can reuse it.
+
+A record's or policy's storage location (029 FR-016) is matched by the location's
+own `uid` (`storage_locations.uid`, hidden like the other identifiers), never by
+the integer id a backup numbers it with, which a deleted and re-made location can
+reuse. `compare::record_map` names a record's location as `storageLocationUid`
+and a policy's as the sorted `storageLocationUids`; `compare::locations_by_id`
+turns them into this database's ids just before a save, leaving out a location
+that is gone (a record then has none; a policy limited to chosen locations that
+has none left, or never had a choice recorded, is put back to "Locations not
+recorded" by `mark_locations_unrecorded` after its save). A changed record keeps
+its location, so `storageLocationUid` is among the columns no group names, while
+a policy's `coversEveryStorageLocation` and `storageLocationUids` travel with its
+"Unscheduled coverage" group.

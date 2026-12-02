@@ -129,6 +129,7 @@ A collector who also photographs their optics and lights opens the Accessories p
 
 - **FR-001**: The collection page MUST have a **Filter** menu button beside "Group by" holding two choices, each a group of options: "Disposed firearms" (Hide, the default; Show) and "Photos" (Any, the default; With photos; Without photos). It replaces the "Show disposed" checkbox, whose effect "Disposed firearms: Show" keeps (001 FR-025).
   _Amended by [spec 023](../023-value-and-audit-dates/spec.md): the menu also holds "Value updated" and "Last verified", each Any (the default) or "Over <period> ago" in the database's period, and the button counts them as it counts the others (023 FR-014)._
+  _Amended by [spec 029](../029-storage-locations/spec.md): the Filter menu also has a Storage location choice (029 FR-006)._
 - **FR-002**: A firearm MUST count as having photos when at least one photo is attached to its own record. Photos of records mounted on it do not count.
 - **FR-003**: The filters MUST combine with the search and the grouping: the list shows exactly the firearms that meet all of them. A disposed firearm is listed only while Disposed firearms is on Show, under whichever photo choice its own photos meet.
 - **FR-004**: The filters MUST apply alike to the list and tile views, and grouping MUST group only the firearms the filters leave, showing no group that would be empty.

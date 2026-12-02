@@ -65,6 +65,13 @@ only. A `.human-testing/` made before the passphrase model has
 no sandbox marker, and the seed refuses it: delete it and run the script
 again.
 
+The seed puts the main collection in three storage locations (Home, Cabin and an
+empty Storage unit): two unscheduled policies are in force, one at Home and one
+at the cabin, a renewal for every location starts when they end, and the last
+two firearms have no location, so each reason a record is uninsured is on show.
+The import samples include `import-storage-locations.csv`, and the policy and
+record samples name locations (029).
+
 **Changing the data model?** Update the seed in the same change. The seed
 compiles when a new field is simply left out, so
 `src-tauri/tests/human_seed_coverage_test.rs` runs it into a temporary

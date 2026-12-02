@@ -105,6 +105,12 @@ function BlankSpreadsheetForm({ onClose }: { onClose: () => void }) {
                 <dd>{result.policySpreadsheetPath}</dd>
               </div>
             )}
+            {result.storageLocationSpreadsheetPath && (
+              <div>
+                <dt>Storage locations</dt>
+                <dd>{result.storageLocationSpreadsheetPath}</dd>
+              </div>
+            )}
           </dl>
         </div>
         <footer className="hd-dialog__footer">
@@ -135,7 +141,7 @@ function BlankSpreadsheetForm({ onClose }: { onClose: () => void }) {
               value: "csv",
               label: "CSV (.csv)",
               description:
-                "Three plain-text files, firearms, accessories and insurance policies, with headers only.",
+                "Four plain-text files, firearms, accessories, insurance policies and storage locations, with headers only.",
             },
           ]}
         />

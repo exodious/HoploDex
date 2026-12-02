@@ -630,7 +630,7 @@ fn get_value_summary_completes_within_budget_at_10k_records() {
     let elapsed = started.elapsed();
 
     assert!(summary.collection_total > 0);
-    assert!(summary.blanket.as_ref().is_some_and(|b| b.firearm_count > 0));
+    assert!(summary.unscheduled.first().is_some_and(|b| b.firearm_count > 0));
     assert!(!summary.by_policy.is_empty());
     assert!(
         elapsed.as_millis() < BUDGET_MS,
@@ -1399,6 +1399,105 @@ fn the_export_scope_with_policies_completes_within_the_action_budget_at_10k_plus
             .unwrap()
     });
     assert!(filtered.policy_count > 1, "the named policies and the blanket one");
+}
+
+/// 029 SC-004: at 10,000 firearms and 10,000 accessories in 20 storage
+/// locations, with 5,000 mounts and three unscheduled policies in force: the
+/// lists group by location, filter by one and find one by name, the value
+/// summary works out each policy over its own records, and moving every record
+/// to another location, as the selection bar's "Select all" then "Move to
+/// location…" does, all inside the budgets.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn storage_locations_complete_within_the_budgets_at_10k_plus_10k_records_in_20_locations() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    let places: Vec<i64> = (1..=20)
+        .map(|n| {
+            conn.execute(
+                "INSERT INTO storage_locations (uid, name, created_at, updated_at)
+                 VALUES (?1, ?2, datetime('now'), datetime('now'))",
+                [hoplodex_lib::services::record_id::generate(), format!("Perf location {n:02}")],
+            )
+            .unwrap();
+            conn.last_insert_rowid()
+        })
+        .collect();
+    // Every record in one of the 20, a mounted one wherever its host is.
+    for table in ["firearms", "accessories"] {
+        conn.execute(
+            &format!("UPDATE {table} SET storage_location_id = ?1 + (id % 20)"),
+            [places[0]],
+        )
+        .unwrap();
+    }
+    for (name, group) in [("Home policy", 0..7), ("Cabin policy", 7..14), ("Safe policy", 14..20)] {
+        let mut input = policy(name, "2020-01-01", "2099-01-01", Some(50_000_000));
+        input.covers_every_storage_location = Some(false);
+        input.storage_location_ids = places[group].to_vec();
+        insurance_ops::create_policy(conn, &input).unwrap();
+    }
+    // The last two places are named like the rest, so a name search finds many.
+    let at = |id: i64| ListFirearmsInput {
+        storage_location: hoplodex_lib::services::storage_locations::LocationFilter::At(id),
+        ..Default::default()
+    };
+
+    let grouped = within("list_firearms grouped by storage location", BUDGET_MS, || {
+        firearm_ops::list_firearms(
+            conn,
+            &ListFirearmsInput {
+                group_by: Some(hoplodex_lib::commands::firearms::GroupBy::StorageLocation),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    });
+    assert_eq!(grouped.groups.len(), 20);
+    let one = within("list_firearms filtered to one storage location", BUDGET_MS, || {
+        firearm_ops::list_firearms(conn, &at(places[3])).unwrap()
+    });
+    assert_eq!(one.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), RECORD_COUNT / 20);
+    let found = within("list_firearms searched by a location's name", BUDGET_MS, || {
+        firearm_ops::list_firearms(
+            conn,
+            &ListFirearmsInput { query: Some("Perf location 07".into()), ..Default::default() },
+        )
+        .unwrap()
+    });
+    assert_eq!(found.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), RECORD_COUNT / 20);
+    within("list_accessories grouped by storage location", BUDGET_MS, || {
+        accessory_ops::list_accessories(
+            conn,
+            &ListAccessoriesInput {
+                group_by: Some(AccessoryGroupBy::StorageLocation),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+    });
+    let summary = within("get_value_summary with three unscheduled policies", BUDGET_MS, || {
+        get_value_summary(conn).unwrap()
+    });
+    assert_eq!(summary.unscheduled.len(), 3);
+
+    let everything: Vec<RecordRef> = scale
+        .firearms
+        .iter()
+        .map(|id| RecordRef::Firearm(*id))
+        .chain(scale.accessories.iter().map(|id| RecordRef::Accessory(*id)))
+        .collect();
+    let moved = within("moving every record to another storage location", 1_000, || {
+        hoplodex_lib::commands::storage_locations::ops::move_to_storage_location(
+            conn,
+            &everything,
+            Some(places[19]),
+        )
+        .unwrap()
+    });
+    assert_eq!(moved.moved_count, RECORD_COUNT + ACCESSORY_COUNT);
+    assert_eq!(moved.mounted_left_out, 0);
 }
 
 /// 024 FR-010, SC-002 (024 research.md §6): the Insurance page's search at
@@ -2459,7 +2558,7 @@ fn coverage_through_the_mounts_completes_within_budget_at_10k_plus_10k_records()
     });
     let summary =
         within("get_value_summary under shared limits", 1_000, || get_value_summary(conn).unwrap());
-    let blanket = summary.blanket.expect("in force");
+    let blanket = summary.unscheduled.first().cloned().expect("in force");
     assert!(!blanket.over_limit_per_record.is_empty() && !summary.uninsured.is_empty());
 }
 

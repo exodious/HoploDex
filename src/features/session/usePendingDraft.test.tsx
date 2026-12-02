@@ -24,6 +24,8 @@ vi.mock("../../services/tauriClient", async (importOriginal) => ({
 }));
 
 const policy: InsurancePolicy = {
+  coversEveryStorageLocation: null,
+  storageLocationIds: [],
   id: 7,
   name: "Collector Floater",
   policyNumber: "CF-100",
@@ -62,6 +64,8 @@ function valuesOf(changes: Record<string, string>) {
     limitPerRecord: "",
     mountedShare: "",
     coversUnattached: "",
+    appliesWhere: "",
+    locationIds: [],
     effectiveStartDate: "2026-01-01",
     effectiveEndDate: "2027-01-01",
     ...changes,

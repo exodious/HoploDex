@@ -11,7 +11,7 @@ import {
 } from "../../components";
 import { dollarsToInput, formatDollars, parseDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
-import { useCollection } from "../app/collectionStore";
+import { useCollection, useStorageLocations } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
 import { useSessionScope } from "../session/sessionScope";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
@@ -19,6 +19,7 @@ import type { DraftTarget } from "../session/usePendingDraft";
 import { useRecordSubject } from "../firearms/recordSubject";
 import type { RecordSubject, RecordSubjectProps } from "../firearms/recordSubject";
 import {
+  blanketAt,
   expiryLabel,
   groupShortfall,
   isExcluded,
@@ -26,6 +27,7 @@ import {
   overCoverageLimit,
   overLimitUnit,
 } from "./coverage";
+import type { CoveragePlace } from "./coverage";
 import type { AssignCoverageInput, BlanketSummary } from "./types";
 import "../firearms/forms.css";
 
@@ -76,9 +78,16 @@ function unscheduledNote(
   blanket: BlanketSummary | null,
   excluded: boolean,
   valueNote: string,
+  place: CoveragePlace,
 ): string {
   const { noun, estimatedValue: value } = subject;
   if (!blanket) {
+    // 029 FR-009: unscheduled coverage applies where a record is kept.
+    if (place.anyUnscheduled) {
+      return place.name == null
+        ? `It has no storage location, and the unscheduled coverage in force applies only at chosen locations, so an unscheduled ${noun} is uninsured. Choose a storage location for this ${noun}, or schedule it on a policy.`
+        : `No unscheduled coverage in force applies at ${place.name}, so an unscheduled ${noun} is uninsured. Make a policy's unscheduled coverage apply there, or schedule this ${noun} on a policy.`;
+    }
     return `No unscheduled coverage is in force, so an unscheduled ${noun} is uninsured. Add a policy with unscheduled coverage on the Insurance page, or schedule this ${noun} on a policy.`;
   }
   if (excluded) {
@@ -140,6 +149,7 @@ function CoverageForm({
   onCancel: () => void;
 }) {
   const { policies, summary, loaded: listed, error } = useCollection();
+  const { locations } = useStorageLocations();
   const loaded = listed && !error;
   const { open: goTo } = useNavigation();
   const [initialPolicyId] = useState(
@@ -182,7 +192,12 @@ function CoverageForm({
     subject.estimatedValue != null
       ? `Its estimated replacement value is ${formatDollars(subject.estimatedValue)}.`
       : "It has no estimated value yet, so coverage can't be checked.";
-  const blanket = summary?.blanket ?? null;
+  // 029 FR-009: the unscheduled coverage in force where the record is kept.
+  const blanket = blanketAt(summary, subject.storageLocationId);
+  const place: CoveragePlace = {
+    name: locations.find((l) => l.id === subject.storageLocationId)?.name ?? null,
+    anyUnscheduled: (summary?.unscheduled.length ?? 0) > 0,
+  };
   const excluded = isExcluded(
     { record: { kind: subject.kind, id: subject.id }, unattached },
     blanket,
@@ -320,7 +335,9 @@ function CoverageForm({
           change={changeFor("policyId")}
         />
         {!scheduled && (
-          <p className="hd-form-note">{unscheduledNote(subject, blanket, excluded, valueNote)}</p>
+          <p className="hd-form-note">
+            {unscheduledNote(subject, blanket, excluded, valueNote, place)}
+          </p>
         )}
         {scheduled && (
           <MoneyField
