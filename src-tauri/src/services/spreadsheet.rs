@@ -1732,8 +1732,9 @@ mod tests {
             ),
             (
                 &["make", "model"][..],
-                "t.csv: this isn't a HoploDex firearm, accessory or policy table. Its header \
-                 needs a firearm_type, a kind or a policy_number column.",
+                "t.csv: this isn't a HoploDex firearm, accessory, policy or storage location \
+                 table. Its header needs a firearm_type, a kind, a policy_number or a \
+                 storage_location_name column.",
             ),
         ] {
             let mut reader = TableReader::new();

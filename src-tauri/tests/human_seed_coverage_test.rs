@@ -616,10 +616,9 @@ fn the_date_and_sheet_import_samples_show_each_part_of_the_report() {
 
     let (_, result) = import("import-no-table.xlsx");
     assert!(
-        result
-            .unwrap_err()
-            .message
-            .contains("no sheet is a HoploDex firearm, accessory or policy table")
+        result.unwrap_err().message.contains(
+            "no sheet is a HoploDex firearm, accessory, policy or storage location table"
+        )
     );
 }
 

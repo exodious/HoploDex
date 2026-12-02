@@ -89,6 +89,8 @@ pub struct ImportTemplateResult {
     pub accessory_spreadsheet_path: Option<PathBuf>,
     /// `None` for a workbook (016 FR-001).
     pub policy_spreadsheet_path: Option<PathBuf>,
+    /// `None` for a workbook (029 FR-012).
+    pub storage_location_spreadsheet_path: Option<PathBuf>,
 }
 
 /// The records an export writes (006 FR-020, 016 FR-003): `ops::export_records`.
@@ -826,6 +828,7 @@ pub mod ops {
             spreadsheet_path: paths[0].clone(),
             accessory_spreadsheet_path: paths.get(1).cloned(),
             policy_spreadsheet_path: paths.get(2).cloned(),
+            storage_location_spreadsheet_path: paths.get(3).cloned(),
         })
     }
 

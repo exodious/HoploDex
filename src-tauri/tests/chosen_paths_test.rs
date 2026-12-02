@@ -411,11 +411,11 @@ fn an_import_that_fails_or_stops_after_saving_rows_uses_its_files_up() {
 
 /// 016 FR-007: one file to three (a firearm, an accessory and a policy table).
 #[test]
-fn an_import_takes_one_to_three_files() {
+fn an_import_takes_one_to_four_files() {
     let world = World::new();
     let id = world.id();
     refused(import(&world, &[], true));
-    let tokens: Vec<_> = (0..4)
+    let tokens: Vec<_> = (0..5)
         .map(|n| {
             let path = world.file(&format!("{n}.csv"), b"make\n");
             world.session.hold_pick(id, PickKind::ImportFile, path).unwrap()
@@ -423,7 +423,7 @@ fn an_import_takes_one_to_three_files() {
         .collect();
     refused(import(&world, &tokens, true));
     // Refused before anything was read, and still chosen.
-    assert_eq!(import(&world, &tokens[..3], true).unwrap().len(), 3);
+    assert_eq!(import(&world, &tokens[..4], true).unwrap().len(), 4);
 }
 
 #[test]

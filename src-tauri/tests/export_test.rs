@@ -221,6 +221,7 @@ fn physical_details_are_exported_as_plain_numbers_between_coverage_and_photos() 
             "registration_approved",
             "registered_to",
             "mounted_on",
+            "storage_location",
             "photo_filenames",
             "document_filenames"
         ]
@@ -256,7 +257,7 @@ fn blank_physical_details_are_exported_as_blank_cells() {
 }
 
 #[test]
-fn the_export_header_is_the_46_columns_with_cartridge_and_action_type_after_caliber() {
+fn the_export_header_is_the_47_columns_with_cartridge_and_action_type_after_caliber() {
     let db = TestDb::new();
     let dest = TempDir::new().unwrap();
     let created =
@@ -275,7 +276,7 @@ fn the_export_header_is_the_46_columns_with_cartridge_and_action_type_after_cali
     let mut reader = csv::Reader::from_path(&result.spreadsheet_path).unwrap();
     let headers: Vec<_> = reader.headers().unwrap().iter().map(str::to_owned).collect();
     assert_eq!(headers, hoplodex_lib::services::spreadsheet::FIREARM_COLUMNS);
-    assert_eq!(headers.len(), 46);
+    assert_eq!(headers.len(), 47);
     let caliber_at = headers.iter().position(|h| h == "caliber").unwrap();
     assert_eq!(headers[caliber_at + 1], "cartridge");
     assert_eq!(headers[caliber_at + 2], "action_type");
@@ -349,7 +350,7 @@ const UPPER: i64 = 5;
 const RIFLE: i64 = 2;
 const SUPPRESSOR: i64 = 5;
 
-const FIREARM_HEADER: [&str; 46] = [
+const FIREARM_HEADER: [&str; 47] = [
     "record_id",
     "make",
     "model",
@@ -395,11 +396,12 @@ const FIREARM_HEADER: [&str; 46] = [
     "registration_approved",
     "registered_to",
     "mounted_on",
+    "storage_location",
     "photo_filenames",
     "document_filenames",
 ];
 
-const ACCESSORY_HEADER: [&str; 25] = [
+const ACCESSORY_HEADER: [&str; 26] = [
     "record_id",
     "kind",
     "make",
@@ -424,6 +426,7 @@ const ACCESSORY_HEADER: [&str; 25] = [
     "insurance_policy_name",
     "scheduled_coverage_amount",
     "mounted_on",
+    "storage_location",
     "photo_filenames",
     "document_filenames",
 ];
@@ -508,11 +511,12 @@ fn the_firearm_header_has_record_id_first_and_mounted_on_after_registered_to() {
     let at = |name: &str| sheets::column(&table, name);
     assert_eq!(at("record_id"), 0);
     assert_eq!(at("mounted_on"), at("registered_to") + 1);
-    assert_eq!(at("photo_filenames"), at("mounted_on") + 1);
+    assert_eq!(at("storage_location"), at("mounted_on") + 1);
+    assert_eq!(at("photo_filenames"), at("storage_location") + 1);
 }
 
 #[test]
-fn the_accessory_header_is_the_25_columns_in_order() {
+fn the_accessory_header_is_the_26_columns_in_order() {
     let db = TestDb::new();
     new_accessory(&db, &accessory(OPTIC, "Leupold", "VX-5HD"));
     let dest = TempDir::new().unwrap();
@@ -525,7 +529,7 @@ fn the_accessory_header_is_the_25_columns_in_order() {
 }
 
 /// 016 contracts/spreadsheet-format.md "Policy table: columns".
-const POLICY_HEADER: [&str; 15] = [
+const POLICY_HEADER: [&str; 17] = [
     "record_id",
     "name",
     "policy_number",
@@ -534,6 +538,8 @@ const POLICY_HEADER: [&str; 15] = [
     "limit_per_firearm_or_accessory",
     "mounted_accessories_share_limit",
     "covers_unattached_accessories",
+    "covers_every_storage_location",
+    "covered_storage_locations",
     "effective_start_date",
     "effective_end_date",
     "company_contact",
@@ -544,7 +550,7 @@ const POLICY_HEADER: [&str; 15] = [
 ];
 
 #[test]
-fn the_policy_header_is_the_forms_14_columns_then_the_documents() {
+fn the_policy_header_is_the_forms_16_columns_then_the_documents() {
     let db = TestDb::new();
     hoplodex_lib::commands::insurance::ops::create_policy(
         &db.conn,
