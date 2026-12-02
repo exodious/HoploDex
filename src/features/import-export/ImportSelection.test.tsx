@@ -478,6 +478,61 @@ describe("ImportSelection: Import N records (032 FR-008, FR-010, FR-012)", () =>
     });
   });
 
+  describe("a firearm that carries a rail already here that carries a new optic (032 FR-012)", () => {
+    const OPTIC = row({ kind: "accessory", backupId: 113, label: "Trijicon ACOG" });
+    const RAIL = row({
+      kind: "accessory",
+      backupId: 112,
+      label: "Midwest rail",
+      status: "here",
+      matchedLabel: "Midwest rail",
+      matchedBy: "identifier",
+      items: [OPTIC],
+    });
+    const FAMILY = [row({ backupId: 19, label: "Savage 110", items: [RAIL] })];
+
+    beforeEach(() => {
+      vi.mocked(importDatabaseService.listImportRecords).mockImplementation(
+        fakeList({ firearm: FAMILY, accessory: [], policy: [] }),
+      );
+    });
+
+    it("lists the optic under the rail, says where it mounts, and brings it with the firearm", async () => {
+      const { user } = setup();
+      const optic = await box("Trijicon ACOG");
+      expect(optic).toBeDisabled();
+      expect(optic).toHaveAccessibleDescription(
+        "Comes with Savage 110 when you choose it; mounts on Midwest rail, already here",
+      );
+      expect(await box("Midwest rail")).toBeDisabled();
+
+      await user.click(await box("Savage 110"));
+      expect(optic).toBeChecked();
+      expect(optic).toHaveAccessibleDescription(
+        "Comes with Savage 110; mounts on Midwest rail, already here",
+      );
+      expect(await box("Midwest rail")).not.toBeChecked();
+      await user.click(importButton(2));
+      await waitFor(() => expect(importDatabaseService.checkImport).toHaveBeenCalled());
+      expect(vi.mocked(importDatabaseService.checkImport).mock.calls[0][2]).toEqual([
+        { kind: "firearm", backupId: 19, how: "new" },
+        { kind: "accessory", backupId: 113, how: "new" },
+      ]);
+    });
+
+    it("leaves the optic out when it is unticked", async () => {
+      const { user } = setup();
+      await user.click(await box("Savage 110"));
+      await user.click(await box("Trijicon ACOG"));
+      expect(await box("Trijicon ACOG")).not.toBeChecked();
+      await user.click(importButton(1));
+      await waitFor(() => expect(importDatabaseService.checkImport).toHaveBeenCalled());
+      expect(vi.mocked(importDatabaseService.checkImport).mock.calls[0][2]).toEqual([
+        { kind: "firearm", backupId: 19, how: "new" },
+      ]);
+    });
+  });
+
   it("sends the answer for an already-here record, after a confirmation that names what is replaced", async () => {
     vi.mocked(importDatabaseService.checkImport).mockResolvedValue({
       ...NOTHING_TO_ASK,

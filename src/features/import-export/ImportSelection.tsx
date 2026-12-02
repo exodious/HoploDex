@@ -150,12 +150,16 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
     };
   }, [scope, source.sourceId, query, kind, hideHere]);
 
-  // A mounted item comes with its host unless it was unticked, at every depth
-  // (032 FR-012); one that is already here or blocked is never brought in with
-  // it, and neither is anything it carries.
+  // A mounted item comes with its firearm unless it was unticked, at every
+  // depth (032 FR-012). One already here or blocked is not brought in, but what
+  // it carries still is: it mounts on the record here, or arrives unmounted.
   const itemsOf = (host: ImportRow): ImportRow[] =>
     host.items.flatMap((item) =>
-      item.status === "new" && !itemsOff.has(keyOf(item)) ? [item, ...itemsOf(item)] : [],
+      item.status !== "new"
+        ? itemsOf(item)
+        : itemsOff.has(keyOf(item))
+          ? []
+          : [item, ...itemsOf(item)],
     );
   const picked = [...chosen.values()];
   const total = picked.length + picked.reduce((n, row) => n + itemsOf(row).length, 0);
@@ -323,24 +327,36 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
   // hosts above a deeper item, so a search hit on it shows where it sits (032 FR-012).
   function nestedItems(host: ImportRow, included: boolean, trail: string[]) {
     if (host.items.length === 0) return null;
+    const top = trail[0];
+    const path = trail.length > 1 ? `On ${trail.join(" > ")}` : null;
+    const via =
+      trail.length === 1 || host.status === "new"
+        ? null
+        : host.status === "here"
+          ? `mounts on ${host.label}, already here`
+          : `arrives unmounted, ${host.label} can't be imported`;
     return (
       <ul className="hd-checklist__nested" aria-label={`Mounted on ${host.label}`}>
         {host.items.map((item) => {
-          const on = included && item.status === "new" && !itemsOff.has(keyOf(item));
-          const path = trail.length > 1 ? `On ${trail.join(" > ")}` : null;
-          const hint = included
-            ? [rowHint(item), path].filter(Boolean).join(" · ")
-            : [`Comes with ${host.label} when you choose it`, path].filter(Boolean).join(" · ");
+          const isNew = item.status === "new";
+          const on = included && isNew && !itemsOff.has(keyOf(item));
+          const hint = !isNew
+            ? rowHint(item)
+            : via
+              ? `Comes with ${top}${included ? "" : " when you choose it"}; ${via}`
+              : [included ? rowHint(item) : `Comes with ${host.label} when you choose it`, path]
+                  .filter(Boolean)
+                  .join(" · ");
           return (
             <li key={keyOf(item)}>
               <Checkbox
                 label={item.label}
                 hint={hint}
                 checked={on}
-                disabled={!included || item.status !== "new"}
+                disabled={!included || !isNew}
                 onCheckedChange={(value) => tickItem(item, value)}
               />
-              {nestedItems(item, on, [...trail, item.label])}
+              {nestedItems(item, isNew ? on : included, [...trail, item.label])}
             </li>
           );
         })}

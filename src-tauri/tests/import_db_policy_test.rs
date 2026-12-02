@@ -367,6 +367,53 @@ fn a_host_already_here_by_serial_takes_the_item() {
     assert_eq!(mounted_on(&world, "Leupold").as_deref(), Some("colt"));
 }
 
+// 032 FR-012: an item whose host is an accessory already here (the same
+// identifier) is mounted on it, and the check says nothing is left unmounted.
+#[test]
+fn an_item_is_mounted_on_an_accessory_host_already_here() {
+    let world = World::new();
+    let other = Other::make(&world, "Chain", &other_passphrase(), |conn| {
+        let colt = seed::firearm(conn, "Colt", "Python", "A100");
+        let rail = seed::accessory(conn, "Midwest", "Rail");
+        let optic = seed::accessory(conn, "Trijicon", "ACOG");
+        seed::mount(conn, RecordRef::Accessory(rail), RecordRef::Firearm(colt));
+        seed::mount(conn, RecordRef::Accessory(optic), RecordRef::Accessory(rail));
+    });
+    let source = open_typed(&world, &other).source_id;
+    let rail = backup_id(&world, source, Kind::Accessory, "Midwest");
+    let optic = backup_id(&world, source, Kind::Accessory, "Trijicon");
+    apply(
+        &world,
+        source,
+        &[choice(Kind::Accessory, rail, How::New)],
+        &ImportAnswers::default(),
+        false,
+    )
+    .unwrap();
+
+    let choices = [choice(Kind::Accessory, optic, How::New)];
+    let checked = check(&world, source, &choices);
+    let result = apply(&world, source, &choices, &ImportAnswers::default(), false).unwrap();
+
+    assert!(checked.unmounted.is_empty());
+    assert_eq!(result.mounts, 1);
+    let host: String = world
+        .session
+        .read(world.id(), |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT h.make FROM mounts m
+                     JOIN accessories a ON a.id = m.item_accessory_id
+                     JOIN accessories h ON h.id = m.host_accessory_id WHERE a.make = 'Trijicon'",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(host, "Midwest");
+}
+
 // 032 FR-012: an item whose host was added as new (an identifier of its own) is mounted on it.
 #[test]
 fn an_item_is_mounted_on_a_host_added_as_new() {
