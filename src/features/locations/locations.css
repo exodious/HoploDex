@@ -33,3 +33,10 @@
   overflow-y: auto;
   list-style: none;
 }
+
+.hd-locations__coverage {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}

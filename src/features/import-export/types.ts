@@ -37,6 +37,8 @@ export interface ImportTemplateResult {
   accessorySpreadsheetPath: string | null;
   /** Null for a workbook (016 FR-001). */
   policySpreadsheetPath: string | null;
+  /** Null for a workbook (029 FR-012). */
+  storageLocationSpreadsheetPath: string | null;
 }
 
 /** `get_export_scope`'s input (006 FR-020). */
@@ -56,6 +58,8 @@ export interface ExportScope {
   includesRegistration: boolean;
   /** 006 FR-021: the scope holds an accessory. */
   includesAccessories: boolean;
+  /** 029 FR-013: the scope holds a storage location, with its name and notes. */
+  includesStorageLocations: boolean;
 }
 
 export interface ExportResult {
@@ -66,10 +70,14 @@ export interface ExportResult {
   /** The policy CSV file (016 FR-001); null for a workbook, and when no policy
    * is exported. */
   policySpreadsheetPath: string | null;
+  /** The storage locations CSV file (029 FR-012); null for a workbook, and
+   * when no location is exported. */
+  storageLocationSpreadsheetPath: string | null;
   photosFolderPath: string;
   exportedFirearmCount: number;
   exportedAccessoryCount: number;
   exportedPolicyCount: number;
+  exportedStorageLocationCount: number;
   /** Firearm and accessory photos together. */
   exportedPhotoCount: number;
   documentsFolderPath: string;
@@ -94,7 +102,7 @@ export interface ImportProgress {
 }
 
 /** Which table a report entry's row is in; `row` counts within it. */
-export type ImportTable = "firearms" | "accessories" | "policies";
+export type ImportTable = "firearms" | "accessories" | "policies" | "storagelocations";
 
 export interface RowError {
   table: ImportTable;
@@ -162,6 +170,8 @@ export interface ImportResult {
   importedAccessoryCount: number;
   /** The policy rows among `importedCount` (016 FR-013). */
   importedPolicyCount: number;
+  /** 029 FR-012: the storage locations the import made. */
+  importedStorageLocationCount: number;
   updatedCount: number;
   skippedCount: number;
   rowErrors: RowError[];

@@ -51,6 +51,9 @@ function exportedCounts(result: ExportResult): string {
     ...(result.exportedPolicyCount > 0
       ? [counted(result.exportedPolicyCount, "insurance policy", "insurance policies")]
       : []),
+    ...(result.exportedStorageLocationCount > 0
+      ? [counted(result.exportedStorageLocationCount, "storage location", "storage locations")]
+      : []),
     counted(result.exportedPhotoCount, "photo", "photos"),
     counted(result.exportedDocumentCount, "document", "documents"),
   ];
@@ -218,6 +221,7 @@ function ExportForm({
   const includesRegistration = chosen === "unknown" || (chosen?.includesRegistration ?? false);
   const includesAccessories = chosen === "unknown" || (chosen?.includesAccessories ?? false);
   const includesPolicies = chosen === "unknown" || (chosen?.policyCount ?? 0) > 0;
+  const includesLocations = chosen === "unknown" || (chosen?.includesStorageLocations ?? false);
   const countsOf = (state: ScopeState) =>
     state && state !== "unknown" ? ` (${scopeCounts(state)})` : "";
 
@@ -270,7 +274,9 @@ function ExportForm({
           <dl className="hd-paths">
             <div>
               <dt>
-                {result.accessorySpreadsheetPath || result.policySpreadsheetPath
+                {result.accessorySpreadsheetPath ||
+                result.policySpreadsheetPath ||
+                result.storageLocationSpreadsheetPath
                   ? "Firearms"
                   : "Spreadsheet"}
               </dt>
@@ -286,6 +292,12 @@ function ExportForm({
               <div>
                 <dt>Policies</dt>
                 <dd>{result.policySpreadsheetPath}</dd>
+              </div>
+            )}
+            {result.storageLocationSpreadsheetPath && (
+              <div>
+                <dt>Storage locations</dt>
+                <dd>{result.storageLocationSpreadsheetPath}</dd>
               </div>
             )}
             <div>
@@ -392,6 +404,8 @@ function ExportForm({
             .
             {includesPolicies &&
               " Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents."}
+            {includesLocations &&
+              " So do your storage locations, with their names and notes, and where each firearm and accessory is kept."}
           </span>
         </p>
 

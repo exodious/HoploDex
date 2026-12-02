@@ -30,7 +30,7 @@ export function expiryLabel(
  * today, if any. */
 export function blanketAt(
   summary: ValueSummary | null,
-  location: number | null,
+  location: number | null | undefined,
 ): BlanketSummary | null {
   const covering = summary?.coveringByLocation.find(
     (c) => c.storageLocationId === (location ?? null),

@@ -1,7 +1,9 @@
 import { useState } from "react";
-import { Button, Icon } from "../../components";
+import { Badge, Button, Icon, InsuranceWarningBadge } from "../../components";
 import { formatDollars } from "../../lib/money";
 import { useCollection, useStorageLocations } from "../app/collectionStore";
+import { useNavigation } from "../app/navigation";
+import { blanketAt } from "../insurance/coverage";
 import { describeCounts } from "../mounts/recordCounts";
 import { AddToLocationDialog } from "./AddToLocationDialog";
 import { DeleteLocationDialog } from "./DeleteLocationDialog";
@@ -11,6 +13,35 @@ import { NO_STORAGE_LOCATION } from "./types";
 import type { LocationSummary } from "./types";
 import "../browse/collection.css";
 import "./locations.css";
+
+/** The unscheduled policy covering a place: its name, linking to its page, and
+ * a badge when it doesn't say where it applies; or that none does (029 FR-002). */
+function CoveringPolicy({ location }: { location: number | null }) {
+  const { summary } = useCollection();
+  const { open } = useNavigation();
+  const covering = blanketAt(summary, location);
+  if (!covering) {
+    return (
+      <Badge tone="warn" icon="alert">
+        No unscheduled coverage
+      </Badge>
+    );
+  }
+  return (
+    <>
+      <button
+        type="button"
+        className="hd-link"
+        onClick={() => open({ page: "policy", id: covering.policyId })}
+      >
+        {covering.policyName}
+      </button>
+      {covering.coversEveryStorageLocation == null && (
+        <InsuranceWarningBadge kind="locations_not_recorded" />
+      )}
+    </>
+  );
+}
 
 /** Where the collection is kept (029 FR-002): every storage location with what
  * is kept there and its value, and the actions on each. Records with no location
@@ -87,6 +118,9 @@ export function StorageLocationsPage() {
             <th scope="col" className="hd-table__num hd-col--value">
               Value
             </th>
+            <th scope="col" className="hd-col--coverage">
+              Unscheduled coverage
+            </th>
             <th scope="col" className="hd-col--actions">
               <span className="hd-sr-only">Actions</span>
             </th>
@@ -111,6 +145,11 @@ export function StorageLocationsPage() {
                 )}
               </td>
               <td className="hd-table__num hd-num">{formatDollars(location.value)}</td>
+              <td>
+                <div className="hd-locations__coverage">
+                  <CoveringPolicy location={location.id} />
+                </div>
+              </td>
               <td>
                 <div className="hd-locations__actions">
                   <Button size="sm" variant="secondary" onClick={() => setFilling(location)}>
@@ -148,6 +187,11 @@ export function StorageLocationsPage() {
                 })}
               </td>
               <td className="hd-table__num hd-num">{formatDollars(unassigned.value)}</td>
+              <td>
+                <div className="hd-locations__coverage">
+                  <CoveringPolicy location={null} />
+                </div>
+              </td>
               <td />
             </tr>
           )}

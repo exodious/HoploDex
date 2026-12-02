@@ -86,6 +86,7 @@ const TABLE_NAMES: Record<ImportTable, string> = {
   firearms: "Firearms",
   accessories: "Accessories",
   policies: "Policies",
+  storagelocations: "Storage locations",
 };
 
 /** "Accessories, row 4": every report entry names its table (006 FR-022). */
@@ -182,7 +183,12 @@ function conflictHeading(conflicts: ImportConflict[]): string {
 
 function tableCounts(rows: { table: ImportTable }[]): Record<ImportTable, number> {
   const of = (table: ImportTable) => rows.filter((row) => row.table === table).length;
-  return { firearms: of("firearms"), accessories: of("accessories"), policies: of("policies") };
+  return {
+    firearms: of("firearms"),
+    accessories: of("accessories"),
+    policies: of("policies"),
+    storagelocations: of("storagelocations"),
+  };
 }
 
 /** "2 firearms and 1 insurance policy": rows counted by table, in report
@@ -285,12 +291,12 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
   );
 }
 
-/** One firearm table, one accessory table and one policy table (006 FR-022,
- * 016 FR-007): the backend stops on a fourth file, so the picker never offers
- * one. */
-const MAX_IMPORT_FILES = 3;
+/** One firearm table, one accessory table, one policy table and one storage
+ * locations table (006 FR-022, 016 FR-007, 029 FR-012): the backend stops on a
+ * fifth file, so the picker never offers one. */
+const MAX_IMPORT_FILES = 4;
 const TOO_MANY_FILES =
-  "An import takes at most three files: one of firearms, one of accessories and one of insurance policies. Nothing was added.";
+  "An import takes at most four files: one of firearms, one of accessories, one of insurance policies and one of storage locations. Nothing was added.";
 
 function ImportFlow({ onClose }: { onClose: () => void }) {
   const sessionScope = useSessionScope();
@@ -481,8 +487,8 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
               disabled={full || importing}
               hint={
                 full
-                  ? "Three files chosen, the most one import takes. Remove one to choose another."
-                  : "Choose one file, or the firearm, accessory and policy files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on."
+                  ? "Four files chosen, the most one import takes. Remove one to choose another."
+                  : "Choose one file, or the firearm, accessory, policy and storage location files together. Rows that match a firearm, accessory or policy you already have are held for you to decide on."
               }
             />
             {files.length > 0 && (
@@ -579,6 +585,9 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
           />
           {conflicts.length > 0 && <Tally value={conflicts.length} label="need a decision" warn />}
           {result.warnings.length > 0 && <Tally value={result.warnings.length} label="warnings" />}
+          {result.importedStorageLocationCount > 0 && (
+            <Tally value={result.importedStorageLocationCount} label="locations added" />
+          )}
           {resolvedCount != null && <Tally value={resolvedCount} label="resolved" />}
         </div>
         <p className="hd-sr-only">
@@ -589,6 +598,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
                 result.importedCount - result.importedAccessoryCount - result.importedPolicyCount,
               accessories: result.importedAccessoryCount,
               policies: result.importedPolicyCount,
+              storagelocations: 0,
             },
             reported,
           )}
