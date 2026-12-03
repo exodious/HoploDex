@@ -81,8 +81,9 @@ button, which `dialog-input.ps1 -Locate Cancel` finds by its control id, not by
 where it is drawn. With more than one worker on Windows another worker's app
 can be at that point, so there `dialog-input.ps1 -Click Cancel` sends the
 dialog the `WM_COMMAND` (`IDCANCEL`, `BN_CLICKED`) its Cancel button sends
-when clicked, which needs no activation, as `BM_CLICK` would. One test clicks the main window with the real pointer while
-the dialog is up, and checks that the page sees nothing until the dialog has
+when clicked, which, unlike `BM_CLICK`, works whether the dialog is active
+or not. One test clicks the main window with the real pointer while the
+dialog is up, and checks that the page sees nothing until the dialog has
 gone: XTest on Linux, `real_input.swift`'s `click` on macOS (`macInput.ts`'s
 `clickAt`), `real_input.ps1`'s `click` on Windows. Such a click goes to
 whatever window is at that point of the screen, not to the app's process, so
