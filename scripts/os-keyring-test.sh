@@ -63,7 +63,8 @@ fi
 if [ "$e2e" = 1 ]; then
   cd "$ROOT"
   # Not exec: the trap above restores the keychains when the run ends.
-  npm run build
+  # HOPLODEX_E2E_PREBUILT=1: the app was built elsewhere and copied in (the Linux VM).
+  [ "${HOPLODEX_E2E_PREBUILT:-}" = 1 ] || npm run build
   npm run test:e2e -- "$@"
   exit
 fi

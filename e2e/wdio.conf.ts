@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { SevereServiceError } from "webdriverio";
 import { SCREENSHOT_WINDOW, screenshotsEnabled } from "./support/screenshots";
-import { assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
+import { application, assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
 import { readStoreShots } from "./screenshots/storeShots";
 import { buildApp } from "./support/build";
 import { startDisplay, stopDisplay } from "./support/display";
@@ -172,6 +172,16 @@ export const config: WebdriverIO.Config = {
       } catch (error) {
         console.error(error);
         throw new SevereServiceError("building and installing the Flatpak check variant failed");
+      }
+      return;
+    }
+    // The real-keychain journey on a machine with no build toolchain (the Linux
+    // VM) runs the `keychain-check` binary built elsewhere and copied in.
+    if (keychainRun && process.env.HOPLODEX_E2E_PREBUILT === "1") {
+      if (!fs.existsSync(application)) {
+        throw new SevereServiceError(
+          `HOPLODEX_E2E_PREBUILT is set, but there is no app at ${application}`,
+        );
       }
       return;
     }
