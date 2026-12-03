@@ -90,6 +90,11 @@ First check pull request 320's state (`gh pr view 320 --json state`), since T034
 - [X] T037 [P] [US1] Add the locking case to `e2e/specs/locking.e2e.ts`: with the selection screen open a manual lock then unlock leaves no source and no window, and nothing imported
 - [X] T038 [P] [US1] Add the screens to `e2e/screenshots/screens.e2e.ts`: the source choice, the selection screen with a search in progress over a database of a few hundred records, and the policies step
 
+## Phase 6a: Storage locations (029, owner "2 B+D", 2026-12-03)
+
+- [X] T053 [US3] Write `src-tauri/tests/import_db_locations_test.rs` first (032 FR-021): a place matched by uid (a copy of this database), by name ignoring case, not matched (arrives without it, none made, the check and the result say which place), a policy with some of its places here and with none, and a Replace that keeps the record's own place.
+- [X] T054 [US3] Match locations by name after uid for an import only: `compare_with` takes `locations_by_name` (`Plan.by_name`), `compare::location_here` and `locations_by_id`'s `names_from`, `restore_policy` and `change_policy` take the source; write the notes in `services/import_db/apply.rs` (`places`, `policy_places`).
+
 ## Phase 7: Close-out and pull request
 
 - [X] T039 [P] Update `docs/attack-surface.md` as plan.md's "Attack surface" says (`ipc-commands`, `database-files`, `paths`, `key-passphrase`, `plaintext-lifetime`, `logging`, each with **Code**, **Ask**, **Since: 032**), so `scripts/attack-surface.mjs` passes

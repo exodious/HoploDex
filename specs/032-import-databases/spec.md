@@ -67,6 +67,15 @@ The options as put to the owner (the one chosen first):
 - **P2. A mounted item only comes with its firearm?** Chosen **A**: "only with its firearm. Simple, and keeps the list short." (Not B: "also listed on its own, arriving unmounted (or mounted on the matching firearm here, when it has one)".) _Note, for the record: this narrows Q5A's "an item whose host is neither copied nor already here arrives unmounted" to a host that is copied; an item whose host is already here and not chosen can't be chosen by itself. The owner chose this knowing the option's text; a clarification of the overlap was sent to Firstmate (2026-12-02) and nothing has come back to change it._
 - **P3. An unticked already-here record means keep what is here?** Chosen **A**: "as described. Because nothing is chosen at first, Keep existing is simply leaving a record unticked; ticking it asks Replace existing or Add as new (3A's three choices, with the third one a choice you make by ticking). The button stays off until each ticked one has an answer." (Not B: "every already-here row shows a select from the start".)
 
+### Session 2026-12-03 (storage locations)
+
+Storage locations (spec 029, merged after this spec was written) gave every place a permanent hidden identifier, and a record or policy now names where it is kept or applies. An import carries them through 031's restore path, which matches a location by that identifier and, finding none here, leaves the record without one (029 FR-016). The question put to the owner (Firstmate's relay) was what an import should do with another database's locations, which have their own ids and identifiers: A leave it (match by identifier only, say nothing), B match by identifier, else by name, else none, and say so, C also create the missing locations, D like B but never create and name each record or policy that arrived without its place. Their answer, verbatim:
+
+> 2 B+D
+
+How it was read (Firstmate's note): a copied record's and a copied policy's locations match by identifier, then by exact name (trimmed, ignoring case, per 029 FR-001), else none; a location is never created; the import check and the result list each record and policy that arrived without its place and why, in the existing notes like the unmounted notes; a policy left with no locations is "Locations not recorded"; a Replace keeps the existing record's own location and a mounted item follows its host, as now. See FR-021.
+
+
 ## User Scenarios & Testing *(mandatory)*
 
 ### User Story 1 - Copy records from another database (Priority: P1)
@@ -173,6 +182,7 @@ A copied firearm was scheduled on a policy that only the other database has, and
 - **FR-018**: Opening, listing, searching and saving MUST NOT block the window; whatever can take over a second shows progress, does not count as idle time (003 FR-034) and is stopped safely by a lock or sleep (031 FR-028).
 - **FR-019**: This feature adds no limit of its own (Q8): no cap on the records chosen at once, on sizes or on time, beyond the limits records already have (50 photos, 50 documents, 1 GiB per record) and 031's five open sources. The one limit the owner set is how many rows a list draws at once, 200 (FR-009, P1); it caps what is drawn, not what can be chosen or imported.
 - **FR-020**: This feature MUST NOT change the schema, the open database's passphrase, settings or backup settings, or the other database's passphrase, settings or backups.
+- **FR-021**: A copied record's storage location and the locations a copied policy applies at MUST be matched here by the location's own identifier, then by its name (trimmed, ignoring A to Z case, 029 FR-001), else not matched; the other database's integer ids MUST NOT be used, and a location MUST NOT be created. A record with no match arrives with no location, and a policy left with none of its locations is "Locations not recorded" (029 FR-014). The check and the result MUST say, in their notes, which record or policy arrived without which place (for example "Colt Python: Home safe is not here, so it has no location."). A Replace keeps the record's own location, and an item that arrives mounted takes its host's (owner, 2026-12-03, "2 B+D").
 
 ### Key Entities
 

@@ -25,7 +25,9 @@ use crate::models::restore::{
 use crate::services::entry_text::EntryField;
 use crate::services::mounts;
 use crate::services::restore::apply::apply_with;
-use crate::services::restore::compare::{Action, Plan, compare_with, id_by_uid, uid_of};
+use crate::services::restore::compare::{
+    Action, Plan, compare_with, id_by_uid, location_here, location_name, record_map, uid_of,
+};
 use crate::services::suggestions::{self, FieldVocabulary};
 
 /// Whether a run saves (and refuses what it can't) or only reports.
@@ -265,6 +267,7 @@ impl Run<'_> {
             self.today,
             &resolve,
             how == How::AddAsNew,
+            true,
         )?;
         let mut answers = Answers::default();
         let chosen: HashSet<String>;
@@ -298,6 +301,9 @@ impl Run<'_> {
                 }
             }
             snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            if kind == Kind::Policy {
+                notes.extend(self.policy_places(&item.label, &plan.backup)?);
+            }
         } else {
             if let Some(reason) = plan.public.refusal.clone() {
                 return self.refuse(&item.label, reason);
@@ -319,6 +325,10 @@ impl Run<'_> {
             }
             self.insurance(&plan, &item.label, &mut answers)?;
             self.unmounted(&plan.public, &item.label);
+            notes.extend(self.places(&plan, &item.label)?);
+            if kind == Kind::Policy {
+                notes.extend(self.policy_places(&item.label, &plan.backup)?);
+            }
             chosen = plan
                 .actions
                 .iter()
@@ -410,7 +420,73 @@ impl Run<'_> {
             let reason = question.reason.clone().unwrap_or_default();
             return self.refuse(label, reason);
         }
+        if answers.insurance == Some(InsuranceAnswer::AlsoRestorePolicy) {
+            let map = record_map(self.source, Kind::Policy, coverage.backup_policy)?;
+            let notes = self.policy_places(&question.policy_name, &map)?;
+            self.check.notes.extend(notes);
+        }
         Ok(())
+    }
+
+    /// Where a copied record was kept, when no location here has its uid or its
+    /// name: it arrives with no location, and a note says which place and why
+    /// (032 FR-011; owner "2 B+D"). An item that arrives mounted takes its host's.
+    fn places(&self, plan: &Plan, label: &str) -> Result<Option<String>, CommandError> {
+        if plan.kind == Kind::Policy {
+            return Ok(None);
+        }
+        let mounted =
+            plan.actions.iter().any(|(_, action)| matches!(action, Action::Mount(Some(_))))
+                && !self.check.unmounted.iter().any(|line| line.starts_with(label));
+        let Some(Value::String(uid)) = plan.backup.get("storageLocationUid") else {
+            return Ok(None);
+        };
+        if mounted || location_here(self.conn, Some(self.source), uid)?.is_some() {
+            return Ok(None);
+        }
+        let place = location_name(self.source, uid).unwrap_or_default();
+        Ok(Some(format!("{label}: {place} is not here, so it has no location.")))
+    }
+
+    /// Which of the places a policy applies at are not here, by uid or name, and
+    /// what becomes of it: left out, or "Locations not recorded" when none is
+    /// (032 FR-011; 029 FR-014).
+    fn policy_places(
+        &self,
+        name: &str,
+        map: &serde_json::Map<String, Value>,
+    ) -> Result<Option<String>, CommandError> {
+        if map.get("coversEveryStorageLocation").and_then(Value::as_bool) != Some(false) {
+            return Ok(None);
+        }
+        let mut gone = Vec::new();
+        let mut kept = 0;
+        for uid in map
+            .get("storageLocationUids")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+        {
+            if location_here(self.conn, Some(self.source), uid)?.is_some() {
+                kept += 1;
+            } else {
+                gone.push(location_name(self.source, uid).unwrap_or_default());
+            }
+        }
+        if gone.is_empty() {
+            return Ok(None);
+        }
+        gone.sort();
+        let names = gone.join(", ");
+        let (is, it) = if gone.len() == 1 { ("is", "it is") } else { ("are", "they are") };
+        Ok(Some(if kept == 0 {
+            format!(
+                "{name}: it applies at {names}, which {is} not here, so its locations are not recorded."
+            )
+        } else {
+            format!("{name}: it also applies at {names}, which {is} not here, so {it} left out.")
+        }))
     }
 
     /// An item whose host is neither chosen nor here arrives unmounted (032 FR-012).

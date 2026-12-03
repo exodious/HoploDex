@@ -222,6 +222,9 @@ pub struct Plan {
     /// Bring the record in under an identifier of its own, not the source's
     /// (032 "Add as new").
     pub fresh_uid: bool,
+    /// A location is also matched by its name when no location here has its
+    /// uid (032 FR-011): an import's, never a restore's.
+    pub by_name: bool,
     pub kind: Kind,
     pub mode: Mode,
     pub current_id: Option<i64>,
@@ -241,13 +244,15 @@ pub fn compare(
     target: &RestoreTarget,
     today: &str,
 ) -> Result<Plan, CommandError> {
-    compare_with(conn, source, target, today, &|kind, uid| id_by_uid(conn, kind, uid), false)
+    compare_with(conn, source, target, today, &|kind, uid| id_by_uid(conn, kind, uid), false, false)
 }
 
 /// [`compare`] with the way a source record's identifier is found here, and, for
 /// an import, a record that is here already taken as a new one (`as_new`) or
 /// named by both its ids (`record_id` and `backup_id`: a match the import found
-/// by its serial number or name, whose identifier differs).
+/// by its serial number or name, whose identifier differs). An import also
+/// matches a location by its name when no location here has its uid
+/// (`locations_by_name`, 032 FR-011).
 pub fn compare_with(
     conn: &Connection,
     source: &Connection,
@@ -255,6 +260,7 @@ pub fn compare_with(
     today: &str,
     resolve: Resolve,
     as_new: bool,
+    locations_by_name: bool,
 ) -> Result<Plan, CommandError> {
     let kind = target.kind;
     let (current_id, backup_id, mode) = match (target.record_id, target.backup_id) {
@@ -299,6 +305,7 @@ pub fn compare_with(
     };
     let mut builder = Builder {
         resolve,
+        by_name: locations_by_name,
         conn,
         source,
         kind,
@@ -346,6 +353,7 @@ pub fn compare_with(
     } = builder;
     Ok(Plan {
         fresh_uid: as_new,
+        by_name: locations_by_name,
         kind,
         mode,
         current_id,
@@ -406,6 +414,7 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
     };
     Ok(Plan {
         fresh_uid: false,
+        by_name: false,
         kind,
         mode: Mode::Changed,
         current_id: Some(id),
@@ -421,6 +430,7 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
 
 struct Builder<'a> {
     resolve: Resolve<'a>,
+    by_name: bool,
     conn: &'a Connection,
     source: &'a Connection,
     kind: Kind,
@@ -825,7 +835,7 @@ impl Builder<'_> {
         backup_policy: i64,
     ) -> Result<(bool, Option<String>), CommandError> {
         let mut map = record_map(self.source, Kind::Policy, backup_policy)?;
-        locations_by_id(self.conn, Kind::Policy, &mut map)?;
+        locations_by_id(self.conn, self.by_name.then_some(self.source), Kind::Policy, &mut map)?;
         let input: crate::models::insurance_policy::InsurancePolicyInput =
             serde_json::from_value(Value::Object(map)).map_err(|_| {
                 CommandError::new("INTERNAL_ERROR", "That policy couldn't be read from the backup.")
@@ -1079,8 +1089,37 @@ fn location_id(conn: &Connection, uid: &str) -> Result<Option<i64>, CommandError
     .map_err(CommandError::from_db)
 }
 
+/// The location here a name stands for: the one whose name is the same once
+/// trimmed and ignoring A to Z case (029 FR-001).
+fn location_id_by_name(conn: &Connection, name: &str) -> Result<Option<i64>, CommandError> {
+    conn.query_row(
+        "SELECT id FROM storage_locations WHERE trim(name) = trim(:name) COLLATE NOCASE",
+        named_params! { ":name": name },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+/// The location here for a uid of the other database: the one with that uid,
+/// else, when `names_from` is the other database, the one with the same name as
+/// the place it names there (032 FR-011).
+pub fn location_here(
+    conn: &Connection,
+    names_from: Option<&Connection>,
+    uid: &str,
+) -> Result<Option<i64>, CommandError> {
+    if let Some(id) = location_id(conn, uid)? {
+        return Ok(Some(id));
+    }
+    match names_from.and_then(|source| location_name(source, uid)) {
+        Some(name) => location_id_by_name(conn, &name),
+        None => Ok(None),
+    }
+}
+
 /// A location's name in `conn`, by its uid.
-fn location_name(conn: &Connection, uid: &str) -> Option<String> {
+pub fn location_name(conn: &Connection, uid: &str) -> Option<String> {
     conn.query_row(
         "SELECT name FROM storage_locations WHERE uid = :uid",
         named_params! { ":uid": uid },
@@ -1127,12 +1166,13 @@ fn locations_by_uid(
 /// with `mark_locations_unrecorded`.
 pub fn locations_by_id(
     conn: &Connection,
+    names_from: Option<&Connection>,
     kind: Kind,
     map: &mut Map<String, Value>,
 ) -> Result<bool, CommandError> {
     if kind != Kind::Policy {
         let id = match map.remove("storageLocationUid") {
-            Some(Value::String(uid)) => location_id(conn, &uid)?,
+            Some(Value::String(uid)) => location_here(conn, names_from, &uid)?,
             _ => None,
         };
         map.insert("storageLocationId".into(), id.map_or(Value::Null, Value::from));
@@ -1141,7 +1181,7 @@ pub fn locations_by_id(
     let mut ids = Vec::new();
     if let Some(Value::Array(uids)) = map.remove("storageLocationUids") {
         for uid in uids.iter().filter_map(Value::as_str) {
-            ids.extend(location_id(conn, uid)?);
+            ids.extend(location_here(conn, names_from, uid)?);
         }
     }
     let unscheduled = map.get("blanketCoverageLimit").is_some_and(|limit| !limit.is_null());

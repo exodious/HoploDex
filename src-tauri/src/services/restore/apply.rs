@@ -126,12 +126,12 @@ fn run(
     };
     let (id, owner) = match (plan.kind, plan.current_id) {
         (Kind::Policy, None) => {
-            let id = restore_policy(conn, source, plan.backup_id, false)?;
+            let id = restore_policy(conn, source, plan.backup_id, false, plan.by_name)?;
             bump(&mut counts, "policy");
             (id, DocumentOwner::Policy(id))
         }
         (Kind::Policy, Some(id)) => {
-            change_policy(conn, plan, chosen, id)?;
+            change_policy(conn, source, plan, chosen, id)?;
             (id, DocumentOwner::Policy(id))
         }
         (kind, None) => {
@@ -231,7 +231,8 @@ fn coverage_target(
         Standing::GoneEnded => (None, None),
         Standing::GoneActive => match answers.insurance {
             Some(InsuranceAnswer::AlsoRestorePolicy) => {
-                let policy = restore_policy(conn, source, coverage.backup_policy, true)?;
+                let policy =
+                    restore_policy(conn, source, coverage.backup_policy, true, plan.by_name)?;
                 bump(counts, "policy");
                 (Some(policy), coverage.amount)
             }
@@ -247,9 +248,10 @@ pub(crate) fn restore_policy(
     source: &Connection,
     backup_policy: i64,
     with_documents: bool,
+    by_name: bool,
 ) -> Result<i64, CommandError> {
     let mut map = record_map(source, Kind::Policy, backup_policy)?;
-    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
+    let unrecorded = locations_by_id(conn, by_name.then_some(source), Kind::Policy, &mut map)?;
     let uid = uid_of(source, Kind::Policy, backup_policy)?.unwrap_or_default();
     let created_at = map.get("createdAt").cloned();
     let input: InsurancePolicyInput = serde_json::from_value(Value::Object(map)).map_err(|_| {
@@ -348,7 +350,7 @@ fn bring_back(
     let mut map = plan.backup.clone();
     // Its storage location is the one here with the backup's uid, else none
     // (029 FR-016).
-    locations_by_id(conn, plan.kind, &mut map)?;
+    locations_by_id(conn, plan.by_name.then_some(source), plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     map.insert("mountedOn".into(), Value::Null);
     if let Some(nickname) = &answers.nickname {
@@ -424,7 +426,7 @@ fn change_record(
     id: i64,
 ) -> Result<(), CommandError> {
     let mut map = overlay(plan, chosen);
-    locations_by_id(conn, plan.kind, &mut map)?;
+    locations_by_id(conn, plan.by_name.then_some(source), plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     if let Some(host) = chosen_mount(conn, plan, chosen)? {
         map.insert(
@@ -509,12 +511,13 @@ fn keep_disposition(
 
 fn change_policy(
     conn: &Connection,
+    source: &Connection,
     plan: &Plan,
     chosen: &HashSet<String>,
     id: i64,
 ) -> Result<(), CommandError> {
     let mut map = overlay(plan, chosen);
-    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
+    let unrecorded = locations_by_id(conn, plan.by_name.then_some(source), Kind::Policy, &mut map)?;
     let input: InsurancePolicyInput = parse(map)?;
     insurance::ops::update_policy(conn, id, &input)?;
     if unrecorded {
