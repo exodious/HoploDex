@@ -3,7 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "../../test/sessionScope";
 import { GroupedTable } from "./GroupedTable";
-import { captureAnchor, restoreAnchor } from "./scrollAnchor";
+import { captureAnchor, clearPendingAnchor, restoreAnchor } from "./scrollAnchor";
 import type { TableColumn, TableGroup } from "./GroupedTable";
 
 // Issue #109: only the rows near the viewport are drawn. jsdom has no layout, so
@@ -132,6 +132,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  clearPendingAnchor();
   vi.restoreAllMocks();
 });
 
@@ -420,6 +421,44 @@ describe("GroupedTable measured heights (issue #109)", () => {
     await waitFor(() => expect(screen.getByText("Item 501")).toBeInTheDocument());
     const top = screen.getByText("Item 501").closest("tr")!.getBoundingClientRect().top;
     expect(top).toBeCloseTo(-10, 0);
+  });
+
+  it("goes back to the row when the list is drawn after the page asked for it", async () => {
+    rowHeight = tall;
+    let fellBack = 0;
+    expect(restoreAnchor({ key: 500, offset: -50 }, () => (fellBack += 1))).toBe(true);
+    scrolled = 0;
+    render(ungrouped());
+    await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
+    const top = screen.getByText("Item 500").closest("tr")!.getBoundingClientRect().top;
+    expect(top).toBeCloseTo(-50, 0);
+    expect(fellBack).toBe(0);
+  });
+
+  it("goes to where the page was when the list drawn later has no such row", async () => {
+    let fellBack = 0;
+    expect(restoreAnchor({ key: 5000, offset: 0 }, () => (fellBack += 1))).toBe(true);
+    render(ungrouped());
+    expect(fellBack).toBe(1);
+  });
+
+  it("does not take the page back once the person has scrolled", async () => {
+    rowHeight = tall;
+    restoreAnchor({ key: 500, offset: 0 });
+    window.dispatchEvent(new Event("wheel"));
+    render(ungrouped());
+    await act(async () => {});
+    expect(screen.queryByText("Item 500")).not.toBeInTheDocument();
+    expect(scrolled).toBe(0);
+  });
+
+  it("does not wait for a list once the page is left", async () => {
+    rowHeight = tall;
+    restoreAnchor({ key: 500, offset: 0 });
+    clearPendingAnchor();
+    render(ungrouped());
+    await act(async () => {});
+    expect(screen.queryByText("Item 500")).not.toBeInTheDocument();
   });
 
   it("does not go back to a row the list no longer has", async () => {

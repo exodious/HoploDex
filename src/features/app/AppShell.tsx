@@ -10,7 +10,7 @@ import { AccessoryRecordPage } from "../accessories/AccessoryRecordPage";
 import * as accessoriesService from "../accessories/accessoriesService";
 import type { AccessoryInput } from "../accessories/types";
 import { accessoryNameText } from "../mounts/recordNames";
-import { captureAnchor, restoreAnchor } from "../browse/scrollAnchor";
+import { captureAnchor, clearPendingAnchor, restoreAnchor } from "../browse/scrollAnchor";
 import type { ScrollAnchor } from "../browse/scrollAnchor";
 import { DEFAULT_SORT } from "../browse/types";
 import type { BrowseState } from "../browse/types";
@@ -235,9 +235,10 @@ export function AppShell() {
   }, [trail, route, firearmsById, accessoriesById, policiesById, navigate]);
 
   useLayoutEffect(() => {
+    clearPendingAnchor();
     if (restore.current?.route === route) {
       const { anchor, scrollY: target } = restore.current;
-      if (anchor && restoreAnchor(anchor)) return;
+      if (anchor && restoreAnchor(anchor, () => window.scrollTo(0, target))) return;
       const reached = () => window.scrollY >= target - 1;
       window.scrollTo(0, target);
       const element = app.current;
@@ -262,7 +263,7 @@ export function AppShell() {
     const isRecord =
       route.page === "firearm" || route.page === "policy" || route.page === "accessory";
     const was = isRecord ? undefined : scrollMemory.current[route.page];
-    if (was?.anchor && restoreAnchor(was.anchor)) return;
+    if (was?.anchor && restoreAnchor(was.anchor, () => window.scrollTo(0, was.scrollY))) return;
     window.scrollTo(0, was?.scrollY ?? 0);
   }, [route]);
 
