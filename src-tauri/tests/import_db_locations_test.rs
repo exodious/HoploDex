@@ -259,3 +259,34 @@ fn a_replace_keeps_the_records_own_place() {
     assert_eq!(colt_place(&world).as_deref(), Some("Mine"));
     assert!(result.notes.iter().all(|note| !note.contains("no location")), "{:?}", result.notes);
 }
+
+// 032 FR-011: a Replace compares places the way a copy matches them, by uid then
+// by name, so the same policy at the same-named places in an unrelated database
+// is no change: nothing is offered to replace and no confirmation is asked.
+#[test]
+fn a_policy_at_the_same_named_places_is_not_a_change() {
+    let world = World::new();
+    world
+        .session
+        .write(world.id(), |conn| {
+            let safe = location(conn, "Home safe");
+            let cabin = location(conn, "Cabin");
+            let mut input =
+                crate::support::policy("Blanket", "2099-01-01", "2099-12-31", Some(1000));
+            input.covers_every_storage_location = Some(false);
+            input.storage_location_ids = vec![safe, cabin];
+            hoplodex_lib::commands::insurance::ops::create_policy(conn, &input).unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let (_other, source) = other_with_places(&world, "Home safe");
+    let blanket = backup_id(&world, source, Kind::Policy, "Blanket");
+    let choices = [choice(Kind::Policy, blanket, How::Replace)];
+
+    let checked = check(&world, source, &choices);
+    let result = apply(&world, source, &choices, &Default::default(), false);
+
+    assert!(checked.replaces.is_empty(), "{:?}", checked.replaces);
+    assert!(result.is_ok(), "{:?}", result.err());
+    assert_eq!(blanket_places(&world), (Some(0), vec!["Cabin".to_owned(), "Home safe".to_owned()]));
+}

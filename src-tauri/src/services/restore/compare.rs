@@ -481,6 +481,23 @@ impl Builder<'_> {
         backup: &Map<String, Value>,
     ) -> Result<(), CommandError> {
         let Some(current) = current else { return Ok(()) };
+        let mut matched;
+        let mut backup = backup;
+        if self.by_name
+            && let Some(Value::Array(uids)) = backup.get("storageLocationUids")
+        {
+            let mut here = Vec::new();
+            for uid in uids.iter().filter_map(Value::as_str) {
+                if let Some(id) = location_here(self.conn, Some(self.source), uid)? {
+                    here.extend(location_uid(self.conn, id)?);
+                }
+            }
+            here.sort();
+            here.dedup();
+            matched = backup.clone();
+            matched.insert("storageLocationUids".into(), here.into());
+            backup = &matched;
+        }
         for group in groups_of(self.kind) {
             if group.cols.iter().all(|col| current.get(*col) == backup.get(*col)) {
                 continue;
