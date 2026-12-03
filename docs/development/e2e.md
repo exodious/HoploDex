@@ -147,8 +147,9 @@ killing anything left over on a worker's port before launching the app.
 ### The OS's notices on Linux
 
 `locking.e2e.ts` sends the app the OS's sleep, shutdown and screen-lock
-notices. On Linux, `wdio.conf.ts` gives that file's worker a private system
-bus and session bus of its own (`e2e/support/osEvents.ts`), with
+notices, and `passphrase-dialog.e2e.ts` the sleep and screen-lock ones that
+take the native dialog down. On Linux, `wdio.conf.ts` gives those files'
+workers a private system bus and session bus each (`e2e/support/osEvents.ts`), with
 python-dbusmock stand-ins on them: logind on the system bus, with a session
 (`c1`) whose own path its `GetSession("auto")` answers and from which the
 session's signals come, as real logind sends them (never from
@@ -161,15 +162,18 @@ and nothing reaches the container's or the host's buses. The specs send
 `LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
 inhibitors, and take the session and the screen savers away to show the
 screen-lock setting unavailable. The Flatpak check uses the same module on its
-own buses. These journeys skip on Windows and macOS, and every other spec file
-keeps the buses it was started with. A host needs `dbus-daemon` and
+own buses. On Windows and macOS these specs send the notices they can through
+the senders below instead, and every other spec file keeps the buses it was
+started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
 both.
 
 ### The OS's notices on Windows and macOS
 
 `locking`'s last block sends the OS's own sleep, screen-lock and session-end
-notices to the running app's listener (#36, `e2e/support/systemNotices.ts`).
+notices to the running app's listener (#36, `e2e/support/systemNotices.ts`),
+and `passphrase-dialog` sends a screen lock and a sleep while the native
+passphrase dialog is up.
 On Windows `e2e/scripts/system-message.ps1` sends each window message to the
 app's hidden `HoploDexSystemMessages` window, found by its process id, as the
 OS does at a real suspend, resume, lock, unlock or sign-out; the computer

@@ -120,6 +120,24 @@ export function chooseMenuBarItem(pid: number, title: string) {
   if (result !== "pressed") throw new Error(`the menu bar has no "${title}" item`);
 }
 
+/** `pid`'s largest window on screen, in screen points: x, y, width, height. */
+export function windowBounds(pid: number): [number, number, number, number] {
+  const out = execFileSync(realInput(), ["bounds", String(pid)])
+    .toString()
+    .trim();
+  const bounds = out.split(" ").map(Number);
+  if (bounds.length !== 4 || bounds.some((n) => !Number.isFinite(n))) {
+    throw new Error(`no window bounds for process ${pid}: "${out}"`);
+  }
+  return bounds as [number, number, number, number];
+}
+
+/** A real left click at the screen point (`x`, `y`), to whatever window is
+ * there: not addressed to a process, so for one worker only. */
+export function clickAt(x: number, y: number) {
+  execFileSync(realInput(), ["click", String(Math.round(x)), String(Math.round(y))]);
+}
+
 /** Posts the distributed notification `name` to every process of this user
  * that observes it, at once. Not addressed to one process: e2e/support/systemNotices.ts
  * guards the names that reach other apps. */

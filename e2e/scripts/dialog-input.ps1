@@ -10,11 +10,18 @@
 #   dialog-input.ps1 -ProcessId PID -Key Return          Return, Escape, Tab, space or BackSpace
 #   dialog-input.ps1 -ProcessId PID -Shot FILE.png       the dialog's window, as it paints itself
 #                                                        (PrintWindow), whatever is over it
+#   dialog-input.ps1 -ProcessId PID -Locate Cancel       the middle of the dialog's Cancel button,
+#                                                        found by its control id: x y on the screen,
+#                                                        as src-tauri/examples/real_input.ps1 click takes it
+#   dialog-input.ps1 -ProcessId PID -Click Cancel        the click notice the dialog's Cancel button sends
+#                                                        it (WM_COMMAND, BN_CLICKED), active or not
 param(
     [Parameter(Mandatory)][int]$ProcessId,
     [string]$Text,
     [string]$Key,
-    [string]$Shot
+    [string]$Shot,
+    [ValidateSet('Cancel')][string]$Locate,
+    [ValidateSet('Cancel')][string]$Click
 )
 $ErrorActionPreference = 'Stop'
 
@@ -44,6 +51,30 @@ public static class DialogInput {
     [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32.dll")] static extern bool PrintWindow(IntPtr h, IntPtr hdc, uint flags);
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
+    [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
+    [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    const uint WM_COMMAND = 0x0111;
+    const int BN_CLICKED = 0;
+
+    /// Sends the dialog what its button `id` sends it when clicked, which
+    /// unlike BM_CLICK doesn't need the dialog to be active.
+    public static void Click(uint pid, int id) {
+        IntPtr dialog = Dialog(pid);
+        IntPtr button = GetDlgItem(dialog, id);
+        if (button == IntPtr.Zero) throw new Exception("the passphrase dialog has no control " + id);
+        SendMessageW(dialog, WM_COMMAND, (IntPtr)((BN_CLICKED << 16) | id), button);
+    }
+
+    /// The middle of the dialog's control `id`, in physical pixels, as
+    /// real_input.ps1 (per-monitor aware too) clicks.
+    public static string Middle(uint pid, int id) {
+        SetProcessDpiAwarenessContext(new IntPtr(-4));
+        IntPtr control = GetDlgItem(Dialog(pid), id);
+        RECT r;
+        if (control == IntPtr.Zero || !GetWindowRect(control, out r)) throw new Exception("the passphrase dialog has no control " + id);
+        return ((r.L + r.R) / 2) + " " + ((r.T + r.B) / 2);
+    }
 
     /// Saves the dialog's window as a PNG, painted by the window itself.
     public static void Shot(uint pid, string file) {
@@ -109,6 +140,9 @@ public static class DialogInput {
 
 $codes = @{ Return = 0x0D; Escape = 0x1B; Tab = 0x09; space = 0x20; BackSpace = 0x08 }
 if ($Shot) { [DialogInput]::Shot($ProcessId, $Shot) }
+# IDCANCEL, the id Windows gives a dialog's Cancel button.
+if ($Locate) { [DialogInput]::Middle($ProcessId, 2) }
+if ($Click) { [DialogInput]::Click($ProcessId, 2) }
 if ($Text) { [DialogInput]::Type($ProcessId, $Text) }
 if ($Key) {
     if (-not $codes.ContainsKey($Key)) { throw "unknown key $Key" }

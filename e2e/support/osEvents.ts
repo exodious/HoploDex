@@ -10,7 +10,7 @@ import path from "node:path";
  * bus. The app's own listener
  * (src-tauri/src/platform/linux.rs) reads them as it reads a desktop's. The
  * Flatpak check (support/flatpak.ts) and the regular Linux E2E run of
- * `locking.e2e.ts` (wdio.conf.ts) start them.
+ * `locking.e2e.ts` and `passphrase-dialog.e2e.ts` (wdio.conf.ts) start them.
  *
  * Isolation: the session bus is always one this module starts, with no service
  * activation but what the caller names, and the system bus is one it starts or

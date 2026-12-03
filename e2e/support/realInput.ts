@@ -214,6 +214,22 @@ export async function realClick(selector: string) {
   await settleAfterInput();
 }
 
+/** Where the page's point (`x`, `y`) is on the X screen. The first call finds
+ * out by moving the real pointer, which the page must see: not while the
+ * native passphrase dialog is up. */
+export async function screenPoint(x: number, y: number): Promise<{ x: number; y: number }> {
+  if (!offset) await calibrate();
+  return { x: Math.round(x + offset!.x), y: Math.round(y + offset!.y) };
+}
+
+/** A real click at the X screen's point (`x`, `y`), returning once the X
+ * server has processed it, without waiting for the page to see it: for a
+ * click that may not reach the page (amended 2026-11-04 to 003 FR-007). */
+export async function realClickAtScreen(x: number, y: number) {
+  await send("move", String(x), String(y));
+  await send("click");
+}
+
 /** Presses real keys: X keysym names, `+` for a chord ("Tab", "Shift_L+Tab",
  * "Escape", "Return", "Down"). The pointer must be over the window, as it is
  * after {@link realClick}. */

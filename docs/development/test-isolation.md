@@ -122,7 +122,7 @@ of it:
   as usual. On macOS (`scripts/macos/drop-check.sh`) the app gets a `HOME` of
   its own in the check's scratch folder. Its database and files are in a fresh
   scratch folder on both.
-- On macOS, `locking`'s screen-lock tests post the real
+- On macOS, `locking`'s and `passphrase-dialog`'s screen-lock tests post the real
   `com.apple.screenIsLocked`, which reaches every HoploDex of the user and
   locks it, writing its pending changes to its database. They run only with
   `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which only CI and `scripts/tart-vm.sh test`

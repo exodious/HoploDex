@@ -71,7 +71,7 @@ your platform's package manager.
 
 **End-to-end (E2E) testing extras — Linux only:** an isolated virtual
 display, and `dbus-daemon` with python-dbusmock for the private buses the
-locking spec sends the OS's notices on ([E2E tests](e2e.md#the-oss-notices-on-linux)).
+locking and passphrase dialog specs send the OS's notices on ([E2E tests](e2e.md#the-oss-notices-on-linux)).
 The E2E build carries its own WebDriver server (see [E2E tests](e2e.md)), so
 there is no driver to install.
 

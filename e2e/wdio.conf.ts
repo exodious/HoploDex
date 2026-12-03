@@ -180,12 +180,15 @@ export const config: WebdriverIO.Config = {
     // by support/app.ts's default launcher, which is the Flatpak's under
     // HOPLODEX_E2E_FLATPAK=1.
     if (flatpakRun) await startFlatpakRun({ sandbox });
-    // On Linux the locking spec's app gets private system and session buses, with
-    // stand-ins for logind and the screen savers that its journeys send the OS's
-    // notices from (support/osEvents.ts), never the container's or the host's.
+    // On Linux the locking and passphrase dialog specs' apps get private system
+    // and session buses, with stand-ins for logind and the screen savers that
+    // their journeys send the OS's notices from (support/osEvents.ts), never the
+    // container's or the host's.
     else if (
       process.platform === "linux" &&
-      specs.some((spec) => spec.endsWith("/locking.e2e.ts"))
+      specs.some(
+        (spec) => spec.endsWith("/locking.e2e.ts") || spec.endsWith("/passphrase-dialog.e2e.ts"),
+      )
     ) {
       const events = await startOsEvents({
         dir: path.join(sandbox, "bus"),
