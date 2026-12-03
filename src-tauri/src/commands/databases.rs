@@ -974,7 +974,9 @@ pub mod ops {
                         },
                         lock: LockSettings {
                             idle_enabled: row.get(3)?,
-                            idle_minutes: row.get(4)?,
+                            idle_minutes: crate::models::database::idle_minutes_in_range(
+                                row.get(4)?,
+                            ),
                             on_screen_lock: row.get(5)?,
                         },
                         review: ReviewPeriods {

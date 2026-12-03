@@ -1139,8 +1139,8 @@ fn a_photo_row_with_an_unsafe_stored_name_still_exports_inside_the_photos_folder
         format!("{id}_win.png"),
         format!("{id}_drive.png"),
         format!("{id}_unc.png"),
-        format!("{id}_photo"),
-        format!("{id}_photo-2"),
+        format!("{id}_photo.png"),
+        format!("{id}_photo-2.png"),
         format!("{id}_nul_byte.png"),
         format!("a{}_accessory.png", optic.id()),
     ];
@@ -1169,6 +1169,34 @@ fn two_photos_of_one_record_with_the_same_name_are_both_exported_with_a_number()
         vec![format!("{id}_front-2.png"), format!("{id}_front.png")]
     );
     assert_eq!(result.exported_photo_count, 2);
+}
+
+#[test]
+fn a_photo_is_exported_with_the_extension_of_its_real_type() {
+    let db = TestDb::new();
+    let rifle = new_firearm(&db, &firearm_with_photo("Rifle"));
+    // Every row holds a PNG, whatever its stored name says.
+    for name in ["front.jpg.hta", "side.JPG", "back", "top.PNG", "grip.exe"] {
+        insert_photo_row(&db, rifle, name);
+    }
+    let dest = TempDir::new().unwrap();
+
+    let result = export_all(&db, &dest, "photos", SpreadsheetFormat::Csv);
+
+    let id = rifle.id();
+    let mut expected = vec![
+        format!("{id}_front.jpg.png"),
+        format!("{id}_side.png"),
+        format!("{id}_back.png"),
+        format!("{id}_top.PNG"),
+        format!("{id}_grip.png"),
+    ];
+    expected.sort();
+    assert_eq!(names_in(&result.photos_folder_path), expected);
+    let firearms = sheets::read_csv(&result.spreadsheet_path);
+    for name in sheets::cell(&firearms, 0, "photo_filenames").split(';') {
+        assert!(result.photos_folder_path.join(name).is_file(), "{name}");
+    }
 }
 
 // ---------------------------------------- one export, one set of outputs (#74)
