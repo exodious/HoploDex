@@ -10,6 +10,7 @@
 //! short-lived as well, since the page attaches it as it arrives. A lock,
 //! close or switch forgets all of it (`Session::forget_open`).
 
+use std::ffi::{OsStr, OsString};
 use std::path::{Component, Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
@@ -120,22 +121,75 @@ const AUTOMOUNT: &[&str] = &["net"];
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const AUTOMOUNT: &[&str] = &[];
 
-/// Whether `path`, made absolute with `.` and `..` taken out (without looking
-/// at the filesystem), is an [`AUTOMOUNT`] folder or below one. macOS's
-/// default volume ignores case, so there a name is compared as it would be.
+/// Whether `path` is an [`AUTOMOUNT`] folder or below one, either as written
+/// once `.` and `..` are taken out, or as the system looks it up, following
+/// its links (`/proc/self/root`, `/Volumes/Macintosh HD`) without ever looking
+/// inside an [`AUTOMOUNT`] folder. macOS's default volume ignores case, so
+/// there a name is compared as it would be.
 fn under_automount(path: &Path) -> bool {
     if AUTOMOUNT.is_empty() {
         return false;
     }
-    let path = crate::services::sandbox::absolute(path);
-    let mut parts = path.components();
-    let (Some(Component::RootDir), Some(Component::Normal(first))) = (parts.next(), parts.next())
-    else {
-        return false;
-    };
-    let first = first.to_string_lossy();
-    let first = if cfg!(target_os = "macos") { first.to_lowercase() } else { first.into_owned() };
-    AUTOMOUNT.contains(&first.as_str())
+    let written = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
+    [written, crate::services::sandbox::absolute(path)].iter().any(|path| looks_up_automount(path))
+}
+
+/// The most links one lookup follows before the system gives up (Linux's
+/// `ELOOP` limit; macOS stops sooner).
+const MAX_LINKS: usize = 40;
+
+/// Walks absolute `path` one name at a time as the system looks it up: a link
+/// is replaced by its target and `..` leaves the folder actually reached. Once
+/// a name isn't there (or can't be read), the rest is judged as written.
+fn looks_up_automount(path: &Path) -> bool {
+    let mut names: Vec<OsString> =
+        path.components().rev().map(|part| part.as_os_str().to_owned()).collect();
+    let mut at = PathBuf::from("/");
+    let mut links = 0;
+    let mut following = true;
+    while let Some(name) = names.pop() {
+        match Path::new(&name).components().next() {
+            Some(Component::RootDir) => at = PathBuf::from("/"),
+            Some(Component::ParentDir) => {
+                at.pop();
+            }
+            Some(Component::Normal(name)) => {
+                if at.parent().is_none() && is_automount(name) {
+                    return true;
+                }
+                at.push(name);
+                if !following {
+                    continue;
+                }
+                match std::fs::symlink_metadata(&at) {
+                    Ok(found) if found.is_symlink() => {
+                        let Ok(target) = std::fs::read_link(&at) else {
+                            following = false;
+                            continue;
+                        };
+                        links += 1;
+                        if links > MAX_LINKS {
+                            return true;
+                        }
+                        at.pop();
+                        names.extend(
+                            target.components().rev().map(|part| part.as_os_str().to_owned()),
+                        );
+                    }
+                    Ok(_) => {}
+                    Err(_) => following = false,
+                }
+            }
+            _ => {}
+        }
+    }
+    false
+}
+
+fn is_automount(name: &OsStr) -> bool {
+    let name = name.to_string_lossy();
+    let name = if cfg!(target_os = "macos") { name.to_lowercase() } else { name.into_owned() };
+    AUTOMOUNT.contains(&name.as_str())
 }
 
 /// The fixed refusal of a server or device path the page named.
@@ -386,6 +440,38 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(!is_server_or_device(Path::new("/Network/Servers/a")));
             assert!(!is_server_or_device(Path::new("/NET/a")));
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn links_into_an_automount_folder_are_followed() {
+        use std::os::unix::fs::symlink;
+        let dir = tempfile::TempDir::new().unwrap();
+        let real = dir.path().canonicalize().unwrap();
+        let link = |name: &str, target: &str| symlink(target, real.join(name)).unwrap();
+        link("direct", "/net/server/x");
+        link("first", "second");
+        link("second", "/net");
+        let up = real.components().skip(1).map(|_| "..").collect::<Vec<_>>().join("/");
+        link("relative", &format!("{up}/net/server"));
+        link("loop", "loop");
+        std::fs::create_dir(real.join("folder")).unwrap();
+        link("local", "folder");
+        link("local_up", &format!("{up}/tmp"));
+        link("usr", "/usr");
+        for path in ["direct", "direct/a.hoplodex", "first/server/a", "relative/a", "loop/a"] {
+            assert!(is_server_or_device(&real.join(path)), "{path}");
+        }
+        // A link's `..` leaves the folder the link reached, as the system's does.
+        assert!(is_server_or_device(&real.join("usr/../net/server/a")));
+        for path in ["local/a.hoplodex", "local_up/a", "folder/../local/a", "missing/../net/a"] {
+            assert!(!is_server_or_device(&real.join(path)), "{path}");
+        }
+        if cfg!(target_os = "linux") {
+            assert!(is_server_or_device(Path::new("/proc/self/root/net/server/a.hoplodex")));
+            assert!(is_server_or_device(Path::new("/proc/self/root/proc/self/root/net")));
+            assert!(!is_server_or_device(Path::new("/proc/self/root/tmp/a.hoplodex")));
         }
     }
 

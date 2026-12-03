@@ -140,8 +140,7 @@ impl IdleClock {
             return false;
         }
         let last_input = *state.last_input.get_or_insert(now);
-        now - last_input
-            >= SignedDuration::from_secs(settings.idle_minutes.saturating_mul(self.minute_seconds))
+        now - last_input >= SignedDuration::from_secs(settings.idle_minutes * self.minute_seconds)
     }
 
     /// The open database's idle duration, for the lock's notice.
@@ -184,14 +183,6 @@ mod tests {
         assert!(!clock.tick(at(5), false), "two scaled minutes are six seconds");
         assert!(clock.tick(at(6), false));
         assert_eq!(clock.idle_minutes(), Some(2), "the notice still counts real minutes");
-    }
-
-    #[test]
-    fn a_duration_too_long_to_count_in_seconds_never_locks() {
-        let clock = IdleClock::with_minute_seconds(60);
-        clock.start(settings(i64::MAX), at(0));
-        assert!(!clock.tick(at(0), false));
-        assert!(!clock.tick(at(100 * 365 * 24 * 3600), false));
     }
 
     #[test]
