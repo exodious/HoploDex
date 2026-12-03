@@ -119,3 +119,11 @@ export function chooseMenuBarItem(pid: number, title: string) {
     .trim();
   if (result !== "pressed") throw new Error(`the menu bar has no "${title}" item`);
 }
+
+/** Posts the distributed notification `name` to every process of this user
+ * that observes it, at once. Not addressed to one process: e2e/support/systemNotices.ts
+ * guards the names that reach other apps. */
+export function postDistributedNotice(name: string) {
+  const result = execFileSync(realInput(), ["notify", name]).toString().trim();
+  if (result !== "posted") throw new Error(`the notice ${name} wasn't posted: ${result}`);
+}

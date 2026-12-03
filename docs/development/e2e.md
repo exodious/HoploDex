@@ -138,6 +138,19 @@ worker at a time there by default; setting `HOPLODEX_E2E_WORKERS` higher brings 
 The harness self-heals after an interrupted prior run,
 killing anything left over on a worker's port before launching the app.
 
+`locking`'s last block sends the OS's own sleep, screen-lock and session-end
+notices to the running app's listener (#36, `e2e/support/systemNotices.ts`).
+On Windows `e2e/scripts/system-message.ps1` sends each window message to the
+app's hidden `HoploDexSystemMessages` window, found by its process id, as the
+OS does at a real suspend, resume, lock, unlock or sign-out; the computer
+itself does none of them. On macOS `real_input.swift`'s `notify` posts the
+screen lock's distributed notices under their real names, which lock every
+HoploDex the user is running, so those tests run only with
+`HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
+test` set. Never set it on a Mac where you use HoploDex. macOS's sleep and
+power-off notices can't be posted from outside the app, and Linux's notices
+come over D-Bus.
+
 ## The crash check
 
 A crash of one of the app's processes fails the spec file it happens in, even

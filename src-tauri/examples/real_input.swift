@@ -46,6 +46,10 @@
 //                                   its kAEQuitReason, as loginwindow sends
 //                                   one when a log out, restart or shut down
 //                                   asks every application to quit
+//   real_input notify NAME     post the distributed notification NAME to
+//                                   every process of this user that observes it
+//                                   (com.apple.screenIsLocked locks every
+//                                   HoploDex running: e2e/support/systemNotices.ts)
 import AppKit
 import ApplicationServices
 import CoreGraphics
@@ -262,7 +266,12 @@ case "quit":
         // asked.
         print(app.terminate() ? "sent" : "not sent")
     }
+case "notify":
+    // Delivered at once, as loginwindow's are, even to an app in the background.
+    DistributedNotificationCenter.default().postNotificationName(
+        NSNotification.Name(args[2]), object: nil, userInfo: nil, deliverImmediately: true)
+    print("posted")
 default:
-    FileHandle.standardError.write("usage: bounds PID | move X Y | click X Y | rclick X Y | scroll X Y N | text PID | press PID TITLE | clickt X Y | find PID ROLE TITLE | key CODE [MODS] | key-to PID CODE [MODS] | xbutton X Y back|forward | windows PID | menu PID | activate PID | quit PID [WHY]\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: bounds PID | move X Y | click X Y | rclick X Y | scroll X Y N | text PID | press PID TITLE | clickt X Y | find PID ROLE TITLE | key CODE [MODS] | key-to PID CODE [MODS] | xbutton X Y back|forward | windows PID | menu PID | activate PID | quit PID [WHY] | notify NAME\n".data(using: .utf8)!)
     exit(2)
 }
