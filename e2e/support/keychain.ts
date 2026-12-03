@@ -214,7 +214,11 @@ export function savedInKeychain(databaseId: string): boolean {
     return result.status === 0;
   }
   const result = tool("cmdkey", [`/list:${windowsTarget(user)}`]);
-  return (result.stdout ?? "").includes(windowsTarget(user));
+  // Its header names the target whether or not one is stored: only a
+  // `Target:` line is an entry.
+  return (result.stdout ?? "")
+    .split(/\r?\n/)
+    .some((line) => line.trim().startsWith("Target:") && line.includes(windowsTarget(user)));
 }
 
 /** The ids of the databases on the sandbox's recent list (its `machine.json`). */
