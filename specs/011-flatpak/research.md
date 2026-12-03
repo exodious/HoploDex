@@ -468,6 +468,11 @@ journey's first test asserts that list. No code change was needed._
     scope outside any logind session, so `GetSessionByPID` already fails
     there and the code already falls back to `auto`. Using it always
     removes a lookup that is wrong in one install and useless in most.
+    _Amended 2026-12-03: logind sends the session's `Lock`, `Unlock` and
+    `LockedHint` changes from the session's own path, never from
+    `session/auto`, so `platform/linux.rs` now asks `Manager.GetSession("auto")`
+    for that path and listens there; see
+    [startup-and-platform.md](../../docs/architecture/startup-and-platform.md)._
   - **The delay inhibitor** (003 research.md §14): logind's `Inhibit`
     returns a file descriptor, and `xdg-dbus-proxy` passes descriptors
     through. Read from the source in the spike, not yet run; the automated

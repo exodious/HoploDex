@@ -9,7 +9,7 @@ use std::thread;
 
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::OwnedFd;
+use zbus::zvariant::{OwnedFd, OwnedObjectPath};
 
 use super::{Ack, SystemEvent};
 
@@ -17,12 +17,6 @@ const LOGIND: &str = "org.freedesktop.login1";
 const LOGIND_PATH: &str = "/org/freedesktop/login1";
 const LOGIND_MANAGER: &str = "org.freedesktop.login1.Manager";
 const LOGIND_SESSION: &str = "org.freedesktop.login1.Session";
-
-/// The logind session the lock listeners use. logind resolves `auto` from
-/// the caller's own credentials on the bus, so it is right inside a Flatpak,
-/// where the app's PID is its namespace's and a `GetSessionByPID` lookup
-/// would name another process (011 research.md §6).
-const SESSION_PATH: &str = "/org/freedesktop/login1/session/auto";
 
 /// The ScreenSaver interfaces that report `ActiveChanged`, with their
 /// object paths.
@@ -34,10 +28,19 @@ const SCREENSAVERS: [(&str, &str); 2] = [
 /// Starts the listeners. Returns whether a screen lock can be reported: the
 /// logind session object or a ScreenSaver interface is reachable now.
 pub fn spawn(sender: Sender<SystemEvent>) -> bool {
+    spawn_on(Connection::system(), Connection::session(), sender)
+}
+
+/// [`spawn`] on the given system and session buses.
+pub fn spawn_on(
+    system: zbus::Result<Connection>,
+    session: zbus::Result<Connection>,
+    sender: Sender<SystemEvent>,
+) -> bool {
     // Several sources report the same lock; only a change is sent on.
     let locked = Arc::new(AtomicBool::new(false));
     let mut supported = false;
-    match Connection::system() {
+    match system {
         Ok(system) => {
             listen_for_power(&system, "sleep", "PrepareForSleep", sender.clone());
             listen_for_power(&system, "shutdown", "PrepareForShutdown", sender.clone());
@@ -45,7 +48,7 @@ pub fn spawn(sender: Sender<SystemEvent>) -> bool {
         }
         Err(err) => log::warn!("no system bus, so no sleep or shutdown notices: {err}"),
     }
-    match Connection::session() {
+    match session {
         Ok(session) => {
             for (name, path) in SCREENSAVERS {
                 supported |= listen_to_screensaver(&session, name, path, &sender, &locked);
@@ -123,14 +126,28 @@ fn send_lock(sender: &Sender<SystemEvent>, locked: &AtomicBool, now_locked: bool
     sender.send(event).is_ok()
 }
 
-/// The logind session at [`SESSION_PATH`]: its `Lock` and `Unlock` signals and its
-/// `LockedHint` property. Returns whether the session object is reachable.
+/// The object path of the app's own logind session. logind resolves `auto`
+/// from the caller's own credentials on the bus, so it is right inside a
+/// Flatpak, where the app's PID is its namespace's and a `GetSessionByPID`
+/// lookup would name another process (011 research.md §6). The path is the
+/// session's own (`session/<id>`), since logind sends the session's `Lock`,
+/// `Unlock` and `LockedHint` changes from there, never from `session/auto`.
+fn session_path(system: &Connection) -> Option<String> {
+    Proxy::new(system, LOGIND, LOGIND_PATH, LOGIND_MANAGER)
+        .and_then(|manager| manager.call::<_, _, OwnedObjectPath>("GetSession", &("auto",)))
+        .map(|path| path.as_str().to_owned())
+        .ok()
+}
+
+/// The app's logind session ([`session_path`]): its `Lock` and `Unlock`
+/// signals and its `LockedHint` property (003 FR-038). Returns whether the
+/// session object is reachable.
 fn listen_to_session(
     system: &Connection,
     sender: &Sender<SystemEvent>,
     locked: &Arc<AtomicBool>,
 ) -> bool {
-    let path = SESSION_PATH.to_owned();
+    let Some(path) = session_path(system) else { return false };
     let reachable = Proxy::new(system, LOGIND, path.as_str(), LOGIND_SESSION)
         .and_then(|session| session.get_property::<bool>("LockedHint"))
         .is_ok();
@@ -207,15 +224,6 @@ fn listen_to_screensaver(
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
-    /// 011 research.md §6: inside Flatpak the app's PID is its namespace's,
-    /// so the listener always names logind's own `auto` session.
-    #[test]
-    fn session_path_is_always_auto() {
-        assert_eq!(SESSION_PATH, "/org/freedesktop/login1/session/auto");
-    }
-
     /// 011 research.md §6: no `GetSessionByPID` lookup remains in the
     /// listener (in code; the comments may name it).
     #[test]

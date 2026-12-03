@@ -566,8 +566,8 @@ export interface StartRunOptions {
 /**
  * Starts the run: its throwaway home (with a `user-dirs.dirs` naming a
  * Documents folder inside it), the private session bus, and the stand-in
- * services: logind on env.sh's private system bus (with a `session/auto`
- * object), and `org.gnome.ScreenSaver`, `org.freedesktop.ScreenSaver` (both
+ * services: logind on env.sh's private system bus (with the session its
+ * `GetSession("auto")` answers), and `org.gnome.ScreenSaver`, `org.freedesktop.ScreenSaver` (both
  * support/osEvents.ts's), `org.freedesktop.secrets` (the real daemon, which the Flatpak must never use or be
  * granted) and `org.freedesktop.portal.Desktop` (OpenURI and the Secret portal, whose
  * key for the run is `secretKey`) on the session bus. Then reads the Documents folder inside the sandbox and points this

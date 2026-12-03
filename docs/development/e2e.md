@@ -143,8 +143,9 @@ killing anything left over on a worker's port before launching the app.
 `locking.e2e.ts` sends the app the OS's sleep, shutdown and screen-lock
 notices. On Linux, `wdio.conf.ts` gives that file's worker a private system
 bus and session bus of its own (`e2e/support/osEvents.ts`), with
-python-dbusmock stand-ins on them: logind, with the `auto` session the app
-reads, on the system bus, and `org.gnome.ScreenSaver` and
+python-dbusmock stand-ins on them: logind on the system bus, with a session
+(`c1`) whose own path its `GetSession("auto")` answers and from which the
+session's signals come, as real logind sends them (never from `session/auto`), and `org.gnome.ScreenSaver` and
 `org.freedesktop.ScreenSaver` on the session bus. The app is started with
 `DBUS_SYSTEM_BUS_ADDRESS` and `DBUS_SESSION_BUS_ADDRESS` pointing at them, so
 its own listener (`src-tauri/src/platform/linux.rs`) reads what the specs send,

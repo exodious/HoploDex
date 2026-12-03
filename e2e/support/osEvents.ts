@@ -5,8 +5,9 @@ import path from "node:path";
 
 /**
  * The OS's notices on Linux, from python-dbusmock stand-ins on private buses
- * (011 research.md §6, §16): logind on a system bus, with a `session/auto`
- * object, and the two screen savers on a session bus. The app's own listener
+ * (011 research.md §6, §16): logind on a system bus, with a session whose
+ * path its `GetSession("auto")` answers, and the two screen savers on a session
+ * bus. The app's own listener
  * (src-tauri/src/platform/linux.rs) reads them as it reads a desktop's. The
  * Flatpak check (support/flatpak.ts) and the regular Linux E2E run of
  * `locking.e2e.ts` (wdio.conf.ts) start them.
@@ -214,7 +215,7 @@ export interface StartOsEventsOptions {
 
 /**
  * Starts the buses and the stand-ins: logind on the system bus, with the
- * `auto` session the app listens to, and, unless told not to, both screen
+ * session the app listens to, and, unless told not to, both screen
  * savers on the session bus. Throws, having stopped what it started, when
  * any of it doesn't start.
  */
@@ -309,27 +310,51 @@ const SYSTEM_LOGIND = [
   "/org/freedesktop/login1",
 ] as const;
 
-const SESSION_PATH = "/org/freedesktop/login1/session/auto";
+/** A session id as logind gives one, and its path: logind sends a session's
+ * `Lock`, `Unlock` and `PropertiesChanged` from there, never from `session/auto`,
+ * which it resolves only for calls made to it (systemd's `session_bus_path`). */
+const SESSION_ID = "c1";
+const SESSION_PATH = `/org/freedesktop/login1/session/${SESSION_ID}`;
 const LOGIND_SESSION = ["--dest", "org.freedesktop.login1", "--object-path", SESSION_PATH];
 
 const MOCK = "org.freedesktop.DBus.Mock";
 
-/** Gives the stand-in logind the session the app listens to: logind resolves
- * `auto` from the caller (platform/linux.rs, 011 research.md §6). */
+/** `Manager.GetSession` as logind answers it: `auto` names the caller's session
+ * ({@link SESSION_ID}, the only one), and a session that isn't there is an error.
+ * dbusmock's own answers `session/<id>` for any id, `auto` included. */
+const GET_SESSION = `p = "/org/freedesktop/login1/session/" + ("${SESSION_ID}" if args[0] == "auto" else args[0])
+if p not in objects:
+    raise dbus.exceptions.DBusException("No session " + args[0], name="org.freedesktop.login1.NoSuchSession")
+ret = dbus.ObjectPath(p)`;
+
+/** Gives the stand-in logind the session the app listens to, at its own path,
+ * which `GetSession("auto")` answers (platform/linux.rs, 011 research.md §6). */
 export function addLogindSession(): void {
-  gdbus(osEvents().system.address, [
+  const address = osEvents().system.address;
+  gdbus(address, [
     ...SYSTEM_LOGIND,
     "--method",
     `${MOCK}.AddSession`,
-    "auto",
+    SESSION_ID,
     "seat0",
     String(os.userInfo().uid),
     os.userInfo().username,
     "true",
   ]);
+  // JSON's string escapes are GVariant text's, so gdbus reads the code as it is.
+  gdbus(address, [
+    ...SYSTEM_LOGIND,
+    "--method",
+    `${MOCK}.AddMethod`,
+    "org.freedesktop.login1.Manager",
+    "GetSession",
+    "s",
+    "o",
+    JSON.stringify(GET_SESSION),
+  ]);
 }
 
-/** Takes the `auto` session away again, so the next start of the app can't
+/** Takes the session away again, so the next start of the app can't
  * read it: without it and without a screen saver, nothing tells the app the
  * screen locked and the setting shows as unavailable (011 US2-4, 011
  * research.md §6). {@link addLogindSession} puts it back. */

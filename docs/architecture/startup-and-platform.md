@@ -150,9 +150,14 @@ portal is a user service, that process runs in the user's `user.slice`, where
 apport writes no report of it, finding no `/run/apport.socket` in that sandbox
 (apport 2.28 and 2.34).
 
-`linux.rs` names logind's `session/auto` for the lock listeners, which logind
-resolves from the caller's own credentials, so it is right inside a Flatpak
-where a `GetSessionByPID` lookup would name another process (011).
+`linux.rs` finds the app's logind session with `Manager.GetSession("auto")`,
+which logind resolves from the caller's own credentials, so it is right inside
+a Flatpak where a `GetSessionByPID` lookup would name another process (011
+research.md §6). The lock listeners read `LockedHint` and listen for `Lock`,
+`Unlock` and `LockedHint` changes on the session's own object path
+(`session/<id>`) that call returns, since logind sends them from there and
+never from `session/auto` (003 FR-038). When the call or the read fails, the
+session doesn't count as a way to learn of a screen lock.
 
 ## `window_controls/`
 
