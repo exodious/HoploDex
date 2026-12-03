@@ -837,7 +837,8 @@ mod tests {
         let dev = std::fs::metadata(own).unwrap().dev();
         let by_name = [MapByName { point: "/spelled/otherwise".into(), dev }];
         assert!(looks_up_automount(&Path::new(own).join("x"), &by_name));
-        assert!(looks_up_automount(&Path::new("/tmp/..").join(&own[1..]), &by_name));
+        // `/usr`, not `/tmp`: macOS's `/tmp` is a link, so `/tmp/..` is `/private`.
+        assert!(looks_up_automount(&Path::new("/usr/..").join(&own[1..]), &by_name));
         assert!(!looks_up_automount(Path::new("/tmp/a.hoplodex"), &by_name));
         // Each map the table lists is told by the device its folder shows.
         for map in read_mounts_by_name().unwrap() {
