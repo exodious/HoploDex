@@ -247,7 +247,7 @@ Issue comment, 2026-10-18:
 
 **Where this spec answers each question** (Clarifications, 2026-11-28):
 
-- *Format* → a "Policies" sheet and a `{base}-policies.csv` file, recognised by `policy_number`, up to three files in one import (FR-001, FR-002, FR-007).
+- *Format* → a "Policies" sheet and a `{base}-policies.csv` file, recognized by `policy_number`, up to three files in one import (FR-001, FR-002, FR-007).
 - *Identity and matching* → by `record_id` first, then by name (FR-009).
 - *Conflicts* → keep or replace; never a duplicate (FR-010).
 - *Order and validation* → policy rows first, through the policy form's rules; a firearm or accessory row whose policy row failed fails too (FR-008, FR-011, FR-012).

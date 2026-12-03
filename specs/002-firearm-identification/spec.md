@@ -208,4 +208,4 @@ The first request is the second half of a larger one. Its first half, the domest
 - The unique index that backs 001 FR-032 can no longer enforce the rule on its own now that the year of manufacture takes part in it (FR-007, FR-008).
 - The "how to record it" guide with worked examples (a re-imported M1 Carbine, importer-adopted marks) ships with the origin control (FR-015).
 
-**Left to other planned features:** picklists for country and importer names belong to the planned classification-vocabularies feature; import date, licence numbers, and tax-stamp data belong to the regulated-item-types feature noted in Assumptions.
+**Left to other planned features:** picklists for country and importer names belong to the planned classification-vocabularies feature; import date, license numbers, and tax-stamp data belong to the regulated-item-types feature noted in Assumptions.
