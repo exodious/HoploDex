@@ -108,7 +108,9 @@ token (`take_pick`), and all but the upgrade put them back when the operation
 fails (`put_back_pick`), except an import that fails or is stopped after saving
 rows (`details.importedCount`), which uses them up; `open_database` and `locate_database` take a
 `choose_database_file` pick by its path (`take_pick_at`) for a path that names a
-server or a device (`grants::is_server_or_device`), which a page-named path may
+server or a device (`grants::is_server_or_device`: Windows' network and device
+spellings, and on macOS and Linux a path under the automounter's `/net`, or
+macOS's `/Network`), which a page-named path may
 otherwise be only when `open_database` finds it on the recent list
 (`databases::ops::known_location`). It has a mutex
 of its own, so a drop is recorded on the main thread without waiting for the

@@ -10,7 +10,7 @@
 //! short-lived as well, since the page attaches it as it arrives. A lock,
 //! close or switch forgets all of it (`Session::forget_open`).
 
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 
 use jiff::{SignedDuration, Timestamp};
 
@@ -94,10 +94,11 @@ pub fn not_picked() -> CommandError {
 
 /// Whether `path` names a server or a device rather than a place on this
 /// computer's own drives: `\\server\share`, `\\?\`, `\\.\`, the NT
-/// namespace's `\??\` and their forward-slash spellings. Only a location Rust
-/// holds (a chooser answer, the recent list, a folder it derived) may take
-/// that form; one the page names is refused before anything looks at it,
-/// since even a look reaches the server. Checked by spelling, on every OS, so it is the same everywhere.
+/// namespace's `\??\` and their forward-slash spellings, checked by spelling
+/// on every OS, and a path under an automount map's folder ([`AUTOMOUNT`]).
+/// Only a location Rust holds (a chooser answer, the recent list, a folder it
+/// derived) may take that form; one the page names is refused before anything
+/// looks at it, since even a look reaches the server.
 pub fn is_server_or_device(path: &Path) -> bool {
     let text = path.as_os_str().to_string_lossy();
     let mut start = text.chars();
@@ -105,7 +106,36 @@ pub fn is_server_or_device(path: &Path) -> bool {
         (start.next(), start.next(), start.next(), start.next()),
         (Some('\\' | '/'), Some('\\' | '/'), ..)
             | (Some('\\' | '/'), Some('?'), Some('?'), Some('\\' | '/'))
-    )
+    ) || under_automount(path)
+}
+
+/// The top-level folders whose entries the system's automounter mounts from
+/// the server they name, so looking up `/net/<server>/…` contacts `<server>`:
+/// macOS's default map serves `/net` and `/Network`, and Linux's autofs is
+/// commonly set up with `/net`.
+#[cfg(target_os = "macos")]
+const AUTOMOUNT: &[&str] = &["net", "network"];
+#[cfg(target_os = "linux")]
+const AUTOMOUNT: &[&str] = &["net"];
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+const AUTOMOUNT: &[&str] = &[];
+
+/// Whether `path`, made absolute with `.` and `..` taken out (without looking
+/// at the filesystem), is an [`AUTOMOUNT`] folder or below one. macOS's
+/// default volume ignores case, so there a name is compared as it would be.
+fn under_automount(path: &Path) -> bool {
+    if AUTOMOUNT.is_empty() {
+        return false;
+    }
+    let path = crate::services::sandbox::absolute(path);
+    let mut parts = path.components();
+    let (Some(Component::RootDir), Some(Component::Normal(first))) = (parts.next(), parts.next())
+    else {
+        return false;
+    };
+    let first = first.to_string_lossy();
+    let first = if cfg!(target_os = "macos") { first.to_lowercase() } else { first.into_owned() };
+    AUTOMOUNT.contains(&first.as_str())
 }
 
 /// The fixed refusal of a server or device path the page named.
@@ -307,6 +337,55 @@ mod tests {
             [r"C:\Users\a.hoplodex", "/home/a/a.hoplodex", r"\Users\a", "/??", "/?/a", "a", ""]
         {
             assert!(!is_server_or_device(Path::new(path)), "{path}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn paths_under_an_automount_folder_are_told_on_their_os() {
+        let automounted: &[&str] = if cfg!(target_os = "macos") {
+            &[
+                "/net/server/a.hoplodex",
+                "/Network/Servers/server/a",
+                "/NET/server",
+                "/Net",
+                "/Networ\u{212A}/x",
+            ]
+        } else if cfg!(target_os = "linux") {
+            &["/net/server/a.hoplodex"]
+        } else {
+            &[]
+        };
+        let respellings = |path: &str| {
+            let rest = path.trim_start_matches('/');
+            [
+                path.to_owned(),
+                format!("{path}/"),
+                format!("//{rest}"),
+                format!("/./{rest}"),
+                format!("/{rest}/../{rest}"),
+                format!("/tmp/../{rest}"),
+                format!("/../{rest}"),
+            ]
+        };
+        for path in automounted {
+            for path in respellings(path) {
+                assert!(is_server_or_device(Path::new(&path)), "{path}");
+            }
+        }
+        // `/` as the working folder, as an app started from the desktop has.
+        let here = std::env::current_dir().unwrap();
+        let relative = here.components().skip(1).map(|_| "..").collect::<Vec<_>>().join("/");
+        if let Some(first) = automounted.first() {
+            assert!(is_server_or_device(&Path::new(&relative).join(first.trim_start_matches('/'))));
+        }
+        for path in ["/home/a/net/a.hoplodex", "/network/a", "/netx/a", "/tmp/net", "/", "net-a"] {
+            let told = cfg!(target_os = "macos") && path == "/network/a";
+            assert_eq!(is_server_or_device(Path::new(path)), told, "{path}");
+        }
+        if cfg!(target_os = "linux") {
+            assert!(!is_server_or_device(Path::new("/Network/Servers/a")));
+            assert!(!is_server_or_device(Path::new("/NET/a")));
         }
     }
 

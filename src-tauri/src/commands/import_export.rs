@@ -962,6 +962,28 @@ pub mod ops {
         }
     }
 
+    /// `name` ending in the extension of the photo's real type, `.jpg` or
+    /// `.png`, whatever it was stored with, so the exported file opens as the
+    /// image it is. A name already ending in one of its type's extensions is
+    /// kept; a photo of neither type, which HoploDex never adds, loses its
+    /// extension.
+    fn typed_photo_name(name: String, bytes: &[u8]) -> String {
+        use crate::models::photo::photo_type;
+        let (typed, kept): (&str, &[&str]) = match photo_type(&name, bytes) {
+            Ok("image/png") => (".png", &["png"]),
+            Ok(_) => (".jpg", &["jpg", "jpeg"]),
+            Err(_) => ("", &[]),
+        };
+        let stem = match name.rsplit_once('.') {
+            Some((_, extension)) if kept.iter().any(|k| extension.eq_ignore_ascii_case(k)) => {
+                return name;
+            }
+            Some((stem, _)) => stem,
+            None => &name,
+        };
+        format!("{stem}{typed}")
+    }
+
     /// `name` with `-{n}` before its extension: `1_front.png` to
     /// `1_front-2.png`.
     fn numbered(name: &str, n: usize) -> String {
@@ -1036,8 +1058,10 @@ pub mod ops {
                 }
                 found => found?,
             };
-            let dest_name =
-                attachment_file_name(prefix, owner.id(), &photo.original_filename, "photo");
+            let dest_name = shortened(typed_photo_name(
+                attachment_file_name(prefix, owner.id(), &photo.original_filename, "photo"),
+                &photo.original_bytes,
+            ));
             let dest_name = write_new_file(photos_folder_path, &dest_name, &photo.original_bytes)
                 .map_err(|e| could_not_write("photo", e))?;
             names.push(dest_name);
@@ -4214,6 +4238,26 @@ pub mod ops {
         }
 
         Ok(ResolveResult { resolved_count, unresolved, warnings })
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::typed_photo_name;
+
+        #[test]
+        fn a_jpeg_takes_jpg_unless_its_name_already_says_jpeg() {
+            let jpeg = b"\xFF\xD8\xFF\xE0";
+            for (stored, exported) in [
+                ("1_front.jpg.hta", "1_front.jpg.jpg"),
+                ("1_front.png", "1_front.jpg"),
+                ("1_front", "1_front.jpg"),
+                ("1_front.jpeg", "1_front.jpeg"),
+                ("1_front.JPG", "1_front.JPG"),
+            ] {
+                assert_eq!(typed_photo_name(stored.into(), jpeg), exported);
+            }
+            assert_eq!(typed_photo_name("1_front.hta".into(), b"GIF89a"), "1_front");
+        }
     }
 }
 
