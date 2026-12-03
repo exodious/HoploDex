@@ -1765,6 +1765,12 @@ pub mod ops {
     /// summary line alone says nothing about which field is wrong), in a
     /// stable order. A record disposed of with the row's names itself
     /// (`withMounted`, issue #56), so it gets no column.
+    /// A row's failed lookup, in HoploDex's own words: `from_db` logs the error
+    /// by kind and code and picks the text, so SQLite's never reaches the row.
+    fn db_row_error(what: &str, err: rusqlite::Error) -> String {
+        format!("Couldn't look up the {what}: {}", CommandError::from_db(err).message)
+    }
+
     fn row_message(error: &CommandError) -> String {
         let Some(fields) = &error.field_errors else {
             return error.message.clone();
@@ -2112,7 +2118,7 @@ pub mod ops {
         }
         conn.query_row(POLICY_LOOKUP_SQL, named_params! { ":name": name }, |row| row.get(0))
             .optional()
-            .map_err(|e| format!("Database error resolving insurance policy: {e}"))?
+            .map_err(|e| db_row_error("insurance policy", e))?
             .ok_or_else(|| format!("Unknown insurance policy: {name}"))
             .map(Some)
     }
@@ -2208,7 +2214,7 @@ pub mod ops {
                 |row| row.get(0),
             )
             .optional()
-            .map_err(|e| format!("Database error resolving firearm type: {e}"))?
+            .map_err(|e| db_row_error("firearm type", e))?
             .ok_or_else(|| format!("Unknown firearm type: {type_name}"))?;
 
         // 004 FR-024: by name, ignoring letter case and surrounding whitespace;
@@ -2223,7 +2229,7 @@ pub mod ops {
                         |row| row.get(0),
                     )
                     .optional()
-                    .map_err(|e| format!("Database error resolving action type: {e}"))?
+                    .map_err(|e| db_row_error("action type", e))?
                     .ok_or_else(|| format!("action_type: unknown action type {name:?}"))?;
                 Some(id)
             }
@@ -2251,7 +2257,7 @@ pub mod ops {
                     |row| row.get::<_, i64>(0),
                 )
                 .optional()
-                .map_err(|e| format!("Database error resolving classification: {e}"))?
+                .map_err(|e| db_row_error("classification", e))?
                 .ok_or_else(|| format!("registered_as: unknown classification {name:?}"))?,
             ),
         };
@@ -2375,7 +2381,7 @@ pub mod ops {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .optional()
-            .map_err(|e| format!("Database error resolving kind: {e}"))?
+            .map_err(|e| db_row_error("kind", e))?
             .ok_or_else(|| format!("kind: unknown kind {wanted:?}"))?;
 
         let status = match raw.status.as_deref().map(str::to_lowercase).as_deref() {

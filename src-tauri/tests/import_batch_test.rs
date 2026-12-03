@@ -217,6 +217,28 @@ fn a_failure_that_rolls_the_batch_back_reports_only_the_committed_rows() {
     assert_saved_exactly(&mut db, BATCH);
 }
 
+/// #304: a failed lookup while a row is read puts HoploDex's words in the
+/// row error, never SQLite's text.
+#[test]
+fn a_row_whose_lookup_fails_carries_no_database_text() {
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let file = firearms(&dir, "firearms.csv", 1, |_| vec![("registered_as", "Class".to_owned())]);
+    // A temp table shadows the real one, so the lookup's `name` column fails
+    // with "no such column" in SQLite's own words.
+    db.conn.execute_batch("CREATE TEMP TABLE registration_classes (other TEXT);").unwrap();
+
+    let run = import(&db.conn, &ImportSessionStore::new(), &[&file], &|| false, |_| {});
+
+    let result = run.result.unwrap();
+    assert_eq!(result.row_errors.len(), 1);
+    let message = &result.row_errors[0].message;
+    assert!(message.starts_with("Couldn't look up the classification"), "{message}");
+    for leaked in ["no such column", "registration_classes", "SQLite", "Database error"] {
+        assert!(!message.contains(leaked), "{leaked} in {message}");
+    }
+}
+
 #[test]
 fn a_full_database_part_way_through_reports_exactly_what_is_saved() {
     let mut db = TestDb::new();

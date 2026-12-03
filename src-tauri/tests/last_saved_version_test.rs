@@ -4,7 +4,7 @@
 //!
 //! Set at creation; inside `write_pending`'s transaction whenever a draft is
 //! written (a lock, or the immediate close at sleep or shutdown); and after
-//! any `write`, `write_open` or `write_housekeeping` that succeeded and
+//! any `write`, `write_open` or `write_housekeeping` that, succeeding or not,
 //! changed rows. Never set by opening, the open marker, closing, a backup, a
 //! restore's own bookkeeping, a passphrase change, or a write that changed
 //! nothing. Each "set" case starts from a seeded older version, and each
@@ -329,6 +329,22 @@ fn a_write_open_that_changed_rows_records_this_version() {
         })
         .unwrap();
 
+    assert_eq!(world.saved().as_deref(), Some(APP_VERSION));
+}
+
+/// An import stopped or failed part-way returns an error after its earlier
+/// batches were committed (#306): that is still a save by this version.
+#[test]
+fn a_write_that_changed_rows_and_then_failed_records_this_version() {
+    let world = seeded();
+
+    let failed = world.session.write(world.session.current_id(), |conn| {
+        firearms::create_firearm(conn, &support::firearm("Colt", "Python", "B2"), false, None)
+            .map_err(|_| CommandError::new("OPERATION_STOPPED", "Stopped."))?;
+        Err::<(), _>(CommandError::new("OPERATION_STOPPED", "Stopped."))
+    });
+
+    assert!(failed.is_err());
     assert_eq!(world.saved().as_deref(), Some(APP_VERSION));
 }
 
