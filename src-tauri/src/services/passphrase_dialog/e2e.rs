@@ -9,7 +9,7 @@
 //!
 //! An answer line: `{"passphrase": "…"}`, with `"current"` for a change,
 //! `"confirmation"` when it should differ from the passphrase and
-//! `"acknowledged": false` to leave the acknowledgement unticked; or
+//! `"acknowledged": false` to leave the acknowledgment unticked; or
 //! `{"cancel": true}`. With nothing queued the dialog cancels.
 
 use std::io::Write;
@@ -161,8 +161,8 @@ fn take_queued() -> Option<Queued> {
 /// refusal (the button stays disabled) is noted and cancels.
 fn next_event(shape: Shape) -> Event {
     let Some(queued) = take_queued().filter(|queued| !queued.cancel) else {
-        note(json!({ "cancelled": true }));
-        return Event::Cancelled;
+        note(json!({ "canceled": true }));
+        return Event::Canceled;
     };
     let confirmation = queued.confirmation.as_deref().unwrap_or(&queued.passphrase);
     let texts = Texts {
@@ -180,7 +180,7 @@ fn next_event(shape: Shape) -> Event {
             "passphrase": verdict.problems.passphrase,
             "confirmation": verdict.problems.confirmation,
         }}));
-        return Event::Cancelled;
+        return Event::Canceled;
     }
     Event::Submitted(Answer {
         passphrase: Passphrase::from_typed(texts.passphrase),

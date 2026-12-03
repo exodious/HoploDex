@@ -30,7 +30,7 @@ Triggers on every collection table record "changes waiting" in the same
 transaction as the change. Housekeeping stays trigger-free, so opening and
 closing never make a backup due.
 
-Copies rest on SQLCipher behaviour confirmed by a spike. Backups and restores
+Copies rest on SQLCipher behavior confirmed by a spike. Backups and restores
 are chunked byte copies (exact progress, stoppable between chunks), stamped
 by attaching them without a key, since they share the main file's salt. A
 passphrase change uses `sqlcipher_export` into a newly keyed attachment,

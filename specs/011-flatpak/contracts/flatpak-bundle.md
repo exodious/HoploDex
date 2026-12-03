@@ -80,7 +80,7 @@ The plain-text notices are at
 ## The file a release carries (FR-020)
 
 `HoploDex-<version>-x86_64.flatpak`, naming Flathub as its runtime's
-source. A user installs it with their software centre, or:
+source. A user installs it with their software center, or:
 
 ```bash
 flatpak install --user HoploDex-<version>-x86_64.flatpak

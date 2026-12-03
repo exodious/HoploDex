@@ -229,7 +229,7 @@ A contributor who meets a deprecation finding, an unmaintained crate or a yanked
 
 ## Relationship to Earlier Features
 
-- **010** (`specs/010-license-notices/`): the npm check reuses the license audit's definition of what ships (010 research.md §5, §6) and follows `scripts/check-npm-licenses.mjs`'s shape: it reads only the lockfile and has no dependencies of its own. Nothing in 010's behaviour changes.
+- **010** (`specs/010-license-notices/`): the npm check reuses the license audit's definition of what ships (010 research.md §5, §6) and follows `scripts/check-npm-licenses.mjs`'s shape: it reads only the lockfile and has no dependencies of its own. Nothing in 010's behavior changes.
 
 ## Source Request
 

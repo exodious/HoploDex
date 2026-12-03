@@ -173,7 +173,7 @@ describe("segmentsOf", () => {
 });
 
 describe("rangesIn", () => {
-  it("gives the window in the group's own numbers, and the pinned slot with its neighbours", () => {
+  it("gives the window in the group's own numbers, and the pinned slot with its neighbors", () => {
     const flow = sample();
     // The third group's slots are numbered 4 to 9.
     expect(rangesIn(flow, 2, { first: 2, last: 6 }, null)).toEqual([[-2, 2]]);
@@ -184,7 +184,7 @@ describe("rangesIn", () => {
     expect(rangesIn(flow, 0, { first: 2, last: 6 }, { group: 2, slot: 5 })).toEqual([[2, 6]]);
   });
 
-  it("draws the neighbours of a pinned slot that the window has left", () => {
+  it("draws the neighbors of a pinned slot that the window has left", () => {
     const flow = buildFlow({ slots: [100], heightOf: () => 10, chrome: [0], origin: 0 });
     const ranges = rangesIn(flow, 0, { first: 60, last: 90 }, { group: 0, slot: 5 });
     expect(segmentsOf(100, ranges).filter((s) => s.mounted)).toEqual([

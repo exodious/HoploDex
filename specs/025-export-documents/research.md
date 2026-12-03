@@ -15,7 +15,7 @@
 ## 3. The from-elsewhere mark
 
 - **Decision** (owner, 2026-11-29): each exported document gets `documents::mark_untrusted`, the mark the copy opened in another app gets (007 research.md §18); a failure to mark is ignored.
-- **Rationale**: a legacy DOC or XLS can hold macros, and the mark keeps the other program's defences. A drive that can't hold it (FAT on Windows, some shares and portals) must still take the export, unlike the copy HoploDex itself opens.
+- **Rationale**: a legacy DOC or XLS can hold macros, and the mark keeps the other program's defenses. A drive that can't hold it (FAT on Windows, some shares and portals) must still take the export, unlike the copy HoploDex itself opens.
 - The file is created new by HoploDex just before it is marked, and macOS marks with `XATTR_NOFOLLOW`.
 
 ## 4. Size, memory, stopping and progress

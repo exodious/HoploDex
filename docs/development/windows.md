@@ -121,7 +121,7 @@ What they install, to set it up by hand instead:
   inactivity limit, and the user's screen saver is off by policy. The
   user's "Show animations in Windows" is turned on (a bit of
   `UserPreferencesMask`): Windows Server starts with it off, and WebView2
-  then reports reduced motion, so `databases`' catalogue-plate test fails. Both
+  then reports reduced motion, so `databases`' catalog-plate test fails. Both
   live in the user's own registry, so if they've never signed in, restart (auto-logon signs them in) and run the script again.
   Avoid connecting with Remote Desktop as that user before a test run: it
   takes over the console session, which stops drawing once you
@@ -196,7 +196,7 @@ frame takes some of the 1200×800, so the shots are 1184×761. Full-page shots
 grow the window past the bottom of the screen, which Windows allows. So take
 before/after pairs on one platform.
 With Windows' "Show animations in Windows" off (Settings › Accessibility ›
-Visual effects), WebView2 reports reduced motion and `databases`' catalogue-plate
+Visual effects), WebView2 reports reduced motion and `databases`' catalog-plate
 test fails; `setup-system.ps1 -AutoLogon` turns it on.
 Windows CI runs the E2E sandboxes on the runner's temp drive (`D:`), so
 `scanRoots` in `document-preview.e2e.ts` no longer scans the `C:` temp folder there.

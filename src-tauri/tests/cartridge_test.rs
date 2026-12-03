@@ -208,14 +208,14 @@ fn create_stores_the_values_given_without_snapping_or_deriving() {
     let db = TestDb::new();
     let created = ops::create_firearm(
         &db.conn,
-        &with_cartridge(Some("9X19MM parabellum"), "Nine millimetre", "C-8"),
+        &with_cartridge(Some("9X19MM parabellum"), "Nine millimeter", "C-8"),
         false,
         None,
     )
     .unwrap();
     let fetched = ops::get_firearm(&db.conn, created.id).unwrap();
     assert_eq!(fetched.cartridge.as_deref(), Some("9X19MM parabellum"));
-    assert_eq!(fetched.caliber, "Nine millimetre");
+    assert_eq!(fetched.caliber, "Nine millimeter");
 
     let different =
         ops::create_firearm(&db.conn, &with_cartridge(Some(".45 ACP"), ".451", "C-9"), false, None)

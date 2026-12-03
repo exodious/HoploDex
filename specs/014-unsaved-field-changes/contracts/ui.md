@@ -8,7 +8,7 @@ Make *   [Changed] [↺]
 Hint text
 ```
 
-- The tag reads "Changed" in the field label row, after the label (and "*"). Style: the shared `hd-badge--info` tag, its word legible without colour.
+- The tag reads "Changed" in the field label row, after the label (and "*"). Style: the shared `hd-badge--info` tag, its word legible without color.
 - The revert button is icon-only (the `revert` icon), `Button size="sm" variant="ghost"`. Tooltip: `Revert to “{saved}”`; accessible name: `Revert {label} to “{saved}”`. Saved text: "Not recorded" when empty; longer than 40 characters, cut at 40 with "…".
 - The control's `aria-describedby` lists the tag first, then hint, then error.
 - Activating revert restores the value and focuses the field's input (or, for choice cards and checkboxes, the selected or first option).

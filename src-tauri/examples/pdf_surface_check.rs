@@ -1069,8 +1069,8 @@ mod pixels {
     /// The width of the run of pixels read.
     const RUN: i32 = 24;
 
-    /// Whether the 24 pixels from `(x, y)` rightwards hold at least 12 colours
-    /// (a drawn page of noise; the viewer's grey and the toolbar hold 1 or 2).
+    /// Whether the 24 pixels from `(x, y)` rightwards hold at least 12 colors
+    /// (a drawn page of noise; the viewer's gray and the toolbar hold 1 or 2).
     /// The run is copied from the screen once, with one `BitBlt` and one
     /// `GetDIBits`, and read from memory: `GetPixel` takes 17-55 ms a call on
     /// the Windows test machine, so 24 of them made the first poll alone take
@@ -1084,7 +1084,7 @@ mod pixels {
             let memory = CreateCompatibleDC(screen);
             let bitmap = CreateCompatibleBitmap(screen, RUN, 1);
             let previous = SelectObject(memory, bitmap);
-            let mut colours = std::collections::HashSet::new();
+            let mut colors = std::collections::HashSet::new();
             if BitBlt(memory, 0, 0, RUN, 1, screen, x, y, SRCCOPY) != 0 {
                 let mut info: BITMAPINFO = std::mem::zeroed();
                 info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -1106,8 +1106,8 @@ mod pixels {
                     DIB_RGB_COLORS,
                 ) == 1
                 {
-                    // The colour without the unused fourth byte.
-                    colours.extend(buffer.iter().map(|pixel| pixel & 0x00FF_FFFF));
+                    // The color without the unused fourth byte.
+                    colors.extend(buffer.iter().map(|pixel| pixel & 0x00FF_FFFF));
                 }
             } else {
                 SelectObject(memory, previous);
@@ -1115,7 +1115,7 @@ mod pixels {
             DeleteObject(bitmap);
             DeleteDC(memory);
             ReleaseDC(std::ptr::null_mut(), screen);
-            colours.len() >= 12
+            colors.len() >= 12
         }
     }
 
@@ -1188,8 +1188,8 @@ mod pixels {
     }
 
     /// Whether the pixels along the top of the 24-point-wide strip at `(x, y)`
-    /// (points from the main display's top left) hold at least 12 colours (a
-    /// drawn page of noise; the viewer's grey and the toolbar hold 1 or 2).
+    /// (points from the main display's top left) hold at least 12 colors (a
+    /// drawn page of noise; the viewer's gray and the toolbar hold 1 or 2).
     /// `None` when the display can't be read.
     pub fn noisy(x: f64, y: f64) -> Option<bool> {
         let rect = CGRect { origin: CGPoint { x, y }, size: CGSize { width: 24.0, height: 1.0 } };
@@ -1203,7 +1203,7 @@ mod pixels {
             let bytes_per_pixel = CGImageGetBitsPerPixel(image) / 8;
             let width = CGImageGetWidth(image).min(24);
             let data = CGDataProviderCopyData(CGImageGetDataProvider(image));
-            let mut colours = std::collections::HashSet::new();
+            let mut colors = std::collections::HashSet::new();
             let mut readable = false;
             if !data.is_null() {
                 let length = CFDataGetLength(data) as usize;
@@ -1212,13 +1212,13 @@ mod pixels {
                     readable = true;
                     for pixel in 0..width {
                         let at = pixel * bytes_per_pixel;
-                        colours.insert(first_row[at..at + bytes_per_pixel].to_vec());
+                        colors.insert(first_row[at..at + bytes_per_pixel].to_vec());
                     }
                 }
                 CFRelease(data);
             }
             CFRelease(image);
-            readable.then_some(colours.len() >= 12)
+            readable.then_some(colors.len() >= 12)
         }
     }
 
@@ -2078,9 +2078,9 @@ fn hud_on_check(
     // Focus the window, on its margin (the spike's way).
     input.click(BOUNDS.x + BOUNDS.width + 20.0, BOUNDS.y + 300.0);
     thread::sleep(Duration::from_millis(500));
-    // The HUD appears over the viewer's bottom centre when the pointer is
+    // The HUD appears over the viewer's bottom center when the pointer is
     // there; Open in Preview is its second button (the spike's offsets, from
-    // the viewer's centre and bottom).
+    // the viewer's center and bottom).
     let (cx, bottom) = (BOUNDS.x + BOUNDS.width / 2.0, BOUNDS.y + BOUNDS.height);
     input.mouse_move(cx - 10.0, bottom - 200.0);
     thread::sleep(Duration::from_millis(300));

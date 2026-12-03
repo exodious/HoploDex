@@ -124,10 +124,10 @@ impl CommandError {
         .with_details((!details.is_empty()).then_some(Value::Object(details)))
     }
 
-    /// The passphrase dialog was cancelled, or the system took it down,
+    /// The passphrase dialog was canceled, or the system took it down,
     /// before anything was tried (amended 2026-11-04 to 003 FR-007).
-    pub fn passphrase_cancelled() -> Self {
-        Self::new("PASSPHRASE_CANCELLED", "No passphrase was entered. Nothing has been changed.")
+    pub fn passphrase_canceled() -> Self {
+        Self::new("PASSPHRASE_CANCELED", "No passphrase was entered. Nothing has been changed.")
     }
 
     pub fn database_not_found(path: &Path) -> Self {
@@ -620,10 +620,10 @@ impl CommandError {
 
     /// 003 FR-028: the "before restoring" backup of the current database could
     /// not be made, so the restore went no further.
-    pub fn restore_cancelled() -> Self {
+    pub fn restore_canceled() -> Self {
         Self::new(
-            "RESTORE_CANCELLED",
-            "The current database couldn't be backed up, so the restore was cancelled. Nothing \
+            "RESTORE_CANCELED",
+            "The current database couldn't be backed up, so the restore was canceled. Nothing \
              has been changed.",
         )
     }

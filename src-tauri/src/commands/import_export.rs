@@ -727,7 +727,7 @@ pub mod ops {
         )
     }
 
-    /// [`export_collection`], checking `is_cancelled` between rows. An
+    /// [`export_collection`], checking `is_canceled` between rows. An
     /// export that stops or fails removes what it made and nothing else; a
     /// stop fails with `OPERATION_STOPPED` (003 FR-037).
     ///
@@ -750,7 +750,7 @@ pub mod ops {
         format: SpreadsheetFormat,
         records: &ExportRecords,
         on_progress: &mut dyn FnMut(usize, usize),
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
         reach: &Reach,
     ) -> Result<ExportResult, CommandError> {
         log::debug!("exporting as {format:?} to {}", crate::logging::place(destination_folder));
@@ -767,7 +767,7 @@ pub mod ops {
             tables.push(TableKind::StorageLocations);
         }
         let mut reserved = ExportFiles::reserve(destination_folder, base_name, format, &tables)?;
-        let exported = export_rows(conn, &reserved, records, on_progress, is_cancelled)
+        let exported = export_rows(conn, &reserved, records, on_progress, is_canceled)
             // A disk that fills while the rows are written names the folder.
             .map_err(|e| e.located_at(destination_folder));
         match &exported {
@@ -1122,7 +1122,7 @@ pub mod ops {
         documents_folder_path: &Path,
         owner: DocumentOwner,
         counted: &mut usize,
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
     ) -> Result<String, CommandError> {
         use crate::commands::documents::mark_untrusted;
         use crate::commands::documents::ops::{get_document, list_documents};
@@ -1134,7 +1134,7 @@ pub mod ops {
         let documents = list_documents(conn, owner)?;
         let mut names = Vec::with_capacity(documents.len());
         for listed in &documents {
-            if is_cancelled() {
+            if is_canceled() {
                 return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
             }
             // One document in memory at a time (025 FR-010).
@@ -1436,7 +1436,7 @@ pub mod ops {
         files: &ExportFiles,
         records: &ExportRecords,
         on_progress: &mut dyn FnMut(usize, usize),
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
     ) -> Result<ExportResult, CommandError> {
         let photos_folder_path = files.photos_folder.as_path();
 
@@ -1471,7 +1471,7 @@ pub mod ops {
                 &files.documents_folder,
                 owner,
                 &mut exported_document_count,
-                is_cancelled,
+                is_canceled,
             )
         };
         let firearms = load_by_id(
@@ -1500,7 +1500,7 @@ pub mod ops {
         };
 
         for id in &records.firearm_ids {
-            if is_cancelled() {
+            if is_canceled() {
                 return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
             }
             let Some(firearm) = firearms.get(id) else {
@@ -1574,7 +1574,7 @@ pub mod ops {
         }
 
         for id in &records.accessory_ids {
-            if is_cancelled() {
+            if is_canceled() {
                 return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
             }
             let Some(accessory) = accessories.get(id) else {
@@ -1629,7 +1629,7 @@ pub mod ops {
 
         let mut exported_policies = Vec::with_capacity(policy_rows.len());
         for (id, mut row) in policy_rows {
-            if is_cancelled() {
+            if is_canceled() {
                 return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
             }
             row.document_filenames = documents_of(DocumentOwner::Policy(id))?;
@@ -1640,7 +1640,7 @@ pub mod ops {
         let policy_rows = exported_policies;
         let location_rows = location_rows(conn, &records.storage_location_ids)?;
 
-        if is_cancelled() {
+        if is_canceled() {
             return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
         }
         // The accessory and policy tables only when the export holds one
@@ -3671,7 +3671,7 @@ pub mod ops {
         id: SessionId,
         tables: Vec<ReadTable>,
         on_progress: &mut dyn FnMut(usize, usize),
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
         record_imported: &dyn Fn(u64),
     ) -> Result<ImportResult, CommandError> {
         session.write_open(id, |open| {
@@ -3680,7 +3680,7 @@ pub mod ops {
                 tables,
                 &open.imports,
                 on_progress,
-                is_cancelled,
+                is_canceled,
                 record_imported,
             )
         })
@@ -3721,8 +3721,7 @@ pub mod ops {
             // A stop that isn't the user's has begun a close, whose session
             // is not yet gone.
             &|| {
-                session_is_current()
-                    && (!operation.is_cancelled() || operation.is_stopped_by_user())
+                session_is_current() && (!operation.is_canceled() || operation.is_stopped_by_user())
             },
             progress,
         )
@@ -3757,7 +3756,7 @@ pub mod ops {
                     session_id,
                     resolutions,
                     apply_to_remaining,
-                    &|| operation.is_cancelled(),
+                    &|| operation.is_canceled(),
                     &|saved| operation.record_done(saved),
                 )
             })
@@ -3788,7 +3787,7 @@ pub mod ops {
 
     /// [`import_collection`] on the tables the files hold, already read
     /// (`import_reader::read_files`, outside the session's lock), checking
-    /// `is_cancelled` between rows and
+    /// `is_canceled` between rows and
     /// reporting to `record_imported` how many rows are saved, after each
     /// commit. Rows are committed [`IMPORT_BATCH_ROWS`] at a time, and each
     /// is saved whole or not at all; a stop commits the rows before it, so it
@@ -3803,7 +3802,7 @@ pub mod ops {
         tables: Vec<ReadTable>,
         store: &ImportSessionStore,
         on_progress: &mut dyn FnMut(usize, usize),
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
         record_imported: &dyn Fn(u64),
     ) -> Result<ImportResult, CommandError> {
         log::debug!("import: matching and saving what was read");
@@ -3842,7 +3841,7 @@ pub mod ops {
             // here.
             let mut location_names = HashSet::new();
             for (index, raw) in location_rows.iter().enumerate() {
-                if is_cancelled() {
+                if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result =
@@ -3861,7 +3860,7 @@ pub mod ops {
             // policies this import created or matched.
             let mut policies = PolicyNames::new();
             for (index, raw) in policy_rows.iter().enumerate() {
-                if is_cancelled() {
+                if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result = batch.import_row(|| import_policy_row(conn, raw, &run.seen));
@@ -3882,7 +3881,7 @@ pub mod ops {
                 on_progress(done, total);
             }
             for (index, raw) in firearm_rows.iter().enumerate() {
-                if is_cancelled() {
+                if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result = batch
@@ -3893,7 +3892,7 @@ pub mod ops {
                 on_progress(done, total);
             }
             for (index, raw) in accessory_rows.iter().enumerate() {
-                if is_cancelled() {
+                if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result = batch.import_row(|| {
@@ -3920,7 +3919,7 @@ pub mod ops {
         }
         let imported = run.imported_count as u64;
         let stop = || {
-            if is_cancelled() {
+            if is_canceled() {
                 Err(CommandError::operation_stopped(OperationKind::Import, Some(imported), None))
             } else {
                 Ok(())
@@ -4031,7 +4030,7 @@ pub mod ops {
         )
     }
 
-    /// [`resolve_import_conflicts`], checking `is_cancelled` before each
+    /// [`resolve_import_conflicts`], checking `is_canceled` before each
     /// conflict, and reporting to `record_saved` the number of records saved
     /// so far (each overwrite and duplicate), after each commit. They are
     /// committed [`IMPORT_BATCH_ROWS`] at a time, and each is saved whole or
@@ -4048,7 +4047,7 @@ pub mod ops {
         session_id: &str,
         resolutions: &[ConflictResolution],
         apply_to_remaining: Option<&str>,
-        is_cancelled: &dyn Fn() -> bool,
+        is_canceled: &dyn Fn() -> bool,
         record_saved: &dyn Fn(u64),
     ) -> Result<ResolveResult, CommandError> {
         log::debug!("import: resolving conflicts");
@@ -4074,7 +4073,7 @@ pub mod ops {
         let mut pending = pending.into_iter();
         let saved = (|| -> Result<(), CommandError> {
             while let Some(conflict) = pending.next() {
-                if is_cancelled() {
+                if is_canceled() {
                     unreached = Some(pending.len() + 1);
                     break;
                 }
@@ -4402,7 +4401,7 @@ pub async fn export_collection(
                                 ProgressPayload { processed, total },
                             );
                         },
-                        &|| operation.is_cancelled(),
+                        &|| operation.is_canceled(),
                         &reach,
                     )
                 })
@@ -4549,7 +4548,7 @@ pub async fn import_collection(
                     },
                 );
             },
-            &|| operation.is_cancelled(),
+            &|| operation.is_canceled(),
             &|imported| operation.record_done(imported),
         )
     })

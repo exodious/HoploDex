@@ -430,7 +430,7 @@ fn every_header_of_the_workbook_has_its_note_and_every_column_is_text() {
             assert!(comments.contains(&plain), "{table:?} {column}: {plain}");
         }
 
-        // Every column has a style (neighbours of one width share a <col>), and
+        // Every column has a style (neighbors of one width share a <col>), and
         // the one style the workbook gives columns has the number format Text (49).
         let sheet = part(&parts, &format!("xl/worksheets/sheet{n}.xml"));
         let styled: Vec<(usize, usize)> = sheet

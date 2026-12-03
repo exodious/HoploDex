@@ -7,7 +7,7 @@ import type { RecordLabel, RecordRef } from "./types";
 import { render } from "../../test/sessionScope";
 
 // 006 contracts/ui-accessories.md §4 (006 FR-010, FR-012):
-// `MountChooser` is a `Combobox` field labelled "Mounted on" that searches
+// `MountChooser` is a `Combobox` field labeled "Mounted on" that searches
 // `list_mount_candidates`. Its props, as these tests assume them:
 // `value: RecordLabel | null` (what is chosen), `onChange(label | null)`,
 // `record: RecordRef | null` (the record being placed, null for a new one),
@@ -97,7 +97,7 @@ beforeEach(() => {
 });
 
 describe("MountChooser field (006 contracts/ui-accessories.md §4)", () => {
-  it("is a combobox labelled 'Mounted on'", () => {
+  it("is a combobox labeled 'Mounted on'", () => {
     render(<Harness />);
     expect(field()).toBeInTheDocument();
   });

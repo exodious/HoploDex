@@ -55,7 +55,7 @@ A collection can hold firearms from more than one century (owner, 2026-11-28), s
 - **Rationale**: `read_files` and `import_collection_stoppable` keep their signatures (over 40 call sites in tests), so the skipped sheets travel with the tables they were read beside. A skipped sheet's rows are never kept: `TableReader` already drops a non-table's rows as they arrive.
 - **Empty sheets and chart sheets**: a sheet with no cell (a chart sheet, which `calamine` reports as no worksheet) is no header, as today, and is dropped without a notice (FR-010).
 - **Hidden sheets**: read as today.
-- **The policy table (#54)**: when it adds a third `TableKind`, `recognise` knows its header and it is never skipped; the skip covers whatever `recognise` refuses.
+- **The policy table (#54)**: when it adds a third `TableKind`, `recognize` knows its header and it is never skipped; the skip covers whatever `recognize` refuses.
 
 ## §7 Performance
 

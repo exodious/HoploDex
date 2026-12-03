@@ -55,7 +55,7 @@ describe("007 US2 - Open a Document in Another Program, Knowingly (was us13-docu
     process.env.HOPLODEX_E2E_CONSENT = "open";
   });
 
-  it("with the confirmation cancelled, writes nothing and starts nothing, and says nothing", async function () {
+  it("with the confirmation canceled, writes nothing and starts nothing, and says nothing", async function () {
     if (!openedRoot) return this.skip();
     const asked = logLines("HOPLODEX_E2E_CONSENT_LOG").length;
     const opened = logLines("HOPLODEX_E2E_OPENED_LOG").length;

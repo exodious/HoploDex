@@ -125,7 +125,7 @@ describe("ExistingBackupsDialog (003 contracts/ui-databases.md §7, FR-026, US3-
     expect(send).toHaveBeenCalledWith("leave");
   });
 
-  it("deletes them only after the destructive confirmation, and cancelling it returns to the question", async () => {
+  it("deletes them only after the destructive confirmation, and canceling it returns to the question", async () => {
     const user = userEvent.setup();
     const send = vi
       .fn()

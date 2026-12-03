@@ -8,7 +8,7 @@ A change to [001's `list_insurance_policies`](../../001-firearms-inventory/contr
 - Otherwise: the policies whose name, policy number, insurance company, company contact, agent name, agent contact or notes contain the trimmed text, or one of whose own documents' file names does. From three characters, ignoring letter case and accents; one or two characters ignore ASCII case, as `list_firearms` does. The text is matched literally.
 - The order (by name) and each policy's shape, derived status included, are unchanged. Nothing says what matched.
 
-## `delete_insurance_policy` (amended behaviour)
+## `delete_insurance_policy` (amended behavior)
 
 After the commit the search indexes are merged and the file vacuumed on every delete, not only when the policy had documents. Input and output are unchanged.
 

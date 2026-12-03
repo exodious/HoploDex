@@ -1560,7 +1560,7 @@ async function inDatabaseSettings<T>(inside: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Whether the "Open documents" radio labelled `label` is the checked one. */
+/** Whether the "Open documents" radio labeled `label` is the checked one. */
 function openingChecked(label: string): Promise<boolean> {
   return browser.execute((wanted: string) => {
     const input = [

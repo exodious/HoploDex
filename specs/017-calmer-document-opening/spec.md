@@ -49,7 +49,7 @@ A collector looks over a record's documents in the narrow Documents column. Toda
 
 The collector wants to print an appraisal, so they choose "Open in another app…". The operating system's own dialog names the document and says, in a couple of short sentences, what happens: a copy is put on this computer where other apps can read it, and HoploDex deletes its copy when the database is closed or locked, so changes made in the other app aren't kept. It reads as information, not as an alarm, so they neither skip it nor cancel out of fear that their documents are locked inside HoploDex.
 
-**Why this priority**: The owner's second complaint: today's text runs to about 150 words, so it isn't read, and it alarms, so it gets cancelled. The document came from a computer in the first place, and a database can be carried to another computer and previewed there, so the dialog guards one route out of several.
+**Why this priority**: The owner's second complaint: today's text runs to about 150 words, so it isn't read, and it alarms, so it gets canceled. The document came from a computer in the first place, and a database can be carried to another computer and previewed there, so the dialog guards one route out of several.
 
 **Independent Test**: Choose "Open in another app…" on a PDF with each setting; check the dialog's title names the document and its text is the agreed short wording; cancel and check nothing was written or started; confirm and check the document opens.
 
@@ -115,7 +115,7 @@ The collector sets this computer to open documents in another app. The same dial
   > This applies to every database on this computer. You'll be asked once each time a database is opened or unlocked.
 
   The per-document confirmation keeps its one added line for the session's first open with that setting: "You won't be asked again until this database is closed or locked." Neither dialog adds a line saying the documents aren't locked in or that Preview still works.
-- **FR-009**: Everything else about the confirmation MUST stay as 007 FR-008 and FR-012 define it: it is the operating system's dialog, shown from HoploDex's trusted side, naming the stored file name (cleaned and cut as today); only the user's answer in it lets a copy be written; cancelling writes nothing and starts nothing; its buttons are "Open in another app" and "Cancel"; and it is asked exactly when it is asked today, every time with "Preview in HoploDex", and once per session with "Open in another app".
+- **FR-009**: Everything else about the confirmation MUST stay as 007 FR-008 and FR-012 define it: it is the operating system's dialog, shown from HoploDex's trusted side, naming the stored file name (cleaned and cut as today); only the user's answer in it lets a copy be written; canceling writes nothing and starts nothing; its buttons are "Open in another app" and "Cancel"; and it is asked exactly when it is asked today, every time with "Preview in HoploDex", and once per session with "Open in another app".
 - **FR-010**: The confirmation for exporting to a folder that may be on another computer, which shares the same dialog code, MUST NOT change.
 
 ### What this leaves out

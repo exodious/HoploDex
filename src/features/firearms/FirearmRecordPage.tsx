@@ -92,15 +92,15 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     firearmsService
       .getFirearm(scope, id)
-      .then((loaded) => !cancelled && setFirearm(loaded))
+      .then((loaded) => !canceled && setFirearm(loaded))
       .catch(
-        (e) => !cancelled && setLoadError(failureMessage(e, "This firearm couldn't be loaded.")),
+        (e) => !canceled && setLoadError(failureMessage(e, "This firearm couldn't be loaded.")),
       );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, id, revision]);
 
@@ -494,7 +494,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
             />
           )}
 
-          {/* Not a labelled region: the edit form's field is labelled "Accessories". */}
+          {/* Not a labeled region: the edit form's field is labeled "Accessories". */}
           <div className="hd-panel">
             <header className="hd-panel__head">
               <h2 className="hd-panel__title">Accessories</h2>
@@ -686,11 +686,11 @@ export function PlateFigure({
     setOriginal(null);
     if (thumbnailPhotoId == null) return;
     let url: string | null = null;
-    let cancelled = false;
+    let canceled = false;
     mediaService
       .getPhotoOriginal(scope, thumbnailPhotoId)
       .then((buffer) => {
-        if (cancelled) return;
+        if (canceled) return;
         url = URL.createObjectURL(new Blob([buffer]));
         setOriginal(url);
       })
@@ -698,7 +698,7 @@ export function PlateFigure({
         // Keep showing the thumbnail.
       });
     return () => {
-      cancelled = true;
+      canceled = true;
       if (url) URL.revokeObjectURL(url);
     };
   }, [scope, thumbnailPhotoId]);

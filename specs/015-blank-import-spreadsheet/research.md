@@ -12,7 +12,7 @@
 
 **Decision**: the dialog picks its folder with `choose_export_folder` (`PickKind::ExportFolder`), and the new command `save_import_template` takes that token through `ops::export_to_chosen_folder`. That helper refuses a token that isn't one, checks the folder is absolute, within reach (Flatpak) and a directory, and puts the pick back when the save fails (FR-009). The files are written by `spreadsheet::write_csv_table` and by a `rust_xlsxwriter::Workbook`, as export's are, and created with export's `create_new` (`O_EXCL`/`CREATE_NEW`: nothing existing is opened, truncated or followed).
 
-**Rationale**: the folder the template goes to is the same kind of answer as an export's ("the folder a spreadsheet is written to"), so a new `PickKind` would add a second chooser command with the same behaviour. Reusing the helper keeps one path for writing to a picked folder.
+**Rationale**: the folder the template goes to is the same kind of answer as an export's ("the folder a spreadsheet is written to"), so a new `PickKind` would add a second chooser command with the same behavior. Reusing the helper keeps one path for writing to a picked folder.
 
 **Alternatives considered**: a native save-file dialog (one file name): it can't name the CSV template's second file, and inside a Flatpak the portal grants only the file picked, so the sibling couldn't be written.
 
@@ -28,7 +28,7 @@
 
 The text format is what keeps a typed date or serial number as typed: with the tool's default (General), `2024-03-01` is stored as the day number 45352 and fails its row, and `00123` is stored as 123 and imports as `123` with no error. Numbers typed as text (`450`, `16.25`, `TRUE`) import as before, since import reads every cell as text. Reading date cells in any workbook is issue #282, not this feature.
 
-**Alternatives considered**: a "Read me" sheet (import stops on a sheet that is neither table, 006 FR-022; skipping such sheets is issue #283); an example row (import would have to recognise and skip it, a rule a user can trip on); dropdown lists (a second copy of each list, owner chose against).
+**Alternatives considered**: a "Read me" sheet (import stops on a sheet that is neither table, 006 FR-022; skipping such sheets is issue #283); an example row (import would have to recognize and skip it, a rule a user can trip on); dropdown lists (a second copy of each list, owner chose against).
 
 ## §5 Privacy and the attack surface
 

@@ -18,7 +18,7 @@
 # from the build machine into the AppImage, and they shadow the host's copies.
 # A host with a newer Mesa then can't set up EGL against them, and WebKitGTK
 # aborts with "Could not create default EGL display: EGL_BAD_PARAMETER",
-# leaving an empty grey window (tauri-apps/tauri#15976). linuxdeploy leaves out
+# leaving an empty gray window (tauri-apps/tauri#15976). linuxdeploy leaves out
 # anything matching LINUXDEPLOY_EXCLUDED_LIBRARIES; the linuxdeploy that
 # Tauri CLI 2.12 downloads is the first to read it, and older ones ignore it
 # silently, so the build is checked afterwards.

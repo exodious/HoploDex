@@ -88,7 +88,7 @@ impl Controller {
         Self { shape, shown: Shown::default(), retry: None, estimate: None }
     }
 
-    /// `field` changed, or the acknowledgement was ticked (`None`).
+    /// `field` changed, or the acknowledgment was ticked (`None`).
     pub fn typed(&mut self, field: Option<Field>, texts: Texts<'_>) -> View {
         if field.is_some() && self.retry.as_ref().map(|retry| retry.field) == field {
             self.retry = None;
@@ -154,7 +154,7 @@ impl Controller {
 mod tests {
     use super::*;
 
-    const CREATE: Shape = Shape::Choose { current: false, acknowledgement: false };
+    const CREATE: Shape = Shape::Choose { current: false, acknowledgment: false };
 
     fn texts<'a>(passphrase: &'a str, confirmation: &'a str) -> Texts<'a> {
         Texts { current: None, passphrase, confirmation, acknowledged: false }
@@ -184,7 +184,7 @@ mod tests {
 
     #[test]
     fn a_refusal_of_the_current_passphrase_leaves_the_new_one_alone() {
-        let change = Shape::Choose { current: true, acknowledgement: false };
+        let change = Shape::Choose { current: true, acknowledgment: false };
         let mut controller = Controller::new(change);
         let retry =
             Retry { field: Field::Current, message: "That isn't the current one.".to_owned() };

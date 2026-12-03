@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: User description: "issues 18 and 20". Two GitHub issues, specified together because both stand between HoploDex and its first release under GPL-3.0-only: #18, the third-party license notices and the GPL's own notices shown in the app, so every copy carries them; and #20, the license audit's remaining work: recording its result, finding the source and license of the strength hint's unlabelled word lists, and deciding how a release bundle that carries LGPL libraries makes their source available.
+**Input**: User description: "issues 18 and 20". Two GitHub issues, specified together because both stand between HoploDex and its first release under GPL-3.0-only: #18, the third-party license notices and the GPL's own notices shown in the app, so every copy carries them; and #20, the license audit's remaining work: recording its result, finding the source and license of the strength hint's unlabeled word lists, and deciding how a release bundle that carries LGPL libraries makes their source available.
 
 ## Clarifications
 

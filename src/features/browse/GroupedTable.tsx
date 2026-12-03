@@ -86,7 +86,7 @@ interface RowProps<Row> {
   label?: (row: Row) => string;
 }
 
-/** One row. Memoised, so a window that moves renders only the rows that come
+/** One row. Memoized, so a window that moves renders only the rows that come
  * into it, not all of those already drawn (issue #51): a row renders again only
  * when its row object, `muted`, `columns` or `onRowClick` is a new one. The list
  * pages keep each row's object and their columns and callbacks across renders
@@ -141,7 +141,7 @@ const ROW_STEP = 30;
  * table for the whole page, so every group's columns line up. Its heading row
  * sticks below the top bar, and the current group's title row sticks under it,
  * until the next group's title takes its place (`collection.css`, "List
- * view"). Each group is its own labelled `<tbody>` (a row group) that opens
+ * view"). Each group is its own labeled `<tbody>` (a row group) that opens
  * with its title row.
  *
  * Only the rows near the viewport are drawn (issue #109, `useRowWindow`): a

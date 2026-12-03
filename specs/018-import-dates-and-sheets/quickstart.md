@@ -5,7 +5,7 @@
 Run through the dev container (`DEVELOPMENT.md`):
 
 ```bash
-scripts/dev-container.sh bash -c 'cd src-tauri && cargo nextest run --lib read_written_date date_cell recognise && cargo nextest run --test integration import_dates_sheets import_reader'
+scripts/dev-container.sh bash -c 'cd src-tauri && cargo nextest run --lib read_written_date date_cell recognize && cargo nextest run --test integration import_dates_sheets import_reader'
 scripts/dev-container.sh npx vitest run src/features/import-export
 scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2e/specs/export-import.e2e.ts'
 ```

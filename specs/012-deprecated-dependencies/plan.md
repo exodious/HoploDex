@@ -108,7 +108,7 @@ _Amended 2026-11-01: `docs/architecture.md` does change, by one clause: its `scr
 
 Check each issue's state first (`gh issue view <n> --json state`). Don't comment on a closed issue. This lane drafts the comments in pr-notes.md for firstmate rather than posting them.
 
-- **#43**: the pull request closes it ("Fixes #43"). Its body summarises each of the five decisions as clarified, and lists what is left: archived-repository and Node.js end-of-life checks stay by hand, and the advisory exceptions' comment dates still aren't expired.
+- **#43**: the pull request closes it ("Fixes #43"). Its body summarizes each of the five decisions as clarified, and lists what is left: archived-repository and Node.js end-of-life checks stay by hand, and the advisory exceptions' comment dates still aren't expired.
 - **#19** (release process): draft a comment. The pre-release checks gained a "Dependency audit: before a release" list (deprecation and unmaintained-crate exceptions, archived repositories and successors, Node.js end of life) for the written release process to take up.
 
 ## Complexity Tracking

@@ -58,16 +58,16 @@ export function Slideshow({
   const { fullScreen, toggle: toggleFullScreen } = useFullScreen();
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     listPhotoRefs(scope)
-      .then((found) => !cancelled && setRefs(found))
+      .then((found) => !canceled && setRefs(found))
       .catch((e) => {
-        if (!cancelled && !scope.ended) {
+        if (!canceled && !scope.ended) {
           setError(e instanceof CommandFailure ? e.message : "The photos couldn't be loaded.");
         }
       });
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope]);
 

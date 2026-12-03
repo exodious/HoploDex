@@ -547,7 +547,7 @@ describe("ExportDialog folder from the backend's chooser", () => {
     });
   });
 
-  it("keeps the folder when the chooser is cancelled", async () => {
+  it("keeps the folder when the chooser is canceled", async () => {
     const user = userEvent.setup();
     await renderDialog();
     await chooseFolder(user, "/out");
@@ -717,7 +717,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
   });
 });
 
-// #116: a centred dialog that opens and then grows moves, so the counts and the
+// #116: a centered dialog that opens and then grows moves, so the counts and the
 // disclosure that lengthen it are read before it shows.
 describe("ExportDialog opens at the size it keeps (#116)", () => {
   const filtered = { ...browse, query: "glock" };

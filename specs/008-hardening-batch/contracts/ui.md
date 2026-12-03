@@ -35,7 +35,7 @@ used.
   resumed).
 
 **Resuming** (research.md §6):
-- **Resume editing** shows as pending, labelled "Opening…". The dialog stays
+- **Resume editing** shows as pending, labeled "Opening…". The dialog stays
   up while the record or policy loads and its form opens beneath it, then
   closes as the form opens with the changes as unsaved input.
 - **Close the database** stays available while it is "Opening…".
@@ -55,7 +55,7 @@ Discard is never the default.
   are saved.
 - **The footer's secondary button**:
   - while reading: **Stop reading**, enabled. It calls `cancel_import`. The
-    dialog then shows `hd-banner--error`: "The import was cancelled.
+    dialog then shows `hd-banner--error`: "The import was canceled.
     Nothing was imported." The chosen files stay, so Import can be pressed
     again.
   - while rows are saved: **Cancel**, disabled, as today.

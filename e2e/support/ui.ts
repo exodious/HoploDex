@@ -54,7 +54,7 @@ export async function settle(
         const animating = document.getAnimations().filter((a) => {
           const timing = a.effect?.getComputedTiming();
           const target = (a.effect as KeyframeEffect | null)?.target;
-          if (target?.closest(".hd-catalogue")) return false;
+          if (target?.closest(".hd-catalog")) return false;
           return (
             a.playState === "running" &&
             timing?.iterations !== Infinity &&
@@ -136,7 +136,7 @@ export async function clickButton(text: string, { settles = true }: { settles?: 
 /** Runs `open`, which opens a dialog without waiting for the app to settle
  * (`clickButton(…, { settles: false })`), and returns the dialog's layout
  * height in the frame it first appeared and once the app is idle (#116). Dialogs are
- * centred, so one that is a different height by then has moved, by half the
+ * centered, so one that is a different height by then has moved, by half the
  * difference. The first height is read in a mutation observer, before the
  * data the dialog loads can arrive. */
 export async function dialogHeightWhenOpened(
@@ -251,11 +251,11 @@ export async function fill(label: string, value: string) {
     label,
     value,
   );
-  if (!found) throw new Error(`no field labelled "${label}"`);
+  if (!found) throw new Error(`no field labeled "${label}"`);
   await settle();
 }
 
-/** The current text of a labelled field in the open dialog. */
+/** The current text of a labeled field in the open dialog. */
 export async function fieldValue(label: string): Promise<string> {
   const value = await browser.execute(
     new Function(
@@ -269,11 +269,11 @@ export async function fieldValue(label: string): Promise<string> {
     ) as (label: string) => string | null,
     label,
   );
-  if (value === null) throw new Error(`no field labelled "${label}"`);
+  if (value === null) throw new Error(`no field labeled "${label}"`);
   return value;
 }
 
-/** Pastes `text` into a labelled field, as the clipboard would: a real
+/** Pastes `text` into a labeled field, as the clipboard would: a real
  * `paste` event carrying the text, so the field can refuse it before it
  * changes anything (`fill` sets a value directly and never fires one). */
 export async function pasteInto(label: string, text: string) {
@@ -303,7 +303,7 @@ export async function pasteInto(label: string, text: string) {
     label,
     text,
   );
-  if (!found) throw new Error(`no field labelled "${label}"`);
+  if (!found) throw new Error(`no field labeled "${label}"`);
   await settle();
 }
 
@@ -317,7 +317,7 @@ export async function focusedFieldLabel(): Promise<string | null> {
   });
 }
 
-/** Whether the labelled field is fully inside the visible window, i.e. was
+/** Whether the labeled field is fully inside the visible window, i.e. was
  * scrolled into view rather than left below a dialog's fold. */
 export async function isFieldInView(label: string): Promise<boolean> {
   return browser.execute(
@@ -356,7 +356,7 @@ export async function hasHighlightedSection(): Promise<boolean> {
   return browser.execute(() => Boolean(document.querySelector('[role="dialog"] [data-highlight]')));
 }
 
-/** Whether the labelled text field in the open dialog is disabled. */
+/** Whether the labeled text field in the open dialog is disabled. */
 export async function isFieldDisabled(label: string): Promise<boolean> {
   const state = await browser.execute(
     new Function(
@@ -370,7 +370,7 @@ export async function isFieldDisabled(label: string): Promise<boolean> {
     ) as (label: string) => boolean | null,
     label,
   );
-  if (state === null) throw new Error(`no field labelled "${label}"`);
+  if (state === null) throw new Error(`no field labeled "${label}"`);
   return state;
 }
 
@@ -503,11 +503,11 @@ export async function toggle(label: string) {
     ) as (label: string) => boolean,
     label,
   );
-  if (!found) throw new Error(`no checkbox labelled "${label}"`);
+  if (!found) throw new Error(`no checkbox labeled "${label}"`);
   await settle();
 }
 
-/** Opens a labelled dropdown (e.g. "Policy") and picks an option by name. */
+/** Opens a labeled dropdown (e.g. "Policy") and picks an option by name. */
 export async function selectOption(label: string, option: string) {
   const opened = await browser.execute(
     new Function(
@@ -520,7 +520,7 @@ export async function selectOption(label: string, option: string) {
     ) as (label: string) => boolean,
     label,
   );
-  if (!opened) throw new Error(`no dropdown labelled "${label}"`);
+  if (!opened) throw new Error(`no dropdown labeled "${label}"`);
   // The option list is fetched and portaled asynchronously; wait for it.
   await browser.waitUntil(
     () =>
@@ -810,7 +810,7 @@ export async function addFirearm(firearm: NewFirearm) {
   await settle();
 }
 
-/** The error shown for the field labelled `label` in the open dialog: the
+/** The error shown for the field labeled `label` in the open dialog: the
  * text of the element its `aria-describedby` names when it is `aria-invalid`,
  * or `null` when the field shows none. */
 export async function dialogFieldError(label: string): Promise<string | null> {
@@ -853,7 +853,7 @@ export async function waitForChooser() {
  * shuffle put first, so a shot of the chooser is the same every time. */
 export async function settleChooserPlate() {
   await browser.execute(() => {
-    document.querySelectorAll(".hd-catalogue").forEach((svg) => {
+    document.querySelectorAll(".hd-catalog").forEach((svg) => {
       svg.getAnimations({ subtree: true }).forEach((animation) => {
         if (animation.effect?.getComputedTiming().iterations === Infinity) animation.cancel();
         else animation.finish();
@@ -878,7 +878,7 @@ export async function waitForCollection() {
 /** One press of the native passphrase dialog's primary button, as the E2E
  * build's stand-in for it answers (src-tauri/src/services/passphrase_dialog/
  * e2e.rs): the passphrase, the current one for a change, a confirmation that
- * differs, or an unticked acknowledgement; or Cancel. */
+ * differs, or an unticked acknowledgment; or Cancel. */
 export type PassphraseAnswer =
   | string
   | {
@@ -934,7 +934,7 @@ export async function chooseFolder(folder: string, button = "Choose a folder…"
  * title, message, primary button and fields), `shown` (the real dialog has
  * the focus in its first field), `retry` (the refusal under a field),
  * `refused` (what kept its button disabled), `view` (what the real dialog
- * shows), `cancelled` and `closed`. Never a passphrase. */
+ * shows), `canceled` and `closed`. Never a passphrase. */
 export function passphraseLog(): Record<string, unknown>[] {
   const log = process.env.HOPLODEX_E2E_PASSPHRASE_LOG;
   if (!log) throw new Error("HOPLODEX_E2E_PASSPHRASE_LOG is not set (sandbox.ts)");
@@ -957,7 +957,7 @@ export function passphraseTitles(): string[] {
 /** Creates a database from the chooser, and waits for its (empty)
  * collection. Defaults: "Test", in the suggested folder (the sandbox's
  * Documents/HoploDex), with {@link E2E_PASSPHRASE}, which the native dialog's
- * stand-in answers with, the acknowledgement ticked. A `folder` is picked in
+ * stand-in answers with, the acknowledgment ticked. A `folder` is picked in
  * the chooser the backend opens. */
 export async function createDatabase({
   folder,

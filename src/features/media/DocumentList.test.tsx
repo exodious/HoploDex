@@ -110,7 +110,7 @@ let docs: DocumentSummary[];
 /** What `get_document_opening` answers, and what `set_document_opening` sets. */
 let opening: "preview" | "external";
 /** What `set_document_opening` answers with `changed`, for a test to change
- * (false: the user cancelled the native dialog). */
+ * (false: the user canceled the native dialog). */
 let settingChanges: boolean;
 
 function calls(command: string): Record<string, unknown>[] {
@@ -943,7 +943,7 @@ describe("DocumentList: Open in another app… (007 contracts/ui-document-previe
     expect(toast).not.toHaveClass("hd-toast--error");
   });
 
-  it("says nothing when the user cancelled the native dialog ({ opened: false })", async () => {
+  it("says nothing when the user canceled the native dialog ({ opened: false })", async () => {
     openAnswer = () => ({ opened: false });
     const user = await renderList();
 
@@ -1132,7 +1132,7 @@ describe("DocumentList: the name follows the setting (007 contracts/ui-document-
     expect(calls("open_preview")).toEqual([]);
   });
 
-  it("keeps 'preview' when the setting's confirmation is cancelled ({ changed: false })", async () => {
+  it("keeps 'preview' when the setting's confirmation is canceled ({ changed: false })", async () => {
     settingChanges = false;
     await renderList();
 

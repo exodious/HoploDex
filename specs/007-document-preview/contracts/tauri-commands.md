@@ -139,7 +139,7 @@ _Amended 2026-11-19: only a path the user dropped onto the window in the open se
 
 - **Input**: `{ id: number }`. There is **no `confirmed` flag**. The web
   view can't confirm.
-- **Output**: `{ opened: boolean }`. `false` means the user cancelled the
+- **Output**: `{ opened: boolean }`. `false` means the user canceled the
   native confirmation; nothing was written and nothing started.
 - **Order of work**:
   1. Read the document and the session's generation (`session.read`).
@@ -303,7 +303,7 @@ Linux the first serve of a document starts the 5 s timer for its hook
 - **Behavior**:
   - For `"external"` while the setting is `"preview"`, it shows the native
     confirmation for the setting (ui contract §4). `false` means the user
-    cancelled, and the setting is unchanged.
+    canceled, and the setting is unchanged.
   - For `"preview"`, it changes without asking (FR-012).
   - Setting the current value is a no-op returning `{ changed: false }`.
 - **Session**: this dialog doesn't set `external_open_confirmed`. A

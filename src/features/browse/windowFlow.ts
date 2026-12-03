@@ -115,7 +115,7 @@ export interface Segment {
 /** A half-open range of a group's slots. */
 export type Range = readonly [from: number, to: number];
 
-/** The slot that holds the keyboard focus, and how many of its neighbours stay
+/** The slot that holds the keyboard focus, and how many of its neighbors stay
  * drawn with it, so Tab and Shift+Tab have somewhere to go. */
 export interface Pin {
   group: number;
@@ -125,7 +125,7 @@ export interface Pin {
 export const PIN_REACH = 3;
 
 /** The parts of group `group`'s slots that are to be drawn: where the window
- * falls in it, and the pinned slot with its neighbours. */
+ * falls in it, and the pinned slot with its neighbors. */
 export function rangesIn(flow: Flow, group: number, window: SlotWindow, pin: Pin | null): Range[] {
   const start = flow.starts[group];
   const out: Range[] = [[window.first - start, window.last - start]];

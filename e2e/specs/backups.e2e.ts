@@ -32,7 +32,7 @@ import { realClick, skipWithoutRealInput } from "../support/realInput";
  * End-to-end coverage of 003 US3 against the real built app: a backup when a
  * changed database is closed, restoring from one, and moving them when the
  * backup location changes. The rules (once a day, the chooser's facts, leaving
- * them, and the return from a cancelled restore) are tested in Rust and
+ * them, and the return from a canceled restore) are tested in Rust and
  * Vitest.
  */
 

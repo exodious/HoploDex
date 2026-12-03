@@ -43,10 +43,10 @@ const SAVE = "hoplodex-plate-tuner";
 const LAYERS = PLATE_ENTRIES.length;
 const pristine = renderToStaticMarkup(
   <svg
-    className="hd-catalogue hd-catalogue--animate"
+    className="hd-catalog hd-catalog--animate"
     viewBox={PLATE_VIEWBOX}
     role="img"
-    aria-label="The chooser’s catalogue plate: the hoplon with its owl, the Greek key and the firearm drawings"
+    aria-label="The chooser’s catalog plate: the hoplon with its owl, the Greek key and the firearm drawings"
   >
     <PlateArt clipId="tuner" entries={PLATE_ENTRIES} />
   </svg>,
@@ -397,7 +397,7 @@ if (import.meta.env.DEV) {
   });
 }
 
-// ── the colours ──
+// ── the colors ──
 function setTheme(theme: string) {
   document.documentElement.dataset.theme = theme;
   document.querySelectorAll("[data-plate]").forEach((b) => {

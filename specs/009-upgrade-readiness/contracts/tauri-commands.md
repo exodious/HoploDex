@@ -45,7 +45,7 @@ identifiers are in no IPC type (FR-003).
 | `UPGRADE_BACKUP_FAILED` (new) | the backup before the upgrade failed while it was being written (I/O), at the location or a chosen folder; the database still waits | `{ folder: string }` |
 | `BACKUP_LOCATION_UNAVAILABLE` (amended) | also from `upgrade_database`: the backup location, or the chosen folder, is missing, not writable or full; the database still waits | unchanged: `{ path, reason }` (003's field name; _amended 2026-10-17: was written `folder` here_) |
 | `INSUFFICIENT_SPACE` (amended) | also from `upgrade_database`; the database still waits | unchanged |
-| `OPERATION_STOPPED` (amended) | also `operation: "upgrade"`: the backup before the upgrade was cancelled or stopped by a sleep or shutdown; partial removed, the database closed untouched | unchanged shape |
+| `OPERATION_STOPPED` (amended) | also `operation: "upgrade"`: the backup before the upgrade was canceled or stopped by a sleep or shutdown; partial removed, the database closed untouched | unchanged shape |
 | `DISK_FULL` (amended) | also from `upgrade_database`, when the database's own disk fills during the upgrade; rolled back, the database as it was, dropped | `{ path: string }` as before, and now `backupPath: string, atBackupLocation: boolean`: the backup made before the upgrade, which was finished before any step ran (_amended 2026-10-17, the owner's decision D1: the chooser says where the backup is, FR-015_) |
 | `DATABASE_NEWER_VERSION` (amended, FR-018) | unchanged condition | NEW: `{ backupFolder?: string }`, the backup folder this computer cached for the database, when it has one |
 | `VALIDATION_ERROR` (amended, FR-008) | also from `create_insurance_policy` and `update_insurance_policy` when another policy has the same name | `fieldErrors.name`: "“<other name>” is already the name of another policy. Give this one a different name, such as “<other name> 2026”." The year is the current one |
@@ -132,7 +132,7 @@ _Amended 2026-11-21: **Input**: `{ awaitingId: number; backupFolderToken?: strin
   `notes.upgraded` set.
 - **Order**:
   1. take the waiting database (`DATABASE_CLOSED` when `awaitingId` isn't the
-     one waiting: it was cancelled, dropped, or replaced);
+     one waiting: it was canceled, dropped, or replaced);
   2. read the open marker again (`DATABASE_OPEN_ELSEWHERE` if another
      computer has marked it open since; dropped);
   3. check the backup folder and its room (refusals as above; the database
@@ -193,7 +193,7 @@ _Amended 2026-11-21: a `backupPath` that names a server or a device (`\\server\s
   header naming the open session, as `restore_backup` does (008
   contracts/tauri-commands.md).
 
-_Amended 2026-11-04: **Input**: `{ backupPath: string; databasePath?: string }`, with no passphrase; **Output**: `{ checkId: number; upgradeTo: string | null }`. Everything that needs no passphrase is refused before the native passphrase dialog asks for the backup's; it stays up while each passphrase is tried, and asks again for a wrong one. The passphrase that opened the backup is kept, wiped when dropped, under `checkId` for the one `restore_backup` that follows the confirmation (003 contracts/tauri-commands.md's note). `PASSPHRASE_CANCELLED` answers the dialog's Cancel._
+_Amended 2026-11-04: **Input**: `{ backupPath: string; databasePath?: string }`, with no passphrase; **Output**: `{ checkId: number; upgradeTo: string | null }`. Everything that needs no passphrase is refused before the native passphrase dialog asks for the backup's; it stays up while each passphrase is tried, and asks again for a wrong one. The passphrase that opened the backup is kept, wiped when dropped, under `checkId` for the one `restore_backup` that follows the confirmation (003 contracts/tauri-commands.md's note). `PASSPHRASE_CANCELED` answers the dialog's Cancel._
 
 ## Events (added and amended)
 

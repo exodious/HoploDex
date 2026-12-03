@@ -241,7 +241,7 @@ fn a_locked_keyring_loads_nothing_and_does_not_hang() {
             input.cancel_the_unlock_prompt(&mut load),
             "macOS showed no prompt to unlock the keychain for the read"
         );
-        assert_eq!(load.answer().unwrap(), "none", "a cancelled prompt loads nothing");
+        assert_eq!(load.answer().unwrap(), "none", "a canceled prompt loads nothing");
     }
 }
 

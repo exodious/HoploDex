@@ -2,7 +2,7 @@
 //! §19). An import checks every row against the collection, and a query
 //! that scans every firearm made 3,000 + 3,000 rows take 73 s; a rewrite
 //! that stops the planner using the index brings that back without failing
-//! any behaviour test, so this one reads the plan.
+//! any behavior test, so this one reads the plan.
 
 use crate::support;
 

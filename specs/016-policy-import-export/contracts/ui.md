@@ -2,7 +2,7 @@
 
 This is a **delta** against [006 contracts/ui-accessories.md §11](../../006-accessory-links/contracts/ui-accessories.md#11-export-and-import-dialogs-fr-020-to-fr-022), as amended since (008 contracts/ui.md §2, issue #56). The texts are the ones the owner approved in the decision round's mockups (D1, D3, D6). No control is added or removed:
 - the dialogs keep their components (`ChoiceCards`, `ChosenPathField`, the privacy note, `SegmentedControl`, the decide-all buttons, `ConfirmDialog`);
-- they keep their keyboard behaviour (the one Enter rule, #44) and their labels and roles.
+- they keep their keyboard behavior (the one Enter rule, #44) and their labels and roles.
 
 ## 1. Export dialog (FR-005, FR-006; US3)
 

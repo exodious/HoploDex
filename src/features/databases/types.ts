@@ -245,7 +245,7 @@ export interface ChooserState {
 
 /** `create_database`'s input. */
 /** Where a new database goes. Its passphrase, and the 003 FR-004
- * acknowledgement, are asked for in the native dialog. */
+ * acknowledgment, are asked for in the native dialog. */
 export interface CreateDatabaseInput {
   /** The folder picked in `choose_database_folder`'s chooser, by its token;
    * without one, the suggested folder. */

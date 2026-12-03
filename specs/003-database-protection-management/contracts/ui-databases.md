@@ -15,7 +15,7 @@ facts each text states are required.
   save to keyring: nine fields in six places), so it goes in the shared set. Rules (FR-007):
   - `type="password"`, with a toggle button that reads "Show" ("Show
     passphrase" to assistive technology) and, while the passphrase shows,
-    "Hide" ("Hide passphrase"), in the niter colour;
+    "Hide" ("Hide passphrase"), in the niter color;
     `autocomplete="current-password"` or `"new-password"`;
     `spellcheck="false"`, `autocapitalize="off"`.
   - **Uncontrolled**: the value is read from the input's ref on submit, and
@@ -43,7 +43,7 @@ facts each text states are required.
     mismatch, one a character short included: the pause is what lets the
     typing finish. The length message waits for the confirmation to be
     started. The same checks run again on submit.
-  _Amended 2026-11-04: superseded by the native passphrase dialog (`services::passphrase_dialog`), the one component a passphrase is typed into. A page's processes keep copies of what is typed into it that nothing in the page can wipe, so no passphrase field is in the page and no command takes or returns a passphrase: the backend shows a dialog of the OS's own (GTK, AppKit, Win32), modal to the main window, copies what was typed once into a wiped buffer and empties the field. It has two shapes, "enter" (one field) and "choose" (the new passphrase twice, the current one first for a change, the 003 FR-004 acknowledgement for a create). The checks above run as it is typed (`passphrase_dialog::checks`, with the same words, the 400 ms pause and the length message waiting for the confirmation), and the strength hint is the `zxcvbn` crate's, worked out in the backend (010 FR-015's note). The Enter rule holds in it: Enter in a field presses the primary button when it is enabled and does nothing when it isn't; Escape, the close button and **Cancel** cancel; an input method's composition is the toolkit's own. It stays up, busy, while what was typed is tried, and asks again under the field with the reason when it is wrong; any other outcome closes it and the page shows it as before. Cancel before any try is `PASSPHRASE_CANCELLED`, and after a wrong passphrase it returns that refusal. A **Show passphrase** checkbox replaces Show/Hide. A screen lock or a sleep empties and closes it, as `system:clear-passphrase-fields` cleared the fields, and the idle lock waits while it is up._
+  _Amended 2026-11-04: superseded by the native passphrase dialog (`services::passphrase_dialog`), the one component a passphrase is typed into. A page's processes keep copies of what is typed into it that nothing in the page can wipe, so no passphrase field is in the page and no command takes or returns a passphrase: the backend shows a dialog of the OS's own (GTK, AppKit, Win32), modal to the main window, copies what was typed once into a wiped buffer and empties the field. It has two shapes, "enter" (one field) and "choose" (the new passphrase twice, the current one first for a change, the 003 FR-004 acknowledgment for a create). The checks above run as it is typed (`passphrase_dialog::checks`, with the same words, the 400 ms pause and the length message waiting for the confirmation), and the strength hint is the `zxcvbn` crate's, worked out in the backend (010 FR-015's note). The Enter rule holds in it: Enter in a field presses the primary button when it is enabled and does nothing when it isn't; Escape, the close button and **Cancel** cancel; an input method's composition is the toolkit's own. It stays up, busy, while what was typed is tried, and asks again under the field with the reason when it is wrong; any other outcome closes it and the page shows it as before. Cancel before any try is `PASSPHRASE_CANCELED`, and after a wrong passphrase it returns that refusal. A **Show passphrase** checkbox replaces Show/Hide. A screen lock or a sleep empties and closes it, as `system:clear-passphrase-fields` cleared the fields, and the idle lock waits while it is up._
 - **`Dialog`**, while a database is open, has a lock button ("Lock now",
   lock icon, `title` "Lock now (Ctrl+L)") in its header beside the close
   button, since a dialog covers the top bar's (§4). It does what Ctrl/⌘+L
@@ -78,7 +78,7 @@ collection data, top-bar tabs or counts are shown.
   top bar, the closing screen and the fault screen. It is decorative
   (`aria-hidden`): the name is the brand's accessible text. The theme toggle
   stays available.
-- **Catalogue plate** (issue #23, `src/features/databases/plate/`): to the
+- **Catalog plate** (issue #23, `src/features/databases/plate/`): to the
   right of the list, an engraved plate of the hoplon with its owl and a
   firearm drawing, filling the height below the top bar and staying in view
   while a long list scrolls. When the chooser opens it is drawn in stroke by
@@ -88,7 +88,7 @@ collection data, top-bar tabs or counts are shown.
   It is decorative: `aria-hidden`, not focusable, and ignored by the pointer
   except the owl's beak, which makes the owl blink. It is gone once a
   database opens, with the rest of the chooser, and below a 960 px window
-  width, where the list is centred instead.
+  width, where the list is centered instead.
 - **Program icon** (issue #22): the plate's hoplon and owl in bronze on a
   blued-steel tile, with the owl a silhouette at 32 px and below. It is made
   from `tools/icons/AppIcon.tsx` with `npm run icons`, never drawn by hand.
@@ -149,7 +149,7 @@ collection data, top-bar tabs or counts are shown.
   - "Last backup", when `backups` is known: the latest in the same form, or
     "None"; then "5 kept, the oldest from September 14", or "1 kept".
 - **Selected row, passphrase not saved**: an inline form opens in the row, a
-  `PassphraseField` labelled "Passphrase for <name>", focused, with **Open**
+  `PassphraseField` labeled "Passphrase for <name>", focused, with **Open**
   (primary). Below it, a `Checkbox` **Remember on this computer** (off),
   shown as disabled with "Not available: this computer has no keyring
   service." when the keyring is unavailable (FR-019). Ticking it opens the
@@ -243,7 +243,7 @@ A `Dialog` (`size="lg"`), titled "Create a database". Fields, in the usual
    <folder>/HoploDex backups, at most once a day, keeping the latest 5.
    Each backup holds the whole collection and opens with the passphrase you
    had when it was made. You can change this in the database settings."
-6. **Acknowledgement** (FR-004): a required `Checkbox`: "I have stored this
+6. **Acknowledgment** (FR-004): a required `Checkbox`: "I have stored this
    passphrase somewhere safe. If it is forgotten, nobody, including HoploDex,
    can open this database or recover the collection." The create button is
    enabled only once it is ticked.
@@ -254,7 +254,7 @@ returns (constitution IV). On success the new
 database opens (the app shell appears), and the **disk-encryption note**
 (§10) is shown once.
 
-_Amended 2026-11-04: the passphrase fields (3, 4) and the acknowledgement (6) are in the native passphrase dialog (§0's note), titled "Choose a passphrase", with the strength hint, the checks as typed and **Create database** as its primary, enabled once they pass and the acknowledgement is ticked. The page's primary is **Create database…**; the backend checks the name and folder first, and a refusal there comes back to their fields before any passphrase is asked for._
+_Amended 2026-11-04: the passphrase fields (3, 4) and the acknowledgment (6) are in the native passphrase dialog (§0's note), titled "Choose a passphrase", with the strength hint, the checks as typed and **Create database** as its primary, enabled once they pass and the acknowledgment is ticked. The page's primary is **Create database…**; the backend checks the name and folder first, and a refusal there comes back to their fields before any passphrase is asked for._
 
 ## 3. Unlocking after a lock (FR-033, US6-1, US6-2, US6-8)
 
@@ -267,7 +267,7 @@ _Amended 2026-11-04: **Open…** is focused, as there is no field (§1's note)._
 
 ## 4. The database menu (top bar)
 
-At the left of `hd-topbar__tools`: a button labelled **Database** with a
+At the left of `hd-topbar__tools`: a button labeled **Database** with a
 chevron (`aria-haspopup="menu"`), the same whichever database is open,
 opening a `Menu`:
 
@@ -295,7 +295,7 @@ file's full path is in Database settings (§7).
 
 ## 5. Closing screen (FR-027, SC-005)
 
-On `session:closing` the app shell is replaced by a centred panel:
+On `session:closing` the app shell is replaced by a centered panel:
 "Closing <name>…". When `backup:progress.showNow` is true, or the close is
 still running 1 s after it started, it shows "Backing up <name>…" with a
 determinate `ProgressBar` (bytes; `aria-valuenow`), and a **Skip this
@@ -362,7 +362,7 @@ through, so the lock settings wait too:
 - `BACKUPS_AT_OLD_LOCATION`: a `Dialog` titled "Backups at the old
   location" (`ExistingBackupsDialog`), over the settings: "<count> backups
   of the database (<size>) are in <old folder>.", then a `ChoiceCards` radio
-  group labelled "What should happen to them?", **Move them to the new
+  group labeled "What should happen to them?", **Move them to the new
   location** first and selected:
   - **Move them to the new location**: "They'll be in <new folder>."
   - **Leave them where they are**: "HoploDex will no longer list, restore
@@ -374,7 +374,7 @@ through, so the lock settings wait too:
   Footer: **Change location** (primary) and **Cancel**. **Delete them**
   first asks FR-029's destructive `ConfirmDialog` ("Delete all <n> backups
   of <name>? They are deleted securely where this computer supports it.
-  This can't be undone.") and returns to the question if that is cancelled.
+  This can't be undone.") and returns to the question if that is canceled.
   **Cancel** saves nothing: the question closes, the location goes back to
   the saved one, and the other fields keep their input.
 - `OLD_BACKUP_LOCATION_UNAVAILABLE`: a `ConfirmDialog` (not destructive
@@ -428,7 +428,7 @@ through, so the lock settings wait too:
 
 **This computer** (acts at once, not with **Save**)
 
-_Amended 2026-10-13: it waits for **Save** like the rest of the form (#34). The control is a `Checkbox` "Remember the passphrase on this computer", ticked while the passphrase is saved. Ticking it, or unticking it, only stages the choice, with the state line under it saying what **Save** will do ("When you click Save, you'll be asked for the passphrase to remember it." / "The saved passphrase will be forgotten when you click Save. The database will then ask for its passphrase each time it opens."), and **Cancel** discards it without touching the keyring. **Save** does the passphrase first, then the other settings: forgetting calls the keyring and, if that fails, saves nothing ("... Nothing was saved."); remembering shows the FR-017 confirmation (§8) with the "Passphrase" field then, not before, and cancelling it returns to the form with nothing saved and the choice still staged. The passphrase is read from that field when confirmed and is not kept after the call. When the passphrase step succeeds and the settings then fail, the dialog stays open, says "The passphrase is now remembered on this computer." (or "The saved passphrase was forgotten.") beside the settings' own error, and the checkbox shows the state as it now is. Where this computer has no keyring and nothing is saved, there is no checkbox, only the unavailable text. The text below is what the section said before._
+_Amended 2026-10-13: it waits for **Save** like the rest of the form (#34). The control is a `Checkbox` "Remember the passphrase on this computer", ticked while the passphrase is saved. Ticking it, or unticking it, only stages the choice, with the state line under it saying what **Save** will do ("When you click Save, you'll be asked for the passphrase to remember it." / "The saved passphrase will be forgotten when you click Save. The database will then ask for its passphrase each time it opens."), and **Cancel** discards it without touching the keyring. **Save** does the passphrase first, then the other settings: forgetting calls the keyring and, if that fails, saves nothing ("... Nothing was saved."); remembering shows the FR-017 confirmation (§8) with the "Passphrase" field then, not before, and canceling it returns to the form with nothing saved and the choice still staged. The passphrase is read from that field when confirmed and is not kept after the call. When the passphrase step succeeds and the settings then fail, the dialog stays open, says "The passphrase is now remembered on this computer." (or "The saved passphrase was forgotten.") beside the settings' own error, and the checkbox shows the state as it now is. Where this computer has no keyring and nothing is saved, there is no checkbox, only the unavailable text. The text below is what the section said before._
 - Shows the current state: "The passphrase is remembered on this computer:
   the database opens without asking for it." with **Forget saved
   passphrase**, or "Not remembered: the database asks for its passphrase each
@@ -507,7 +507,7 @@ the footer, with the dialog left open:
   space there>. Nothing has been changed." with **Change backup location…**
   (opens §7's Backups section).
 - A "before restoring" backup that fails or is stopped while running: "The
-  database couldn't be backed up, so the restore was cancelled.
+  database couldn't be backed up, so the restore was canceled.
   Nothing has been changed."
 
 A wrong passphrase for the backup is shown on its field: "That passphrase
@@ -604,7 +604,7 @@ still quits. Anything else that fails shows "HoploDex stopped working" with
 - The chooser, closing screen and pending-changes dialog set focus on their
   primary control, and announce their message through an `aria-live="polite"`
   region.
-- The lock notice and all errors are text, never colour alone.
+- The lock notice and all errors are text, never color alone.
 - Ctrl/⌘+L works from any focus. When a lock replaces the view, focus moves
   to the chooser's passphrase field (or its **Open** button).
 

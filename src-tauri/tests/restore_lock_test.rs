@@ -202,7 +202,7 @@ fn a_screen_lock_while_asking_installs_nothing() {
 
     lifecycle::screen_locked(&world.session, &world.machine);
 
-    assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELLED");
+    assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELED");
     assert_eq!(world.source_count(), 0);
     let again = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
     world.open_source(&backup, &again).unwrap();
@@ -223,7 +223,7 @@ fn a_lock_before_the_open_registers_stops_it() {
 
     let err = world.open_source(&backup, &script).unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert!(world.events.payloads("restore_source:progress").is_empty(), "the open went on");
     assert_eq!(world.source_count(), 0);
 }
@@ -238,7 +238,7 @@ fn opening_in_flight(world: &World) -> std::thread::JoinHandle<bool> {
         let operation = operations.begin(OperationKind::OpenRestoreSource, None).unwrap();
         began.send(()).unwrap();
         let start = std::time::Instant::now();
-        while !operation.is_cancelled() {
+        while !operation.is_canceled() {
             if start.elapsed() > std::time::Duration::from_secs(10) {
                 return false;
             }
@@ -292,7 +292,7 @@ fn a_screen_lock_leaves_another_operation_running() {
 
     lifecycle::screen_locked(&world.session, &world.machine);
 
-    assert!(!operation.is_cancelled());
+    assert!(!operation.is_canceled());
 }
 
 // 031 FR-029: a quit returns only after the copy of a closed backup is deleted,

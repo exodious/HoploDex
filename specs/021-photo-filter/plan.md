@@ -27,7 +27,7 @@ Both list pages get one **Filter** menu, which takes in the "Show disposed" chec
 
 **Performance Goals**: each list within 500 ms at 10,000 records for every photo choice, with and without a search, grouped and not (spec SC-002); timings in research.md §8
 
-**Constraints**: no new shared UI primitive; the Enter rule (#44) and the menu's keyboard behaviour as `GroupByMenu`'s; nothing a record holds logged (013 FR-016)
+**Constraints**: no new shared UI primitive; the Enter rule (#44) and the menu's keyboard behavior as `GroupByMenu`'s; nothing a record holds logged (013 FR-016)
 
 **Scale/Scope**: two list commands, one shared menu component, two pages, the export dialog's filter
 

@@ -79,12 +79,12 @@ describe("003 US1 - Protect My Collection With My Own Passphrase (was us7-databa
     );
     expect(overflow).toBeLessThanOrEqual(0);
 
-    // Smoke check of the catalogue plate (#23) in the app's own engine: the
+    // Smoke check of the catalog plate (#23) in the app's own engine: the
     // draw-in's CSS animations and the cycle's Web Animations, which repeat
     // until a database is opened. Its structure and timing are in
-    // CataloguePlate.test.tsx.
+    // CatalogPlate.test.tsx.
     const plate = await browser.execute(() => {
-      const all = document.querySelector(".hd-catalogue")?.getAnimations({ subtree: true }) ?? [];
+      const all = document.querySelector(".hd-catalog")?.getAnimations({ subtree: true }) ?? [];
       const forever = all.filter((a) => a.effect?.getComputedTiming().iterations === Infinity);
       return { drawing: all.length - forever.length, cycling: forever.length };
     });
@@ -98,9 +98,9 @@ describe("003 US1 - Protect My Collection With My Own Passphrase (was us7-databa
     // A real pointer click: it also shows the beak is what the pointer hits
     // there. (WebDriver's own click is `element.click()`, which an SVG
     // element doesn't have.)
-    await realClick(".hd-catalogue .device .beak");
+    await realClick(".hd-catalog .device .beak");
     const blinks = await browser.execute(() =>
-      [...document.querySelectorAll(".hd-catalogue .device .pf")].map(
+      [...document.querySelectorAll(".hd-catalog .device .pf")].map(
         (pupil) => pupil.getAnimations().filter((a) => !("animationName" in a)).length,
       ),
     );
@@ -111,7 +111,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase (was us7-databa
   // name field, before any passphrase is asked for) and the relaunch that
   // shows nothing before the passphrase. The passphrase is typed in the native
   // dialog (amended 2026-11-04 to 003 FR-007), which the E2E build's stand-in
-  // answers here; its own rules (12 characters, matching, the acknowledgement,
+  // answers here; its own rules (12 characters, matching, the acknowledgment,
   // the strength hint) are Rust's `passphrase_dialog::checks` and the real
   // dialog's, in passphrase-dialog.e2e.ts.
   it("creates a database only in a folder picked in the chooser, and opens a server's path only from it", async () => {
@@ -459,7 +459,7 @@ describe("003 US5 - Optionally Let This Computer Remember My Passphrase (was us7
       timeoutMsg: "Save never asked for the passphrase",
     });
     expect(passphraseTitles().at(-1)).toBe("Remember this database's passphrase?");
-    // Cancelled: back in the form with nothing saved and the choice still staged.
+    // Canceled: back in the form with nothing saved and the choice still staged.
     await expect($('[role="dialog"]')).toExist();
     await expect($('[role="dialog"] button[type="submit"]')).toBeEnabled();
 

@@ -372,7 +372,7 @@ describe("Screenshots: the chooser", () => {
       await settleChooserPlate();
       await shot(`14-chooser-${suffix}`);
 
-      // The passphrase, its strength hint and the acknowledgement are in the
+      // The passphrase, its strength hint and the acknowledgment are in the
       // native dialog Create database… opens (amended 2026-11-04 to 003 FR-007),
       // which a page screenshot can't take: the walk shows the page's part.
       await openDialog("Create a new database…");
@@ -1143,7 +1143,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await $('[role="dialog"]').waitForExist();
       await shot(`19-database-settings-${suffix}`, { fullPage: true });
       // The seeded backups are at a custom location, so going back to the
-      // default asks what to do with them (003 FR-026). Cancelled: nothing is
+      // default asks what to do with them (003 FR-026). Canceled: nothing is
       // saved.
       await clickButton("Use the default");
       await clickButton("Save");
@@ -1416,7 +1416,7 @@ describe("Screenshots: the import report with a skipped sheet and an ambiguous d
 // Issue #56: replacing a record with a row that marks it disposed asks which
 // of the records mounted on it go with it. The seeded "Stripped lower"
 // carries an upper (with a scope that carries a red dot, and a light). The
-// confirmation is shot with the upper chosen to go, then cancelled, so the
+// confirmation is shot with the upper chosen to go, then canceled, so the
 // seed is left as it was.
 describe("Screenshots: replacing a record with a disposed row", () => {
   it("asks about each record mounted on it", async () => {
@@ -1596,7 +1596,7 @@ describe("Screenshots: the import dialog's reading phase", () => {
           });
         }
         if (url.endsWith("/cancel_import")) {
-          release?.(answer("OPERATION_STOPPED", "The import was cancelled.", false));
+          release?.(answer("OPERATION_STOPPED", "The import was canceled.", false));
           return Promise.resolve(answer("", "", true));
         }
         return send.call(window, input, init);

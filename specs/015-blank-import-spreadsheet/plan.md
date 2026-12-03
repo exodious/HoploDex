@@ -102,7 +102,7 @@ specs/006-accessory-links/contracts/ui-accessories.md   # one _Amended by_ note 
 
 - Issue #58 is closed by the pull request's `Closes #58` line; check `closingIssuesReferences` lists it.
 - File the issue for an easier way to link a hand-entered accessory to a new firearm (D7, owner 2026-11-28): no milestone, in the project's issue style, and report its URL to firstmate.
-- #282 (date cells) and #283 (unrecognised sheets) are cited in the spec but not settled by this work: no comment.
+- #282 (date cells) and #283 (unrecognized sheets) are cited in the spec but not settled by this work: no comment.
 
 ## Complexity Tracking
 

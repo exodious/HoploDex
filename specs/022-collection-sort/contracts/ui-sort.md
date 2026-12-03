@@ -31,7 +31,7 @@ Two headed radio groups, separated by a rule:
 
 - **Order**: the chosen field's usual order, then its other order.
 
-Choosing a field sorts by it in its usual order; choosing an order keeps the field. Either applies at once and closes the menu; Escape closes it without change. The menu opens with focus on the checked item of the first group; the arrow keys move through both groups; Enter or Space chooses. These are the shared `Menu`'s behaviours, as Group by's.
+Choosing a field sorts by it in its usual order; choosing an order keeps the field. Either applies at once and closes the menu; Escape closes it without change. The menu opens with focus on the checked item of the first group; the arrow keys move through both groups; Enter or Space chooses. These are the shared `Menu`'s behaviors, as Group by's.
 
 ## §4 The line
 

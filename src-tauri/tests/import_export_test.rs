@@ -1066,7 +1066,7 @@ fn a_stopped_import_keeps_the_rows_imported_before_it() {
     let rows: Vec<String> =
         (1..=5).map(|n| csv_firearm("Colt", "Python", &format!("P{n}"), &[])).collect();
     let path = write_csv(&dir, &csv_file(&rows));
-    let cancelled = std::cell::Cell::new(false);
+    let canceled = std::cell::Cell::new(false);
     let recorded = std::cell::Cell::new(0);
 
     let stopped = import_export_ops::import_collection_stoppable(
@@ -1074,8 +1074,8 @@ fn a_stopped_import_keeps_the_rows_imported_before_it() {
         support::read_import(&path, SpreadsheetFormat::Csv),
         &store,
         // Asked to stop once three rows are done.
-        &mut |done, _| cancelled.set(done == 3),
-        &|| cancelled.get(),
+        &mut |done, _| canceled.set(done == 3),
+        &|| canceled.get(),
         &|imported| recorded.set(imported),
     )
     .unwrap_err();
@@ -1113,7 +1113,7 @@ fn a_stopped_export_removes_its_partial_output() {
             .id
         })
         .collect();
-    let cancelled = std::cell::Cell::new(false);
+    let canceled = std::cell::Cell::new(false);
 
     let stopped = import_export_ops::export_collection_stoppable(
         &db.conn,
@@ -1121,8 +1121,8 @@ fn a_stopped_export_removes_its_partial_output() {
         "stopped",
         SpreadsheetFormat::Csv,
         &support::firearm_records(&ids),
-        &mut |done, _| cancelled.set(done == 2),
-        &|| cancelled.get(),
+        &mut |done, _| canceled.set(done == 2),
+        &|| canceled.get(),
         &Reach::Unconfined,
     )
     .unwrap_err();

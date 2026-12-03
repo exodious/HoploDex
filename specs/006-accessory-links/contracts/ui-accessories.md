@@ -114,12 +114,12 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/ui.md): the free-text
 - **Errors** appear on the fields, as on the firearm form. A save with no
   kind focuses Kind: "Choose a kind."
 - **Unsaved changes**: closing with changes asks to save, discard or
-  cancel, and a lock keeps them as pending changes labelled with the
+  cancel, and a lock keeps them as pending changes labeled with the
   accessory's name, as the firearm form does (FR-027).
 
 ## 4. Choosing what something is mounted on (FR-010, FR-012)
 
-`MountChooser` is a `Combobox` field labelled **Mounted on**. It is used on
+`MountChooser` is a `Combobox` field labeled **Mounted on**. It is used on
 the accessory form (§3) and on the firearm form, where it is placed after
 Type and Action, with the hint "Only if this firearm is mounted on another
 firearm or an accessory, such as a suppressor on a rifle."
@@ -220,7 +220,7 @@ The existing `DisposeDialog` serves both kinds of record. Its shared fields
   record's own price, with the same flat list as §5. Each row has:
   - a `SegmentedControl` reading **Keep | Dispose with it**, with **Keep**
     selected;
-  - when **Dispose with it** is chosen, a `MoneyField` labelled "Price for
+  - when **Dispose with it** is chosen, a `MoneyField` labeled "Price for
     {name}" (`hd-field--third`, as the standard dialog's "Price
     received"), optional, with the hint "Leave blank if none was received
     separately."
@@ -294,7 +294,7 @@ _Amended by [spec 016](../../016-policy-import-export/contracts/ui.md): the coun
 - **The export dialog's counts** read "{n} firearms and {m} accessories"
   from `get_export_scope`. With the filtered scope, a hint reads
   "Includes everything mounted on these firearms." The scope choice is
-  labelled "What to include", the whole collection's card reads "Every
+  labeled "What to include", the whole collection's card reads "Every
   firearm and accessory, including disposed ones.", and the progress bar
   counts rows (issue #56).
 - **The disclosure** gains "accessories, with their serial numbers, values

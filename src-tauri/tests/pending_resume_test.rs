@@ -135,7 +135,7 @@ impl World {
             .map_err(|err| err.code)
     }
 
-    /// The state the collection's behaviour shows, with the rows alongside.
+    /// The state the collection's behavior shows, with the rows alongside.
     fn observed(&self) -> (Result<(), String>, i64) {
         (self.collection(), self.pending_rows())
     }

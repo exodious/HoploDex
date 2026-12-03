@@ -156,7 +156,7 @@ fn only_one_long_operation_runs_at_a_time() {
 fn stopping_with_nothing_running_does_nothing() {
     let operations = Operations::default();
     assert_eq!(operations.stop_running(), None);
-    assert!(!operations.is_cancelled());
+    assert!(!operations.is_canceled());
 }
 
 #[test]
@@ -177,7 +177,7 @@ fn stop_running_cancels_and_interrupts_a_long_query() {
                 [],
                 |r| r.get::<_, i64>(0),
             );
-            (result, guard.is_cancelled())
+            (result, guard.is_canceled())
         });
 
         let deadline = Instant::now() + Duration::from_secs(10);
@@ -189,13 +189,13 @@ fn stop_running_cancels_and_interrupts_a_long_query() {
         thread::sleep(Duration::from_millis(50));
 
         // The worker may already have dropped its guard by now, so the cancel is
-        // checked through the guard (`cancelled`) rather than `operations`.
+        // checked through the guard (`canceled`) rather than `operations`.
         assert_eq!(operations.stop_running(), Some(OperationKind::PassphraseChange));
 
-        let (result, cancelled) = worker.join().unwrap();
+        let (result, canceled) = worker.join().unwrap();
         let code = result.unwrap_err().sqlite_error_code();
         assert_eq!(code, Some(rusqlite::ErrorCode::OperationInterrupted));
-        assert!(cancelled);
+        assert!(canceled);
     });
     assert!(!operations.is_running(), "the guard unregisters when dropped");
 }

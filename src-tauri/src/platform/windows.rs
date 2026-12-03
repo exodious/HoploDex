@@ -348,7 +348,7 @@ mod tests {
     }
 
     #[test]
-    fn a_cancelled_log_off_sends_nothing() {
+    fn a_canceled_log_off_sends_nothing() {
         let events = events();
         // Another application refused it, so the session goes on.
         assert_eq!(returned(WM_ENDSESSION, 0, ENDSESSION_LOGOFF), 0);

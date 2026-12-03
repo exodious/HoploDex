@@ -14,7 +14,7 @@
 
 The owner took the recommendation on each question, asked together in one decision round.
 
-- Q: What format does the policy table use? → A: A third table built like the accessory table: a "Policies" sheet after "Accessories" in a workbook, and a `{base}-policies.csv` file beside the other two in CSV, written only when the export includes a policy. Import recognises it by a `policy_number` header with neither `firearm_type` nor `kind`, and takes up to three files picked together. Its columns follow the policy form's order, and a blank blanket limit means no blanket coverage (FR-001, FR-002, FR-007).
+- Q: What format does the policy table use? → A: A third table built like the accessory table: a "Policies" sheet after "Accessories" in a workbook, and a `{base}-policies.csv` file beside the other two in CSV, written only when the export includes a policy. Import recognizes it by a `policy_number` header with neither `firearm_type` nor `kind`, and takes up to three files picked together. Its columns follow the policy form's order, and a blank blanket limit means no blanket coverage (FR-001, FR-002, FR-007).
 - Q: How is an imported policy row matched to an existing policy? → A: By its `record_id` first; when it has none, or its ID matches no policy, by its name, compared as 009 FR-007 compares names (FR-009).
 - Q: When a policy row matches an existing policy, what can the user choose? → A: Keep existing or Replace existing. A policy row never offers "Add as new", so "Add as new" applied to every remaining row leaves the policy rows undecided, as it does a firearm row whose serial number forbids a duplicate (FR-010).
 - Q: What happens to a firearm or accessory row whose policy row failed? → A: It fails too, with a row error at `insurance_policy_name` that names the policy and its row, as an unknown policy name does today (009 FR-006) (FR-012).
@@ -44,7 +44,7 @@ A collector moves their collection into a new database (a fresh start on a new c
 
 ### User Story 2 - Bring Edited Policies Back (Priority: P2)
 
-The collector exports, corrects an agent's phone number and a policy's end date in the spreadsheet, and imports it back into the same database. Each policy row is recognised as the policy it came from, and the import asks what to do with it, as it does for a firearm or accessory row that matches one already in the collection.
+The collector exports, corrects an agent's phone number and a policy's end date in the spreadsheet, and imports it back into the same database. Each policy row is recognized as the policy it came from, and the import asks what to do with it, as it does for a firearm or accessory row that matches one already in the collection.
 
 **Why this priority**: Importing an export back is the other everyday use of the spreadsheet, and policies must not be duplicated, or silently changed, by it.
 
@@ -134,7 +134,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 
 **Import**
 
-- **FR-007**: Import MUST recognise the policy table by its header, as 006 FR-022 recognises the other two: a header with `policy_number` and neither `firearm_type` nor `kind` is the policy table. One import MUST accept a workbook holding any of the three tables, or up to three single-table files picked together (single-sheet workbooks or CSV files), and produce one report. Any table MAY be imported alone; without a policy table no policy is added or changed. Two sheets or files holding the same table, a CSV file whose header is no table (018 FR-015), or a workbook with no table on any sheet (018 FR-013), MUST stop the import before any row is saved, naming the file (and the sheet of a workbook). A workbook sheet whose header is no table MUST be skipped and named in the report, and the workbook's other sheets imported (018 FR-009, FR-011).
+- **FR-007**: Import MUST recognize the policy table by its header, as 006 FR-022 recognizes the other two: a header with `policy_number` and neither `firearm_type` nor `kind` is the policy table. One import MUST accept a workbook holding any of the three tables, or up to three single-table files picked together (single-sheet workbooks or CSV files), and produce one report. Any table MAY be imported alone; without a policy table no policy is added or changed. Two sheets or files holding the same table, a CSV file whose header is no table (018 FR-015), or a workbook with no table on any sheet (018 FR-013), MUST stop the import before any row is saved, naming the file (and the sheet of a workbook). A workbook sheet whose header is no table MUST be skipped and named in the report, and the workbook's other sheets imported (018 FR-009, FR-011).
 - **FR-008**: A policy row MUST be validated by the policy form's rules (001 FR-027, FR-036; 009 FR-007): a name, a policy number and an insurance company; the form's text maxima; a blanket coverage limit in whole dollars, zero or more, blank meaning no blanket coverage; effective dates read by 018's rules (018 FR-001) and then in `YYYY-MM-DD` form with the end after the start; a name no other policy has; and at most one blanket policy in force on any day. A row that breaks a rule MUST be a row error naming the column and the reason (001 FR-020), and creates no policy.
 - **FR-009**: A policy row MUST be matched to an existing policy by its record identifier first and, when it has none or its identifier matches no policy, by its name (009 FR-007's comparison). A malformed identifier, one used by an earlier row of the same import in any table, or one that belongs to a firearm or accessory, MUST be a row error (as 006 FR-022). A row that matches nothing creates a policy, which keeps the row's identifier or gets a new one when the row has none.
 - **FR-010**: A matching policy row MUST be a conflict decided as firearm and accessory rows are (001 FR-026), individually or for every remaining row: keep the existing policy unchanged, or replace its fields with the row's, keeping its identifier. A policy row MUST NOT offer "Add as new" (US2-6). A replacement the policy form's rules refuse MUST NOT be applied; it MUST be reported with its reason and stay open to be decided again.
@@ -149,7 +149,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 
 ### Key Entities
 
-- **Policy table**: one row per insurance policy, holding the policy's record identifier and fields; written beside the firearm and accessory tables, and recognised by its header on import.
+- **Policy table**: one row per insurance policy, holding the policy's record identifier and fields; written beside the firearm and accessory tables, and recognized by its header on import.
 - **Insurance policy** (001 FR-027, 009 FR-001, FR-007): unchanged. Its record identifier, kept since 009 but shown nowhere, now appears in the spreadsheet as `record_id`.
 
 ## Success Criteria *(mandatory)*
@@ -176,7 +176,7 @@ The collector fills in a blank spreadsheet by hand and makes mistakes: a policy 
 This feature extends `specs/001-firearms-inventory/` as amended by 006 and 009. It **amends**:
 
 - **001 FR-018, FR-019, FR-020, FR-026** (export, import, row errors, conflicts): the policy table and its rows, matching and conflicts (FR-001 to FR-013).
-- **006 FR-020, FR-021, FR-022** (two tables, the dialog's disclosure, recognising tables): a third table, policies named in the disclosure, and up to three files in one import (FR-001, FR-005, FR-007).
+- **006 FR-020, FR-021, FR-022** (two tables, the dialog's disclosure, recognizing tables): a third table, policies named in the disclosure, and up to three files in one import (FR-001, FR-005, FR-007).
 - **006 SC-002**: the round trip no longer needs the target database to have the same policies (SC-001).
 - **009 FR-003** (the identifier shown nowhere and in no export): a policy's identifier is now in the spreadsheet's policy table, as a firearm's and an accessory's are (FR-002).
 - **Spec 015** (blank import spreadsheet, issue #58): the blank spreadsheet gains the policy table.
@@ -247,7 +247,7 @@ Issue comment, 2026-10-18:
 
 **Where this spec answers each question** (Clarifications, 2026-11-28):
 
-- *Format* → a "Policies" sheet and a `{base}-policies.csv` file, recognised by `policy_number`, up to three files in one import (FR-001, FR-002, FR-007).
+- *Format* → a "Policies" sheet and a `{base}-policies.csv` file, recognized by `policy_number`, up to three files in one import (FR-001, FR-002, FR-007).
 - *Identity and matching* → by `record_id` first, then by name (FR-009).
 - *Conflicts* → keep or replace; never a duplicate (FR-010).
 - *Order and validation* → policy rows first, through the policy form's rules; a firearm or accessory row whose policy row failed fails too (FR-008, FR-011, FR-012).

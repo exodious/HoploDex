@@ -118,7 +118,7 @@ Setup: Linux with Orca, and the human-testing seed open via
 Setup: as M1.
 
 1. Open the collection in **Tiles** view. Expected: the suppressor with no
-   photo shows the suppressor drawing, centred, not clipped, with its line
+   photo shows the suppressor drawing, centered, not clipped, with its line
    weight matching the rifle's beside it.
 2. Switch to **List**. Expected: the drawing in the thumbnail cell is legible
    as a suppressor at that size.

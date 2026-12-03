@@ -10,7 +10,7 @@
 
 **Suppressor** becomes a fifth firearm type, with its own drawing and no
 action type, barrel length or capacity. Its caliber is its bore, and its
-cartridge, labelled "Rated cartridge", is the most powerful one it is rated
+cartridge, labeled "Rated cartridge", is the most powerful one it is rated
 for, so its caliber is never derived from its cartridge. Separately, any firearm can carry an optional **Registered as**
 classification from a fixed list: Suppressor, Short-barreled rifle,
 Short-barreled shotgun, Any other weapon, Machine gun, Destructive device.

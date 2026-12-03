@@ -5,7 +5,7 @@
 //! `com.apple.screenIsLocked` and `com.apple.screenIsUnlocked`, go to every
 //! process on the computer, so they would lock every HoploDex running there
 //! and write its pending changes to its database. The observer, the
-//! distributed centre and the delivery are the app's own.
+//! distributed center and the delivery are the app's own.
 //!
 //! Distributed notices are delivered on the main thread's run loop, and
 //! libtest runs each test on a thread of its own, so this test program has

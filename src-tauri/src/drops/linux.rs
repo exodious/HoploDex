@@ -25,7 +25,7 @@ pub fn refuse_app_drags() -> Result<(), String> {
     static HOOK: Once = Once::new();
     let mut result = Err("installed already".to_string());
     HOOK.call_once(|| {
-        // SAFETY: GTK is initialised (a window exists) and this runs on its
+        // SAFETY: GTK is initialized (a window exists) and this runs on its
         // thread; the signal is GtkWidget's own, and the hook lives for the
         // process.
         unsafe {

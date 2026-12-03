@@ -50,7 +50,7 @@ Enter on a checkbox row only toggles it, as the one-Enter rule asks (#44). A "Ne
 
 ## §8 Bulk moves
 
-**Decision**: one command moves any set of records, used by the selection bar and "Add firearms and accessories…". It leaves out disposed records and mounted records whose host isn't being moved, and returns each moved record's earlier location for Undo, as 023's Mark verified does. Only the selection bar offers Undo (FR-005). The bar keeps 023's focus behaviour, including what #315 reports.
+**Decision**: one command moves any set of records, used by the selection bar and "Add firearms and accessories…". It leaves out disposed records and mounted records whose host isn't being moved, and returns each moved record's earlier location for Undo, as 023's Mark verified does. Only the selection bar offers Undo (FR-005). The bar keeps 023's focus behavior, including what #315 reports.
 
 ## §9 Search and names
 

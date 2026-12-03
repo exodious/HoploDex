@@ -63,7 +63,7 @@ pub fn create(
     let open = prepare(machine, conn, path)?;
     let id = open.session_id;
     session.install(open);
-    honour_locks(session, machine, locks, id, None)
+    honor_locks(session, machine, locks, id, None)
 }
 
 /// Opens the database at `path` with `passphrase` and makes it the open
@@ -86,7 +86,7 @@ pub fn open(
 }
 
 /// [`open`], calling `on_opened` with the database's id once it is installed,
-/// before a lock that came meanwhile is honoured: what the passphrase opened
+/// before a lock that came meanwhile is honored: what the passphrase opened
 /// is saved for even when it locks at once (003 FR-018).
 pub fn open_then(
     session: &Session,
@@ -122,7 +122,7 @@ pub fn open_then(
             let database_id = open.database_id.clone();
             session.install(open);
             on_opened(&database_id);
-            honour_locks(session, machine, locks, id, None)
+            honor_locks(session, machine, locks, id, None)
         }
         db::Opened::UpgradeDue { conn, steps_due, marker_seen } => Err(upgrade::wait_for_answer(
             session,
@@ -146,7 +146,7 @@ pub fn open_then(
 /// `DATABASE_CLOSED`, so the page never shows a session that is gone; the
 /// chooser has the lock's notice. Called with no operation of the caller's
 /// running, which an immediate close would stop and wait for.
-pub(crate) fn honour_locks(
+pub(crate) fn honor_locks(
     session: &Session,
     machine: &MachineSettings,
     since: LockGeneration,
@@ -174,7 +174,7 @@ pub(crate) fn honour_locks(
 }
 
 /// The refusal of an open, create or restore whose database was locked as
-/// soon as it was installed ([`honour_locks`]).
+/// soon as it was installed ([`honor_locks`]).
 fn locked_meanwhile(reason: CloseReason) -> CommandError {
     let why = match reason {
         CloseReason::Sleep => "the computer went to sleep",
@@ -830,7 +830,7 @@ fn backup_at_close(
             make_folder: location == "default",
             now,
             kind: BackupKind::Regular,
-            cancel: &|| operation.is_cancelled(),
+            cancel: &|| operation.is_canceled(),
             progress: &mut progress,
         },
     );

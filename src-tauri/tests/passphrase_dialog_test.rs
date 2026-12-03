@@ -65,7 +65,7 @@ impl Scripted {
                 passphrase: Passphrase::from_typed(typed),
                 current: current.map(Passphrase::from_typed),
             }),
-            None => Event::Cancelled,
+            None => Event::Canceled,
         }
     }
 
@@ -217,7 +217,7 @@ fn cancel_before_any_try_changes_nothing_and_says_so() {
 
     let err = world.open_typed(&script, false).unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert!(!world.session.is_open());
 }
 
@@ -332,7 +332,7 @@ fn creating_refuses_the_name_or_folder_before_asking_for_a_passphrase() {
 }
 
 /// 003 FR-003, FR-004: the dialog asks for the new passphrase twice, with the
-/// strength hint and the acknowledgement, and the database opens with it.
+/// strength hint and the acknowledgment, and the database opens with it.
 #[test]
 fn creating_asks_for_a_new_passphrase_and_opens_with_it() {
     let world = World::new();
@@ -351,7 +351,7 @@ fn creating_asks_for_a_new_passphrase_and_opens_with_it() {
     .unwrap();
 
     let asked = &script.asked()[0];
-    assert_eq!(asked.shape, Shape::Choose { current: false, acknowledgement: true });
+    assert_eq!(asked.shape, Shape::Choose { current: false, acknowledgment: true });
     assert_eq!(asked.primary, "Create database");
     let path = world.dir.path().join("New folder").join("Fresh.hoplodex");
     world.close();
@@ -360,7 +360,7 @@ fn creating_asks_for_a_new_passphrase_and_opens_with_it() {
 }
 
 #[test]
-fn cancelling_the_create_dialog_makes_nothing() {
+fn canceling_the_create_dialog_makes_nothing() {
     let world = World::new();
     let script = Scripted::answering([None]);
     let dialog = ScriptedDialog(Arc::clone(&script));
@@ -376,7 +376,7 @@ fn cancelling_the_create_dialog_makes_nothing() {
     )
     .unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert!(!world.dir.path().join("Fresh.hoplodex").exists());
 }
 
@@ -402,7 +402,7 @@ fn a_change_asks_again_for_a_wrong_current_passphrase() {
 
     assert_eq!(script.retries()[0].field, Field::Current);
     assert_eq!(script.retries()[0].message, "That isn't the current passphrase.");
-    assert_eq!(script.asked()[0].shape, Shape::Choose { current: true, acknowledgement: false });
+    assert_eq!(script.asked()[0].shape, Shape::Choose { current: true, acknowledgment: false });
     world.close();
     lifecycle::open(
         &world.session,
@@ -431,7 +431,7 @@ fn a_change_to_the_same_passphrase_is_asked_for_again() {
     )
     .unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert_eq!(script.retries()[0].field, Field::Passphrase);
 }
 
@@ -559,7 +559,7 @@ fn a_screen_lock_while_a_backup_is_checked_keeps_nothing() {
     )
     .unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
 }
 
 /// 003 FR-007: a sleep noticed only on waking, and an immediate close (as at
@@ -624,7 +624,7 @@ fn a_screen_lock_or_a_sleep_takes_a_dialog_down() {
 
         event(&world.session, &world.machine);
 
-        assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELLED");
+        assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELED");
         assert_eq!(world.session.prompts().count(), 0);
         assert!(!world.session.idle().is_paused(IdlePauseReason::NativeDialog));
     }
@@ -659,7 +659,7 @@ fn closing_a_database_takes_down_the_dialogs_for_it() {
             world.close();
         }
 
-        assert_eq!(changing.join().unwrap(), "PASSPHRASE_CANCELLED", "immediate: {immediate}");
+        assert_eq!(changing.join().unwrap(), "PASSPHRASE_CANCELED", "immediate: {immediate}");
     }
 }
 
@@ -687,7 +687,7 @@ fn a_dialog_for_a_database_that_closed_isnt_shown() {
         |_| Step::Done,
     );
 
-    assert_eq!(asked, Asked::Cancelled);
+    assert_eq!(asked, Asked::Canceled);
     assert!(script.asked().is_empty());
 }
 
@@ -819,8 +819,8 @@ fn a_create_that_fails_leaves_its_picked_folder_to_try_again() {
     let token = world.picked_folder(&picked);
     let script = Scripted::answering([None, Some((NEW, None))]);
 
-    let cancelled = world.create_chosen(&script, Some(&token), &picked).unwrap_err();
-    assert_eq!(cancelled.code, "PASSPHRASE_CANCELLED");
+    let canceled = world.create_chosen(&script, Some(&token), &picked).unwrap_err();
+    assert_eq!(canceled.code, "PASSPHRASE_CANCELED");
     world.create_chosen(&script, Some(&token), &picked).unwrap();
 
     assert!(picked.join("Fresh.hoplodex").is_file());
@@ -858,8 +858,8 @@ fn a_server_path_opens_only_from_the_chooser_rust_opened_or_the_recent_list() {
         .session
         .hold_pick(SessionId::NONE, PickKind::DatabaseFile, spelled.clone().into())
         .unwrap();
-    // A cancelled open leaves the pick to try again.
-    assert_eq!(open(&script).unwrap_err().code, "PASSPHRASE_CANCELLED");
+    // A canceled open leaves the pick to try again.
+    assert_eq!(open(&script).unwrap_err().code, "PASSPHRASE_CANCELED");
     open(&script).unwrap();
     assert!(world.session.is_open());
     world.close();

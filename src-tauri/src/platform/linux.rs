@@ -99,7 +99,7 @@ fn listen_for_power(
                     SystemEvent::WillShutDown { ack }
                 }
             } else {
-                // Awake again (a shutdown that was cancelled, for the other).
+                // Awake again (a shutdown that was canceled, for the other).
                 inhibitor = inhibitor.or_else(|| inhibit(&manager, what));
                 if what == "sleep" {
                     SystemEvent::Woke

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render } from "@testing-library/react";
-import { CataloguePlate } from "./CataloguePlate";
+import { CatalogPlate } from "./CatalogPlate";
 import { blinkKeyframes, blinkTime, cycleStart } from "./animation";
 import {
   ENTRY_BOX,
@@ -17,7 +17,7 @@ import { DRAWINGS } from "../../browse/typeDrawings";
 import { ACCESSORY_KINDS, FIREARM_TYPES } from "../../../test/collectionFixtures";
 
 function plate(timing = PLATE_TIMING, entries: readonly PlateEntry[] = PLATE_ENTRIES) {
-  const { container } = render(<CataloguePlate timing={timing} entries={entries} />);
+  const { container } = render(<CatalogPlate timing={timing} entries={entries} />);
   return container.querySelector("svg") as SVGSVGElement;
 }
 
@@ -52,9 +52,9 @@ afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
 });
 
-// Issue #23 (the chooser's catalogue plate; no spec scenario). The real engine's
+// Issue #23 (the chooser's catalog plate; no spec scenario). The real engine's
 // animations are smoke-checked in databases.e2e.ts.
-describe("CataloguePlate", () => {
+describe("CatalogPlate", () => {
   it("is decoration only, hidden from assistive technology", () => {
     expect(plate().getAttribute("aria-hidden")).toBe("true");
   });
@@ -73,7 +73,7 @@ describe("CataloguePlate", () => {
   });
 
   it("shows the drawings in the order shuffled at startup, unless given one", () => {
-    const { container } = render(<CataloguePlate />);
+    const { container } = render(<CatalogPlate />);
     expect(layerDrawings(container.querySelector("svg")!)).toEqual(
       STARTUP_ENTRIES.map((e) => e.key),
     );
@@ -97,7 +97,7 @@ describe("CataloguePlate", () => {
   it("draws in with timing.ts's times, scaled by SPEED", () => {
     const k = { ...PLATE_TIMING, SPEED: 2 };
     const svg = plate(k);
-    expect(svg.classList.contains("hd-catalogue--animate")).toBe(true);
+    expect(svg.classList.contains("hd-catalog--animate")).toBe(true);
     // the rifle, in the first layer only
     const rifle = svg.querySelector('.layer[data-layer="0"] .art .open')!;
     expect(times(rifle).slice(0, 2)).toEqual([2 * k.RIFLE_TIME, 2 * k.RIFLE_START]);
@@ -133,7 +133,7 @@ describe("CataloguePlate", () => {
     reduceMotion(true);
     const animate = mockAnimate();
     const svg = plate();
-    expect(svg.classList.contains("hd-catalogue--animate")).toBe(false);
+    expect(svg.classList.contains("hd-catalog--animate")).toBe(false);
     expect(
       [...svg.querySelectorAll<SVGElement>("path, circle, text")].every(
         (el) => !el.style.animation,
@@ -194,7 +194,7 @@ describe("the owl's blink", () => {
 
   it("stops listening once the plate goes", () => {
     const animate = mockAnimate();
-    const { container, unmount } = render(<CataloguePlate timing={k} />);
+    const { container, unmount } = render(<CatalogPlate timing={k} />);
     const beak = container.querySelector(".device .beak")!;
     unmount();
     fireEvent.click(beak);

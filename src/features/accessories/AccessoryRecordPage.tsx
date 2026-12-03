@@ -82,15 +82,15 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const [bar, setBar] = useState<HTMLElement | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     accessoriesService
       .getAccessory(scope, id)
-      .then((loaded) => !cancelled && setAccessory(loaded))
+      .then((loaded) => !canceled && setAccessory(loaded))
       .catch(
-        (e) => !cancelled && setLoadError(failureMessage(e, "This accessory couldn't be loaded.")),
+        (e) => !canceled && setLoadError(failureMessage(e, "This accessory couldn't be loaded.")),
       );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, id, revision]);
 

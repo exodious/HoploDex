@@ -35,8 +35,8 @@ describe("ConfirmDialog", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  // 001 US1-5: cancelling a firearm's delete confirmation deletes nothing.
-  it("does not call onConfirm when cancelled", async () => {
+  // 001 US1-5: canceling a firearm's delete confirmation deletes nothing.
+  it("does not call onConfirm when canceled", async () => {
     const user = userEvent.setup();
     const onConfirm = vi.fn();
     const onOpenChange = vi.fn();

@@ -164,7 +164,7 @@ export function DocumentPreview({
   }, [scope]);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     setView({ phase: "loading" });
     setOpenStatus(null);
     openPreview(scope, doc.id).then(
@@ -174,17 +174,17 @@ export function DocumentPreview({
           closePreview(scope, info.previewId).catch(() => {});
           return;
         }
-        if (cancelled) return;
+        if (canceled) return;
         openPreviewId.current = info.previewId;
         setView({ phase: "ready", info });
       },
       (error: unknown) => {
-        if (!cancelled && !unmounted.current)
+        if (!canceled && !unmounted.current)
           setView({ phase: "problem", problem: toProblem(error) });
       },
     );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, doc.id]);
 

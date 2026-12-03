@@ -150,7 +150,7 @@ function RestoreForm({
       setUpgradeTo(check.upgradeTo);
       setConfirming(true);
     } catch (error) {
-      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED")) {
+      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED")) {
         showFailure(error);
       }
     } finally {
@@ -216,9 +216,9 @@ function RestoreForm({
         });
         return;
       }
-      case "RESTORE_CANCELLED":
+      case "RESTORE_CANCELED":
         setRefusal({
-          text: "The database couldn't be backed up, so the restore was cancelled. Nothing has been changed.",
+          text: "The database couldn't be backed up, so the restore was canceled. Nothing has been changed.",
           changeLocation: false,
         });
         return;
@@ -330,7 +330,7 @@ function RestoreForm({
         open={confirming}
         onOpenChange={(open) => {
           setConfirming(open);
-          // Cancelled: the passphrase kept for the restore goes now.
+          // Canceled: the passphrase kept for the restore goes now.
           if (!open && checkId.current !== null) {
             void databasesService.dropBackupCheck(checkId.current);
             checkId.current = null;

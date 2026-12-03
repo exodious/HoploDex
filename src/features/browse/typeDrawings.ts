@@ -175,7 +175,7 @@ function roundRect(x: number, y: number, w: number, h: number, rad: number): str
   );
 }
 
-/** A slot with round ends, `w` long and `h` high, from x, centred on cy. */
+/** A slot with round ends, `w` long and `h` high, from x, centered on cy. */
 function slot(x: number, cy: number, w: number, h: number): string {
   const k = h / 2;
   return `M${x + k} ${cy - k}H${x + w - k}A${k} ${k} 0 0 1 ${x + w - k} ${cy + k}H${x + k}A${k} ${k} 0 0 1 ${x + k} ${cy - k}Z`;
@@ -290,7 +290,7 @@ function spring(
 }
 
 /** The weapon light's side profile: tail cap, body, the head's flare and
- * the bezel, at 1.73 units to the millimetre. */
+ * the bezel, at 1.73 units to the millimeter. */
 const LIGHT_PROFILE: Profile = [
   [31, 21],
   [33, 23],
@@ -323,12 +323,12 @@ const CASE_HANDLE = ribbon(
   3.5,
 );
 
-/** The scope's x in drawing units from millimetres along it, eyecup at 0. */
+/** The scope's x in drawing units from millimeters along it, eyecup at 0. */
 function sx(mm: number): number {
   return r(20 + mm * 0.85);
 }
 
-/** The scope's side profile, from millimetre stations at 0.85 units/mm. */
+/** The scope's side profile, from millimeter stations at 0.85 units/mm. */
 const SCOPE_PROFILE: Profile = (
   [
     [0, 19.5],
@@ -367,7 +367,7 @@ const SCOPE_ELEVATION =
   `H${r(sx(190) - 2.5)}Q${sx(190)} 70.9 ${sx(190)} 73.4V83.6H${sx(188)}V90Z`;
 
 /** The 30-round magazine's geometry: the walls run straight down from the
- * feed lips to `bend`, then on arcs about one centre through `sweep`
+ * feed lips to `bend`, then on arcs about one center through `sweep`
  * radians, so the floorplate lies along a radius. */
 const MAG = { rear: 124, front: 180, lips: 28, bend: 70, outer: 290, sweep: 0.372 };
 const MAG_CENTRE: Point = [MAG.rear + MAG.outer, MAG.bend];
@@ -431,12 +431,12 @@ const CARTRIDGE_556 = revolve(
   ).map(([x, rad]) => [CARTRIDGE_X + x, rad]),
 );
 
-/** The barrel's x in drawing units from millimetres along it. */
+/** The barrel's x in drawing units from millimeters along it. */
 function bx(mm: number): number {
   return r(16 + mm * 0.68);
 }
 
-/** An AR-15 carbine barrel's profile, from millimetre stations. */
+/** An AR-15 carbine barrel's profile, from millimeter stations. */
 const BARREL_PROFILE: Profile = (
   [
     [0, 12.7],
@@ -462,7 +462,7 @@ const BARREL_PROFILE: Profile = (
 
 const BARREL = revolve(100, BARREL_PROFILE);
 
-/** The sling's centre line: down from the rear hook, in a shallow hang,
+/** The sling's center line: down from the rear hook, in a shallow hang,
  * and up to the front hook. */
 const SLING_REAR: Point[] = [
   [62, 64],
@@ -524,8 +524,8 @@ const [SLING_BUCKLE, SLING_TAB] = (() => {
 /** Where each baffle's cone meets its skirt; the first is the blast baffle. */
 const BAFFLES = [130, 145, 160, 175, 190, 205, 220, 235];
 
-/** A drop-in trigger's point in drawing units from millimetres, at 2.8
- * units to the millimetre: x forward, y down, the trigger pin at 0, 0. */
+/** A drop-in trigger's point in drawing units from millimeters, at 2.8
+ * units to the millimeter: x forward, y down, the trigger pin at 0, 0. */
 function tgAt([x, y]: Point): Point {
   return [r(142 + x * 2.8), r(92 + y * 2.8)];
 }
@@ -538,7 +538,7 @@ function tg(p: Point): string {
 /** One step of a path: a command letter (M, L, Q or C) and its points. */
 type Step = [string, ...Point[]];
 
-/** A closed path through millimetre points, each mapped by `at`. */
+/** A closed path through millimeter points, each mapped by `at`. */
 function pathOf(at: (p: Point) => string, steps: Step[]): string {
   return steps.map(([cmd, ...points]) => cmd + points.map(at).join(" ")).join("") + "Z";
 }
@@ -553,11 +553,11 @@ function arcPoints(cx: number, cy: number, rad: number, a0: number, a1: number):
   return out;
 }
 
-/** The AR-15 pins through the cassette, in millimetres from the trigger
+/** The AR-15 pins through the cassette, in millimeters from the trigger
  * pin: the hammer pin 20.5 forward and 1.5 higher. */
 const HAMMER_PIN: Point = [20.5, -1.5];
 
-/** A point on the hammer, given in millimetres along it (u forward, w up
+/** A point on the hammer, given in millimeters along it (u forward, w up
  * from its pin), standing 10° forward of upright. */
 function onHammer([u, w]: Point): string {
   const lean = (10 * Math.PI) / 180;
@@ -794,7 +794,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A 3-15×44 rifle scope on its own, eyepiece left, at 0.85 units to the
-  // millimetre: the eyecup, the ocular housing with its diopter ring, the
+  // millimeter: the eyecup, the ocular housing with its diopter ring, the
   // power ring and its throw lever, a 30 mm tube, the turret saddle with
   // the elevation turret on top and the windage cap facing the viewer, and
   // the objective bell.
@@ -816,7 +816,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A weapon light hanging from its rail mount, lens right, at 1.73 units
-  // to the millimetre: the tail cap's pressure button and grip rings, a
+  // to the millimeter: the tail cap's pressure button and grip rings, a
   // knurled 1-inch body, the head flaring out to a bezel round the lens,
   // and the mount's ring round the body, with its rail clamp and thumb
   // screw above.
@@ -837,7 +837,7 @@ export const DRAWINGS: Record<string, Drawing> = {
       { d: "M130 66H136", role: "detail" },
     ],
   },
-  // An AR-15 30-round magazine, upright, at 0.88 units to the millimetre:
+  // An AR-15 30-round magazine, upright, at 0.88 units to the millimeter:
   // straight below the feed lips, then curved forward on concentric arcs,
   // so the floorplate sits square to the curve. The top round is a 5.56
   // cartridge drawn to the same scale, held by the lips with its bullet
@@ -853,7 +853,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A bolt-action rifle stock, butt left, at 8.13 units to the inch (0.32
-  // to the millimetre): the recoil pad and its spacer, a straight comb
+  // to the millimeter): the recoil pad and its spacer, a straight comb
   // falling to the wrist, the pistol grip and its cap, the notch the bolt
   // handle sits in, the bottom metal's inletting, the barrel channel along
   // a flat-bottomed forend, and a sling swivel stud at each end.
@@ -875,7 +875,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A flat-top upper receiver with a 15-inch free-float handguard and a
-  // 16-inch barrel, at 0.46 units to the millimetre: the charging handle's
+  // 16-inch barrel, at 0.46 units to the millimeter: the charging handle's
   // latch, the forward assist and brass deflector, the closed ejection
   // port cover, the pivot and takedown lugs, the top rail running the
   // length of receiver and handguard, M-LOK slots, and an A2 flash hider.
@@ -913,7 +913,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // An AR-15 carbine barrel, bare, breech left, at 0.68 units to the
-  // millimetre: the barrel extension, the flange and its index pin, the
+  // millimeter: the barrel extension, the flange and its index pin, the
   // chamber section tapering to the thin profile, the gas block journal,
   // the heavier profile forward of it with the M4 cut, and the threaded
   // muzzle.
@@ -929,7 +929,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A drop-in cassette trigger for the AR-15, at 2.8 units to the
-  // millimetre: the housing that carries the whole group, with the
+  // millimeter: the housing that carries the whole group, with the
   // receiver's two pins through it, the hammer pin forward and the trigger
   // pin behind; the hammer standing on its pin out of the housing's top,
   // its rounded striking face forward and the disconnector's hook under
@@ -980,7 +980,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A ported muzzle brake on a barrel's threaded end, at 3.6 units to the
-  // millimetre: the barrel broken off at the left, the jam nut that times
+  // millimeter: the barrel broken off at the left, the jam nut that times
   // the brake, wrench flats, three side ports with the largest first, and
   // a chamfered front face.
   muzzle: {
@@ -1032,7 +1032,7 @@ export const DRAWINGS: Record<string, Drawing> = {
     ],
   },
   // A one-piece 30 mm cantilever scope mount on a length of Picatinny
-  // rail, at 1.6 units to the millimetre: the rail's slots and dovetail
+  // rail, at 1.6 units to the millimeter: the rail's slots and dovetail
   // line, the clamp over the rail with a cross-bolt nut at each recoil
   // lug, the spine carried forward of the clamp to the front ring with a
   // lightening cut through it, and each ring split at the scope's axis

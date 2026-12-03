@@ -68,8 +68,8 @@ export function ImportDatabaseList({ sourceChoice, note, onOpened }: ImportDatab
     try {
       onOpened(await importDatabaseService.openImportSource(scope, path));
     } catch (error) {
-      // Cancelling the passphrase dialog is not a failure to report.
-      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED")) {
+      // Canceling the passphrase dialog is not a failure to report.
+      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED")) {
         setRefusal(failureText(error));
       }
     } finally {

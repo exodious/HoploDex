@@ -49,7 +49,7 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     await createDatabase();
   });
 
-  /** The error shown for the field labelled `label` in the open dialog: the
+  /** The error shown for the field labeled `label` in the open dialog: the
    * text of the element its `aria-describedby` names when it is
    * `aria-invalid`, or `null` when the field shows none. */
   async function dialogFieldError(label: string): Promise<string | null> {
@@ -67,7 +67,7 @@ describe("001 US1 - Record a Firearm (was us1-record-firearm)", () => {
     }, label);
   }
 
-  /** Waits for the labelled field in the open dialog to show an error, and
+  /** Waits for the labeled field in the open dialog to show an error, and
    * returns its text. */
   async function waitForFieldError(label: string): Promise<string> {
     let text: string | null = null;

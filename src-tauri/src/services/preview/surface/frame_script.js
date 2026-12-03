@@ -101,7 +101,7 @@
   }
 
   // No Save, Print, Open or editing controls in the toolbar (the shortcuts
-  // are cancelled above, and Rust refuses the download and answers the print
+  // are canceled above, and Rust refuses the download and answers the print
   // signal).
   var style = document.createElement("style");
   style.textContent =

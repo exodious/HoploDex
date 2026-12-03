@@ -239,7 +239,7 @@ describe("010 FR-008 - a generator failure fails the build with the whole list",
       error = e as Error;
     }
     expect(error).toBeDefined();
-    // Vite colours its errors on Windows even without a terminal (picocolors),
+    // Vite colors its errors on Windows even without a terminal (picocolors),
     // wrapping the first and last lines in escape codes.
     const lines = stripVTControlCharacters(error!.message).split("\n");
     for (const failure of failures) expect(lines, failure).toContain(failure);

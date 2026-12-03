@@ -67,7 +67,7 @@ plan departs from these defaults.*
   every rule is also checked in the UI can't reach the backend's field errors,
   so it has none (Vitest shows how it would display them).
 - **E2E, what only the real app shows**: IPC wiring, relaunch, locking, sleep
-  and shutdown, native file drops, focus and real-input behaviour, the PDF
+  and shutdown, native file drops, focus and real-input behavior, the PDF
   surface, and the screenshot walk (a new screen joins
   `e2e/screenshots/screens.e2e.ts`).
 - **Security**: test a security property where it is enforced (Rust
@@ -78,7 +78,7 @@ plan departs from these defaults.*
   a cheaper level.
 - **Everything else** (validation, duplicates, rounding, dates and other edge
   cases): Rust `ops` integration tests on a real database for persistence and
-  rules, Vitest for UI behaviour. Cite the scenario with this feature's number
+  rules, Vitest for UI behavior. Cite the scenario with this feature's number
   (`[###] US1-9`: story 1, scenario 9) in the test's name or a comment, so each
   scenario's test can be found. Every citation outside `specs/` names its spec
   (`[###] FR-004`, `[###] research.md §3`; docs/development/citations-and-attack-surface.md).

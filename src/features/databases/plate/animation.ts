@@ -49,7 +49,7 @@ const owlStart = (k: PlateTiming) => braidClosed(k) + k.OWL_GAP;
 export interface Phase {
   id: string;
   label: string;
-  /** How the tuner's timeline colours it. */
+  /** How the tuner's timeline colors it. */
   tone: "orn" | "line" | "fill" | "solid" | "ink" | "niter";
   /** [start, end] in unscaled seconds. */
   span: [number, number];

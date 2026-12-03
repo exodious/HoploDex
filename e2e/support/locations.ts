@@ -63,7 +63,7 @@ export async function factValue(label: string): Promise<string> {
   }, label);
 }
 
-/** Checks the locations named `names` in the multi-select labelled `label`,
+/** Checks the locations named `names` in the multi-select labeled `label`,
  * then closes its list (029 research.md §6). */
 export async function pickLocations(label: string, names: string[]) {
   const id = await browser.execute((wanted: string) => {
@@ -72,7 +72,7 @@ export async function pickLocations(label: string, names: string[]) {
     );
     return labelEl?.getAttribute("for") ?? null;
   }, label);
-  if (!id) throw new Error(`no multi-select labelled "${label}"`);
+  if (!id) throw new Error(`no multi-select labeled "${label}"`);
   await openMenu(`[id="${id}"]`);
   for (const name of names) {
     await browser.waitUntil(

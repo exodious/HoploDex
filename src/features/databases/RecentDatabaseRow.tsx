@@ -94,7 +94,7 @@ export function RecentDatabaseRow({
   const usesSaved = entry.passphraseSaved && !savedFailed;
   const [remember, setRemember] = useState(false);
 
-  // Back to Open for another try once a failed or cancelled open returns.
+  // Back to Open for another try once a failed or canceled open returns.
   const wasOpening = useRef(opening);
   useEffect(() => {
     if (wasOpening.current && !opening) placeFocus(openButton.current);
