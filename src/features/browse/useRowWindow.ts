@@ -308,6 +308,7 @@ export function useFocusPin(
         setKey(at ? latestKeyAt.current(...at) : null);
       },
       onBlur: (e: FocusEvent) => {
+        if (document.activeElement === e.target) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKey(null);
       },
     }),

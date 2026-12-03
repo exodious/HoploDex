@@ -291,6 +291,26 @@ describe("GroupedTable windowing (issue #109)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Item 4" })).toBeNull());
   });
 
+  it("keeps the row that has the focus drawn while the window is in the background", async () => {
+    render(table([{ key: "All", title: "All", rows: items(0, 1000) }]));
+    await waitFor(() => expect(screen.getByText("Item 4")).toBeInTheDocument());
+    const kept = screen.getByRole("button", { name: "Item 4" });
+    act(() => kept.focus());
+    await scrollTo(HEAD + TITLE + 800 * ROW);
+    await waitFor(() => expect(screen.getByText("Item 800")).toBeInTheDocument());
+
+    // Switching to another app blurs the button with nowhere for the focus to go,
+    // and the button stays the document's active element.
+    act(() => {
+      kept.dispatchEvent(new FocusEvent("blur", { relatedTarget: null }));
+      kept.dispatchEvent(new FocusEvent("focusout", { bubbles: true, relatedTarget: null }));
+    });
+    await scrollTo(HEAD + TITLE + 801 * ROW);
+
+    expect(screen.getByRole("button", { name: "Item 4" })).toBe(kept);
+    expect(kept).toHaveFocus();
+  });
+
   it("keeps the row that has the focus drawn when rows before it are removed", async () => {
     const { rerender } = render(table([{ key: "All", title: "All", rows: items(0, 1000) }]));
     await scrollTo(HEAD + TITLE + 300 * ROW);
