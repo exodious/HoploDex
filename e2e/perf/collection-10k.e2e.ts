@@ -264,19 +264,27 @@ describe(`Collection list at ${ROWS} firearms, ${TILES ? "tiles" : "list"} (issu
       // Open a record from the middle of the list and come back (#270).
       await jump(0.5);
       await settle();
-      const saved = await browser.execute(() => Math.round(window.scrollY));
-      await browser.execute(() => {
+      // The row opened, and where it was in the view: restoration goes back to
+      // the row, so the page's own scroll position may differ once re-measured.
+      const opened = await browser.execute(() => {
         const head = document.querySelector("thead th")!.getBoundingClientRect().bottom;
-        [...document.querySelectorAll<HTMLElement>(".hd-row__name")]
-          .find((name) => name.getBoundingClientRect().top > head + 20)!
-          .click();
+        const name = [...document.querySelectorAll<HTMLElement>(".hd-row__name")].find(
+          (n) => n.getBoundingClientRect().top > head + 20,
+        )!;
+        const row = name.closest("tr")!;
+        name.click();
+        return { index: row.getAttribute("aria-rowindex"), top: row.getBoundingClientRect().top };
       });
       await $("#record-name").waitForExist({ timeout: 30000 });
       const start = Date.now();
       await back();
       await browser.waitUntil(
-        async () => Math.abs((await browser.execute(() => window.scrollY)) - saved) <= 30,
-        { timeout: 60000, timeoutMsg: "the list was not scrolled back" },
+        () =>
+          browser.execute((want: { index: string | null; top: number }) => {
+            const row = document.querySelector(`tr[aria-rowindex="${want.index}"]`);
+            return row !== null && Math.abs(row.getBoundingClientRect().top - want.top) <= 4;
+          }, opened),
+        { timeout: 60000, timeoutMsg: "the list was not scrolled back to the row opened" },
       );
       result.backToMiddleMs = Date.now() - start;
     }
