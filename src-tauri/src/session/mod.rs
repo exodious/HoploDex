@@ -992,10 +992,12 @@ impl SessionInner {
         let changes_before = open.conn.total_changes();
         let result = change(open);
         let result = storage_lost_if_unreachable(open, result);
-        // 008 FR-015: a write that succeeded and changed rows (a trigger's
-        // included) is a save by this version.
-        if result.is_ok()
-            && record_version
+        // 008 FR-015: a write that changed rows (a trigger's included) is a
+        // save by this version, even when it then returns an error: an import
+        // stopped or failed part-way has committed its earlier batches.
+        // shortcut: a failed write that rolled everything back also counts
+        // (SQLite's total never goes down), so it records the version too.
+        if record_version
             && !open.storage_lost
             && open.conn.total_changes() != changes_before
             && let Err(err) = db::record_saved_version(&open.conn)

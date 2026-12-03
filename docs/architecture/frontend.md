@@ -200,7 +200,11 @@ renders only its own row) and draws a first column of
 in a corner. `SelectionBar` sits between the toolbar and the list while anything
 is selected and holds the bulk actions, Mark verified today, behind a
 `ConfirmDialog` (a bulk edit, constitution III), with Undo. A later bulk action
-is a button there. `reviewWords.ts` words 023's dates and periods for the
+is a button there. Marking or moving clears the selection, which unmounts the
+button that opened the dialog, so the bar passes `Dialog`, `ConfirmDialog` and
+`MoveToLocationDialog` a `returnFocusTo` that sends focus to Undo on close
+(otherwise it goes back to the opener), and after Undo focus moves to the
+bar's status text (#315). `reviewWords.ts` words 023's dates and periods for the
 record pages, the lists, the bar and the Insurance page alike, and
 `features/review/` holds the record pages' Still current and Mark verified
 (`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the

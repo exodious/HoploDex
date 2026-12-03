@@ -15,6 +15,8 @@ export interface MoveToLocationDialogProps {
   chosen: readonly RecordRef[];
   /** Runs the move to the chosen place; the dialog closes when it settles. */
   onMove: (storageLocationId: number | null) => Promise<void>;
+  /** Where focus goes once it closes, when the opening button is gone (#315). */
+  returnFocusTo?: () => HTMLElement | null | undefined;
 }
 
 /** "Move to location…" from the selection bar (029 FR-005): a location, and
@@ -26,6 +28,7 @@ export function MoveToLocationDialog({
   onOpenChange,
   chosen,
   onMove,
+  returnFocusTo,
 }: MoveToLocationDialogProps) {
   return (
     <Dialog
@@ -34,6 +37,7 @@ export function MoveToLocationDialog({
       title="Move to a storage location"
       description="Anything mounted on a record you move goes with it. You can undo this right after."
       bare
+      returnFocusTo={returnFocusTo}
     >
       <MoveForm chosen={chosen} onMove={onMove} onCancel={() => onOpenChange(false)} />
     </Dialog>
