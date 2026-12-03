@@ -2,8 +2,8 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { appPid } from "./app";
-import { keyTo, pressElement } from "./macInput";
-import { realKeyOutsidePage } from "./realInput";
+import { clickAt, keyTo, pressElement, windowBounds } from "./macInput";
+import { realClickAtScreen, realKeyOutsidePage, screenPoint } from "./realInput";
 import { passphraseLog } from "./ui";
 
 /**
@@ -69,9 +69,10 @@ const MAC_CODES: Record<string, number> = {
 const WINDOWS_INPUT = fileURLToPath(new URL("../scripts/dialog-input.ps1", import.meta.url));
 
 /** Windows: posts `text` or `key` to the app's passphrase dialog, not to the
- * foreground window, which another worker's app can take (dialog-input.ps1). */
-function windowsInput(args: string[]) {
-  execFileSync(
+ * foreground window, which another worker's app can take (dialog-input.ps1).
+ * Returns what the script printed. */
+function windowsInput(args: string[]): string {
+  return execFileSync(
     "powershell",
     [
       "-NoProfile",
@@ -84,7 +85,25 @@ function windowsInput(args: string[]) {
       ...args,
     ],
     { stdio: "pipe", windowsHide: true },
-  );
+  )
+    .toString()
+    .trim();
+}
+
+const WINDOWS_REAL_INPUT = fileURLToPath(
+  new URL("../../src-tauri/examples/real_input.ps1", import.meta.url),
+);
+
+/** Windows: src-tauri/examples/real_input.ps1, real pointer input and window
+ * bounds. Returns what it printed. */
+function windowsRealInput(args: string[]): string {
+  return execFileSync(
+    "powershell",
+    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", WINDOWS_REAL_INPUT, ...args],
+    { stdio: "pipe", windowsHide: true },
+  )
+    .toString()
+    .trim();
 }
 
 function checkText(text: string) {
@@ -114,6 +133,76 @@ export async function pressInDialog(key: DialogKey) {
   else if (process.platform === "darwin") keyTo(appPid(), MAC_CODES[key]);
   else if (process.platform === "win32") windowsInput(["-Key", key]);
   else throw new Error(`no real input for the passphrase dialog on ${process.platform}`);
+}
+
+/** Presses the dialog's Cancel button. On Linux with real keys, from the open
+ * dialog's one field: Tab past Show passphrase to Cancel (GTK puts it before
+ * the primary button), then Space. On macOS through the accessibility tree, as
+ * VoiceOver would. On Windows with a real click in its middle, the button
+ * found by its control id; the dialog is in front, as it comes up. */
+export async function pressCancelButton() {
+  if (process.platform === "linux") {
+    await pressInDialog("Tab");
+    await pressInDialog("Tab");
+    await pressInDialog("space");
+  } else if (process.platform === "darwin") {
+    if (!pressElement(appPid(), "Cancel")) throw new Error("no Cancel button to press");
+  } else if (process.platform === "win32") {
+    const [x, y] = windowsInput(["-Locate", "Cancel"]).split(" ");
+    windowsRealInput(["click", x, y]);
+  } else {
+    throw new Error(`no real input for the passphrase dialog on ${process.platform}`);
+  }
+}
+
+/** Whether a real click can be made on the screen here: on Linux each worker
+ * has its own display; on Windows and macOS the workers share one, so only
+ * with one worker, or the click could land in another's app (#122). */
+export function canClickScreen(): boolean {
+  if (process.platform === "linux") return true;
+  return (
+    (process.platform === "win32" || process.platform === "darwin") &&
+    Number(process.env.HOPLODEX_E2E_WORKERS || 1) === 1
+  );
+}
+
+export interface ScreenPoint {
+  x: number;
+  y: number;
+}
+
+/** How far into the main window from its bottom-left corner
+ * {@link mainWindowCorner} is, in screen pixels (points on macOS). */
+const CORNER_INSET = 32;
+
+/** A point on the screen inside the main window, near its bottom-left corner,
+ * which no OS's passphrase dialog covers: macOS's sheet hangs from the top
+ * middle, and GTK's and Windows' dialogs are centred on the window. Call it
+ * while no dialog is up: on Linux the page must see the pointer, and on
+ * Windows the window is brought to the front. */
+export async function mainWindowCorner(): Promise<ScreenPoint> {
+  if (process.platform === "linux") {
+    const height = await browser.execute(() => window.innerHeight);
+    return screenPoint(CORNER_INSET, height - CORNER_INSET);
+  }
+  const [x, y, , height] =
+    process.platform === "darwin"
+      ? windowBounds(appPid())
+      : windowsRealInput(["bounds", String(appPid())])
+          .split(" ")
+          .map(Number);
+  return { x: x + CORNER_INSET, y: y + height - CORNER_INSET };
+}
+
+/** A real left click at `point`, to whatever window is there (see
+ * {@link canClickScreen}). Returns once it is sent, without waiting for any
+ * window to see it. */
+export async function clickScreen(point: ScreenPoint) {
+  if (process.platform === "linux") await realClickAtScreen(point.x, point.y);
+  else if (process.platform === "darwin") clickAt(point.x, point.y);
+  else if (process.platform === "win32") {
+    windowsRealInput(["click", String(point.x), String(point.y)]);
+  } else throw new Error(`no real pointer input on ${process.platform}`);
 }
 
 /** The 003 FR-004 acknowledgement, the create dialog's checkbox. */

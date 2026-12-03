@@ -74,10 +74,23 @@ command is busy until the dialog is answered. On Linux the spec also scans
 the WebKit web process's memory for the passphrase (`memoryScan.ts`), which
 the worker may read, being the app's ancestor.
 
+The dialog's Cancel button is pressed with real keys on Linux (Tab to it,
+then Space), through the Accessibility API on macOS, and on Windows with a
+real click (`src-tauri/examples/real_input.ps1`'s `click`) in the middle of the
+button, which `dialog-input.ps1 -Locate Cancel` finds by its control id, not by
+where it is drawn. One test clicks the main window with the real pointer while
+the dialog is up, and checks that the page sees nothing until the dialog has
+gone: XTest on Linux, `real_input.swift`'s `click` on macOS (`macInput.ts`'s
+`clickAt`), `real_input.ps1`'s `click` on Windows. Such a click goes to
+whatever window is at that point of the screen, not to the app's process, so
+on Windows and macOS that test runs only with one worker (`HOPLODEX_E2E_WORKERS`
+unset or `1`); on Linux each worker has its own display.
+
 One exception runs on macOS only: `databases`' quit test (#107) presses ⌘Q, chooses
 the app menu's Quit and sends the quit Apple Event the Dock's Quit sends (to
 the sandboxed app's process only) with `e2e/support/macInput.ts`, which
-compiles `src-tauri/examples/real_input.swift`. Every one of its functions is addressed to
+compiles `src-tauri/examples/real_input.swift`. Every one of its functions but
+`clickAt` (the passphrase dialog's main-window click, above) is addressed to
 the test's own process (⌘Q by `key-to`, which posts the key with
 `CGEvent.postToPid`; the others through Accessibility and Apple Events), because
 another app can take the front (another worker's, with `HOPLODEX_E2E_WORKERS`

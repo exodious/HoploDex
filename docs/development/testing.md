@@ -249,6 +249,23 @@ scripts/os-keyring-test.sh                            # macOS, in a desktop sess
   (`real_input.swift`'s `press`), so whatever runs it needs Accessibility.
   Over SSH the keychain is locked and no prompt is shown, so on the macOS VM
   run it in the desktop session (`scripts/tart-vm.sh gui`).
+
+  On your own Mac, two things to know before you run it. While it runs, any
+  other app that saves a password to the default keychain saves it to the
+  throwaway one, and that password is deleted with it at the end. And if the
+  run is killed so hard that its clean-up can't run (`kill -9`, a crash, a
+  power cut), your default keychain and search list are left pointing at the
+  throwaway keychain. To put them back to the usual login keychain (add any
+  other keychains you keep to the list):
+
+  ```bash
+  security default-keychain -d user -s ~/Library/Keychains/login.keychain-db
+  security list-keychains -d user -s ~/Library/Keychains/login.keychain-db
+  ```
+
+  The throwaway keychain is left in a `hoplodex-os-keyring-test.*` folder in
+  `$TMPDIR`. Delete it with `security delete-keychain` and the path of the
+  keychain file in that folder, then delete the folder.
 - **Windows:** the Credential Manager, entries named
   `passphrase:<id>.io.github.exodious.HoploDex`. It has no locked state. It
   refuses a logon that isn't interactive (error 1312, over SSH), so on the

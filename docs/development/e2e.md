@@ -141,8 +141,9 @@ killing anything left over on a worker's port before launching the app.
 ### The OS's notices on Linux
 
 `locking.e2e.ts` sends the app the OS's sleep, shutdown and screen-lock
-notices. On Linux, `wdio.conf.ts` gives that file's worker a private system
-bus and session bus of its own (`e2e/support/osEvents.ts`), with
+notices, and `passphrase-dialog.e2e.ts` the sleep and screen-lock ones that
+take the native dialog down. On Linux, `wdio.conf.ts` gives those files'
+workers a private system bus and session bus each (`e2e/support/osEvents.ts`), with
 python-dbusmock stand-ins on them: logind on the system bus, with a session
 (`c1`) whose own path its `GetSession("auto")` answers and from which the
 session's signals come, as real logind sends them (never from
