@@ -116,7 +116,8 @@ that needs another of the table's columns must widen the index in a new step.
 `app_state.last_saved_version` records the build (`APP_VERSION` in `lib.rs`,
 kept equal to `tauri.conf.json` and `package.json` by
 `tests/app_version_test.rs`) that last saved the file: `record_saved_version()`
-runs at creation, after a write that changed rows and in `write_pending`, never
+runs at creation, after a write that changed rows (even one that then returns an
+error, as an import stopped after a batch has committed) and in `write_pending`, never
 on open, close, backup or passphrase change; pending changes name it so the
 dialog can say another version kept them.
 
