@@ -5,9 +5,9 @@
 //! `gnome-keyring-daemon`; macOS: the Keychain; Windows: the Credential Manager.
 //!
 //! These write to a real OS store, so they are `#[ignore]`d and also do nothing
-//! unless `HOPLODEX_OS_KEYRING_TEST=1`: CI and the test machines only, never by
-//! default on a developer's computer (docs/development/testing.md, "The OS
-//! keyring"). Each entry is the app's (`passphrase:` and a throwaway id) and is
+//! unless `HOPLODEX_OS_KEYRING_TEST=1`. CI sets it; anywhere else it is set by
+//! hand, never by default on a developer's computer (docs/development/testing.md,
+//! "The OS keyring"). Each entry is the app's (`passphrase:` and a throwaway id) and is
 //! deleted when the test ends, failed or not. Every keyring call runs in a child
 //! process of this test that is killed if it takes longer than [`LIMIT`].
 //!
