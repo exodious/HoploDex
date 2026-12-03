@@ -173,11 +173,17 @@ describe(`Collection list at ${ROWS} firearms, ${TILES ? "tiles" : "list"} (issu
     const start = Date.now();
     await goTo("Collection");
     // The page's list is fetched when it opens, which takes a while at this size.
-    await browser.waitUntil(async () => (await $$("input[type=radio]")).length > 0, {
-      timeout: 120000,
-      timeoutMsg: "the collection page never opened",
-    });
-    await choose(TILES ? "Tiles" : "List");
+    await browser.waitUntil(
+      async () => {
+        try {
+          await choose(TILES ? "Tiles" : "List");
+          return true;
+        } catch {
+          return false;
+        }
+      },
+      { timeout: 120000, timeoutMsg: "the collection page never opened" },
+    );
     await groupBy("None");
     await $$(ROW)[0]!.waitForExist({ timeout: 120000 });
     await settle(60000);
