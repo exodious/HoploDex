@@ -1242,6 +1242,9 @@ screenshot walk and release build has the controls. A test in
   restore's own bookkeeping and the passphrase change don't go through
   `write_checked`, so they leave it unchanged. So does a write that
   changed nothing.
+  _Amended 2026-12-02: case 3 also records when the write returns an error after
+  changing rows, since an import commits in batches (#306); see
+  [database.md](../../docs/architecture/database.md)._
 - **Atomicity**: case 3 runs after the change has committed, because the
   changes open their own transactions. A crash between the two leaves the
   previous version recorded. Only the pending changes' message reads it,
