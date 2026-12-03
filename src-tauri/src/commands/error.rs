@@ -622,8 +622,8 @@ impl CommandError {
     /// not be made, so the restore went no further.
     pub fn restore_cancelled() -> Self {
         Self::new(
-            "RESTORE_CANCELLED",
-            "The current database couldn't be backed up, so the restore was cancelled. Nothing \
+            "RESTORE_CANCELED",
+            "The current database couldn't be backed up, so the restore was canceled. Nothing \
              has been changed.",
         )
     }

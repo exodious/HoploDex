@@ -1596,7 +1596,7 @@ describe("Screenshots: the import dialog's reading phase", () => {
           });
         }
         if (url.endsWith("/cancel_import")) {
-          release?.(answer("OPERATION_STOPPED", "The import was cancelled.", false));
+          release?.(answer("OPERATION_STOPPED", "The import was canceled.", false));
           return Promise.resolve(answer("", "", true));
         }
         return send.call(window, input, init);

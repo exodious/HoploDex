@@ -324,7 +324,7 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
       const banner = await $('[role="alert"]');
       await banner.waitForExist({ timeout: 15000, timeoutMsg: "the reading didn't stop" });
       const took = Date.now() - stopped;
-      expect(await banner.getText()).toContain("The import was cancelled. Nothing was imported.");
+      expect(await banner.getText()).toContain("The import was canceled. Nothing was imported.");
       await clickButton("Cancel");
       return took;
     });

@@ -218,7 +218,7 @@ function RestoreForm({
       }
       case "RESTORE_CANCELLED":
         setRefusal({
-          text: "The database couldn't be backed up, so the restore was cancelled. Nothing has been changed.",
+          text: "The database couldn't be backed up, so the restore was canceled. Nothing has been changed.",
           changeLocation: false,
         });
         return;

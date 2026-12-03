@@ -338,7 +338,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
         () => (window as unknown as { __hdUndoCancelled?: boolean }).__hdUndoCancelled,
       ),
       false,
-      "Ctrl+Z was cancelled or never reached the page",
+      "Ctrl+Z was canceled or never reached the page",
     );
   });
 

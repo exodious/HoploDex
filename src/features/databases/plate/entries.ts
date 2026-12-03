@@ -32,7 +32,7 @@ export const PLATE_ENTRIES: PlateEntry[] = [
   {
     key: "rifle",
     title: "Rifle.",
-    caption: "Steel, aluminium and plastic. 1967.",
+    caption: "Steel, aluminum and plastic. 1967.",
     lengthMm: 986,
     barCm: 30,
   },

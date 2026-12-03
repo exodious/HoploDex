@@ -325,8 +325,8 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
       true,
     ],
     [
-      new CommandFailure({ code: "RESTORE_CANCELLED", message: "The restore was cancelled." }),
-      "The database couldn't be backed up, so the restore was cancelled. Nothing has been changed.",
+      new CommandFailure({ code: "RESTORE_CANCELED", message: "The restore was canceled." }),
+      "The database couldn't be backed up, so the restore was canceled. Nothing has been changed.",
       false,
     ],
   ])("keeps the dialog open with what stopped it: %s", async (failure, text, offersLocation) => {

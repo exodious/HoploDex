@@ -1044,7 +1044,7 @@ describe("ImportDialog reading the files (008 US2)", () => {
     expect(importExportService.cancelImport).toHaveBeenCalledWith();
   });
 
-  it("says the import was cancelled when it stops, and keeps the files chosen", async () => {
+  it("says the import was canceled when it stops, and keeps the files chosen", async () => {
     const { user, settle } = await startImport();
     progress("reading", 100, 8_000);
     await user.click(screen.getByRole("button", { name: "Stop reading" }));
@@ -1058,7 +1058,7 @@ describe("ImportDialog reading the files (008 US2)", () => {
     );
 
     const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent("The import was cancelled. Nothing was imported.");
+    expect(banner).toHaveTextContent("The import was canceled. Nothing was imported.");
     expect(banner).toHaveClass("hd-banner--error");
     expect(screen.getByRole("list", { name: "Files to import" })).toHaveTextContent(FILE);
     expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();

@@ -247,7 +247,7 @@ function readingCaption(files: string[], progress: ImportProgress | null): strin
 }
 
 /** The message of the banner after "Stop reading" (008 contracts/ui.md §2). */
-const IMPORT_CANCELLED = "The import was cancelled. Nothing was imported.";
+const IMPORT_CANCELED = "The import was canceled. Nothing was imported.";
 
 function count(n: number, one: string, many: string) {
   return `${n} ${n === 1 ? one : many}`;
