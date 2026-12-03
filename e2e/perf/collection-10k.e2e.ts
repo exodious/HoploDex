@@ -180,7 +180,7 @@ describe(`Collection list at ${ROWS} firearms, ${TILES ? "tiles" : "list"} (issu
     });
     await choose(TILES ? "Tiles" : "List");
     await groupBy("None");
-    await $(ROW).waitForExist({ timeout: 120000 });
+    await $$(ROW)[0]!.waitForExist({ timeout: 120000 });
     await settle(60000);
     result.openMs = Date.now() - start;
     result.drawnAtTop = await drawn();
@@ -241,7 +241,7 @@ describe(`Collection list at ${ROWS} firearms, ${TILES ? "tiles" : "list"} (issu
     expect(await drawn()).toBeGreaterThan(0);
     result.memoryAfterRegroup = webViewMemory();
 
-    result.searchNarrowMs = await timed(() => search("Ruger Model 4"));
+    result.searchNarrowMs = await timed(() => search("PERF-000042"));
     expect(await drawn()).toBeGreaterThan(0);
     result.searchBroadMs = await timed(() => search("Ruger"));
     expect(await drawn()).toBeGreaterThan(0);
