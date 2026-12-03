@@ -122,8 +122,11 @@
   color: var(--ink-2);
 }
 
-.hd-browse__more {
-  height: 1px;
+/* The windowed lists keep what is being read in place themselves (useRowWindow
+   moves the scroll position as the rows above it are measured or change); the browser's
+   own scroll anchoring would move it again. */
+.hd-browse {
+  overflow-anchor: none;
 }
 
 /* ── List view ───────────────────────────────────────────────────────── */
@@ -135,8 +138,10 @@
    background. The window is the scroll container, so the table must not be:
    `contain: paint` rounds the corners without becoming one, where `overflow:
    hidden` would trap the sticky cells. It is not `overflow: clip`, which
-   costs a full-table clip on every batch of rows and every scroll frame: with
-   10,000 rows in WebKitGTK, +10% a batch and +35% a scrolled frame (#51). */
+   costs a full-table clip on every change to the rows and every scroll frame:
+   with 10,000 rows drawn in WebKitGTK, +10% a batch and +35% a scrolled frame
+   (#51). Only the rows near the viewport are drawn now (#109), which the
+   spacer rows below stand in for. */
 .hd-table {
   /* The top bar is --topbar-height plus its 1px border. */
   --hd-sticky-top: calc(var(--topbar-height) + 1px);
@@ -193,6 +198,14 @@
 
 .hd-table .hd-group__title {
   margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* The place of the rows of a group that are not drawn (issue #109,
+   GroupedTable.tsx): one row as tall as they are, set inline, so the table is as
+   tall as the whole list and each group's title still sticks throughout it. */
+.hd-table .hd-spacer td {
   padding: 0;
   border: 0;
 }
@@ -312,9 +325,11 @@
 /* ── Tile view ───────────────────────────────────────────────────────── */
 
 .hd-tiles {
+  /* TileGroups.tsx works out the height of the rows it doesn't draw from this. */
+  --hd-tiles-gap: var(--space-4);
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-  gap: var(--space-4);
+  gap: var(--hd-tiles-gap);
   margin: 0;
   padding: 0;
   list-style: none;
@@ -322,6 +337,12 @@
 
 .hd-tiles > li {
   display: flex;
+}
+
+/* The place of the rows of tiles that are not drawn (issue #109): a whole grid
+   row, as tall as they are, set inline. */
+.hd-tiles > .hd-tiles__spacer {
+  grid-column: 1 / -1;
 }
 
 /* The card is the tile's frame: its button, and under that the mount lines
