@@ -16,6 +16,7 @@ import {
 import { HAS_MEMORY_SCAN, copiesIn, webProcesses } from "../support/memoryScan";
 import { emitActiveChanged, emitPrepareForSleep } from "../support/osEvents";
 import { shotScreen } from "../support/screenshots";
+import { type SystemNotice, canSendSystemNotice, sendSystemNotice } from "../support/systemNotices";
 import {
   $,
   browser,
@@ -136,16 +137,25 @@ async function waitForPagePresses(count: number, what: string) {
 
 type Notice = "screen lock" | "sleep";
 
+/** The notice and its end, on Windows and macOS (support/systemNotices.ts). */
+const SYSTEM_NOTICE: Record<Notice, [SystemNotice, SystemNotice]> = {
+  "screen lock": ["screenLocked", "screenUnlocked"],
+  sleep: ["sleep", "wake"],
+};
+
 /** Whether the OS's `notice` can be sent to the app here: on Linux from the
- * stand-ins wdio.conf.ts starts for this spec (support/osEvents.ts). */
-function canSendNotice(): boolean {
-  return process.platform === "linux";
+ * stand-ins wdio.conf.ts starts for this spec (support/osEvents.ts); on
+ * Windows and macOS as support/systemNotices.ts allows (macOS: the screen
+ * lock only, when opted in). */
+function canSendNotice(notice: Notice): boolean {
+  return process.platform === "linux" || canSendSystemNotice(SYSTEM_NOTICE[notice][0]);
 }
 
 /** The OS's `notice` (a screen lock or a sleep), or with `ended` its end (the
  * unlock or the wake), sent to the app's own listener. */
 function sendNotice(notice: Notice, ended = false) {
-  if (notice === "screen lock") emitActiveChanged(!ended);
+  if (process.platform !== "linux") sendSystemNotice(SYSTEM_NOTICE[notice][ended ? 1 : 0]);
+  else if (notice === "screen lock") emitActiveChanged(!ended);
   else emitPrepareForSleep(!ended);
 }
 
@@ -335,7 +345,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
   // takes the dialog down, whether or not a database is open.
   for (const notice of ["screen lock", "sleep"] as const) {
     it(`is emptied and taken down by a ${notice}, with nothing opened (003 FR-007)`, async function () {
-      if (!canSendNotice()) this.skip();
+      if (!canSendNotice(notice)) this.skip();
       const mark = await openDialogFromChooser();
       await typeInDialog("partly typed");
       await waitForView(mark, (v) => v.ready, "the typing reaching the field");

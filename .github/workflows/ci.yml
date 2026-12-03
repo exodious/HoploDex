@@ -388,6 +388,9 @@ jobs:
         timeout-minutes: 40
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
+          # The screen lock's real notices, which lock every HoploDex of the
+          # user: a runner has no other (e2e/support/systemNotices.ts).
+          HOPLODEX_E2E_SYSTEM_NOTICES: "1"
         # bash with pipefail, so a failing suite fails the step rather than tee.
         shell: bash
         run: npm run test:e2e 2>&1 | tee "$RUNNER_TEMP/e2e.log"

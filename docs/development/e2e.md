@@ -156,10 +156,29 @@ and nothing reaches the container's or the host's buses. The specs send
 `LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
 inhibitors, and take the session and the screen savers away to show the
 screen-lock setting unavailable. The Flatpak check uses the same module on its
-own buses. These journeys skip on Windows and macOS, and every other spec file
-keeps the buses it was started with. A host needs `dbus-daemon` and
+own buses. On Windows and macOS these specs send the notices they can through
+the senders below instead, and every other spec file keeps the buses it was
+started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
 both.
+
+### The OS's notices on Windows and macOS
+
+`locking`'s last block sends the OS's own sleep, screen-lock and session-end
+notices to the running app's listener (#36, `e2e/support/systemNotices.ts`),
+and `passphrase-dialog` sends a screen lock and a sleep while the native
+passphrase dialog is up.
+On Windows `e2e/scripts/system-message.ps1` sends each window message to the
+app's hidden `HoploDexSystemMessages` window, found by its process id, as the
+OS does at a real suspend, resume, lock, unlock or sign-out; the computer
+itself does none of them. On macOS `real_input.swift`'s `notify` posts the
+screen lock's distributed notices under their real names, which lock every
+HoploDex the user is running, so those tests run only with
+`HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
+test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
+another worker's app doesn't get them. Never set it on a Mac where you use
+HoploDex. macOS's sleep and power-off notices can't be posted from outside the
+app, and Linux's notices come over D-Bus (above).
 
 ## The crash check
 
