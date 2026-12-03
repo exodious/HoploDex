@@ -159,6 +159,14 @@ wait_for_ssh() { # $1: user_ssh or admin_ssh, $2: login
   die "no SSH answer from $2@$ip after 5 minutes"
 }
 
+# How the running VM shows its screen: vnc if tart gave a VNC address when it
+# started it, else its window. From run.log, which every start rewrites, so a
+# VM started by another copy of this script (one without --vnc) isn't taken
+# for one with VNC.
+vm_mode() {
+  if grep -q 'VNC server is running at' "$state/run.log" 2>/dev/null; then echo vnc; else echo window; fi
+}
+
 # Starts the VM with the screen $1 (default $display), with tart's VNC
 # server instead of its window if $2 is vnc. A running VM with a different
 # screen or way to see it, or one this script didn't record, is shut down
@@ -170,7 +178,7 @@ start_vm() {
     missing) die "no VM named $vm; run: $0 setup" ;;
     running)
       [[ "$(cat "$state/display" 2>/dev/null)" == "$want" &&
-        "$(cat "$state/mode" 2>/dev/null || echo window)" == "$mode" ]] && return 0
+        "$(vm_mode)" == "$mode" ]] && return 0
       say "restarting $vm with a $want screen and its $mode"
       stop_vm
       ;;
@@ -180,7 +188,6 @@ start_vm() {
   # setting it isn't given.
   tart set "$vm" --display "$want" --no-display-refit
   echo "$want" > "$state/display"
-  echo "$mode" > "$state/mode"
   say "starting $vm (log: $state/run.log)"
   if [[ $mode == vnc ]]; then
     nohup tart run "$vm" --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
@@ -229,7 +236,7 @@ screen_locked() {
 # sometimes stops the VM. tart's password goes to it on stdin.
 vnc_connected=0
 connect_vnc() {
-  [[ "$(cat "$state/mode" 2>/dev/null)" == vnc ]] ||
+  [[ "$(vm_state)" == running && "$(vm_mode)" == vnc ]] ||
     die "$vm isn't running with VNC; start it with: $0 start --vnc"
   local url port vnc_password client="$state/vnc-keys"
   url="$(grep -o 'vnc://[^ ]*' "$state/run.log" | tail -1)" || die "no VNC address in $state/run.log"
@@ -361,7 +368,7 @@ cmd_setup() {
 
   # A running VM keeps its window or VNC: setup needs neither.
   local mode=window
-  [[ "$(vm_state)" == running ]] && mode="$(cat "$state/mode" 2>/dev/null || echo window)"
+  [[ "$(vm_state)" == running ]] && mode="$(vm_mode)"
   start_vm "" "$mode"
   local ip disk_gb
   disk_gb="$(vm_disk)"
@@ -773,7 +780,7 @@ end_session_check() {
 # password is typed at the login window, and the run after opens the database
 # again and resumes the input the app kept.
 cmd_session_check() {
-  [[ "$(cat "$state/mode" 2>/dev/null)" == vnc ]] ||
+  [[ "$(vm_state)" == running && "$(vm_mode)" == vnc ]] ||
     die "session-check types into the VM over VNC; start it with: $0 start --vnc"
   # A VM shut down with its screen locked locks it again at boot.
   recover_desktop
