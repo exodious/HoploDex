@@ -95,7 +95,7 @@ pub mod ops {
     ) -> Result<ImportCheck, CommandError> {
         session.trial_open(id, |open| {
             let source = open.restore_sources.get(source_id)?.conn();
-            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            let today = crate::services::review_dates::day(crate::services::review_dates::today());
             let ran = import_apply::run(
                 &open.conn,
                 source,
@@ -124,7 +124,7 @@ pub mod ops {
         let operation = session.operations().begin(OperationKind::ImportRecords, None)?;
         session.write_open(id, |open| {
             let source = open.restore_sources.get(source_id)?.conn();
-            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            let today = crate::services::review_dates::day(crate::services::review_dates::today());
             let ran = import_apply::run(
                 &open.conn,
                 source,
@@ -151,7 +151,7 @@ pub mod ops {
         limit: usize,
     ) -> Result<ImportList, CommandError> {
         reading(session, id, source_id, |conn, source| {
-            let today = crate::services::review_dates::today().format("%Y-%m-%d").to_string();
+            let today = crate::services::review_dates::day(crate::services::review_dates::today());
             import_db::list(conn, source, query, kind, hide_here, limit, &today)
         })
     }

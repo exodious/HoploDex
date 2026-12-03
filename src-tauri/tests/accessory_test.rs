@@ -100,12 +100,12 @@ fn assert_field_error(err: CommandError, field: &str, message: &str) {
     assert_eq!(field_error(&err, field).as_deref(), Some(message), "{err:?}");
 }
 
-fn today() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+fn today() -> jiff::civil::Date {
+    jiff::ZonedDateTime::now().date()
 }
 
-fn iso(date: chrono::NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn iso(date: jiff::civil::Date) -> String {
+    date.strftime("%Y-%m-%d").to_string()
 }
 
 fn count(db: &TestDb, table: &str) -> i64 {
@@ -497,7 +497,7 @@ fn serial_number_acquisition_source_and_notes_are_only_trimmed_and_blank_is_null
 fn an_acquisition_date_of_tomorrow_and_a_negative_amount_fail_with_the_firearms_messages() {
     let db = TestDb::new();
     let mut input = accessory(OPTIC);
-    input.acquisition_date = Some(iso(today() + chrono::Duration::days(1)));
+    input.acquisition_date = Some(iso(today() + jiff::Span::new().days(1)));
     input.estimated_value = Some(-1);
     input.acquisition_price = Some(-5);
 

@@ -196,30 +196,39 @@ impl SessionEvents for TestEvents {
 
 /// A clock the test sets and moves, with its own time zone, in place of the
 /// computer's.
-pub struct ManualClock(Mutex<chrono::DateTime<chrono::FixedOffset>>);
+pub struct ManualClock(Mutex<jiff::ZonedDateTime>);
 
 impl ManualClock {
     /// Starts at `rfc3339`, whose offset is the clock's time zone.
     #[allow(dead_code)]
     pub fn at(rfc3339: &str) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(chrono::DateTime::parse_from_rfc3339(rfc3339).unwrap())))
+        Arc::new(Self(Mutex::new(at_offset(rfc3339))))
     }
 
     #[allow(dead_code)]
     pub fn set(&self, rfc3339: &str) {
-        *self.0.lock().unwrap() = chrono::DateTime::parse_from_rfc3339(rfc3339).unwrap();
+        *self.0.lock().unwrap() = at_offset(rfc3339);
     }
 
     #[allow(dead_code)]
-    pub fn advance(&self, by: chrono::Duration) {
+    pub fn advance(&self, by: jiff::SignedDuration) {
         let mut now = self.0.lock().unwrap();
-        *now += by;
+        *now = &*now + by;
     }
 }
 
+/// `rfc3339` at the offset it is written with, as the session's clock gives a
+/// time: a time zone fixed at that offset.
+#[allow(dead_code)]
+pub fn at_offset(rfc3339: &str) -> jiff::ZonedDateTime {
+    let offset = jiff::fmt::temporal::Pieces::parse(rfc3339).unwrap().to_numeric_offset();
+    let at = rfc3339.parse::<jiff::Timestamp>().unwrap();
+    at.to_zoned_datetime(jiff::tz::TimeZone::fixed(offset.expect("an offset")))
+}
+
 impl Clock for ManualClock {
-    fn now(&self) -> chrono::DateTime<chrono::FixedOffset> {
-        *self.0.lock().unwrap()
+    fn now(&self) -> jiff::ZonedDateTime {
+        self.0.lock().unwrap().clone()
     }
 }
 
@@ -455,8 +464,8 @@ pub fn policy(name: &str, start: &str, end: &str, limit: Option<i64>) -> Insuran
 }
 
 #[allow(dead_code)]
-pub fn date(iso: &str) -> chrono::NaiveDate {
-    chrono::NaiveDate::parse_from_str(iso, "%Y-%m-%d").unwrap()
+pub fn date(iso: &str) -> jiff::civil::Date {
+    jiff::civil::Date::strptime("%Y-%m-%d", iso).unwrap()
 }
 
 /// The tables of the files an import takes, read as the app reads them: in
@@ -514,4 +523,83 @@ pub fn firearm_records(ids: &[i64]) -> hoplodex_lib::commands::import_export::Ex
 pub fn document_fixture(name: &str) -> Vec<u8> {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/documents").join(name);
     std::fs::read(&path).unwrap_or_else(|e| panic!("reading fixture {}: {e}", path.display()))
+}
+
+/// How many stored values [`assert_stored_times_read_back`] checked, by shape.
+#[allow(dead_code)]
+#[derive(Debug, Default)]
+pub struct TimesChecked {
+    /// `YYYY-MM-DD`.
+    pub days: usize,
+    /// `YYYY-MM-DDTHH:MM:SSZ`, UTC.
+    pub utc_times: usize,
+    /// `YYYY-MM-DDTHH:MM:SS`, local.
+    pub local_times: usize,
+}
+
+/// Every text value in every table of `conn` shaped like a stored day or time
+/// reads with the app's parser and writes back byte for byte with its
+/// formatter: what chrono stored, jiff reads and writes unchanged (#197).
+#[allow(dead_code)]
+pub fn assert_stored_times_read_back(conn: &Connection) -> TimesChecked {
+    use hoplodex_lib::services::review_dates::{day, parse_day};
+
+    // `9` is a digit; anything else must be itself.
+    let shaped = |text: &str, shape: &str| {
+        text.len() == shape.len()
+            && text
+                .bytes()
+                .zip(shape.bytes())
+                .all(|(t, s)| if s == b'9' { t.is_ascii_digit() } else { t == s })
+    };
+    let tables: Vec<String> = conn
+        // A virtual table (the search index) reads through its content table,
+        // which is checked as itself.
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND sql NOT LIKE 'CREATE VIRTUAL%'",
+        )
+        .unwrap()
+        .query_map([], |row| row.get(0))
+        .unwrap()
+        .map(Result::unwrap)
+        .collect();
+    let mut checked = TimesChecked::default();
+    for table in tables {
+        let columns: Vec<String> = conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        for column in columns {
+            let values: Vec<String> = conn
+                .prepare(&format!(
+                    "SELECT DISTINCT \"{column}\" FROM \"{table}\" WHERE typeof(\"{column}\") = 'text'"
+                ))
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .map(Result::unwrap)
+                .collect();
+            for text in values {
+                let what = format!("{table}.{column} = {text:?}");
+                if shaped(&text, "9999-99-99") {
+                    let read = parse_day(&text, "%Y-%m-%d").unwrap_or_else(|| panic!("{what}"));
+                    assert_eq!(day(read), text, "{what}");
+                    checked.days += 1;
+                } else if shaped(&text, "9999-99-99T99:99:99Z") {
+                    let read: jiff::Timestamp = text.parse().unwrap_or_else(|_| panic!("{what}"));
+                    assert_eq!(read.strftime("%Y-%m-%dT%H:%M:%SZ").to_string(), text, "{what}");
+                    checked.utc_times += 1;
+                } else if shaped(&text, "9999-99-99T99:99:99") {
+                    let read = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S", &text)
+                        .unwrap_or_else(|_| panic!("{what}"));
+                    assert_eq!(read.strftime("%Y-%m-%dT%H:%M:%S").to_string(), text, "{what}");
+                    checked.local_times += 1;
+                }
+            }
+        }
+    }
+    checked
 }

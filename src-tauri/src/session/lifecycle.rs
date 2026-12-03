@@ -349,7 +349,7 @@ pub fn close_normal(
         backup_failed(session, &open, BackupFailureReason::DatabaseUnreachable)
     } else {
         let now = session.clock().now();
-        let outcome = backup_at_close(session, machine, &open, now);
+        let outcome = backup_at_close(session, machine, &open, now.clone());
         if session.closing().immediate.is_some() {
             // A sleep or shutdown stopped the backup: the rest of the close
             // is immediate, and was already announced.
@@ -743,7 +743,7 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
 /// duration has passed since the last input. Returns whether it locked.
 pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     let running = session.operations().is_running();
-    if !session.idle().tick(session.clock().now(), running) {
+    if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }
     lock_with_staged(session, machine, CloseReason::Idle).is_ok()
@@ -757,7 +757,7 @@ fn backup_at_close(
     session: &Session,
     machine: &MachineSettings,
     open: &OpenDatabase,
-    now: chrono::DateTime<chrono::FixedOffset>,
+    now: jiff::ZonedDateTime,
 ) -> CloseOutcome {
     log::debug!("deciding on a backup at close");
     let state = open.conn.query_row(

@@ -6,9 +6,10 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use crate::models::firearm::{DispositionType, FirearmStatus};
+use crate::services::review_dates::parse_day;
 
 pub(crate) type FieldErrors = HashMap<String, String>;
 
@@ -111,19 +112,19 @@ pub(crate) fn checked_date(
     field: &str,
     label: &str,
     value: &Option<String>,
-    today: NaiveDate,
+    today: Date,
     errors: &mut FieldErrors,
-) -> Option<NaiveDate> {
+) -> Option<Date> {
     if is_blank(value) {
         return None;
     }
-    match NaiveDate::parse_from_str(value.as_deref().unwrap_or_default().trim(), "%Y-%m-%d") {
-        Ok(date) if date > today => {
+    match parse_day(value.as_deref().unwrap_or_default().trim(), "%Y-%m-%d") {
+        Some(date) if date > today => {
             errors.insert(field.into(), format!("{label} can't be in the future."));
             None
         }
-        Ok(date) => Some(date),
-        Err(_) => {
+        Some(date) => Some(date),
+        None => {
             errors.insert(field.into(), format!("{label} must be a date in YYYY-MM-DD format."));
             None
         }
@@ -216,7 +217,7 @@ pub(crate) fn check_review_dates(
     estimated_value: Option<i64>,
     value_updated_on: &Option<String>,
     verified_on: &Option<String>,
-    today: NaiveDate,
+    today: Date,
     errors: &mut FieldErrors,
 ) {
     if checked_review_day("valueUpdatedOn", "Value updated", value_updated_on, today, errors)
@@ -229,16 +230,16 @@ pub(crate) fn check_review_dates(
 }
 
 /// [`checked_date`], held to exactly the `YYYY-MM-DD` the 023 columns' CHECK
-/// stores, so a day chrono reads more loosely ("2025-1-1", a signed year) is
+/// stores, so a day the parser reads more loosely ("2025-1-1", a signed year) is
 /// the field's message rather than a refused write: on import that would
 /// stop every row after it (023 FR-010, FR-021).
 pub(crate) fn checked_review_day(
     field: &str,
     label: &str,
     value: &Option<String>,
-    today: NaiveDate,
+    today: Date,
     errors: &mut FieldErrors,
-) -> Option<NaiveDate> {
+) -> Option<Date> {
     let day = checked_date(field, label, value, today, errors)?;
     let text = value.as_deref().unwrap_or_default().trim();
     let plain = text.len() == 10
@@ -259,7 +260,7 @@ pub(crate) fn checked_review_day(
 /// with its host may have none.
 pub(crate) fn check_dates_and_disposition(
     fields: &DispositionFields<'_>,
-    today: NaiveDate,
+    today: Date,
     errors: &mut FieldErrors,
 ) {
     let acquired =

@@ -182,7 +182,7 @@ impl World {
     }
 
     fn next_day(&self) {
-        self.clock.advance(chrono::Duration::days(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(24));
     }
 }
 
@@ -573,7 +573,7 @@ fn the_upgrade_stamp_is_cleared_when_a_backup_is_restored() {
     world.open();
     // The backup made before restoring is named for the minute, so it
     // needs a later one than the backup being restored.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1122,7 +1122,7 @@ fn every_firearms_identifier_is_equal_in_the_backup_and_after_restoring_it() {
     assert_eq!(world.firearm_uids().len(), 3);
     // The backup made before restoring is named for the minute, so it
     // needs a later one than the backup being restored.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1243,7 +1243,7 @@ fn an_accessory_its_photo_and_its_identifier_survive_a_backup_and_a_restore_of_i
     assert_ne!(world.accessory_state(), before);
     // The backup made before restoring is named for the minute, so it
     // needs a later one than the backup being restored.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1344,7 +1344,7 @@ fn a_mount_of_an_accessory_on_a_firearm_and_of_a_firearm_on_an_accessory_survive
     assert_ne!(world.mount_state(), before);
     // The backup made before restoring is named for the minute, so it
     // needs a later one than the backup being restored.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1412,12 +1412,12 @@ impl World {
     /// made on, then `R` (regular) or `B` (made before an upgrade): `"4B"` is
     /// the one made before an upgrade on the fourth [`World::day`].
     fn labels(&self, id: &str) -> Vec<String> {
-        let start = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+        let start = jiff::civil::date(2026, 9, 25);
         self.backups_in(&self.default_folder(), id)
             .into_iter()
             .map(|b| {
-                let made = chrono::NaiveDateTime::parse_from_str(&b.made_at, "%Y-%m-%dT%H:%M:%S");
-                let days = (made.unwrap().date() - start).num_days();
+                let made = jiff::civil::DateTime::strptime("%Y-%m-%dT%H:%M:%S", &b.made_at);
+                let days = (made.unwrap().date() - start).get_days();
                 let kind = if b.before_upgrade_to.is_some() { "B" } else { "R" };
                 format!("{days}{kind}")
             })
@@ -1458,7 +1458,7 @@ fn a_backup_before_an_upgrade_is_named_for_the_version_and_listed_with_it() {
             format!("Mine 2026-09-25 14300{second} {} before {version}.hoplodex", &id[..8]),
             "named for the database, the local time, its id and the version"
         );
-        world.clock.advance(chrono::Duration::seconds(1));
+        world.clock.advance(jiff::SignedDuration::from_secs(1));
     }
     world.change();
     assert_eq!(world.close().backup, BackupOutcome::Made);
@@ -1496,7 +1496,7 @@ fn a_database_named_like_the_suffix_is_not_taken_for_a_backup_made_before_an_upg
     world.change();
     assert_eq!(world.close().backup, BackupOutcome::Made);
     lifecycle::open(&world.session, &world.machine, &path, &passphrase(), false).unwrap();
-    world.clock.advance(chrono::Duration::seconds(1));
+    world.clock.advance(jiff::SignedDuration::from_secs(1));
     world.make_before_upgrade("0.2.0");
 
     let listed = world.backups_in(&world.default_folder(), &id);
@@ -1547,7 +1547,7 @@ fn a_backup_before_an_upgrade_is_never_the_days_backup() {
     let world = World::new();
     world.create();
     let id = world.database_id();
-    let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 25).unwrap();
+    let today = jiff::civil::date(2026, 9, 25);
     world.make_before_upgrade("0.2.0");
     assert!(
         !backups::has_backup_made_on(&world.default_folder(), &id, today),
@@ -1601,7 +1601,7 @@ fn moving_the_backup_location_moves_the_ones_made_before_an_upgrade_too() {
     world.create();
     world.day(&R);
     // A second later, so the one before the upgrade is the newest.
-    world.clock.advance(chrono::Duration::seconds(1));
+    world.clock.advance(jiff::SignedDuration::from_secs(1));
     let before_upgrade = world.make_before_upgrade("0.2.0");
     let bytes = fs::read(&before_upgrade).unwrap();
     let id = world.database_id();
@@ -1807,7 +1807,7 @@ fn a_backup_this_computer_did_not_make_is_listed_and_restorable_but_never_rotate
     );
 
     world.open();
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1825,7 +1825,7 @@ fn a_backup_this_computer_did_not_make_is_listed_and_restorable_but_never_rotate
 /// Restores `backup` over the open database, an hour on so the backup made
 /// first is named for a later minute.
 fn restore(world: &World, backup: &str) {
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,

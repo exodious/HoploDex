@@ -6,7 +6,9 @@
 //! real SQLCipher DB — matching, validation, conflict resolution — never
 //! crosses the IPC boundary mid-computation.
 
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
+
+use crate::services::review_dates::{day, parse_day};
 use rust_xlsxwriter::Workbook;
 use std::borrow::Cow;
 
@@ -761,21 +763,30 @@ pub fn parse_whole_dollars(column: &str, value: &Option<String>) -> Result<Optio
         .map_err(|_| format!("{column}: {raw:?} is too large to be an amount"))
 }
 
-/// The `chrono` patterns a written date is tried against (018 FR-005,
+/// The strftime patterns a written date is tried against (018 FR-005,
 /// 018 research.md §3): the date library reads it, not code of our own (owner,
 /// 2026-11-28). Day first comes before month first, so an ambiguous date's
-/// first reading is its day-first one (018 research.md §4).
-const WRITTEN_DATE_PATTERNS: [&str; 16] = [
+/// first reading is its day-first one (018 research.md §4). jiff's `%B` reads
+/// only a full month name, so each pattern with one is followed by its `%b`
+/// twin for the short name, which chrono's `%B` read as well.
+const WRITTEN_DATE_PATTERNS: [&str; 23] = [
     "%Y-%m-%d",
     "%Y/%m/%d",
     "%Y.%m.%d",
     "%d %B %Y",
+    "%d %b %Y",
     "%d-%B-%Y",
+    "%d-%b-%Y",
     "%d %B. %Y",
+    "%d %b. %Y",
     "%B %d, %Y",
+    "%b %d, %Y",
     "%B %d %Y",
+    "%b %d %Y",
     "%B. %d, %Y",
+    "%b. %d, %Y",
     "%B. %d %Y",
+    "%b. %d %Y",
     "%d/%m/%Y",
     "%m/%d/%Y",
     "%d-%m-%Y",
@@ -787,26 +798,26 @@ const WRITTEN_DATE_PATTERNS: [&str; 16] = [
 /// What a date column's text reads as (018 FR-005 to FR-007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum WrittenDate {
-    Date(NaiveDate),
+    Date(Date),
     /// Two real, different readings: day first, then month first.
-    Ambiguous(NaiveDate, NaiveDate),
+    Ambiguous(Date, Date),
     /// Read only with a year of this many digits, below four (018 FR-006a).
     ShortYear(usize),
     NotADate,
 }
 
 /// Reads a written date (018 FR-005): `text`, without its surrounding spaces,
-/// tried against every pattern of [`WRITTEN_DATE_PATTERNS`]. `chrono`'s `%Y`
-/// takes one to four digits, so a year written short reads as a year below
+/// tried against every pattern of [`WRITTEN_DATE_PATTERNS`], its whitespace
+/// read as [`parse_day`] does. `%Y` takes one to four digits, so a year written short reads as a year below
 /// 1000 (018 FR-006a).
 pub fn read_written_date(text: &str) -> WrittenDate {
     let text = text.trim();
     let runs: Vec<&str> =
         text.split(|c: char| !c.is_ascii_digit()).filter(|run| !run.is_empty()).collect();
-    let mut readings: Vec<NaiveDate> = Vec::new();
+    let mut readings: Vec<Date> = Vec::new();
     let mut short_year = None;
     for pattern in WRITTEN_DATE_PATTERNS {
-        let Ok(date) = NaiveDate::parse_from_str(text, pattern) else {
+        let Some(date) = parse_day(text, pattern) else {
             continue;
         };
         if date.year() < 1000 {
@@ -840,14 +851,14 @@ pub fn parse_import_date(column: &str, value: &Option<String>) -> Result<Option<
     };
     let text = raw.trim();
     match read_written_date(text) {
-        WrittenDate::Date(date) => Ok(Some(date.format("%Y-%m-%d").to_string())),
+        WrittenDate::Date(date) => Ok(Some(day(date))),
         WrittenDate::NotADate => Ok(value.clone()),
         WrittenDate::Ambiguous(day_first, month_first) => Err(format!(
             "{column}: {text} could be {} or {}. Write it as {} or {}.",
-            day_first.format("%-d %B %Y"),
-            month_first.format("%B %-d, %Y"),
-            day_first.format("%Y-%m-%d"),
-            month_first.format("%Y-%m-%d"),
+            day_first.strftime("%-d %B %Y"),
+            month_first.strftime("%B %-d, %Y"),
+            day(day_first),
+            day(month_first),
         )),
         WrittenDate::ShortYear(digits) => Err(format!(
             "{column}: {text} has a {}-digit year. Write the year in full, as in 2024-03-01.",
@@ -1438,8 +1449,8 @@ impl TableReader {
 mod tests {
     use super::*;
 
-    fn day(year: i32, month: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(year, month, day).unwrap()
+    fn day(year: i16, month: i8, day: i8) -> Date {
+        Date::new(year, month, day).unwrap()
     }
 
     #[test]
@@ -1471,14 +1482,17 @@ mod tests {
         for text in ["13/04/2024", "04/13/2024", "13-04-2024", "4.13.2024"] {
             assert_eq!(read_written_date(text), WrittenDate::Date(day(2024, 4, 13)), "{text:?}");
         }
+        // #197: a no-break space reads as a space, as it did under chrono.
+        assert_eq!(read_written_date("1\u{a0}Mar\u{a0}2024"), WrittenDate::Date(day(2024, 3, 1)));
+        assert_eq!(read_written_date("March\u{a0}1, 2024"), WrittenDate::Date(day(2024, 3, 1)));
         assert_eq!(read_written_date("1 September 2024"), WrittenDate::Date(day(2024, 9, 1)));
         assert_eq!(read_written_date("1 Sep 2024"), WrittenDate::Date(day(2024, 9, 1)));
     }
 
     #[test]
     fn what_no_accepted_form_reads_is_not_a_date() {
-        // 018 US3-3, FR-005, FR-007; `Sept` is dropped, since chrono doesn't
-        // know it (018 research.md §3).
+        // 018 US3-3, FR-005, FR-007; `Sept` is dropped, since the date library
+        // doesn't know it (018 research.md §3).
         for text in [
             "",
             "2024-02-30",
@@ -1493,6 +1507,8 @@ mod tests {
             "2024-03-01T14:30:00",
             "1st March 2024",
             "1 mars 2024",
+            // #197 (owner, 2026-12-03): past the date library's 9999.
+            "+12024-03-01",
             "soon",
         ] {
             assert_eq!(read_written_date(text), WrittenDate::NotADate, "{text:?}");

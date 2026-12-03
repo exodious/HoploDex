@@ -425,7 +425,7 @@ fn a_restore_names_the_version_that_saved_the_backup_not_this_one() {
     world.close();
     let backup = backups::list(&world.default_folder(), &id).unwrap().remove(0);
     // The restore backs the current file up first, which needs a later time.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     world.open();
     // Saved by this version since the backup (once writes record it).
     world.add_firearm("B2").unwrap();

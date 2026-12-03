@@ -447,7 +447,7 @@ fn backed_up(world: &World) -> String {
         })
         .unwrap();
     world.close();
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     lifecycle::open(&world.session, &world.machine, &world.path(), &passphrase(), false).unwrap();
     let id = world
         .session

@@ -108,7 +108,7 @@ impl World {
         self.change();
         assert_eq!(self.close(), BackupOutcome::Made);
         self.open();
-        self.clock.advance(chrono::Duration::days(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(24));
     }
 
     fn database_id(&self) -> String {

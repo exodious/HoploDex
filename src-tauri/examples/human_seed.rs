@@ -42,7 +42,6 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, Duration, FixedOffset, Local, TimeZone};
 use hoplodex_lib::APP_VERSION;
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::firearms::ListFirearmsInput;
@@ -62,6 +61,8 @@ use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::spreadsheet::{
     ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, STORAGE_LOCATION_COLUMNS,
 };
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, ToSpan, ZonedDateTime};
 use rusqlite::Connection;
 
 #[path = "support/main_collection.rs"]
@@ -102,7 +103,7 @@ const OTHER_FORM_VERSION: i64 = 3;
 
 /// With `--fixed-times`, the local time of day the seed's clock stands at
 /// ("Today at 10:30 AM" in the chooser, whatever day the seed runs on).
-const FIXED_CLOCK: (u32, u32) = (10, 30);
+const FIXED_CLOCK: (i8, i8) = (10, 30);
 /// With `--fixed-times`, when every document was added, in the format SQLite's
 /// `datetime('now')` writes: the record page's viewer says "added" with an
 /// absolute date, which no clock could make the same on every day.
@@ -391,9 +392,12 @@ pub fn seed_sandbox_with(
     // shows its note.
     let now = seed_clock(fixed_times);
     let backups_made = [
-        (now - Duration::days(1), BackupKind::Regular),
-        (now, BackupKind::Regular),
-        (now + Duration::minutes(1), BackupKind::BeforeUpgrade { to_version: APP_VERSION }),
+        (&now - SignedDuration::from_hours(24), BackupKind::Regular),
+        (now.clone(), BackupKind::Regular),
+        (
+            &now + SignedDuration::from_mins(1),
+            BackupKind::BeforeUpgrade { to_version: APP_VERSION },
+        ),
     ];
     for (made_at, kind) in backups_made {
         must(
@@ -466,13 +470,17 @@ fn seed_review_dates(conn: &Connection) {
 /// What the seed stamps its backups with: now, or with `fixed_times` today at
 /// [`FIXED_CLOCK`], local time ("Today at 10:30 AM", and "yesterday" for the
 /// earlier backup, on whatever day it runs).
-fn seed_clock(fixed_times: bool) -> DateTime<FixedOffset> {
-    if !fixed_times {
-        return Local::now().fixed_offset();
-    }
-    let (hour, minute) = FIXED_CLOCK;
-    let day = Local::now().date_naive().and_hms_opt(hour, minute, 0).expect("a real time of day");
-    Local.from_local_datetime(&day).earliest().expect("a local time that exists").fixed_offset()
+fn seed_clock(fixed_times: bool) -> ZonedDateTime {
+    let now = ZonedDateTime::now();
+    let at = if fixed_times {
+        let (hour, minute) = FIXED_CLOCK;
+        let day = now.date().at(hour, minute, 0, 0);
+        let local = now.time_zone().to_ambiguous_zoned_datetime(day);
+        local.earlier().expect("a local time that exists")
+    } else {
+        now
+    };
+    at.with_time_zone(TimeZone::fixed(at.offset()))
 }
 
 /// Sets every recent database's last open in `machine.json` (in the config
@@ -844,7 +852,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
         ],
     );
 
-    let tomorrow = (Local::now().date_naive() + Duration::days(1)).format("%Y-%m-%d").to_string();
+    let tomorrow = (jiff::ZonedDateTime::now().date() + 1.day()).strftime("%Y-%m-%d").to_string();
     write(
         "import-errors.csv",
         vec![
@@ -958,9 +966,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
                 ("origin", "Domestic"),
                 (
                     "year_of_manufacture",
-                    &(Local::now().date_naive().format("%Y").to_string().parse::<i64>().unwrap()
-                        + 1)
-                    .to_string(),
+                    &(i64::from(ZonedDateTime::now().date().year()) + 1).to_string(),
                 ),
             ]),
             // 002 US4-4: country of manufacture is never allowed on a

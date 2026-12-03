@@ -10,7 +10,6 @@
 
 use std::io::Cursor;
 
-use chrono::{Duration, Local};
 use hoplodex_lib::commands::accessories::{ReverseAccessoryDispositionInput, ops as accessory_ops};
 use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
@@ -27,6 +26,7 @@ use hoplodex_lib::models::firearm::{
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::models::storage_location::StorageLocationInput;
+use jiff::ToSpan;
 use rusqlite::Connection;
 
 // Ids seeded by migration 0003_seed_firearm_types.
@@ -179,7 +179,7 @@ pub fn base(make: &str, model: &str, serial: &str, caliber: &str, type_id: i64) 
 }
 
 pub fn day(offset_from_today: i64) -> String {
-    (Local::now().date_naive() + Duration::days(offset_from_today)).format("%Y-%m-%d").to_string()
+    (jiff::ZonedDateTime::now().date() + offset_from_today.days()).strftime("%Y-%m-%d").to_string()
 }
 
 pub struct Policies {

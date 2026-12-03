@@ -22,7 +22,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
-use chrono::NaiveDate;
 use hoplodex_lib::APP_VERSION;
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::accessories::ops as accessories;
@@ -49,6 +48,7 @@ use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::scoped::Target;
 use hoplodex_lib::session::upgrade::testing as waiting;
 use hoplodex_lib::session::{Session, SessionId, lifecycle};
+use jiff::civil::Date;
 use rusqlite::{Connection, ErrorCode};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
@@ -369,8 +369,8 @@ impl World {
         self.dir.path().join("HoploDex backups")
     }
 
-    fn today(&self) -> NaiveDate {
-        self.clock.now().date_naive()
+    fn today(&self) -> Date {
+        self.clock.now().date()
     }
 
     /// The test-only steps, for databases in this world's folder, until the
@@ -530,7 +530,7 @@ impl World {
         .unwrap();
         lifecycle::lock_with_staged(&self.session, &self.machine, CloseReason::LockedByUser)
             .unwrap();
-        self.clock.advance(chrono::Duration::hours(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(1));
         raw_exec(
             &self.path(),
             "UPDATE app_state SET last_saved_version = '0.0.1'",
@@ -639,7 +639,7 @@ fn as_json(status: &DatabaseStatus) -> Value {
 fn expected_before_name(world: &World, database_id: &str) -> String {
     format!(
         "Mine {} {} before {APP_VERSION}.hoplodex",
-        world.clock.now().format("%Y-%m-%d %H%M%S"),
+        world.clock.now().strftime("%Y-%m-%d %H%M%S"),
         &database_id[..8],
     )
 }
@@ -1699,7 +1699,7 @@ fn another_database(world: &World) -> (TempDir, PathBuf, String) {
     assert_eq!(world.close().backup, BackupOutcome::Made);
     let id = database_id_of(&path);
     let backup = backups::list(&folder.path().join("HoploDex backups"), &id).unwrap().remove(0);
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     (folder, path, backup.path)
 }
 
@@ -1946,7 +1946,7 @@ fn a_backup_that_needs_an_upgrade(world: &World) -> (PathBuf, String) {
     world.change();
     let id = database_id_of_open(world);
     assert_eq!(world.close().backup, BackupOutcome::Made);
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     let backup = backups::list(&world.default_folder(), &id).unwrap().remove(0);
     (PathBuf::from(backup.path), id)
 }
@@ -1998,7 +1998,7 @@ fn upgrading_a_backup_opened_directly_gives_it_a_new_id_and_backs_up_under_that_
         made,
         [format!(
             "{backup_stem} {} {} before {APP_VERSION}.hoplodex",
-            world.clock.now().format("%Y-%m-%d %H%M%S"),
+            world.clock.now().strftime("%Y-%m-%d %H%M%S"),
             &new_id[..8]
         )]
     );

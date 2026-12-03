@@ -259,7 +259,7 @@ impl World {
     }
 
     fn next_day(&self) {
-        self.clock.advance(chrono::Duration::days(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(24));
     }
 
     /// A closed database `<folder>/<name>.hoplodex` with one firearm, made as
@@ -1491,7 +1491,10 @@ fn a_backup_job_judges_a_portal_folder_by_its_need() {
                 reach: &world.reach,
                 need,
                 make_folder: false,
-                now: chrono::Local::now().fixed_offset(),
+                now: {
+                    let now = jiff::ZonedDateTime::now();
+                    now.with_time_zone(jiff::tz::TimeZone::fixed(now.offset()))
+                },
                 kind: BackupKind::Regular,
                 cancel: &|| false,
                 progress: &mut |_, _| {},

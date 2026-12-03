@@ -896,3 +896,61 @@ fn the_value_summary_carries_the_unscheduled_coverage() {
     );
     assert_eq!(summary.collection_total, 4_900);
 }
+
+/// #197: a policy may end on 9999-12-31, the date library's last day, which
+/// has no day after it to look for a successor by.
+#[test]
+fn a_policy_ending_on_the_last_day_there_is_has_a_status() {
+    let db = TestDb::new();
+    let forever = insurance_ops::create_policy(
+        &db.conn,
+        &policy("Forever", "2026-01-01", "9999-12-31", Some(1_000_000)),
+    )
+    .unwrap();
+    let ctx = load_context_as_of(&db.conn, date(TODAY)).unwrap();
+    let status = &ctx.policies[&forever.id];
+    assert!(
+        status.is_in_force && !status.is_expiring_soon && !status.expiring_warning,
+        "{status:?}"
+    );
+}
+
+/// #197 (owner, 2026-12-03): a signed five-digit year, which chrono read, is
+/// no date now, so a form or import refuses it; a policy a database already
+/// holds with one is still listed with its text unchanged, and has a status.
+#[test]
+fn a_year_past_9999_is_refused_but_a_stored_one_is_still_listed() {
+    let db = TestDb::new();
+    let err = insurance_ops::create_policy(
+        &db.conn,
+        &policy("Far", "2026-01-01", "+12024-01-01", Some(1_000_000)),
+    )
+    .expect_err("a five-digit year");
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(
+        err.field_errors
+            .as_ref()
+            .and_then(|errors| errors.get("effectiveStartDate"))
+            .map(String::as_str),
+        Some("Dates must be in YYYY-MM-DD format.")
+    );
+
+    let far = insurance_ops::create_policy(
+        &db.conn,
+        &policy("Far", "2026-01-01", "2026-12-31", Some(1_000_000)),
+    )
+    .unwrap();
+    db.conn
+        .execute(
+            "UPDATE insurance_policies SET effective_start_date = '+12023-01-01',
+                    effective_end_date = '+12024-01-01' WHERE id = ?1",
+            [far.id],
+        )
+        .unwrap();
+    let views = insurance_ops::list_policy_views(&db.conn, None).unwrap();
+    let view = views.iter().find(|view| view.policy.id == far.id).expect("still listed");
+    assert_eq!(view.policy.effective_start_date, "+12023-01-01");
+    assert_eq!(view.policy.effective_end_date, "+12024-01-01");
+    let status = &load_context_as_of(&db.conn, date(TODAY)).unwrap().policies[&far.id];
+    assert!(!status.is_in_force && !status.is_expired, "{status:?}");
+}

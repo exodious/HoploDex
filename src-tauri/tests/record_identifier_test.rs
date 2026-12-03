@@ -762,7 +762,7 @@ fn a_backup_a_restore_and_a_passphrase_change_keep_every_identifier() {
         })
         .unwrap();
     assert_eq!(world.identifiers().len(), 4);
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     backups_ops::restore_backup(
         &world.session,
         &world.machine,

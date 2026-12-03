@@ -82,7 +82,7 @@ impl World {
 
     fn close(&self, id: SessionId) {
         lifecycle::close_normal(&self.session, id, &self.machine, CloseReason::Closed).unwrap();
-        self.clock.advance(chrono::Duration::minutes(1));
+        self.clock.advance(jiff::SignedDuration::from_mins(1));
     }
 
     fn scoped(&self, id: SessionId) -> ScopedSession {

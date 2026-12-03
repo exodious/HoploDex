@@ -111,7 +111,7 @@ impl World {
             CloseReason::Closed,
         )
         .unwrap();
-        self.clock.advance(chrono::Duration::minutes(1));
+        self.clock.advance(jiff::SignedDuration::from_mins(1));
     }
 
     fn database_id(&self) -> String {

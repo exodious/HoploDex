@@ -279,7 +279,7 @@ pub mod ops {
             if !errors.is_empty() {
                 return Err(CommandError::validation("A date to restore was refused.", errors));
             }
-            dates.push((change.record, day.map(|d| d.format("%Y-%m-%d").to_string())));
+            dates.push((change.record, day.map(crate::services::review_dates::day)));
         }
         let records: Vec<RecordRef> = changes.iter().map(|c| c.record).collect();
         current(conn, &records)?;

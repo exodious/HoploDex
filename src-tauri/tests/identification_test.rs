@@ -123,8 +123,7 @@ fn a_year_that_is_not_a_whole_four_digit_number_is_rejected() {
 
 #[test]
 fn a_year_later_than_the_current_local_year_is_rejected() {
-    let next_year =
-        chrono::Local::now().date_naive().format("%Y").to_string().parse::<i64>().unwrap() + 1;
+    let next_year = i64::from(jiff::ZonedDateTime::now().date().year()) + 1;
     field_error(
         &FirearmInput {
             year_of_manufacture: Some(next_year),

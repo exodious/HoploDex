@@ -41,6 +41,8 @@ These are collection data. Changing them is a change to the collection, as the l
 - **Verification due:** its verification date is NULL or before the verification cutoff.
 - **The selection** (per list page): the keys of the ticked records. It lives in the page's state only (research.md §7).
 
+_Amended 2026-12-02 (#197): `jiff` does the clamping now, with the same result (research.md §5)._
+
 ## Upgrade step
 
 `0006_review_dates.sql` (research.md §1 on the number) adds the four columns with `ALTER TABLE … ADD COLUMN`. It writes no row. Because research.md §4's measurement needed it, it also recreates the full-text update triggers on `firearms` and `accessories` with a column list: the columns their bodies read.
