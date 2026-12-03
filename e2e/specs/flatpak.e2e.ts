@@ -29,18 +29,13 @@ import {
   CHECK_LOG_DIR,
   FLATPAK_APP_ID,
   OPENURI_LOG,
-  addLogindSession,
   appDataDir,
   appLogPath,
   containerProcesses,
   copiesDir,
   currentRun,
-  emitActiveChanged,
-  emitPrepareForShutdown,
-  emitPrepareForSleep,
   exportNewCommit,
   flatpakLauncher,
-  inhibitors,
   installBundle,
   installedCommit,
   installedOrigin,
@@ -52,19 +47,26 @@ import {
   processGone,
   processView,
   removeBundleOrigin,
-  removeLogindSession,
   resourceLimit,
   reachDir,
   runInSandbox,
   sandboxProcesses,
   secretServiceEntries,
-  startScreenSavers,
   startSecretPortal,
-  stopScreenSavers,
   stopSecretPortal,
   terminateApp,
   uninstallApp,
 } from "../support/flatpak";
+import {
+  addLogindSession,
+  emitActiveChanged,
+  emitPrepareForShutdown,
+  emitPrepareForSleep,
+  holdsInhibitor,
+  removeLogindSession,
+  startScreenSavers,
+  stopScreenSavers,
+} from "../support/osEvents";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
 import { writeTableWorkbook } from "../support/spreadsheets";
 import {
@@ -818,12 +820,6 @@ const guard = {
 };
 const GUARD_NAME = displayName(guard);
 
-/** Whether logind lists a delay inhibitor of HoploDex's for `what`: the stand-in
- * drops one when the app closes its end of the descriptor (011 research.md §6). */
-function holdsInhibitor(what: "sleep" | "shutdown"): boolean {
-  return inhibitors().some((i) => i.who === "HoploDex" && i.what === what && i.mode === "delay");
-}
-
 /** Whether the chooser is on screen. */
 function chooserShown(): Promise<boolean> {
   return browser.execute(() => document.querySelector(".hd-chooser__title") !== null);
@@ -963,7 +959,7 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
   after(async () => {
     // What a test may have left changed for the others.
     fs.rmSync(slowSpreadsheet(), { force: true });
-    if (currentRun().screenSavers.length === 0) await startScreenSavers();
+    await startScreenSavers();
     if (!currentRun().secretPortal) await startSecretPortal();
     try {
       addLogindSession();

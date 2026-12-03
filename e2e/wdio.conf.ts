@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import os from "node:os";
+import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { SevereServiceError } from "webdriverio";
@@ -15,6 +16,7 @@ import {
   startFlatpakRun,
   uninstallCheck,
 } from "./support/flatpak";
+import { startOsEvents, stopOsEvents } from "./support/osEvents";
 import {
   applySessionSettings,
   isolateAppData,
@@ -178,6 +180,20 @@ export const config: WebdriverIO.Config = {
     // by support/app.ts's default launcher, which is the Flatpak's under
     // HOPLODEX_E2E_FLATPAK=1.
     if (flatpakRun) await startFlatpakRun({ sandbox });
+    // On Linux the locking spec's app gets private system and session buses, with
+    // stand-ins for logind and the screen savers that its journeys send the OS's
+    // notices from (support/osEvents.ts), never the container's or the host's.
+    else if (
+      process.platform === "linux" &&
+      specs.some((spec) => spec.endsWith("/locking.e2e.ts"))
+    ) {
+      const events = await startOsEvents({
+        dir: path.join(sandbox, "bus"),
+        logDir: path.join(sandbox, "os-events"),
+      });
+      process.env.DBUS_SYSTEM_BUS_ADDRESS = events.system.address;
+      process.env.DBUS_SESSION_BUS_ADDRESS = events.session.address;
+    }
     // WebdriverIO connects with this same config object once the hook
     // returns, so the session goes to this worker's app.
     config.port = assignWorkerPort(cid);
@@ -218,6 +234,7 @@ export const config: WebdriverIO.Config = {
     await killApp();
     failOnCrashes();
     if (flatpakRun) await endFlatpakRun();
+    else await stopOsEvents();
     await stopDisplay();
     await removeSandbox();
   },
