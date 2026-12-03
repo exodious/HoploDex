@@ -122,10 +122,11 @@ const AUTOMOUNT: &[&str] = &["net"];
 #[cfg(not(any(target_os = "macos", target_os = "linux")))]
 const AUTOMOUNT: &[&str] = &[];
 
-/// Whether `path` is an [`AUTOMOUNT`] folder or below one, either as written
-/// once `.` and `..` are taken out, or as the system looks it up, following
-/// its links (`/proc/self/root`, `/Volumes/Macintosh HD`) without ever looking
-/// inside an [`AUTOMOUNT`] folder. macOS's default volume ignores case, so
+/// Whether `path` is an [`AUTOMOUNT`] folder or a map that mounts by name
+/// ([`mounts_by_name`]), or below one, either as written once `.` and `..`
+/// are taken out, or as the system looks it up, following its links
+/// (`/proc/self/root`, `/Volumes/Macintosh HD`) without ever looking inside
+/// such a folder. macOS's default volume ignores case, so
 /// there a name is compared as it would be.
 fn under_automount(path: &Path) -> bool {
     if AUTOMOUNT.is_empty() {
