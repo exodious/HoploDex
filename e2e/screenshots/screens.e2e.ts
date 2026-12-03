@@ -729,6 +729,8 @@ for (const theme of ["Light", "Dark"] as const) {
     });
 
     it("grouping by registration, and the suppressor drawing", async () => {
+      // From the top, wherever the walk before left the list scrolled to.
+      await browser.execute(() => window.scrollTo(0, 0));
       await openMenu('button[aria-haspopup="menu"][aria-label^="Group by"]');
       await settle();
       await shot(`45-grouping-menu-${suffix}`);
@@ -756,11 +758,20 @@ for (const theme of ["Light", "Dark"] as const) {
 
       await choose("Tiles");
       await $$(".hd-tile__name")[0].waitForExist();
-      await browser.execute(() => {
-        [...document.querySelectorAll<HTMLElement>(".hd-tile__name")]
-          .find((t) => t.textContent?.includes("Sparrow 22"))
-          ?.scrollIntoView({ block: "center" });
-      });
+      // Only the tiles near the viewport are drawn (#109): scroll until this one is.
+      await browser.waitUntil(
+        () =>
+          browser.execute(() => {
+            const tile = [...document.querySelectorAll<HTMLElement>(".hd-tile__name")].find((t) =>
+              t.textContent?.includes("Sparrow 22"),
+            );
+            if (tile) tile.scrollIntoView({ block: "center" });
+            else window.scrollBy(0, window.innerHeight * 0.8);
+            return Boolean(tile);
+          }),
+        { timeout: 15000, interval: 200, timeoutMsg: "no Sparrow 22 tile" },
+      );
+      await settle();
       await shot(`47-suppressor-tiles-${suffix}`);
       await choose("List");
     });
