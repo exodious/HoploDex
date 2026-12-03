@@ -90,11 +90,8 @@ impl MadeBackups {
 /// it is safe on a database this process holds open.
 pub fn modified_at(path: &Path) -> Option<String> {
     let modified = fs::metadata(path).and_then(|meta| meta.modified()).ok()?;
-    Some(
-        chrono::DateTime::<chrono::Utc>::from(modified)
-            .format("%Y-%m-%dT%H:%M:%S%.3fZ")
-            .to_string(),
-    )
+    let modified = jiff::Timestamp::try_from(modified).ok()?;
+    Some(modified.strftime("%Y-%m-%dT%H:%M:%S%.3fZ").to_string())
 }
 
 /// A backup that was being written when HoploDex stopped (003 research.md §7).

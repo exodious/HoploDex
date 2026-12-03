@@ -33,6 +33,7 @@ use std::io::{self, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
 use calamine::{Data, DataRef, ExcelDateTime, Reader, Xlsx, XlsxError};
+use jiff::fmt::strtime::BrokenDownTime;
 
 use super::frames::{
     BATCH_SOFT_BYTES, Format, FromHelper, MAX_BATCH_ROWS, ToHelper, read_to_helper,
@@ -44,6 +45,7 @@ use super::limits::{
     MAX_ZIP_ENTRIES,
 };
 use crate::services::helper::confine;
+use crate::services::review_dates;
 
 /// What the app starts its helper with.
 pub const ARGUMENT: &str = "--import-helper";
@@ -739,14 +741,22 @@ fn date_cell_text(cell: &ExcelDateTime) -> Option<String> {
         return None;
     }
     let (year, month, day, ..) = cell.to_ymd_hms_milli();
-    let date = chrono::NaiveDate::from_ymd_opt(year.into(), month.into(), day.into())?;
-    Some(date.format("%Y-%m-%d").to_string())
+    let date = jiff::civil::Date::new(
+        i16::try_from(year).ok()?,
+        i8::try_from(month).ok()?,
+        i8::try_from(day).ok()?,
+    )
+    .ok()?;
+    Some(review_dates::day(date))
 }
 
 /// 018 FR-002: an ISO date cell (`t="d"`) as its date, whatever time follows.
 fn iso_date_cell_text(text: &str) -> Option<String> {
-    let (date, rest) = chrono::NaiveDate::parse_and_remainder(text, "%Y-%m-%d").ok()?;
-    (rest.is_empty() || rest.starts_with('T')).then(|| date.format("%Y-%m-%d").to_string())
+    let text = review_dates::spaced(text);
+    let (parsed, read) = BrokenDownTime::parse_prefix("%Y-%m-%d", text.as_ref()).ok()?;
+    let date = parsed.to_date().ok()?;
+    let rest = &text[read..];
+    (rest.is_empty() || rest.starts_with('T')).then(|| review_dates::day(date))
 }
 
 #[cfg(test)]
@@ -788,7 +798,11 @@ mod tests {
         assert_eq!(iso_date_cell_text("2024-03-01T00:00:00").as_deref(), Some("2024-03-01"));
         assert_eq!(iso_date_cell_text("2024-03-01T14:30:00Z").as_deref(), Some("2024-03-01"));
         assert_eq!(iso_date_cell_text("2024-03-01").as_deref(), Some("2024-03-01"));
-        for not_a_date in ["T10:00:00", "soon", "2024-03-01 10:00", "2024-02-30", ""] {
+        // #197: written as chrono wrote it, four digits after the sign.
+        assert_eq!(iso_date_cell_text("-0001-01-01").as_deref(), Some("-0001-01-01"));
+        for not_a_date in
+            ["T10:00:00", "soon", "2024-03-01 10:00", "2024-02-30", "+12024-03-01", ""]
+        {
             assert_eq!(iso_date_cell_text(not_a_date), None, "{not_a_date:?}");
         }
     }

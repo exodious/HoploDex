@@ -9,7 +9,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
 
-use chrono::{DateTime, FixedOffset};
+use jiff::{SignedDuration, Timestamp};
 
 use crate::models::database::{IdlePauseReason, LockSettings};
 
@@ -19,7 +19,7 @@ struct State {
     /// when there is nothing to lock.
     settings: Option<LockSettings>,
     /// The last input, or the moment the idle time last started again.
-    last_input: Option<DateTime<FixedOffset>>,
+    last_input: Option<Timestamp>,
     /// What the frontend has paused it for.
     paused_by: BTreeSet<&'static str>,
     /// An operation was running at the last tick.
@@ -57,7 +57,7 @@ fn minute_seconds_from(setting: Option<&str>) -> i64 {
 /// web view does (007 research.md §10): counts as activity, like the main web
 /// view's `note_activity`. The caller keeps it to once a second.
 pub fn note_activity(session: &crate::session::Session) {
-    session.idle().note_activity(session.clock().now());
+    session.idle().note_activity(session.clock().now().timestamp());
 }
 
 /// Kept in the session.
@@ -84,7 +84,7 @@ impl IdleClock {
 
     /// A database opened with `settings`, or its settings changed: the idle
     /// time starts from `now`.
-    pub fn start(&self, settings: LockSettings, now: DateTime<FixedOffset>) {
+    pub fn start(&self, settings: LockSettings, now: Timestamp) {
         let mut state = self.lock();
         state.settings = Some(settings);
         state.last_input = Some(now);
@@ -99,7 +99,7 @@ impl IdleClock {
     }
 
     /// Input to the application's windows.
-    pub fn note_activity(&self, now: DateTime<FixedOffset>) {
+    pub fn note_activity(&self, now: Timestamp) {
         let mut state = self.lock();
         if state.settings.is_some() {
             state.last_input = Some(now);
@@ -109,7 +109,7 @@ impl IdleClock {
     /// Pauses or resumes the clock for `reason`. Resuming starts the idle
     /// time again from `now` (spec edge case: "the idle time starts once it
     /// finishes").
-    pub fn set_paused(&self, reason: IdlePauseReason, paused: bool, now: DateTime<FixedOffset>) {
+    pub fn set_paused(&self, reason: IdlePauseReason, paused: bool, now: Timestamp) {
         let mut state = self.lock();
         if paused {
             state.paused_by.insert(reason.as_str());
@@ -125,7 +125,7 @@ impl IdleClock {
 
     /// Whether the idle lock should lock now. `operation_running` pauses it
     /// like a native dialog does, from the operations registry.
-    pub fn tick(&self, now: DateTime<FixedOffset>, operation_running: bool) -> bool {
+    pub fn tick(&self, now: Timestamp, operation_running: bool) -> bool {
         let mut state = self.lock();
         let was_running = std::mem::replace(&mut state.operation_was_running, operation_running);
         let Some(settings) = state.settings.clone() else { return false };
@@ -140,7 +140,7 @@ impl IdleClock {
             return false;
         }
         let last_input = *state.last_input.get_or_insert(now);
-        now - last_input >= chrono::Duration::seconds(settings.idle_minutes * self.minute_seconds)
+        now - last_input >= SignedDuration::from_secs(settings.idle_minutes * self.minute_seconds)
     }
 
     /// The open database's idle duration, for the lock's notice.
@@ -158,9 +158,9 @@ impl IdleClock {
 mod tests {
     use super::*;
 
-    fn at(seconds: i64) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339("2026-10-01T09:00:00+00:00").unwrap()
-            + chrono::Duration::seconds(seconds)
+    fn at(seconds: i64) -> Timestamp {
+        "2026-10-01T09:00:00+00:00".parse::<Timestamp>().unwrap()
+            + SignedDuration::from_secs(seconds)
     }
 
     fn settings(idle_minutes: i64) -> LockSettings {

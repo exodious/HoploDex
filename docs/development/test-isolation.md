@@ -28,6 +28,12 @@ of it:
   stays empty). One filter runs them all; a test that gains
   `#[cfg(feature = "mock-keyring")]` joins it, here and in `scripts/tart-vm.sh`:
   `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf,mock-keyring -E 'test(/^keyring_test::/) | test(/^passphrase_protection_test::.*::create_and_open_write_nothing_to_the_keyring$/) | test(/^upgrade_test::remembering::/) | binary(portability_test)'`.
+- `tests/os_keyring_test.rs` is the one test of the real OS keyring. It does
+  nothing unless `HOPLODEX_OS_KEYRING_TEST=1` (set by CI, or by
+  `scripts/os-keyring-test.sh` when you run it yourself), writes only throwaway
+  `passphrase:` entries and deletes them, uses a private `gnome-keyring-daemon`
+  on Linux and a throwaway default keychain on macOS
+  ([The OS keyring](testing.md#the-os-keyring)).
 - On Windows, each helper a test or E2E run starts has an AppContainer profile
   in the user's own profile, named for its process (`services/helper/job.rs`). It
   holds no database, key or setting, and is deleted when the helper ends. The

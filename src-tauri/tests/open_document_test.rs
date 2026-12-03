@@ -893,7 +893,7 @@ fn the_idle_clock_is_paused_while_the_dialog_is_up_and_starts_again_after() {
         let machine = world.machine.clone();
         let clock = world.clock.clone();
         move |_| {
-            clock.advance(chrono::Duration::minutes(30));
+            clock.advance(jiff::SignedDuration::from_mins(30));
             assert!(!lifecycle::idle_tick(&session, &machine), "paused: no lock in the dialog");
         }
     });
@@ -902,9 +902,9 @@ fn the_idle_clock_is_paused_while_the_dialog_is_up_and_starts_again_after() {
 
     assert!(world.session.is_open());
     assert!(!lifecycle::idle_tick(&world.session, &world.machine), "the idle time began again");
-    world.clock.advance(chrono::Duration::minutes(9));
+    world.clock.advance(jiff::SignedDuration::from_mins(9));
     assert!(!lifecycle::idle_tick(&world.session, &world.machine));
-    world.clock.advance(chrono::Duration::minutes(1));
+    world.clock.advance(jiff::SignedDuration::from_mins(1));
     assert!(lifecycle::idle_tick(&world.session, &world.machine), "and runs out as usual");
 }
 
@@ -1229,7 +1229,7 @@ fn the_idle_clock_is_paused_while_the_settings_dialog_is_up_and_starts_again_aft
         let machine = world.machine.clone();
         let clock = world.clock.clone();
         move |_| {
-            clock.advance(chrono::Duration::minutes(30));
+            clock.advance(jiff::SignedDuration::from_mins(30));
             assert!(!lifecycle::idle_tick(&session, &machine), "paused: no lock in the dialog");
         }
     });
@@ -1238,9 +1238,9 @@ fn the_idle_clock_is_paused_while_the_settings_dialog_is_up_and_starts_again_aft
 
     assert!(world.session.is_open());
     assert!(!lifecycle::idle_tick(&world.session, &world.machine), "the idle time began again");
-    world.clock.advance(chrono::Duration::minutes(9));
+    world.clock.advance(jiff::SignedDuration::from_mins(9));
     assert!(!lifecycle::idle_tick(&world.session, &world.machine));
-    world.clock.advance(chrono::Duration::minutes(1));
+    world.clock.advance(jiff::SignedDuration::from_mins(1));
     assert!(lifecycle::idle_tick(&world.session, &world.machine), "and runs out as usual");
 }
 

@@ -415,11 +415,10 @@ fn policy_count(db: &TestDb) -> usize {
 
 /// The text 009 contracts/tauri-commands.md gives for `fieldErrors.name`.
 fn duplicate_name_message(other: &str) -> String {
-    use chrono::Datelike;
     format!(
         "\u{201c}{other}\u{201d} is already the name of another policy. Give this one a \
          different name, such as \u{201c}{other} {}\u{201d}.",
-        chrono::Local::now().year()
+        jiff::ZonedDateTime::now().year()
     )
 }
 

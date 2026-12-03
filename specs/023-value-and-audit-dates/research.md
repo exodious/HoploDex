@@ -31,6 +31,8 @@ No index is added: research §6 shows why one wouldn't be used.
 
 **Decision**: `FirearmInput` and `AccessoryInput` gain `value_updated_on: Option<String>` and `verified_on: Option<String>`. `ops::create_*` and `ops::update_*` work out what to store, with `today` the local calendar day (`chrono::Local::now().date_naive()`, as the date checks already use).
 
+_Amended 2026-12-02 (#197): `today` is `review_dates::today()`, the local calendar day from `jiff`, which the date checks use as well._
+
 - **Value date:**
   - With no amount: none. A date sent with no amount is a field error at `valueUpdatedOn` ("Value updated needs an estimated value.").
   - On create: the date sent, or today when none is sent.
@@ -99,6 +101,8 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
   - `valueUpdatedOn` and `verifiedOn`;
   - `valueOverdue` and `verificationDue`, computed with these cutoffs;
   - the periods (`reviewPeriods`), so the page words them without a second call.
+
+_Amended 2026-12-02 (#197): each cutoff is `review_dates::cutoff`, `today` less a `jiff` `Span` of `n` months; `jiff` clamps to the month's last day as `chrono` did, so Feb 29 less 12 months is still Feb 28._
 
 **Rationale**:
 

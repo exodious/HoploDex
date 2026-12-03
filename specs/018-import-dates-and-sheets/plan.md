@@ -11,11 +11,15 @@ Two changes to how import reads a spreadsheet, neither touching export, the blan
 - **Dates.** The import helper turns a workbook date cell into its day, written `YYYY-MM-DD`, with `calamine`'s own conversion (it already knows the workbook's 1900 or 1904 date system), instead of the day number it sends today. In the app, each date column's text is read by trying a fixed list of `chrono` format patterns (owner, 2026-11-28: library parsing, no date-reading code of our own): one real reading is the date; two different ones fail the row as ambiguous; readings whose year is below 1000 (a year of fewer than four digits) fail the row asking for the year in full; none leaves the text for the existing validation, whose message is unchanged.
 - **Sheets.** A workbook sheet whose header makes no table is passed on as a skipped sheet instead of stopping the import, and the report lists it under "Sheets that weren't imported". A workbook with no table at all stops, naming the file. A CSV file, a sheet that is a table but can't be used, and two sheets of the same table stop as today.
 
+_Amended 2026-12-02 (#197): the patterns are `jiff` 1.x strftime patterns, with a `%b` twin for each `%B` (research.md §3); the app no longer depends on `chrono`._
+
 ## Technical Context
 
 **Language/Version**: Rust (stable, edition per `src-tauri/Cargo.toml`), TypeScript with React 18
 
 **Primary Dependencies**: `calamine` 0.38 (`ExcelDateTime::to_ymd_hms_milli`, no new feature), `chrono` 0.4 (`NaiveDate::parse_from_str`, `parse_and_remainder`), both already dependencies; Tauri 2. No new dependency.
+
+_Amended 2026-12-02 (#197): `jiff` 1.x replaces `chrono`: `civil::Date::new`, `BrokenDownTime::parse_prefix` and `Date::strptime` (research.md §1, §3)._
 
 **Storage**: none new; no schema change, no migration. Dates are stored as today, `YYYY-MM-DD` text.
 
@@ -43,6 +47,8 @@ Two changes to how import reads a spreadsheet, neither touching export, the blan
 - **Security gates**: attack surface below; the per-PR AI review runs before the PR. Persistence: no schema or migration change; rows are saved through the same validation as before, so a date the new reader accepts still passes 001 FR-003/FR-004's checks.
 
 **Attack surface** (`docs/attack-surface.md`): unchanged. The helper still parses the file and sends text; what changes is the text it sends for a date cell. The app reads a short cell value with `chrono`, as it already reads amounts and dates from cell text, which is not parsing a file. No command, path, capability or **Accepted** risk changes. The reasoning is in research.md §8. The per-PR AI review confirms this.
+
+_Amended 2026-12-02 (#197): the app reads a cell value with `jiff`, not `chrono`; the attack surface is unchanged._
 
 ## Test Levels
 

@@ -101,6 +101,21 @@ fn migration_names(conn: &Connection) -> Vec<String> {
         .collect()
 }
 
+/// #197: every day and time a released database stores, written by chrono,
+/// reads and writes back byte for byte now that jiff reads it.
+#[test]
+fn every_stored_day_and_time_of_a_release_reads_back_unchanged() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let dir = TempDir::new().unwrap();
+        let copy = dir.path().join(release.file);
+        fs::copy(fixture_path(release), &copy).unwrap();
+        let checked =
+            support::assert_stored_times_read_back(&raw_connection(&copy, release.passphrase));
+        assert!(checked.days > 0 && checked.utc_times > 0, "{}: {checked:?}", release.version);
+    }
+}
+
 /// 009 FR-023, research.md §12: until 0.1.0's records are merged, before its
 /// first release candidate, the layout still changes in place (CLAUDE.md), so
 /// the stored 0.1.0 database has to be what a new database is. From then on it

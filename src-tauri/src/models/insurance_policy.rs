@@ -8,6 +8,7 @@ use crate::models::rules::{
     MAX_LONG_TEXT_CHARS, MAX_SHORT_TEXT_CHARS, check_optional_text_length, check_text_length,
     checked_amount, thousands,
 };
+use crate::services::review_dates::parse_day;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -232,14 +233,14 @@ pub fn validate_insurance_policy_input(input: &InsurancePolicyInput) -> Result<(
     check_unscheduled_settings(input, &mut errors);
 
     match (
-        chrono::NaiveDate::parse_from_str(&input.effective_start_date, "%Y-%m-%d"),
-        chrono::NaiveDate::parse_from_str(&input.effective_end_date, "%Y-%m-%d"),
+        parse_day(&input.effective_start_date, "%Y-%m-%d"),
+        parse_day(&input.effective_end_date, "%Y-%m-%d"),
     ) {
-        (Ok(start), Ok(end)) if end <= start => {
+        (Some(start), Some(end)) if end <= start => {
             errors
                 .insert("effectiveEndDate".into(), "End date must be after the start date.".into());
         }
-        (Ok(_), Ok(_)) => {}
+        (Some(_), Some(_)) => {}
         _ => {
             errors
                 .insert("effectiveStartDate".into(), "Dates must be in YYYY-MM-DD format.".into());

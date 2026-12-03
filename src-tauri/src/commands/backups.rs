@@ -792,7 +792,7 @@ pub mod ops {
         let kept = database_folder.join(format!(
             "{} damaged {}.{}",
             database_name(path),
-            now.format("%Y-%m-%d %H%M%S"),
+            now.strftime("%Y-%m-%d %H%M%S"),
             crate::models::database::DATABASE_EXTENSION,
         ));
         let set_aside = match set_aside_and_replace(path, &kept, &new) {
@@ -1304,7 +1304,7 @@ pub mod ops {
             .backup
             .file_name()
             .and_then(|name| backups::made_at_of(&name.to_string_lossy()))
-            .map(|made| made.format("%B %-d, %Y at %-I:%M:%S %p").to_string());
+            .map(|made| made.strftime("%B %-d, %Y at %-I:%M:%S %p").to_string());
         let when = match &made {
             Some(made) => format!("had on {made}"),
             None => "had when this backup was made".to_owned(),

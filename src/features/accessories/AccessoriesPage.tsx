@@ -17,13 +17,13 @@ import type { RowSelection, TableColumn } from "../browse/GroupedTable";
 import { SelectionBar } from "../browse/SelectionBar";
 import { useSelection } from "../browse/selection";
 import type { GroupByOption } from "../browse/GroupByMenu";
-import { useRenderLimit } from "../browse/renderLimit";
 import { filtersOn } from "../browse/types";
 import { DEFAULT_PERIODS, NO_FILTERS, narrows, reviewLinesFor } from "../browse/types";
 import type { Filters, PhotoFilter, ReviewFilter, ReviewLineFlags } from "../browse/types";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { SortMenu } from "../browse/SortMenu";
+import { TileGroups } from "../browse/TileGroups";
 import { ACCESSORY_SORT_OPTIONS } from "../browse/types";
 import type { ListSort, SortBy } from "../browse/types";
 import type { StorageLocationFilter } from "../locations/types";
@@ -55,33 +55,6 @@ export interface AccessoryBrowseState {
 export interface AccessoriesPageProps {
   browse: AccessoryBrowseState;
   onBrowseChange: (next: AccessoryBrowseState) => void;
-}
-
-/** Rows rendered per step; more mount as the end of the list nears, so
- * 10,000 accessories stay responsive as the collection page's firearms do
- * (constitution Principle IV; 006 research.md §22). */
-const RENDER_STEP = 150;
-
-/** A group as rendered: possibly only its first rows (progressive
- * rendering), with `total` still counting all of them. */
-interface VisibleGroup extends AccessoryGroup {
-  total: number;
-}
-
-/** The first `limit` rows across the groups, in order. */
-function truncateGroups(groups: AccessoryGroup[], limit: number): VisibleGroup[] {
-  const out: VisibleGroup[] = [];
-  let remaining = limit;
-  for (const group of groups) {
-    if (remaining <= 0) break;
-    out.push({
-      ...group,
-      accessories: group.accessories.slice(0, remaining),
-      total: group.accessories.length,
-    });
-    remaining -= group.accessories.length;
-  }
-  return out;
 }
 
 /** The grouping menu's choices (006 FR-017), in order. */
@@ -120,23 +93,8 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
-  const [renderLimit, setRenderLimit] = useRenderLimit(
-    RENDER_STEP,
-    JSON.stringify([
-      query,
-      browse.groupBy,
-      browse.includeDisposed,
-      browse.photos,
-      browse.sort,
-      browse.valueUpdated,
-      browse.lastVerified,
-      browse.storageLocation,
-    ]),
-  );
-
   function update(patch: Partial<AccessoryBrowseState>) {
     onBrowseChange({ ...browse, ...patch });
   }
@@ -233,10 +191,6 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const shownCount = listing?.narrowed
     ? shown.filter((a) => a.status === "active").length
     : undefined;
-  const visibleGroups = useMemo(
-    () => truncateGroups(groups ?? [], renderLimit),
-    [groups, renderLimit],
-  );
 
   // 023 FR-007: every accessory the list holds, drawn or not, once each.
   const listed = useMemo<RecordRef[]>(
@@ -260,23 +214,6 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     () => ({ ...rowToggle, isSelected: (a) => isSelected({ kind: "accessory", id: a.id }) }),
     [rowToggle, isSelected],
   );
-
-  // Mount the next batch of rows as the end of the list scrolls into view.
-  const total = shown.length;
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || renderLimit >= total || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setRenderLimit((limit) => limit + RENDER_STEP);
-        }
-      },
-      { rootMargin: "600px" },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [renderLimit, total, setRenderLimit]);
 
   const grouped = browse.groupBy !== undefined;
   const openRecord = useCallback(
@@ -406,10 +343,11 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         </div>
       )}
 
-      {shown.length > 0 &&
+      {groups &&
+        shown.length > 0 &&
         (browse.view === "list" ? (
           <AccessoryList
-            groups={visibleGroups}
+            groups={groups}
             groupBy={browse.groupBy}
             sortBy={sortedBy}
             onSelect={openRecord}
@@ -418,7 +356,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           />
         ) : (
           <AccessoryTiles
-            groups={visibleGroups}
+            groups={groups}
             grouped={grouped}
             sortBy={sortedBy}
             onSelect={openRecord}
@@ -426,7 +364,6 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
             reviewLines={reviewLines}
           />
         ))}
-      {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
     </>
   );
 }
@@ -476,7 +413,7 @@ function PageHeader({
 }
 
 interface LayoutProps {
-  groups: VisibleGroup[];
+  groups: AccessoryGroup[];
   /** 022 FR-011, FR-013: what the records were sorted by, for their line. */
   sortBy: SortBy;
   onSelect: (id: number) => void;
@@ -509,7 +446,7 @@ function sharedHostNames(groups: AccessoryGroup[]): Set<string> {
 /** A group's title. Grouped by Mounted on, a host's title is its name as a
  * link, with its serial number in muted text when another host has the same
  * name. */
-function AccessoryGroupTitle({ group, shared }: { group: VisibleGroup; shared: Set<string> }) {
+function AccessoryGroupTitle({ group, shared }: { group: AccessoryGroup; shared: Set<string> }) {
   const { host } = group;
   return (
     <>
@@ -524,11 +461,11 @@ function AccessoryGroupTitle({ group, shared }: { group: VisibleGroup; shared: S
 }
 
 /** A group's heading and its count, over its tiles. */
-function AccessoryGroupHeading({ group, shared }: { group: VisibleGroup; shared: Set<string> }) {
+function AccessoryGroupHeading({ group, shared }: { group: AccessoryGroup; shared: Set<string> }) {
   return (
     <h2 className="hd-group__title">
       <AccessoryGroupTitle group={group} shared={shared} />
-      <span className="hd-group__count hd-num">{group.total}</span>
+      <span className="hd-group__count hd-num">{group.accessories.length}</span>
     </h2>
   );
 }
@@ -541,10 +478,10 @@ function AccessoryList({
   selection,
   reviewLines,
 }: LayoutProps & { groupBy: AccessoryGroupBy | undefined }) {
-  const shared = sharedHostNames(groups);
+  const shared = useMemo(() => sharedHostNames(groups), [groups]);
   // The columns and the click handler stay the same while the grouping and
-  // `onSelect` do, so rows already mounted are not rendered again when more
-  // rows are added (GroupedTable, issue #51).
+  // `onSelect` do, so rows already mounted are not rendered again when the
+  // window of rows moves (GroupedTable, issue #51).
   const columns = useMemo(
     () => accessoryColumns(groupBy, sortBy, onSelect, reviewLines),
     [groupBy, sortBy, onSelect, reviewLines],
@@ -553,17 +490,21 @@ function AccessoryList({
     (accessory: AccessorySummary) => onSelect(accessory.id),
     [onSelect],
   );
-  return (
-    <GroupedTable
-      columns={columns}
-      groups={groups
+  const tableGroups = useMemo(
+    () =>
+      groups
         .filter((group) => group.accessories.length > 0)
         .map((group) => ({
           key: groupKey(group),
           title: <AccessoryGroupTitle group={group} shared={shared} />,
-          total: group.total,
           rows: group.accessories,
-        }))}
+        })),
+    [groups, shared],
+  );
+  return (
+    <GroupedTable
+      columns={columns}
+      groups={tableGroups}
       grouped={groupBy !== undefined}
       rowKey={accessoryKey}
       isMuted={isDisposed}
@@ -662,77 +603,72 @@ function AccessoryTiles({
   selection,
   reviewLines,
 }: LayoutProps & { grouped: boolean }) {
-  const shared = sharedHostNames(groups);
-  return (
-    <div className="hd-browse">
-      {groups
+  const shared = useMemo(() => sharedHostNames(groups), [groups]);
+  const tileGroups = useMemo(
+    () =>
+      groups
         .filter((group) => group.accessories.length > 0)
-        .map((group) => (
-          <section
-            key={groupKey(group)}
-            className="hd-group"
-            aria-label={grouped ? group.key : undefined}
+        .map((group) => ({
+          key: groupKey(group),
+          label: grouped ? group.key : undefined,
+          heading: grouped ? <AccessoryGroupHeading group={group} shared={shared} /> : undefined,
+          rows: group.accessories,
+        })),
+    [groups, grouped, shared],
+  );
+  return (
+    <TileGroups
+      groups={tileGroups}
+      rowKey={accessoryKey}
+      layoutKey={`${sortBy}:${JSON.stringify(reviewLines ?? null)}`}
+      renderTile={(accessory) => (
+        // As the collection's tiles: the host is a link, which cannot sit inside
+        // the tile's button.
+        <div className="hd-tile-card">
+          {selection && (
+            <span className="hd-tile__select">
+              <Checkbox
+                label={selection.label(accessory)}
+                hideLabel
+                checked={selection.isSelected(accessory)}
+                onCheckedChange={(on) => selection.toggle(accessory, on)}
+              />
+            </span>
+          )}
+          <button
+            type="button"
+            className={accessory.status === "disposed" ? "hd-tile hd-tile--disposed" : "hd-tile"}
+            onClick={() => onSelect(accessory.id)}
           >
-            {grouped && <AccessoryGroupHeading group={group} shared={shared} />}
-            <ul className="hd-tiles">
-              {group.accessories.map((accessory) => (
-                <li key={accessory.id}>
-                  {/* As the collection's tiles: the host is a link, which cannot
-                      sit inside the tile's button. */}
-                  <div className="hd-tile-card">
-                    {selection && (
-                      <span className="hd-tile__select">
-                        <Checkbox
-                          label={selection.label(accessory)}
-                          hideLabel
-                          checked={selection.isSelected(accessory)}
-                          onCheckedChange={(on) => selection.toggle(accessory, on)}
-                        />
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      className={
-                        accessory.status === "disposed" ? "hd-tile hd-tile--disposed" : "hd-tile"
-                      }
-                      onClick={() => onSelect(accessory.id)}
-                    >
-                      <FirearmThumbnail
-                        className="hd-tile__image"
-                        thumbnailPhotoId={accessory.thumbnailPhotoId}
-                        genericThumbnailKey={accessory.genericThumbnailKey}
-                      />
-                      <span className="hd-tile__body">
-                        <span className="hd-tile__name">{nameOf(accessory)}</span>
-                        {accessory.serialNumber && (
-                          <span className="hd-tile__meta">
-                            <span className="hd-serial">{accessory.serialNumber}</span>
-                          </span>
-                        )}
-                        <TileSortLine sortBy={sortBy} value={accessory.sortValue} />
-                        <ReviewLines show={reviewLines} record={accessory} inline />
-                        <span className="hd-tile__foot">
-                          <span className="hd-tile__value hd-num">
-                            {formatDollars(accessory.estimatedValue)}
-                          </span>
-                          <CoverageCell firearm={accessory} />
-                        </span>
-                      </span>
-                    </button>
-                    {(accessory.mountedOn || hasAny(accessory.mountedCounts)) && (
-                      <div className="hd-tile__mounts">
-                        <MountLines
-                          mountedOn={accessory.mountedOn}
-                          mountedCounts={accessory.mountedCounts}
-                        />
-                      </div>
-                    )}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </section>
-        ))}
-    </div>
+            <FirearmThumbnail
+              className="hd-tile__image"
+              thumbnailPhotoId={accessory.thumbnailPhotoId}
+              genericThumbnailKey={accessory.genericThumbnailKey}
+            />
+            <span className="hd-tile__body">
+              <span className="hd-tile__name">{nameOf(accessory)}</span>
+              {accessory.serialNumber && (
+                <span className="hd-tile__meta">
+                  <span className="hd-serial">{accessory.serialNumber}</span>
+                </span>
+              )}
+              <TileSortLine sortBy={sortBy} value={accessory.sortValue} />
+              <ReviewLines show={reviewLines} record={accessory} inline />
+              <span className="hd-tile__foot">
+                <span className="hd-tile__value hd-num">
+                  {formatDollars(accessory.estimatedValue)}
+                </span>
+                <CoverageCell firearm={accessory} />
+              </span>
+            </span>
+          </button>
+          {(accessory.mountedOn || hasAny(accessory.mountedCounts)) && (
+            <div className="hd-tile__mounts">
+              <MountLines mountedOn={accessory.mountedOn} mountedCounts={accessory.mountedCounts} />
+            </div>
+          )}
+        </div>
+      )}
+    />
   );
 }

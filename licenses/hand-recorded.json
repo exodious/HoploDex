@@ -7,7 +7,7 @@
     "os": ["linux", "macos", "windows"],
     "carrier": {
       "crate": "zxcvbn",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "texts": ["licenses/texts/census-first-names/credit.txt"],
     "reason": "zxcvbn's female_names and male_names lists are the 1990 Census first-name lists; the crate carries no notice for them, and their source asks for a credit (010 research.md §2, amended 2026-11-04)"
@@ -20,20 +20,20 @@
     "os": ["linux", "macos", "windows"],
     "carrier": {
       "crate": "zxcvbn",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "texts": ["licenses/texts/census-surnames/credit.txt"],
     "reason": "zxcvbn's surnames list is the 1990 Census surname list; the crate carries no notice for it, and its source asks for a credit (010 research.md §2, amended 2026-11-04)"
   },
   {
     "name": "English Wikipedia word frequencies",
-    "version": "zxcvbn 3.1.1",
+    "version": "zxcvbn 3.1.2",
     "license": "LicenseRef-word-frequencies",
     "kind": "data",
     "os": ["linux", "macos", "windows"],
     "carrier": {
       "crate": "zxcvbn",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "texts": ["licenses/texts/word-frequencies/english-wikipedia.txt"],
     "reason": "zxcvbn's english_wikipedia list, counted mechanically from Wikipedia's text, ships by the exception to 010 FR-015 for word-frequency lists (Feist; 010 research.md §2, amended 2026-11-04)"
@@ -101,20 +101,20 @@
     "os": ["linux", "macos", "windows"],
     "carrier": {
       "crate": "zxcvbn",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "texts": ["licenses/texts/burnett-passwords/acknowledgement.txt"],
     "reason": "zxcvbn's passwords list is counted from Mark Burnett's public-domain data set; the crate carries no acknowledgement (010 research.md §2, amended 2026-11-04)"
   },
   {
     "name": "US television and film word frequencies",
-    "version": "zxcvbn 3.1.1",
+    "version": "zxcvbn 3.1.2",
     "license": "LicenseRef-word-frequencies",
     "kind": "data",
     "os": ["linux", "macos", "windows"],
     "carrier": {
       "crate": "zxcvbn",
-      "version": "3.1.1"
+      "version": "3.1.2"
     },
     "texts": ["licenses/texts/word-frequencies/us-tv-and-film.txt"],
     "reason": "zxcvbn's us_tv_and_film list, counted mechanically from Wiktionary's subtitle frequency lists, ships by the exception to 010 FR-015 for word-frequency lists (Feist; 010 research.md §2, amended 2026-11-04)"

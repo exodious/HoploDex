@@ -375,11 +375,10 @@ pub mod ops {
         match other {
             None => Ok(()),
             Some(other) => {
-                use chrono::Datelike;
                 let message = format!(
                     "\u{201c}{other}\u{201d} is already the name of another policy. Give this \
                      one a different name, such as \u{201c}{other} {}\u{201d}.",
-                    chrono::Local::now().year()
+                    crate::services::review_dates::today().year()
                 );
                 Err(CommandError::validation(
                     message.clone(),

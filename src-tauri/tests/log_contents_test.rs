@@ -434,7 +434,7 @@ fn journey(root: &Path) {
 
     // A backup to a location that can't be used, and a restore, a day on so its
     // own backup of what is there gets a name of its own.
-    clock.advance(chrono::Duration::days(1));
+    clock.advance(jiff::SignedDuration::from_hours(24));
     let blocked = home.join("FOLDER-PLANTED").join("a file");
     fs::write(&blocked, "").unwrap();
     let _ = backups::check_chosen_folder(&blocked.join("below"), &folder, &Reach::Unconfined);

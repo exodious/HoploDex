@@ -3791,7 +3791,7 @@ pub mod ops {
         let snapping = Snapping::new(conn, &firearm_rows, &accessory_rows)?;
         let total =
             location_rows.len() + policy_rows.len() + firearm_rows.len() + accessory_rows.len();
-        let session_id = format!("import-{}", chrono::Utc::now().timestamp_micros());
+        let session_id = format!("import-{}", jiff::Timestamp::now().as_microsecond());
 
         let mut run = Run {
             session_id: session_id.clone(),
@@ -4340,8 +4340,10 @@ pub async fn export_collection(
                         input.filter.as_ref(),
                     )?;
 
-                    let base_name =
-                        format!("hoplodex-export-{}", chrono::Local::now().format("%Y%m%d-%H%M%S"));
+                    let base_name = format!(
+                        "hoplodex-export-{}",
+                        jiff::ZonedDateTime::now().strftime("%Y%m%d-%H%M%S")
+                    );
                     ops::export_collection_stoppable(
                         conn,
                         folder,

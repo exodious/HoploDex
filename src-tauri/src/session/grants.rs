@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, FixedOffset, TimeDelta};
+use jiff::{SignedDuration, Timestamp};
 
 use super::SessionId;
 use crate::commands::CommandError;
@@ -20,7 +20,7 @@ use crate::commands::CommandError;
 /// How long a dropped file stays attachable. The page attaches each drop as
 /// it arrives, one file after another, so this only has to outlast a drop of
 /// many large files.
-pub const DROP_LIFETIME: TimeDelta = TimeDelta::minutes(2);
+pub const DROP_LIFETIME: SignedDuration = SignedDuration::from_mins(2);
 
 /// The most dropped files held at once; the oldest go first. A drop of more
 /// is far beyond any record's limits (`MAX_PHOTOS_PER_RECORD`,
@@ -59,7 +59,7 @@ pub enum PickKind {
 struct Dropped {
     session: SessionId,
     path: PathBuf,
-    at: DateTime<FixedOffset>,
+    at: Timestamp,
 }
 
 struct Picked {
@@ -118,12 +118,7 @@ pub fn not_a_local_path() -> CommandError {
 
 impl Grants {
     /// Records the files of one drop for `session`, which is the open one.
-    pub fn record_drop(
-        &mut self,
-        session: SessionId,
-        paths: Vec<PathBuf>,
-        now: DateTime<FixedOffset>,
-    ) {
+    pub fn record_drop(&mut self, session: SessionId, paths: Vec<PathBuf>, now: Timestamp) {
         self.forget_stale(now);
         self.drops.extend(paths.into_iter().map(|path| Dropped { session, path, at: now }));
         let over = self.drops.len().saturating_sub(MAX_DROPS);
@@ -135,7 +130,7 @@ impl Grants {
         &mut self,
         session: SessionId,
         path: &Path,
-        now: DateTime<FixedOffset>,
+        now: Timestamp,
     ) -> Result<PathBuf, CommandError> {
         self.forget_stale(now);
         let found = self.drops.iter().position(|d| d.session == session && d.path == path);
@@ -194,7 +189,7 @@ impl Grants {
     /// Forgets the drops past their lifetime. Another session's are left to
     /// [`clear`](Self::clear), so a late call from an ended session can't
     /// forget the open one's.
-    fn forget_stale(&mut self, now: DateTime<FixedOffset>) {
+    fn forget_stale(&mut self, now: Timestamp) {
         // A clock set back counts as stale too.
         self.drops.retain(|d| d.at <= now && now - d.at <= DROP_LIFETIME);
     }
@@ -208,8 +203,8 @@ mod tests {
         SessionId::from_request(n).unwrap()
     }
 
-    fn at(seconds: i64) -> DateTime<FixedOffset> {
-        DateTime::from_timestamp(1_800_000_000 + seconds, 0).unwrap().fixed_offset()
+    fn at(seconds: i64) -> Timestamp {
+        Timestamp::from_second(1_800_000_000 + seconds).unwrap()
     }
 
     #[test]
@@ -229,7 +224,7 @@ mod tests {
     fn a_drop_goes_stale() {
         let mut grants = Grants::default();
         grants.record_drop(id(1), vec!["/a/x.pdf".into(), "/a/y.pdf".into()], at(0));
-        let limit = DROP_LIFETIME.num_seconds();
+        let limit = DROP_LIFETIME.as_secs();
         assert!(grants.take_drop(id(1), Path::new("/a/x.pdf"), at(limit)).is_ok());
         assert!(grants.take_drop(id(1), Path::new("/a/y.pdf"), at(limit + 1)).is_err());
         // A clock set back is no way to keep one.

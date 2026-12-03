@@ -9,10 +9,10 @@ import { MountLines } from "./MountLines";
 import { ReviewLines } from "./ReviewLines";
 import { sortLine } from "./sortLine";
 import { caliberText } from "./types";
-import type { FirearmSummary, GroupBy, ReviewLineFlags, SortBy, VisibleGroup } from "./types";
+import type { FirearmGroup, FirearmSummary, GroupBy, ReviewLineFlags, SortBy } from "./types";
 
 export interface BrowseListProps {
-  groups: VisibleGroup[];
+  groups: FirearmGroup[];
   groupBy: GroupBy | undefined;
   /** 022 FR-011: what the rows were sorted by, for the line under each. */
   sortBy?: SortBy;
@@ -36,22 +36,21 @@ export function BrowseList({
   reviewLines,
 }: BrowseListProps) {
   // The columns and the click handler stay the same while the grouping and
-  // `onSelect` do, so rows already mounted are not rendered again when more
-  // rows are added (GroupedTable, issue #51).
+  // `onSelect` do, so rows already mounted are not rendered again when the
+  // window of rows moves (GroupedTable, issue #51).
   const columns = useMemo(
     () => firearmColumns(groupBy, sortBy, onSelect, reviewLines),
     [groupBy, sortBy, onSelect, reviewLines],
   );
   const onRowClick = useCallback((firearm: FirearmSummary) => onSelect(firearm.id), [onSelect]);
+  const tableGroups = useMemo(
+    () => groups.map((group) => ({ key: group.key, title: group.key, rows: group.firearms })),
+    [groups],
+  );
   return (
     <GroupedTable
       columns={columns}
-      groups={groups.map((group) => ({
-        key: group.key,
-        title: group.key,
-        total: group.total,
-        rows: group.firearms,
-      }))}
+      groups={tableGroups}
       grouped={groupBy !== undefined}
       rowKey={firearmKey}
       isMuted={isDisposed}
@@ -159,11 +158,11 @@ export function SortLine({ sortBy, value }: { sortBy?: SortBy; value?: number | 
   return line ? <p className="hd-mountline">{line}</p> : null;
 }
 
-export function GroupHeading({ group }: { group: VisibleGroup }) {
+export function GroupHeading({ group }: { group: FirearmGroup }) {
   return (
     <h2 className="hd-group__title">
       {group.key}
-      <span className="hd-group__count hd-num">{group.total}</span>
+      <span className="hd-group__count hd-num">{group.firearms.length}</span>
     </h2>
   );
 }

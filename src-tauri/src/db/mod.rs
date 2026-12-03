@@ -145,7 +145,7 @@ pub fn read_database_id(conn: &Connection) -> Result<String, OpenError> {
 /// The current time as the database and `machine.json` store it: UTC
 /// ISO-8601 to the second.
 pub fn now_utc() -> String {
-    chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()
+    jiff::Timestamp::now().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// The longest string or blob, and row, SQLite makes or reads on a HoploDex

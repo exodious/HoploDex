@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import { BrowseList } from "../browse/BrowseList";
 import { BrowseTiles } from "../browse/BrowseTiles";
-import type { FirearmSummary, VisibleGroup } from "../browse/types";
+import type { FirearmSummary, FirearmGroup } from "../browse/types";
 import { firearmName } from "./collectionStore";
 import { FirearmName } from "./FirearmName";
 import { render } from "../../test/sessionScope";
@@ -63,8 +63,8 @@ function summary(id: number, nickname: string | null): FirearmSummary {
   };
 }
 
-const groups: VisibleGroup[] = [
-  { key: "All", total: 2, firearms: [summary(1, "Range gun"), summary(2, null)] },
+const groups: FirearmGroup[] = [
+  { key: "All", firearms: [summary(1, "Range gun"), summary(2, null)] },
 ];
 
 describe("browse views (001 US1-8)", () => {

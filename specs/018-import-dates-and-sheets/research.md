@@ -8,6 +8,8 @@
 - **A date cell in a column that isn't a date** gets the same text (spec FR-004): the helper doesn't know which column a cell is in, and the text is closer to what the spreadsheet program shows than the day number.
 - **Alternatives considered**: sending typed cells to the app (a frame change, and the app would convert anyway); turning on `calamine`'s `dates` feature for `as_date()` (a feature change for the same result; `to_ymd_hms_milli` is already there).
 
+_Amended 2026-12-02 (#197): the app moved from `chrono`, which RustSec marks unmaintained (RUSTSEC-2026-0543), to `jiff` 1.x. The helper turns `to_ymd_hms_milli()`'s parts into a day with `jiff::civil::Date::new`, which still refuses 29 February 1900, and reads a `t="d"` cell with `BrokenDownTime::parse_prefix("%Y-%m-%d", …)`, followed by nothing or by `T` as before (`import_reader/reader.rs`)._
+
 ## §2 Which programs write what
 
 Excel, LibreOffice Calc, Numbers and Google Sheets all store a typed date as a number with a date format; none writes `t="d"` in an ordinary `.xlsx`. Excel for Mac before 2011 defaulted to the 1904 system, and a workbook keeps its system when it moves between programs. A CSV file holds what each cell showed, so a CSV saved from a spreadsheet set to US dates holds `3/1/2024`, and one set to UK dates holds `01/03/2024`; this is where ambiguous written dates come from (§4).
@@ -35,6 +37,8 @@ Fixtures: no second spreadsheet program is available to the tests. The workbooks
 - **Checked**: `2024-02-30`, `31 April 2024`, `Marchember 1, 2024`, `March 2024`, `45352`, `20240301` give no reading.
 - **Alternatives considered**: a regular expression and our own month table (refused by the owner); `dateparser`-style crates (a new dependency, and they guess).
 
+_Amended 2026-12-02 (#197): the patterns are `jiff` 1.x strftime patterns read with `Date::strptime`, 23 of them: `jiff`'s `%B` reads only a full month name, so each pattern with `%B` is followed by a `%b` twin for the three-letter one, and a written date reads as it did under `chrono` (`WRITTEN_DATE_PATTERNS` in `services/spreadsheet.rs`). Any Unicode whitespace is made a plain space before a pattern is tried (`review_dates::spaced`), as `chrono` took it. `%Y` still reads one to four digits and a sign, but no longer reads a signed year past 9999 (owner's decision). `Sept` is still not read._
+
 ## §4 Ambiguous written dates
 
 Only the day-and-month-as-numbers patterns can read one text two ways, as day first and month first. When both give real, different dates the row fails (owner, 2026-11-28), naming both readings in the two orders people write them, and the `YYYY-MM-DD` form of each: "acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04." When both give the same date (`04/04/2024`), or only one gives a real date (`13/04/2024`), there is no ambiguity and no message.
@@ -57,9 +61,13 @@ A collection can hold firearms from more than one century (owner, 2026-11-28), s
 
 Trying all 16 patterns costs 0.56 to 0.98 µs a value in a release build on the Linux development machine (measured with `chrono` 0.4.45: 50,000 values each of `2024-03-01`, `Mar 1, 2024`, `03/04/2024` and a non-date). Ten thousand rows with five dates is 50,000 values, about 50 ms, inside the 1 s action budget with the rest of the import. The helper's conversion is a few arithmetic steps a cell. Nothing is read twice. `import_largest_test` reruns in release.
 
+_Amended 2026-12-02 (#197): this figure was measured on `chrono` 0.4.45 with 16 patterns; the app now tries 23 `jiff` patterns (§3), not re-measured here._
+
 ## §8 Security and the attack surface
 
 - The helper still does all file parsing; the app reads a cell's text with `chrono` as it already reads amounts and dates from cell text. A `chrono` pattern can't fail other than by returning an error, and each value is at most `MAX_CELL_CHARS` characters.
 - A skipped sheet's name and a written date reach the page only in the import result, rendered as text (React escapes it; no HTML sink). They are not logged (013 FR-016); no new log line is added.
 - No command, capability, path, helper mode or limit changes. `docs/attack-surface.md` is unchanged: its `import-export` questions (parsing only in the helper, limits, bounded dates) still hold as asked.
 - Threat model: a crafted spreadsheet is out of scope; a malformed one still fails cleanly: a date cell with a value that isn't a number is sent as its text and fails the row, and one past 9999-12-31 converts to that day, which the row's rules refuse as a future date.
+
+_Amended 2026-12-02 (#197): the app reads a cell's text with `jiff` (§1, §3) instead of `chrono`; the reasoning is unchanged._

@@ -269,7 +269,7 @@ fn the_change_counts_as_a_change_so_the_next_close_backs_it_up() {
         .unwrap();
     assert!(waiting, "003 US3-9");
     // A day later, past the once-a-day limit.
-    world.clock.advance(chrono::Duration::days(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(24));
     world.close();
     assert_eq!(backups::list(&folder, &id).unwrap().len(), 2);
 }

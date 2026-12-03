@@ -1,8 +1,7 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
-import { scrollAnchorTo, stubIntersectionObserver } from "../../test/intersectionObserver";
 import { CollectionContext } from "../app/collectionStore";
 import { NavigationContext } from "../app/navigation";
 import type { CollectionState } from "../app/collectionStore";
@@ -380,22 +379,20 @@ describe("the attention banner's expiring policies (001 FR-028)", () => {
   });
 });
 
-// Issue #51, constitution IV: with thousands of firearms the first rows mount
-// and the rest as the end of the list nears. Each batch used to render every
-// row already mounted (about 400 ms at 5,000 to 10,000 rows), and a regrouping
-// with every row mounted drew them all again under the new columns.
+// Issue #51, #109, constitution IV: with thousands of firearms only the rows
+// near the viewport are drawn. Drawing them all made every batch, tick and
+// regrouping cost seconds at 5,000 to 10,000 rows. (The window itself, under a
+// scroll, is GroupedTable.window.test.tsx's.)
 describe("with thousands of firearms", () => {
-  beforeEach(() => stubIntersectionObserver());
-  afterEach(() => vi.unstubAllGlobals());
-
   const many = Array.from({ length: 400 }, (_, i) => ({
     ...summary,
     id: 100 + i,
     model: `Model ${i}`,
   }));
-  // Less the heading row. Counted as elements: a role query on hundreds of
-  // rows is most of these tests' time, and waitFor repeats it.
-  const rowCount = () => document.querySelectorAll("tr").length - 1;
+  // The rows drawn, less the heading row. Counted as elements: a role query on
+  // hundreds of rows is most of these tests' time.
+  const rowCount = () => document.querySelectorAll("tr.hd-row").length;
+  const WINDOW = 90;
 
   function renderMany() {
     listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: many }] });
@@ -423,22 +420,16 @@ describe("with thousands of firearms", () => {
     return (groupBy: BrowseState["groupBy"]) => act(() => regroup(groupBy));
   }
 
-  it("renders only the rows of the next batch, not the ones already mounted", async () => {
+  it("draws only the rows near the top, and a spacer for the rest", async () => {
     thumbnailRendered.mockClear();
     renderMany();
     await screen.findByText("Colt Model 0");
-    expect(rowCount()).toBe(150);
-    expect(thumbnailRendered).toHaveBeenCalledTimes(150);
-    thumbnailRendered.mockClear();
 
-    scrollAnchorTo(500);
-    await waitFor(() => expect(rowCount()).toBe(300));
-
-    expect(thumbnailRendered).toHaveBeenCalledTimes(150);
-    thumbnailRendered.mockClear();
-    scrollAnchorTo(500);
-    await waitFor(() => expect(rowCount()).toBe(400));
-    expect(thumbnailRendered).toHaveBeenCalledTimes(100);
+    expect(rowCount()).toBeLessThanOrEqual(WINDOW);
+    expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(WINDOW);
+    expect(document.querySelectorAll(".hd-spacer")).toHaveLength(1);
+    expect(screen.getByRole("table")).toHaveAttribute("aria-rowcount", "401");
+    expect(screen.queryByText("Colt Model 399")).not.toBeInTheDocument();
   });
 
   // 023 FR-007: ticking a box used to render every row already mounted.
@@ -454,19 +445,17 @@ describe("with thousands of firearms", () => {
     expect(thumbnailRendered).toHaveBeenCalledTimes(1);
   });
 
-  it("draws no more than the first batch of rows when the grouping changes", async () => {
+  it("draws no more than a window of rows when the grouping changes", async () => {
     const regroup = renderMany();
     await screen.findByText("Colt Model 0");
-    scrollAnchorTo(500);
-    await waitFor(() => expect(rowCount()).toBe(300));
     // The new list is still being fetched.
     listFirearms.mockReturnValue(new Promise(() => {}));
     thumbnailRendered.mockClear();
 
     regroup("type");
 
-    expect(rowCount() - 1).toBe(150); // less the group's title row
-    expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(150);
+    expect(rowCount()).toBeLessThanOrEqual(WINDOW);
+    expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(WINDOW);
   });
 });
 

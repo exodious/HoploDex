@@ -5,7 +5,7 @@ import { NavigationContext } from "../app/navigation";
 import type { Navigation } from "../app/navigation";
 import type { RecordLabel } from "../mounts/types";
 import { BrowseTiles } from "./BrowseTiles";
-import type { FirearmSummary, VisibleGroup } from "./types";
+import type { FirearmSummary, FirearmGroup } from "./types";
 import { render } from "../../test/sessionScope";
 
 // The thumbnail talks to Tauri; it isn't under test. A firearm with no photo
@@ -58,7 +58,7 @@ describe("BrowseTiles caliber line", () => {
       summary({ id: 1, cartridge: "9x19mm Parabellum", caliber: "9mm" }),
       summary({ id: 2, make: "Hawken", model: "Plains", serialNumber: null, caliber: ".50" }),
     ];
-    const groups: VisibleGroup[] = [{ key: "All", firearms, total: 2 }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms }];
     render(<BrowseTiles groups={groups} grouped={false} onSelect={vi.fn()} />);
 
     const glock = screen.getByRole("button", { name: /Glock 17/ });
@@ -71,7 +71,7 @@ describe("BrowseTiles caliber line", () => {
   // 004 US3-8: tiles do not show the action.
   it("does not show the action", () => {
     const firearms = [summary({ id: 1, actionTypeName: "Semi-automatic" })];
-    const groups: VisibleGroup[] = [{ key: "All", firearms, total: 1 }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms }];
     render(<BrowseTiles groups={groups} grouped={false} onSelect={vi.fn()} />);
 
     expect(screen.queryByText("Semi-automatic")).not.toBeInTheDocument();
@@ -93,7 +93,7 @@ describe("BrowseTiles suppressor", () => {
         genericThumbnailKey: "suppressor",
       }),
     ];
-    const groups: VisibleGroup[] = [{ key: "All", firearms, total: 1 }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms }];
     const { container } = render(
       <BrowseTiles groups={groups} grouped={false} onSelect={vi.fn()} />,
     );
@@ -136,7 +136,7 @@ describe("BrowseTiles mount details (006 US2-11)", () => {
       back: null,
       openDialog: () => {},
     };
-    const groups: VisibleGroup[] = [{ key: "All", firearms: items, total: items.length }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms: items }];
     render(
       <NavigationContext.Provider value={navigation}>
         <BrowseTiles groups={groups} grouped={false} onSelect={onSelect} />
@@ -237,7 +237,7 @@ describe("BrowseTiles sorted value line", () => {
     ];
     render(
       <BrowseTiles
-        groups={[{ key: "All", firearms, total: firearms.length }]}
+        groups={[{ key: "All", firearms }]}
         grouped={false}
         sortBy="year_of_manufacture"
         onSelect={vi.fn()}

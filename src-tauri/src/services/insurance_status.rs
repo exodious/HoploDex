@@ -8,7 +8,7 @@
 
 use std::collections::{BTreeSet, HashMap, HashSet};
 
-use chrono::{Duration, NaiveDate};
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde::Serialize;
 
@@ -166,8 +166,8 @@ struct PolicyDates {
     blanket_limit: Option<i64>,
     terms: UnscheduledTerms,
     applies: Where,
-    start: NaiveDate,
-    end: NaiveDate,
+    start: Date,
+    end: Date,
 }
 
 /// 026 FR-001, FR-002: what goes with a policy's unscheduled coverage.
@@ -178,19 +178,33 @@ struct UnscheduledTerms {
     covers_unattached: bool,
 }
 
-fn parse_date(text: &str) -> Option<NaiveDate> {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").ok()
+fn parse_date(text: &str) -> Option<Date> {
+    use crate::services::review_dates::parse_day;
+    parse_day(text, "%Y-%m-%d").or_else(|| {
+        // A signed year of five digits or more, which chrono let in before
+        // #197, is past jiff's ±9999: it reads as the last or first day, so
+        // the policy keeps its status and its place in the list.
+        let (sign, rest) = text.split_at_checked(1)?;
+        let year = rest.split('-').next()?;
+        let month_and_day = parse_day(&format!("2000{}", &rest[year.len()..]), "%Y-%m-%d");
+        let far = year.len() > 4 && year.bytes().all(|b| b.is_ascii_digit());
+        match sign {
+            "+" if far && month_and_day.is_some() => Some(Date::MAX),
+            "-" if far && month_and_day.is_some() => Some(Date::MIN),
+            _ => None,
+        }
+    })
 }
 
 pub fn load_context(conn: &Connection) -> Result<InsuranceContext, CommandError> {
-    load_context_as_of(conn, chrono::Local::now().date_naive())
+    load_context_as_of(conn, crate::services::review_dates::today())
 }
 
 /// [`load_context`] for an explicit "today", so boundary days and expiry
 /// can be exercised exactly.
 pub fn load_context_as_of(
     conn: &Connection,
-    today: NaiveDate,
+    today: Date,
 ) -> Result<InsuranceContext, CommandError> {
     let mut stmt = conn
         .prepare(
@@ -441,10 +455,10 @@ fn unscheduled_active(
         .map_err(CommandError::from_db)
 }
 
-fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> PolicyStatus {
+fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: Date) -> PolicyStatus {
     let is_in_force = policy.start <= today && today <= policy.end;
     let is_expired = policy.end < today;
-    let is_expiring_soon = !is_expired && (policy.end - today).num_days() <= 30;
+    let is_expiring_soon = !is_expired && (policy.end - today).get_days() <= 30;
 
     // 001 FR-028: a blanket policy's lapse doesn't warrant a warning when others
     // take over. An expiring warning is suppressed while successors start no
@@ -455,7 +469,7 @@ fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> Pol
     // covers records with no location; one limited to chosen locations, when
     // each of them has a successor applying there.
     let is_blanket = policy.blanket_limit.is_some();
-    let taken_over = |latest_start: Option<NaiveDate>| {
+    let taken_over = |latest_start: Option<Date>| {
         is_blanket && {
             let successors = || {
                 all.iter().filter(move |other| {
@@ -476,7 +490,9 @@ fn status_of(policy: &PolicyDates, all: &[PolicyDates], today: NaiveDate) -> Pol
             }
         }
     };
-    let seamless_successor = taken_over(Some(policy.end + Duration::days(1)));
+    // A policy ending on jiff's last day, 9999-12-31, has no day after it:
+    // every successor then starts by then.
+    let seamless_successor = taken_over(policy.end.tomorrow().ok());
     let any_successor = taken_over(None);
 
     PolicyStatus {

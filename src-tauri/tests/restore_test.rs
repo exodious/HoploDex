@@ -91,7 +91,7 @@ impl World {
     }
 
     fn next_day(&self) {
-        self.clock.advance(chrono::Duration::days(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(24));
     }
 
     /// Adds a firearm with a photo, a change with a blob in it.
@@ -132,7 +132,7 @@ impl World {
         self.open();
         self.add_firearm("B2");
         self.close();
-        self.clock.advance(chrono::Duration::hours(1));
+        self.clock.advance(jiff::SignedDuration::from_hours(1));
         self.open();
         self.listed()
     }
@@ -1388,7 +1388,7 @@ fn restoring_an_older_backup_with_upgrade_restores_and_upgrades_it() {
     assert_ne!(open_collection(&world), expected);
     // Later than the backup restored from: the one before restoring is named
     // for the second.
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     world.events.take();
 
     let status = world.restore_with(&listed[1].path, support::TEST_PASSPHRASE, true).unwrap();
@@ -1426,7 +1426,7 @@ fn the_backup_restored_from_still_rotates_as_a_regular_one() {
     let listed = world.with_two_backups();
     let id = world.database_id();
     let _gains = BuildGainsAStep::new(&world);
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     world.restore_with(&listed[1].path, support::TEST_PASSPHRASE, true).unwrap();
     assert!(Path::new(&listed[1].path).exists());
     world.set_backups(true, 1, BackupLocationInput::Default);
@@ -1445,7 +1445,7 @@ fn upgrade_true_for_a_backup_in_the_current_layout_changes_nothing() {
     let world = World::new();
     let listed = world.with_two_backups();
     let expected = collection(&peek(Path::new(&listed[1].path)));
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     world.events.take();
 
     let status = world.restore_with(&listed[1].path, support::TEST_PASSPHRASE, true).unwrap();
@@ -1482,7 +1482,7 @@ fn a_failure_in_the_copys_upgrade_leaves_the_database_as_it_was() {
     // Nothing is left over that stops the same restore from working once the
     // fault is gone.
     gains.database_folder.clear_failures();
-    world.clock.advance(chrono::Duration::hours(1));
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
     let status = world.restore_with(&listed[1].path, support::TEST_PASSPHRASE, true).unwrap();
     assert!(status.notes.upgraded.is_some());
     assert!(world.leftovers().is_empty());

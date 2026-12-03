@@ -381,7 +381,7 @@ fn opening_sets_the_open_marker_to_this_machine() {
         .unwrap();
     assert_eq!(id, test_machine().id);
     assert_eq!(name, test_machine().display_name);
-    assert!(chrono::DateTime::parse_from_rfc3339(&since).is_ok(), "{since}");
+    assert!(since.parse::<jiff::Timestamp>().is_ok(), "{since}");
 }
 
 #[test]

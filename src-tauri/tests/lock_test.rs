@@ -202,11 +202,11 @@ impl World {
     }
 
     fn minutes(&self, minutes: i64) {
-        self.clock.advance(chrono::Duration::minutes(minutes));
+        self.clock.advance(jiff::SignedDuration::from_mins(minutes));
     }
 
     fn seconds(&self, seconds: i64) {
-        self.clock.advance(chrono::Duration::seconds(seconds));
+        self.clock.advance(jiff::SignedDuration::from_secs(seconds));
     }
 
     fn tick(&self) -> bool {
@@ -1077,7 +1077,7 @@ fn a_sleep_stops_deleting_the_backups_between_files() {
         )
         .unwrap();
         world.open();
-        world.clock.advance(chrono::Duration::days(1));
+        world.clock.advance(jiff::SignedDuration::from_hours(24));
     }
     let id = world.database_id();
     assert_eq!(backups::list(&world.backup_folder(), &id).unwrap().len(), 3);
@@ -1127,7 +1127,7 @@ fn with_three_backups(world: &World, large: bool) -> Vec<(BackupInfo, Vec<u8>)> 
         )
         .unwrap();
         world.open();
-        world.clock.advance(chrono::Duration::days(1));
+        world.clock.advance(jiff::SignedDuration::from_hours(24));
     }
     let mut listed = backups::list(&world.backup_folder(), &world.database_id()).unwrap();
     listed.reverse();

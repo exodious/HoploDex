@@ -141,7 +141,7 @@ pub mod ops {
 
     /// Whether the time `a` is after `b`; `None` when either doesn't parse.
     fn later(a: &str, b: &str) -> Option<bool> {
-        let parse = |text: &str| chrono::DateTime::parse_from_rfc3339(text).ok();
+        let parse = |text: &str| text.parse::<jiff::Timestamp>().ok();
         Some(parse(a)? > parse(b)?)
     }
 
@@ -1343,7 +1343,7 @@ pub mod ops {
             open.lock_settings = settings.clone();
             Ok(())
         })?;
-        session.idle().start(settings, session.clock().now());
+        session.idle().start(settings, session.clock().now().timestamp());
         session.inspect(id, |open| collection_settings(machine, open, session.reach()))
     }
 
@@ -1404,13 +1404,13 @@ pub mod ops {
 
     /// Input to the application's windows restarts the idle time (003 FR-035).
     pub fn note_activity(session: &Session) {
-        session.idle().note_activity(session.clock().now());
+        session.idle().note_activity(session.clock().now().timestamp());
     }
 
     /// A native file or folder dialog opened or closed: the idle clock
     /// pauses while it is open (003 research.md §15).
     pub fn set_idle_paused(session: &Session, reason: IdlePauseReason, paused: bool) {
-        session.idle().set_paused(reason, paused, session.clock().now());
+        session.idle().set_paused(reason, paused, session.clock().now().timestamp());
     }
 }
 

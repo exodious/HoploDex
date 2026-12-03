@@ -6,7 +6,7 @@
 
 use std::collections::HashMap;
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use rusqlite::Connection;
 use serde::Serialize;
 
@@ -100,13 +100,13 @@ pub struct ValueSummary {
 /// frontend re-invokes this after every mutating command rather than
 /// maintaining its own running total (001 contracts/tauri-commands.md).
 pub fn get_value_summary(conn: &Connection) -> Result<ValueSummary, CommandError> {
-    get_value_summary_as_of(conn, chrono::Local::now().date_naive())
+    get_value_summary_as_of(conn, crate::services::review_dates::today())
 }
 
 /// [`get_value_summary`] as of an explicit "today".
 pub fn get_value_summary_as_of(
     conn: &Connection,
-    today: NaiveDate,
+    today: Date,
 ) -> Result<ValueSummary, CommandError> {
     let ctx = load_context_as_of(conn, today)?;
 

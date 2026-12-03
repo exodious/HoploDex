@@ -108,7 +108,7 @@ impl World {
     /// is closed between writes, so nothing is half written).
     pub(crate) fn backup(&self, days_ago: i64) -> PathBuf {
         fs::create_dir_all(self.folder()).unwrap();
-        let made = self.clock.now() - chrono::Duration::days(days_ago);
+        let made = self.clock.now() - jiff::SignedDuration::from_hours(24 * days_ago);
         let name =
             backups::backup_file_name("Mine", &made, &self.database_id(), BackupKind::Regular);
         let path = self.folder().join(name);
@@ -388,8 +388,8 @@ fn damaged_foreign_and_newer_files_are_refused_and_change_nothing() {
     let good = world.backup(1);
     let bytes = fs::read(&good).unwrap();
     fs::create_dir_all(world.folder()).unwrap();
-    let named = |tag: &str, days| {
-        let made = world.clock.now() - chrono::Duration::days(days);
+    let named = |tag: &str, days: i64| {
+        let made = world.clock.now() - jiff::SignedDuration::from_hours(24 * days);
         let name =
             backups::backup_file_name("Mine", &made, &world.database_id(), BackupKind::Regular);
         world.folder().join(name.replace(".hoplodex", &format!(" {tag}.hoplodex")))

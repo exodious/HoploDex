@@ -177,9 +177,79 @@ CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.to
 accessories, for a quick check of the test itself; its timings then mean
 nothing.
 
+**The list and the tiles at 10,000 items** have an opt-in measurement of their
+own, since the backend budgets above stop where the web view starts:
+`e2e/perf/collection-10k.e2e.ts`, outside `e2e/specs/` so that `npm run test:e2e`
+and CI never pick it up. It imports 10,000 firearms through the Import dialog,
+opens the list (`PERF_VIEW=tile` for the tiles), and prints, as JSON in
+`PERF_OUT` (default `/tmp/perf-collection-10k.json`) and as a table, how many
+rows are drawn and how much memory the web view holds, how long a jump to the end,
+the middle and the top takes until a row is in view, the frames of a step scroll
+through the whole list, a regrouping, a search and clearing it, and going back
+to the list from the middle. It asserts nothing about time, since CI skips timing
+assertions: only that every row is reachable (the last one's name appears after
+scrolling to the end), that a few hundred rows at most are ever drawn, and that
+regrouping and searching leave the list non-empty. Run it after the app is built
+(`npm run build` first, as for `test:e2e`) and **note the numbers in the pull
+request of a change to the list, the tiles or the page's scrolling** (the
+constitution's performance note):
+
+```bash
+npm run build && scripts/dev-container.sh npm run perf:ui
+```
+
+`PERF_ROWS` sets the number of firearms (a smaller one for a quick check of the
+spec itself), and `PERF_VIEW=tile` the tiles. On Windows and macOS it runs as any
+spec does there ([windows.md](windows.md), [macos.md](macos.md)), with the
+variables set inside the command it runs.
+
 This command stays on `cargo test` on purpose: nextest runs each test in its
 own process, so it would repeat the 10,000-record seeding that
 `performance_test.rs` does once per process under `cargo test`. If you do run
 it with `cargo nextest run --release --run-ignored all`, `src-tauri/.config/nextest.toml`
 puts `performance_test` in a one-at-a-time group that also holds every CPU
 slot, so no other test runs beside it.
+
+## The OS keyring
+
+Every other test of saved passphrases uses keyring-core's in-memory store
+(`mock-keyring`) or `Keyring::off()`. `tests/os_keyring_test.rs` (#36) runs the
+app's real store, `Keyring::system()`: it saves a passphrase, loads it in another
+process (as a relaunch does), forgets it and finds nothing left, and on Linux and
+macOS checks that a locked keyring loads nothing and doesn't hang. On Linux it
+also checks that with no Secret Service a save is refused and nothing loads. Each
+keyring call runs in a child process that is stopped after 30 s, and each entry
+is the app's own kind, `passphrase:` with a throwaway id, deleted when the test
+ends, whether it passed or failed.
+
+On macOS and Windows it writes to the signed-in user's real store, so it never
+runs by default. Its tests are `#[ignore]`d and also do nothing unless
+`HOPLODEX_OS_KEYRING_TEST=1`. CI runs it on every OS (the "OS keyring" step of
+each Checks job); `scripts/tart-vm.sh test` doesn't, so on a test VM run it
+yourself in the desktop session (below). Run it anywhere else only if you mean
+to, with the script, which sets that variable:
+
+```bash
+scripts/dev-container.sh scripts/os-keyring-test.sh   # Linux, in the dev container
+scripts/os-keyring-test.sh                            # macOS, in a desktop session; Windows, from Git Bash in a desktop session
+```
+
+- **Linux:** each test starts its own `dbus-daemon` and `gnome-keyring-daemon`
+  on a private bus, with its files in a temp folder, and points its child
+  processes at that bus alone, never the container's or the host's. It
+  touches no keyring of yours, so it is safe anywhere. "Locked" is the
+  collection locked through the Secret Service's `Lock`; "missing" is a bus
+  with no Secret Service on it.
+- **macOS:** the script makes a throwaway keychain, puts it first in your
+  search list and makes it the default, and puts both back and deletes the
+  keychain when the run ends. The tests refuse to run with any other default
+  keychain, so they never write to or lock your login keychain. "Locked" is
+  `security lock-keychain`. The read then waits on the prompt macOS shows,
+  which the test answers Cancel through the Accessibility API
+  (`real_input.swift`'s `press`), so whatever runs it needs Accessibility.
+  Over SSH the keychain is locked and no prompt is shown, so on the macOS VM
+  run it in the desktop session (`scripts/tart-vm.sh gui`).
+- **Windows:** the Credential Manager, entries named
+  `passphrase:<id>.io.github.exodious.HoploDex`. It has no locked state. It
+  refuses a logon that isn't interactive (error 1312, over SSH), so on the
+  Windows VM run it in the desktop session (`scripts/windows/gui.ps1`).

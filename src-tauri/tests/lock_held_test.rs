@@ -86,7 +86,10 @@ fn making_a_backup_keeps_the_lock() {
             reach: &hoplodex_lib::services::sandbox::Reach::Unconfined,
             need: hoplodex_lib::services::sandbox::Need::BackupFolder,
             make_folder: true,
-            now: chrono::Local::now().fixed_offset(),
+            now: {
+                let now = jiff::ZonedDateTime::now();
+                now.with_time_zone(jiff::tz::TimeZone::fixed(now.offset()))
+            },
             kind: BackupKind::Regular,
             cancel: &|| false,
             progress: &mut |_, _| {},

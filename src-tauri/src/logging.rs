@@ -72,14 +72,14 @@ fn format_file_line(seconds: f64, level: &str, message: &str) -> String {
 
 /// The first line of each run in the file: the date, the version and the OS,
 /// and nothing naming the computer or the user (013 FR-018).
-fn header(now: chrono::DateTime<chrono::Utc>, flatpak: bool) -> String {
+fn header(now: jiff::Timestamp, flatpak: bool) -> String {
     format!(
         "--- HoploDex {} on {} {}{}, started {} ---\n",
         env!("CARGO_PKG_VERSION"),
         std::env::consts::OS,
         std::env::consts::ARCH,
         if flatpak { " (Flatpak)" } else { "" },
-        now.format("%Y-%m-%d"),
+        now.strftime("%Y-%m-%d"),
     )
 }
 
@@ -377,7 +377,7 @@ impl Output {
             Ok(opened) => {
                 inner.file = Some(opened);
                 let flatpak = Path::new(crate::services::sandbox::FLATPAK_INFO).exists();
-                self.write(inner, &header(chrono::Utc::now(), flatpak));
+                self.write(inner, &header(jiff::Timestamp::now(), flatpak));
             }
             Err(_) => inner.failed = true,
         }
@@ -765,8 +765,8 @@ mod tests {
     /// 013 FR-018: nothing naming the computer or the user.
     #[test]
     fn the_header_gives_the_date_version_and_os() {
-        let date = chrono::DateTime::parse_from_rfc3339("2026-11-07T23:59:58Z").unwrap();
-        let line = header(date.into(), true);
+        let date = "2026-11-07T23:59:58Z".parse().unwrap();
+        let line = header(date, true);
         assert!(line.contains(env!("CARGO_PKG_VERSION")), "{line}");
         assert!(line.contains(std::env::consts::OS), "{line}");
         assert!(line.contains("(Flatpak)"), "{line}");

@@ -138,8 +138,8 @@ fn disposed_row(acquired: Option<&str>, disposed_on: &str) -> String {
 
 #[test]
 fn a_future_acquisition_date_is_a_row_error() {
-    let tomorrow = (chrono::Local::now().date_naive() + chrono::Duration::days(1))
-        .format("%Y-%m-%d")
+    let tomorrow = (jiff::ZonedDateTime::now().date() + jiff::Span::new().days(1))
+        .strftime("%Y-%m-%d")
         .to_string();
     let result =
         import_one_row(csv_firearm("Glock", "19", "ABC123", &[("acquisition_date", &tomorrow)]));
@@ -152,8 +152,8 @@ fn a_future_acquisition_date_is_a_row_error() {
 
 #[test]
 fn a_future_disposition_date_is_a_row_error() {
-    let tomorrow = (chrono::Local::now().date_naive() + chrono::Duration::days(1))
-        .format("%Y-%m-%d")
+    let tomorrow = (jiff::ZonedDateTime::now().date() + jiff::Span::new().days(1))
+        .strftime("%Y-%m-%d")
         .to_string();
     let result = import_one_row(disposed_row(None, &tomorrow));
 
@@ -1957,8 +1957,8 @@ mod registration_spreadsheet {
     #[test]
     fn a_bad_approved_date_and_a_long_name_are_row_errors_naming_the_column() {
         let db = TestDb::new();
-        let tomorrow = (chrono::Local::now().date_naive() + chrono::Duration::days(1))
-            .format("%Y-%m-%d")
+        let tomorrow = (jiff::ZonedDateTime::now().date() + jiff::Span::new().days(1))
+            .strftime("%Y-%m-%d")
             .to_string();
         let long = "x".repeat(101);
         for (cells, expected) in [
