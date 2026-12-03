@@ -164,7 +164,9 @@ The pieces:
   drew, and caches each slot's height by key, so a slot seen keeps its height
   once unmounted and the rest take the mean of those measured. A height that
   moves what lies above the viewport moves the scroll position by as much, so
-  what is being read stays put; a different width, or column count, drops the
+  what is being read stays put; when the rows change (a refresh adds, removes or
+  moves rows above the view), the slot that was at the top of the view goes back
+  to its place, unless it is gone. A different width, or column count, drops the
   cache. `useFocusPin` keeps the slot that has the keyboard focus drawn, with a
   few neighbours (so Tab and Shift+Tab have somewhere to go), since an
   unmounted element loses the focus.

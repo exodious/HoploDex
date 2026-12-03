@@ -123,7 +123,7 @@
 }
 
 /* The windowed lists keep what is being read in place themselves (useRowWindow
-   moves the scroll position as the rows above it are measured); the browser's
+   moves the scroll position as the rows above it are measured or change); the browser's
    own scroll anchoring would move it again. */
 .hd-browse {
   overflow-anchor: none;

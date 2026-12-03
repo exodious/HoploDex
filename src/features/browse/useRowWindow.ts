@@ -64,6 +64,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   const flowRef = useRef<Flow | null>(null);
   const pending = useRef<ScrollAnchor | null>(null);
   const target = useRef<number | null>(null);
+  const shown = useRef(groups);
   const [version, setVersion] = useState(0);
   const [win, setWin] = useState<SlotWindow>({ first: 0, last: step * 2 });
 
@@ -91,7 +92,15 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
     setWin((was) => (was.first === next.first && was.last === next.last ? was : next));
   }, [containerRef]);
 
+  // Rows added, removed or moved above the view would move what is in it, so
+  // when the rows change the slot at the top of the view goes back to its place.
   useLayoutEffect(() => {
+    const el = containerRef.current;
+    const was = flowRef.current;
+    if (shown.current !== groups && el && was) {
+      pending.current ??= anchorIn(el, was, latest.current.keyOf);
+    }
+    shown.current = groups;
     latest.current = options;
     flowRef.current = flow;
     place();
@@ -105,16 +114,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
         capture: () => {
           const el = containerRef.current;
           const current = flowRef.current;
-          if (!el || !current || current.total === 0) return null;
-          const viewTop = -el.getBoundingClientRect().top;
-          if (viewTop <= 0) return null;
-          const slot = Math.min(slotAt(current, viewTop), current.total - 1);
-          let group = current.starts.length - 1;
-          while (current.starts[group] > slot) group -= 1;
-          return {
-            key: latest.current.keyOf(group, slot - current.starts[group]),
-            offset: current.tops[slot] - viewTop,
-          };
+          return el && current ? anchorIn(el, current, latest.current.keyOf) : null;
         },
         restore: (anchor) => {
           if (!latest.current.locate(anchor.key)) return false;
@@ -237,6 +237,22 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   }, [containerRef]);
 
   return { flow, win };
+}
+
+/** The slot at the top of the view in `flow`, by its key and its offset from the
+ * top of the view, or null when the view is at the top of the list. */
+function anchorIn(
+  el: HTMLElement,
+  flow: Flow,
+  keyOf: RowWindowOptions["keyOf"],
+): ScrollAnchor | null {
+  if (flow.total === 0) return null;
+  const viewTop = -el.getBoundingClientRect().top;
+  if (viewTop <= 0) return null;
+  const slot = Math.min(slotAt(flow, viewTop), flow.total - 1);
+  let group = flow.starts.length - 1;
+  while (flow.starts[group] > slot) group -= 1;
+  return { key: keyOf(group, slot - flow.starts[group]), offset: flow.tops[slot] - viewTop };
 }
 
 function buildFlowFrom(

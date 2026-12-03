@@ -291,6 +291,29 @@ describe("GroupedTable windowing (issue #109)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Item 4" })).toBeNull());
   });
 
+  it("keeps the row at the top of the view in place when rows above it are removed", async () => {
+    const before = [
+      { key: "a", title: "Alpha", rows: items(0, 200) },
+      { key: "b", title: "Beta", rows: items(200, 400) },
+    ];
+    const { rerender } = render(table(before));
+    // 20px into row 300, the hundredth of Beta.
+    await scrollTo(HEAD + 2 * TITLE + 300 * ROW + 20);
+    await waitFor(() => expect(screen.getByText("Item 300")).toBeInTheDocument());
+
+    // A refresh drops a hundred rows of Alpha, all of them above the view.
+    rerender(
+      table([
+        { key: "a", title: "Alpha", rows: items(100, 200) },
+        { key: "b", title: "Beta", rows: items(200, 400) },
+      ]),
+    );
+
+    await waitFor(() => expect(scrolled).toBe(HEAD + 2 * TITLE + 200 * ROW + 20));
+    const top = screen.getByText("Item 300").closest("tr")!.getBoundingClientRect().top;
+    expect(top).toBeCloseTo(-20, 0);
+  });
+
   it("follows the rows when the list is replaced by a shorter one", async () => {
     const { rerender } = render(table([{ key: "All", title: "All", rows: items(0, 1000) }]));
     await scrollTo(HEAD + TITLE + 900 * ROW);
