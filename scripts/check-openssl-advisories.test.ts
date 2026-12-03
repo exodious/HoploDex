@@ -235,12 +235,22 @@ describe("checkOpenSsl", () => {
     ]);
   });
 
-  it("fails when vcpkg's master resolves OpenSSL to a newer version than the pin", () => {
+  it("passes when vcpkg's master resolves OpenSSL to the pinned version", () => {
     expect(audit({ latest: "3.6.5" }).errors).toEqual([]);
+  });
+
+  it("fails when vcpkg's master resolves OpenSSL to a newer version than the pin", () => {
     expect(audit({ latest: "3.6.6" }).errors).toEqual([
-      "vcpkg's master resolves OpenSSL to 3.6.6, newer than the pinned 3.6.5: take Dependabot's baseline update, or move builtin-baseline in scripts/windows/vcpkg/vcpkg.json",
+      "vcpkg's master resolves OpenSSL to 3.6.6, newer than the pinned 3.6.5: move builtin-baseline in scripts/windows/vcpkg/vcpkg.json to a vcpkg commit that resolves to 3.6.6",
     ]);
     expect(audit({ latest: "4.0.0" }).errors).toHaveLength(1);
+  });
+
+  // vcpkg went from 3.6.5 back to the 3.5 LTS on 2026-12-02 (#198).
+  it("fails when vcpkg's master moves OpenSSL down to an older, supported branch", () => {
+    expect(audit({ latest: "3.5.10", today: "2026-12-02" }).errors).toEqual([
+      "vcpkg's master resolves OpenSSL to 3.5.10, older than the pinned 3.6.5: move builtin-baseline in scripts/windows/vcpkg/vcpkg.json to a vcpkg commit that resolves to 3.5.10",
+    ]);
   });
 
   it("fails when too few advisories were read to trust the source", () => {

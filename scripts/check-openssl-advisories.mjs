@@ -10,7 +10,8 @@
 // The advisories are the CVE records OpenSSL publishes for its website, in
 // github.com/openssl/release-metadata (secjson/), read from one tarball of
 // that repository. It also fails when vcpkg's master resolves OpenSSL to a
-// newer version than the pin does.
+// different version than the pin does, newer or older: vcpkg moved its port
+// from 3.6 back to the 3.5 LTS (#198), a move a newer-only check missed.
 //
 // Once the version's release branch is past its end of life there
 // (data.json), OpenSSL stops listing it in new advisories, so this warns, and
@@ -195,9 +196,10 @@ export function checkOpenSsl({ version, latest, records, releases, exceptions, t
         `OpenSSL ${version} is affected by ${describe(record)}; move the pin in ${MANIFEST} to a vcpkg with a fixed OpenSSL`,
     );
 
-  if (compare(parseVersion(latest), parseVersion(version)) > 0)
+  const moved = compare(parseVersion(latest), parseVersion(version));
+  if (moved !== 0)
     errors.push(
-      `vcpkg's master resolves OpenSSL to ${latest}, newer than the pinned ${version}: take Dependabot's baseline update, or move builtin-baseline in ${MANIFEST}`,
+      `vcpkg's master resolves OpenSSL to ${latest}, ${moved > 0 ? "newer" : "older"} than the pinned ${version}: move builtin-baseline in ${MANIFEST} to a vcpkg commit that resolves to ${latest}`,
     );
 
   const list = [];
