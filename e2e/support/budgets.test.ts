@@ -77,4 +77,26 @@ describe("expectWithinBudget", () => {
     );
     expect(made).toBe(TRIES);
   });
+
+  it("measures once and reports, without checking, when told to skip in CI", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    vi.stubEnv("CI", "true");
+    let made = 0;
+    const took = await expectWithinBudget("a stand-in", 100, () => (made += 1) * 0 + 150, {
+      skipInCi: true,
+    });
+    expect([took, made]).toEqual([150, 1]);
+    expect(warn).toHaveBeenCalledWith(
+      "Timing budget not checked in CI: a stand-in: budget 100 ms, took 150 ms",
+    );
+    // Off CI, or without the option, the budget is checked as before.
+    vi.stubEnv("CI", "");
+    await expect(
+      expectWithinBudget("a stand-in", 100, () => 150, { skipInCi: true }),
+    ).rejects.toThrow("over its 100 ms budget");
+    vi.stubEnv("CI", "true");
+    await expect(expectWithinBudget("a stand-in", 100, () => 150)).rejects.toThrow(
+      "over its 100 ms budget",
+    );
+  });
 });
