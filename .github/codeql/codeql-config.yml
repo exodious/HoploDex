@@ -11,7 +11,7 @@
 #
 # `paths` and `paths-ignore` apply to both languages: JavaScript/TypeScript
 # and Rust are both extracted without a build (build-mode none), and both
-# extractors honour these filters. Rust's inline `#[cfg(test)]` modules and
+# extractors honor these filters. Rust's inline `#[cfg(test)]` modules and
 # `#[cfg(feature = "e2e")]` code can't be excluded by path, so the workflow
 # turns `cfg(test)` off and enables only the release build's features
 # instead (see the Rust job's environment there). A whole file behind a

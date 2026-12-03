@@ -113,7 +113,7 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
   });
 
   // Regression: it opened on "Looking for backups…" and grew once the list
-  // came, moving the centred dialog.
+  // came, moving the centered dialog.
   it("opens only once the backups are listed, on the newest", async () => {
     let listed: (list: BackupList) => void = () => {};
     vi.mocked(databasesService.listBackups).mockReturnValueOnce(

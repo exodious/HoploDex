@@ -1,7 +1,7 @@
 import { DRAWINGS } from "../../browse/typeDrawings";
 
 /*
- * Entry 2 of the catalogue plate: the firearm drawings it cycles through,
+ * Entry 2 of the catalog plate: the firearm drawings it cycles through,
  * each with its caption and its real size for the scale bar. The drawings
  * are the app's own type drawings (typeDrawings.ts), so they are never
  * retraced here.
@@ -9,7 +9,7 @@ import { DRAWINGS } from "../../browse/typeDrawings";
  * The app shows them in an order shuffled once at startup
  * (STARTUP_ENTRIES), so someone who opens a database soon after starting
  * it still sees each drawing over time; the first in that order is the one
- * the draw-in draws. Each keeps its own catalogue number, from its place in
+ * the draw-in draws. Each keeps its own catalog number, from its place in
  * PLATE_ENTRIES, whatever the order.
  */
 
@@ -21,9 +21,9 @@ export interface PlateEntry {
   /** The rest of the caption. */
   caption: string;
   /** The real object's overall length, muzzle to butt (or base to tip), in
-   * millimetres: what the drawing's width stands for. */
+   * millimeters: what the drawing's width stands for. */
   lengthMm: number;
-  /** The scale bar's length, in centimetres. */
+  /** The scale bar's length, in centimeters. */
   barCm: number;
 }
 
@@ -74,7 +74,7 @@ export const PLATE_ENTRIES: PlateEntry[] = [
   },
 ];
 
-/** An entry's catalogue number, the one beside its caption: its place in
+/** An entry's catalog number, the one beside its caption: its place in
  * PLATE_ENTRIES, counting on from the hoplon's 1. */
 export function entryNumber(entry: PlateEntry): number {
   return PLATE_ENTRIES.findIndex((e) => e.key === entry.key) + 2;
@@ -96,7 +96,7 @@ export const STARTUP_ENTRIES: readonly PlateEntry[] = shuffled(PLATE_ENTRIES);
 
 /** Where entry 2's drawings go, in plate pixels: each is scaled to fit this
  * box (never above MAX_SCALE, the rifle's), against its left edge and
- * centred on its height. */
+ * centered on its height. */
 export const ENTRY_BOX = { x: 642, y: 548, width: 498, height: 170 };
 const MAX_SCALE = 1.6;
 

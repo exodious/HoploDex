@@ -341,7 +341,7 @@ describe("Issue #116 - Export dialog shifts up a few pixels after it appears", (
     if (await $("button=Create a new database…").isExisting()) await createDatabase();
   });
 
-  // The dialog is centred and reads the export's counts and disclosure after
+  // The dialog is centered and reads the export's counts and disclosure after
   // it appears. If those lengthened it then, it moved up by half the growth.
   for (const [name, term] of [
     ["the whole collection", ""],

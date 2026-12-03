@@ -397,7 +397,7 @@ if (import.meta.env.DEV) {
   });
 }
 
-// ── the colours ──
+// ── the colors ──
 function setTheme(theme: string) {
   document.documentElement.dataset.theme = theme;
   document.querySelectorAll("[data-plate]").forEach((b) => {

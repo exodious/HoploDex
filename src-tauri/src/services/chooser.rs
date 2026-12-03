@@ -41,7 +41,7 @@ pub enum Pick {
 }
 
 /// Asks the user. Blocks until they answer, so a caller must not hold the
-/// session's lock, nor run on the main thread. Cancelling, or a chooser that
+/// session's lock, nor run on the main thread. Canceling, or a chooser that
 /// couldn't be shown, is no paths.
 pub trait Chooser: Send + Sync {
     fn pick(&self, pick: Pick) -> Vec<PathBuf>;

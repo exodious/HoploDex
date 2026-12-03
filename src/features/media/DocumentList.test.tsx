@@ -110,7 +110,7 @@ let docs: DocumentSummary[];
 /** What `get_document_opening` answers, and what `set_document_opening` sets. */
 let opening: "preview" | "external";
 /** What `set_document_opening` answers with `changed`, for a test to change
- * (false: the user cancelled the native dialog). */
+ * (false: the user canceled the native dialog). */
 let settingChanges: boolean;
 
 function calls(command: string): Record<string, unknown>[] {

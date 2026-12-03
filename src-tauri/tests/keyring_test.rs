@@ -335,7 +335,7 @@ fn a_relocated_entry_doesnt_save_another_databases_passphrase() {
 /// an entry re-located (`locate_database`) has no saved passphrase until the
 /// database opens at its new path. Moved onto another file with the same
 /// passphrase, the saved one doesn't open it: the native dialog asks, and
-/// cancelling it opens nothing. Moved onto the database's own file, the
+/// canceling it opens nothing. Moved onto the database's own file, the
 /// dialog asks once, and from then on the saved passphrase opens it again.
 #[test]
 fn a_relocated_entry_asks_for_the_passphrase_once_before_the_saved_one_opens_it() {

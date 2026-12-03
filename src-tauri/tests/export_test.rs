@@ -610,7 +610,7 @@ fn a_csv_export_writes_the_accessory_file_beside_the_firearm_file_only_when_one_
 #[test]
 fn an_export_of_accessories_alone_still_writes_both_tables() {
     // A collection of accessories with no firearm: the firearm table is
-    // written with its header only, so the pair stays recognisable.
+    // written with its header only, so the pair stays recognizable.
     let db = TestDb::new();
     new_accessory(&db, &accessory(OPTIC, "Leupold", "VX-5HD"));
     let dest = TempDir::new().unwrap();

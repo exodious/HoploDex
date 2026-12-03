@@ -345,7 +345,7 @@ function SettingsForm({
 
   /** Remembers the passphrase, then saves the rest (#34). The native dialog says what that gives
    * away and asks for the passphrase, which the backend checks and saves and the page never sees
-   * (amended 2026-11-04). Cancelling it saves nothing; a refusal saves nothing either. */
+   * (amended 2026-11-04). Canceling it saves nothing; a refusal saves nothing either. */
   async function rememberThenSave() {
     setServerError(null);
     setNote(null);
@@ -377,7 +377,7 @@ function SettingsForm({
     }
     setErrors({});
     // Remembering asks for the passphrase now, not while it was being ticked, so it is held no
-    // longer than the save needs. Cancelling that prompt saves nothing.
+    // longer than the save needs. Canceling that prompt saves nothing.
     if (passphraseChoice === "remember") void rememberThenSave();
     else if (passphraseChoice === "forget") void forgetThenSave();
     else void save();

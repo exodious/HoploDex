@@ -380,7 +380,7 @@ pub mod ops {
     /// is tried, and asks again under the field when it doesn't open the
     /// database; any other outcome closes it. Cancel after a wrong
     /// passphrase returns that refusal, so the chooser can offer a restore
-    /// (003 US3-6); Cancel before any try is `PASSPHRASE_CANCELLED`.
+    /// (003 US3-6); Cancel before any try is `PASSPHRASE_CANCELED`.
     /// `take_over` asks for it as the take-over's confirmation (003 FR-032),
     /// naming the computer the last open found it open on. `remember` says in
     /// the dialog what saving it gives away (003 FR-017), so the page can't
@@ -553,7 +553,7 @@ pub mod ops {
     /// and 003 contracts/ui-databases.md §2). The name and folder are checked first,
     /// so a refusal there costs no typing; the dialog then asks for the
     /// passphrase twice, checks it as it is typed, and takes the
-    /// acknowledgement.
+    /// acknowledgment.
     pub fn create_database_typed(
         session: &Session,
         machine: &MachineSettings,
@@ -1423,7 +1423,7 @@ pub async fn get_chooser_state(
     machine: State<'_, MachineSettings>,
     reach: State<'_, Arc<Reach>>,
 ) -> Result<ChooserState, CommandError> {
-    // `document_dir` honours `user-dirs.dirs`, so a sandboxed run suggests a
+    // `document_dir` honors `user-dirs.dirs`, so a sandboxed run suggests a
     // sandboxed folder (003 research.md §19).
     Ok(ops::chooser_state(
         &session,

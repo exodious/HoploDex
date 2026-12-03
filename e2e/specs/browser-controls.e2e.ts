@@ -94,7 +94,7 @@ function valueOf(selector: string): Promise<string> {
 }
 
 /** Dispatches a key at the focused element (or the page) and says whether the
- * page cancelled it: the keys the app and the field's editing need must not
+ * page canceled it: the keys the app and the field's editing need must not
  * be. */
 function keyCancelled(init: KeyboardEventInit): Promise<boolean> {
   return browser.execute((data: KeyboardEventInit) => {
@@ -211,7 +211,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     );
     expect(focused).toBe(true);
 
-    // In a field, the keys that edit are not cancelled by the controls, and
+    // In a field, the keys that edit are not canceled by the controls, and
     // "/" types.
     const mod = { ctrlKey: MOD === "ctrl", metaKey: MOD === "meta" };
     for (const [key, extra] of [
@@ -229,7 +229,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       is(await keyCancelled({ key, shiftKey: true }), false, `Shift+${key}`);
     }
 
-    // The reload and navigation keys are cancelled, here too.
+    // The reload and navigation keys are canceled, here too.
     for (const init of [
       { key: "F5" },
       { key: "r", ...mod },

@@ -698,9 +698,9 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     // for, so it ran to the window's edges over the footer.
     expect(magentaPixels(screen, area)).toBeLessThan(100);
     if (process.platform === "darwin") {
-      // WebKit's viewer shows the page at its own size, centred, from just
+      // WebKit's viewer shows the page at its own size, centered, from just
       // under the top and cut off at the bottom (it is taller than the
-      // area): so it must touch both ends and be centred, rather than sit
+      // area): so it must touch both ends and be centered, rather than sit
       // offset inside the area.
       const page = magentaBounds(screen);
       expect(page.top - area.top).toBeGreaterThanOrEqual(0);

@@ -1,4 +1,4 @@
-//! The upgrade runner and the SQLite behaviours it depends on (009 research.md §4,
+//! The upgrade runner and the SQLite behaviors it depends on (009 research.md §4,
 //! §7, §14). The two probes here run under SQLCipher with the app's connection
 //! settings, on every OS the app ships on; they use only temporary folders and
 //! SQLite's own file handle, so the same filter runs them everywhere:

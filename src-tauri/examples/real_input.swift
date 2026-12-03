@@ -15,7 +15,7 @@
 //   real_input clickt X Y      left click, and print when (Unix ms,
 //                                   just before the button goes up)
 //   real_input find PID ROLE TITLE
-//                                   the centre of the PID's first ROLE
+//                                   the center of the PID's first ROLE
 //                                   element whose title is TITLE: x y
 //   real_input key CODE [MODS] press a key (a virtual key code), with the
 //                                   modifiers MODS held: cmd, shift, alt

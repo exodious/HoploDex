@@ -19,7 +19,7 @@ on:
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
-# One deployment at a time, and a newer one waits rather than cancelling one
+# One deployment at a time, and a newer one waits rather than canceling one
 # that is publishing.
 concurrency:
   group: pages

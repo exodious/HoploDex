@@ -8,7 +8,7 @@ import { Hoplon } from "../../src/features/databases/plate/PlateArt";
  *
  * It is rendered to SVG for tools/icons/make-icons.mjs, which rasterizes it
  * with resvg (`tauri icon`). resvg reads a <style> with class selectors but
- * not CSS variables, so the colours and line widths are written out here.
+ * not CSS variables, so the colors and line widths are written out here.
  */
 
 const STEEL = "#16202b";

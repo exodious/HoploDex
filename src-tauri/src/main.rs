@@ -804,7 +804,7 @@ fn main() {
     // `applicationWillTerminate:` with no `RunEvent::ExitRequested`, so the
     // delegate is asked first. A quit the OS sends as a session ends (its
     // Apple Event names a log out, restart or shut down, or the power-off
-    // notice came first) must not be cancelled, or the log out is: it is
+    // notice came first) must not be canceled, or the log out is: it is
     // answered NSTerminateLater, closed off the main thread (003 FR-039), then
     // replied to. The app's own exit with a code (`quit_application`,
     // `end_for_the_os`) stops the loop and never calls `terminate:`.

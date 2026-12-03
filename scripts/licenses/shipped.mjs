@@ -31,7 +31,7 @@ export function npmShipped(lock) {
   return npmPackages(lock).filter((pkg) => !pkg.development);
 }
 
-/** Path-like source in `{p}`'s parenthesised part: `/home/x/src-tauri`, `C:\x\src-tauri`, `\\host\x`. */
+/** Path-like source in `{p}`'s parenthesized part: `/home/x/src-tauri`, `C:\x\src-tauri`, `\\host\x`. */
 const PATH_SOURCE = /^(?:[A-Za-z]:[\\/]|[\\/])/;
 
 /** The `cc`/`cmake` build dependencies that a crate's build script can compile C with. */

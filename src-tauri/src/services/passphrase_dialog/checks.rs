@@ -31,7 +31,7 @@ pub struct Texts<'a> {
     /// The passphrase (open) or the new one (create, change).
     pub passphrase: &'a str,
     pub confirmation: &'a str,
-    /// The acknowledgement is ticked (create).
+    /// The acknowledgment is ticked (create).
     pub acknowledged: bool,
 }
 

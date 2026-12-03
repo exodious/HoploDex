@@ -88,7 +88,7 @@ impl Controller {
         Self { shape, shown: Shown::default(), retry: None, estimate: None }
     }
 
-    /// `field` changed, or the acknowledgement was ticked (`None`).
+    /// `field` changed, or the acknowledgment was ticked (`None`).
     pub fn typed(&mut self, field: Option<Field>, texts: Texts<'_>) -> View {
         if field.is_some() && self.retry.as_ref().map(|retry| retry.field) == field {
             self.retry = None;

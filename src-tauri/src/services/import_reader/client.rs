@@ -85,7 +85,7 @@ enum Event {
     Sent(Sent),
 }
 
-/// Reads and recognises every non-blank sheet of the files, without saving
+/// Reads and recognizes every non-blank sheet of the files, without saving
 /// anything (006 FR-022: the files are read whole, and pass, before a row is
 /// saved). A workbook's sheet that is no table comes back as
 /// `TableRows::Skipped`, for the import's report (018 FR-009, FR-011).

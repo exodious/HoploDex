@@ -278,7 +278,7 @@ describe("GroupedTable windowing (issue #109)", () => {
     const kept = screen.getByRole("button", { name: "Item 4" });
     expect(kept).toBeInTheDocument();
     expect(kept).toHaveFocus();
-    // A few of its neighbours go with it, so Tab has somewhere to go.
+    // A few of its neighbors go with it, so Tab has somewhere to go.
     expect(screen.getByRole("button", { name: "Item 7" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Item 20" })).not.toBeInTheDocument();
 

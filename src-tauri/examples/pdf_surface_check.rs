@@ -1069,8 +1069,8 @@ mod pixels {
     /// The width of the run of pixels read.
     const RUN: i32 = 24;
 
-    /// Whether the 24 pixels from `(x, y)` rightwards hold at least 12 colours
-    /// (a drawn page of noise; the viewer's grey and the toolbar hold 1 or 2).
+    /// Whether the 24 pixels from `(x, y)` rightwards hold at least 12 colors
+    /// (a drawn page of noise; the viewer's gray and the toolbar hold 1 or 2).
     /// The run is copied from the screen once, with one `BitBlt` and one
     /// `GetDIBits`, and read from memory: `GetPixel` takes 17-55 ms a call on
     /// the Windows test machine, so 24 of them made the first poll alone take
@@ -1188,8 +1188,8 @@ mod pixels {
     }
 
     /// Whether the pixels along the top of the 24-point-wide strip at `(x, y)`
-    /// (points from the main display's top left) hold at least 12 colours (a
-    /// drawn page of noise; the viewer's grey and the toolbar hold 1 or 2).
+    /// (points from the main display's top left) hold at least 12 colors (a
+    /// drawn page of noise; the viewer's gray and the toolbar hold 1 or 2).
     /// `None` when the display can't be read.
     pub fn noisy(x: f64, y: f64) -> Option<bool> {
         let rect = CGRect { origin: CGPoint { x, y }, size: CGSize { width: 24.0, height: 1.0 } };
@@ -2078,9 +2078,9 @@ fn hud_on_check(
     // Focus the window, on its margin (the spike's way).
     input.click(BOUNDS.x + BOUNDS.width + 20.0, BOUNDS.y + 300.0);
     thread::sleep(Duration::from_millis(500));
-    // The HUD appears over the viewer's bottom centre when the pointer is
+    // The HUD appears over the viewer's bottom center when the pointer is
     // there; Open in Preview is its second button (the spike's offsets, from
-    // the viewer's centre and bottom).
+    // the viewer's center and bottom).
     let (cx, bottom) = (BOUNDS.x + BOUNDS.width / 2.0, BOUNDS.y + BOUNDS.height);
     input.mouse_move(cx - 10.0, bottom - 200.0);
     thread::sleep(Duration::from_millis(300));

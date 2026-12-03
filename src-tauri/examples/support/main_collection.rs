@@ -874,7 +874,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
             HANDGUN,
         )
     });
-    // Twice as many photos as any other record, each a different colour and
+    // Twice as many photos as any other record, each a different color and
     // shape, in both formats, one of them a large full-size original: to see
     // how the photo strip and the viewer cope.
     const PRESENTATION_SHAPES: [(u32, u32, bool); 10] = [
@@ -1766,7 +1766,7 @@ pub fn generated_firearms(count: usize) -> Vec<FirearmInput> {
 // Generated files
 // ---------------------------------------------------------------------------
 
-/// A diagonal colour gradient with stripes, so each seeded photo looks
+/// A diagonal color gradient with stripes, so each seeded photo looks
 /// different in the tiles and the full-size view. PNG or JPEG.
 pub fn gradient_image(width: u32, height: u32, hue: u32, jpeg: bool) -> Vec<u8> {
     let image = image::RgbImage::from_fn(width, height, |x, y| {

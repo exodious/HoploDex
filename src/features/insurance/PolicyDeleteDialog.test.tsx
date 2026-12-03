@@ -313,7 +313,7 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
   });
 });
 
-// #116: its choices are most of its height, so a centred dialog that opened
+// #116: its choices are most of its height, so a centered dialog that opened
 // without them and grew when they came moved by half of that.
 describe("PolicyDeleteDialog opens at the size it keeps (#116)", () => {
   function renderOpen() {

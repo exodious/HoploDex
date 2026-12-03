@@ -5,7 +5,7 @@ export const LOAD_WAIT_MS = 400;
 
 /**
  * Whether a dialog that shows something the backend must read should be
- * shown yet (#116). A dialog is centred, so one that opens and then grows
+ * shown yet (#116). A dialog is centered, so one that opens and then grows
  * when its data arrives moves, by half the growth, and WebKitGTK only
  * repaints the new size on the next mouse move or key press. So it opens
  * once `loaded`, at the size it will keep, or after `waitMs` if the read is

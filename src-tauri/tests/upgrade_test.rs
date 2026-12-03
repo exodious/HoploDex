@@ -58,7 +58,7 @@ use tempfile::TempDir;
 // ---------------------------------------------------------------------------
 // API the upgrade flow is assumed to have (009 T045 to T053), the
 // single list to check this file against. None of it existed when the tests
-// were written; the contract names the behaviour, these are the spellings.
+// were written; the contract names the behavior, these are the spellings.
 //
 // - `databases::upgrade_database(&Session, &MachineSettings, awaiting_id: u64,
 //   backup_folder: Option<&str>) -> Result<DatabaseStatus, CommandError>`

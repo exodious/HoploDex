@@ -27,7 +27,7 @@ export interface CreateDatabaseDialogProps {
 
 /** Creates a database protected by a passphrase the user chooses (003 FR-003,
  * FR-004, FR-009), saying before it exists where it and its backups will be
- * (003 FR-024). The passphrase and the acknowledgement are asked for in the
+ * (003 FR-024). The passphrase and the acknowledgment are asked for in the
  * native dialog **Create database…** opens, never in the page (amended
  * 2026-11-04 to 003 contracts/ui-databases.md §2). */
 export function CreateDatabaseDialog({

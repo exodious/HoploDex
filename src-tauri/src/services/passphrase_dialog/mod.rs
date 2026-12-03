@@ -31,7 +31,7 @@ pub use native::NativeDialog;
 use crate::services::passphrase::Passphrase;
 use crate::session::{Session, SessionId};
 
-/// The 003 FR-004 acknowledgement, ticked in the dialog that creates a
+/// The 003 FR-004 acknowledgment, ticked in the dialog that creates a
 /// database.
 pub const ACKNOWLEDGEMENT: &str = "I have stored this passphrase somewhere safe. If it is \
      forgotten, nobody, including HoploDex, can open this database or recover the collection.";
@@ -172,7 +172,7 @@ pub trait DialogWindow: Send {
 pub trait PassphraseDialog: Send + Sync {
     /// Puts the dialog for `request` up, modal to the main window with the
     /// focus in its first field, and returns at once: what the user does
-    /// arrives on `events`, an [`Event::Cancelled`] included when the window
+    /// arrives on `events`, an [`Event::Canceled`] included when the window
     /// goes away by any other route. `Err` when it can't be shown.
     fn open(
         &self,

@@ -5,7 +5,7 @@
 //! `attach` then reaches the web view's COM interfaces through Tauri's
 //! `with_webview` (`webview2-com`, the crate wry uses), on the main thread,
 //! and sets what 007 research.md §6-§10 ask of Edge: the request filter, the PDF
-//! toolbar without Save, Save As and Print, Save As cancelled, a context menu
+//! toolbar without Save, Save As and Print, Save As canceled, a context menu
 //! of Copy only, the browser accelerator keys and developer tools off, and
 //! `AcceleratorKeyPressed` for Escape, F6 and key activity. Each interface is
 //! queried first, and one the installed runtime lacks refuses the surface
@@ -207,7 +207,7 @@ fn configure(
             )
             .map_err(err)?;
 
-        // Save As is cancelled, whatever raised it.
+        // Save As is canceled, whatever raised it.
         webview25
             .add_SaveAsUIShowing(
                 &SaveAsUIShowingEventHandler::create(Box::new(|_, args| {

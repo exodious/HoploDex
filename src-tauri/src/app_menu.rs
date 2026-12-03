@@ -81,7 +81,7 @@ mod tests {
         assert_eq!(ABOUT_REQUESTED, "app:about-requested");
     }
 
-    // 010 US1-7: the replaced item is recognised by the text muda gives the
+    // 010 US1-7: the replaced item is recognized by the text muda gives the
     // predefined About item, whatever name the running application has.
     #[test]
     fn the_default_about_item_text_is_recognised() {

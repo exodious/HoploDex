@@ -86,7 +86,7 @@ pub fn open(
 }
 
 /// [`open`], calling `on_opened` with the database's id once it is installed,
-/// before a lock that came meanwhile is honoured: what the passphrase opened
+/// before a lock that came meanwhile is honored: what the passphrase opened
 /// is saved for even when it locks at once (003 FR-018).
 pub fn open_then(
     session: &Session,
@@ -174,7 +174,7 @@ pub(crate) fn honour_locks(
 }
 
 /// The refusal of an open, create or restore whose database was locked as
-/// soon as it was installed ([`honour_locks`]).
+/// soon as it was installed ([`honor_locks`]).
 fn locked_meanwhile(reason: CloseReason) -> CommandError {
     let why = match reason {
         CloseReason::Sleep => "the computer went to sleep",

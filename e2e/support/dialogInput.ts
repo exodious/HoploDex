@@ -181,7 +181,7 @@ const CORNER_INSET = 32;
 
 /** A point on the screen inside the main window, near its bottom-left corner,
  * which no OS's passphrase dialog covers: macOS's sheet hangs from the top
- * middle, and GTK's and Windows' dialogs are centred on the window. Call it
+ * middle, and GTK's and Windows' dialogs are centered on the window. Call it
  * while no dialog is up: on Linux the page must see the pointer, and on
  * Windows the window is brought to the front. */
 export async function mainWindowCorner(): Promise<ScreenPoint> {
@@ -213,7 +213,7 @@ export async function clickScreen(point: ScreenPoint) {
 const ACKNOWLEDGEMENT =
   "I have stored this passphrase somewhere safe. If it is forgotten, nobody, including HoploDex, can open this database or recover the collection.";
 
-/** Ticks the create dialog's acknowledgement, with the focus in its
+/** Ticks the create dialog's acknowledgment, with the focus in its
  * confirmation field: Tab past Show passphrases to it, then Space, on Linux and
  * Windows. macOS moves the focus between text fields only, unless the user
  * turned on full keyboard access, so there it is pressed through the

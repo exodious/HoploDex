@@ -1242,7 +1242,7 @@ describe("What the chooser knows about the selected database (003 FR-040)", () =
 // 009 contracts/ui.md §1-§4 and §8. The chooser asks the question and shows
 // the progress; the session (`SessionState.upgradeDatabase`, like
 // `openDatabase`) sends `upgrade_database` and, once it answers, opens the
-// database. Cancelling is `databasesService.cancelUpgrade`, which needs no
+// database. Canceling is `databasesService.cancelUpgrade`, which needs no
 // session.
 describe("DatabaseChooser and an upgrade (009 US3)", () => {
   const BACKUPS = "/home/sam/Documents/HoploDex/HoploDex backups";
@@ -1369,7 +1369,7 @@ describe("DatabaseChooser and an upgrade (009 US3)", () => {
     expect(session.upgradeDatabase).toHaveBeenCalledExactlyOnceWith(7);
   });
 
-  // 009 FR-010: nothing was written, so cancelling leaves no trace.
+  // 009 FR-010: nothing was written, so canceling leaves no trace.
   it.each([
     [
       "Cancel",

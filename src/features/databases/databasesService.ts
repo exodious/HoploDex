@@ -74,7 +74,7 @@ export interface OpenOptions {
 
 /** Opens the database at `path` with the passphrase saved on this computer,
  * or with one the backend asks for in the native dialog, which stays up
- * until it opens the database or is cancelled (`PASSPHRASE_CANCELLED`, or
+ * until it opens the database or is canceled (`PASSPHRASE_CANCELED`, or
  * the last refusal after a wrong one). */
 export function openDatabase(path: string, options: OpenOptions = {}): Promise<DatabaseStatus> {
   return invoke<DatabaseStatus>("open_database", {
@@ -209,7 +209,7 @@ export function checkBackup(
 }
 
 /** Lets go of a checked backup and the passphrase kept for it: the restore's
- * confirmation was cancelled. */
+ * confirmation was canceled. */
 export function dropBackupCheck(checkId: number): Promise<null> {
   return invoke<null>("drop_backup_check", { checkId });
 }

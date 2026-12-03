@@ -51,7 +51,7 @@ async function closeDatabaseSettings() {
   await $('[role="dialog"]').waitForExist({ reverse: true });
 }
 
-/** Whether the "Open documents" radio labelled `label` is the checked one. */
+/** Whether the "Open documents" radio labeled `label` is the checked one. */
 async function openingChecked(label: string): Promise<boolean> {
   return browser.execute((wanted: string) => {
     const input = [

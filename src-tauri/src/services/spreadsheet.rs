@@ -1123,7 +1123,7 @@ pub fn write_workbook(
     workbook.save_to_writer(out).map_err(|e| export_error("Failed saving the export file", e))
 }
 
-/// The rows of one recognised table, or a workbook's sheet that is no table
+/// The rows of one recognized table, or a workbook's sheet that is no table
 /// and was skipped (018 FR-009).
 #[derive(Debug)]
 pub enum TableRows {
@@ -1135,7 +1135,7 @@ pub enum TableRows {
     Skipped(NotATable),
 }
 
-/// Which table a sheet is (006 contracts/spreadsheet-format.md "Recognising a
+/// Which table a sheet is (006 contracts/spreadsheet-format.md "Recognizing a
 /// table on import"; 016 FR-007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableKind {
@@ -1146,7 +1146,7 @@ pub enum TableKind {
     StorageLocations,
 }
 
-/// A recognised table and where it was read from: the file, and the sheet of
+/// A recognized table and where it was read from: the file, and the sheet of
 /// a workbook that holds several, kept apart as 008 contracts/tauri-commands.md
 /// keeps `details.file` and `details.sheet`.
 #[derive(Debug)]

@@ -293,7 +293,7 @@ pub struct SessionInner {
     /// A close under way, and whether a sleep or shutdown has turned it
     /// immediate (003 data-model.md "Session states and transitions").
     closing: Mutex<Closing>,
-    /// Signalled when a close under way finishes.
+    /// Signaled when a close under way finishes.
     closing_changed: Condvar,
     /// The threads deleting closed restore sources' copies, kept so a close
     /// or shutdown can wait for them: a process that exits while one still

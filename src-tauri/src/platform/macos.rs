@@ -184,7 +184,7 @@ pub fn spawn(sender: Sender<SystemEvent>) -> bool {
 /// own: posting the real ones would lock every HoploDex running on the
 /// computer, and write their pending changes to their databases.
 pub fn observe_notifications(sender: Sender<SystemEvent>, locked: &str, unlocked: &str) {
-    // Kept for the life of the process: the centres don't retain observers.
+    // Kept for the life of the process: the centers don't retain observers.
     // SAFETY: leaked, so valid for the life of the process.
     let observer: &'static Observer = unsafe { &*Retained::into_raw(Observer::new(sender)) };
     let observer: &AnyObject = observer;
@@ -239,7 +239,7 @@ pub enum Termination {
     /// Not yet: the hook has promised to call [`reply_to_terminate`] once it
     /// is done (NSTerminateLater). A log out waits for the reply, so the
     /// close happens before the process goes, and the log out isn't
-    /// cancelled.
+    /// canceled.
     Later,
 }
 
@@ -276,7 +276,7 @@ const SYSTEM_QUIT_REASONS: [[u8; 4]; 7] =
 /// Who is behind a quit, from its `kAEQuitReason` (none for a key press or
 /// an event without one). The race this settles: the power-off notice only
 /// queues an event for the system-events thread, which sets `OS_ENDING` later,
-/// so a `terminate:` can arrive first, and cancelling it would cancel the
+/// so a `terminate:` can arrive first, and canceling it would cancel the
 /// user's log out ("HoploDex interrupted log out") and skip 003 FR-039.
 pub fn quit_source(reason: Option<u32>, power_off_noticed: bool) -> QuitSource {
     let by_reason = reason
@@ -414,7 +414,7 @@ fn add_terminate_hook(
 /// returns `Cancel` (the quit then comes back through `quit_application`,
 /// which exits with a code through `stop:`, not `terminate:`); for the OS
 /// ending the session (003 FR-039) it returns `Later`, closes off the main thread
-/// and calls [`reply_to_terminate`], never cancelling the log out.
+/// and calls [`reply_to_terminate`], never canceling the log out.
 ///
 /// Call it once the event loop has been created (it sets the delegate) and
 /// before it runs. Returns false, with a warning logged, when there is no
@@ -478,7 +478,7 @@ mod tests {
         let (sender, events) = mpsc::channel();
         observe_notifications(sender, "unused.locked", "unused.unlocked");
 
-        // NSWorkspace's centre is the process's own, so posting to it reaches
+        // NSWorkspace's center is the process's own, so posting to it reaches
         // only this test. It delivers at once, on this thread.
         // SAFETY: posts a notice with no object.
         unsafe {
@@ -585,7 +585,7 @@ mod tests {
             let null: *mut AnyObject = std::ptr::null_mut();
             unsafe { msg_send![delegate, applicationShouldTerminate: null] }
         };
-        // A user's quit (no Apple Event is being handled) is cancelled.
+        // A user's quit (no Apple Event is being handled) is canceled.
         assert_eq!(terminate(&delegate), TERMINATE_CANCEL);
         assert_eq!(asked.load(Ordering::SeqCst), 1);
         // The power-off notice makes the next one the OS's: NSTerminateLater,

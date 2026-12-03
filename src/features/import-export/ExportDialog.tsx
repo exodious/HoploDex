@@ -119,7 +119,7 @@ function currentResults({
 /** Export to a spreadsheet plus sibling folders of original photos and
  * documents in a single action (001 US5, FR-018, SC-005; 025 FR-001). It opens once the counts and the
  * disclosure are read, so the note that names them is in its first frame and
- * the centred dialog doesn't move when they arrive (#116). */
+ * the centered dialog doesn't move when they arrive (#116). */
 export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) {
   const sessionScope = useSessionScope();
   const { firearms } = useCollection();

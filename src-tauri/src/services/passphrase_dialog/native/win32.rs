@@ -587,7 +587,7 @@ impl State {
             self.cancel.set(cancel);
             y += button_h + margin;
 
-            // The window around that client area, centred on the owner.
+            // The window around that client area, centered on the owner.
             let mut frame = RECT { left: 0, top: 0, right: width + 2 * margin, bottom: y };
             AdjustWindowRectEx(
                 &mut frame,

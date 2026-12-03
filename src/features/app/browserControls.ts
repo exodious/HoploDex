@@ -36,7 +36,7 @@ export interface KeyRule {
   /** Only when focus isn't in editable text (⌘←/→ move the caret there). */
   outsideEditableText?: boolean;
   /** The page's own handler still gets the key. Ctrl/⌘+F is the search
-   * shortcut (`useSearchShortcut`): the web view's find is cancelled, the
+   * shortcut (`useSearchShortcut`): the web view's find is canceled, the
    * app's is not. */
   reachesApp?: boolean;
 }
@@ -127,7 +127,7 @@ export function ruleFor(
   );
 }
 
-/** Whether `event`'s chord is cancelled on `platform`. */
+/** Whether `event`'s chord is canceled on `platform`. */
 export function blocksKey(platform: Platform, event: KeyChord, inEditableText: boolean): boolean {
   return ruleFor(platform, event, inEditableText) !== undefined;
 }

@@ -54,7 +54,7 @@ const NEW = "copper heron tablet violin";
 
 const disabled = (view: DialogView) => !view.ready;
 
-/** Clicks the button labelled `label` without waiting for the app to settle:
+/** Clicks the button labeled `label` without waiting for the app to settle:
  * the command it sends waits for the dialog, so it is busy until answered. */
 async function pressButton(label: string) {
   const button = await $(`button=${label}`);
@@ -219,7 +219,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
       "the mismatch after the pause",
     );
     await shotScreen("dialog-create-mismatch");
-    // Put right, the problem goes at once; the acknowledgement is still due.
+    // Put right, the problem goes at once; the acknowledgment is still due.
     step = logMark();
     await typeInDialog(PASSPHRASE.slice(-1));
     await waitForView(
@@ -229,7 +229,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
     );
     // The One Enter rule (#44): Enter does nothing while the button is
     // disabled. (Last, as on macOS it also selects the field's text, so a key
-    // after it would replace what was typed: the platform's own behaviour.)
+    // after it would replace what was typed: the platform's own behavior.)
     step = logMark();
     await pressInDialog("Return");
     await browser.pause(700);

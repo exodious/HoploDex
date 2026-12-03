@@ -23,7 +23,7 @@ function reducedMotion(): boolean {
 }
 
 /**
- * The database chooser's catalogue plate (issue #23): the hoplon with its
+ * The database chooser's catalog plate (issue #23): the hoplon with its
  * owl and the firearm drawings, drawn in stroke by stroke when the chooser
  * opens, then cycling through the drawings until a database is opened.
  * Decorative only: hidden from assistive technology, and from the pointer

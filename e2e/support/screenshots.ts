@@ -143,7 +143,7 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
   await browser.execute(() => document.getElementById("hd-screenshot-freeze")?.remove());
 }
 
-/** Switches the colour mode through the top bar's toggle, which the
+/** Switches the color mode through the top bar's toggle, which the
  * collection and the chooser both have. With neither on the page (the pending
  * changes dialog over nothing, when the changes can't be resumed here) it sets
  * `data-theme` as `applyTheme` does, so that shot is taken in both modes too. */

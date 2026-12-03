@@ -57,7 +57,7 @@ fn get(world: &Fixture, url: &str) -> Response<Vec<u8>> {
     protocol_handler::handle(&world.session, surface::LABEL, &request)
 }
 
-/// The protocol handler, asked for `url` by the web view labelled `label`.
+/// The protocol handler, asked for `url` by the web view labeled `label`.
 fn get_from(world: &Fixture, label: &str, url: &str) -> Response<Vec<u8>> {
     let request = Request::builder().method("GET").uri(url).body(Vec::new()).unwrap();
     protocol_handler::handle(&world.session, label, &request)

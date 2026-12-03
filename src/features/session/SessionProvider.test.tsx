@@ -168,7 +168,7 @@ describe("SessionProvider (003 US1)", () => {
     // Nothing is open to lock, so the dialog has only its close button.
     expect(screen.queryByRole("button", { name: "Lock now" })).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Close" })).toBeInTheDocument();
-    // The passphrase and the acknowledgement are the native dialog's.
+    // The passphrase and the acknowledgment are the native dialog's.
     await user.click(screen.getByRole("button", { name: "Create database…" }));
 
     expect(await screen.findByText("Collection shell")).toBeInTheDocument();

@@ -124,7 +124,7 @@ impl CommandError {
         .with_details((!details.is_empty()).then_some(Value::Object(details)))
     }
 
-    /// The passphrase dialog was cancelled, or the system took it down,
+    /// The passphrase dialog was canceled, or the system took it down,
     /// before anything was tried (amended 2026-11-04 to 003 FR-007).
     pub fn passphrase_cancelled() -> Self {
         Self::new("PASSPHRASE_CANCELLED", "No passphrase was entered. Nothing has been changed.")

@@ -541,7 +541,7 @@ export function AccessoryForm({
     kinds.failed && !errorFor("accessoryKindId") ? `${KIND_HINT} ${KIND_LIST_FAILED}` : KIND_HINT;
 
   // Closing or quitting asks about unsaved input first (003 FR-010),
-  // and a lock keeps it (003 FR-039), labelled with the accessory's name (006 FR-027).
+  // and a lock keeps it (003 FR-039), labeled with the accessory's name (006 FR-027).
   const ownKindName = kinds.kinds.find((kind) => kind.id === ownKindId)?.name ?? "Accessory";
   // 014 FR-002, FR-019: one comparison for the markers, Save, the quit
   // question and the pending changes kept at a lock.

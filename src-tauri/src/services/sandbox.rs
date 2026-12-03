@@ -381,7 +381,7 @@ impl Reach {
     }
 
     /// How far `path` is within a grant (compared after making it absolute and
-    /// normalising `.` and `..`): the longest root that holds it decides.
+    /// normalizing `.` and `..`): the longest root that holds it decides.
     ///
     /// Links are followed in the grant roots and in the path's folders above
     /// them, so `/home/someone` is judged against a grant on `/var/home/someone`
@@ -673,7 +673,7 @@ struct PortalDocument {
 
 /// `path` taken apart when it is under the Documents portal's folder
 /// (`$XDG_RUNTIME_DIR/doc/<id>/…` or `/run/user/<uid>/doc/<id>/…`). `path` is
-/// absolute and normalised.
+/// absolute and normalized.
 fn split_portal(path: &Path, runtime_dir: Option<&Path>) -> Option<PortalDocument> {
     let split_after = |doc_folder: &Path| {
         let rest = path.strip_prefix(doc_folder).ok()?;
@@ -1570,7 +1570,7 @@ mod tests {
         let ghost = l.reach("var/home/ghost", &[]);
         assert!(ghost.check(&l.root.join("home/ghost/x/a"), Need::DatabaseFolder).is_ok());
 
-        // Neighbours are still outside.
+        // Neighbors are still outside.
         for bad in ["home/other/a", "home/someone2/a", "home/a", "outside/a", "home/../outside/a"] {
             let err = reach.check(&l.root.join(bad), Need::DatabaseFolder).unwrap_err();
             assert_eq!(err.code, "LOCATION_OUT_OF_REACH", "{bad}");

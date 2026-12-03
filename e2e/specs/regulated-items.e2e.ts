@@ -12,7 +12,7 @@ import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 /**
  * End-to-end coverage of 005 SC-001, US2-1, US2-2 and US2-5: a Suppressor is
  * added and registered from the keyboard alone, as real key events through the
- * X server, since the suggestion list's and menu's focus behaviour is
+ * X server, since the suggestion list's and menu's focus behavior is
  * WebKitGTK's to get right and WebDriver's own keys don't pass through GTK. See
  * docs/development/real-input.md.
  *
@@ -55,7 +55,7 @@ async function typeReal(text: string) {
   }
 }
 
-/** Presses Tab until the field labelled `label` has focus. */
+/** Presses Tab until the field labeled `label` has focus. */
 async function tabTo(label: string) {
   for (let step = 0; step < 20; step++) {
     if ((await focusedFieldLabel()) === label) return;

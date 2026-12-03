@@ -357,7 +357,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
   }
 
   /** Opens `row` with the saved passphrase, or with one the native dialog
-   * asks for. Cancelling that dialog leaves the row as it was. */
+   * asks for. Canceling that dialog leaves the row as it was. */
   async function openRow(
     row: ChooserRow,
     options: { useSaved?: boolean; remember?: boolean; takingOver?: boolean } = {},

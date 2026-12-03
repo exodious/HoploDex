@@ -375,7 +375,7 @@ pub fn copy_chunked(
 
 /// An `e2e` build waits `HOPLODEX_E2E_COPY_DELAY_MS` before each chunk of a
 /// copy, each file of a move of backups and a passphrase change's export, or
-/// until `cancelled`, so a spec can send a sleep while a backup, passphrase
+/// until `canceled`, so a spec can send a sleep while a backup, passphrase
 /// change, restore or move of backups runs (003 US6-4c, FR-037), which on a
 /// test database is otherwise over too soon. A missing or unparsable value
 /// waits for nothing. No other build reads it.

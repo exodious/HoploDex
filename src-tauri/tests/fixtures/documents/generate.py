@@ -176,7 +176,7 @@ def make_tiffs():
             first = False
         with open(p("four.tif"), "rb") as f:
             out("four-pages-mixed.tif", f.read())
-        # A single page: LZW, colour.
+        # A single page: LZW, color.
         with open(p("page1.tif"), "rb") as f:
             out("one-page.tif", f.read())
 
@@ -607,7 +607,7 @@ def make_scan_pdf(path, pages=10, dpi=300):
             args += ink(150, 2000) + rule(120, 2010, 760, 2010, 2) + text(120, 2050, "Seller's signature", 10, serif)
             args += ink(960, 2000) + rule(930, 2010, 1580, 2010, 2) + text(930, 2050, "Buyer's signature", 10, serif)
             args += text(1450, 2150, f"Page {n} of {pages}", 9, serif)
-            # What a flatbed does: a slight skew, soft edges, paper grain, grey.
+            # What a flatbed does: a slight skew, soft edges, paper grain, gray.
             args += ["-background", "white", "-rotate", f"{0.25 * (1 if n % 2 else -1)}",
                      "-gravity", "center", "-crop", f"{width}x{height}+0+0", "+repage",
                      "-blur", f"0x{0.9 * k / 1.5:.2f}", "-attenuate", "0.45", "+noise", "Gaussian",

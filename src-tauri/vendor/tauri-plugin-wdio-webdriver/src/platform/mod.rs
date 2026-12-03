@@ -45,7 +45,7 @@ pub struct WebviewHandle<R: Runtime> {
 }
 
 impl<R: Runtime> WebviewHandle<R> {
-    /// The web view labelled `label`, wherever its window holds others or not.
+    /// The web view labeled `label`, wherever its window holds others or not.
     pub fn find(app: &tauri::AppHandle<R>, label: &str) -> Option<Self> {
         use tauri::Manager;
         app.get_webview(label).map(Self::from_webview)

@@ -727,7 +727,7 @@ pub mod ops {
         )
     }
 
-    /// [`export_collection`], checking `is_cancelled` between rows. An
+    /// [`export_collection`], checking `is_canceled` between rows. An
     /// export that stops or fails removes what it made and nothing else; a
     /// stop fails with `OPERATION_STOPPED` (003 FR-037).
     ///
@@ -3788,7 +3788,7 @@ pub mod ops {
 
     /// [`import_collection`] on the tables the files hold, already read
     /// (`import_reader::read_files`, outside the session's lock), checking
-    /// `is_cancelled` between rows and
+    /// `is_canceled` between rows and
     /// reporting to `record_imported` how many rows are saved, after each
     /// commit. Rows are committed [`IMPORT_BATCH_ROWS`] at a time, and each
     /// is saved whole or not at all; a stop commits the rows before it, so it
@@ -4031,7 +4031,7 @@ pub mod ops {
         )
     }
 
-    /// [`resolve_import_conflicts`], checking `is_cancelled` before each
+    /// [`resolve_import_conflicts`], checking `is_canceled` before each
     /// conflict, and reporting to `record_saved` the number of records saved
     /// so far (each overwrite and duplicate), after each commit. They are
     /// committed [`IMPORT_BATCH_ROWS`] at a time, and each is saved whole or

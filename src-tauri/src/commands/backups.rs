@@ -1552,7 +1552,7 @@ pub async fn restore_backup(
 }
 
 /// Lets go of the backup `check_backup` checked, and the passphrase it kept:
-/// the restore's confirmation was cancelled.
+/// the restore's confirmation was canceled.
 #[tauri::command]
 pub async fn drop_backup_check(
     check_id: u64,

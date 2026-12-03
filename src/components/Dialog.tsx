@@ -39,7 +39,7 @@ export interface DialogProps {
   children: ReactNode;
 }
 
-/** Shared dialog shell (focus trap, Escape-to-close, ARIA labelling via
+/** Shared dialog shell (focus trap, Escape-to-close, ARIA labeling via
  * Radix) — no screen builds its own modal. Header and footer stay put
  * while a long body scrolls, so a form's Save is always in reach. While a
  * database is open, the header also has a lock button beside the close

@@ -332,7 +332,7 @@ fn creating_refuses_the_name_or_folder_before_asking_for_a_passphrase() {
 }
 
 /// 003 FR-003, FR-004: the dialog asks for the new passphrase twice, with the
-/// strength hint and the acknowledgement, and the database opens with it.
+/// strength hint and the acknowledgment, and the database opens with it.
 #[test]
 fn creating_asks_for_a_new_passphrase_and_opens_with_it() {
     let world = World::new();

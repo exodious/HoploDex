@@ -330,7 +330,7 @@ function RestoreForm({
         open={confirming}
         onOpenChange={(open) => {
           setConfirming(open);
-          // Cancelled: the passphrase kept for the restore goes now.
+          // Canceled: the passphrase kept for the restore goes now.
           if (!open && checkId.current !== null) {
             void databasesService.dropBackupCheck(checkId.current);
             checkId.current = null;

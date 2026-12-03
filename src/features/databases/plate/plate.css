@@ -1,4 +1,4 @@
-/* The chooser's catalogue plate (PlateArt.tsx). Lines keep their weight
+/* The chooser's catalog plate (PlateArt.tsx). Lines keep their weight
    through each group's scale with --u (1 / the group's scale): strokes are
    plain, never non-scaling, because with vector-effect: non-scaling-stroke
    Firefox, WebKit and Safari each dash a line in different units, and the

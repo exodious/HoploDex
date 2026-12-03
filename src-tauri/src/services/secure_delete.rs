@@ -3,7 +3,7 @@
 //! unlink it, so a decrypted copy of an attachment, or an old database file
 //! or backup, doesn't linger in freed disk blocks. One zero-fill pass is all
 //! that can be promised (journaling and copy-on-write filesystems and SSD
-//! wear-levelling may keep older blocks), which is why callers treat this
+//! wear-leveling may keep older blocks), which is why callers treat this
 //! as "where the OS supports it".
 
 use std::cell::Cell;

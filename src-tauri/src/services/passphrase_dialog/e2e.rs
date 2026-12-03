@@ -9,7 +9,7 @@
 //!
 //! An answer line: `{"passphrase": "…"}`, with `"current"` for a change,
 //! `"confirmation"` when it should differ from the passphrase and
-//! `"acknowledged": false` to leave the acknowledgement unticked; or
+//! `"acknowledged": false` to leave the acknowledgment unticked; or
 //! `{"cancel": true}`. With nothing queued the dialog cancels.
 
 use std::io::Write;

@@ -58,7 +58,7 @@
   height: calc(100vh - var(--topbar-height) - 1px);
 }
 
-/* Too narrow for both: the plate goes, and the list is centred as before. */
+/* Too narrow for both: the plate goes, and the list is centered as before. */
 @media (max-width: 960px) {
   .hd-chooser__plate {
     display: none;

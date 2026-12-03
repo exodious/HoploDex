@@ -619,7 +619,7 @@ impl World {
     }
 }
 
-/// An accessory draft labelled with the accessory's name (006 FR-005, FR-027).
+/// An accessory draft labeled with the accessory's name (006 FR-005, FR-027).
 fn accessory_draft(mode: DraftMode, target_id: Option<i64>) -> Draft {
     Draft {
         label: format!("Leupold VX-5HD 3-15x44 · Optic — {}", mode.as_str()),

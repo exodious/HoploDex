@@ -52,7 +52,7 @@ afterEach(() => {
   delete (Element.prototype as { animate?: unknown }).animate;
 });
 
-// Issue #23 (the chooser's catalogue plate; no spec scenario). The real engine's
+// Issue #23 (the chooser's catalog plate; no spec scenario). The real engine's
 // animations are smoke-checked in databases.e2e.ts.
 describe("CataloguePlate", () => {
   it("is decoration only, hidden from assistive technology", () => {

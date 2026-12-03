@@ -28,7 +28,7 @@ use crate::session::Session;
 /// The main window's label, the only one whose drops are recorded.
 pub const MAIN_WINDOW: &str = "main";
 
-/// Records the files of a drop onto the window labelled `label`: a drop onto
+/// Records the files of a drop onto the window labeled `label`: a drop onto
 /// the main window, for the open session. Every other event is ignored.
 pub fn record(session: &Session, label: &str, event: &DragDropEvent) {
     if let DragDropEvent::Drop { paths, .. } = event

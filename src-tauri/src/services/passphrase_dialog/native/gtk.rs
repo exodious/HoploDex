@@ -329,7 +329,7 @@ impl Parts {
         with(texts)
     }
 
-    /// A field changed (`None`: the acknowledgement): the checks run now,
+    /// A field changed (`None`: the acknowledgment): the checks run now,
     /// and again when the typing pauses.
     fn changed(&self, field: Option<Field>) {
         let view = self.with_texts(|texts| self.controller.borrow_mut().typed(field, texts));

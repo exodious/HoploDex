@@ -141,7 +141,7 @@ describe("FirearmForm origin control (002 US1)", () => {
 
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText("Discard importer and original marks?")).toBeInTheDocument();
-    // Cancelling keeps everything, including the origin.
+    // Canceling keeps everything, including the origin.
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("radio", { name: /^Imported/ })).toBeChecked();
     expect(screen.getByLabelText("Country of manufacture")).toHaveValue("Belgium");
