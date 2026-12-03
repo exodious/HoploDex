@@ -314,6 +314,31 @@ describe("GroupedTable windowing (issue #109)", () => {
     expect(top).toBeCloseTo(-20, 0);
   });
 
+  it("stays at the end when rows above the view are removed there, since the page being shorter already moved it", async () => {
+    clamped = true;
+    const before = [
+      { key: "a", title: "Alpha", rows: items(0, 200) },
+      { key: "b", title: "Beta", rows: items(200, 400) },
+    ];
+    const { rerender } = render(table(before));
+    await scrollTo(HEAD + 2 * TITLE + 400 * ROW - VIEWPORT);
+    await waitFor(() => expect(screen.getByText("Item 399")).toBeInTheDocument());
+
+    rerender(
+      table([
+        { key: "a", title: "Alpha", rows: items(100, 200) },
+        { key: "b", title: "Beta", rows: items(200, 400) },
+      ]),
+    );
+
+    // The end of the page, now a hundred rows shorter, and the last row in view.
+    await act(async () => {});
+    expect(scrolled).toBe(HEAD + 2 * TITLE + 300 * ROW - VIEWPORT);
+    const last = screen.getByText("Item 399").closest("tr")!.getBoundingClientRect();
+    expect(last.bottom).toBeLessThanOrEqual(VIEWPORT);
+    expect(last.top).toBeGreaterThanOrEqual(0);
+  });
+
   it("follows the rows when the list is replaced by a shorter one", async () => {
     const { rerender } = render(table([{ key: "All", title: "All", rows: items(0, 1000) }]));
     await scrollTo(HEAD + TITLE + 900 * ROW);
