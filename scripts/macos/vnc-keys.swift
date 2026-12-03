@@ -11,7 +11,7 @@
 // So a connection can be made while the screen is unlocked and typed into
 // once it locks: twice in five tries, the VM stopped at a new connection to
 // its locked screen. Both passwords come on stdin, never on the command line.
-// Only printable ASCII is typed; a tab types Tab.
+// Only printable ASCII is typed.
 import CommonCrypto
 import Foundation
 
@@ -101,7 +101,6 @@ while let line = readLine() {
   sleep(1)
   for scalar in line.unicodeScalars {
     switch scalar {
-    case "\t": press(0xff09) // Tab
     case " "..."~": press(scalar.value, shift: shifted.contains(scalar)) // ASCII keysyms are the characters
     default: fail("can't type a character outside printable ASCII")
     }

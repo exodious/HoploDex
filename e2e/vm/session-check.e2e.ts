@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { detachedLauncher, leaveAppRunning, relaunchApp } from "../support/app";
+import { crashLinesIn, detachedLauncher, leaveAppRunning, relaunchApp } from "../support/app";
 import { lockScreen, logOutAfter, screenIsLocked } from "../support/macInput";
 import { sandboxPath, sessionCheckRun } from "../support/sandbox";
 import {
@@ -133,7 +133,10 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
   }
 
   if (run === "after-logout") {
-    it("opens with the input the real log out kept (003 US6-6a)", async () => {
+    it("opens with the input the real log out kept, the app having logged no crash (003 US6-6a)", async () => {
+      expect(crashLinesIn(fs.readFileSync(path.join(sandboxPath()!, "app.log"), "utf-8"))).toEqual(
+        [],
+      );
       await waitForChooser();
       expect(await selectedChooserRow()).toBe(NAME);
       await resumeKept(NOTES.logout);

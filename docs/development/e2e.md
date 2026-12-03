@@ -221,7 +221,9 @@ What it can see differs by OS:
 The Flatpak check isn't covered: its app's output goes to a log file, and some
 of its tests end the sandbox themselves. Nor are the quit cleanup scripts, which
 start the app on their own. `npm run session` passes the lines on and fails
-nothing.
+nothing. The macOS VM's log out check (`e2e/vm/session-check.e2e.ts`) leaves its
+app's output in a log, and the run after it fails on a crash line there
+(`crashLinesIn`); how that app ended isn't seen.
 
 ## Quit cleanup
 

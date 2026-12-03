@@ -180,8 +180,9 @@ export const binaryLauncher: Launcher = {
  * this run, in a session of its own with its output in the file `log`, so it
  * can outlive the run ({@link leaveAppRunning}): no hang-up when the terminal
  * running the tests closes, and no write to a pipe nobody reads. The crash
- * check doesn't see it. For the macOS VM's log out check
- * (`e2e/vm/session-check.e2e.ts`), which leaves the app for loginwindow to quit. */
+ * check doesn't see it: the run after it reads the log ({@link crashLinesIn}).
+ * For the macOS VM's log out check (`e2e/vm/session-check.e2e.ts`), which
+ * leaves the app for loginwindow to quit. */
 export function detachedLauncher(log: string): Launcher {
   return {
     start: () => {
@@ -217,6 +218,13 @@ const CRASH_LINES = [
   /\bmalloc: (\*\*\* error|Heap corruption detected|double free)/,
 ];
 
+const isCrashLine = (line: string) => CRASH_LINES.some((crash) => crash.test(line));
+
+/** The crash lines in `text`, the log of an app {@link detachedLauncher} started. */
+export function crashLinesIn(text: string): string[] {
+  return text.split("\n").filter(isCrashLine);
+}
+
 /**
  * The crash check (#166 follow-up), for an app whose standard error is piped
  * (the binary's; the Flatpak's goes to its log). It passes that on to this
@@ -229,7 +237,7 @@ function watchForCrashes(child: ChildProcess) {
   if (!child.stderr) return;
   createInterface({ input: child.stderr }).on("line", (line) => {
     process.stderr.write(`${line}\n`);
-    if (CRASH_LINES.some((crash) => crash.test(line))) state.crashes.push(line);
+    if (isCrashLine(line)) state.crashes.push(line);
   });
   child.once("exit", (code, signal) => {
     if (code === 0 || (signal === "SIGKILL" && state.killed.has(child))) return;
