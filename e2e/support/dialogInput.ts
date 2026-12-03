@@ -140,8 +140,8 @@ export async function pressInDialog(key: DialogKey) {
  * the primary button), then Space. On macOS through the accessibility tree, as
  * VoiceOver would. On Windows with a real click in its middle, the button
  * found by its control id; the dialog is in front, as it comes up. With more
- * than one worker another's app can be at that point, so there the button
- * itself is sent BM_CLICK ({@link canClickScreen}). */
+ * than one worker another's app can be at that point, so there the dialog is
+ * sent what the button sends it when clicked ({@link canClickScreen}). */
 export async function pressCancelButton() {
   if (process.platform === "linux") {
     await pressInDialog("Tab");

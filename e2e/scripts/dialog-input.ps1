@@ -13,8 +13,8 @@
 #   dialog-input.ps1 -ProcessId PID -Locate Cancel       the middle of the dialog's Cancel button,
 #                                                        found by its control id: x y on the screen,
 #                                                        as src-tauri/examples/real_input.ps1 click takes it
-#   dialog-input.ps1 -ProcessId PID -Click Cancel        click the dialog's Cancel button itself (BM_CLICK),
-#                                                        found by its control id, wherever the dialog is
+#   dialog-input.ps1 -ProcessId PID -Click Cancel        the click notice the dialog's Cancel button sends
+#                                                        it (WM_COMMAND, BN_CLICKED), active or not
 param(
     [Parameter(Mandatory)][int]$ProcessId,
     [string]$Text,
@@ -54,13 +54,16 @@ public static class DialogInput {
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
     [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
-    const uint BM_CLICK = 0x00F5;
+    const uint WM_COMMAND = 0x0111;
+    const int BN_CLICKED = 0;
 
-    /// Clicks the dialog's button `id` with BM_CLICK, sent to the button.
+    /// Sends the dialog what its button `id` sends it when clicked, which
+    /// unlike BM_CLICK doesn't need the dialog to be active.
     public static void Click(uint pid, int id) {
-        IntPtr button = GetDlgItem(Dialog(pid), id);
+        IntPtr dialog = Dialog(pid);
+        IntPtr button = GetDlgItem(dialog, id);
         if (button == IntPtr.Zero) throw new Exception("the passphrase dialog has no control " + id);
-        SendMessageW(button, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+        SendMessageW(dialog, WM_COMMAND, (IntPtr)((BN_CLICKED << 16) | id), button);
     }
 
     /// The middle of the dialog's control `id`, in physical pixels, as
