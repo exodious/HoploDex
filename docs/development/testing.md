@@ -296,7 +296,10 @@ skipped; a Mac always has a keychain. The stores and the opt-in are the OS
 keyring test's (above): a gnome-keyring-daemon on the run's private session bus
 on Linux, the throwaway default keychain on macOS, the signed-in user's
 Credential Manager on Windows, and only with the script, which sets
-`HOPLODEX_E2E_KEYCHAIN=1`. What the store holds is read with its own tools
+`HOPLODEX_E2E_KEYCHAIN=1`. On macOS the app runs with the sandbox's home, and
+macOS reads a user's keychain list from that home's own preferences: there
+the app finds no keychain at all (saving shows as unavailable), so the journey
+makes the throwaway keychain the only one, and the default, for that home. What the store holds is read with its own tools
 (`secret-tool`, `security`, `cmdkey`), and when the session ends the entries of
 the databases on the sandbox's recent list are deleted, whether it passed or
 failed. Each VM is used under its VM lock, and left as it was found.
