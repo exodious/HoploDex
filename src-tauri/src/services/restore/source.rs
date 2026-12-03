@@ -225,7 +225,7 @@ impl Candidate {
             self.backup
                 .file_name()
                 .and_then(|name| backups::made_at_of(&name.to_string_lossy()))
-                .map(|made| made.format("%Y-%m-%dT%H:%M:%S").to_string())
+                .map(|made| made.strftime("%Y-%m-%dT%H:%M:%S").to_string())
         });
         Ok(RestoreSource {
             conn,

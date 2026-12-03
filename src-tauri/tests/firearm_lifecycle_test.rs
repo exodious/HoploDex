@@ -191,12 +191,12 @@ fn deleting_a_firearm_cascades_to_its_photos_and_documents() {
 
 // --- Date rules (001 FR-003 / FR-004, US1-13, US1-14) ---
 
-fn today() -> chrono::NaiveDate {
-    chrono::Local::now().date_naive()
+fn today() -> jiff::civil::Date {
+    jiff::ZonedDateTime::now().date()
 }
 
-fn iso(date: chrono::NaiveDate) -> String {
-    date.format("%Y-%m-%d").to_string()
+fn iso(date: jiff::civil::Date) -> String {
+    date.strftime("%Y-%m-%d").to_string()
 }
 
 fn dispose_input(date: &str) -> DisposeInput {
@@ -214,7 +214,7 @@ fn scenario_13_a_future_acquisition_date_is_blocked_but_today_and_earlier_are_ac
     let db = TestDb::new();
 
     let mut future = sample_input();
-    future.acquisition_date = Some(iso(today() + chrono::Duration::days(1)));
+    future.acquisition_date = Some(iso(today() + jiff::Span::new().days(1)));
     let err = ops::create_firearm(&db.conn, &future, false, None)
         .expect_err("future date must be blocked");
     assert_eq!(err.code, "VALIDATION_ERROR");
@@ -230,13 +230,34 @@ fn scenario_13_a_future_acquisition_date_is_blocked_but_today_and_earlier_are_ac
     assert!(ops::create_firearm(&db.conn, &past, false, None).is_ok());
 }
 
+/// #197 (owner, 2026-12-03): a signed five-digit year, which chrono read as a
+/// day in the future, is no date now; a day before year 1 still reads.
+#[test]
+fn a_year_past_9999_is_not_a_date_and_one_before_year_1_still_is() {
+    let db = TestDb::new();
+
+    let mut far = sample_input();
+    far.acquisition_date = Some("+12024-01-01".into());
+    let err = ops::create_firearm(&db.conn, &far, false, None).expect_err("a five-digit year");
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(
+        err.field_errors.as_ref().unwrap().get("acquisitionDate").map(String::as_str),
+        Some("Acquisition date must be a date in YYYY-MM-DD format.")
+    );
+
+    let mut early = sample_input();
+    early.acquisition_date = Some("-0001-01-01".into());
+    let created = ops::create_firearm(&db.conn, &early, false, None).unwrap();
+    assert_eq!(created.acquisition_date.as_deref(), Some("-0001-01-01"));
+}
+
 #[test]
 fn scenario_13_a_future_acquisition_date_is_blocked_on_update_too() {
     let db = TestDb::new();
     let created = ops::create_firearm(&db.conn, &sample_input(), false, None).unwrap();
 
     let mut edited = sample_input();
-    edited.acquisition_date = Some(iso(today() + chrono::Duration::days(30)));
+    edited.acquisition_date = Some(iso(today() + jiff::Span::new().days(30)));
     let err = ops::update_firearm(&db.conn, created.id, &edited, false).expect_err("blocked");
     assert!(err.field_errors.as_ref().unwrap().contains_key("acquisitionDate"));
     assert_eq!(ops::get_firearm(&db.conn, created.id).unwrap().acquisition_date, None);
@@ -246,7 +267,7 @@ fn scenario_13_a_future_acquisition_date_is_blocked_on_update_too() {
 fn scenario_13_a_future_disposition_date_is_blocked_on_dispose_and_update() {
     let db = TestDb::new();
     let created = ops::create_firearm(&db.conn, &sample_input(), false, None).unwrap();
-    let tomorrow = iso(today() + chrono::Duration::days(1));
+    let tomorrow = iso(today() + jiff::Span::new().days(1));
 
     let err = ops::dispose_firearm(&db.conn, created.id, &dispose_input(&tomorrow))
         .expect_err("future disposition date must be blocked");

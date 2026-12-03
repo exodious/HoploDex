@@ -2,18 +2,21 @@
 //! which decides what "today" is for the once-a-day backup (003 research.md §7).
 //! The tests put a clock of their own in its place.
 
-use chrono::{DateTime, FixedOffset, Local};
+use jiff::ZonedDateTime;
+use jiff::tz::TimeZone;
 
 pub trait Clock: Send + Sync {
-    /// Now, in the computer's local time zone.
-    fn now(&self) -> DateTime<FixedOffset>;
+    /// Now, at the computer's local offset from UTC.
+    fn now(&self) -> ZonedDateTime;
 }
 
 /// The computer's clock.
 pub struct SystemClock;
 
 impl Clock for SystemClock {
-    fn now(&self) -> DateTime<FixedOffset> {
-        Local::now().fixed_offset()
+    fn now(&self) -> ZonedDateTime {
+        // Fixed at the offset in force now, as chrono's `fixed_offset` was.
+        let now = ZonedDateTime::now();
+        now.with_time_zone(TimeZone::fixed(now.offset()))
     }
 }

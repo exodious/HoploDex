@@ -667,8 +667,6 @@ fn the_over_limit_sample_is_refused_for_its_sheets() {
 /// 10:30 local for the first two, and a fixed date for the documents.
 #[test]
 fn fixed_times_stamp_the_backups_the_last_open_and_the_documents() {
-    use chrono::{DateTime, Local, Timelike};
-
     let dir = TempDir::new().unwrap();
     let paths = human_seed::seed_sandbox(dir.path(), 0, None, true);
     let machine = MachineIdentity { id: "1".repeat(32), display_name: "Test machine".into() };
@@ -694,12 +692,13 @@ fn fixed_times_stamp_the_backups_the_last_open_and_the_documents() {
         &std::fs::read(paths.config.join("machine.json")).expect("machine.json"),
     )
     .unwrap();
-    let opened = DateTime::parse_from_rfc3339(
-        machine_json["recentDatabases"][0]["lastOpenedAt"].as_str().unwrap(),
-    )
-    .unwrap()
-    .with_timezone(&Local);
-    assert_eq!(opened.date_naive(), Local::now().date_naive());
+    let opened = machine_json["recentDatabases"][0]["lastOpenedAt"]
+        .as_str()
+        .unwrap()
+        .parse::<jiff::Timestamp>()
+        .unwrap()
+        .to_zoned_datetime(jiff::tz::TimeZone::system());
+    assert_eq!(opened.date(), jiff::ZonedDateTime::now().date());
     assert_eq!((opened.hour(), opened.minute(), opened.second()), (10, 30, 0));
 
     // The database's own record of its last backup is the same moment.
@@ -715,8 +714,8 @@ fn fixed_times_stamp_the_backups_the_last_open_and_the_documents() {
 /// day-dependent "Expires in" (checked on fixed days, not today).
 #[test]
 fn the_showcase_collection_has_photos_variety_and_steady_policies() {
-    use chrono::NaiveDate;
     use hoplodex_lib::services::insurance_status::load_context_as_of;
+    use jiff::ToSpan;
 
     let dir = TempDir::new().unwrap();
     let paths = human_seed::seed_sandbox_with(
@@ -805,9 +804,9 @@ fn the_showcase_collection_has_photos_variety_and_steady_policies() {
         );
     }
 
-    let first = NaiveDate::from_ymd_opt(2026, 11, 25).unwrap();
-    let last = NaiveDate::from_ymd_opt(2028, 11, 30).unwrap();
-    for day in first.iter_days().take_while(|day| *day <= last) {
+    let first = jiff::civil::date(2026, 11, 25);
+    let last = jiff::civil::date(2028, 11, 30);
+    for day in first.series(1.day()).take_while(|day| *day <= last) {
         let context = load_context_as_of(&conn, day).unwrap();
         for status in context.policies.values() {
             assert!(

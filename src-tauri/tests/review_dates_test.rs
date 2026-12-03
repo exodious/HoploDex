@@ -22,8 +22,8 @@ use support::{TestDb, firearm};
 
 /// The local day `days` before today, `YYYY-MM-DD`.
 fn days_ago(days: i64) -> String {
-    (chrono::Local::now().date_naive() - chrono::Duration::days(days))
-        .format("%Y-%m-%d")
+    (jiff::ZonedDateTime::now().date() - jiff::Span::new().days(days))
+        .strftime("%Y-%m-%d")
         .to_string()
 }
 

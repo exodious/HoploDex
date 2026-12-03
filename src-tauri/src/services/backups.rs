@@ -9,7 +9,9 @@ use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use chrono::{DateTime, FixedOffset, NaiveDate, NaiveDateTime, Utc};
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{Timestamp, ZonedDateTime};
 use rusqlite::Connection;
 
 use crate::db::random_hex;
@@ -51,8 +53,8 @@ pub fn resolve_folder(database_path: &Path, location: &str) -> PathBuf {
 }
 
 /// `now` as the database stores times: UTC ISO-8601 to the second.
-pub fn utc_text(now: &DateTime<FixedOffset>) -> String {
-    now.with_timezone(&Utc).format("%Y-%m-%dT%H:%M:%SZ").to_string()
+pub fn utc_text(now: &ZonedDateTime) -> String {
+    now.timestamp().strftime("%Y-%m-%dT%H:%M:%SZ").to_string()
 }
 
 /// Whether a close should make a backup (003 FR-025).
@@ -79,8 +81,8 @@ pub fn is_due(
     enabled: bool,
     changes_waiting: bool,
     last_backup_at: Option<&str>,
-    now: &DateTime<FixedOffset>,
-    kept_from: impl FnOnce(NaiveDate) -> bool,
+    now: &ZonedDateTime,
+    kept_from: impl FnOnce(Date) -> bool,
 ) -> Due {
     if !enabled {
         return Due::Off;
@@ -88,10 +90,10 @@ pub fn is_due(
     if !changes_waiting {
         return Due::NothingChanged;
     }
-    let today = now.date_naive();
+    let today = now.date();
     let last_local_date = last_backup_at
-        .and_then(|last| DateTime::parse_from_rfc3339(last).ok())
-        .map(|last| last.with_timezone(now.offset()).date_naive());
+        .and_then(|last| last.parse::<Timestamp>().ok())
+        .map(|last| last.to_zoned_datetime(TimeZone::fixed(now.offset())).date());
     if last_local_date == Some(today) && kept_from(today) { Due::AlreadyToday } else { Due::Yes }
 }
 
@@ -100,11 +102,11 @@ pub fn is_due(
 /// upgrade is not one: it is never the day's backup (009 research.md §6). A folder that can't be read might
 /// still hold one, so it counts as holding one: the once-a-day limit then
 /// stands, as it did before the folder became unreadable.
-pub fn has_backup_made_on(folder: &Path, database_id: &str, date: NaiveDate) -> bool {
+pub fn has_backup_made_on(folder: &Path, database_id: &str, date: Date) -> bool {
     match list(folder, database_id) {
         Ok(listed) => {
             listed.iter().filter(|backup| backup.before_upgrade_to.is_none()).any(|backup| {
-                NaiveDateTime::parse_from_str(&backup.made_at, "%Y-%m-%dT%H:%M:%S")
+                DateTime::strptime("%Y-%m-%dT%H:%M:%S", &backup.made_at)
                     .is_ok_and(|made_at| made_at.date() == date)
             })
         }
@@ -149,14 +151,14 @@ impl BackupKind<'_> {
 /// say whose backup it is.
 pub fn backup_file_name(
     name: &str,
-    now: &DateTime<FixedOffset>,
+    now: &ZonedDateTime,
     database_id: &str,
     kind: BackupKind,
 ) -> String {
     let before = kind.before_upgrade_to().map(|v| format!(" before {v}")).unwrap_or_default();
     format!(
         "{name} {} {}{before}.{DATABASE_EXTENSION}",
-        now.format("%Y-%m-%d %H%M%S"),
+        now.strftime("%Y-%m-%d %H%M%S"),
         id8(database_id)
     )
 }
@@ -193,7 +195,7 @@ pub fn is_backup_version(text: &str) -> bool {
 /// only when what follows ` before ` is a version, and an ordinary backup's
 /// stem ends in its id, so no ordinary name is read as having the suffix,
 /// whatever the database is called (009 research.md §6).
-fn made_at_by_name(file_name: &str, id8: &str) -> Option<(NaiveDateTime, Option<String>)> {
+fn made_at_by_name(file_name: &str, id8: &str) -> Option<(DateTime, Option<String>)> {
     let stem = file_name.strip_suffix(&format!(".{DATABASE_EXTENSION}"))?;
     let (stem, before_upgrade_to) = match stem.rsplit_once(" before ") {
         Some((rest, version)) if is_backup_version(version) => (rest, Some(version.to_owned())),
@@ -208,14 +210,13 @@ fn made_at_by_name(file_name: &str, id8: &str) -> Option<(NaiveDateTime, Option<
     if !digits(date) || !digits(time) {
         return None;
     }
-    let made_at =
-        NaiveDateTime::parse_from_str(&format!("{date} {time}"), "%Y-%m-%d %H%M%S").ok()?;
+    let made_at = DateTime::strptime("%Y-%m-%d %H%M%S", format!("{date} {time}")).ok()?;
     Some((made_at, before_upgrade_to))
 }
 
 /// When the backup named `file_name` was made, by its name, whoever's it is:
 /// for the words of the dialog that asks for its passphrase.
-pub fn made_at_of(file_name: &str) -> Option<NaiveDateTime> {
+pub fn made_at_of(file_name: &str) -> Option<DateTime> {
     let stem = file_name.strip_suffix(&format!(".{DATABASE_EXTENSION}"))?;
     let stem = match stem.rsplit_once(" before ") {
         Some((rest, version)) if is_backup_version(version) => rest,
@@ -254,7 +255,7 @@ pub fn list(folder: &Path, database_id: &str) -> io::Result<Vec<BackupInfo>> {
             BackupInfo {
                 path: entry.path().to_string_lossy().into_owned(),
                 file_name,
-                made_at: made_at.format("%Y-%m-%dT%H:%M:%S").to_string(),
+                made_at: made_at.strftime("%Y-%m-%dT%H:%M:%S").to_string(),
                 size_bytes: meta.len(),
                 before_upgrade_to,
             },
@@ -386,7 +387,7 @@ pub fn stamp_backup(
     partial: &Path,
     database_id: &str,
     name: &str,
-    now: &DateTime<FixedOffset>,
+    now: &ZonedDateTime,
     kind: BackupKind,
 ) -> rusqlite::Result<()> {
     conn.execute("ATTACH DATABASE ?1 AS backup", [partial.to_string_lossy()])?;
@@ -776,7 +777,7 @@ pub struct BackupJob<'a> {
     pub need: Need,
     /// The folder is the default one, made if missing.
     pub make_folder: bool,
-    pub now: DateTime<FixedOffset>,
+    pub now: ZonedDateTime,
     /// A regular backup, or the one made before an upgrade.
     pub kind: BackupKind<'a>,
     /// Asked between chunks and before the rename: `true` stops the backup.
@@ -1360,8 +1361,10 @@ mod tests {
         assert_eq!(failure_reason(&folder, &other), LeftBehindReason::Io);
     }
 
-    fn at(rfc3339: &str) -> DateTime<FixedOffset> {
-        DateTime::parse_from_rfc3339(rfc3339).unwrap()
+    /// `rfc3339` at the offset it is written with.
+    fn at(rfc3339: &str) -> ZonedDateTime {
+        let offset = jiff::fmt::temporal::Pieces::parse(rfc3339).unwrap().to_numeric_offset();
+        rfc3339.parse::<Timestamp>().unwrap().to_zoned_datetime(TimeZone::fixed(offset.unwrap()))
     }
 
     /// 009 FR-013: the versions a backup's name may end in.
@@ -1401,7 +1404,7 @@ mod tests {
         );
         assert_eq!(regular, "Main collection 2027-01-15 093012 3f9c0a12.hoplodex");
         assert_eq!(before, "Main collection 2027-01-15 093012 3f9c0a12 before 0.2.0.hoplodex");
-        let made = NaiveDateTime::parse_from_str("2027-01-15 093012", "%Y-%m-%d %H%M%S").unwrap();
+        let made = DateTime::strptime("%Y-%m-%d %H%M%S", "2027-01-15 093012").unwrap();
         assert_eq!(made_at_by_name(&regular, "3f9c0a12"), Some((made, None)));
         assert_eq!(made_at_by_name(&before, "3f9c0a12"), Some((made, Some("0.2.0".to_owned()))));
 

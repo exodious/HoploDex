@@ -639,7 +639,7 @@ impl SessionInner {
         if id == SessionId::NONE {
             return;
         }
-        let now = self.clock.now();
+        let now = self.clock.now().timestamp();
         self.grants().record_drop(id, paths, now);
     }
 
@@ -647,7 +647,7 @@ impl SessionInner {
     /// `VALIDATION_ERROR` unless the user dropped that file in this session
     /// moments ago, before anything looks at the file.
     pub fn take_drop(&self, id: SessionId, path: &Path) -> Result<PathBuf, CommandError> {
-        let now = self.clock.now();
+        let now = self.clock.now().timestamp();
         self.grants().take_drop(id, path, now)
     }
 
@@ -844,7 +844,7 @@ impl SessionInner {
     /// restore's is new, a passphrase change's is the one it had).
     pub(crate) fn reinstalled(&self, open: &OpenDatabase) {
         self.current.store(open.session_id.get(), Ordering::SeqCst);
-        self.idle.start(open.lock_settings.clone(), self.clock.now());
+        self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());
     }
 
     pub fn events(&self) -> &dyn SessionEvents {
@@ -1067,7 +1067,7 @@ impl SessionInner {
             open.notes.restored_with_passphrase_of = kept.restored_with_passphrase_of;
             open.notes.damaged_file_kept_at = kept.damaged_file_kept_at;
         }
-        self.idle.start(open.lock_settings.clone(), self.clock.now());
+        self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());
         *self.open_path.lock().expect("session mutex poisoned") = Some(open.path.clone());
         let mut slot = self.lock();
         self.current.store(open.session_id.get(), Ordering::SeqCst);

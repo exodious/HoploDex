@@ -49,6 +49,17 @@ fn open(path: &Path, passphrase: &str) -> Result<Connection, OpenError> {
         .map(db::Opened::expect_ready)
 }
 
+/// #197: the fixture's days and times, written by chrono, read and write back
+/// byte for byte now that jiff reads them.
+#[test]
+fn the_fixtures_days_and_times_read_back_unchanged() {
+    let _serial = one_at_a_time();
+    let (_dir, copy) = copy_of_fixture();
+    let conn = open(&copy, portable_fixture::PASSPHRASE).unwrap();
+    let checked = support::assert_stored_times_read_back(&conn);
+    assert!(checked.days > 0 && checked.utc_times > 0, "{checked:?}");
+}
+
 #[test]
 fn the_fixture_opens_with_its_passphrase_and_holds_the_known_records() {
     let _serial = one_at_a_time();

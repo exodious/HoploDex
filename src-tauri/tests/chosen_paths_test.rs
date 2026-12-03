@@ -172,7 +172,7 @@ fn a_drop_goes_stale() {
     let world = World::new();
     let receipt = world.file("receipt.pdf", PDF);
     world.session.record_drop(vec![receipt.clone()]);
-    world.clock.advance(DROP_LIFETIME + chrono::Duration::seconds(1));
+    world.clock.advance(DROP_LIFETIME + jiff::SignedDuration::from_secs(1));
     refused(world.add_document(&receipt));
     assert_eq!(world.documents(), 0);
 }

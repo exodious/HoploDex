@@ -33,7 +33,7 @@ fn field_error(err: &CommandError, field: &str) -> Option<String> {
 }
 
 fn tomorrow() -> String {
-    (chrono::Local::now().date_naive() + chrono::Duration::days(1)).format("%Y-%m-%d").to_string()
+    (jiff::ZonedDateTime::now().date() + jiff::Span::new().days(1)).strftime("%Y-%m-%d").to_string()
 }
 
 #[test]
@@ -170,7 +170,7 @@ fn the_approved_date_must_be_a_date_and_not_in_the_future() {
         field_error(&err, "registrationApproved").as_deref(),
         Some("Approved date must be a date in YYYY-MM-DD format.")
     );
-    let today = chrono::Local::now().date_naive().format("%Y-%m-%d").to_string();
+    let today = jiff::ZonedDateTime::now().date().strftime("%Y-%m-%d").to_string();
     let ok = FirearmInput { registration_approved: Some(today), ..registered("3", RIFLE) };
     ops::create_firearm(&db.conn, &ok, false, None).unwrap();
 }

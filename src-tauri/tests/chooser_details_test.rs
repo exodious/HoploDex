@@ -10,7 +10,6 @@ use std::path::{Path, PathBuf};
 use std::thread;
 use std::time::Duration;
 
-use chrono::DateTime;
 use hoplodex_lib::commands::databases::ops;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{BackupSummary, CloseReason, RecentDatabase};
@@ -89,7 +88,7 @@ impl World {
         let id = entry.database_id.unwrap();
         let folder = entry.backup_folder.unwrap();
         fs::create_dir_all(&folder).unwrap();
-        let when = DateTime::parse_from_rfc3339(local).unwrap();
+        let when = support::at_offset(local);
         let file = folder.join(backups::backup_file_name(
             "Mine",
             &when,

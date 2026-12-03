@@ -40,7 +40,7 @@ columns by header, so a sheet exported before a column existed still imports,
 and one file to four can carry the tables; a workbook's sheet that is no table comes
 through as `TableRows::Skipped` and is named in the report, and a workbook with
 no table stops the import (018 FR-009, FR-013); `read_written_date` reads a
-date column's text by trying a fixed list of `chrono` patterns, and
+date column's text by trying a fixed list of `jiff` strftime patterns, and
 `parse_import_date` fails an ambiguous one or a year short of four digits (018 FR-005 to
 FR-006a); import saves the policy rows first, through
 `insurance::ops`, so the firearm and accessory rows find the policies they name;

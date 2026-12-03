@@ -204,7 +204,7 @@ pub mod ops {
         let made = backup
             .file_name()
             .and_then(|name| crate::services::backups::made_at_of(&name.to_string_lossy()))
-            .map(|made| made.format("%B %-d, %Y at %-I:%M:%S %p").to_string());
+            .map(|made| made.strftime("%B %-d, %Y at %-I:%M:%S %p").to_string());
         let message = match &made {
             _ if other => format!("Enter the passphrase of \u{201c}{name}\u{201d}."),
             Some(made) => {
@@ -270,7 +270,7 @@ pub mod ops {
     }
 
     fn today() -> String {
-        crate::services::review_dates::today().format("%Y-%m-%d").to_string()
+        crate::services::review_dates::day(crate::services::review_dates::today())
     }
 
     /// What the backup holds that the database lacks (031 FR-009): two passes

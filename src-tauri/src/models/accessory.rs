@@ -277,7 +277,7 @@ pub fn validate_accessory_input(
     );
 
     // Judged against the user's local date, not UTC.
-    let today = chrono::Local::now().date_naive();
+    let today = crate::services::review_dates::today();
     check_dates_and_disposition(
         &DispositionFields {
             noun: "accessory",

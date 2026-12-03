@@ -342,14 +342,22 @@ pub mod ops {
 
     impl<'a> IdlePause<'a> {
         pub(crate) fn new(session: &'a Session) -> Self {
-            session.idle().set_paused(IdlePauseReason::NativeDialog, true, session.clock().now());
+            session.idle().set_paused(
+                IdlePauseReason::NativeDialog,
+                true,
+                session.clock().now().timestamp(),
+            );
             Self(session)
         }
     }
 
     impl Drop for IdlePause<'_> {
         fn drop(&mut self) {
-            self.0.idle().set_paused(IdlePauseReason::NativeDialog, false, self.0.clock().now());
+            self.0.idle().set_paused(
+                IdlePauseReason::NativeDialog,
+                false,
+                self.0.clock().now().timestamp(),
+            );
         }
     }
 
