@@ -95,8 +95,8 @@ here; [Test](testing.md) says when to run them.
 **Timing budgets.** A budget is an upper bound on how fast the code must
 be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,
 `011 SC-002`, `011 SC-006`, `014 SC-001`) or a named one
-(`import_reader_test`'s refusal and stop budgets). It is checked everywhere,
-CI included, best of three (each E2E job also checks the refusal budgets as
+(`import_reader_test`'s refusal and stop budgets). It is checked everywhere
+(CI included, but for the two below), best of three (each E2E job also checks the refusal budgets as
 written on the `e2e` profile:
 [Release-only tests](testing.md#release-only-tests)): a time over its budget is
 measured again, up to twice more, and the fastest kept, so a test fails only when all three tries
@@ -125,6 +125,36 @@ changes the collection the next story starts from), About's first open in
 `databases.e2e.ts` (a second open finds the notices loaded), and the
 Flatpak's sleep letting logind's delay inhibitor go within 5 s
 (`flatpak.e2e.ts`; the journey goes on from the locked database).
+
+Two E2E budgets are logged, not checked, in CI: the 10 MB PDF's 1 s
+(`007 SC-001`) and the longest scroll frame's 100 ms (`010 SC-004`). They pass
+`{ skipInCi: true }` to `expectWithinBudget`, which under CI (`CI` set) measures
+once and prints one line, to the job's log and its summary, whatever the time:
+
+```text
+Timing budget not checked in CI: 007 SC-001: a 10 MB PDF ready: budget 1000 ms, took 843 ms
+```
+
+A GitHub runner is over them in about one first try in five, and in every try
+in 3 to 5% of E2E (Linux) jobs, which is the runner's speed and not the app's,
+so a check there failed jobs that had nothing wrong. Off CI they are checked
+best of three like any budget, and the budget, its tries and its time-outs are
+unchanged. To see whether the app is getting slower, pull the series from the
+job logs, with the requirement id as the key (`010 SC-004` for the scroll):
+
+```sh
+gh run list --workflow ci.yml --branch main --status success --limit 50 \
+  --json databaseId,createdAt --jq '.[] | "\(.databaseId) \(.createdAt)"' |
+while read -r run at; do
+  job=$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "E2E (Linux)") | .databaseId')
+  gh run view "$run" --job "$job" --log 2>/dev/null |
+    grep -o 'Timing budget not checked in CI: 007 SC-001.*' | sed "s/^/$at /"
+done
+```
+
+GitHub keeps a job's log for the repository's log retention period (90 days by
+default), so that is how far back the series goes; the same lines are in each
+job's summary while the run is kept.
 
 A budget that exists to catch work growing faster than its input, such as
 the mount graph's moves or the import's spelling vote, counts the work

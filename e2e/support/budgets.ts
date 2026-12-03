@@ -18,7 +18,16 @@ export async function expectWithinBudget(
   what: string,
   budgetMs: number,
   measure: (attempt: number) => number | Promise<number>,
+  options: { skipInCi?: boolean } = {},
 ): Promise<number> {
+  if (options.skipInCi && process.env.CI) {
+    // Measured once and reported, not checked: a runner's speed isn't the app's.
+    const took = await measure(0);
+    note(
+      `Timing budget not checked in CI: ${what}: budget ${budgetMs} ms, took ${Math.round(took)} ms`,
+    );
+    return took;
+  }
   const tries = [await measure(0)];
   while (tries.length < TRIES && Math.min(...tries) > budgetMs) {
     tries.push(await measure(tries.length));
@@ -44,6 +53,11 @@ function logRetries(what: string, budgetMs: number, tries: number[], held: boole
   const line =
     `Timing budget re-measured: ${what}: budget ${budgetMs} ms, tries ${times(tries)}, ` +
     (held ? "held" : "over in every try");
+  note(line);
+}
+
+/** One line on the console and, under GitHub Actions, in the job's summary. */
+function note(line: string) {
   console.warn(line);
   const summary = process.env.GITHUB_STEP_SUMMARY;
   if (!summary) return;
