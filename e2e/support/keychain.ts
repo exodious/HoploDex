@@ -19,7 +19,8 @@ import { type Mock, gdbus, secretServiceEntries, startSecretService, stopMock } 
  *   (support/osEvents.ts), never the container's, the host's or a desktop's; its
  *   data is in the sandbox. Locked: `Secret.Service.Lock`. Missing: the daemon stopped.
  * - **macOS:** the throwaway keychain `os-keyring-test.sh` makes the default one;
- *   {@link keychainMode} refuses any other. Locked: `security lock-keychain`, whose
+ *   {@link keychainMode} refuses any other, and {@link prepareKeychainHome} makes it
+ *   the only one the app, under the sandbox's home, can find. Locked: `security lock-keychain`, whose
  *   prompt is answered Cancel through the Accessibility API.
  * - **Windows:** the signed-in user's Credential Manager (an interactive logon). It
  *   has no locked state, and is missing only for a logon that isn't interactive,
@@ -82,6 +83,31 @@ export function keychainMode(): boolean {
     }
   }
   return true;
+}
+
+/**
+ * macOS: makes the throwaway keychain the only one, and the default, for the home
+ * the app is given (HOPLODEX_E2E_HOME, support/sandbox.ts). macOS reads a user's
+ * keychain list from the home's own preferences, so under the sandbox's home the
+ * app finds no keychain at all until this, and after it none but the throwaway one.
+ */
+export function prepareKeychainHome(): void {
+  if (process.platform !== "darwin") return;
+  const home = process.env.HOPLODEX_E2E_HOME;
+  if (!home) throw new Error("HOPLODEX_E2E_HOME is unset: isolateAppData() comes first");
+  fs.mkdirSync(path.join(home, "Library", "Preferences"), { recursive: true });
+  const keychain = throwawayKeychain().path;
+  for (const args of [
+    ["list-keychains", "-d", "user", "-s", keychain],
+    ["default-keychain", "-d", "user", "-s", keychain],
+  ]) {
+    const result = spawnSync("security", args, {
+      env: { ...process.env, HOME: home },
+      encoding: "utf-8",
+      timeout: TOOL_TIMEOUT,
+    });
+    if (result.status !== 0) throw new Error(`security ${args[0]} failed: ${result.stderr}`);
+  }
 }
 
 /** Linux: starts the real Secret Service on the private session bus at `address`,

@@ -18,6 +18,7 @@ import {
 } from "./support/flatpak";
 import {
   keychainMode,
+  prepareKeychainHome,
   removeKeychainEntries,
   startKeychain,
   stopKeychain,
@@ -209,6 +210,7 @@ export const config: WebdriverIO.Config = {
     // by support/app.ts's default launcher, which is the Flatpak's under
     // HOPLODEX_E2E_FLATPAK=1.
     if (flatpakRun) await startFlatpakRun({ sandbox });
+    else if (keychainRun && process.platform === "darwin") prepareKeychainHome();
     // On Linux the locking and passphrase dialog specs' apps get private system
     // and session buses, with stand-ins for logind and the screen savers that
     // their journeys send the OS's notices from (support/osEvents.ts), never the
