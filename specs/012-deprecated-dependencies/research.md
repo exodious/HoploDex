@@ -63,7 +63,7 @@ All findings below were checked on 2026-11-01, on the dev container (`scripts/de
 - **Decision**:
   - The file is `audit-deprecated.json` at the repository root, next to `audit-ci.jsonc`.
   - It is plain JSON (Node's `JSON.parse`), with a `"//"` key that points to DEVELOPMENT.md, and an `exceptions` array. Each entry has exactly the fields FR-007 lists (data-model.md).
-  - An unknown key fails the audit, so a misspelt field can't silently do nothing.
+  - An unknown key fails the audit, so a misspelled field can't silently do nothing.
 - **Rationale**: every field can be read and checked, and there's no comment parsing. The policy prose lives in DEVELOPMENT.md (owner's answer, Clarifications 2026-11-01).
 - **Alternatives considered**: JSONC like `audit-ci.jsonc`. Rejected: it would need comment stripping in a dependency-free script for no gain, since the reason is a field.
 

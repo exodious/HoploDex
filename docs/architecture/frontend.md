@@ -72,7 +72,7 @@ activity.
 
 `features/databases/` holds the chooser, create dialog, database menu and its
 dialogs (settings, change passphrase, restore, the guide); its `plate/` is the
-chooser's animated catalogue plate, whose timing lives in `plate/timing.ts` and
+chooser's animated catalog plate, whose timing lives in `plate/timing.ts` and
 is tuned with `npm run tuner` (`tools/plate-tuner/`, see
 `docs/development/plate-and-icon.md`).
 
@@ -88,7 +88,7 @@ Shared primitives, built on Radix, live in `src/components/` and are exported
 from `index.ts` (`Menu.tsx` also has radio items, used by the collection's
 grouping menu); `Combobox.tsx` is the shared suggestion list.
 
-A dialog is centred, so one that reads data after it opens grows and moves
+A dialog is centered, so one that reads data after it opens grows and moves
 (#116): it opens through `useShownOnceLoaded` (its result is the dialog's
 `open`) once the data is in, as `ExportDialog`, `PolicyDeleteDialog` and
 `RestoreBackupDialog` do.
@@ -139,7 +139,7 @@ Insurance page's search uses too, 024),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
 row stick under the top bar; a column the narrow window drops is named
-(`narrowHidden`), not counted. Its rows are memoised, so a page keeps its
+(`narrowHidden`), not counted. Its rows are memoized, so a page keeps its
 `columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its `groups`
 and row objects the same between renders; otherwise every row drawn renders
 again, and the flow below is built again.
@@ -168,7 +168,7 @@ The pieces:
   moves rows above the view, or the tiles take a different number of columns),
   the slot that was at the top of the view goes back to its place, unless it is
   gone. A different width, or column count, drops the cache. `useFocusPin` keeps the slot that has the keyboard focus drawn, with a
-  few neighbours (so Tab and Shift+Tab have somewhere to go), since an
+  few neighbors (so Tab and Shift+Tab have somewhere to go), since an
   unmounted element loses the focus. It follows the focused row or tile by its
   key, so the pin moves with it when rows change or the tiles take a different
   number of columns, and holds while the window is in the background.

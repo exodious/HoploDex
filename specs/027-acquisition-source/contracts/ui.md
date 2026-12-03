@@ -4,7 +4,7 @@
 
 Four-column grid. Row 1: **How acquired** (`Select`, one column; "Not recorded", Bought, Traded, Gift, Inherited, Built, Other), **Acquired from** (the entry combobox, three columns; placeholder "Seller, shop, or person"). Row 2: **Date acquired**, **Price paid**, one column each.
 
-Acquired from's hint, unless a snapping note or an error shows: spec FR-005. Its suggestions, snapping note, keyboard behaviour and Enter handling are Make's (004 contracts/ui-entry.md).
+Acquired from's hint, unless a snapping note or an error shows: spec FR-005. Its suggestions, snapping note, keyboard behavior and Enter handling are Make's (004 contracts/ui-entry.md).
 
 ## Record pages
 

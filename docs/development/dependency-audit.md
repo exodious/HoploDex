@@ -58,7 +58,7 @@ anywhere and an analysis. A high one needs a mitigation or a justification.
 Record it next to the tool's config:
 
 - **npm**: an `allowlist` entry in `audit-ci.jsonc`, scoped to the dependency
-  path you analysed (`"GHSA-…|*parent>vulnerable-pkg*"`) rather than the bare
+  path you analyzed (`"GHSA-…|*parent>vulnerable-pkg*"`) rather than the bare
   advisory ID, so the same advisory arriving another way fails again.
 - **Rust**: an `ignore` entry in `src-tauri/deny.toml`, with a `reason`.
 
@@ -201,7 +201,7 @@ fails saying what it couldn't fetch. To fix a finding, move the pin to a vcpkg
 commit whose OpenSSL is fixed (`builtin-baseline`, by hand), which the Windows
 jobs then build and cache.
 
-When the check of an advisory for a neighbouring branch shows the pinned
+When the check of an advisory for a neighboring branch shows the pinned
 version isn't affected, or that HoploDex doesn't reach the affected code,
 record it in `audit-openssl.json`, as
 `audit-deprecated.json` records a deprecation. Each entry in `exceptions` has

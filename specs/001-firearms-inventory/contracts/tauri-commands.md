@@ -230,7 +230,7 @@ _Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#ge
 
 _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#insurance-amended): moving or unscheduling covers the policy's accessories as well as its firearms._
 
-_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#delete_insurance_policy-id-confirmed-scheduledfirearms---deletepolicyresult-amended-behaviour): the policy's documents are deleted with it, in the same transaction._
+_Amended by [spec 019](../../019-policy-documents/contracts/tauri-commands.md#delete_insurance_policy-id-confirmed-scheduledfirearms---deletepolicyresult-amended-behavior): the policy's documents are deleted with it, in the same transaction._
 
 - **Input**: `id: number`, `confirmed: true`, and, when the policy has
   scheduled firearms, `scheduledFirearms`:
@@ -385,7 +385,7 @@ _Amended 2026-12-01: also `ATTACHMENT_TOO_LARGE` for a photo whose header says i
 
 ### `add_document` / `delete_document`
 
-_Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#add_document): `add_document` accepts only document types, recognised by name and content, and stores the content's own type; deleting also removes the name from the search index._
+_Amended by [spec 007](../../007-document-preview/contracts/tauri-commands.md#add_document): `add_document` accepts only document types, recognized by name and content, and stores the content's own type; deleting also removes the name from the search index._
 
 _Amended 2026-10-11: `add_document` fails with `ATTACHMENT_LIMIT_REACHED` when the owner already has 50 documents ([spec FR-010](../spec.md)), as `add_photo` does for photos ("This firearm has 50 documents, the most it can have."). It is checked after the type and the owner._
 
@@ -441,7 +441,7 @@ _Amended 2026-10-09 (#74, #68): an export's names are reserved fresh and a photo
 
 _Amended by [spec 022](../../022-collection-sort/contracts/tauri-commands.md#get_export_scope-export_collection): the filter's `groupBy` and `sort` order a `"filtered"` export's firearms as the page shows them._
 
-_Amended 2026-11-19 (code scanning alert 110): the input is `{ format, folderToken: string, scope, filter? }`, `destinationFolder` gone. `folderToken` is what the new scoped command `choose_export_folder` returned: no input, it opens the system's folder chooser from Rust and returns `{ token: string, path: string } | null` (`null` when cancelled), holding the folder for the open session. A token that isn't a held answer is `VALIDATION_ERROR`; the folder must be absolute and exist (`VALIDATION_ERROR` "That folder isn't there any more…") and is never made; reach is checked as before. An export that finishes uses the token up; one that fails or is stopped leaves it for another try._
+_Amended 2026-11-19 (code scanning alert 110): the input is `{ format, folderToken: string, scope, filter? }`, `destinationFolder` gone. `folderToken` is what the new scoped command `choose_export_folder` returned: no input, it opens the system's folder chooser from Rust and returns `{ token: string, path: string } | null` (`null` when canceled), holding the folder for the open session. A token that isn't a held answer is `VALIDATION_ERROR`; the folder must be absolute and exist (`VALIDATION_ERROR` "That folder isn't there any more…") and is never made; reach is checked as before. An export that finishes uses the token up; one that fails or is stopped leaves it for another try._
 
 _Amended 2026-11-21 ([spec FR-007](../spec.md)): also `ATTACHMENT_TOO_LARGE` when a record it exports holds a photo over 31 MiB stored before the limits, naming the photo's file and the record as messages name one (006 FR-005): "old.png on Glock 19 is too large to export. HoploDex exports photos of at most 31 MiB."; `details` is `{ limit }` in bytes. The export fails as a whole and removes what it made; it succeeds once that photo is deleted._
 
@@ -463,7 +463,7 @@ _Amended by [spec 006](../../006-accessory-links/contracts/tauri-commands.md#exp
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): the file is read in a confined helper outside the session's lock, within limits, and one that passes a limit is refused as a whole with `IMPORT_LIMIT_EXCEEDED` before any row is saved. `cancel_import` stops the reading (`OPERATION_STOPPED`), and `import_collection:progress` gains `phase`._
 
-_Amended 2026-11-19 (code scanning alert 89): the input is `{ fileTokens: string[] }`, one or two of what the new scoped command `choose_import_files` returned: no input, it opens the system's file chooser from Rust (`.csv` and `.xlsx`, several at once) and returns `{ token: string, path: string }[]` (empty when cancelled), holding the files for the open session. A file's format is its extension's. A token that isn't a held answer is `VALIDATION_ERROR`, before any file is read. An import that finishes uses the tokens up; one that fails or is stopped leaves them for another try._
+_Amended 2026-11-19 (code scanning alert 89): the input is `{ fileTokens: string[] }`, one or two of what the new scoped command `choose_import_files` returned: no input, it opens the system's file chooser from Rust (`.csv` and `.xlsx`, several at once) and returns `{ token: string, path: string }[]` (empty when canceled), holding the files for the open session. A file's format is its extension's. A token that isn't a held answer is `VALIDATION_ERROR`, before any file is read. An import that finishes uses the tokens up; one that fails or is stopped leaves them for another try._
 
 - **Input**: `{ filePath: string, format: "csv" | "xlsx" }`.
 - **Output (progress events, then)**: `{ sessionId: string, importedCount: number, updatedCount: number, skippedCount: number, rowErrors: { row: number; message: string }[], conflicts: ImportConflict[] }`.

@@ -13,7 +13,7 @@ In order: the search box, "Group by", **Filter**, **Reset all** (only while it w
   - **Disposed firearms** (or **Disposed accessories**): Hide (default), Show.
   - **Photos**: Any (default), With photos, Without photos.
     _Amended by [spec 023](../../023-value-and-audit-dates/spec.md): two more groups follow, **Value updated** and **Last verified**, each Any (default) or "Over <period> ago" (023 contracts/ui-review-dates.md §6)._
-- It opens with focus on the checked item of the first group; arrow keys move through both groups; Enter or Space chooses; choosing an item applies it at once and closes the menu; Escape closes without change. These are the shared `Menu`'s behaviours, as "Group by"'s.
+- It opens with focus on the checked item of the first group; arrow keys move through both groups; Enter or Space chooses; choosing an item applies it at once and closes the menu; Escape closes without change. These are the shared `Menu`'s behaviors, as "Group by"'s.
 
 ## §3 Reset all
 

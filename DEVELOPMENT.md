@@ -93,5 +93,5 @@ which older specs and commits still cite.
 | See what CI runs, reproduce a job, understand a timing budget | [ci.md](docs/development/ci.md) | "Continuous integration", "The CI workflow", "Timing budgets", "Reproducing a job locally", "The vcpkg pin" |
 | See how AI agents are used: Spec Kit and Quartermaster | [ai-assisted-development.md](docs/development/ai-assisted-development.md) | |
 | Make a release | [RELEASING.md](RELEASING.md) | |
-| Understand how the code is organised | [docs/architecture.md](docs/architecture.md) | |
+| Understand how the code is organized | [docs/architecture.md](docs/architecture.md) | |
 | See what counts as attack surface | [docs/attack-surface.md](docs/attack-surface.md) | |

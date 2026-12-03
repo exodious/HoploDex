@@ -26,7 +26,7 @@ to [spec.md](../spec.md), and commands to
   - In the folded **Physical details** section, **Barrel length** and
     **Capacity** are not rendered. Overall length, weight, finish and
     condition stay. The closed section's summary omits the hidden fields.
-  - **Cartridge** is labelled **Rated cartridge**, with the hint "The most
+  - **Cartridge** is labeled **Rated cartridge**, with the hint "The most
     powerful cartridge the suppressor is rated for." and the placeholder
     "e.g. .300 Winchester Magnum". It stays optional, and nothing prompts
     for it when it is blank.
@@ -103,7 +103,7 @@ while Form, Approved or Registered to has a value opens `ConfirmDialog`:
   "Form 4", the approved date and Registered to "Smith Family Trust". They
   can't be recovered once saved." It names only the parts that have a value.
 - Buttons: **Discard details** (destructive style) and **Keep them**.
-  Cancelling leaves the classification as it was.
+  Canceling leaves the classification as it was.
 
 Choosing another classification keeps the details, with no question.
 Choosing Unspecified with no details recorded clears it at once.
@@ -114,7 +114,7 @@ Family Trust"").
 
 ## 3. What the form never shows (FR-014, US2-8, SC-002)
 
-No message, badge, colour, icon or empty-state text anywhere on the form, the
+No message, badge, color, icon or empty-state text anywhere on the form, the
 record page, the browse views, the import report or the export dialog may:
 
 - refer to barrel or overall length in relation to registration;
@@ -200,7 +200,7 @@ styles):
 ```
 
 - **Roles**: the menu is `role="menu"`. Each section is a `MenuRadioGroup`
-  (`role="group"`, labelled by its `MenuLabel`). None sits in a group of its
+  (`role="group"`, labeled by its `MenuLabel`). None sits in a group of its
   own with no label. Items are `role="menuitemradio"` with `aria-checked`.
   One value is shared across the groups, so exactly one item is checked.
 - **The indicator** is drawn in the leading gutter for every item: an empty

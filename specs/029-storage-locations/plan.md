@@ -87,7 +87,7 @@ docs/architecture/, docs/attack-surface.md, docs/development/human-testing.md
 ## Close-out (at pull request time)
 
 - **#16**: the pull request says `Closes #16`. Nothing else to post.
-- **#315** (selection bar focus): not settled. No comment; list in the pull request's Follow-ups that the new "Move to location…" action shares the behaviour.
+- **#315** (selection bar focus): not settled. No comment; list in the pull request's Follow-ups that the new "Move to location…" action shares the behavior.
 - **#31** (import records from other databases), **#30** (restore records from backups), **#285**: nothing settled; no comment.
 - Spec 026, 023, 021, 016, 006 and 001: add one-line `_Amended by [spec 029](…)_` notes beside what changed (spec, "Relationship to Other Features").
 

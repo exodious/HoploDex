@@ -44,7 +44,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - `RawPolicyRow` with `from_cells`;
   - `TableKind::Policies` and `TableRows::Policies`;
   - `Rows::Policies` in `TableReader`, handled in `push_row`, `kind`, `finish` and `Rows::Discarded`.
-- [X] T004 In src-tauri/src/services/spreadsheet.rs, make `recognise` follow the three-header table in contracts/spreadsheet-format.md "Recognising a table on import". The stop message becomes "{source}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column." Add unit tests in the file's `tests` module for each row of that table (016 FR-007, US4-6).
+- [X] T004 In src-tauri/src/services/spreadsheet.rs, make `recognize` follow the three-header table in contracts/spreadsheet-format.md "Recognizing a table on import". The stop message becomes "{source}: this isn't a HoploDex firearm, accessory or policy table. Its header needs a firearm_type, a kind or a policy_number column." Add unit tests in the file's `tests` module for each row of that table (016 FR-007, US4-6).
 - [X] T005 In src-tauri/src/services/spreadsheet.rs, add `write_policy_csv(out, rows)` (through `write_csv_table`, so cells are protected), and give `write_workbook` a fourth parameter `policies: Option<&[PolicyExportRow]>` that writes a "Policies" sheet after the others (016 FR-001, FR-014). Update every caller, including src-tauri/src/commands/import_export.rs.
 - [X] T006 [P] In src-tauri/src/commands/insurance.rs, add `ops::create_policy_with_uid(conn, input, uid: Option<&str>)`. It runs the same `validate_insurance_policy_input`, `check_name_unique` and `check_blanket_overlap` and stores `uid` (or `record_id::generate()` when `None`). `create_policy` calls it with `None` (research.md §7). Add a test in src-tauri/tests/insurance_policy_test.rs that a policy created with a uid keeps it, and that the rules still refuse a duplicate name and an overlapping blanket policy.
 - [X] T007 [P] In src-tauri/src/services/import_matching.rs, make `find_by_record_id` search `insurance_policies` too and return `RecordIdOwner { Record(RecordRef), Policy(i64) }` (research.md §6). Update its caller `matched_by_record_id` in src-tauri/src/commands/import_export.rs:
@@ -66,9 +66,9 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - `ImportCollectionInput`'s comment says one to three files.
 
   Fix the TypeScript fixtures in src/features/import-export/*.test.tsx that build these shapes.
-- [X] T010 Run `cargo clippy --all-targets`, `npm run lint` and the T002 test subsets, and fix what the shape changes break (the recognise message is asserted in src-tauri/tests/accessory_spreadsheet_test.rs and src-tauri/tests/import_reader_test.rs).
+- [X] T010 Run `cargo clippy --all-targets`, `npm run lint` and the T002 test subsets, and fix what the shape changes break (the recognize message is asserted in src-tauri/tests/accessory_spreadsheet_test.rs and src-tauri/tests/import_reader_test.rs).
 
-**Checkpoint**: The policy table can be written and recognised, and every shape exists. The user stories can begin.
+**Checkpoint**: The policy table can be written and recognized, and every shape exists. The user stories can begin.
 
 ---
 
@@ -108,7 +108,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
 ### Implementation for User Story 1
 
 - [X] T015 [US1] In src-tauri/src/commands/import_export.rs, `ops::export_records` sets `policy_ids` to every policy for `"all"`. In `export_rows`, load the policies by id and build a `PolicyExportRow` for each (amounts with `dollars_to_string`, blank for absent optional fields). Write them with `write_policy_csv` or as the workbook's "Policies" sheet, only when there is at least one. Set `exported_policy_count` and `policy_spreadsheet_path` (016 FR-001, FR-002).
-- [X] T016 [US1] In src-tauri/src/commands/import_export.rs, make `ExportFiles::reserve` reserve each sibling CSV file the export needs (`-accessories` when it has an accessory, `-policies` when it has a policy) in one loop, exclusively. A name is free only when all of its files are, and an unused reserved file is removed afterwards (research.md §4). Remove `discard_accessory_csv`'s special case in favour of the loop's.
+- [X] T016 [US1] In src-tauri/src/commands/import_export.rs, make `ExportFiles::reserve` reserve each sibling CSV file the export needs (`-accessories` when it has an accessory, `-policies` when it has a policy) in one loop, exclusively. A name is free only when all of its files are, and an unused reserved file is removed afterwards (research.md §4). Remove `discard_accessory_csv`'s special case in favor of the loop's.
 - [X] T017 [US1] In src-tauri/src/commands/import_export.rs:
   - `check_files` accepts up to three files ("Pick at most one firearm table, one accessory table and one policy table: at most three files.");
   - `collect_tables` returns the policy table too, with the same-table message "{a} and {b} both hold insurance policies. Pick at most one firearm table, one accessory table and one policy table." (and that wording for the other two).
@@ -122,7 +122,7 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - `MAX_IMPORT_FILES = 3`, with `TOO_MANY_FILES`, the description and the two hints from contracts/ui.md §2;
   - `TABLE_NAMES.policies = "Policies"`;
   - the screen-reader summary names policies ("Imported 2 firearms and 3 insurance policies.").
-- [X] T021 [P] [US1] In src/features/import-export/ExportDialog.tsx, the result's headline counts policies when `exportedPolicyCount > 0`, and the paths list adds "Policies" for `policySpreadsheetPath`, labelling the first file "Firearms" whenever another file is listed (contracts/ui.md §1).
+- [X] T021 [P] [US1] In src/features/import-export/ExportDialog.tsx, the result's headline counts policies when `exportedPolicyCount > 0`, and the paths list adds "Policies" for `policySpreadsheetPath`, labeling the first file "Firearms" whenever another file is listed (contracts/ui.md §1).
 
 **Checkpoint**: A whole collection round-trips with its policies, in both formats.
 
@@ -280,11 +280,11 @@ description: "Task list for spec 016, insurance policies through the spreadsheet
   - **Since** gains "policies 016".
 
   `npm test` runs its check.
-- [X] T043 [P] Update docs/architecture/models-and-services.md's spreadsheet paragraph: three tables, recognised by `firearm_type`, `kind` or `policy_number`; up to three files; policies imported first through `insurance::ops`.
+- [X] T043 [P] Update docs/architecture/models-and-services.md's spreadsheet paragraph: three tables, recognized by `firearm_type`, `kind` or `policy_number`; up to three files; policies imported first through `insurance::ops`.
 - [X] T044 [P] Add one-line `_Amended by [spec 016](../016-policy-import-export/…)_` notes, saying what is true now, beside:
   - specs/001-firearms-inventory/spec.md FR-018, FR-019, FR-020 and FR-026;
   - specs/006-accessory-links/spec.md FR-020, FR-021, FR-022 and SC-002;
-  - specs/006-accessory-links/contracts/spreadsheet-format.md "Two tables" and "Recognising a table on import";
+  - specs/006-accessory-links/contracts/spreadsheet-format.md "Two tables" and "Recognizing a table on import";
   - specs/006-accessory-links/contracts/ui-accessories.md §11;
   - specs/009-upgrade-readiness/spec.md FR-003.
 - [X] T045 [P] Check README.md, docs/architecture/frontend.md, docs/development/ and CLAUDE.md for statements that export or import has two tables or two files, or that policies must be entered before an import, and correct them in place (they are current docs, not records).

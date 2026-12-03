@@ -20,7 +20,7 @@ When no current record has a positive value, the overview shows "Set estimated r
 
 ## §2 The "No estimated value" section (020 FR-003)
 
-- A region labelled by its heading, "No estimated value", with the number of records in the heading's count.
+- A region labeled by its heading, "No estimated value", with the number of records in the heading's count.
 - The note "Coverage can't be checked until a value is set.", then one entry per record: its name as a link to its record, and its serial number when it has one.
 - After "Policies" and "Not covered". Absent when no current record has no value.
 - "Not covered" holds only "Uninsured", and is absent when nothing is uninsured.

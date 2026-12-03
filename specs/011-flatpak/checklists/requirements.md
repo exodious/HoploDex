@@ -32,5 +32,5 @@
 ## Notes
 
 - The feature is a distribution format, so Flatpak, Flathub, the runtime and the sandbox's reach (home, removable drives, the Secret Service, logind) are the subject of the requirements, not implementation choices. The specific permission flags, the build tool, the source-list generators and the runtime branch are left to the plan (FR-002, FR-014 to FR-016).
-- As in earlier specs, requirements cite existing behaviour by spec and section (003 research.md §4, §7, §14, §19; 007 research.md §9; 010 FR-011, FR-017) so "as on a `.deb` install" has a defined meaning.
+- As in earlier specs, requirements cite existing behavior by spec and section (003 research.md §4, §7, §14, §19; 007 research.md §9; 010 FR-011, FR-017) so "as on a `.deb` install" has a defined meaning.
 - Three clarifications were asked and answered on 2026-10-18 (publication channel, filesystem reach, keyring route) and are recorded in the spec's Clarifications section.

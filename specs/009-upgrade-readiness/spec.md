@@ -90,7 +90,7 @@ The maintainer changes the data layout after 0.1.0, including changes that can o
 
 ### Edge Cases
 
-- **Cancelled during the backup** (FR-016): the partial backup is removed, never left to be mistaken for a complete one, and the database closes untouched; the next open asks again. Once the upgrade has started there is no Cancel.
+- **Canceled during the backup** (FR-016): the partial backup is removed, never left to be mistaken for a complete one, and the database closes untouched; the next open asks again. Once the upgrade has started there is no Cancel.
 - **Several releases skipped** (0.1.0 straight to 0.4.0): one backup is made, and every step between applies as one upgrade, all or nothing.
 - **Not enough space, or the backup location unavailable** (a removable drive not attached, a full disk): the user is offered to save this one backup in a folder they choose, or to cancel (FR-012). The database is never upgraded without a backup.
 - **Keep count of 1, or many closes after the upgrade**: the most recent backup before an upgrade isn't removed by rotation and doesn't take the keep count's place (FR-014), so it is still there after the next close's backup, alongside that backup.
@@ -125,7 +125,7 @@ The maintainer changes the data layout after 0.1.0, including changes that can o
 
 **Upgrading a database (#115)**
 
-- **FR-009**: The system MUST recognise, at open, a database whose data layout is older than the application's, and MUST upgrade it only after the database's passphrase has opened it and this computer holds it (003 FR-032).
+- **FR-009**: The system MUST recognize, at open, a database whose data layout is older than the application's, and MUST upgrade it only after the database's passphrase has opened it and this computer holds it (003 FR-032).
 - **FR-010**: Before upgrading, the system MUST ask the user, naming the version the database will be upgraded for, saying that a backup of it is made first and that earlier versions will then open only that backup, not the database. **Upgrade** goes ahead; **Cancel** closes the database untouched and returns to where it was opened from. The question MUST follow the application's standard confirmation pattern (constitution III) with focus on Upgrade, as for a non-destructive question (CLAUDE.md, "One Enter rule").
 - **FR-011**: Before changing anything in the database, the system MUST make a backup of it as it is, at the database's backup location (003 FR-026). This backup MUST be made whether or not automatic backups are on and regardless of the once-a-day limit, as 003 FR-028 does before a restore, and only after the user has chosen Upgrade (FR-010). Before writing, the system MUST check that the backup location is available and has room for the backup.
 - **FR-012**: When the backup cannot be made at the backup location (the location unavailable, out of space, or the backup failing), the system MUST say what is missing and offer to save this one backup in a folder the user chooses, or to cancel, which closes the database untouched. The chosen folder MUST be checked the same way (FR-011), and a failure there MUST offer the choice again. The database MUST NOT be upgraded without a backup. A backup saved in a chosen folder is not at the backup location, so it is neither listed nor rotated (003 FR-026); FR-017's message names where it is.
@@ -141,7 +141,7 @@ The maintainer changes the data layout after 0.1.0, including changes that can o
 **Keeping upgrades trustworthy (#115)**
 
 - **FR-021**: From the 0.1.0 release on, every change to the data layout MUST be a new upgrade step, and an upgrade step that has shipped in a release MUST NOT change. The project's automated checks MUST fail when a released step is altered, and the project's development guidance (CLAUDE.md, "Schema changes edit the existing migrations in place") MUST say so.
-- **FR-022**: Each upgrade step MUST depend only on the layout it starts from, and not on application behaviour that may change in later versions, so it gives the same result in every later version.
+- **FR-022**: Each upgrade step MUST depend only on the layout it starts from, and not on application behavior that may change in later versions, so it gives the same result in every later version.
 - **FR-023**: The project's automated tests MUST keep a database made by each supported release, starting with 0.1.0, holding every kind of record, link, setting and attachment, and MUST open each with the current build and check every value after the upgrade and that the backup was made. Until 0.1.0 is released the stored 0.1.0 database MUST be made again whenever the layout changes; from the release on it MUST NOT change.
 
 ### Key Entities

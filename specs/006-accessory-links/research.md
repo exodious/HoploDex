@@ -179,7 +179,7 @@ in §1, because every later decision feeds it.
     only of digits, or of digits around an `e`, would be read as a number
     and lose its digits, and a CSV opened and saved in a spreadsheet
     application would corrupt it.
-  - The format is widely recognised, so a user can see what the column is.
+  - The format is widely recognized, so a user can see what the column is.
   - Import accepts any letter case and surrounding whitespace, and stores
     lowercase.
   - Issue #53 leaves the format open. This decision proposes UUIDs for #53's
@@ -399,7 +399,7 @@ stays readable at any depth without assuming an indent per level (FR-013).
   - `accessory_kinds (id, name, generic_thumbnail_key, sort_order,
     offered)` is seeded in `0003_seed_firearm_types.sql` with fixed ids
     1–12 in FR-002's first order, then 13 Trigger and 14 Bipod, added
-    later, which `sort_order` lists beside their neighbours. Other is
+    later, which `sort_order` lists beside their neighbors. Other is
     last, and all are offered. Like
     `registration_classes`, the `offered` flag lets a later version stop
     offering a kind without removing it (FR-002).
@@ -413,7 +413,7 @@ stays readable at any depth without assuming an indent per level (FR-013).
     for the project from the published dimensions of common patterns,
     each at a stated scale, with no brand marks, and their source note is
     recorded in the file (Licensing; as 005's suppressor). Each must be
-    recognisable for what it is: the bipod is seen from the front so both
+    recognizable for what it is: the bipod is seen from the front so both
     legs show, the case lies flat, the trigger is an AR-15 drop-in
     cassette (hammer on the front pin, blade between the pins), and
     Other's drawing (an open box of spare parts, seen from a little above
@@ -462,7 +462,7 @@ stays readable at any depth without assuming an indent per level (FR-013).
   right field at all, and whether it should suggest, is examined for both
   kinds of record in issue #55.
 
-## 17. Spreadsheet: two tables, recognised by header
+## 17. Spreadsheet: two tables, recognized by header
 
 Full details are in contracts/spreadsheet-format.md. The decisions:
 
@@ -476,7 +476,7 @@ Full details are in contracts/spreadsheet-format.md. The decisions:
     `photo_filenames`.
   - `services::spreadsheet` gains `ACCESSORY_COLUMNS` beside `COLUMNS`,
     which is renamed `FIREARM_COLUMNS`.
-- **Recognising a table.**
+- **Recognizing a table.**
   - A header row with `kind` and without `firearm_type` is the accessory
     table. One with `firearm_type` and without `kind` is the firearm table.
   - Anything else, or a second table of a kind already read, stops the
@@ -484,7 +484,7 @@ Full details are in contracts/spreadsheet-format.md. The decisions:
     workbook) (FR-022).
   - In a workbook, every sheet with a non-empty header row must be one of
     the two tables. A blank sheet is ignored.
-  - Old sheets have `firearm_type`, so they are still recognised (US5-7).
+  - Old sheets have `firearm_type`, so they are still recognized (US5-7).
 - **File names on export.**
   - CSV: `{base}.csv` for firearms, as today, plus `{base}-accessories.csv`
     when the export includes an accessory.
@@ -492,7 +492,7 @@ Full details are in contracts/spreadsheet-format.md. The decisions:
   - Accessory photos are written as `a{id}_{filename}`, so they can't
     collide with a firearm's `{id}_{filename}`.
 - **Import order.**
-  1. Read and recognise every file and sheet.
+  1. Read and recognize every file and sheet.
   2. Firearm rows, then accessory rows, each through its own `parse_row`,
      matching and create-or-conflict, as today.
   3. Mount resolution, once every row is settled (§18).

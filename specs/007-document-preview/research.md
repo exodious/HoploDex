@@ -87,7 +87,7 @@ artifacts.
     well-formed, produced by the `png` crate from a bitmap.
   - **Content checks are signature-level** *(added 2026-10-07; the "Known
     limits" of §2)*: what `classify` doesn't see, so the other app's own
-    defences are what remain:
+    defenses are what remain:
     - Excel 4.0 (XLM) macro sheets inside a `.xls` (records in the
       `Workbook` stream, not a storage);
     - embedded objects in a `.doc` or `.xls` (`ObjectPool`, `MBD…`
@@ -192,7 +192,7 @@ artifacts.
     deep. A `.doc` or `.xls` with more than 4,096 directory entries, or a
     package with more than 16 end records in its last 64 KiB, is refused._
   - Objects and outside links are refused *(2026-10-07)* because HoploDex
-    can't rely on the other app's defences everywhere. On Windows, Office
+    can't rely on the other app's defenses everywhere. On Windows, Office
     opens the zone-marked copy (§18) in Protected View; on Linux there is
     no such mark, LibreOffice isn't sandboxed and has had macro-security
     bypasses, and no minimum distribution version is set.
@@ -536,10 +536,10 @@ artifacts.
 
     | | Linux (PDF.js) | macOS (WebKit) | Windows (Edge) |
     |---|---|---|---|
-    | Save / download | the frame script hides PDF.js's download buttons; `on_download` refuses | the HUD's Download does nothing (wry has no handler); the HUD is off anyway | `HiddenPdfToolbarItems` hides Save and Save As; `SaveAsUIShowing` is cancelled; `on_download` refuses |
+    | Save / download | the frame script hides PDF.js's download buttons; `on_download` refuses | the HUD's Download does nothing (wry has no handler); the HUD is off anyway | `HiddenPdfToolbarItems` hides Save and Save As; `SaveAsUIShowing` is canceled; `on_download` refuses |
     | Print | the frame script hides the print buttons and replaces `window.print`; WebKitWebView's `print` signal is answered "handled" from Rust | no print path without the app's menu; HoploDex's menu has no Print | `HiddenPdfToolbarItems` hides Print; `AreBrowserAcceleratorKeysEnabled(false)` stops Ctrl+P |
-    | Open in another program | none | **Open in Preview** (the HUD and the context menu): HUD off through SPI (`PDFPluginHUDEnabled`), `contextmenu` cancelled by the frame script | none |
-    | Context menu | WebKitWebView's `context-menu` signal keeps only Copy and Select All | cancelled | `ContextMenuRequested` keeps only Copy |
+    | Open in another program | none | **Open in Preview** (the HUD and the context menu): HUD off through SPI (`PDFPluginHUDEnabled`), `contextmenu` canceled by the frame script | none |
+    | Context menu | WebKitWebView's `context-menu` signal keeps only Copy and Select All | canceled | `ContextMenuRequested` keeps only Copy |
     | Keyboard | the frame script cancels Ctrl+S, Ctrl+P and Ctrl+O | none found | browser accelerator keys off (Ctrl+S, Ctrl+P, F12…) |
 
   - **The availability check** (`services::preview::pdf_availability`),
@@ -904,12 +904,12 @@ _Amended by [spec 008](../008-hardening-batch/research.md): the helper's core (c
   text and links in AT-SPI (Linux), the AX tree (macOS) and UI Automation
   (Windows), so screen readers read it, and selection and copying are the
   viewer's (FR-005 as amended on 2026-10-06). The page area placeholder
-  in the main web view is a labelled region, "{document name}, PDF", with
+  in the main web view is a labeled region, "{document name}, PDF", with
   a visually hidden hint that F6 moves into the document; the screen
   reader then continues in the viewer's own tree.
 - **TIFF**: each page is an `<img>` with `alt="{name}, page {n} of
   {count}"`; a single-page TIFF has `alt="{name}"`.
-- **Text**: the `<pre>` is labelled "{name}" and is readable as text.
+- **Text**: the `<pre>` is labeled "{name}" and is readable as text.
 - **Every control HoploDex draws** is keyboard-usable (ui contract §7),
   and F6 reaches the PDF surface and leaves it (§10).
 
@@ -1151,9 +1151,9 @@ A PDF that passes the content check but that the viewer can't show
 (damaged, an unsupported feature) is reported by the viewer itself, in its
 own words (FR-006). A password-protected PDF gets the viewer's own prompt.
 
-`open_document` and `set_document_opening` answer a cancelled native
+`open_document` and `set_document_opening` answer a canceled native
 confirmation with a result, `{ opened: false }` and `{ changed: false }`,
-not an error: cancelling is a normal outcome.
+not an error: canceling is a normal outcome.
 
 Events from Rust to the main web view (contracts/tauri-commands.md):
 `preview:pdf-ready`, `preview:pdf-ended`, `preview:escape`,
@@ -1163,7 +1163,7 @@ Events from Rust to the main web view (contracts/tauri-commands.md):
 
 | Operation | Budget | Expected | Test |
 |---|---|---|---|
-| `open_preview` → PDF surface shown, 10 MB | 1 s (SC-001) | read blob ~50 ms; first surface: web view creation ~100–200 ms on Linux and macOS, ~300–500 ms on Windows (a browser process for its own folder); serving 10 MB from memory ~20 ms; first page drawn by the viewer ~200 ms (measured on Windows, 2026-10-07: 10 MB PDF first paint seen on the screen 0.45-0.50 s in debug and release builds, for the random-pixel file and for a realistic 10 MB, 8-page, 300 DPI JPEG scan, T074 and T152. An earlier 1.26-1.34 s was a measurement artefact: the check's detector read 24 pixels with `GetPixel`, 17-55 ms a call, and reported the end of its first poll; it now copies the pixels once per poll with `BitBlt`) | `performance_test.rs` (open and serve, recording surface, at 10,000 + 10,000); `us13` E2E (time to `preview:pdf-ready`); the surface check (time to first paint, by screenshot) on each OS |
+| `open_preview` → PDF surface shown, 10 MB | 1 s (SC-001) | read blob ~50 ms; first surface: web view creation ~100–200 ms on Linux and macOS, ~300–500 ms on Windows (a browser process for its own folder); serving 10 MB from memory ~20 ms; first page drawn by the viewer ~200 ms (measured on Windows, 2026-10-07: 10 MB PDF first paint seen on the screen 0.45-0.50 s in debug and release builds, for the random-pixel file and for a realistic 10 MB, 8-page, 300 DPI JPEG scan, T074 and T152. An earlier 1.26-1.34 s was a measurement artifact: the check's detector read 24 pixels with `GetPixel`, 17-55 ms a call, and reported the end of its first poll; it now copies the pixels once per poll with `BitBlt`) | `performance_test.rs` (open and serve, recording surface, at 10,000 + 10,000); `us13` E2E (time to `preview:pdf-ready`); the surface check (time to first paint, by screenshot) on each OS |
 | Next PDF in the same viewer | 1 s | navigation only; no new web view | the surface check |
 | `open_preview` → page 1, 10 MB TIFF | 1 s | spawn helper ~30 ms; pipe 10 MB ~10 ms; IFD walk ~5 ms; decode page 1 (LZW or G4, 300 DPI letter) ~150 ms; downsample and PNG ~60 ms | `performance_test.rs` |
 | Progress, 150 MB PDF or TIFF | 1 s (SC-001) | "Preparing {name}…" is drawn by React before `open_preview` returns; the viewer's own progress after | `DocumentPreview.test.tsx` |

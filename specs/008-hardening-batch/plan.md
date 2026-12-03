@@ -188,7 +188,7 @@ a one-line `_Amended by [spec 008](...)_` note at each amended anchor:
   - `data-model.md`'s `app_state` and its pending changes states;
   - `research.md` §16, the pending changes' lifecycle.
 - **001** and **006**: `import_collection` (limits, the reading phase,
-  cancel) in their command contracts; "Import behavior" and "Recognising a
+  cancel) in their command contracts; "Import behavior" and "Recognizing a
   table on import" in the spreadsheet contracts; FR-019, FR-020 and 006
   FR-022 in the specs. The field maximums go beside each form's field list.
 - **007**: `research.md` §11, the helper core moved to `services/helper/`.
@@ -234,7 +234,7 @@ src-tauri/
 │   │   ├── import_reader/           # NEW: limits.rs, reader.rs (helper side: zip walk, counted inflate,
 │   │   │                            #  sst pre-read, streaming cells, CSV), client.rs (parent side),
 │   │   │                            #  frames.rs (import frames)
-│   │   └── spreadsheet.rs           # read_csv/read_xlsx removed; read_table/recognise kept for the parent
+│   │   └── spreadsheet.rs           # read_csv/read_xlsx removed; read_table/recognize kept for the parent
 │   └── window_controls/             # NEW: mod.rs, linux.rs (context-menu allowlist), macos.rs
 │                                    #  (willOpenMenu: and quickLookWithEvent: hooks), windows.rs (ContextMenuRequested allowlist,
 │                                    #  browser accelerator keys and swipe off); release and e2e only
@@ -443,7 +443,7 @@ Design choices made at planning that the spec left open (worth a look):
 - **Stop reading cancels only the reading.** Once rows are being saved the
   button is disabled as today, and only a sleep stops that phase, keeping
   the rows already imported. Allowing a stop there too would change row
-  behaviour, which FR-009 keeps (research.md §11).
+  behavior, which FR-009 keeps (research.md §11).
 - **The idle lock can't fall due while a file is read**, because a running
   operation pauses the idle clock (003, unchanged). US2-5's idle case
   therefore can't arise; a user lock, screen lock, sleep or quit goes ahead

@@ -4,7 +4,7 @@
 
 This feature adds no fields to firearms, photos, documents, policies or
 disposition history. It adds three tables **inside each database file**
-(travelling with it, FR-013), one **machine-local** settings file, one kind
+(traveling with it, FR-013), one **machine-local** settings file, one kind
 of **keyring** entry, the **backup file** convention, and the in-memory
 **session** that holds an open database. Following CLAUDE.md, the new tables
 go into `db/migrations/0001_initial.sql` in place. An existing development

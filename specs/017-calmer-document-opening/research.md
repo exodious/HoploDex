@@ -64,7 +64,7 @@ It reads and writes no database, settings or keyring. Like `window_controls_chec
 
 Unchanged. The `document-copies` entry asks "Is consent asked by the OS, never by the web view?", and it still is. The text and the dialog's kind are built in Rust from the stored name, exactly where they were. No command, capability, argument or stored value changes. The row's menu is page markup that calls the same `openDocument` and the same viewer. The new example isn't built into the app or its packages.
 
-## §6 Tests that pin today's behaviour
+## §6 Tests that pin today's behavior
 
 - **Rust** (`src-tauri/tests/open_document_test.rs`): `the_text_for_a_document_is_the_contracts_word_for_word` and `the_text_for_the_setting_is_the_contracts_word_for_word` pin the four consequences. They are rewritten to 017's text, and tests are added for the kind in a sentence, the word counts and the dialog's kind. The tests of when consent is asked (`needs_consent`, the once-per-session tests, and the ones checking that a declined dialog writes nothing) don't change: they are the check that it is asked exactly as before (017 SC-004).
 - **Vitest** (`src/features/media/DocumentList.test.tsx`): the tests that find the row's "Preview" and "Open in another app…" buttons move to the menu's items.

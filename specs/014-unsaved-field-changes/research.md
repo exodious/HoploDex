@@ -8,7 +8,7 @@ Feature 014, spec [spec.md](spec.md). Each section is a decision, why, and what 
 
 Add forms use the same hook against the form as it opened (FR-019a), and show nothing from it but `isDirty`.
 
-**Why**: The rules for "what a save would store" (trimming, leading zeros, whole dollars, pounds and ounces as one weight, dates once readable, hidden fields that won't be saved) already live in each form's input builder (`toInput`-style functions). `stored` reuses those parsers per field rather than building a second normaliser, and keeps the shared part to the comparison and bookkeeping.
+**Why**: The rules for "what a save would store" (trimming, leading zeros, whole dollars, pounds and ounces as one weight, dates once readable, hidden fields that won't be saved) already live in each form's input builder (`toInput`-style functions). `stored` reuses those parsers per field rather than building a second normalizer, and keeps the shared part to the comparison and bookkeeping.
 
 **Alternatives**: Comparing the whole save input against the saved record's (one call): fails for an unreadable value, which has no save input, and can't say which field changed. A per-component `changed` computed inside each field: the weight's two boxes, hidden fields and the type's knock-on clears can't be judged by one field alone.
 
@@ -42,7 +42,7 @@ Add forms use the same hook against the form as it opened (FR-019a), and show no
 
 ## §7 Folded sections
 
-**Decision**: `Disclosure` gains `changed?: boolean`; its summary then ends "· Changed" (text, so it is perceivable without colour) (FR-007).
+**Decision**: `Disclosure` gains `changed?: boolean`; its summary then ends "· Changed" (text, so it is perceivable without color) (FR-007).
 
 ## §8 The Mounted list in the edit form (User Story 5)
 

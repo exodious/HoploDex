@@ -36,7 +36,7 @@ should carry the credit lines in [Credits for a web page](#credits-for-a-web-pag
   unique ID (its DataMatrix code and the line printed under it) blurred. Both
   are public domain or CC0, so the edits need no permission.
 - Each was viewed at full size before use: no people, and no legible serial
-  numbers. The "42045" on the M1 Garand's stock is the Smithsonian catalogue
+  numbers. The "42045" on the M1 Garand's stock is the Smithsonian catalog
   number (AF*42045), not a serial.
 - Rejected on the way: two "CC0" background-removed PNGs on Commons (a SIG
   P365 and a P320 X-Carry) that are derivatives of other users' CC BY-SA

@@ -135,7 +135,7 @@ description: "Tasks for 017 calmer document opening"
 ### Tests for User Story 3
 
 - [x] T014 [P] [US3] Rust tests. In src-tauri/tests/open_document_test.rs, rewrite `the_text_for_the_setting_is_the_contracts_word_for_word` (US3-1). Its body must be exactly "Each document you open will be copied to this computer, where other apps can read it, and opened in the app this computer uses for its type. HoploDex deletes its copies when the database is closed or locked, so changes saved to them aren't kept.\n\nThis applies to every database on this computer. You'll be asked once each time a database is opened or unlocked.", with at most 70 words (SC-002), and `dialog_kind()` must be `Info`. In src-tauri/tests/chosen_paths_test.rs, the export confirmation's existing test also checks `dialog_kind()` is `Warning` and the body is unchanged (FR-010).
-- [x] T015 [P] [US3] E2E, `describe("017 US3 - Choosing the setting asks with the same short wording")`, in e2e/specs/document-open-setting.e2e.ts. Changing "Open documents" to "Open in another app" logs one consent line, "Open documents in another app?" followed by FR-008's text. Cancelling keeps "Preview in HoploDex" (US3-2, as the 007 US3 test does).
+- [x] T015 [P] [US3] E2E, `describe("017 US3 - Choosing the setting asks with the same short wording")`, in e2e/specs/document-open-setting.e2e.ts. Changing "Open documents" to "Open in another app" logs one consent line, "Open documents in another app?" followed by FR-008's text. Canceling keeps "Preview in HoploDex" (US3-2, as the 007 US3 test does).
 
 ### Implementation for User Story 3
 

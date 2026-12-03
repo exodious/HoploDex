@@ -55,7 +55,7 @@ planning.
   the spec's own example does (`.380 ACP` → "9mm"; the issue's ".223 and
   5.56x45 are nominally the same caliber").
 - **Decision — the class list** (spellings are exact, per the spec's
-  Assumptions: inch classes with a leading dot, metric in millimetres with no
+  Assumptions: inch classes with a leading dot, metric in millimeters with no
   space, shotguns by gauge or bore):
 
   | Class | Examples in the catalog |
@@ -437,7 +437,7 @@ function, `entry_key`, in `services/entry_text.rs`.
 ## 11. Grouping, search and display (FR-008, FR-020, FR-027)
 
 - **Decision — grouping**: `GroupBy` gains `cartridge` and `action_type`.
-  Firearms with none go in a group labelled **"Unspecified"**, which sorts
+  Firearms with none go in a group labeled **"Unspecified"**, which sorts
   last. Cartridge groups are otherwise alphabetical; action groups follow the
   action list's order (`sort_order`), like origin's fixed order (002 research
   §10).

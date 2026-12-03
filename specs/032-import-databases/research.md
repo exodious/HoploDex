@@ -6,7 +6,7 @@ Decisions, with what was checked in the code on 2026-12-02 and what else was con
 
 **Decision.** `RestoreSource` and `RestoreSources` are used as they are. `Candidate::open` takes the id check as a parameter: `Origin::Backup { database_id }` keeps 031's refusal (`RESTORE_NOT_THIS_DATABASE`), `Origin::Other` skips it and accepts any HoploDex database, including a backup or copy of the open one (owner Q7, 7A). `Candidate::check` is unchanged: it refuses the open database's own file by `FileId` identity, which holds for any origin. `RestoreSourceInfo` gains `origin` and `name` (the file name without its extension, as `RecentEntry.name`), so a dialog can say "Dad's collection". One pool of five holds both kinds; a sixth closes the least recently used and is never refused (owner Q8; 031 FR-006).
 
-**Rationale.** The spec's FR-002 to FR-005 are 031's behaviour with a different origin; 031's plan said so ("What #31 would add"). The database-level checks (`check_schema`, `steps_due`, `query_only`, the temporary upgraded copy) do not depend on whose file it is.
+**Rationale.** The spec's FR-002 to FR-005 are 031's behavior with a different origin; 031's plan said so ("What #31 would add"). The database-level checks (`check_schema`, `steps_due`, `query_only`, the temporary upgraded copy) do not depend on whose file it is.
 
 **Alternatives.** A second pool for other databases (rejected: the owner counts them in the five, and two pools double the lock and sweep code). A new source type (rejected: nothing differs once open).
 

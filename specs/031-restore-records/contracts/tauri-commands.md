@@ -2,11 +2,11 @@
 
 All seven are **scoped**: they take `session: ScopedSession`, so a request names its session in the `HoploDex-Session` header and a late one is `DATABASE_CLOSED` with nothing run (008 research.md §2). None is added to `UNSCOPED_COMMANDS`. Each is in `commands_list.rs`'s `COMMANDS`, `generate_handler!` and `capabilities/default.json` (`acl_manifest_test.rs`, `session_scope_test.rs`). Listing a database's backups reuses `list_backups`; no command takes a backup's path from the page except one `list_backups` returned or one picked through `choose_restore_backup_file`.
 
-Errors use the existing codes. New: `RESTORE_SOURCE_CLOSED` (the source is gone: closed, locked or never opened), `RESTORE_NOT_THIS_DATABASE` (a backup of another database). Reused: `NOT_FOUND`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELLED`, `DATABASE_DAMAGED`, `DATABASE_NEWER_VERSION`, `DATABASE_IN_USE`, `INSUFFICIENT_SPACE`, `OPERATION_STOPPED`, `OPERATION_IN_PROGRESS`, `CONFIRMATION_REQUIRED`, `VALIDATION_ERROR` (with `fieldErrors`), `LOCATION_OUT_OF_REACH`.
+Errors use the existing codes. New: `RESTORE_SOURCE_CLOSED` (the source is gone: closed, locked or never opened), `RESTORE_NOT_THIS_DATABASE` (a backup of another database). Reused: `NOT_FOUND`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `DATABASE_DAMAGED`, `DATABASE_NEWER_VERSION`, `DATABASE_IN_USE`, `INSUFFICIENT_SPACE`, `OPERATION_STOPPED`, `OPERATION_IN_PROGRESS`, `CONFIRMATION_REQUIRED`, `VALIDATION_ERROR` (with `fieldErrors`), `LOCATION_OUT_OF_REACH`.
 
 ## `choose_restore_backup_file() -> ChosenPath | null`
 
-Opens the OS file chooser in Rust (`Pick::BackupFile`, as `choose_database_file`'s `Pick::DatabaseFile`), holds the pick under the session, returns the chosen path's display shape and a token. `null` when cancelled. A pick made before a lock is gone after it.
+Opens the OS file chooser in Rust (`Pick::BackupFile`, as `choose_database_file`'s `Pick::DatabaseFile`), holds the pick under the session, returns the chosen path's display shape and a token. `null` when canceled. A pick made before a lock is gone after it.
 
 ## `open_restore_source(backupPath) -> RestoreSourceInfo`
 

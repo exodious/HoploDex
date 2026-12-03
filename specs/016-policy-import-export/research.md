@@ -14,9 +14,9 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
   - Derived values would be stale on import and are worked out from the dates anyway (spec Edge Cases).
 - **Alternatives**: alphabetical order (no other table uses it); a `scheduled_count` column (derived, and wrong after any edit).
 
-## §2 Recognising the table, and three files
+## §2 Recognizing the table, and three files
 
-- **Decision**: `recognise` looks at three headers.
+- **Decision**: `recognize` looks at three headers.
   - The table kinds:
 
     | `firearm_type` | `kind` | `policy_number` | Table |
@@ -32,8 +32,8 @@ The owner's answers are in [spec.md](spec.md) Clarifications, 2026-11-28. This f
   - **The helper:** the `--import-helper` frames carry cells, not tables, so the helper doesn't change. `import_reader::client`'s `seen` list and `discard_rows` handle a third kind as they handle two.
 - **Rationale**:
   - A policy table has no `firearm_type` and no `kind`, and the firearm and accessory tables have no `policy_number`, so the three are disjoint.
-  - A sheet exported before this feature is recognised as before.
-- **Alternatives**: recognising by sheet name ("Policies"). That fails for CSV, and 006 chose headers.
+  - A sheet exported before this feature is recognized as before.
+- **Alternatives**: recognizing by sheet name ("Policies"). That fails for CSV, and 006 chose headers.
 
 ## §3 Which policies an export takes
 

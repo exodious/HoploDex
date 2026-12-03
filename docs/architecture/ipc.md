@@ -13,7 +13,7 @@ domain codes such as `ORIGINAL_MARKS_MATCH` and `IMPORT_LIMIT_EXCEEDED`, and the
 session's `DATABASE_CLOSED`, `DATABASE_TAKEN_OVER`, `PENDING_CHANGES_UNRESOLVED`
 and friends, `DISK_FULL` (a write ran out of room: SQLite's `SQLITE_FULL` in
 `CommandError::from_db`, or an I/O error `services::disk_space::is_disk_full`
-recognises via `CommandError::from_io`; the session adds the database's path
+recognizes via `CommandError::from_io`; the session adds the database's path
 with `located_at`; unlike `INSUFFICIENT_SPACE`, which is a pre-check's refusal
 with sizes),
 

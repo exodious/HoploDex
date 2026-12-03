@@ -251,7 +251,7 @@ not express "one record has a year and the other does not".
   origin would not offer is non-blank (importer name, country, or any
   original mark; for Imported→Re-imported, the country only; between Imported
   and Re-imported the importer and original marks carry over silently).
-  Confirming clears those form fields at once; cancelling leaves the origin
+  Confirming clears those form fields at once; canceling leaves the origin
   as it was. Saving then sends a consistent record.
 - **Backend stance**: `validate_firearm_input` rejects, with field errors,
   any importer, country or original-marks value that the record's origin does

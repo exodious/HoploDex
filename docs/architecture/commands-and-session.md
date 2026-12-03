@@ -88,7 +88,7 @@ database, and `cancel_upgrade` drops the slot or stops that backup.
 (`lock_generation`, raised by `lock_database`, `screen_locked`, `will_sleep` and
 `finish_on_wake` even with nothing open). An open, create or restore reads it
 before it derives a key, and once it has installed the database
-`lifecycle::honour_locks` locks it if one came that its own settings, or for a
+`lifecycle::honor_locks` locks it if one came that its own settings, or for a
 restore over the open database the replaced one's, say would have locked it, so
 a lock that found nothing yet to lock isn't lost (code scanning alerts 98, 99).
 An open saves or refreshes the passphrase before that, as on success.

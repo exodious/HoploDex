@@ -268,7 +268,7 @@ comment on a closed one unless the owner asks. All five were open on
 - **#42**: the pull request closes it ("Fixes #42"). Comment with what was
   settled against the issue's list: the reach (_amended 2026-10-19:
   `<Documents>/HoploDex` and the drives under `/media` and `/run/media` by
-  default, overrides honoured, the refusal_), the keyring (_the Secret portal
+  default, overrides honored, the refusal_), the keyring (_the Secret portal
   inside the Flatpak, the app's own entries only_), the notices' bus names and
   `session/auto`, drops (host paths only; outside reach refused), config and
   data locations and the guide's note, the copies and the portal opener,
@@ -277,7 +277,7 @@ comment on a closed one unless the owner asks. All five were open on
   metadata, the command, the check, and the manual steps. Left: a Flathub
   submission (research.md §19).
 - **New issue**: "Linux self-contained bundle after GNOME 51's end of life
-  (September 2027)", labelled `release`, linking #42 and this spec. Its body
+  (September 2027)", labeled `release`, linking #42 and this spec. Its body
   is research.md §1's options, the Tauri issues to watch, and the decision
   it needs before about June 2027. Opened before #42's comment so the
   comment can link it.
@@ -285,7 +285,7 @@ comment on a closed one unless the owner asks. All five were open on
   from this feature: build the `.flatpak` with `npm run bundle:flatpak` in
   the dev container and attach `flatpak/out/HoploDex-<version>-x86_64.flatpak`;
   run `npm run test:flatpak` and its `--fresh-install` before the release;
-  the install instructions (one command, the software centre, and that
+  the install instructions (one command, the software center, and that
   `flatpak update` doesn't update a copy installed from a file); check the
   SDK extensions' branches are stable; the follow-up issue's deadline.
 

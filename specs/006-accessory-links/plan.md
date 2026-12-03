@@ -58,7 +58,7 @@ The free-text `firearms.accessories` column is untouched.
   FTS table (§12).
 - **Nested mounts** are shown as a flat depth-first outline with "on …"
   lines (§14).
-- **The spreadsheet** has two tables recognised by header, resolves mounts
+- **The spreadsheet** has two tables recognized by header, resolves mounts
   after every row has been saved (§17, §18).
 
 ## Technical Context

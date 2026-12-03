@@ -28,7 +28,7 @@ A date once read is checked as before: no future acquisition or disposition date
 
 ## Sheets a workbook may hold
 
-Every sheet is read, within 008's limits, and recognised by its header row (006 "Recognising a table on import"):
+Every sheet is read, within 008's limits, and recognized by its header row (006 "Recognizing a table on import"):
 
 | Sheet | On import |
 |---|---|
