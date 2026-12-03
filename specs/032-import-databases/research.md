@@ -94,6 +94,8 @@ The three choices map onto the restore's mechanism:
 
 **Decision.** Not built here. `bring_back` is shared, so when pull request 320's rule (029 FR-016: the location here with the source's location uid, otherwise none) is in `bring_back`, a copied record gets it with no change of ours; a test asserts it only if 320 has merged. If this feature lands second, merge main (never rebase published commits) and run `restore_locations_test.rs`-style cases through the import; if it lands first, 320 carries the rule to the import and the Assumptions bullet is amended there. At pull request time check `gh pr view 320 --json state`.
 
+_Amended 2026-12-03: 320 merged, and the owner chose to match a location by uid, then by name, for an import only (`Plan.by_name`), so it is built here: see spec.md FR-021 and the Clarifications, and [models-and-services.md](../../docs/architecture/models-and-services.md)._
+
 ## §11. What is not built
 
 Move (owner Q2, 2A): no writable source, no exclusive lock on the other file, no delete or `reclaim_deleted_record` of the other database, no destructive confirmation. The source stays read-only by type (`query_only` is on the connection), and `FR-015` is tested by the file's bytes and modification time. "Select all matching", a mounted item listed on its own and a select on every already-here row were options the owner did not choose (P1 B, P2 B, P3 B) and are not built.
