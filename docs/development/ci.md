@@ -139,8 +139,10 @@ A GitHub runner is over them in about one first try in five, and in every try
 in 3 to 5% of E2E (Linux) jobs, which is the runner's speed and not the app's,
 so a check there failed jobs that had nothing wrong. Off CI they are checked
 best of three like any budget, and the budget, its tries and its time-outs are
-unchanged. To see whether the app is getting slower, pull the series from the
-job logs, with the requirement id as the key (`010 SC-004` for the scroll):
+unchanged. Every other budget is still checked best of three in CI, by the
+maintainer's request in PR 296; only these two were exempted. To see whether
+the app is getting slower, pull the series from the job logs, with the
+requirement id as the key (`010 SC-004` for the scroll):
 
 ```sh
 gh run list --workflow ci.yml --branch main --status success --limit 50 \
