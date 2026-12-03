@@ -83,7 +83,7 @@ pub mod ops {
             scratch_dir,
             chosen,
             &open_path,
-            &database_id,
+            &Opening { expected_id: Some(&database_id), saved_id: Some(&database_id) },
         );
         if result.is_err()
             && let Some(token) = picked
@@ -93,8 +93,20 @@ pub mod ops {
         result
     }
 
+    /// Where a source comes from, for opening it: a backup of the open database
+    /// (031 FR-002) or any other HoploDex database (032 research.md §1, §2).
+    pub(crate) struct Opening<'a> {
+        /// The open database's id for a backup of it, which a file of another
+        /// database is refused for; `None` accepts any HoploDex database.
+        pub expected_id: Option<&'a str>,
+        /// The database id whose saved passphrase is tried first: the open
+        /// database's for a backup, the other database's (from its recent
+        /// entry) for another one, and `None` when none is saved.
+        pub saved_id: Option<&'a str>,
+    }
+
     #[allow(clippy::too_many_arguments)]
-    fn open_chosen(
+    pub(crate) fn open_chosen(
         session: &Session,
         id: SessionId,
         machine: &MachineSettings,
@@ -102,15 +114,15 @@ pub mod ops {
         scratch_dir: &Path,
         chosen: &Path,
         open_path: &Path,
-        database_id: &str,
+        opening: &Opening,
     ) -> Result<RestoreSourceInfo, CommandError> {
         let backup: PathBuf = session.reach().check(chosen, Need::ReadFile)?;
         let candidate = Candidate::check(&backup, open_path)?;
         let file = candidate.file()?;
         if session.inspect(id, |open| Ok(open.restore_sources.holds(&file)))? {
             return Err(CommandError::validation(
-                "That backup is open already.",
-                [("backup".to_string(), "That backup is open already.".to_string())].into(),
+                "That file is open already.",
+                [("backup".to_string(), "That file is open already.".to_string())].into(),
             ));
         }
         // A lock, screen lock or sleep from here on wins (as `hold_backup_check`).
@@ -118,10 +130,15 @@ pub mod ops {
         let events = session.events();
         let attempt = |passphrase: &Passphrase| {
             let operation = session.operations().begin(OperationKind::OpenRestoreSource, None)?;
+            // A lock that came before this was registered had nothing to stop:
+            // stop here, before a key is derived or a copy made.
+            if session.lock_generation() != generation {
+                return Err(CommandError::passphrase_cancelled());
+            }
             candidate.open(
                 passphrase,
                 open_path,
-                database_id,
+                opening.expected_id,
                 scratch_dir,
                 &|| operation.is_cancelled(),
                 &mut |phase: Phase, processed, total| {
@@ -132,7 +149,7 @@ pub mod ops {
                 },
             )
         };
-        let opened = match machine.keyring().load(database_id) {
+        let opened = match opening.saved_id.and_then(|saved| machine.keyring().load(saved)) {
             Some(saved) => match attempt(&saved) {
                 Err(err) if err.code == "PASSPHRASE_INCORRECT" => None,
                 other => Some(other),
@@ -141,10 +158,12 @@ pub mod ops {
         };
         let source = match opened {
             Some(result) => result?,
-            None => ask_and_open(session, id, dialog, &backup, &attempt)?,
+            None => ask_and_open(session, id, dialog, &backup, opening, &attempt)?,
         };
         let mut info = RestoreSourceInfo {
             source_id: source.id(),
+            origin: source.origin(),
+            name: source.name().to_owned(),
             made_at: source.made_at().map(str::to_owned),
             size_bytes: source.size_bytes(),
             upgraded: source.upgraded(),
@@ -172,15 +191,22 @@ pub mod ops {
         id: SessionId,
         dialog: &dyn PassphraseDialog,
         backup: &Path,
+        opening: &Opening,
         attempt: &dyn Fn(
             &Passphrase,
         ) -> Result<crate::services::restore::RestoreSource, CommandError>,
     ) -> Result<crate::services::restore::RestoreSource, CommandError> {
+        let other = opening.expected_id.is_none();
+        // A name from the file system, cleaned and cut as every name the dialog shows is.
+        let name = crate::services::consent::display_name(
+            &backup.file_stem().map(|stem| stem.to_string_lossy().into_owned()).unwrap_or_default(),
+        );
         let made = backup
             .file_name()
             .and_then(|name| crate::services::backups::made_at_of(&name.to_string_lossy()))
             .map(|made| made.format("%B %-d, %Y at %-I:%M:%S %p").to_string());
         let message = match &made {
+            _ if other => format!("Enter the passphrase of \u{201c}{name}\u{201d}."),
             Some(made) => {
                 format!(
                     "Enter the passphrase the database had on {made}, when this backup was made."
@@ -190,10 +216,15 @@ pub mod ops {
         };
         let request = Request {
             shape: Shape::Enter,
-            title: "Open a backup".to_owned(),
+            title: if other { "Open another database" } else { "Open a backup" }.to_owned(),
             message,
             primary: "Continue".to_owned(),
-            busy: "Checking the backup\u{2026}".to_owned(),
+            busy: if other {
+                "Checking the database\u{2026}"
+            } else {
+                "Checking the backup\u{2026}"
+            }
+            .to_owned(),
         };
         let mut outcome = None;
         let asked = passphrase_dialog::ask(session, dialog, Some(id), &request, |answer| {
@@ -201,6 +232,9 @@ pub mod ops {
                 Err(err) if err.code == "PASSPHRASE_INCORRECT" => Step::Retry(Retry {
                     field: Field::Passphrase,
                     message: match &made {
+                        _ if other => {
+                            format!("That passphrase didn't open \u{201c}{name}\u{201d}.")
+                        }
                         Some(made) => {
                             format!("That passphrase didn't open the backup from {made}.")
                         }
@@ -221,7 +255,7 @@ pub mod ops {
 
     /// Runs `look` on the open database's connection and the source's, for a
     /// read: refused while pending changes wait, as every collection read is.
-    fn reading<T>(
+    pub(crate) fn reading<T>(
         session: &Session,
         id: SessionId,
         source_id: u64,

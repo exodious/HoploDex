@@ -51,6 +51,9 @@ pub enum PickKind {
     /// A backup file to restore records from (`choose_restore_backup_file`,
     /// 031 FR-002), taken by its path as `DatabaseFile` is.
     BackupFile,
+    /// A database file to import records from (`choose_import_database_file`,
+    /// 032 FR-001), taken by its path as `BackupFile` is.
+    ImportDatabase,
 }
 
 struct Dropped {

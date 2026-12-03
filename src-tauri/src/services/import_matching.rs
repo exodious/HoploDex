@@ -28,23 +28,24 @@ pub fn find_by_record_id(
     conn: &Connection,
     uid: &str,
 ) -> Result<Option<RecordIdOwner>, CommandError> {
-    conn.query_row(
+    conn.prepare_cached(
         "SELECT 0, id FROM firearms WHERE uid = :uid
          UNION ALL
          SELECT 1, id FROM accessories WHERE uid = :uid
          UNION ALL
          SELECT 2, id FROM insurance_policies WHERE uid = :uid",
-        named_params! { ":uid": uid },
-        |row| {
+    )
+    .and_then(|mut stmt| {
+        stmt.query_row(named_params! { ":uid": uid }, |row| {
             let id = row.get(1)?;
             Ok(match row.get::<_, i64>(0)? {
                 0 => RecordIdOwner::Record(RecordRef::Firearm(id)),
                 1 => RecordIdOwner::Record(RecordRef::Accessory(id)),
                 _ => RecordIdOwner::Policy(id),
             })
-        },
-    )
-    .optional()
+        })
+        .optional()
+    })
     .map_err(CommandError::from_db)
 }
 
@@ -81,16 +82,18 @@ pub fn find_match(
     if no_serial_attested {
         return Ok(None);
     }
-    conn.query_row(
-        FIND_MATCH_SQL,
-        named_params! {
-            ":make": make,
-            ":model": model,
-            ":serial_number": serial_number,
-            ":year": year_of_manufacture,
-        },
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(CommandError::from_db)
+    conn.prepare_cached(FIND_MATCH_SQL)
+        .and_then(|mut stmt| {
+            stmt.query_row(
+                named_params! {
+                    ":make": make,
+                    ":model": model,
+                    ":serial_number": serial_number,
+                    ":year": year_of_manufacture,
+                },
+                |row| row.get(0),
+            )
+            .optional()
+        })
+        .map_err(CommandError::from_db)
 }

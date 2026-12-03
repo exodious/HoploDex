@@ -209,6 +209,25 @@ fn a_screen_lock_while_asking_installs_nothing() {
     assert_eq!(again.asked().len(), 1, "it asks again, as the first time did");
 }
 
+// 031 FR-029: a lock that lands after the open began but before it registered
+// its operation has nothing to stop it, so the open stops itself before it
+// derives a key or reports progress, and installs nothing.
+#[test]
+fn a_lock_before_the_open_registers_stops_it() {
+    let world = World::new();
+    set_locks(&world, false, false);
+    let backup = world.backup(1);
+    let script = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
+    let (session, machine) = (world.session.clone(), Arc::clone(&world.machine));
+    script.then(move || lifecycle::screen_locked(&session, &machine));
+
+    let err = world.open_source(&backup, &script).unwrap_err();
+
+    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert!(world.events.payloads("restore_source:progress").is_empty(), "the open went on");
+    assert_eq!(world.source_count(), 0);
+}
+
 /// A restore source being opened, as `open_restore_source` is while it copies
 /// and upgrades an older backup: it runs until it is asked to stop, and says
 /// whether it was.

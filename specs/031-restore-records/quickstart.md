@@ -12,6 +12,8 @@ scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2
 
 The budget test is release-gated: `cargo test --release --features test-kdf --test integration restore_budget_test:: -- --ignored --nocapture --test-threads=1` (as `performance_test.rs`).
 
+_Amended 2026-12-02: the budget runs with `CARGO_PROFILE_RELEASE_PANIC=unwind` and `--features upgrade-test-steps`, not `test-kdf` (`db::cipher` refuses it without debug assertions); see [testing.md](../../docs/development/testing.md) and [032's quickstart](../032-import-databases/quickstart.md)._
+
 ## Manual (best effort before a release, not a merge gate)
 
 **Setup** (the checks cite it). Run `scripts/human-testing.sh` and open "Main collection" with the passphrase the script prints. In Settings, back up now, twice, an hour apart or by changing the clock the script offers, so there are two backups.

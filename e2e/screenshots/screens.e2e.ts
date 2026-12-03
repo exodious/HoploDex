@@ -1052,6 +1052,49 @@ for (const theme of ["Light", "Dark"] as const) {
       await $("h2=Get a blank spreadsheet").waitForExist({ reverse: true });
       await closeDialog();
 
+      // 032 contracts/ui.md: importing from another database. The seeded
+      // "Shared collection" holds the same records as this one, so each is
+      // already here, but for a Marlin scheduled on a policy this database
+      // lacks.
+      await openDialog("Import");
+      await clickEl('input[type="radio"][value="database"]');
+      await $(".hd-restore-backups").waitForExist();
+      await settle();
+      await shot(`124-import-database-list-${suffix}`);
+      answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+      await clickButton("Open");
+      await $(".hd-checklist").waitForExist({ timeout: 20000 });
+      await settle();
+      await shot(`125-import-database-selection-${suffix}`, { fullPage: true });
+      // A record already here, ticked: the question about what to do with it.
+      await $$('.hd-checklist > li [role="checkbox"]')[0].click();
+      await settle();
+      await shot(`126-import-database-already-here-${suffix}`, { fullPage: true });
+      // Untick it, then search: the list narrows to the Marlin, which is
+      // scheduled on a policy this database doesn't have.
+      await $$('.hd-checklist > li [role="checkbox"]')[0].click();
+      await typeInto('[role="dialog"] input[type="search"]', "Marlin");
+      await browser.waitUntil(
+        () =>
+          browser.execute(
+            () =>
+              document.querySelectorAll(".hd-checklist > li").length === 1 &&
+              (document.querySelector(".hd-checklist > li")?.textContent ?? "").includes("Marlin"),
+          ),
+        { timeout: 10000, timeoutMsg: "the search never narrowed the list to the Marlin" },
+      );
+      await settle();
+      await shot(`127-import-database-search-${suffix}`, { fullPage: true });
+      // 032 US3: choosing it asks what to do about its policy.
+      await $('.hd-checklist > li [role="checkbox"]').click();
+      await clickEl('.hd-dialog__footer button[type="submit"]');
+      await $(".hd-restore-question").waitForExist({ timeout: 10000 });
+      await settle();
+      await shot(`128-import-database-policies-${suffix}`, { fullPage: true });
+      await clickButton("Back");
+      await clickButton("Cancel");
+      await $('[role="dialog"]').waitForExist({ reverse: true });
+
       await openDialog("Export");
       await shot(`13-export-${suffix}`);
       await closeDialog();

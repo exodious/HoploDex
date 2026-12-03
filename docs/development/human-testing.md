@@ -47,7 +47,8 @@ source, license and the credit line to use if they appear on a web page; one
 record carries ten generated images for size and count testing. The
 data lives in `.human-testing/` (git-ignored): two databases in `HoploDex/`,
 "Main collection" (the full collection) and "Shared collection" (left open
-by "Workshop PC", with pending changes), both opened with the passphrase the
+by "Workshop PC", with pending changes; also the one to import records from, where one
+firearm is scheduled on a policy "Main collection" lacks), both opened with the passphrase the
 script prints; two backups of "Main collection" in `Backups/`, its custom
 backup folder; the `machine.json` listing both databases; and a set of
 spreadsheets in `import-samples/` to try the top bar's Import with: clean,

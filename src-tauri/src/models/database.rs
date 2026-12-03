@@ -45,6 +45,8 @@ text_enum!(OperationKind {
     // older layout can take a while), and applying a restore.
     OpenRestoreSource => "openRestoreSource",
     RestoreRecords => "restoreRecords",
+    // 032: applying an import of records from another database.
+    ImportRecords => "importRecords",
 });
 
 text_enum!(DraftKind {

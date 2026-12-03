@@ -260,3 +260,12 @@ a backup, then the list of deleted records or one record's comparison),
 the insurance question) and `restoreService.ts`. A record's or policy's page opens
 it for that record; the Database menu opens it for what was deleted. It keeps its
 choices in component state only, so closing it, a lock or a switch loses them.
+
+`features/import-export/` also holds 032's import from another database, in the same
+Import dialog: `ImportDialog` opens with "Import from" (Spreadsheet files or Another
+HoploDex database), `ImportDatabaseList` lists this computer's databases and opens
+one, `ImportSelection` is the search checklist (at most 200 rows drawn, "Records
+already here" Show or Hide, Select all shown, the answer for a ticked record already
+here), `ImportPolicies` asks the insurance questions, and `importDatabaseService.ts`
+wraps the five commands. Its ticks live in component state, so closing the dialog, a
+lock or a switch loses them.

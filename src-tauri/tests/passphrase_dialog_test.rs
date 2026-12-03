@@ -69,6 +69,11 @@ impl Scripted {
         }
     }
 
+    /// Runs `then` once, when the dialog is shown and its press has been sent.
+    pub(crate) fn then(&self, then: impl FnOnce() + Send + 'static) {
+        *self.then.lock().unwrap() = Some(Box::new(then));
+    }
+
     pub(crate) fn asked(&self) -> Vec<Request> {
         self.asked.lock().unwrap().clone()
     }

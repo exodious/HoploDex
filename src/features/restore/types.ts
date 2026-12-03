@@ -9,6 +9,11 @@ export type RestoreTarget =
 
 export interface RestoreSourceInfo {
   sourceId: number;
+  /** `backup`: a backup of the open database (031); `other`: any other
+   * HoploDex database (032). */
+  origin: "backup" | "other";
+  /** The file name without its extension. */
+  name: string;
   /** `YYYY-MM-DDTHH:MM:SS`, when known. */
   madeAt: string | null;
   sizeBytes: number;

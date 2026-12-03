@@ -52,6 +52,7 @@ use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
+use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups::{
     self, BackupJob, BackupKind, resolve_folder as backup_folder,
@@ -608,6 +609,41 @@ fn seed_shared(conn: &Connection) -> SharedRecords {
         value_updated_on: None,
         verified_on: None,
         ..base("Mossberg", "500", "MOS-V441872", "12 ga", SHOTGUN)
+    });
+    // 032 FR-011: scheduled on a policy that "Main collection" does not have
+    // and that is still in force, so importing it from here asks what to do
+    // about the policy.
+    let field_trip = must(
+        insurance_ops::create_policy(
+            conn,
+            &InsurancePolicyInput {
+                name: "Field Trip Rider".into(),
+                policy_number: "FT-48210".into(),
+                insurance_company: "Heritage Fine Arts".into(),
+                company_contact: text("1-800-555-0142"),
+                agent_name: text("Pat Alvarez"),
+                agent_contact: text("pat.alvarez@example.com"),
+                notes: None,
+                blanket_coverage_limit: None,
+                limit_per_record: None,
+                mounted_accessories_share_limit: None,
+                covers_unattached_accessories: None,
+                covers_every_storage_location: None,
+                storage_location_ids: Vec::new(),
+                effective_start_date: day(-60),
+                effective_end_date: day(120),
+            },
+        ),
+        "the shared database's policy",
+    )
+    .id;
+    add(FirearmInput {
+        estimated_value: Some(1_400),
+        value_updated_on: None,
+        verified_on: None,
+        insurance_policy_id: Some(field_trip),
+        scheduled_coverage_amount: Some(1_400),
+        ..base("Marlin", "1895 Guide Gun", "MR-9318420", ".45-70 Government", RIFLE)
     });
     let accessory = |input: AccessoryInput| {
         let label = format!("{} {}", input.make, input.model);
