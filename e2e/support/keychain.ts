@@ -218,9 +218,20 @@ export function removeKeychainEntries(): void {
     const user = `passphrase:${id}`;
     try {
       if (process.platform === "darwin") {
-        const keychain = throwawayKeychain().path;
-        tool("security", ["unlock-keychain", "-p", throwawayKeychain().password, keychain]);
-        tool("security", ["delete-generic-password", "-s", KEYCHAIN_SERVICE, "-a", user, keychain]);
+        const keychain = throwawayKeychain();
+        tool("security", ["unlock-keychain", "-p", keychain.password, keychain.path]);
+        // Every keychain on the search list, not the throwaway one alone, until
+        // none holds it: the app's own HOME is the sandbox's.
+        for (let i = 0; i < 5; i++) {
+          const deleted = tool("security", [
+            "delete-generic-password",
+            "-s",
+            KEYCHAIN_SERVICE,
+            "-a",
+            user,
+          ]);
+          if (deleted.status !== 0) break;
+        }
       } else {
         tool("cmdkey", [`/delete:${windowsTarget(user)}`]);
       }
