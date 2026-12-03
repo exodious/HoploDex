@@ -6,7 +6,7 @@ import type { Navigation } from "../app/navigation";
 import type { RecordLabel } from "../mounts/types";
 import { BrowseList } from "./BrowseList";
 import { GROUP_BY_OPTIONS } from "./types";
-import type { FirearmSummary, GroupBy, VisibleGroup } from "./types";
+import type { FirearmSummary, GroupBy, FirearmGroup } from "./types";
 import { render } from "../../test/sessionScope";
 
 // The thumbnail talks to Tauri; it isn't under test.
@@ -53,7 +53,7 @@ const firearms = [
 ];
 
 function renderList(groupBy: GroupBy | undefined) {
-  const groups: VisibleGroup[] = [{ key: "All", firearms, total: firearms.length }];
+  const groups: FirearmGroup[] = [{ key: "All", firearms }];
   render(<BrowseList groups={groups} groupBy={groupBy} onSelect={vi.fn()} />);
 }
 
@@ -108,9 +108,9 @@ describe("BrowseList cartridge and caliber", () => {
 // Issue #51: one table, the same columns in every group, the same one dropped
 // in a narrow window whatever the grouping.
 describe("BrowseList as one table", () => {
-  const groups: VisibleGroup[] = [
-    { key: "Handgun", firearms: [firearms[0]], total: 1 },
-    { key: "Rifle", firearms: [firearms[1], firearms[2]], total: 2 },
+  const groups: FirearmGroup[] = [
+    { key: "Handgun", firearms: [firearms[0]] },
+    { key: "Rifle", firearms: [firearms[1], firearms[2]] },
   ];
 
   it("is one table with one heading row, and a labelled row group per group", () => {
@@ -174,7 +174,7 @@ describe("BrowseList action", () => {
   ];
 
   function renderActions(groupBy: GroupBy | undefined) {
-    const groups: VisibleGroup[] = [{ key: "All", firearms: withActions, total: 2 }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms: withActions }];
     render(<BrowseList groups={groups} groupBy={groupBy} onSelect={vi.fn()} />);
   }
 
@@ -253,7 +253,7 @@ describe("BrowseList mount details (006 US2-11)", () => {
       back: null,
       openDialog: () => {},
     };
-    const groups: VisibleGroup[] = [{ key: "All", firearms: items, total: items.length }];
+    const groups: FirearmGroup[] = [{ key: "All", firearms: items }];
     render(
       <NavigationContext.Provider value={navigation}>
         <BrowseList groups={groups} groupBy={undefined} onSelect={onSelect} />
@@ -362,14 +362,13 @@ describe("BrowseList mount details (006 US2-11)", () => {
 // lists share tells a value left unset from a value of $0.
 describe("BrowseList coverage cell for a record with no value or $0 (020 US2-2)", () => {
   it("reads No value set when unset and Valued at $0 at $0, never as a warning", () => {
-    const groups: VisibleGroup[] = [
+    const groups: FirearmGroup[] = [
       {
         key: "All",
         firearms: [
           summary({ id: 1, model: "Unset", estimatedValue: null }),
           summary({ id: 2, model: "Zero", estimatedValue: 0 }),
         ],
-        total: 2,
       },
     ];
     render(<BrowseList groups={groups} groupBy={undefined} onSelect={vi.fn()} />);
@@ -387,7 +386,7 @@ describe("BrowseList sorted value line", () => {
     summary({ id: 1, sortValue: "2024-11-15" }),
     summary({ id: 2, make: "Ruger", model: "SR9", serialNumber: "R-1" }),
   ];
-  const groups: VisibleGroup[] = [{ key: "All", firearms: sorted, total: sorted.length }];
+  const groups: FirearmGroup[] = [{ key: "All", firearms: sorted }];
 
   it("shows the line under the serial of a firearm that has the value", () => {
     render(

@@ -1,9 +1,8 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { ACCESSORY_KINDS } from "../../test/collectionFixtures";
-import { scrollAnchorTo, stubIntersectionObserver } from "../../test/intersectionObserver";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { NavigationContext } from "../app/navigation";
@@ -1044,53 +1043,34 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       includeDisposed: true,
     });
   });
-  // constitution IV, 006 research.md §22: as the collection page, only the first
-  // rows mount, the rest as the end of the list nears.
+  // constitution IV, 006 research.md §22, issue #109: as the collection page,
+  // only the rows near the viewport are drawn.
   describe("with thousands of accessories", () => {
-    beforeEach(() => stubIntersectionObserver());
-    afterEach(() => vi.unstubAllGlobals());
-
     const many = Array.from({ length: 400 }, (_, i) =>
       summary({ id: 100 + i, make: "Make", model: `Model ${i}` }),
     );
     // The rows and tiles counted as elements: a role query on hundreds of
-    // rows is most of these tests' time, and waitFor repeats it.
-    const tableRows = () => document.querySelectorAll("tr").length;
+    // rows is most of these tests' time.
+    const tableRows = () => document.querySelectorAll("tr.hd-row").length;
+    const WINDOW = 90;
 
     it.each(["list", "tile"] as const)(
-      "mounts a batch of rows at a time in the %s view, and the count is still the whole group",
+      "draws a window of the rows in the %s view, and the count is still the whole group",
       async (view) => {
         renderPage({ view, groupBy: "kind" }, { all: many, active: many });
         await screen.findByText("Make Model 0 · Optic");
 
-        const rows = () =>
-          view === "list"
-            ? // Less the heading row and the group's title row.
-              tableRows() - 2
-            : document.querySelectorAll("li").length;
-        expect(rows()).toBe(150);
+        const drawn = () =>
+          view === "list" ? tableRows() : document.querySelectorAll("li[data-slot]").length;
+        expect(drawn()).toBeGreaterThan(0);
+        expect(drawn()).toBeLessThanOrEqual(WINDOW);
+        expect(
+          document.querySelectorAll(view === "list" ? ".hd-spacer" : ".hd-tiles__spacer"),
+        ).toHaveLength(1);
         expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent("All400");
-
-        scrollAnchorTo(500);
-        await waitFor(() => expect(rows()).toBe(300));
-        scrollAnchorTo(500);
-        scrollAnchorTo(500);
-        await waitFor(() => expect(rows()).toBe(400));
-        expect(screen.getByText("Make Model 399 · Optic")).toBeInTheDocument();
+        expect(screen.queryByText("Make Model 399 · Optic")).not.toBeInTheDocument();
       },
     );
-
-    // Issue #51: each batch used to render every row already mounted.
-    it("renders only the rows of the next batch in the list, not the ones already mounted", async () => {
-      renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
-      await screen.findByText("Make Model 0 · Optic");
-      thumbnailRendered.mockClear();
-
-      scrollAnchorTo(500);
-      await waitFor(() => expect(tableRows()).toBe(2 + 300));
-
-      expect(thumbnailRendered).toHaveBeenCalledTimes(150);
-    });
 
     // 023 FR-007: ticking a box used to render every row already mounted.
     it("renders only the row whose box is ticked", async () => {
@@ -1105,12 +1085,10 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       expect(thumbnailRendered).toHaveBeenCalledTimes(1);
     });
 
-    it("draws no more than the first batch of rows when the grouping changes", async () => {
+    it("draws no more than a window of rows when the grouping changes", async () => {
       const user = userEvent.setup();
       renderPage({ view: "list", groupBy: "kind" }, { all: many, active: many });
       await screen.findByText("Make Model 0 · Optic");
-      scrollAnchorTo(500);
-      await waitFor(() => expect(tableRows()).toBe(2 + 300));
       // The new list is still being fetched.
       listAccessories.mockReturnValue(new Promise(() => {}));
       thumbnailRendered.mockClear();
@@ -1118,8 +1096,8 @@ describe("AccessoriesPage search and grouping (006 US4)", () => {
       await user.click(screen.getByRole("button", { name: /^Group by/ }));
       await user.click(screen.getByRole("menuitemradio", { name: "Make" }));
 
-      expect(tableRows()).toBe(2 + 150);
-      expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(150);
+      expect(tableRows()).toBeLessThanOrEqual(WINDOW);
+      expect(thumbnailRendered.mock.calls.length).toBeLessThanOrEqual(WINDOW);
     });
   });
 });

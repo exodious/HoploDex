@@ -13,7 +13,6 @@ import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { GroupByMenu } from "./GroupByMenu";
 import type { RowSelection } from "./GroupedTable";
 import type { RecordRef } from "../mounts/types";
-import { useRenderLimit } from "./renderLimit";
 import { SearchBar } from "./SearchBar";
 import { SelectionBar } from "./SelectionBar";
 import { useSelection } from "./selection";
@@ -29,19 +28,8 @@ import {
   narrows,
   reviewLinesFor,
 } from "./types";
-import type {
-  BrowseState,
-  FirearmGroup,
-  FirearmSummary,
-  Filters,
-  SortBy,
-  VisibleGroup,
-} from "./types";
+import type { BrowseState, FirearmGroup, FirearmSummary, Filters, SortBy } from "./types";
 import "./collection.css";
-
-/** Rows rendered per step; more mount as the end of the list nears, so a
- * 10,000-firearm collection stays responsive (constitution Principle IV). */
-const RENDER_STEP = 150;
 
 export interface CollectionPageProps {
   browse: BrowseState;
@@ -71,22 +59,8 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-  const sentinelRef = useRef<HTMLDivElement>(null);
 
   const query = useDebounced(browse.query.trim(), SEARCH_DEBOUNCE_MS);
-  const [renderLimit, setRenderLimit] = useRenderLimit(
-    RENDER_STEP,
-    JSON.stringify([
-      query,
-      browse.groupBy,
-      browse.includeDisposed,
-      browse.photos,
-      browse.sort,
-      browse.valueUpdated,
-      browse.lastVerified,
-      browse.storageLocation,
-    ]),
-  );
 
   function update(patch: Partial<BrowseState>) {
     onBrowseChange({ ...browse, ...patch });
@@ -164,10 +138,6 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   useSearchShortcut(searchRef);
 
   const total = groups?.reduce((n, g) => n + g.firearms.length, 0) ?? 0;
-  const visibleGroups = useMemo(
-    () => truncateGroups(groups ?? [], renderLimit),
-    [groups, renderLimit],
-  );
 
   // 023 FR-007: every firearm the list holds, drawn or not, can be selected.
   const listed = useMemo<RecordRef[]>(
@@ -196,22 +166,6 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     () => ({ ...rowToggle, isSelected: (f) => isSelected({ kind: "firearm", id: f.id }) }),
     [rowToggle, isSelected],
   );
-
-  // Mount the next batch of rows as the end of the list scrolls into view.
-  useEffect(() => {
-    const sentinel = sentinelRef.current;
-    if (!sentinel || renderLimit >= total || typeof IntersectionObserver === "undefined") return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          setRenderLimit((limit) => limit + RENDER_STEP);
-        }
-      },
-      { rootMargin: "600px" },
-    );
-    observer.observe(sentinel);
-    return () => observer.disconnect();
-  }, [renderLimit, total, setRenderLimit]);
 
   const activeCount = firearms.filter((f) => f.status === "active").length;
   const filters: Filters = {
@@ -385,10 +339,11 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         </div>
       )}
 
-      {total > 0 &&
+      {groups &&
+        total > 0 &&
         (browse.view === "list" ? (
           <BrowseList
-            groups={visibleGroups}
+            groups={groups}
             groupBy={browse.groupBy}
             sortBy={sortedBy}
             onSelect={openRecord}
@@ -397,7 +352,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           />
         ) : (
           <BrowseTiles
-            groups={visibleGroups}
+            groups={groups}
             grouped={grouped}
             sortBy={sortedBy}
             onSelect={openRecord}
@@ -405,7 +360,6 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
             reviewLines={reviewLines}
           />
         ))}
-      {renderLimit < total && <div ref={sentinelRef} className="hd-browse__more" />}
     </>
   );
 }
@@ -534,19 +488,4 @@ function sentence(parts: string[]): string {
       ? parts.join(" and ")
       : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
   return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-function truncateGroups(groups: FirearmGroup[], limit: number): VisibleGroup[] {
-  const out: VisibleGroup[] = [];
-  let remaining = limit;
-  for (const group of groups) {
-    if (remaining <= 0) break;
-    out.push({
-      ...group,
-      firearms: group.firearms.slice(0, remaining),
-      total: group.firearms.length,
-    });
-    remaining -= group.firearms.length;
-  }
-  return out;
 }

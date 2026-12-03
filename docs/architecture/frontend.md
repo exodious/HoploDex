@@ -140,10 +140,44 @@ Insurance page's search uses too, 024),
 every group, so the columns line up, whose heading row and current group's title
 row stick under the top bar; a column the narrow window drops is named
 (`narrowHidden`), not counted. Its rows are memoised, so a page keeps its
-`columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its row objects
-the same across batches; otherwise every 150-row batch renders every mounted row
-again (`renderLimit.ts`'s `useRenderLimit` resets the limit in the render that
-sees a new search, grouping, filter or sort, not in an effect).
+`columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its `groups`
+and row objects the same between renders; otherwise every row drawn renders
+again, and the flow below is built again.
+
+Only the rows near the viewport are drawn (#109, `useRowWindow.ts`), in the list
+and in the tiles (`TileGroups.tsx`, rows of tiles, as many tiles to a row as the
+grid has columns), so a 10,000-item collection holds a few dozen rows in the
+page, not hundreds of thousands of elements, and its memory stays flat while it
+is scrolled. There is no limit on what a person can reach: the page is as tall
+as the whole list, since a spacer (`hd-spacer`, `hd-tiles__spacer`) as tall as the
+rows it stands for takes the place of each stretch of a group not drawn, and a
+group's title or heading is always drawn, so the sticky titles work throughout.
+The pieces:
+- `windowFlow.ts` is the pure geometry, tested without a layout engine
+  (`windowFlow.test.ts`): `buildFlow` places every slot (a row, or a row of
+  tiles) from the heights it has, `slotAt` and `windowFor` find the slots a band
+  of the page meets, rounded out to steps so a short scroll draws nothing new,
+  and `segmentsOf` and `rangesIn` say which stretches of a group to draw and
+  which to leave to a spacer.
+- `useRowWindow.ts` holds the window (the page's scroll and resize, one frame
+  at a time, a viewport of overscan either side), measures what the commit
+  drew, and caches each slot's height by key, so a slot seen keeps its height
+  once unmounted and the rest take the mean of those measured. A height that
+  moves what lies above the viewport moves the scroll position by as much, so
+  what is being read stays put; a different width, or column count, drops the
+  cache. `useFocusPin` keeps the slot that has the keyboard focus drawn, with a
+  few neighbours (so Tab and Shift+Tab have somewhere to go), since an
+  unmounted element loses the focus.
+- The rows say where they are (`aria-rowindex`, with the table's
+  `aria-rowcount`; a tile's `aria-posinset` and `aria-setsize`), and each group
+  stays a named `<tbody>`. The browser's own find sees only what is drawn, as
+  before (the app's search covers the whole collection).
+- Scroll restoration (#270, `AppShell`) needs nothing of its own: the page is full
+  height at once.
+The pages hand over every row, so there is nothing to ask for more of: the
+progressive rendering (`renderLimit.ts`, a sentinel and an `IntersectionObserver`)
+is gone. `e2e/perf/collection-10k.e2e.ts` (`npm run perf:ui`) measures it at 10,000
+items and asserts nothing about time ([testing](../development/testing.md)).
 
 The row selection (023 FR-007, 023 research.md §7) is general, for every bulk
 action: `selection.ts`'s `useSelection` holds the page's selected records as

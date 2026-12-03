@@ -24,6 +24,7 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "test:e2e": "node e2e/run-e2e.mjs",
+    "perf:ui": "node e2e/run-e2e.mjs --spec e2e/perf/collection-10k.e2e.ts",
     "screenshots": "node e2e/run-e2e.mjs --screenshots",
     "screenshots:store": "node e2e/run-e2e.mjs --store-shots",
     "screenshots:showcase": "node e2e/run-e2e.mjs --showcase-shots",

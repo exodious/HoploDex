@@ -178,12 +178,6 @@ export interface FirearmGroup {
   firearms: FirearmSummary[];
 }
 
-/** A group as rendered: possibly only its first rows (progressive
- * rendering), with `total` still counting all of them. */
-export interface VisibleGroup extends FirearmGroup {
-  total: number;
-}
-
 export interface ListFirearmsOutput {
   groups: FirearmGroup[];
   /** 021 FR-010: the value of the active firearms listed and of the active
