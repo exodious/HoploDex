@@ -78,7 +78,7 @@ jobs:
       # hand with it.
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.21.0
+          node-version: 24.23.0
 
       # The tag is v<version>[-<suffix>], as scripts/release.mjs makes it, and
       # names the version the app carries, whose migration records (every step
@@ -368,7 +368,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v7
         with:
-          node-version: 24.21.0
+          node-version: 24.23.0
 
       # `release.mjs promote-check`: a published, immutable pre-release with
       # exactly a release's files, each uploaded by a release run that passed

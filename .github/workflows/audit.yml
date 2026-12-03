@@ -81,7 +81,7 @@ jobs:
       - uses: actions/setup-node@v7
         if: steps.scope.outputs.skip != 'true'
         with:
-          node-version: 24.21.0
+          node-version: 24.23.0
           cache: npm
 
       # The Rust version is pinned too: 1.99.0 was the latest stable release on
