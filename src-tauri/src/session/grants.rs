@@ -127,11 +127,15 @@ const AUTOMOUNT: &[&str] = &[];
 /// inside an [`AUTOMOUNT`] folder. macOS's default volume ignores case, so
 /// there a name is compared as it would be.
 fn under_automount(path: &Path) -> bool {
-    // The system refuses a path this long before it looks anything up
-    // (`ENAMETOOLONG`), so nothing reaches a server through it, and the walk's
-    // cost stays bounded.
-    if AUTOMOUNT.is_empty() || path.as_os_str().len() >= PATH_MAX {
+    if AUTOMOUNT.is_empty() {
         return false;
+    }
+    // The system can't look up a path this long (`ENAMETOOLONG`), so no file
+    // is there to take, but a name made from it (`Path::parent` drops padding
+    // such as `./`) could be: refused without the walk, whose cost stays
+    // bounded.
+    if path.as_os_str().len() >= PATH_MAX {
+        return true;
     }
     let written = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
     [written, crate::services::sandbox::absolute(path)].iter().any(|path| looks_up_automount(path))
@@ -522,10 +526,12 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn a_path_too_long_to_look_up_is_left_to_the_system() {
+    fn a_path_too_long_to_look_up_is_refused_at_once() {
         let long = format!("/tmp/{}", "net/".repeat(1_000_000));
         let started = std::time::Instant::now();
-        assert!(!is_server_or_device(Path::new(&long)));
+        assert!(is_server_or_device(Path::new(&long)));
+        let padded = format!("/net/server/{}a.hoplodex", "./".repeat(PATH_MAX));
+        assert!(is_server_or_device(Path::new(&padded)));
         assert!(started.elapsed() < std::time::Duration::from_secs(1));
         // `ENAMETOOLONG`: the system looks up none of it.
         let too_long = if cfg!(target_os = "macos") { 63 } else { 36 };
