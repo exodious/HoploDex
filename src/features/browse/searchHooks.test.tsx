@@ -29,11 +29,16 @@ describe("useDebounced", () => {
     });
     rerender({ value: "colt" });
 
-    vi.advanceTimersByTime(150);
-    expect(result.current).toBe("");
-    expect(window.__hoplodexBusy).toBe(1);
-
-    await act(async () => {});
+    // The delay ends inside act, so React's render waits in act's queue until
+    // the scope closes. Outside act the render is a Scheduler task, and
+    // `await act(async () => {})` only waits one macrotask for it: a Scheduler
+    // that has yielded (it does after 5 ms of real time, which a descheduled
+    // thread on a busy runner is enough for) renders after the check below.
+    await act(async () => {
+      vi.advanceTimersByTime(150);
+      expect(result.current).toBe("");
+      expect(window.__hoplodexBusy).toBe(1);
+    });
     expect(result.current).toBe("colt");
     expect(window.__hoplodexBusy).toBe(0);
   });
