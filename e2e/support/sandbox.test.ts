@@ -144,6 +144,18 @@ describe("a sandbox at a fixed path", () => {
     expect(() => isolateAppData({ fixedDir: dir })).toThrow(/running process/);
     expect(fs.existsSync(path.join(dir, OWNER_MARKER))).toBe(true);
   });
+
+  it("with reuse, keeps a sandbox whose marker is from before this boot, whatever runs under its id now", () => {
+    const dir = path.join(parent, "session");
+    fs.mkdirSync(dir);
+    const marker = path.join(dir, OWNER_MARKER);
+    fs.writeFileSync(marker, `${process.ppid}\n`);
+    fs.writeFileSync(path.join(dir, "kept"), "x");
+    const beforeBoot = new Date(Date.now() - os.uptime() * 1000 - 60_000);
+    fs.utimesSync(marker, beforeBoot, beforeBoot);
+    expect(isolateAppData({ fixedDir: dir, reuse: true })).toBe(dir);
+    expect(fs.readFileSync(path.join(dir, "kept"), "utf-8")).toBe("x");
+  });
 });
 
 // #111: sandboxes an interrupted run left behind are swept by the next run,
