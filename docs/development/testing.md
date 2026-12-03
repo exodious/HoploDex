@@ -314,13 +314,14 @@ On the Windows VM, from Linux (`winps` as in
 
 ```bash
 winps <<'PS'
-C:\HoploDex\scripts\windows\gui.ps1 'bash scripts/os-keyring-test.sh --e2e'
+C:\HoploDex\scripts\windows\gui.ps1 "& 'C:\Program Files\Git\bin\bash.exe' scripts/os-keyring-test.sh --e2e"
 exit $LASTEXITCODE
 PS
 ```
 
-The script runs `npm run build` and then the suite in its keychain mode, which
-builds the `keychain-check` variant first.
+Git for Windows' `bash.exe` is named by its path: the test machine's `PATH` has
+Git's `cmd` folder, not its `bin`. The script runs `npm run build` and then the
+suite in its keychain mode, which builds the `keychain-check` variant first.
 
 The Linux VM has no build toolchain and its test user no admin rights, so the
 app is built in the dev container and copied in, and the run is told to use it
