@@ -171,7 +171,7 @@ The pieces:
   few neighbours (so Tab and Shift+Tab have somewhere to go), since an
   unmounted element loses the focus. It follows the focused row or tile by its
   key, so the pin moves with it when rows change or the tiles take a different
-  number of columns.
+  number of columns, and holds while the window is in the background.
 - The rows say where they are (`aria-rowindex`, with the table's
   `aria-rowcount`; a tile's `aria-posinset` and `aria-setsize`), and each group
   stays a named `<tbody>`. The browser's own find sees only what is drawn, as

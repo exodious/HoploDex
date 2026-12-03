@@ -308,6 +308,7 @@ export function useFocusPin(
         setKey(at ? latestKeyAt.current(...at) : null);
       },
       onBlur: (e: FocusEvent) => {
+        // The window lost the focus, not the element: keep the pin for its return.
         if (document.activeElement === e.target) return;
         if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKey(null);
       },
