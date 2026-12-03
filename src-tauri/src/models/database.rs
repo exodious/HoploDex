@@ -836,6 +836,13 @@ pub fn validate_review_settings_input(input: &ReviewSettingsInput) -> Result<(),
     }
 }
 
+/// A stored idle duration as the lock uses it: one outside the 1–240
+/// minutes [`validate_lock_settings_input`] lets in is taken as the nearest
+/// of them.
+pub fn idle_minutes_in_range(minutes: i64) -> i64 {
+    minutes.clamp(1, MAX_IDLE_MINUTES)
+}
+
 /// Checks the lock settings (003 data-model.md "Validation rules"):
 /// `idle_lock_minutes` 1–240, whether or not the idle lock is on.
 pub fn validate_lock_settings_input(input: &LockSettingsInput) -> Result<(), CommandError> {
@@ -846,4 +853,25 @@ pub fn validate_lock_settings_input(input: &LockSettingsInput) -> Result<(), Com
         "Check the lock settings.",
         [("idleMinutes".to_owned(), "Choose between 1 and 240 minutes.".to_owned())].into(),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_stored_idle_duration_out_of_range_is_the_nearest_in_range() {
+        for (stored, used) in [
+            (i64::MAX, 240),
+            (241, 240),
+            (240, 240),
+            (10, 10),
+            (1, 1),
+            (0, 1),
+            (-5, 1),
+            (i64::MIN, 1),
+        ] {
+            assert_eq!(idle_minutes_in_range(stored), used, "{stored}");
+        }
+    }
 }

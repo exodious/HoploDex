@@ -173,7 +173,7 @@ impl OpenDatabase {
                 |row| {
                     Ok(LockSettings {
                         idle_enabled: row.get(0)?,
-                        idle_minutes: row.get(1)?,
+                        idle_minutes: crate::models::database::idle_minutes_in_range(row.get(1)?),
                         on_screen_lock: row.get(2)?,
                     })
                 },

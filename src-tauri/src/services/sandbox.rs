@@ -589,7 +589,7 @@ fn parse_entry(entry: &str, home: &Path, user_dirs: &UserDirs) -> Entry {
 /// `path` made absolute and with `.` and `..` taken out, without following
 /// links (a link inside the home folder that points outside is judged by its
 /// own path, as bwrap binds it).
-fn absolute(path: &Path) -> PathBuf {
+pub(crate) fn absolute(path: &Path) -> PathBuf {
     normalize(&std::path::absolute(path).unwrap_or_else(|_| path.to_owned()))
 }
 

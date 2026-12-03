@@ -63,11 +63,11 @@
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",
-    "@wdio/cli": "^10.1.0",
-    "@wdio/globals": "^10.1.0",
-    "@wdio/local-runner": "^10.1.0",
-    "@wdio/mocha-framework": "^10.1.0",
-    "@wdio/spec-reporter": "^10.1.0",
+    "@wdio/cli": "^10.2.0",
+    "@wdio/globals": "^10.2.0",
+    "@wdio/local-runner": "^10.2.0",
+    "@wdio/mocha-framework": "^10.2.0",
+    "@wdio/spec-reporter": "^10.2.0",
     "audit-ci": "^7.1.0",
     "eslint": "^9.20.0",
     "eslint-config-prettier": "^10.0.1",
@@ -78,16 +78,23 @@
     "prettier": "^3.5.1",
     "tsx": "^4.23.15",
     "typescript": "^5.7.3",
-    "typescript-eslint": "^8.24.0",
+    "typescript-eslint": "^8.74.0",
     "vite": "^6.1.0",
     "vitest": "^5.0.5",
-    "webdriverio": "^10.1.0"
+    "webdriverio": "^10.2.0"
   },
   "overrides": {
     "serialize-javascript": "^7.0.7",
     "basic-ftp": "^6.2.1",
     "cheerio": {
       "encoding-sniffer": "^1.0.2"
+    },
+    "mocha": {
+      "glob": "^14.0.6",
+      "minimatch": "^11.0.8"
+    },
+    "archiver": {
+      "readdir-glob": "^4.0.0"
     }
   },
   "allowScripts": {

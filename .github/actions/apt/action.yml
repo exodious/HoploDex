@@ -27,8 +27,10 @@ runs:
           [tests]="dbus gnome-keyring xvfb python3"
           # Xvfb for each worker's display and xauth for xvfb-run
           # (quit-cleanup.py); ss (iproute2) clears a stale app's WebDriver
-          # port; ImageMagick's `import` takes document-preview's pixel shots.
-          [e2e]="xvfb xauth iproute2 imagemagick python3"
+          # port; ImageMagick's `import` takes document-preview's pixel shots;
+          # dbus-daemon and python3-dbusmock for the locking spec's private
+          # buses and stand-ins for the OS's notices (support/osEvents.ts).
+          [e2e]="xvfb xauth iproute2 imagemagick python3 dbus python3-dbusmock"
           # rpm -qlp lists the .rpm (scripts/check-package.mjs).
           [packages]="rpm"
           # The build, its validators (desktop-file-validate, appstreamcli),

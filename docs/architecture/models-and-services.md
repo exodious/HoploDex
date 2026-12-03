@@ -49,7 +49,8 @@ it passes a row's `record_id` to `create_firearm`, `create_accessory` and
 identifier and `mounted_on` survive; export writes each record's photos into
 `{base}_photos` and each firearm's, accessory's and policy's documents into
 `{base}_documents`, one at a time under `{n}_`, `a{n}_` and `p{n}_` names with
-no `;`, lists them in `photo_filenames` and `document_filenames`, and marks each
+no `;` (a photo's ending in `.jpg`, `.jpeg` or `.png` as its bytes show, whatever its
+stored name ends in, and one of neither type, which only a restored backup could hold, in none), lists them in `photo_filenames` and `document_filenames`, and marks each
 document with `documents::mark_untrusted` where the folder can hold the mark,
 025), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
