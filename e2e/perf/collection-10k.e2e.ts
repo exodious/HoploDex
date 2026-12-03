@@ -13,7 +13,6 @@ import {
   expect,
   goTo,
   groupBy,
-  listedNames,
   search,
   settle,
 } from "../support/ui";
@@ -189,9 +188,16 @@ describe(`Collection list at ${ROWS} firearms, ${TILES ? "tiles" : "list"} (issu
     expect(result.drawnAtTop).toBeLessThan(MOST_DRAWN);
 
     result.jumpToEndMs = await timed(() => jump(1));
-    // The last row's name is there: all ROWS can be reached.
+    // The last row is drawn, numbered as the last: all ROWS can be reached.
     await browser.waitUntil(
-      async () => (await listedNames()).some((name) => name.includes(`Model ${(ROWS - 1) % 997}`)),
+      () =>
+        browser.execute((rows: number) => {
+          const last = [...document.querySelectorAll("tr.hd-row, li[aria-posinset]")].at(-1);
+          return (
+            Number(last?.getAttribute("aria-rowindex") ?? last?.getAttribute("aria-posinset")) ===
+            rows + (last?.tagName === "TR" ? 1 : 0)
+          );
+        }, ROWS),
       { timeout: 30000, timeoutMsg: "the last firearm was never drawn" },
     );
     result.jumpToMiddleMs = await timed(() => jump(0.5));
