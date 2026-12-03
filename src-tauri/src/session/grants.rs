@@ -127,7 +127,10 @@ const AUTOMOUNT: &[&str] = &[];
 /// inside an [`AUTOMOUNT`] folder. macOS's default volume ignores case, so
 /// there a name is compared as it would be.
 fn under_automount(path: &Path) -> bool {
-    if AUTOMOUNT.is_empty() {
+    // The system refuses a path this long before it looks anything up
+    // (`ENAMETOOLONG`), so nothing reaches a server through it, and the walk's
+    // cost stays bounded.
+    if AUTOMOUNT.is_empty() || path.as_os_str().len() >= PATH_MAX {
         return false;
     }
     let written = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
@@ -137,6 +140,26 @@ fn under_automount(path: &Path) -> bool {
 /// The most links one lookup follows before the system gives up (Linux's
 /// `ELOOP` limit; macOS stops sooner).
 const MAX_LINKS: usize = 40;
+
+/// The longest path, with its ending NUL, the system looks up (`PATH_MAX`,
+/// `MAXPATHLEN`).
+#[cfg(target_os = "macos")]
+const PATH_MAX: usize = 1024;
+#[cfg(not(target_os = "macos"))]
+const PATH_MAX: usize = 4096;
+
+/// Whether the link `at` is one the system follows to the folder it stands
+/// for rather than by its text: another process's `/proc/<pid>/root`, `cwd`
+/// or `fd/<n>`, which can sit in a mount namespace of its own. Its text says
+/// nothing about where the lookup goes, so the walk can't judge it. Linux's
+/// `/proc/self` and `/proc/thread-self` are this process's own.
+fn followed_by_folder(at: &Path) -> bool {
+    let mut parts = at.components().skip(1);
+    let (Some(proc_dir), Some(pid)) = (parts.next(), parts.next()) else { return false };
+    proc_dir.as_os_str() == "proc"
+        && !matches!(pid.as_os_str().to_str(), Some("self" | "thread-self"))
+        && pid.as_os_str() != std::process::id().to_string().as_str()
+}
 
 /// Walks absolute `path` one name at a time as the system looks it up: a link
 /// is replaced by its target and `..` leaves the folder actually reached. Once
@@ -163,6 +186,9 @@ fn looks_up_automount(path: &Path) -> bool {
                 }
                 match std::fs::symlink_metadata(&at) {
                     Ok(found) if found.is_symlink() => {
+                        if cfg!(target_os = "linux") && followed_by_folder(&at) {
+                            return true;
+                        }
                         let Ok(target) = std::fs::read_link(&at) else {
                             following = false;
                             continue;
@@ -496,6 +522,18 @@ mod tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
+    fn a_path_too_long_to_look_up_is_left_to_the_system() {
+        let long = format!("/tmp/{}", "net/".repeat(1_000_000));
+        let started = std::time::Instant::now();
+        assert!(!is_server_or_device(Path::new(&long)));
+        assert!(started.elapsed() < std::time::Duration::from_secs(1));
+        // `ENAMETOOLONG`: the system looks up none of it.
+        let too_long = if cfg!(target_os = "macos") { 63 } else { 36 };
+        assert_eq!(std::fs::metadata(&long).unwrap_err().raw_os_error(), Some(too_long));
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
     fn links_into_an_automount_folder_are_followed() {
         use std::os::unix::fs::symlink;
         let dir = tempfile::TempDir::new().unwrap();
@@ -529,6 +567,11 @@ mod tests {
             assert!(is_server_or_device(Path::new("/proc/self/root/net/server/a.hoplodex")));
             assert!(is_server_or_device(Path::new("/proc/self/root/proc/self/root/net")));
             assert!(!is_server_or_device(Path::new("/proc/self/root/tmp/a.hoplodex")));
+            let own = format!("/proc/{}/root/tmp/a.hoplodex", std::process::id());
+            assert!(!is_server_or_device(Path::new(&own)));
+            // Another process's root may be another mount namespace's.
+            assert!(is_server_or_device(Path::new("/proc/1/root/tmp/a.hoplodex")));
+            assert!(is_server_or_device(Path::new("/proc/1/cwd/net/x")));
         }
     }
 
