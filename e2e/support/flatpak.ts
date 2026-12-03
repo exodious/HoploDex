@@ -875,6 +875,7 @@ const APP_E2E_VARIABLES = [
   "HOPLODEX_E2E_IDLE_MINUTE_SECONDS",
   "HOPLODEX_E2E_PDF_PREVIEW",
   "HOPLODEX_E2E_UPGRADE_PHASE_SECONDS",
+  "HOPLODEX_E2E_COPY_DELAY_MS",
 ];
 
 /** The path of the log the latest start of the app writes (stdout and stderr). */

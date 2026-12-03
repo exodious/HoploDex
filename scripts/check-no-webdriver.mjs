@@ -55,6 +55,10 @@ const markers = [
     what: "the E2E stand-in for a network share, which an export there asks about first",
   },
   {
+    name: "HOPLODEX_E2E_COPY_DELAY_MS",
+    what: "the E2E hold that keeps a backup, restore, passphrase change or move of backups running",
+  },
+  {
     name: "HOPLODEX_E2E_KEYRING_FILE",
     what: "the in-memory keyring of `mock-keyring`, which keeps saved passphrases in a plain file",
   },
