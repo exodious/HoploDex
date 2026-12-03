@@ -681,9 +681,16 @@ session_run() {
   cmd_gui env HOPLODEX_E2E_SESSION_CHECK="$1" npm run test:e2e -- --spec e2e/vm/session-check.e2e.ts
 }
 
+# Stops the log out that macInput.ts's logOutAfter has waiting for the run's end.
+disarm_logout() {
+  user_ssh "$user@$(vm_ip)" "pkill -f 'exec \"[\$]0\" logout'" || true
+}
+
 # The after- run removes the session check's sandbox; a run that failed or
-# stopped leaves it, and perhaps the app the log out run left running.
+# stopped leaves it, perhaps the app the log out run left running, and perhaps
+# the log out it still has waiting.
 end_session_check() {
+  disarm_logout
   user_ssh "$user@$(vm_ip)" \
     "pkill -f '/target/[a-z0-9]+/hoplodex\$'; rm -rf ~/.hoplodex-session-check" || true
 }
@@ -703,6 +710,7 @@ cmd_session_check() {
   for event in lock logout; do
     say "a real ${event/logout/log out}"
     session_run "$event" || failed=1
+    [[ $event == logout && $failed -ne 0 ]] && disarm_logout
     if [[ $event == logout && $failed -eq 0 ]]; then
       # The run asked for the log out once it has ended (macInput.ts's logOutAfter).
       for i in $(seq 1 30); do

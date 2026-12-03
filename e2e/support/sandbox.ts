@@ -109,6 +109,9 @@ export function sessionCheckRun(): SessionCheckRun {
  * or with `reuse` kept, with its databases and settings, but only a directory
  * holding an owner marker (a plain file) whose process has ended; anything
  * else there, or a run still in progress, is an error and nothing is removed.
+ * A marker written before this boot names a process that has ended, whatever
+ * now runs under its id (the session check keeps its sandbox across the VM's
+ * restart).
  */
 function makeFixedSandbox(dir: string, reuse = false): string {
   if (!path.isAbsolute(dir)) throw new Error(`${dir} is not an absolute path`);
@@ -117,7 +120,9 @@ function makeFixedSandbox(dir: string, reuse = false): string {
     if (owner === undefined) {
       throw new Error(`${dir} exists and is not an E2E sandbox (no owner marker); not removing it`);
     }
-    if (owner !== process.pid && processRunning(owner)) {
+    const bootedAt = Date.now() - os.uptime() * 1000;
+    const marked = fs.statSync(path.join(dir, OWNER_MARKER)).mtimeMs;
+    if (owner !== process.pid && marked >= bootedAt && processRunning(owner)) {
       throw new Error(`${dir} belongs to the running process ${owner}; wait for it to end`);
     }
     if (reuse) return dir;
