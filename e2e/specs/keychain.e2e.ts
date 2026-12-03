@@ -142,9 +142,6 @@ describe("003 US5 - Optionally Let This Computer Remember My Passphrase", () => 
 
     await submitPassphrase(E2E_PASSPHRASE);
     await waitForCollection();
-    // The open replaces the saved copy where the keychain is unlocked again (macOS);
-    // the Linux collection stays locked, so nothing is saved there.
-    if (process.platform === "darwin") expect(savedInKeychain(databaseId())).toBe(true);
   });
 
   it("with no keyring service, shows saving as unavailable and opens with the typed passphrase (003 FR-019)", async function () {

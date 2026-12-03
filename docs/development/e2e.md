@@ -298,10 +298,14 @@ the story's heading exactly. To find a story's tests,
 gives the file's name before #121, when a `usN` number, unrelated to the
 specs' story numbers, began every name.
 
-`flatpak.e2e.ts` is the exception: it has its own setup (the container's Flatpak
-installation, private buses and stand-in services, `support/flatpak.ts`) and
-runs only under `npm run test:flatpak`; `wdio.conf.ts` excludes it from every
-other run and runs nothing else under `test:flatpak`.
+`flatpak.e2e.ts` and `keychain.e2e.ts` are the exceptions: each has its own
+setup and runs only in its own mode, and `wdio.conf.ts` excludes both from every
+other run and runs nothing else in either mode. `flatpak.e2e.ts` has the
+container's Flatpak installation, private buses and stand-in services
+(`support/flatpak.ts`) and runs only under `npm run test:flatpak`;
+`keychain.e2e.ts` has the OS keychain and its private buses
+(`support/keychain.ts`) and runs only under `HOPLODEX_E2E_KEYCHAIN=1`
+([The `e2e` profile and features](#the-e2e-profile-and-features)).
 
 A new journey goes into a new `describe()` in the existing file whose setup
 it shares (the same seed, the same databases, the same relaunch or idle-lock

@@ -332,12 +332,17 @@ desktop has (`gnome-keyring`, `dbus-daemon`, `gdbus`, WebKitGTK 4.1), and
 Node goes in the test user's home from the official tarball, removed after:
 
 ```bash
-scripts/dev-container.sh bash -c 'npm run build && cargo build --profile e2e --features custom-protocol,keychain-check --manifest-path src-tauri/Cargo.toml --bin hoplodex && cp src-tauri/target/e2e/hoplodex /workspace/hoplodex.keychain-check'
-git archive --format=tar.gz -o src.tgz HEAD
-# copy src.tgz, hoplodex.keychain-check and node-v<Dockerfile's NODE_VERSION>-linux-x64.tar.xz
-# to ~/work on the VM; there, extract the source into ~/work/<task> and Node into
-# ~/work/node, put the binary at <task>/src-tauri/target/e2e/hoplodex, then:
+scripts/dev-container.sh bash -c 'npm run build && cargo build --profile e2e --features custom-protocol,keychain-check --manifest-path src-tauri/Cargo.toml --bin hoplodex'
+out=$(mktemp -d)
+git archive --format=tar.gz -o "$out/src.tgz" HEAD
+# copy $out/src.tgz, src-tauri/target/e2e/hoplodex and
+# node-v<Dockerfile's NODE_VERSION>-linux-x64.tar.xz to ~/work on the VM; there,
+# extract the source into ~/work/<task> and Node into ~/work/node, put the binary
+# at <task>/src-tauri/target/e2e/hoplodex, then:
 cd ~/work/<task> && export PATH=~/work/node/bin:$PATH && npm ci
 HOPLODEX_E2E_PREBUILT=1 scripts/os-keyring-test.sh --e2e
-# then remove ~/work/<task>, ~/work/node and ~/.npm
+# then remove ~/work/<task>, ~/work/node and ~/.npm on the VM, and "$out" here
 ```
+
+The next ordinary E2E run on the host rebuilds `target/e2e/hoplodex` as the
+`e2e` variant.
