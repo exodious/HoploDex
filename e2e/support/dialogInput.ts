@@ -139,7 +139,9 @@ export async function pressInDialog(key: DialogKey) {
  * dialog's one field: Tab past Show passphrase to Cancel (GTK puts it before
  * the primary button), then Space. On macOS through the accessibility tree, as
  * VoiceOver would. On Windows with a real click in its middle, the button
- * found by its control id; the dialog is in front, as it comes up. */
+ * found by its control id; the dialog is in front, as it comes up. With more
+ * than one worker another's app can be at that point, so there the button
+ * itself is sent BM_CLICK ({@link canClickScreen}). */
 export async function pressCancelButton() {
   if (process.platform === "linux") {
     await pressInDialog("Tab");
@@ -148,8 +150,10 @@ export async function pressCancelButton() {
   } else if (process.platform === "darwin") {
     if (!pressElement(appPid(), "Cancel")) throw new Error("no Cancel button to press");
   } else if (process.platform === "win32") {
-    const [x, y] = windowsInput(["-Locate", "Cancel"]).split(" ");
-    windowsRealInput(["click", x, y]);
+    if (canClickScreen()) {
+      const [x, y] = windowsInput(["-Locate", "Cancel"]).split(" ");
+      windowsRealInput(["click", x, y]);
+    } else windowsInput(["-Click", "Cancel"]);
   } else {
     throw new Error(`no real input for the passphrase dialog on ${process.platform}`);
   }

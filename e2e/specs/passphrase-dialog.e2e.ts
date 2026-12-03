@@ -336,6 +336,9 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
       await waitBackAtOpen(mark);
       await clickScreen(corner);
       await waitForPagePresses(2, "the click after the dialog");
+      // The two clicks made while it was up mustn't arrive late either.
+      await browser.pause(1000);
+      expect(await pagePresses()).toBe(2);
     } finally {
       await stop();
     }

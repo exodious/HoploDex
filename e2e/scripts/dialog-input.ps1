@@ -13,12 +13,15 @@
 #   dialog-input.ps1 -ProcessId PID -Locate Cancel       the middle of the dialog's Cancel button,
 #                                                        found by its control id: x y on the screen,
 #                                                        as src-tauri/examples/real_input.ps1 click takes it
+#   dialog-input.ps1 -ProcessId PID -Click Cancel        click the dialog's Cancel button itself (BM_CLICK),
+#                                                        found by its control id, wherever the dialog is
 param(
     [Parameter(Mandatory)][int]$ProcessId,
     [string]$Text,
     [string]$Key,
     [string]$Shot,
-    [ValidateSet('Cancel')][string]$Locate
+    [ValidateSet('Cancel')][string]$Locate,
+    [ValidateSet('Cancel')][string]$Click
 )
 $ErrorActionPreference = 'Stop'
 
@@ -50,6 +53,15 @@ public static class DialogInput {
     [DllImport("user32.dll")] static extern bool SetProcessDPIAware();
     [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr v);
     [DllImport("user32.dll")] static extern IntPtr GetDlgItem(IntPtr h, int id);
+    [DllImport("user32.dll")] static extern IntPtr SendMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    const uint BM_CLICK = 0x00F5;
+
+    /// Clicks the dialog's button `id` with BM_CLICK, sent to the button.
+    public static void Click(uint pid, int id) {
+        IntPtr button = GetDlgItem(Dialog(pid), id);
+        if (button == IntPtr.Zero) throw new Exception("the passphrase dialog has no control " + id);
+        SendMessageW(button, BM_CLICK, IntPtr.Zero, IntPtr.Zero);
+    }
 
     /// The middle of the dialog's control `id`, in physical pixels, as
     /// real_input.ps1 (per-monitor aware too) clicks.
@@ -127,6 +139,7 @@ $codes = @{ Return = 0x0D; Escape = 0x1B; Tab = 0x09; space = 0x20; BackSpace = 
 if ($Shot) { [DialogInput]::Shot($ProcessId, $Shot) }
 # IDCANCEL, the id Windows gives a dialog's Cancel button.
 if ($Locate) { [DialogInput]::Middle($ProcessId, 2) }
+if ($Click) { [DialogInput]::Click($ProcessId, 2) }
 if ($Text) { [DialogInput]::Type($ProcessId, $Text) }
 if ($Key) {
     if (-not $codes.ContainsKey($Key)) { throw "unknown key $Key" }
