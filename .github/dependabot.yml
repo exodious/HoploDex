@@ -7,7 +7,8 @@
 # scripts/windows/vcpkg/vcpkg.json, which picks the OpenSSL the Windows jobs
 # link (#25). Dependabot raises no alerts for a commit-pinned action or for
 # vcpkg; `npm run audit:openssl` checks that OpenSSL against OpenSSL's
-# advisories, and still fails when vcpkg offers a newer OpenSSL than the pin.
+# advisories, and still fails when vcpkg's master resolves to a different
+# OpenSSL than the pin.
 # npm and Cargo dependencies get Dependabot's security alerts and are updated
 # by hand (docs/development/dependency-audit.md).
 version: 2

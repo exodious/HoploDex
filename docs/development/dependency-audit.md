@@ -38,7 +38,8 @@ What fails the audit:
 - **OpenSSL advisories**: any advisory of OpenSSL's, whatever its severity,
   that lists the OpenSSL version the Windows build's vcpkg pin resolves to;
   while that version's branch is out of support, any later advisory for the
-  supported branches next to it, until checked; and a newer OpenSSL in vcpkg.
+  supported branches next to it, until checked; and a different OpenSSL in
+  vcpkg's `master`, newer or older.
   See [The pinned OpenSSL](#the-pinned-openssl).
 
 Advisories and deprecations appear all the time, so the audit can start
@@ -164,6 +165,9 @@ VM's audit this way).
 
 The Windows build links OpenSSL statically from vcpkg, at the commit
 `builtin-baseline` names in `scripts/windows/vcpkg/vcpkg.json` (#25).
+That commit, on vcpkg's `master`, resolves it to OpenSSL's 3.5 long-term
+support branch, which vcpkg went back to from 3.6 once 3.6 was out of support
+(#198).
 The pin is moved by hand (Dependabot's version updates are off,
 `.github/dependabot.yml`), and Dependabot raises no security alerts for vcpkg,
 so `npm run audit:openssl`
@@ -179,8 +183,9 @@ so `npm run audit:openssl`
   naming it, its severity and its advisory. A record it can't read fails it
   too.
 - It fails when vcpkg's `master` (its `versions/baseline.json` there)
-  resolves OpenSSL to a newer version than the pin does. vcpkg's own
-  port-version doesn't count. Move `builtin-baseline` by hand.
+  resolves OpenSSL to a different version than the pin does, newer or older:
+  vcpkg can move its port to another branch, as it did from 3.6 back to 3.5.
+  vcpkg's own port-version doesn't count. Move `builtin-baseline` by hand.
 - It warns when that version's branch is past its end of life in the same
   repository's `data.json`. OpenSSL lists only supported versions in a new
   advisory, so a later one may not name it. While the branch is out of
