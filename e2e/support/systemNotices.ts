@@ -15,8 +15,8 @@ import { postDistributedNotice } from "./macInput";
  *   (`com.apple.screenIsLocked`, `com.apple.screenIsUnlocked`). They reach
  *   every app of the user, so they lock every HoploDex running there, a
  *   developer's own included: only with `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which
- *   CI's macOS E2E and `scripts/tart-vm.sh test` set, and never on a
- *   developer's Mac. A sleep (IOKit) or power-off (NSWorkspace) notice can't
+ *   CI's macOS E2E and `scripts/tart-vm.sh test` set, never on a developer's
+ *   Mac, and only with one worker, so no other worker's app gets them. A sleep (IOKit) or power-off (NSWorkspace) notice can't
  *   be posted from outside the app.
  *
  * Linux's notices come over D-Bus, from stand-ins of their own.
@@ -40,12 +40,13 @@ const MAC_NOTICE: Partial<Record<SystemNotice, string>> = {
 };
 
 /** Whether `notice` can be sent here: on Windows each one; on macOS the
- * screen lock's, when opted in. */
+ * screen lock's, when opted in and running one worker. */
 export function canSendSystemNotice(notice: SystemNotice): boolean {
   if (process.platform === "win32") return true;
   return (
     process.platform === "darwin" &&
     process.env.HOPLODEX_E2E_SYSTEM_NOTICES === "1" &&
+    Number(process.env.HOPLODEX_E2E_WORKERS || 1) === 1 &&
     MAC_NOTICE[notice] !== undefined
   );
 }

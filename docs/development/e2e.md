@@ -147,7 +147,8 @@ itself does none of them. On macOS `real_input.swift`'s `notify` posts the
 screen lock's distributed notices under their real names, which lock every
 HoploDex the user is running, so those tests run only with
 `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
-test` set. Never set it on a Mac where you use HoploDex. macOS's sleep and
+test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
+another worker's app doesn't get them. Never set it on a Mac where you use HoploDex. macOS's sleep and
 power-off notices can't be posted from outside the app, and Linux's notices
 come over D-Bus.
 

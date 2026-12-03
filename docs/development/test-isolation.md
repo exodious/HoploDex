@@ -126,7 +126,8 @@ of it:
   `com.apple.screenIsLocked`, which reaches every HoploDex of the user and
   locks it, writing its pending changes to its database. They run only with
   `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which only CI and `scripts/tart-vm.sh test`
-  set ([E2E tests](e2e.md#how-the-harness-runs-the-app)). Windows' notices go
+  set, and with one worker, so no other worker's app gets them
+  ([E2E tests](e2e.md#how-the-harness-runs-the-app)). Windows' notices go
   to the test app's own window alone.
 - The [development container](dev-container.md) has
   none of the host's app data at all.
