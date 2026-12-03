@@ -1,4 +1,5 @@
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { crashLinesIn, detachedLauncher, leaveAppRunning, relaunchApp } from "../support/app";
 import { lockScreen, logOutAfter, screenIsLocked } from "../support/macInput";
@@ -61,6 +62,17 @@ async function startEditing(notes: string) {
     onScreenLock: true,
   });
   await editNotes(notes);
+}
+
+/** The crash reports macOS wrote for the app since `since` (ms): one for a
+ * fault or an abort, which can end it with no crash line in its log. */
+function crashReportsSince(since: number): string[] {
+  const dir = path.join(os.homedir(), "Library/Logs/DiagnosticReports");
+  if (!fs.existsSync(dir)) return [];
+  return fs
+    .readdirSync(dir)
+    .filter((name) => /^hoplodex-.*\.ips$/.test(name))
+    .filter((name) => fs.statSync(path.join(dir, name)).mtimeMs > since);
 }
 
 /** Opens the database and resumes the input the app kept as pending changes. */
@@ -134,9 +146,9 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
 
   if (run === "after-logout") {
     it("opens with the input the real log out kept, the app having logged no crash (003 US6-6a)", async () => {
-      expect(crashLinesIn(fs.readFileSync(path.join(sandboxPath()!, "app.log"), "utf-8"))).toEqual(
-        [],
-      );
+      const log = path.join(sandboxPath()!, "app.log");
+      expect(crashLinesIn(fs.readFileSync(log, "utf-8"))).toEqual([]);
+      expect(crashReportsSince(fs.statSync(log).birthtimeMs)).toEqual([]);
       await waitForChooser();
       expect(await selectedChooserRow()).toBe(NAME);
       await resumeKept(NOTES.logout);

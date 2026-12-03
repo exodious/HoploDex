@@ -122,7 +122,8 @@ app's edit form and the lock at a screen lock on:
   out on its way (loginwindow's `kAEReallyLogOut`, sent by
   `real_input.swift`'s `logout`). The script checks the user was logged out and
   the app quit, types the password at the login window, and the run after
-  checks the app's log (`app.log` in the sandbox) has no crash line, then
+  checks the app's log (`app.log` in the sandbox) has no crash line and macOS
+  wrote no crash report for it since (`~/Library/Logs/DiagnosticReports`), then
   opens the database again and resumes the input the log out kept.
 
 The password is typed over tart's VNC server (`--vnc-experimental`,

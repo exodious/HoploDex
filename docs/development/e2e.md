@@ -196,7 +196,8 @@ way, #166). `e2e/support/app.ts` pipes the app's standard error, passes it on
 to the run's log, and records two things:
 
 - **A crash line** (`CRASH_LINES`): the app's own `ending without a core dump
-  (#166)`, `Segmentation fault`, glibc's heap-check, assertion and fortify
+  (#166)`, a panic's `[PANIC] at …` (or, in a debug build, `thread '…'
+  panicked at`), `Segmentation fault`, glibc's heap-check, assertion and fortify
   messages, and macOS's libmalloc errors.
 - **The app ending on its own** any other way than with exit code 0, which a
   test that quits it gets. `killApp()`'s own SIGKILL is the one expected kill;
@@ -223,7 +224,9 @@ of its tests end the sandbox themselves. Nor are the quit cleanup scripts, which
 start the app on their own. `npm run session` passes the lines on and fails
 nothing. The macOS VM's log out check (`e2e/vm/session-check.e2e.ts`) leaves its
 app's output in a log, and the run after it fails on a crash line there
-(`crashLinesIn`); how that app ended isn't seen.
+(`crashLinesIn`) or on a `hoplodex-….ips` crash report in
+`~/Library/Logs/DiagnosticReports` newer than the log, which macOS writes for a
+fault or an abort that prints nothing.
 
 ## Quit cleanup
 

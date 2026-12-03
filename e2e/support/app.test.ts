@@ -198,6 +198,8 @@ describe("the crash check", () => {
     "*** stack smashing detected ***: terminated",
     "Segmentation fault (core dumped)",
     "hoplodex(71,0x2) malloc: *** error for object 0x1: pointer being freed was not allocated",
+    "[PANIC] at src/session.rs:12",
+    "thread 'main' panicked at src/session.rs:12:5:",
   ])("records %j from a process of an app that stays up", async (line) => {
     await end({ line });
     await vi.waitFor(() => expect(takeCrashes()).toEqual([line]));

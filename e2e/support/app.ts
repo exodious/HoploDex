@@ -208,6 +208,9 @@ export function detachedLauncher(log: string): Launcher {
 const CRASH_LINES = [
   // The app's own handler of a fatal signal (platform/core_dumps.rs, Linux).
   /ending without a core dump \(#166\)/,
+  // A panic, which aborts: the app's hook (logging.rs) or, in a debug build, Rust's.
+  /^\[PANIC\] /,
+  /^thread '.*' panicked at /,
   /Segmentation fault/,
   // glibc's heap checks, assertions and fortify.
   /^(malloc|calloc|realloc|free|munmap_chunk|mremap_chunk|malloc_consolidate|int_malloc|_int_memalign|tcache_thread_shutdown)\(\): /,
