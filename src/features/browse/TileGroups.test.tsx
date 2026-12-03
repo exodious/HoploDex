@@ -46,9 +46,6 @@ beforeEach(() => {
   scrolled = 0;
   tileHeight = () => TILE;
   Object.defineProperty(window, "scrollY", { get: () => scrolled, configurable: true });
-  vi.spyOn(window, "scrollBy").mockImplementation(((_x: number, y: number) => {
-    scrolled += y;
-  }) as typeof window.scrollBy);
   vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
     scrolled = y;
   }) as typeof window.scrollTo);
@@ -220,10 +217,7 @@ describe("TileGroups (issue #109)", () => {
         expect(screen.getByRole("button", { name: "Tile 2000" })).toBeInTheDocument(),
       );
 
-      const moved = vi
-        .mocked(window.scrollBy)
-        .mock.calls.reduce((sum, call) => sum + Number(call[1]), 0);
-      expect(moved).toBeLessThan(0);
+      expect(scrolled).toBeLessThan(500 * (400 + GAP));
       expect(topOf(2000)).toBeCloseTo(0, 0);
     });
 

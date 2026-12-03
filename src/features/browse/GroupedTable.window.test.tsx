@@ -36,6 +36,8 @@ const columns: TableColumn<Item>[] = [
 ];
 
 let scrolled = 0;
+/** Whether the page keeps the scroll position within the page as it is drawn. */
+let clamped = false;
 /** What a row is tall, by its item's id: ROW unless a test says otherwise. */
 let rowHeight: (id: number) => number = () => ROW;
 
@@ -58,12 +60,23 @@ function docTop(tr: HTMLElement): number {
   return y;
 }
 
+/** The scroll position, held within the page as drawn when a test asks for it, as a
+ * browser does when a page gets shorter. */
+function scrollPosition(): number {
+  if (clamped) {
+    let page = HEAD;
+    for (const tr of document.querySelectorAll<HTMLElement>("tbody > tr")) page += heightOfTr(tr);
+    scrolled = Math.max(0, Math.min(scrolled, page - VIEWPORT));
+  }
+  return scrolled;
+}
+
 function layOut() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const el = this as HTMLElement;
     let top = 0;
     let height = 0;
-    if (el.tagName === "TABLE") top = -scrolled;
+    if (el.tagName === "TABLE") top = -scrollPosition();
     else if (el.tagName === "TR" && el.dataset.slot !== undefined) {
       height = rowHeight(idOf(el));
       top = docTop(el) - scrolled;
@@ -107,15 +120,14 @@ function table(groups: TableGroup<Item>[], grouped = true) {
 
 beforeEach(() => {
   scrolled = 0;
+  clamped = false;
   rowHeight = () => ROW;
-  Object.defineProperty(window, "scrollY", { get: () => scrolled, configurable: true });
+  Object.defineProperty(window, "scrollY", { get: scrollPosition, configurable: true });
   layOut();
   // A scroll the table makes itself moves the page, as in the browser.
-  vi.spyOn(window, "scrollBy").mockImplementation(((_x: number, y: number) => {
-    scrolled += y;
-  }) as typeof window.scrollBy);
   vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
     scrolled = y;
+    scrollPosition();
   }) as typeof window.scrollTo);
 });
 
@@ -318,11 +330,7 @@ describe("GroupedTable measured heights (issue #109)", () => {
 
     // Rows around 500 are 40, so the rows above the view are worth less than they
     // were taken for: the page moves up by as much to keep row 500 at the top.
-    expect(window.scrollBy).toHaveBeenCalled();
-    const moved = vi
-      .mocked(window.scrollBy)
-      .mock.calls.reduce((sum, call) => sum + Number(call[1]), 0);
-    expect(moved).toBeLessThan(0);
+    expect(scrolled).toBeLessThan(HEAD + 500 * 200);
     const top = screen.getByText("Item 500").closest("tr")!.getBoundingClientRect().top;
     expect(top).toBeCloseTo(0, 0);
   });
@@ -331,11 +339,7 @@ describe("GroupedTable measured heights (issue #109)", () => {
     // The rows at the start are the 64px a row is taken to be, so nothing moves
     // until the end is drawn, where they are 200px.
     rowHeight = (id) => (id < 100 ? ROW : 200);
-    vi.mocked(window.scrollBy).mockImplementation(((_x: number, y: number) => {
-      let page = HEAD;
-      for (const tr of document.querySelectorAll<HTMLElement>("tbody > tr")) page += heightOfTr(tr);
-      scrolled = Math.max(0, Math.min(scrolled + y, page - VIEWPORT));
-    }) as typeof window.scrollBy);
+    clamped = true;
     render(ungrouped());
 
     // The end of the list as it is taken to be before it is measured.
@@ -349,6 +353,21 @@ describe("GroupedTable measured heights (issue #109)", () => {
     });
     expect(atTop).toHaveLength(1);
     expect(idOf(atTop[0])).toBeGreaterThan(900);
+  });
+
+  it("stays at the end of a list whose rows are shorter than they were taken to be, since the page being shorter already moved it", async () => {
+    rowHeight = (id) => (id < 100 ? ROW : 20);
+    clamped = true;
+    render(ungrouped());
+
+    await scrollTo(HEAD + 1000 * 64 - VIEWPORT);
+    await waitFor(() => expect(screen.getByText("Item 999")).toBeInTheDocument());
+
+    // Moving by what the rows above the view lost, as well as the page being
+    // shorter, would leave the end tens of thousands of px below the view.
+    let page = HEAD;
+    for (const tr of document.querySelectorAll<HTMLElement>("tbody > tr")) page += heightOfTr(tr);
+    expect(page - VIEWPORT - scrolled).toBeLessThan(VIEWPORT);
   });
 
   it("keeps the heights of rows that were drawn once they are not", async () => {
