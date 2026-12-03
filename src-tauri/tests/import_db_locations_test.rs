@@ -14,6 +14,7 @@ use std::fs;
 
 use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::models::import_database::How;
+use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::restore::Kind;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::session::grants::PickKind;
@@ -306,4 +307,50 @@ fn a_policy_at_the_same_named_places_is_not_a_change() {
     assert!(checked.replaces.is_empty(), "{:?}", checked.replaces);
     assert!(result.is_ok(), "{:?}", result.err());
     assert_eq!(blanket_places(&world), (Some(0), vec!["Cabin".to_owned(), "Home safe".to_owned()]));
+}
+
+// 032 FR-011, FR-012: an item that follows its host is not told it lost its place
+// because another item whose label it begins is left unmounted.
+#[test]
+fn an_item_on_a_chosen_host_is_not_noted_for_anothers_unmounted_label() {
+    let world = World::new();
+    let other = Other::make(&world, "L", &other_passphrase(), |conn| {
+        let safe = location(conn, "Home safe");
+        let colt = seed::firearm(conn, "Colt", "Python", "A100");
+        let beretta = seed::firearm(conn, "Beretta", "92", "B200");
+        let stranded = seed::accessory(conn, "Leupold", "VX-3i");
+        let carried = seed::accessory(conn, "Leupold", "VX-3");
+        seed::mount(conn, RecordRef::Accessory(carried), RecordRef::Firearm(colt));
+        seed::mount(conn, RecordRef::Accessory(stranded), RecordRef::Firearm(beretta));
+        for item in [carried, stranded] {
+            conn.execute(
+                "UPDATE accessories SET storage_location_id = ?1 WHERE id = ?2",
+                [safe, item],
+            )
+            .unwrap();
+        }
+    });
+    let source = open_typed(&world, &other).source_id;
+    let accessory_id = |model: &str| -> i64 {
+        world.with_source(source, |conn| {
+            conn.query_row("SELECT id FROM accessories WHERE model = ?1", [model], |r| r.get(0))
+                .unwrap()
+        })
+    };
+    let choices = [
+        choice(Kind::Firearm, backup_id(&world, source, Kind::Firearm, "Colt"), How::New),
+        choice(Kind::Accessory, accessory_id("VX-3i"), How::New),
+        choice(Kind::Accessory, accessory_id("VX-3"), How::New),
+    ];
+
+    let checked = check(&world, source, &choices);
+    let result = apply(&world, source, &choices, &Default::default(), false).unwrap();
+
+    for notes in [&checked.notes, &result.notes] {
+        let lines = |label: &str| {
+            notes.iter().filter(|note| note.starts_with(&format!("{label}: Home safe"))).count()
+        };
+        assert_eq!(lines("Leupold VX-3i"), 1, "{notes:?}");
+        assert_eq!(lines("Leupold VX-3"), 0, "{notes:?}");
+    }
 }

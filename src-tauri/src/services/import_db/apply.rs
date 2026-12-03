@@ -436,8 +436,7 @@ impl Run<'_> {
             return Ok(None);
         }
         let mounted =
-            plan.actions.iter().any(|(_, action)| matches!(action, Action::Mount(Some(_))))
-                && !self.check.unmounted.iter().any(|line| line.starts_with(label));
+            plan.actions.iter().any(|(_, action)| matches!(action, Action::Mount(Some(_))));
         let Some(Value::String(uid)) = plan.backup.get("storageLocationUid") else {
             return Ok(None);
         };
