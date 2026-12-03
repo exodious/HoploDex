@@ -269,6 +269,35 @@ describe("SelectionBar Move to location (029 FR-005)", () => {
     expect(await within(bar).findByText("Undone.")).toBeInTheDocument();
   });
 
+  it("moves focus to Undo after Move, since the button that opened it is gone (#315)", async () => {
+    const user = userEvent.setup();
+    // A live selection, so the bar re-renders when the move clears it.
+    function Live() {
+      const selection = useSelection(listed);
+      useEffect(() => selection.toggle(rifle, true), []); // eslint-disable-line react-hooks/exhaustive-deps
+      return (
+        <CollectionContext.Provider value={collection}>
+          <ToastProvider>
+            <SelectionBar
+              selection={selection}
+              listed={listed}
+              isDisposed={() => false}
+              onChanged={vi.fn()}
+            />
+          </ToastProvider>
+        </CollectionContext.Provider>
+      );
+    }
+    render(<Live />);
+    await user.click(await screen.findByRole("button", { name: "Move to location…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Move to a storage location" });
+    await user.click(within(dialog).getByRole("combobox", { name: /Move to/ }));
+    await user.click(await screen.findByRole("option", { name: "Cabin" }));
+    await user.click(within(dialog).getByRole("button", { name: "Move" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+  });
+
   it("is disabled when only disposed records are selected", () => {
     setupMove([sold]);
     expect(screen.getByRole("button", { name: "Move to location…" })).toBeDisabled();

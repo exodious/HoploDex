@@ -119,6 +119,9 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     }
   }
 
+  // Marking or moving clears the selection, so the button that opened the dialog is gone (#315).
+  const toUndo = () => undoRef.current;
+
   const shown = count > 0 || result !== null;
   return (
     <section
@@ -185,14 +188,13 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           </Button>
         )
       )}
-      {moving && (
-        <MoveToLocationDialog
-          open
-          onOpenChange={(open) => !open && setMoving(false)}
-          chosen={chosen}
-          onMove={move}
-        />
-      )}
+      <MoveToLocationDialog
+        open={moving}
+        onOpenChange={(open) => !open && setMoving(false)}
+        chosen={chosen}
+        onMove={move}
+        returnFocusTo={toUndo}
+      />
       {shown && (
         <ConfirmDialog
           open={confirming !== null}
@@ -202,8 +204,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           confirmLabel="Mark verified"
           destructive={false}
           onConfirm={mark}
-          // Marking clears the selection, so the button that opened this is gone (#315).
-          returnFocusTo={() => undoRef.current}
+          returnFocusTo={toUndo}
         />
       )}
     </section>

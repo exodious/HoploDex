@@ -32,6 +32,10 @@ export interface DialogProps {
   /** `false` while something runs that must not be interrupted: no close
    * button, and Escape or a click outside do nothing. */
   dismissible?: boolean;
+  /** Where focus goes when it closes, for a caller whose opening control is
+   * gone by then (#315); without it, or when it returns nothing, focus goes
+   * back to the control that opened the dialog. */
+  returnFocusTo?: () => HTMLElement | null | undefined;
   children: ReactNode;
 }
 
@@ -50,6 +54,7 @@ export function Dialog({
   size = "md",
   bare = false,
   dismissible = true,
+  returnFocusTo,
   children,
 }: DialogProps) {
   const contentRef = useRef<HTMLDivElement>(null);
@@ -101,7 +106,7 @@ export function Dialog({
           {...(description ? {} : { "aria-describedby": undefined })}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            placeFocus(previouslyFocused.current);
+            placeFocus(returnFocusTo?.() ?? previouslyFocused.current);
           }}
           onOpenAutoFocus={(event) => {
             // Start in the first field rather than on the header's close
