@@ -71,9 +71,15 @@ async function openRecord(name: string) {
           b.textContent?.trim().startsWith(wanted),
         );
         button?.click();
+        if (!button) {
+          // Only the rows near the viewport are drawn (#109): look further on, then from the top.
+          const end =
+            window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+          window.scrollTo(0, end ? 0 : window.scrollY + window.innerHeight * 0.8);
+        }
         return Boolean(button);
       }, name),
-    { timeout: 5000, timeoutMsg: `no firearm "${name}" in the list` },
+    { timeout: 15000, interval: 200, timeoutMsg: `no firearm "${name}" in the list` },
   );
   await $("#record-name").waitForExist();
   await settle();
