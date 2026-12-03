@@ -19,6 +19,11 @@
 #                                   exit with its status
 #   scripts/tart-vm.sh fetch PATH   copy PATH (relative to the checkout) back
 #                                   from the VM, e.g. e2e/screenshots-out
+#   scripts/tart-vm.sh session-check
+#                                   before a release: sync, then a real screen
+#                                   lock and a real log out against the running
+#                                   app, restarting the VM after each to get its
+#                                   desktop back (docs/development/macos.md)
 #
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
 # `admin`, passwordless sudo) is used only to shut the VM down and, during
@@ -26,7 +31,9 @@
 # user, turn off sleep, skip the user's Setup Assistant, log it in
 # automatically at boot, turn off macOS's "bypass the private window picker"
 # question and, where SIP is off, give Terminal and SSH sessions Accessibility
-# and Screen Recording. Everything else runs as the test user, with the
+# and Screen Recording, and Terminal Automation of loginwindow, for
+# session-check's log out. It's also used to restart the VM after
+# session-check's screen lock. Everything else runs as the test user, with the
 # toolchain (rustup, cargo-nextest, cargo-deny, Node and npm at the
 # Dockerfile's versions) in its home, not Homebrew, which belongs to `admin` on
 # the image.
@@ -190,6 +197,62 @@ has_desktop() {
 
 need_desktop() {
   has_desktop || die "$user isn't logged in at the VM's desktop; log in as $user in the VM's window and leave it there"
+}
+
+# Whether the test user's screen is locked.
+screen_locked() {
+  user_ssh "$user@$(vm_ip)" 'ioreg -n Root -d1 | grep -q "\"CGSSessionScreenIsLocked\"=Yes"'
+}
+
+# Gets the test user's desktop back after a real screen lock or log out by
+# restarting the VM, which logs the user in again, unless it is there and
+# unlocked. loginwindow remembers that an automatically logged-in user's screen
+# was locked (autoLoginUserScreenLocked) and locks it again at the next boot,
+# so that is cleared first.
+recover_desktop() {
+  if has_desktop && ! screen_locked; then return 0; fi
+  say "restarting $vm to get $user's desktop back"
+  admin_ssh "admin@$(vm_ip)" \
+    'sudo -n defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked' \
+    >/dev/null 2>&1 || true
+  stop_vm
+  start_vm "$(cat "$state/display" 2>/dev/null || echo "$display")"
+  wait_for_ssh user_ssh "$user"
+  local i
+  for i in $(seq 1 24); do
+    has_desktop && break
+    sleep 5
+  done
+  need_desktop
+  # The lock screen, if any, comes a moment after the desktop.
+  sleep 10
+  ! screen_locked || die "$user's screen is still locked after the restart; unlock it in the VM's window"
+}
+
+# Automation (Apple Events) for Terminal, to loginwindow alone, so that
+# session-check can log the test user out for real (real_input.swift's
+# logout). Unlike Accessibility it lives in the user's own TCC.db, which
+# exists from the user's first login, and it too can only be written with SIP
+# off. tccd keeps what it read, so it is restarted.
+grant_logout_automation() {
+  {
+    printf 'user=%q\n' "$user"
+    cat <<'ADMIN'
+set -euo pipefail
+if ! csrutil status | grep -q disabled; then
+  echo "SIP is on: Terminal can't be given Automation of loginwindow, so session-check can't log $user out" >&2
+  exit 0
+fi
+db="/Users/$user/Library/Application Support/com.apple.TCC/TCC.db"
+[ -f "$db" ] || { echo "$user has no TCC.db yet; run setup again once it has logged in" >&2; exit 0; }
+sqlite3 "$db" "INSERT OR REPLACE INTO access
+  (service, client, client_type, auth_value, auth_reason, auth_version,
+   indirect_object_identifier_type, indirect_object_identifier, flags, last_modified)
+  VALUES ('kTCCServiceAppleEvents', 'com.apple.Terminal', 0, 2, 4, 1,
+   0, 'com.apple.loginwindow', 0, $(date +%s));"
+killall tccd 2>/dev/null || true
+ADMIN
+  } | admin_ssh "admin@$(vm_ip)" 'sudo -n bash -s' >&2 || die "granting Terminal Automation of loginwindow failed"
 }
 
 # The VM's disk size in GB, as tart reports it.
@@ -474,6 +537,7 @@ USER
   fi
   if has_desktop; then
     say "$user is logged in at the VM's desktop"
+    grant_logout_automation
   else
     say "$user isn't logged in at the desktop; log in as $user in the VM's window and leave it there"
   fi
@@ -564,23 +628,28 @@ exit "\$status"
 REMOTE
 }
 
+# In the VM's checkout: node_modules, reinstalled when the lockfile changes.
+node_modules_step='
+lock="$(shasum -a 256 package-lock.json | cut -d" " -f1)"
+if [ "$(cat node_modules/.hoplodex-lock 2>/dev/null)" != "$lock" ]; then
+  npm ci --no-fund --no-audit && echo "$lock" > node_modules/.hoplodex-lock || { echo "npm ci failed"; exit 1; }
+fi
+'
+
 cmd_test() {
   cmd_sync
   local ip failed=0
   ip="$(vm_ip)"
   say "lint, unit and Rust tests over SSH"
-  user_ssh "$user@$ip" "cd $checkout && bash -s" <<'REMOTE' || failed=1
+  {
+    echo "$node_modules_step"
+    cat <<'REMOTE'
 set -u
 failures=()
 step() {
   echo "==> $*"
   "$@" || failures+=("$*")
 }
-# node_modules, reinstalled when the lockfile changes.
-lock="$(shasum -a 256 package-lock.json | cut -d' ' -f1)"
-if [ "$(cat node_modules/.hoplodex-lock 2>/dev/null)" != "$lock" ]; then
-  npm ci --no-fund --no-audit && echo "$lock" > node_modules/.hoplodex-lock || { echo "npm ci failed"; exit 1; }
-fi
 step npm run lint
 step npm run format:check
 step cargo fmt --check --manifest-path src-tauri/Cargo.toml
@@ -595,6 +664,7 @@ if [ ${#failures[@]} -gt 0 ]; then
   exit 1
 fi
 REMOTE
+  } | user_ssh "$user@$ip" "cd $checkout && bash -s" || failed=1
   say "E2E in $user's desktop"
   # The VM runs no other HoploDex, so the screen lock's real notices may be
   # posted (e2e/support/systemNotices.ts).
@@ -604,6 +674,61 @@ REMOTE
     exit 1
   fi
   say "all checks passed"
+}
+
+# Runs e2e/vm/session-check.e2e.ts in the desktop as HOPLODEX_E2E_SESSION_CHECK=$1.
+session_run() {
+  cmd_gui env HOPLODEX_E2E_SESSION_CHECK="$1" npm run test:e2e -- --spec e2e/vm/session-check.e2e.ts
+}
+
+# The after- run removes the session check's sandbox; a run that failed or
+# stopped leaves it, and perhaps the app the log out run left running.
+end_session_check() {
+  user_ssh "$user@$(vm_ip)" \
+    "pkill -f '/target/[a-z0-9]+/hoplodex\$'; rm -rf ~/.hoplodex-session-check" || true
+}
+
+# The pre-release check of a real screen lock and a real log out (#36): the
+# lock run and the log out run each leave unsaved input in the running app to
+# the real event, the VM is restarted to get the desktop back, and the run
+# after opens the database again and resumes the input the app kept.
+cmd_session_check() {
+  need_desktop
+  trap end_session_check EXIT
+  cmd_sync
+  say "node_modules and the frontend's build"
+  { echo "$node_modules_step"; echo "npm run build"; } |
+    user_ssh "$user@$(vm_ip)" "cd $checkout && bash -s" || die "the build failed"
+  local event failed=0 i
+  for event in lock logout; do
+    say "a real ${event/logout/log out}"
+    session_run "$event" || failed=1
+    if [[ $event == logout && $failed -eq 0 ]]; then
+      # The run asked for the log out once it has ended (macInput.ts's logOutAfter).
+      for i in $(seq 1 30); do
+        has_desktop || break
+        sleep 3
+      done
+      if has_desktop; then
+        echo "tart-vm: $user is still logged in; the log out said:" >&2
+        user_ssh "$user@$(vm_ip)" 'cat ~/.hoplodex-session-check/logout.log' >&2 || true
+        failed=1
+      elif user_ssh "$user@$(vm_ip)" "pgrep -f '/target/[a-z0-9]+/hoplodex\$'" >/dev/null; then
+        # Then the restart's quit, not the log out's, would keep the input.
+        echo "tart-vm: the app is still running after the log out" >&2
+        failed=1
+      fi
+    fi
+    recover_desktop
+    [[ $failed -eq 0 ]] || break
+    say "what the app kept at the ${event/logout/log out}"
+    session_run "after-$event" || { failed=1; break; }
+  done
+  if [[ $failed -ne 0 ]]; then
+    say "the session check failed (see above)"
+    exit 1
+  fi
+  say "the session check passed"
 }
 
 [[ $# -gt 0 ]] || usage 1
@@ -626,6 +751,7 @@ case "$sub" in
   ssh) cmd_ssh "$@" ;;
   gui) cmd_gui "$@" ;;
   fetch) cmd_fetch "$@" ;;
+  session-check) cmd_session_check ;;
   -h | --help | help) usage 0 ;;
   *) usage 1 ;;
 esac

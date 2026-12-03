@@ -176,6 +176,29 @@ export const binaryLauncher: Launcher = {
     }),
 };
 
+/** Starts the built binary as {@link binaryLauncher} does, but apart from
+ * this run, in a session of its own with its output in the file `log`, so it
+ * can outlive the run ({@link leaveAppRunning}): no hang-up when the terminal
+ * running the tests closes, and no write to a pipe nobody reads. The crash
+ * check doesn't see it. For the macOS VM's log out check
+ * (`e2e/vm/session-check.e2e.ts`), which leaves the app for loginwindow to quit. */
+export function detachedLauncher(log: string): Launcher {
+  return {
+    start: () => {
+      const out = fs.openSync(log, "a");
+      try {
+        return spawn(application, [], {
+          env: appEnv(),
+          detached: true,
+          stdio: ["ignore", out, out],
+        });
+      } finally {
+        fs.closeSync(out);
+      }
+    },
+  };
+}
+
 /**
  * What a process that aborts or crashes writes to standard error. The app's
  * WebKit processes on Linux share the app's; HoploDex's helpers don't
@@ -395,6 +418,14 @@ export async function killApp() {
     });
   }
   await launcher?.afterKill?.();
+}
+
+/** Lets the app outlive this run: the session's end no longer kills it, and
+ * this process doesn't wait for it. Only for an app started by
+ * {@link detachedLauncher}, whose output doesn't come here. */
+export function leaveAppRunning() {
+  state.app?.unref();
+  state.app = undefined;
 }
 
 /**
