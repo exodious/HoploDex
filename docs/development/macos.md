@@ -64,7 +64,9 @@ space only as the guest fills it.
 `setup` uses the image's `admin` only to grow the guest's APFS container over
 that disk, create the user, turn off sleep,
 skip the user's Setup Assistant, log it in automatically at boot and give
-Terminal and SSH sessions Accessibility and Screen Recording, and turn off
+Terminal and SSH sessions Accessibility and Screen Recording (and Terminal
+Automation of loginwindow, for the [session check](#a-real-screen-lock-and-log-out-before-a-release)'s
+log out), and turn off
 the "bypass the private window picker" question macOS otherwise asks each of
 them at the first screenshot and every 30 days (`forceBypassScreenCaptureAlert`,
 as a managed preference that a small LaunchDaemon puts back after each boot).
@@ -91,6 +93,49 @@ answers it, the first request's prompt sits over the middle of the screen
 and catches the clicks. The tart VM and podman's VM together can need more
 memory than a host has; if so, run the dev container's checks on another
 computer.
+
+## A real screen lock and log out, before a release
+
+The E2E suite sends the app the screen lock's notices, and a log out's quit
+event, without the VM locking or logging out (#36, [E2E
+tests](e2e.md#the-oss-notices-on-windows-and-macos)). Before each release,
+check the real thing too, in the VM:
+
+```bash
+scripts/tart-vm.sh start
+scripts/tart-vm.sh session-check   # a few minutes, with two restarts of the VM
+scripts/tart-vm.sh stop
+```
+
+It copies the checkout in, builds, and runs `e2e/vm/session-check.e2e.ts` four
+times in the test user's desktop. A run that leaves unsaved input in the app's
+edit form, with the lock at a screen lock on, then either locks the screen
+with a real Control-Command-Q, and checks the app locked, or ends with the app
+left running and a real log out (loginwindow's `kAEReallyLogOut`, sent by
+`real_input.swift`'s `logout`), which must quit it. The script restarts the
+VM to get the desktop back (unlocking would need the password at the lock
+screen), and checks the app had quit before that restart. The run after
+opens the database again and resumes the input the lock or the log out kept.
+Its sandbox is `~/.hoplodex-session-check` in the VM, kept from one run to
+the next, since the restart empties the temp folder, and deleted at the end,
+even when the check fails. A real sleep can't be checked in any VM, so it
+stays a check on a real Mac.
+
+The log out needs Terminal to have Automation of loginwindow, which `setup`
+grants where SIP is off (in the user's own TCC database, once the user has
+logged in; run `setup` again on a VM made before it did). Without it the log
+out is refused without asking, and the check fails saying the user is still
+logged in. The restart needs the image's `admin`: loginwindow remembers that
+the automatically logged-in user's screen was locked and would lock it again
+at boot (`autoLoginUserScreenLocked`), so the script clears that first. A VM
+that boots to a locked screen after a lock of your own needs the same:
+`sudo defaults delete /Library/Preferences/com.apple.loginwindow
+autoLoginUserScreenLocked` as `admin`, then a restart.
+
+Never run the spec anywhere but the VM: it locks the screen of whoever runs
+it, and its log out ends every app of theirs. It runs only with
+`HOPLODEX_E2E_SESSION_CHECK`, which only `session-check` sets, and isn't in
+the suite's `specs/`.
 
 ## Driving the Mac from Linux, over SSH
 

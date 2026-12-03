@@ -122,12 +122,39 @@ describe("a sandbox at a fixed path", () => {
     expect(fs.readFileSync(path.join(other, "precious"), "utf-8")).toBe("x");
   });
 
+  it("with reuse, keeps what a run that ended left there, and refuses a path with no sandbox", () => {
+    const dir = path.join(parent, "session");
+    expect(() => isolateAppData({ fixedDir: dir, reuse: true })).toThrow(/no earlier run/);
+    fs.mkdirSync(dir);
+    fs.writeFileSync(path.join(dir, OWNER_MARKER), `${DEAD}\n`);
+    fs.writeFileSync(path.join(dir, "kept"), "x");
+    expect(isolateAppData({ fixedDir: dir, reuse: true })).toBe(dir);
+    expect(fs.readFileSync(path.join(dir, "kept"), "utf-8")).toBe("x");
+    expect(fs.readFileSync(path.join(dir, OWNER_MARKER), "utf-8").trim()).toBe(String(process.pid));
+
+    const other = path.join(parent, "mine");
+    fs.mkdirSync(other);
+    expect(() => isolateAppData({ fixedDir: other, reuse: true })).toThrow(/not an E2E sandbox/);
+  });
+
   it("refuses a path another running process owns", () => {
     const dir = path.join(parent, "shots");
     fs.mkdirSync(dir);
     fs.writeFileSync(path.join(dir, OWNER_MARKER), `${process.ppid}\n`);
     expect(() => isolateAppData({ fixedDir: dir })).toThrow(/running process/);
     expect(fs.existsSync(path.join(dir, OWNER_MARKER))).toBe(true);
+  });
+
+  it("with reuse, keeps a sandbox whose marker is from before this boot, whatever runs under its id now", () => {
+    const dir = path.join(parent, "session");
+    fs.mkdirSync(dir);
+    const marker = path.join(dir, OWNER_MARKER);
+    fs.writeFileSync(marker, `${process.ppid}\n`);
+    fs.writeFileSync(path.join(dir, "kept"), "x");
+    const beforeBoot = new Date(Date.now() - os.uptime() * 1000 - 60_000);
+    fs.utimesSync(marker, beforeBoot, beforeBoot);
+    expect(isolateAppData({ fixedDir: dir, reuse: true })).toBe(dir);
+    expect(fs.readFileSync(path.join(dir, "kept"), "utf-8")).toBe("x");
   });
 });
 
