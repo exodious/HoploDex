@@ -95,9 +95,9 @@ here; [Test](testing.md) says when to run them.
 **Timing budgets.** A budget is an upper bound on how fast the code must
 be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,
 `011 SC-002`, `011 SC-006`, `014 SC-001`) or a named one
-(`import_reader_test`'s refusal and stop budgets). It is checked everywhere
-(CI included, but for the two below), best of three (each E2E job also checks the refusal budgets as
-written on the `e2e` profile:
+(`import_reader_test`'s refusal and stop budgets). It is checked everywhere,
+CI included but for the two logged below, best of three (each E2E job also
+checks the refusal budgets as written on the `e2e` profile:
 [Release-only tests](testing.md#release-only-tests)): a time over its budget is
 measured again, up to twice more, and the fastest kept, so a test fails only when all three tries
 are over. A burst of load on a shared machine (the dev container's host, a
