@@ -23,7 +23,7 @@ const { window, shots, seedDir } = readStoreShots();
 /** 011 research.md §13's bullets, one per shot: `chooser.png` to its text. */
 function researchBullets(): Map<string, string> {
   const section = fs.readFileSync(RESEARCH, "utf8");
-  const start = section.indexOf("What each\n    shot shows, with the photos' licences:");
+  const start = section.indexOf("What each\n    shot shows, with the photos' licenses:");
   if (start < 0)
     throw new Error("011 research.md §13 no longer has the list of what each shot shows");
   const end = section.indexOf("A retake of any of them must keep to this list", start);

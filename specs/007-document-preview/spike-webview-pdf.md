@@ -110,11 +110,11 @@ Controls manifest, Windows refuses to start them
 | **HUD's Open in Preview, and the context menu's Open with Preview** | **Writes the decrypted PDF** to `$TMPDIR/WebKitPDFs-XXXXXX/` (mode 0400) and opens it in Preview: the HUD's as `doc.pdf`, the menu's as a second, random-prefixed copy (`47e6Y8-doc.pdf`), so each click leaves a copy of its own. No Tauri handler sees it (no navigation, no download event). **The copy stays** after HoploDex quits, normally or killed; macOS removes it only with the temp folder. **Preview also adds both copies to Recent Documents** (`com.apple.LSSharedFileList.RecentDocuments.sfl4` and Preview's own `com.apple.preview.sfl4` under `~/Library/Application Support/com.apple.sharedfilelist/`), and those entries, which would carry the document's file name, stay in File > Open Recent, the Dock and Spotlight after the copy is gone |
 | Showing the PDF in an `<iframe>` or `<embed>` instead | Same toolbar and menu. And the iframe is same-origin with the page, so its probe reached the parent's `__TAURI_INTERNALS__`. No help |
 | `PDFPluginHUDEnabled` off | No toolbar. Set through WebKit SPI: `+[WKPreferences _features]`, then `-[WKPreferences _setEnabled:forFeature:]`. The context menu still has Open with Preview |
-| `contextmenu` cancelled (a frame script's `preventDefault`) | No context menu. The PDF can't run page script to undo it |
+| `contextmenu` canceled (a frame script's `preventDefault`) | No context menu. The PDF can't run page script to undo it |
 | Both | Hovering and right-clicking show nothing; clicking where Open in Preview was writes nothing |
 | Clicking the PDF's link | A top-level navigation to `http://example.com/link-target`, refused by `on_navigation` |
 | The PDF's JavaScript | No alert in any run, no `window.alert` call. WebKit's plugin has no switch for it, so nothing to turn off. Not proof it can't run |
-| Decrypted content on disk | **None**, with the HUD off and the menu cancelled. Files written: the compiled content filter (rules only) and the GPU process's Metal shader lists |
+| Decrypted content on disk | **None**, with the HUD off and the menu canceled. Files written: the compiled content filter (rules only) and the GPU process's Metal shader lists |
 | Print | Not tried |
 
 ## Results (Windows Server 2025, WebView2 154)

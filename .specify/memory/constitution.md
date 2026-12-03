@@ -152,7 +152,7 @@ vulnerabilities, as checked by the dependency audit:
   replaced. An exception past its review date fails the audit.
 - **Yanked crates.** A yanked crate version MUST NOT be used, whether it ships
   or is build-only. It is never excepted.
-- Every advisory exception MUST be scoped to the dependency path that was analysed, so
+- Every advisory exception MUST be scoped to the dependency path that was analyzed, so
   the same advisory arriving by another path fails again, and MUST carry a
   date for review. It MUST be removed once a fix can be taken.
 

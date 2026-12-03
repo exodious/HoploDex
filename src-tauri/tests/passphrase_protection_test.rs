@@ -394,7 +394,7 @@ mod through_commands {
 
     // 003 US1-2 and US1-3
     #[test]
-    fn create_refuses_a_short_passphrase_and_a_missing_acknowledgement() {
+    fn create_refuses_a_short_passphrase_and_a_missing_acknowledgment() {
         let world = World::new();
 
         let err = ops::create_database(

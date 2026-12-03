@@ -381,7 +381,7 @@ impl Reach {
     }
 
     /// How far `path` is within a grant (compared after making it absolute and
-    /// normalising `.` and `..`): the longest root that holds it decides.
+    /// normalizing `.` and `..`): the longest root that holds it decides.
     ///
     /// Links are followed in the grant roots and in the path's folders above
     /// them, so `/home/someone` is judged against a grant on `/var/home/someone`
@@ -673,7 +673,7 @@ struct PortalDocument {
 
 /// `path` taken apart when it is under the Documents portal's folder
 /// (`$XDG_RUNTIME_DIR/doc/<id>/…` or `/run/user/<uid>/doc/<id>/…`). `path` is
-/// absolute and normalised.
+/// absolute and normalized.
 fn split_portal(path: &Path, runtime_dir: Option<&Path>) -> Option<PortalDocument> {
     let split_after = |doc_folder: &Path| {
         let rest = path.strip_prefix(doc_folder).ok()?;
@@ -1143,7 +1143,7 @@ mod tests {
     }
 
     #[test]
-    fn dot_dot_is_normalised_without_following_links_and_the_root_is_within_its_grant() {
+    fn dot_dot_is_normalized_without_following_links_and_the_root_is_within_its_grant() {
         let w = world(|_| vec![]);
         let home = w.root.join("home");
         assert_eq!(w.reach.access(&home), Access::Writable);
@@ -1234,7 +1234,7 @@ mod tests {
     // does not count as absolute; a Flatpak runs only on Linux.
     #[cfg(unix)]
     #[test]
-    fn portal_paths_are_recognised_under_run_user_and_the_runtime_dir() {
+    fn portal_paths_are_recognized_under_run_user_and_the_runtime_dir() {
         let doc =
             |p: &str, runtime: Option<&str>| portal_document(Path::new(p), runtime.map(Path::new));
         assert_eq!(doc(DOC, None).as_deref(), Some("a1b2c3"));
@@ -1570,7 +1570,7 @@ mod tests {
         let ghost = l.reach("var/home/ghost", &[]);
         assert!(ghost.check(&l.root.join("home/ghost/x/a"), Need::DatabaseFolder).is_ok());
 
-        // Neighbours are still outside.
+        // Neighbors are still outside.
         for bad in ["home/other/a", "home/someone2/a", "home/a", "outside/a", "home/../outside/a"] {
             let err = reach.check(&l.root.join(bad), Need::DatabaseFolder).unwrap_err();
             assert_eq!(err.code, "LOCATION_OUT_OF_REACH", "{bad}");

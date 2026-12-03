@@ -3,7 +3,7 @@
 **Feature**: [spec.md](./spec.md) | **Plan**: [plan.md](./plan.md) | **Date**: 2026-10-17
 
 Each section gives the decision, why, and what else was weighed. "Today"
-describes the code at `2a7d110`. The SQLite behaviours marked _probed_ were
+describes the code at `2a7d110`. The SQLite behaviors marked _probed_ were
 checked with SQLite 3.54 from Python at planning (lock kept after an empty
 exclusive transaction, rollback from a hot journal after a simulated crash, the
 case-insensitive unique index and its use by the lookup). SQLCipher is the same
@@ -75,7 +75,7 @@ and the lookup's query plan searches the index rather than scanning.
 - **"Surrounding spaces" means spaces.** SQLite's one-argument `trim` removes
   U+0020 only, so a tab is part of the name. The form's check and the index
   use the same expression, so they can't disagree. Names are still stored as
-  typed (today's behaviour); only comparisons trim them.
+  typed (today's behavior); only comparisons trim them.
 - **The form's error** (FR-008). `create_policy` and `update_policy` look the
   name up first, excluding the policy being edited (`AND id IS NOT ?2`). A
   match is a `VALIDATION_ERROR` with
@@ -149,7 +149,7 @@ unchanged, and the backend holds it there until the user answers.
      computer has marked the database open since the question (a shared
      folder whose file locks don't reach this computer), it refuses with
      `DATABASE_OPEN_ELSEWHERE` and drops the connection, nothing written.
-   - **5b.** It makes the backup before the upgrade (§6). It can be cancelled
+   - **5b.** It makes the backup before the upgrade (§6). It can be canceled
      here (§5).
    - **5c.** It runs the upgrade transaction (§7). This also sets the open
      marker, so "this computer holds it" (FR-009) and the upgrade are one

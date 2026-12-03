@@ -2,7 +2,7 @@
  * Athena's owl, as on the Athenian tetradrachm (issue #22): the shapes
  * shared by the chooser plate's engraved owl and the solid owl of the
  * program icon's small sizes and the top bar's mark. Drawn in a ±100 box,
- * y down, then moved 20 right to centre it.
+ * y down, then moved 20 right to center it.
  */
 
 export const OWL_OFFSET = "translate(20 0)";

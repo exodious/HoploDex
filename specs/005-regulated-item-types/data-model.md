@@ -214,7 +214,7 @@ its text into `firearms.registration_form`.
 
 ## Derived values (not stored)
 
-- **Cartridge label and the two hints**: the cartridge is labelled "Rated
+- **Cartridge label and the two hints**: the cartridge is labeled "Rated
   cartridge" when the type's name is Suppressor, and "Cartridge" otherwise;
   the caliber is "Caliber" for every type. For a Suppressor, the caliber's
   hint is "The bore diameter." and the cartridge's "The most powerful

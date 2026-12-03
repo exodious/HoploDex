@@ -1729,7 +1729,7 @@ fn a_stop_while_conflicts_are_resolved_counts_the_saved_rows_mounts_that_cannot_
 
 #[test]
 fn a_stop_while_the_mounts_are_made_or_the_conflicts_listed_keeps_the_rows() {
-    // `is_cancelled` answers yes from its `n`th question on: one is asked
+    // `is_canceled` answers yes from its `n`th question on: one is asked
     // before each row, so the next is the first mount's or conflict's.
     let stop_after = |n: usize| {
         let asked = std::cell::Cell::new(0);

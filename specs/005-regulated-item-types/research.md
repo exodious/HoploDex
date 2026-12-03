@@ -42,7 +42,7 @@ application must stay neutral about.
   law, ruling or date, because any such detail would go out of date inside
   the application.
 - **The approved date's hint** keeps "(the tax stamp date)" as FR-009 says,
-  because owners know the date by that name. The field itself is labelled
+  because owners know the date by that name. The field itself is labeled
   "Approved", not "Tax stamp date", because a $0 approval has no tax to
   stamp (spec Assumptions).
 
@@ -122,7 +122,7 @@ Sources: [Brown v. ATF (Wikipedia)](https://en.wikipedia.org/wiki/Brown_v._ATF),
   them: 1 Handgun, 2 Rifle, 3 Shotgun, 4 Suppressor, 5 Other (the
   catch-all last). Suppressor keeps **id 5** and Other **id 4**, with drawing
   key `suppressor`. For a Suppressor the
-  cartridge is labelled "Rated cartridge" on the form and the record page,
+  cartridge is labeled "Rated cartridge" on the form and the record page,
   and the caliber keeps its "Caliber" label. On the form the caliber has the
   hint "The bore diameter." and the cartridge "The most powerful cartridge
   the suppressor is rated for." These labels and hints depend on the type's
@@ -138,7 +138,7 @@ Sources: [Brown v. ATF (Wikipedia)](https://en.wikipedia.org/wiki/Brown_v._ATF),
   the blast baffle heavier than the rest). The mount end has a threaded or
   quick-detach collar with wrench flats; the front end is a flush rounded
   end cap with no front cap drawn. The tube's length-to-diameter ratio is
-  about 6:1, typical of a .30-caliber rifle can, centred vertically on the
+  about 6:1, typical of a .30-caliber rifle can, centered vertically on the
   bore axis. Like the others, it is traced from side-on
   photographs of real models for proportion (spec FR-001: drawn for the
   project). It carries no brand marks. The file's header comment records
@@ -300,10 +300,10 @@ offers a grouping choice, so there is nothing else to carry it to.
 - **Design brief, as the design pass framed it**: the job is a one-in-nine
   choice made occasionally and read often. The current choice has to be
   visible at a glance. The other choices only need to be findable. The app's
-  identity is a museum catalogue of arms: blueprint grid, Niter-blue
+  identity is a museum catalog of arms: blueprint grid, Niter-blue
   controls, a bronze owl. The control lives inside that system (constitution
   III). It gets no palette or typeface of its own. What makes it this app's
-  control is how the choices are sorted. A catalogue has indexes, so the
+  control is how the choices are sorted. A catalog has indexes, so the
   fields are grouped by what they describe instead of listed flat.
 - **Decision**: a toolbar button that reads **Group by: Caliber** (label in
   `--ink-2`, value in `--ink` at weight 650, a chevron). It opens a menu of

@@ -282,7 +282,7 @@ the newest on the day), cloned into `/opt/flatpak-builder-tools` by the
   `xdg-documents/HoploDex`, any mount root other than `/media` and
   `/run/media`, and any `--talk-name` of `org.freedesktop.secrets`. What a
   user grants later with `flatpak override` is their own choice, and `Reach`
-  honours it (§5). The first alternative below, "`xdg-documents` only", was
+  honors it (§5). The first alternative below, "`xdg-documents` only", was
   rejected because typed locations and backups beside a database need a
   folder; the scoped folder gives both inside it, and the refusal's override
   gives them anywhere else._
@@ -392,7 +392,7 @@ the newest on the day), cloned into `/opt/flatpak-builder-tools` by the
     OS through Tauri, which reads `XDG_DOCUMENTS_DIR` from
     `$XDG_CONFIG_HOME/user-dirs.dirs`. Flatpak sets `XDG_CONFIG_HOME` to the
     app's own folder, but with home access it binds the host's
-    `user-dirs.dirs` into it, so a localised Documents folder resolves to
+    `user-dirs.dirs` into it, so a localized Documents folder resolves to
     the same path as on the `.deb` (the spike). No code changes.
 - **Rationale**: FR-004 asks for the check before anything is written, and
   "how to give access". Reading `/.flatpak-info` follows the manifest and
@@ -501,7 +501,7 @@ journey's first test asserts that list. No code change was needed._
     session's processes, the Flatpak's included, with SIGTERM; the app
     receives it directly and closes at once, keeping pending changes, as
     on a `.deb` (§12).
-- **Rationale**: same code, same behaviour, one fewer guess about PIDs.
+- **Rationale**: same code, same behavior, one fewer guess about PIDs.
 - **Alternatives considered**: `GetSessionByPID` with the host PID, read
   from `/proc/self/status`'s `NSpid` (the namespace hides it); the Inhibit
   portal's monitor (§4).
@@ -706,7 +706,7 @@ Windows keep the `keyring` crate, unchanged._
       a compromised web process do one more thing (speak D-Bus to the Flatpak
       portal and ask for a process) before it has the app's reach, and keeps
       from it everything it can't do without that step. It is not a barrier
-      against a process that does. This is the portal's behaviour, which
+      against a process that does. This is the portal's behavior, which
       Flatpak versions may change, so the check records the result (it does
       not assert it).
     _Amended 2026-10-19 (011 T078): checked against the code. The probe runs
@@ -775,7 +775,7 @@ _Amended 2026-10-19 (owner's decision):_
 - _**`name_default_application` runs only inside a Flatpak** (`/.flatpak-info`),
   in the probe child and in the app. Only the Flatpak portal refuses WebKit's
   hash-named accessibility bus name, so a `.deb` or `.rpm` with WebKit's
-  sandbox on keeps 007's behaviour exactly. A unit test pins the choice._
+  sandbox on keeps 007's behavior exactly. A unit test pins the choice._
 - _**With the narrower defaults (§4).** A process the sub-sandbox asks of the
   Flatpak portal ("One limit" above) now gets §4's narrower reach. The Secret
   portal answers the sub-sandbox too: it keeps the app id, and `allow-dbus`
@@ -873,11 +873,11 @@ _Amended 2026-10-19 (owner's decision):_
     everything on the computer, `project_license` `GPL-3.0-only`,
     `metadata_license` `CC0-1.0`, the developer, the homepage, VCS and
     issue tracker addresses, `launchable`, the content rating (OARS 1.1,
-    nothing to declare), branding colours from the design tokens, the
+    nothing to declare), branding colors from the design tokens, the
     releases with their notes, newest first, and screenshots. The newest
     release's version must equal `APP_VERSION` (as
     `tests/app_version_test.rs` keeps the others equal).
-  - **Screenshots**: AppStream wants addresses, which a software centre
+  - **Screenshots**: AppStream wants addresses, which a software center
     fetches. They are images from the screenshot walk
     (`e2e/screenshots/screens.e2e.ts`), copied into `flatpak/screenshots/`
     and addressed at the release's tag on GitHub
@@ -905,7 +905,7 @@ _Amended 2026-10-19 (owner's decision):_
     $2,500 before the shot (the total reads $51,300; the counts are
     unchanged), grouped by Type so the Handgun group opens the list and the
     shotgun, with the Benelli, is below it. The seed is unchanged. What each
-    shot shows, with the photos' licences:
+    shot shows, with the photos' licenses:
     - `chooser.png`: no photo.
     - `collection.png`: the thumbnails of the Beretta 92FS
       (`beretta-92fs-atf.jpg`, public domain, US Government), the Colt 1911
@@ -930,7 +930,7 @@ _Amended 2026-10-19 (owner's decision):_
     day it runs. Where a shot would show such text, the script changes the view,
     or the seed gets a record with fixed dates for it. It writes
     `flatpak/screenshots/`; a build never retakes them. A test checks the
-    recorded list above (records, photos, licences) against the script's._
+    recorded list above (records, photos, licenses) against the script's._
     _Amended 2026-10-20 (T124): the script is `e2e/screenshots/store.e2e.ts`
     (`npm run screenshots:store`), and what it records is
     `e2e/screenshots/store-shots.json`, tested by
@@ -945,7 +945,7 @@ _Amended 2026-10-19 (owner's decision):_
     icon has one source.
   - `share/licenses/io.github.exodious.HoploDex/NOTICES.txt`: the build's
     `dist/NOTICES.txt` (010 FR-011), which carries the copyright notice and
-    the GPL-3.0 text; the folder Flatpak and software centres use for an
+    the GPL-3.0 text; the folder Flatpak and software centers use for an
     app's license files.
   - **Nothing else**. The bundle check (`scripts/flatpak/contents.mjs`)
     lists the built app's files and fails on any path not in this list,
@@ -1322,7 +1322,7 @@ _Amended by [spec 013](../013-troubleshooting-log/research.md): the log also rea
   names every Flatpak sandbox reaches on the session bus. So WebKit's sandbox,
   with it on, does not keep a compromised web process from the app's reach; it
   adds the one D-Bus call that asks for a process. Judge it as a layer, not a
-  wall. This is the portal's behaviour and may change with Flatpak versions, so
+  wall. This is the portal's behavior and may change with Flatpak versions, so
   the check records it and does not assert it.
 - **A compromised HoploDex process**: everything in §4's table, which is
   what a `.deb` install has apart from the network and files outside the
@@ -1341,7 +1341,7 @@ _Amended by [spec 013](../013-troubleshooting-log/research.md): the log also rea
   the copy is deleted (§8).
   _Amended 2026-11-23 (code scanning alert flatpak/cwe-272 on `Reach::check_portal`): a pick in the Documents portal's chooser also gives the app a lasting grant to what was picked, recursive, read and write, through restarts and logins, which the app can't revoke. A database's folder or file, the backup location and the folder for the backup before an upgrade are now picked in GTK's own chooser, which sees only the sandbox and makes no grant (`services::chooser::SandboxChooser`); an import's files, an export's folder and an attached photo or document (picked in the web view's file input, which goes through the portal too) still make one, so a compromised process can still write a startup file if the user ever exported to the home folder or a folder above one. What that leaves is in [docs/attack-surface.md](../../docs/attack-surface.md), "flatpak"._
 - **Overrides the user makes.** The refusal's advice (§5) is a
-  `flatpak override --user --filesystem=<folder>` command, and Reach honours
+  `flatpak override --user --filesystem=<folder>` command, and Reach honors
   whatever the user grants, `host` included. That widens what a compromised
   HoploDex process reaches by exactly what the user chose, as it would for any
   Flatpak; nothing in HoploDex limits it.

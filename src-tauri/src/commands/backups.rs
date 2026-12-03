@@ -417,12 +417,10 @@ pub mod ops {
     ) -> Result<RestoredCopy, CommandError> {
         let events = session.events();
         let source = File::open(backup).map_err(|err| io_failure(backup, &err))?;
-        let copied = backups::copy_chunked(
-            &source,
-            out,
-            &|| operation.is_cancelled(),
-            &mut |done, total| progress(events, RestorePhase::Copying, done, total),
-        );
+        let copied =
+            backups::copy_chunked(&source, out, &|| operation.is_canceled(), &mut |done, total| {
+                progress(events, RestorePhase::Copying, done, total)
+            });
         match copied {
             Ok(()) => {}
             Err(CopyError::Stopped) => return Err(stopped()),
@@ -464,7 +462,7 @@ pub mod ops {
             upgraded = true;
         }
         drop(conn);
-        if operation.is_cancelled() {
+        if operation.is_canceled() {
             return Err(stopped());
         }
         Ok(RestoredCopy { made_at, upgraded })
@@ -570,7 +568,7 @@ pub mod ops {
                 make_folder: settings.is_default,
                 now: session.clock().now(),
                 kind: BackupKind::Regular,
-                cancel: &|| operation.is_cancelled(),
+                cancel: &|| operation.is_canceled(),
                 progress: &mut |done, total| {
                     progress(events, RestorePhase::SavingCurrent, done, total)
                 },
@@ -589,13 +587,13 @@ pub mod ops {
                     failure.for_log()
                 );
                 remove_copy(&new);
-                return Err(CommandError::restore_cancelled());
+                return Err(CommandError::restore_canceled());
             }
         }
 
         // 4. Close, replace and reopen with the backup's passphrase.
         progress(events, RestorePhase::Replacing, 0, 0);
-        if operation.is_cancelled() {
+        if operation.is_canceled() {
             remove_copy(&new);
             return Err(stopped());
         }
@@ -644,7 +642,7 @@ pub mod ops {
         drop(slot);
         drop(operation);
         if let Err(err) =
-            lifecycle::honour_locks(session, machine, locks, reopened_session, Some(&ended_locks))
+            lifecycle::honor_locks(session, machine, locks, reopened_session, Some(&ended_locks))
         {
             // The page still shows the session the restore ended, which no
             // close announced: it goes to the chooser, with the lock's notice.
@@ -784,7 +782,7 @@ pub mod ops {
         )?;
 
         progress(events, RestorePhase::Replacing, 0, 0);
-        if operation.is_cancelled() {
+        if operation.is_canceled() {
             remove_copy(&new);
             return Err(stopped());
         }
@@ -812,7 +810,7 @@ pub mod ops {
         let reopened_session = reopened.session_id;
         session.install(reopened);
         drop(operation);
-        lifecycle::honour_locks(session, machine, locks, reopened_session, None)?;
+        lifecycle::honor_locks(session, machine, locks, reopened_session, None)?;
         crate::commands::databases::ops::database_status(session, machine)
     }
 
@@ -984,7 +982,7 @@ pub mod ops {
         // 8. Close and replace. What the session knows about the database
         // outlives its connection.
         change_progress(events, "replacing", 0, 0);
-        if operation.is_cancelled() {
+        if operation.is_canceled() {
             remove_copy(&new_copy);
             return Err(change_stopped());
         }
@@ -1082,7 +1080,7 @@ pub mod ops {
         let copied = cipher::key(conn, "rekey", new)
             .and_then(|()| cipher::apply_cipher_settings(conn, "rekey"))
             .and_then(|()| {
-                backups::e2e_hold(&|| operation.is_cancelled());
+                backups::e2e_hold(&|| operation.is_canceled());
                 export_reporting_size(conn, events, new_copy, total)
             })
             .and_then(|()| {
@@ -1100,12 +1098,12 @@ pub mod ops {
         }
         let detached = conn.execute("DETACH DATABASE rekey", []).map(|_| ());
         match copied.and(detached) {
-            Ok(()) if !operation.is_cancelled() => {
+            Ok(()) if !operation.is_canceled() => {
                 change_progress(events, "copying", total, total);
                 Ok(())
             }
             Ok(()) => Err(change_stopped()),
-            Err(_) if operation.is_cancelled() => Err(change_stopped()),
+            Err(_) if operation.is_canceled() => Err(change_stopped()),
             Err(err) => Err(CommandError::from_db(err)),
         }
     }
@@ -1162,7 +1160,7 @@ pub mod ops {
             log::error!("the copy with the new passphrase has other row counts");
             return Err(not_sound());
         }
-        if operation.is_cancelled() {
+        if operation.is_canceled() {
             return Err(change_stopped());
         }
         Ok(())
@@ -1229,7 +1227,7 @@ pub mod ops {
     ) -> Result<PassphraseChanged, CommandError> {
         session.inspect(id, |_| Ok(()))?;
         let request = Request {
-            shape: Shape::Choose { current: true, acknowledgement: false },
+            shape: Shape::Choose { current: true, acknowledgment: false },
             title: "Change passphrase".to_owned(),
             message: "Backups and copies made before now will still open with the current \
                       passphrase."
@@ -1276,7 +1274,7 @@ pub mod ops {
             (Asked::Done, Some((current, new))) => {
                 change(session, id, machine, None, &current, &new)
             }
-            _ => Err(CommandError::passphrase_cancelled()),
+            _ => Err(CommandError::passphrase_canceled()),
         }
     }
 
@@ -1352,7 +1350,7 @@ pub mod ops {
                             Some(check_id) => {
                                 Ok(CheckedBackup { check_id, upgrade_to: inspected.upgrade_to })
                             }
-                            None => Err(CommandError::passphrase_cancelled()),
+                            None => Err(CommandError::passphrase_canceled()),
                         });
                         Step::Done
                     }
@@ -1360,7 +1358,7 @@ pub mod ops {
             });
         match (asked, outcome) {
             (Asked::Done, Some(result)) => result,
-            _ => Err(CommandError::passphrase_cancelled()),
+            _ => Err(CommandError::passphrase_canceled()),
         }
     }
 
@@ -1437,7 +1435,7 @@ pub mod ops {
         let mut deleted = 0;
         let mut failed_paths = Vec::new();
         for (index, backup) in listed.iter().enumerate() {
-            if operation.is_cancelled() {
+            if operation.is_canceled() {
                 return Err(CommandError::operation_stopped(
                     OperationKind::DeleteBackups,
                     None,
@@ -1446,7 +1444,7 @@ pub mod ops {
             }
             let wiped = secure_delete::secure_delete_whole_file(
                 Path::new(&backup.path),
-                WipeControl { progress: None, cancel: Some(&|| operation.is_cancelled()) },
+                WipeControl { progress: None, cancel: Some(&|| operation.is_canceled()) },
             );
             match wiped {
                 Ok(Wiped::Deleted | Wiped::Stopped) => {
@@ -1466,7 +1464,7 @@ pub mod ops {
                 json!({ "processed": index as u64 + 1, "total": total }),
             );
         }
-        if operation.is_cancelled() && deleted < total {
+        if operation.is_canceled() && deleted < total {
             return Err(CommandError::operation_stopped(
                 OperationKind::DeleteBackups,
                 None,
@@ -1552,7 +1550,7 @@ pub async fn restore_backup(
 }
 
 /// Lets go of the backup `check_backup` checked, and the passphrase it kept:
-/// the restore's confirmation was cancelled.
+/// the restore's confirmation was canceled.
 #[tauri::command]
 pub async fn drop_backup_check(
     check_id: u64,

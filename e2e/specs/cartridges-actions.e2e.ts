@@ -14,7 +14,7 @@ import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 /**
  * End-to-end coverage of 004 US2-3 and US2-10: the Cartridge suggestion list
  * is driven with the keyboard alone, as real key events through the X server,
- * since the list's focus and highlight behaviour is WebKitGTK's to get right
+ * since the list's focus and highlight behavior is WebKitGTK's to get right
  * and WebDriver's own keys don't pass through GTK. See
  * docs/development/real-input.md.
  *

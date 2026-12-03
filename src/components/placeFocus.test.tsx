@@ -129,7 +129,7 @@ describe("a closing dialog returns focus to its opener", () => {
 });
 
 // Regression: a <fieldset>'s legend was counted twice by WebKitGTK when a
-// dialog first sized itself, so the choices are a labelled radiogroup.
+// dialog first sized itself, so the choices are a labeled radiogroup.
 describe("ChoiceCards", () => {
   it("is a radiogroup named by its label", () => {
     render(

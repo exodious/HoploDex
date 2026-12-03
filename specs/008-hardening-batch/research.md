@@ -538,9 +538,9 @@ third-party code, not just for the paths found so far.
      arrive.
 - **The parent's side** (`client.rs`):
   - start the helper, stream the files to it, collect the rows, and map
-    each sheet's header with the existing `read_table`/`recognise` (which
+    each sheet's header with the existing `read_table`/`recognize` (which
     stay in `services/spreadsheet.rs`);
-  - check `is_cancelled()` and `ScopedSession::is_current()` every 100 ms
+  - check `is_canceled()` and `ScopedSession::is_current()` every 100 ms
     while it waits, and kill the helper at once on either (§11);
   - treat the helper's death, its time limit (120 s with no frame) or a
     malformed frame as `Unreadable`.
@@ -692,14 +692,14 @@ trimming:
   through the real helper binary, as `tiff_preview_test.rs` does.
 - **Cancel**: a new unscoped command, `cancel_import`. It stops the running
   operation if it is an `Import` in its reading phase, and does nothing
-  otherwise. The reading loop sees `is_cancelled()` within 100 ms, kills the
+  otherwise. The reading loop sees `is_canceled()` within 100 ms, kills the
   helper, and returns `OPERATION_STOPPED` with `importedCount: 0`. The
-  dialog says "The import was cancelled. Nothing was imported." (US2-4,
+  dialog says "The import was canceled. Nothing was imported." (US2-4,
   SC-004).
   - The row phase keeps today's rule: it isn't cancellable from the dialog,
     and a sleep stops it, keeping the rows already imported.
   - The dialog's **Cancel** button is enabled while the file is read and
-    disabled once rows are being imported. It is labelled "Stop reading"
+    disabled once rows are being imported. It is labeled "Stop reading"
     while reading.
 - **A lock while reading** (user, Ctrl/⌘+L, screen lock, quit): the lock
   takes the session's mutex at once, because the reading doesn't hold it.
@@ -709,7 +709,7 @@ trimming:
   - A sleep or shutdown stops the operation through the registry, as
     today, and begins an immediate close. The loop returns
     `DATABASE_CLOSED` for it too: `OPERATION_STOPPED` is only for a stop
-    made by `cancel_import`, which marks the operation as cancelled by the
+    made by `cancel_import`, which marks the operation as canceled by the
     user, in a session that is still current. Whichever the loop notices
     first, the result is the same for each trigger, and nothing is
     imported. The dialog has gone with the session, so nothing is shown.
@@ -728,7 +728,7 @@ trimming:
 
 **Rationale**:
 - Holding the mutex only for the rows means a lock waits at most for the
-  row phase, which is the existing, budgeted behaviour.
+  row phase, which is the existing, budgeted behavior.
 - Killing the helper is immediate whatever it is doing, which gives SC-004's
   1 second.
 
@@ -1168,7 +1168,7 @@ measures cover what a page can't cancel.
     working. The surface already does this.
   - `ICoreWebView2Settings6::put_IsSwipeNavigationEnabled(false)`: no
     history swipe on a touchpad.
-  - The mouse's XButton1 and XButton2 are cancelled in the page (§12).
+  - The mouse's XButton1 and XButton2 are canceled in the page (§12).
     _Amended 2026-10-11 (T085): the window controls check found that
     WebView2 does navigate on them when the page doesn't cancel them (a
     page with two history entries went back and forward), and that the
@@ -1347,7 +1347,7 @@ quickstart.md. In outline:
   - `locking.e2e.ts` gains pending changes from another version
     (seeded by `human_seed --pending-from 1.2.0`): open, close from the
     dialog, reopen.
-  - `export-import.e2e.ts` gains a refused file and a cancelled read.
+  - `export-import.e2e.ts` gains a refused file and a canceled read.
 - **The window controls check** (new, per OS, like the PDF surface check):
   `examples/window_controls_check.rs` builds the main window with the app's
   own `window_controls` code and a test page. With real input (XTest, and
@@ -1423,7 +1423,7 @@ folder was emptied between spec files.
   Looking at 73 to 78 found two things, both fixed:
   - 73 (the pending changes dialog kept by another version) was the same
     picture in light and dark. With that dialog up the collection isn't
-    mounted, so the top bar's colour toggle that `chooseTheme` clicks isn't
+    mounted, so the top bar's color toggle that `chooseTheme` clicks isn't
     there. `chooseTheme` (`e2e/support/screenshots.ts`) now sets `data-theme`
     itself when the toggle is missing.
   - After the failed resume of 74, the collection beneath the dialog could
@@ -1661,7 +1661,7 @@ reading; the reader's crates are optimized in debug builds
 - **A collection at every field's maximum in 3- or 4-byte characters**
   passes the 256 MB total-text limit (§9).
 - **macOS's look-ups without a menu** (force click, three-finger tap,
-  ⌃⌘D) depend on WebKit honouring `webkitmouseforcewillbegin` and on the
+  ⌃⌘D) depend on WebKit honoring `webkitmouseforcewillbegin` and on the
   responder chain reaching `quickLookWithEvent:`. The first task of Story 3
   confirms them; one that can't be stopped goes to the owner (§13).
 - **The parent's memory bound** rests on `MAX_CELLS` and the total-text

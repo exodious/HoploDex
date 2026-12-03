@@ -210,13 +210,13 @@ function decodePng(png: Buffer): { width: number; height: number; pixels: Buffer
       width = body.readUInt32BE(0);
       height = body.readUInt32BE(4);
       const depth = body[8];
-      const colour = body[9];
-      if (depth !== 8 || (colour !== 2 && colour !== 6) || body[12] !== 0) {
+      const color = body[9];
+      if (depth !== 8 || (color !== 2 && color !== 6) || body[12] !== 0) {
         throw new Error(
-          `unsupported PNG: depth ${depth}, colour type ${colour}, interlace ${body[12]}`,
+          `unsupported PNG: depth ${depth}, color type ${color}, interlace ${body[12]}`,
         );
       }
-      channels = colour === 2 ? 3 : 4;
+      channels = color === 2 ? 3 : 4;
     } else if (type === "IDAT") {
       data.push(body);
     }
@@ -698,9 +698,9 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     // for, so it ran to the window's edges over the footer.
     expect(magentaPixels(screen, area)).toBeLessThan(100);
     if (process.platform === "darwin") {
-      // WebKit's viewer shows the page at its own size, centred, from just
+      // WebKit's viewer shows the page at its own size, centered, from just
       // under the top and cut off at the bottom (it is taller than the
-      // area): so it must touch both ends and be centred, rather than sit
+      // area): so it must touch both ends and be centered, rather than sit
       // offset inside the area.
       const page = magentaBounds(screen);
       expect(page.top - area.top).toBeGreaterThanOrEqual(0);

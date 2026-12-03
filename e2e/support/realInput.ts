@@ -6,7 +6,7 @@ import { settle } from "./ui";
 
 /**
  * Real keyboard and mouse input for a spec, through the X server
- * (e2e/scripts/x11-input.py), for WebKitGTK behaviour WebDriver's own input
+ * (e2e/scripts/x11-input.py), for WebKitGTK behavior WebDriver's own input
  * doesn't reproduce: whether a focus shows its ring, or a relayout that only
  * a real key press forces; and for keyboard-only flows, since WebDriver's
  * key presses are synthetic and neither move focus on Tab nor type text.

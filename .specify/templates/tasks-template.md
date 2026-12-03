@@ -86,7 +86,7 @@ Examples of foundational tasks (adjust based on your project):
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T010 [P] [US1] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behaviour] in src/features/[area]/[Component].test.tsx
+- [ ] T010 [P] [US1] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behavior] in src/features/[area]/[Component].test.tsx
 - [ ] T011 [P] [US1] E2E journey for [story], plus only the E2E tests plan.md's Test Levels lists for it, as `describe("[###] US[n] - [story heading]")` in e2e/specs/[topic].e2e.ts, the existing file whose setup it shares unless plan.md's Test Levels gives a reason for a new one
 
 ### Implementation for User Story 1
@@ -110,7 +110,7 @@ Examples of foundational tasks (adjust based on your project):
 
 ### Tests for User Story 2 (mandatory per constitution)
 
-- [ ] T018 [P] [US2] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behaviour] in src/features/[area]/[Component].test.tsx
+- [ ] T018 [P] [US2] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behavior] in src/features/[area]/[Component].test.tsx
 - [ ] T019 [P] [US2] E2E journey for [story], plus only the E2E tests plan.md's Test Levels lists for it, as `describe("[###] US[n] - [story heading]")` in e2e/specs/[topic].e2e.ts, the existing file whose setup it shares unless plan.md's Test Levels gives a reason for a new one
 
 ### Implementation for User Story 2
@@ -132,7 +132,7 @@ Examples of foundational tasks (adjust based on your project):
 
 ### Tests for User Story 3 (mandatory per constitution)
 
-- [ ] T024 [P] [US3] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behaviour] in src/features/[area]/[Component].test.tsx
+- [ ] T024 [P] [US3] Rust integration tests for [scenario IDs, cited as [###] US[n]-[m]: rules, validation, edge cases] in src-tauri/tests/[name]_test.rs, and Vitest for [scenario IDs: UI behavior] in src/features/[area]/[Component].test.tsx
 - [ ] T025 [P] [US3] E2E journey for [story], plus only the E2E tests plan.md's Test Levels lists for it, as `describe("[###] US[n] - [story heading]")` in e2e/specs/[topic].e2e.ts, the existing file whose setup it shares unless plan.md's Test Levels gives a reason for a new one
 
 ### Implementation for User Story 3

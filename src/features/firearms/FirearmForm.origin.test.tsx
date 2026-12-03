@@ -141,7 +141,7 @@ describe("FirearmForm origin control (002 US1)", () => {
 
     expect(screen.getByRole("alertdialog")).toBeInTheDocument();
     expect(screen.getByText("Discard importer and original marks?")).toBeInTheDocument();
-    // Cancelling keeps everything, including the origin.
+    // Canceling keeps everything, including the origin.
     await user.click(screen.getByRole("button", { name: "Cancel" }));
     expect(screen.getByRole("radio", { name: /^Imported/ })).toBeChecked();
     expect(screen.getByLabelText("Country of manufacture")).toHaveValue("Belgium");
@@ -323,7 +323,7 @@ describe("FirearmForm original-marks warning (002 US3, FR-009)", () => {
     expect(onSubmit.mock.calls[1][1]).toBe(true);
   });
 
-  it("cancelling the warning saves nothing", async () => {
+  it("canceling the warning saves nothing", async () => {
     const user = userEvent.setup();
     const message =
       "Ridgeline Arms Hi-Power (serial RA-1) already has these original maker's marks.";

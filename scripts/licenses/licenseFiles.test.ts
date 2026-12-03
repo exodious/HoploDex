@@ -278,7 +278,7 @@ describe("010 research.md §8 - the alternatives to look for a text of", () => {
     expect(alternativesOf("MIT OR GPL-2.0-only", "MIT", "x")).toEqual(["MIT"]);
   });
 
-  it("is only the chosen license for a conjunction or a parenthesised expression", () => {
+  it("is only the chosen license for a conjunction or a parenthesized expression", () => {
     expect(alternativesOf("MIT AND Apache-2.0", "MIT AND Apache-2.0", "x")).toEqual([
       "MIT AND Apache-2.0",
     ]);

@@ -31,7 +31,7 @@ Written only when there is a location to write: all of them for the whole collec
 | `storage_location_name` | **required**; `storage_location`'s rules; an earlier row with the same name makes this one a row error |
 | `storage_location_notes` | optional; long-text maximum; trimmed |
 
-A table is recognised by `storage_location_name` with no `firearm_type`, `kind` or `policy_number`; a header with it and one of those stops the import as other mixes do. The messages that list the recognising columns name `storage_location_name` too, and an import takes up to **four** files. Names match ignoring A to Z case and surrounding spaces.
+A table is recognized by `storage_location_name` with no `firearm_type`, `kind` or `policy_number`; a header with it and one of those stops the import as other mixes do. The messages that list the recognizing columns name `storage_location_name` too, and an import takes up to **four** files. Names match ignoring A to Z case and surrounding spaces.
 
 A row naming an existing location changes nothing. When its notes are filled and differ, the report warns: "{name} already exists, so its notes weren't changed."
 

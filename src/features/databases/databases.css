@@ -12,7 +12,7 @@
 }
 
 /* The chooser sits on the blueprint grid: the list on the left, in line
-   with the brand, and the catalogue plate filling the right. */
+   with the brand, and the catalog plate filling the right. */
 .hd-chooser__stage {
   flex: 1;
   background-color: var(--vellum);
@@ -58,7 +58,7 @@
   height: calc(100vh - var(--topbar-height) - 1px);
 }
 
-/* Too narrow for both: the plate goes, and the list is centred as before. */
+/* Too narrow for both: the plate goes, and the list is centered as before. */
 @media (max-width: 960px) {
   .hd-chooser__plate {
     display: none;

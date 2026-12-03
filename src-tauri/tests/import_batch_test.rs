@@ -68,7 +68,7 @@ fn import(
     conn: &Connection,
     store: &ImportSessionStore,
     files: &[&Path],
-    is_cancelled: &dyn Fn() -> bool,
+    is_canceled: &dyn Fn() -> bool,
     mut at: impl FnMut(usize),
 ) -> Run {
     let tables =
@@ -79,7 +79,7 @@ fn import(
         tables,
         store,
         &mut |done, _| at(done),
-        is_cancelled,
+        is_canceled,
         &|saved| recorded.borrow_mut().push(saved),
     );
     Run { result, recorded: recorded.into_inner() }

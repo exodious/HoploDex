@@ -14,7 +14,7 @@ Spec: [spec.md](spec.md). The owner's choices are in spec.md's Clarifications. T
 
 **Decision**: When the overview shows its bar and at least one record has no value, a `<p class="hd-overview__unvalued">` follows the legend inside the overview's `section` ("Coverage of the collection's value"): "{counts} {has|have} no estimated value, so these totals leave {it|them} out." It uses the page's muted ink (`--ink-2`), set off from the legend by a dashed rule (`--rule-strong`) and the spacing tokens, with no warning color or icon. When no record has a positive value, the overview shows its existing note to set values in place of the bar, and the line isn't added (020 FR-002, US1-5).
 
-**Accessibility**: the line is plain text inside the labelled overview region, so a screen reader reads it with the bar's legend. The count is written with its kinds, never as a bare number (020 FR-009). It is not a live region: it changes only when the collection changes, as the legend does, and the legend isn't one either.
+**Accessibility**: the line is plain text inside the labeled overview region, so a screen reader reads it with the bar's legend. The count is written with its kinds, never as a bare number (020 FR-009). It is not a live region: it changes only when the collection changes, as the legend does, and the legend isn't one either.
 
 **Rationale**: The owner's choice (D1 B). The fact sits beside the bar that can otherwise read as all "Covered", without treating a missing value as being as serious as being uninsured (#56's decision).
 
@@ -34,7 +34,7 @@ The backend is unchanged: `record_warning` gives no warning for a value that is 
 
 ## §4 The list's own section
 
-**Decision**: The list moves from under "Not covered" to a `section.hd-insurance-section` of its own, after "Not covered", labelled by its heading "No estimated value" with the count in the heading's count slot (`hd-section-title__count`), as "Policies" has. `RecordLinkList` shows the records without a title of its own, with its existing note "Coverage can't be checked until a value is set." "Not covered" is shown only when there are uninsured records, and holds only "Uninsured".
+**Decision**: The list moves from under "Not covered" to a `section.hd-insurance-section` of its own, after "Not covered", labeled by its heading "No estimated value" with the count in the heading's count slot (`hd-section-title__count`), as "Policies" has. `RecordLinkList` shows the records without a title of its own, with its existing note "Coverage can't be checked until a value is set." "Not covered" is shown only when there are uninsured records, and holds only "Uninsured".
 
 **Rationale**: The owner's choice (D3 B). A record with no value may be scheduled on a policy or under the blanket, so "Not covered" was wrong for some of them.
 

@@ -1,6 +1,6 @@
 //! Finding the record here that a record of the other database already is
 //! (032 FR-007; 032 research.md §5). The rules are the spreadsheet import's, so
-//! a record is recognised the same way whichever way it arrives: its hidden
+//! a record is recognized the same way whichever way it arrives: its hidden
 //! identifier first, among its own kind; then a firearm by make, model and
 //! serial number, and a policy by name. An accessory is matched by identifier
 //! only.

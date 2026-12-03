@@ -546,7 +546,7 @@ describe("AccessoryForm cartridge and caliber (006 US1-6)", () => {
 // specs/003 FR-010 and FR-039 through the shared pending-draft hook: closing
 // with changes asks save, discard or cancel (the session layer asks, using
 // the label and submit the form registers), and a lock keeps the input as
-// pending changes labelled with the accessory's name (006 FR-027).
+// pending changes labeled with the accessory's name (006 FR-027).
 describe("AccessoryForm unsaved changes (006 FR-027)", () => {
   it("is not dirty until something changes", () => {
     render(<AccessoryForm initialValues={saved} onSubmit={vi.fn()} />);

@@ -1,6 +1,6 @@
 //! The long-running operation, if one is running (003 research.md §13;
 //! 003 data-model.md "Operations registry"): at most one at a time, each
-//! stoppable. Loops check [`OperationGuard::is_cancelled`] between rows or
+//! stoppable. Loops check [`OperationGuard::is_canceled`] between rows or
 //! chunks; a single long statement is stopped through its connection's
 //! interrupt handle. The registry also pauses the idle clock (003 research.md
 //! §15).
@@ -40,7 +40,7 @@ struct Running {
 #[derive(Default)]
 pub struct Operations {
     running: Mutex<Option<Arc<Running>>>,
-    /// Signalled whenever an operation ends.
+    /// Signaled whenever an operation ends.
     ended: Condvar,
 }
 
@@ -100,7 +100,7 @@ impl OperationGuard<'_> {
 
     /// The operation was asked to stop: finish the current row or chunk and
     /// return.
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.running.cancel.load(Ordering::SeqCst)
     }
 
@@ -196,7 +196,7 @@ impl Operations {
     }
 
     /// Whether the running operation, if any, was asked to stop.
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.lock().as_ref().is_some_and(|running| running.cancel.load(Ordering::SeqCst))
     }
 

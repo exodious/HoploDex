@@ -219,7 +219,7 @@ pub struct RecentRemoved {
 }
 
 /// `set_document_opening`'s answer (007 contracts/tauri-commands.md "Setting
-/// commands"): whether the setting changed, `false` when the user cancelled
+/// commands"): whether the setting changed, `false` when the user canceled
 /// the confirmation or the value was already set.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]

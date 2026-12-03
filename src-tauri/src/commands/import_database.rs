@@ -132,7 +132,7 @@ pub mod ops {
                 answers,
                 RunMode::Apply { confirmed },
                 &today,
-                &|| operation.is_cancelled(),
+                &|| operation.is_canceled(),
             )?;
             Ok(ran.result)
         })

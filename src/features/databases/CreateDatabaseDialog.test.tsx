@@ -89,7 +89,7 @@ describe("CreateDatabaseDialog (003 contracts/ui-databases.md §2)", () => {
   });
 
   // Amended 2026-11-04 (003 FR-007): the passphrase, its confirmation, the
-  // strength hint and the 003 FR-004 acknowledgement are the native dialog's
+  // strength hint and the 003 FR-004 acknowledgment are the native dialog's
   // (Rust's `passphrase_dialog::checks`, and the real-input E2E spec); the page
   // never has a field for them.
   it("has no passphrase field and asks for the passphrase in a dialog of its own", () => {
@@ -133,10 +133,10 @@ describe("CreateDatabaseDialog (003 contracts/ui-databases.md §2)", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it("keeps the form as it was when the passphrase dialog is cancelled", async () => {
+  it("keeps the form as it was when the passphrase dialog is canceled", async () => {
     const user = userEvent.setup();
     onCreate.mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const { onOpenChange } = renderDialog(onCreate);
     await user.click(createButton());

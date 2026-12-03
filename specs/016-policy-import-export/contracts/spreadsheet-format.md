@@ -30,9 +30,9 @@ Every rule not named here is unchanged:
   - plus every blanket policy (one with a `blanket_coverage_limit`), whatever its dates;
   - no other policy.
 
-## Recognising a table on import (FR-007)
+## Recognizing a table on import (FR-007)
 
-Import takes one workbook, one CSV file, or **up to three** files picked together. Every non-blank sheet is recognised by its header row:
+Import takes one workbook, one CSV file, or **up to three** files picked together. Every non-blank sheet is recognized by its header row:
 
 | Header row has | It is |
 |---|---|

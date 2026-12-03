@@ -92,7 +92,7 @@ first lines above):
 <file>: an entry isn't an object.
 <file>: entry "SQLite" appears twice.
 <file>: entry "SQLite" is out of order after "OpenSSL"; sort the file by name.
-<file>: entry "SQLite" has an unknown field "licence".
+<file>: entry "SQLite" has an unknown field "license".
 <file>: entry "SQLite" has no "reason".
 <file>: entry "SQLite" has "texts", but it isn't a list.
 <file>: entry "SQLite" has no texts; list at least one.

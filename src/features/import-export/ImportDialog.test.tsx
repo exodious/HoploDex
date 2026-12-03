@@ -611,7 +611,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
     expect(screen.queryByRole("list", { name: "Files to import" })).not.toBeInTheDocument();
   });
 
-  it("keeps the selection when the picker is cancelled", async () => {
+  it("keeps the selection when the picker is canceled", async () => {
     const user = userEvent.setup();
     picks(FIREARMS);
     picks();
@@ -1044,7 +1044,7 @@ describe("ImportDialog reading the files (008 US2)", () => {
     expect(importExportService.cancelImport).toHaveBeenCalledWith();
   });
 
-  it("says the import was cancelled when it stops, and keeps the files chosen", async () => {
+  it("says the import was canceled when it stops, and keeps the files chosen", async () => {
     const { user, settle } = await startImport();
     progress("reading", 100, 8_000);
     await user.click(screen.getByRole("button", { name: "Stop reading" }));
@@ -1058,7 +1058,7 @@ describe("ImportDialog reading the files (008 US2)", () => {
     );
 
     const banner = await screen.findByRole("alert");
-    expect(banner).toHaveTextContent("The import was cancelled. Nothing was imported.");
+    expect(banner).toHaveTextContent("The import was canceled. Nothing was imported.");
     expect(banner).toHaveClass("hd-banner--error");
     expect(screen.getByRole("list", { name: "Files to import" })).toHaveTextContent(FILE);
     expect(screen.getByRole("button", { name: "Import" })).toBeEnabled();
@@ -1667,7 +1667,7 @@ describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
     expect(screen.getByText("This database has no firearms.")).toBeInTheDocument();
   });
 
-  it("opens a file chosen in the OS chooser, and does nothing when it is cancelled", async () => {
+  it("opens a file chosen in the OS chooser, and does nothing when it is canceled", async () => {
     const user = userEvent.setup();
     renderDialog();
     await showDatabases(user);
@@ -1690,7 +1690,7 @@ describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
     );
   });
 
-  it("shows a refusal in its own message on the dialog, and nothing for a cancelled passphrase", async () => {
+  it("shows a refusal in its own message on the dialog, and nothing for a canceled passphrase", async () => {
     const user = userEvent.setup();
     renderDialog();
     await showDatabases(user);
@@ -1708,7 +1708,7 @@ describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
     );
 
     vi.mocked(importDatabaseService.openImportSource).mockRejectedValueOnce(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "Cancelled." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "Canceled." }),
     );
     await user.click(screen.getByRole("button", { name: "Open" }));
     await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument());

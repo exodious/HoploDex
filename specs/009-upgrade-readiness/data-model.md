@@ -189,7 +189,7 @@ The database waiting for the answer to FR-010's question (research.md §4), in
 | `backup_folder` | the backup location resolved for this computer |
 
 Dropped by `cancel_upgrade`, by any other open, create or restore beginning,
-by quit, sleep, screen lock and shutdown, and after a cancelled backup or a
+by quit, sleep, screen lock and shutdown, and after a canceled backup or a
 failed upgrade. It is put back when the backup can't be made at its location
 (FR-012).
 

@@ -46,7 +46,7 @@ the `e2e` build's WebDriver plugin don't ship.
 | **The strength hint's word lists** | Source and license of every list bundled into the strength worker | §2 | `wikipedia.json` no longer ships. The other seven the strength hint uses (`commonWords.json` and the six other lists that stated no source) ship, with their attributions in the notices _Amended 2026-11-04: the hint is the `zxcvbn` crate's now, worked out in the backend, and its six lists ship instead (§2's note)._ |
 | **What the notices list** | The components in each OS's `notices.json`, against the audit's shipped set | `node scripts/licenses/notices.mjs --check --all-targets` (rerun 2026-10-18, T049), and `scripts/licenses/notices.test.ts`'s real-tree tests on each OS | Linux 348, Windows 272, macOS 265 components, 0 failures. Linux: 280 crates, 61 packages (58 `npm`, 3 `font`) and 7 hand-recorded entries; Windows: 202, 61 and 9 (the OpenSSL and WebView2 loader entries are Windows-only); macOS: 197, 61 and 7. The records: 21 crates and 2 packages with an exception (their license text is committed), 1 clarification (Big Shoulders Display, §12), 9 hand-recorded entries, 4 native-code entries |
 | **Data files in the program** | Data the backend embeds (`include_str!`) and the interface bundles | `grep -rn include_str src-tauri/src`; the specs' research | The cartridge catalog (`services/cartridges/catalog.tsv`): the project's own work (004 research.md, "catalog"; SAAMI and C.I.P. names used only for spelling). The built-in firearm types (`0003_seed_firearm_types.sql`) and registration form names (`services/registration.rs`, 005 research.md §7): the project's own short lists of names. The migrations and `preview/surface/frame_script.js`: the project's own code |
-| **Artwork and icons** | The type drawings, the icon set, the catalogue plate, the program icon | DEVELOPMENT.md "Assets that aren't packages"; 005 research.md (the drawings) | The project's own work, under the project license. The plate's owl follows the Athenian tetradrachm's owl, a 5th-century BC design in the public domain |
+| **Artwork and icons** | The type drawings, the icon set, the catalog plate, the program icon | DEVELOPMENT.md "Assets that aren't packages"; 005 research.md (the drawings) | The project's own work, under the project license. The plate's owl follows the Athenian tetradrachm's owl, a 5th-century BC design in the public domain |
 
 **What the tools can't see now has a check** (§7): a shipped crate that starts
 compiling or linking code it carries, or a hand-recorded component whose
@@ -71,7 +71,7 @@ by hand). That was the owner's decision; the spec's clarifications record it.
 | `firstnames.json` (en) | 4,945 given names, alphabetical | `lists.ts`: `dominictarr/random-name`'s `first-names.txt` (MIT, "Copyright (c) 2012 'Dominic Tarr'"), which is Grady Ward's Moby `names-f.txt` (Project Gutenberg #3201) less one duplicate | (a) public-domain dedication: "Public Domain material by grant from the author, January, 2001" (Moby's readme) | random-name's MIT notice, and a credit to Moby Word Lists by Grady Ward (public domain) |
 | `lastnames.json` (en) | 88,799 surnames, ranked | `lists.ts`: `arineng/arincli`'s `last-names.txt` (Apache-2.0), identical to Dropbox's `surnames.txt` from the 1990 US Census `dist.all.last` | (a) public domain by statute: 17 U.S.C. §105, a work of the US government | A credit to the U.S. Census Bureau, 1990 Census surname list (public domain) |
 | `wordSequences.json` (en) | 14 short lists, 165 words: numbers, days, months, seasons, NATO alphabet, planets, zodiacs and the like | Written by hand by a zxcvbn-ts maintainer (8aba38e, PR #301, 2026-02-22) | (b) facts the project wrote itself, by hand, no third-party content | Covered by the package's MIT notice |
-| `passwords.json` (common) | 49,233 passwords, ranked | `PasswordGenerator.ts` (MIT) over Mark Burnett's ten million passwords (xato.net, 2015-02-09) | (a) public-domain dedication: "So I built a data set of ten million usernames and passwords that I am releasing to the public domain." Short strings aren't copyrightable either | An acknowledgement of Mark Burnett's public-domain password corpus |
+| `passwords.json` (common) | 49,233 passwords, ranked | `PasswordGenerator.ts` (MIT) over Mark Burnett's ten million passwords (xato.net, 2015-02-09) | (a) public-domain dedication: "So I built a data set of ten million usernames and passwords that I am releasing to the public domain." Short strings aren't copyrightable either | An acknowledgment of Mark Burnett's public-domain password corpus |
 | `diceware.json` (common) | 7,776 words, alphabetical | Added by hand (5c5a74a, PR #179) from `dmuth/diceware`'s `wordlist-5-dice-eff.js` (Apache-2.0), which is the EFF Large Wordlist (Joseph Bonneau, EFF, 2016) with four edits | (a) CC BY 4.0 (eff.org/copyright), which the FSF lists as compatible with every GPL version. Apache-2.0 for the intermediate | The CC BY 4.0 attribution, required: title, author, source, license and the changes (§2 below) |
 | `adjacencyGraphs.json` (common) | Six keyboard graphs | `KeyboardAdjacencyGraph.ts` (MIT) over the project's own layout drawings | (b) facts produced by the project's own script | Covered by the package's MIT notice |
 
@@ -332,7 +332,7 @@ Today's entries:
 | OpenSubtitles 2024 word frequencies (ODC-BY) | npm `@zxcvbn-ts/language-en` 4.1.1 | all | the package's `NOTICE.md` and `THIRD_PARTY_LICENSES.md` |
 | Moby Word Lists names (public domain) and random-name (MIT) | npm `@zxcvbn-ts/language-en` 4.1.1 | all | committed: the credit, and random-name's `LICENSE` from its repository |
 | 1990 US Census surnames (public domain) | npm `@zxcvbn-ts/language-en` 4.1.1 | all | committed: the credit |
-| Ten million passwords, Mark Burnett (public domain) | npm `@zxcvbn-ts/language-common` 4.1.3 | all | committed: the acknowledgement |
+| Ten million passwords, Mark Burnett (public domain) | npm `@zxcvbn-ts/language-common` 4.1.3 | all | committed: the acknowledgment |
 | EFF Large Wordlist for Passphrases (CC BY 4.0) | npm `@zxcvbn-ts/language-common` 4.1.3 | all | committed: §2's attribution |
 
 _Amended 2026-10-18 (010 T021): the nine entries are as listed, with these
@@ -589,7 +589,7 @@ owner is wary of builds that reach the network (memory of 007's planning).
   - **"GNU General Public License, version 3"**: a `Disclosure` that shows the
     full text when opened.
   - **"Built with"**: a search field ("Find a component") and the list, one
-    `Disclosure` per component, titled with its name and summarised as
+    `Disclosure` per component, titled with its name and summarized as
     "version · license". Opened, it shows the notice texts in a scrolling
     monospace block.
   - **No match**: "No component matches “…”.".

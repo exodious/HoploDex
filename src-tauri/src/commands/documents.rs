@@ -63,7 +63,7 @@ pub trait Opener: Send + Sync {
     }
 }
 
-/// What `open_document` answers: `opened` is false when the user cancelled
+/// What `open_document` answers: `opened` is false when the user canceled
 /// the native confirmation.
 #[derive(Debug, Clone, Copy, Serialize)]
 pub struct OpenedDocument {

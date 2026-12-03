@@ -1231,7 +1231,7 @@ fn seed_10k_accessories(conn: &Connection) -> Vec<i64> {
 
 /// Runs `run`, prints its time for the pull request's performance note
 /// (`--nocapture`), and holds it to `budget_ms`. The budgets are the release
-/// build's (docs/development/testing.md): an unoptimised build, which a plain
+/// build's (docs/development/testing.md): an unoptimized build, which a plain
 /// `cargo test` is, gets three times the budget so that it still catches a
 /// scan gone quadratic.
 fn within<T>(what: &str, budget_ms: u128, run: impl FnOnce() -> T) -> T {
@@ -2092,7 +2092,7 @@ fn seed_30k_documents(conn: &Connection) {
 /// Runs `run` and prints its time for the pull request's performance note,
 /// like [`within`], but gives the time back so that a row made of several
 /// steps is held to its budget as a whole. `007 SC-001`'s budgets are the
-/// release build's, with `within`'s three times for an unoptimised one.
+/// release build's, with `within`'s three times for an unoptimized one.
 fn timed<T>(what: &str, run: impl FnOnce() -> T) -> (T, Duration) {
     let started = Instant::now();
     let result = run();
@@ -2293,7 +2293,7 @@ fn open_preview_of_a_10_mb_pdf_is_served_to_its_surface_within_a_second_at_10k_p
 /// 007 research.md §22 "10 MB text shown": the decode of a 10 MB text, by each of
 /// the two encodings it can take (UTF-8, and the Windows-1252 fallback
 /// after a failed validation), and `open_preview` of a text of that size,
-/// whose answer is serialised as the viewer receives it.
+/// whose answer is serialized as the viewer receives it.
 #[test]
 #[ignore = "release only: see docs/development/testing.md"]
 fn a_10_mb_text_is_decoded_and_opened_within_a_second_at_10k_plus_10k_records() {

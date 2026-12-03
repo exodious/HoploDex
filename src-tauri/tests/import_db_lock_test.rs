@@ -154,7 +154,7 @@ fn a_screen_lock_while_asking_installs_nothing() {
 
     lifecycle::screen_locked(&world.session, &world.machine);
 
-    assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELLED");
+    assert_eq!(asking.join().unwrap(), "PASSPHRASE_CANCELED");
     assert_eq!(world.source_count(), 0);
     let again = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
     crate::import_db_sources_test::open_import(&world, &other.path, &again).unwrap();
@@ -174,7 +174,7 @@ fn a_lock_before_the_open_registers_stops_it() {
 
     let err = crate::import_db_sources_test::open_import(&world, &other.path, &script).unwrap_err();
 
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert!(world.events.payloads("restore_source:progress").is_empty(), "the open went on");
     assert_eq!(world.source_count(), 0);
 }

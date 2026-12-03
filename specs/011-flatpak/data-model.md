@@ -32,7 +32,7 @@ and `Reach::describe()` is the one line the log carries at startup._
 
 **`Grant`**: `{ root: PathBuf, writable: bool }`. A path is within a grant
 when it is the grant's root or below it, compared after making it absolute
-and normalising `.` and `..` without following links. The longest matching
+and normalizing `.` and `..` without following links. The longest matching
 root decides, so a `!` entry below a wider grant removes that part; a removal
 as close as the closest grant, or closer, wins.
 
@@ -203,7 +203,7 @@ is listed as before._
 _Amended 2026-10-19 (011 T118): what was built. The constructor is
 `out_of_reach(path, folder, documents, grants, advice)`: `documents` is the
 Documents folder `UserDirs` names (`None` when it is unset or is the home
-folder, which `Reach` holds), and the default is recognised as exactly
+folder, which `Reach` holds), and the default is recognized as exactly
 `<documents>/HoploDex`, `/media` and `/run/media`, each writable, in any order.
 The attach sentence names the real button, not both: "To attach it from where
 it is, use Add photos and choose it there." from `add_photo_from_path`
@@ -384,7 +384,7 @@ account, no network), `metadata_license` `CC0-1.0`, `project_license`
 `GPL-3.0-only`, `developer id="io.github.exodious"`, `url` homepage,
 `vcs-browser` and `bugtracker`, `launchable type="desktop-id"`,
 `content_rating type="oars-1.1"` (empty), `branding` (light and dark
-colours from `src/styles/tokens.css`), `screenshots` (addresses at the
+colors from `src/styles/tokens.css`), `screenshots` (addresses at the
 release tag of files in `flatpak/screenshots/`), `releases` (newest first,
 each with a version, a date and notes).
 

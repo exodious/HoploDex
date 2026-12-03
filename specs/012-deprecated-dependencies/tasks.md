@@ -35,7 +35,7 @@ description: "Task list for feature 012: deprecated dependencies and yanked crat
 
 **Purpose**: the module skeleton the US1 and US2 tests import.
 
-- [X] T003 Create scripts/check-npm-deprecated.mjs, modelled on scripts/check-npm-licenses.mjs, with these parts:
+- [X] T003 Create scripts/check-npm-deprecated.mjs, modeled on scripts/check-npm-licenses.mjs, with these parts:
   - A header comment: what it checks, a pointer to "Dependency audit" in DEVELOPMENT.md, no dependencies of its own, and the scope definition from `scripts/licenses/shipped.mjs` (010 research.md §5, §6).
   - An exported `checkDeprecated(lock, exceptionsFile, today)` that returns `{ findings: [], problems: [] }` for now.
   - An exported `satisfiesRange(version, range)` stub.

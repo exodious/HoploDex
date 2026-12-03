@@ -113,7 +113,7 @@ describe("BrowseList as one table", () => {
     { key: "Rifle", firearms: [firearms[1], firearms[2]] },
   ];
 
-  it("is one table with one heading row, and a labelled row group per group", () => {
+  it("is one table with one heading row, and a labeled row group per group", () => {
     render(<BrowseList groups={groups} groupBy="type" onSelect={vi.fn()} />);
 
     expect(screen.getAllByRole("table")).toHaveLength(1);

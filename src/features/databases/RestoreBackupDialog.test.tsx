@@ -113,7 +113,7 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
   });
 
   // Regression: it opened on "Looking for backups…" and grew once the list
-  // came, moving the centred dialog.
+  // came, moving the centered dialog.
   it("opens only once the backups are listed, on the newest", async () => {
     let listed: (list: BackupList) => void = () => {};
     vi.mocked(databasesService.listBackups).mockReturnValueOnce(
@@ -269,7 +269,7 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("lets go of the kept passphrase when the replacement is cancelled", async () => {
+  it("lets go of the kept passphrase when the replacement is canceled", async () => {
     const user = userEvent.setup();
     const { session } = renderDialog();
     await user.click(await screen.findByRole("radio", { name: label(older) }));
@@ -325,8 +325,8 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
       true,
     ],
     [
-      new CommandFailure({ code: "RESTORE_CANCELLED", message: "The restore was cancelled." }),
-      "The database couldn't be backed up, so the restore was cancelled. Nothing has been changed.",
+      new CommandFailure({ code: "RESTORE_CANCELED", message: "The restore was canceled." }),
+      "The database couldn't be backed up, so the restore was canceled. Nothing has been changed.",
       false,
     ],
   ])("keeps the dialog open with what stopped it: %s", async (failure, text, offersLocation) => {
@@ -418,9 +418,9 @@ describe("RestoreBackupDialog and backups made in an older layout (009 FR-019)",
     );
   });
 
-  it("goes back to the choice, saying nothing, when the passphrase dialog is cancelled", async () => {
+  it("goes back to the choice, saying nothing, when the passphrase dialog is canceled", async () => {
     vi.mocked(databasesService.checkBackup).mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const { session } = renderDialog();
 

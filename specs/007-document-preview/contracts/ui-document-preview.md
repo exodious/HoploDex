@@ -53,7 +53,7 @@ row of another type shows its extension in capitals.
 
 **Busy state**: while `open_document` waits on the native dialog, its
 button shows `pending`. On `{ opened: false }` nothing is said: the user
-cancelled.
+canceled.
 
 **Results of `open_document`**:
 - **Success**: a toast, "Opened {name} in another app."
@@ -100,7 +100,7 @@ OS):
     confirmation is up, and `visible: true` once it's gone;
   - shows "Preparing {name}…" with a spinner (`aria-live="polite"`)
     until `preview:pdf-ready`;
-  - is a labelled region (`role="region"`, "{name}, PDF") with a visually
+  - is a labeled region (`role="region"`, "{name}, PDF") with a visually
     hidden hint: "Press F6 to move into the document, and F6 again to come
     back."
 - **TIFF**: a scroll area of pages, each a `<figure>` with an `<img>`
@@ -113,7 +113,7 @@ OS):
 (`role="status"`) that takes every message the viewer causes while a PDF is
 shown, in place of a toast: "Opened {name} in another app.", an open
 failure, and, after "Delete document" in the viewer, "Deleted {name}." or
-the deletion's failure (an error, in the danger colour). Nothing is then
+the deletion's failure (an error, in the danger color). Nothing is then
 drawn above the surface. The deletion's message follows the viewer to the
 document it moves on to, and shows in the footer if that is a PDF; when it
 is anything else, or the viewer closes, it is a toast. The line is cleared
@@ -197,7 +197,7 @@ with an ellipsis.
 ## 5. The setting (`DatabaseSettingsDialog.tsx`)
 
 A new fieldset, **"Documents"**, after "Locking" and before "This
-computer". It holds a `SegmentedControl` labelled "Open documents", with
+computer". It holds a `SegmentedControl` labeled "Open documents", with
 "Preview in HoploDex" and "Open in another app", and the hint "Applies to
 every database on this computer. Saved for this computer as soon as you
 choose."
@@ -251,7 +251,7 @@ scrolling, paging, zooming, find and selection, which differ by OS, except:
 - **F6**: back to the viewer's first control (`preview:focus-chrome`);
 - the viewer's save, print and open shortcuts do nothing (research.md §7).
 
-**In a TIFF's page area** (focusable, `tabIndex=0`, labelled "{name},
+**In a TIFF's page area** (focusable, `tabIndex=0`, labeled "{name},
 pages"):
 - **↑ / ↓ / Space / Shift+Space**: scroll.
 - **PageUp / PageDown**: previous and next page.
@@ -261,7 +261,7 @@ pages"):
 - **1**: actual size (single-page TIFF).
 - **← / →**: scroll sideways when the page is wider than the view.
 
-**In a text document's page area** (focusable, labelled "{name}"): the
+**In a text document's page area** (focusable, labeled "{name}"): the
 usual scrolling keys.
 
 ## 8. Accessibility

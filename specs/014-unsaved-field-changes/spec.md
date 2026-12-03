@@ -50,7 +50,7 @@ A collector opens a firearm's edit form to correct its serial number and update 
 
 Halfway through a long edit, the collector realizes they overwrote the notes by mistake. Beside the Notes field's changed marker is a revert control that names the saved value it will restore. They use it, the notes return to what is saved, and every other edit they made is untouched.
 
-**Why this priority**: It is the second half of the request. It depends on User Story 1 to know which fields differ, and it saves the user from cancelling a whole form to undo one mistake.
+**Why this priority**: It is the second half of the request. It depends on User Story 1 to know which fields differ, and it saves the user from canceling a whole form to undo one mistake.
 
 **Independent Test**: Change several fields, including one whose change made the form clear or hide other fields (type, origin, registration classification); revert each in turn with mouse and keyboard; confirm each returns to its saved value, the fields it cleared come back, the other edits stay, and nothing is saved.
 

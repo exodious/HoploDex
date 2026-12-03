@@ -25,7 +25,7 @@ import { realKey, skipWithoutRealInput } from "../support/realInput";
  * page, an existing firearm is added to the firearm's Mounted list in its edit
  * form and saved with it, and that firearm is moved to another the same way,
  * its row saying where it moves from. The suggestion list's, menu's and
- * dialogs' focus behaviour is WebKitGTK's to get right, and WebDriver's own
+ * dialogs' focus behavior is WebKitGTK's to get right, and WebDriver's own
  * keys don't pass through GTK. See
  * docs/development/real-input.md.
  *
@@ -92,7 +92,7 @@ describe("006 US2 - Mount an Item on a Firearm (was us12-accessories-mounting)",
     await typeReal("omeg");
     await $('[role="listbox"]').waitForDisplayed({ timeout: 5000 });
     // The text, not WebDriver's getText: WebKitGTK's leaves out the name and
-    // the "Mounted on" line of a row (both ellipsised) that are plainly shown.
+    // the "Mounted on" line of a row (both ellipsized) that are plainly shown.
     await browser.waitUntil(
       async () =>
         (

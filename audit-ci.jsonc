@@ -6,7 +6,7 @@
 // Fails on high and critical advisories, in dependencies and
 // devDependencies alike. Every allowlist entry needs a comment block above it
 // with the advisory, why it can't be fixed yet, how it does or doesn't reach
-// HoploDex, and a date to look at it again. Scope entries to the analysed
+// HoploDex, and a date to look at it again. Scope entries to the analyzed
 // dependency path (`GHSA-…|path`) rather than the bare advisory ID, so the
 // same advisory arriving by another route fails the audit again.
 {

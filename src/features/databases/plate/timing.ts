@@ -1,5 +1,5 @@
 /*
- * The catalogue plate's timing: when each part of the chooser's drawing
+ * The catalog plate's timing: when each part of the chooser's drawing
  * draws in, and how it then cycles through the firearm drawings. Every
  * time is in seconds. The app builds these in as they are here.
  *

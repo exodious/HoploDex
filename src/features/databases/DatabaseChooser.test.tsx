@@ -173,13 +173,13 @@ describe("DatabaseChooser (003 contracts/ui-databases.md §1)", () => {
     expect(session.openDatabase).toHaveBeenCalledExactlyOnceWith(main.path);
   });
 
-  it("goes back to Open… with nothing said when the passphrase dialog is cancelled", async () => {
+  it("goes back to Open… with nothing said when the passphrase dialog is canceled", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.getChooserState).mockResolvedValue(chooserState());
     renderChooser({
       openDatabase: vi.fn().mockRejectedValue(
         new CommandFailure({
-          code: "PASSPHRASE_CANCELLED",
+          code: "PASSPHRASE_CANCELED",
           message: "No passphrase was entered.",
         }),
       ),
@@ -207,7 +207,7 @@ describe("DatabaseChooser (003 contracts/ui-databases.md §1)", () => {
   });
 
   // 003 US1-6
-  it("says a wrong passphrase didn't open it once the dialog is cancelled, and Open… stays for another try (003 FR-006)", async () => {
+  it("says a wrong passphrase didn't open it once the dialog is canceled, and Open… stays for another try (003 FR-006)", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.getChooserState).mockResolvedValue(chooserState());
     const session = renderChooser({
@@ -495,7 +495,7 @@ describe("DatabaseChooser (003 US2)", () => {
     expect(session.openDatabase).toHaveBeenCalledWith(other);
   });
 
-  it("a cancelled file dialog changes nothing", async () => {
+  it("a canceled file dialog changes nothing", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.chooseDatabaseFile).mockResolvedValue(null);
     renderChooser();
@@ -636,7 +636,7 @@ describe("DatabaseChooser (003 US2)", () => {
     expect(openOf("Main collection")).toBeEnabled();
   });
 
-  it("cancelling the take-over's dialog leaves the choice open", async () => {
+  it("canceling the take-over's dialog leaves the choice open", async () => {
     const user = userEvent.setup();
     const openDatabase = vi
       .fn()
@@ -648,7 +648,7 @@ describe("DatabaseChooser (003 US2)", () => {
         }),
       )
       .mockRejectedValueOnce(
-        new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+        new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
       );
     renderChooser({ openDatabase });
     await openMain(user);
@@ -1242,7 +1242,7 @@ describe("What the chooser knows about the selected database (003 FR-040)", () =
 // 009 contracts/ui.md §1-§4 and §8. The chooser asks the question and shows
 // the progress; the session (`SessionState.upgradeDatabase`, like
 // `openDatabase`) sends `upgrade_database` and, once it answers, opens the
-// database. Cancelling is `databasesService.cancelUpgrade`, which needs no
+// database. Canceling is `databasesService.cancelUpgrade`, which needs no
 // session.
 describe("DatabaseChooser and an upgrade (009 US3)", () => {
   const BACKUPS = "/home/sam/Documents/HoploDex/HoploDex backups";
@@ -1369,7 +1369,7 @@ describe("DatabaseChooser and an upgrade (009 US3)", () => {
     expect(session.upgradeDatabase).toHaveBeenCalledExactlyOnceWith(7);
   });
 
-  // 009 FR-010: nothing was written, so cancelling leaves no trace.
+  // 009 FR-010: nothing was written, so canceling leaves no trace.
   it.each([
     [
       "Cancel",

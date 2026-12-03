@@ -3,7 +3,7 @@
 $DISPLAY, through the XTest extension.
 
 WebDriver's own clicks and keys don't pass through GTK the way a person's do,
-so WebKitGTK behaviour that depends on real input (whether a focus shows its
+so WebKitGTK behavior that depends on real input (whether a focus shows its
 ring, `:focus-visible`, a relayout a key press forces) doesn't reproduce with
 them. This does. `e2e/support/realInput.ts` drives it from a spec; see
 docs/development/real-input.md.

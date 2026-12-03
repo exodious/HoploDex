@@ -20,7 +20,7 @@ keep file dumps and transcripts out of it.
 $ARGUMENTS
 ```
 
-Honour it (phases to cover, a stop point, a different concurrency limit). Defaults:
+Honor it (phases to cover, a stop point, a different concurrency limit). Defaults:
 all phases, at most **3** subagents at once, **stop before creating the pull request**.
 
 ## Under an orchestrator
@@ -65,7 +65,7 @@ instructions say so), those instructions win over this skill's defaults:
   `speckit-implementer-light` only for a batch that is wholly **rote mechanical**: a
   rename, moving code with no logic change, updating call sites or citations by
   pattern, where the result is fully determined by the task text. Anything that needs
-  judgment or design, tests of new behaviour, or touches security or data handling
+  judgment or design, tests of new behavior, or touches security or data handling
   stays on the default tier, and so does any batch you are unsure about. Don't mix
   the two kinds in one light batch.
 - Spawn a **new** subagent for every batch. Resume one (SendMessage) only to finish
@@ -97,11 +97,11 @@ Ground rules:
   if another agent is.>
 - The contract/spec wins over a test; if they conflict, fix the test and say so.
 - Final report: under 150 words — only decisions I might want to revisit, deviations,
-  test changes, and anything left red. Don't summarise the tasks.
+  test changes, and anything left red. Don't summarize the tasks.
 ```
 
 On the light tier, add to the ground rules: "This batch is rote and mechanical. If a
-task needs a judgment call (a design choice, new behaviour, security or data
+task needs a judgment call (a design choice, new behavior, security or data
 handling), don't make it: stop and report it."
 
 For **test-writing** batches, ask instead for "the API your tests assume, one line each,
@@ -137,7 +137,7 @@ machines. The user's local notes name the machines and accounts.
 
 When agents share one checkout's build state (on Linux, the dev container's volumes; on
 macOS or Windows, the checkout itself: one `target/`, one `node_modules`, one `dist/`),
-cargo serialises on its lock but app builds don't:
+cargo serializes on its lock but app builds don't:
 
 - Run **anything that builds or launches the app** (E2E, screenshots, the full gates, a
   release performance run) **one at a time**, with nothing else building the app.

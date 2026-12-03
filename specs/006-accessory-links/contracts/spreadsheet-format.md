@@ -72,13 +72,13 @@ _Amended 2026-10-09 (#74, #68): `{base}` is `hoplodex-export-YYYYMMDD-HHMMSS`, o
 A row's `mounted_on` names its host even when the host is not in the
 export (US5-9).
 
-## Recognising a table on import (FR-022)
+## Recognizing a table on import (FR-022)
 
-_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#recognising-a-table-on-import-fr-007): `policy_number` marks the policy table, an import takes up to three files, and the stop messages name all three tables._
+_Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-format.md#recognizing-a-table-on-import-fr-007): `policy_number` marks the policy table, an import takes up to three files, and the stop messages name all three tables._
 
 Import takes one workbook, one CSV file, or two files picked together (two
 single-sheet workbooks, two CSV files, or one of each). Every non-blank
-sheet of every file is recognised by its header row:
+sheet of every file is recognized by its header row:
 
 | Header row has | It is |
 |---|---|
@@ -99,7 +99,7 @@ sheet of every file is recognised by its header row:
 - **Either table may be imported alone.** With no accessory table, no
   accessory is imported or changed. With no firearm table, no firearm is.
 
-_Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognised._
+_Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md): the sheets are read first, within limits (at most 16 sheets and 100,000 rows a table), and a file over a limit stops the import before any table is recognized._
 
 _Amended by [spec 028](../../028-import-limits/contracts/spreadsheet-format.md): a table holds at most 25,000 data rows._
 

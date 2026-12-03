@@ -25,7 +25,7 @@
 //! menu after the hook, in a way no public API removes. The owner chose to
 //! keep it in the editing and copying menus (008 spec.md Clarifications
 //! 2026-10-11), and where the filter leaves no item the hook has the menu
-//! cancelled (`cancelTrackingWithoutAnimation`, once it is up), so a blank
+//! canceled (`cancelTrackingWithoutAnimation`, once it is up), so a blank
 //! area, a button or an image opens none (008 research.md §13). The page's
 //! `webkitmouseforcewillbegin` handling (008 research.md §12) covers the force click's Look
 //! Up.
@@ -138,7 +138,7 @@ fn decide(items: &[Item], keep: impl Fn(&Item) -> bool) -> Vec<bool> {
 /// Installs the menu filter on the main web view's class. `log_items` logs
 /// every menu item offered and whether it was kept, for the window controls
 /// check (008 research.md §18). Where the filter leaves no item, the menu is
-/// cancelled once it is up, so no menu opens (the owner's decision, 008 spec.md
+/// canceled once it is up, so no menu opens (the owner's decision, 008 spec.md
 /// Clarifications 2026-10-11: AppKit adds AutoFill after the hook, and a
 /// menu of AutoFill alone isn't offered).
 ///

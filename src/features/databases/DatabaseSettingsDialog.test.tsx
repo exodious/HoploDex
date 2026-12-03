@@ -700,10 +700,10 @@ describe("DatabaseSettingsDialog: This computer (003 contracts/ui-databases.md Â
     );
   });
 
-  it("returns to the form with nothing saved, and Remember still staged, when the dialog is cancelled", async () => {
+  it("returns to the form with nothing saved, and Remember still staged, when the dialog is canceled", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.savePassphrase).mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const props = renderSettings(withKeyring());
     const keep = screen.getByLabelText("Keep the latest");
@@ -1106,7 +1106,7 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
     ).toBeInTheDocument();
   });
 
-  it("cancelling the question saves nothing and puts the location back, keeping the other fields' input", async () => {
+  it("canceling the question saves nothing and puts the location back, keeping the other fields' input", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.updateBackupSettings).mockRejectedValueOnce(atOldLocation());
     const props = renderSettings();
@@ -1163,7 +1163,7 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
     );
   });
 
-  it("cancelling the unreachable-location warning puts the location back", async () => {
+  it("canceling the unreachable-location warning puts the location back", async () => {
     const user = userEvent.setup();
     const old = "/media/old-usb/Backups";
     vi.mocked(databasesService.updateBackupSettings).mockRejectedValueOnce(
@@ -1408,7 +1408,7 @@ describe("DatabaseSettingsDialog: Documents (007 contracts/ui-document-preview.m
     expect(control()).not.toHaveAttribute("aria-busy", "true");
   });
 
-  it("stays at Preview in HoploDex when the confirmation is cancelled ({ changed: false })", async () => {
+  it("stays at Preview in HoploDex when the confirmation is canceled ({ changed: false })", async () => {
     const user = userEvent.setup();
     vi.mocked(mediaService.setDocumentOpening).mockResolvedValue({ changed: false });
     renderSettings();

@@ -1,7 +1,7 @@
 import { OWL_BODY, OWL_EYES, OWL_HEAD, OWL_LEAVES, OWL_OFFSET } from "./owlShapes";
 
 export interface SolidOwlProps {
-  /** The owl's colour. */
+  /** The owl's color. */
   fill: string;
   /** The ground its eyes are cut out to. */
   ground: string;

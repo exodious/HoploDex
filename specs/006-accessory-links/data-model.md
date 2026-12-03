@@ -86,7 +86,7 @@ CREATE TABLE accessory_kinds (
 The seed (`0003_seed_firearm_types.sql`) uses fixed ids, so an id means the
 same kind in every build. Trigger and Bipod were added after the first
 twelve (2026-10-02), so they take the next ids, and `sort_order` lists them
-beside their neighbours:
+beside their neighbors:
 
 | id | name | generic_thumbnail_key | sort_order |
 |---|---|---|---|

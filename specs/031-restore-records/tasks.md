@@ -62,7 +62,7 @@
 
 **Independent test**: make several backups across a passphrase change and restore a value only the oldest holds; lock with backups open and check none stays open.
 
-- [ ] T027 [US3] Build the several-backups behaviour in `RestoreDialog.tsx`/`BackupChooser.tsx`: switching to another backup keeps the first open and asks no passphrase on going back, the list marks the open ones, the dialog calls `close_restore_sources` on close, reacts to `restore_sources:closed` with the note and a way to open them again, shows the progress of an older-layout copy with Stop, and says when a backup doesn't hold the record or nothing differs; extend its Vitest files
+- [ ] T027 [US3] Build the several-backups behavior in `RestoreDialog.tsx`/`BackupChooser.tsx`: switching to another backup keeps the first open and asks no passphrase on going back, the list marks the open ones, the dialog calls `close_restore_sources` on close, reacts to `restore_sources:closed` with the note and a way to open them again, shows the progress of an older-layout copy with Stop, and says when a backup doesn't hold the record or nothing differs; extend its Vitest files
 - [ ] T028 [US3] E2E: in `e2e/specs/backups.e2e.ts` add `describe("031 US3 - Look further back")` opening a second, older backup (whose passphrase differs) with the first still open; in `e2e/specs/passphrase-dialog.e2e.ts` one test that the saved passphrase opens a backup without asking and a wrong entry asks again; in `e2e/specs/locking.e2e.ts` one test that a manual lock with two backups open leaves none after unlock
 - [X] T029 [US3] Verify T004's and T005's cases for US3 all pass against the finished dialog's commands (no code expected; fix what they find)
 

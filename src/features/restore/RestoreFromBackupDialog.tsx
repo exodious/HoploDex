@@ -142,7 +142,7 @@ export function RestoreFromBackupDialog({
       if (closed.size > 0) setNote(CLOSED_FOR_ROOM);
       show(backup);
     } catch (error) {
-      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED")) {
+      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED")) {
         setRefusal(failureText(error));
       }
     } finally {

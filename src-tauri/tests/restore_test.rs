@@ -1034,7 +1034,7 @@ fn a_failed_backup_of_the_current_database_cancels_the_restore() {
     let refused = world.restore(&listed[1].path, support::TEST_PASSPHRASE).unwrap_err();
 
     fs::set_permissions(world.default_folder(), fs::Permissions::from_mode(0o755)).unwrap();
-    assert_eq!(refused.code, "RESTORE_CANCELLED");
+    assert_eq!(refused.code, "RESTORE_CANCELED");
     assert_nothing_changed(&world, &before, &names);
 }
 

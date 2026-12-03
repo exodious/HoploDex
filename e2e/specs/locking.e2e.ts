@@ -277,7 +277,7 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   });
 
   // 003 FR-039, #107: on macOS a log out, restart or shut down asks every
-  // application to quit with the quit Apple Event and a reason. Cancelling it
+  // application to quit with the quit Apple Event and a reason. Canceling it
   // (as a user's Quit is, to ask about unsaved changes) cancels the log out.
   it("quits at once for a log out's quit event, keeping unsaved input as pending changes (macOS)", async function () {
     skipWithoutMacInput(this);

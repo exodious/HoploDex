@@ -63,7 +63,7 @@ description: "Tasks for 020 unvalued items"
   - count `active.filter((r) => r.estimatedValue == null)` (FR-001), and pass `kinds(unvalued)` to `CoverageOverview` as `unvalued: RecordCounts`;
   - after the legend, when the count is above zero, render `<p className="hd-overview__unvalued">{describeCounts(unvalued)} {has|have} no estimated value, so these totals leave {it|them} out.</p>`;
   - show "Not covered" only when there are uninsured records, with only the "Uninsured" list;
-  - add a `section.hd-insurance-section` labelled by its `h2` "No estimated value", with the count in `hd-section-title__count`, holding `RecordLinkList` with the note "Coverage can't be checked until a value is set." and no title.
+  - add a `section.hd-insurance-section` labeled by its `h2` "No estimated value", with the count in `hd-section-title__count`, holding `RecordLinkList` with the note "Coverage can't be checked until a value is set." and no title.
 
   In src/features/insurance/insurance.css, add `.hd-overview__unvalued`: no margin but `var(--space-4)` above, `padding-top: var(--space-3)`, `border-top: 1px dashed var(--rule-strong)`, `color: var(--ink-2)` (research.md §2). Update `RecordLinkList`'s doc comment in src/features/insurance/PolicyCard.tsx (it no longer serves only "Not covered").
 

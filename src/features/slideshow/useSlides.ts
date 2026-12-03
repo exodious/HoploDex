@@ -82,7 +82,7 @@ export function useSlides(
   }, []);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     const read = (photo: PhotoRef) => {
       let slide = held.current.get(photo.id);
       if (!slide) {
@@ -96,14 +96,14 @@ export function useSlides(
       return;
     }
     void read(current).then((slide) => {
-      if (cancelled) return;
+      if (canceled) return;
       setSlides((was) =>
         was.shown?.photo.id === slide.photo.id ? was : { shown: slide, leaving: was.shown },
       );
     });
     if (ahead) void read(ahead);
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, current, ahead]);
 

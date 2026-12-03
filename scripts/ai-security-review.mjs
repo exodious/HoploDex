@@ -32,7 +32,7 @@
 //       dismisses <new> with <old>'s reason (a moved finding; ask first)
 //
 // What the live tests in exodious/hoplodex-sarif-scratch showed (#21's pull
-// request): a custom primaryLocationLineHash is honoured; a result left out
+// request): a custom primaryLocationLineHash is honored; a result left out
 // closes its alert as fixed and reopens the same alert when it returns; a
 // changed security-severity changes the alert's band; a dismissal survives
 // re-upload, absence and return; and a pull request upload under a category

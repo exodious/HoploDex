@@ -34,7 +34,7 @@ together, or a policy's documents, which only the backend holds;
 `services/` holds pure/domain logic: spreadsheet import/export
 (`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS`, `POLICY_COLUMNS` and
 `STORAGE_LOCATION_COLUMNS` are the canonical column lists, one per table; import
-recognises each sheet's table by its header (`firearm_type`, `kind`,
+recognizes each sheet's table by its header (`firearm_type`, `kind`,
 `policy_number` or `storage_location_name`, the last since 029) and reads
 columns by header, so a sheet exported before a column existed still imports,
 and one file to four can carry the tables; a workbook's sheet that is no table comes

@@ -8,7 +8,7 @@
 
 The spreadsheet gains a third table, built the way 006 built the accessory table:
 - **Export:** a "Policies" sheet in the workbook, or a `{base}-policies.csv` file, written only when the export holds a policy.
-- **Import:** the table is recognised by its `policy_number` header, and one import takes up to three files.
+- **Import:** the table is recognized by its `policy_number` header, and one import takes up to three files.
 - **Order:** policy rows are imported first, through the policy form's own `ops` (validation, unique names, blanket overlap), so an import can't leave a state the form refuses.
 - **Matching:** a policy row matches an existing policy by `record_id`, then by name. A match is a conflict the user can keep or replace, never add as new.
 - **Firearm and accessory rows** find their policy among this import's policy rows first, then in the database. A row whose policy row failed fails too.
@@ -119,7 +119,7 @@ specs/016-policy-import-export/
 ### Source Code
 
 ```text
-src-tauri/src/services/spreadsheet.rs        # POLICY_COLUMNS, PolicyExportRow, RawPolicyRow, TableKind/TableRows::Policies, recognise, write_policy_csv, write_workbook's third sheet
+src-tauri/src/services/spreadsheet.rs        # POLICY_COLUMNS, PolicyExportRow, RawPolicyRow, TableKind/TableRows::Policies, recognize, write_policy_csv, write_workbook's third sheet
 src-tauri/src/services/import_matching.rs    # find_by_record_id also finds policies (RecordIdOwner)
 src-tauri/src/services/consent.rs            # NetworkExport counts policies too (doc only; the caller adds them)
 src-tauri/src/commands/insurance.rs          # ops::create_policy_with_uid
@@ -144,7 +144,7 @@ Check each issue's state first (`gh issue view <n> --json state`). Comment only 
   - If #284 has merged before this PR, this PR rebases onto it and adds the Policies table to the template (contracts/spreadsheet-format.md "Blank spreadsheet"), so no comment is needed. #284 merged first, and this PR adds the table.
   - If this PR lands first, say in the PR that 015 must add it on its rebase. Comment on #58 only if it is still open after 015 merges without it.
 - **#118** (documents on policies), if open: comment that 016 settles #54's side of its "Export and import" question: policies have no documents yet, so the export writes none for them (016 FR-004). What is left for #118 is whether policy documents are exported once they exist, decided with the rule that the export writes no documents for any record.
-- **#282** (date cells and formats) and **#283** (skip unrecognised sheets): not settled, even in part, so no comment. The policy table reads dates and sheets the way the other tables do, so both apply to it unchanged (research.md §12).
+- **#282** (date cells and formats) and **#283** (skip unrecognized sheets): not settled, even in part, so no comment. The policy table reads dates and sheets the way the other tables do, so both apply to it unchanged (research.md §12).
 - **#31** (import from other HoploDex databases): not settled, so no comment. A spreadsheet round trip now carries policies, but #31's own question (policies that exist in only one database, when copying between database files) is untouched.
 - **#53** (record identifiers): closed by 009. Not commented on.
 

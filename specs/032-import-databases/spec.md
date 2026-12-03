@@ -22,7 +22,7 @@ Checked in the code on 2026-12-02.
 
 - The only ways to bring records in are a spreadsheet (001, 006, 016, 018, 028) and, from a backup of the *same* database, 031. 031 refuses any file that is not this database's (031 FR-002, FR-007).
 - A database is one encrypted file with its own passphrase and its own hidden database identifier. Opening one beside the open one reads a second key and a second file; 031's source does exactly that, read-only (031 FR-004).
-- Every record, photo, document and policy has a hidden identifier, set when it is created (009 FR-001). A spreadsheet row that carries one keeps it on a new record (006 FR-022), so a record that travelled between databases by spreadsheet is the same record in both.
+- Every record, photo, document and policy has a hidden identifier, set when it is created (009 FR-001). A spreadsheet row that carries one keeps it on a new record (006 FR-022), so a record that traveled between databases by spreadsheet is the same record in both.
 - The spreadsheet import matches a row to an existing record by its identifier first and otherwise by make, model and serial number, ignoring case and spacing, with a year-of-manufacture exception (001 FR-026, 002 FR-008); a match is a conflict the user resolves as Keep existing, Replace existing or Add as new, and "Add as new" is withheld where 001 FR-032 forbids a duplicate (006, 016). Policies match by identifier, then by name (016 FR-009).
 - A spreadsheet carries no photos, documents or coverage amounts apart from the policy a row names; a database carries all of them (031 FR-012, FR-021).
 - A saved passphrase is kept per database, under the database's identifier, and the recent-databases list remembers, per file path, that one was saved (003 FR-017).
@@ -80,7 +80,7 @@ How it was read (Firstmate's note): a copied record's and a copied policy's loca
 
 ### User Story 1 - Copy records from another database (Priority: P1)
 
-A collector keeps a second database for a relative's collection, or an old one from before they reorganised. From the toolbar's Import dialog they choose "Another HoploDex database", pick the file from the list of databases this computer has opened (or browse to one), give its passphrase if the saved one doesn't open it, search what that database holds, tick the firearms, accessories and policies they want, and copy them. The other database is not changed.
+A collector keeps a second database for a relative's collection, or an old one from before they reorganized. From the toolbar's Import dialog they choose "Another HoploDex database", pick the file from the list of databases this computer has opened (or browse to one), give its passphrase if the saved one doesn't open it, search what that database holds, tick the firearms, accessories and policies they want, and copy them. The other database is not changed.
 
 **Why this priority**: It is the issue's request, and the choosing and the saving every other story uses.
 
@@ -91,7 +91,7 @@ A collector keeps a second database for a relative's collection, or an old one f
 1. **Given** another database, **When** the user opens it from the Import dialog (its saved passphrase is tried first, then the native dialog), **Then** its firearms, accessories and policies can be searched and listed, each marked as new here or as already here (naming the record it matches), and nothing is chosen.
 2. **Given** that list, **When** the user chooses some new records and copies them, **Then** each arrives as a new record with every field, its photos, its documents and its past dispositions, and nothing else in the open database changes.
 6. **Given** an other database of several hundred records, **When** the user searches by make, model or serial number, **Then** the list narrows to the matches and what was ticked stays ticked across searches, the count of ticked records is on the button, and the other database's file is unchanged .
-3. **Given** a chosen record, **When** it is copied, **Then** its hidden identifier, photos' and documents' content, names and dates added, and its created and "value updated" dates are the other database's, so the copy is the same record and a later import of it is recognised.
+3. **Given** a chosen record, **When** it is copied, **Then** its hidden identifier, photos' and documents' content, names and dates added, and its created and "value updated" dates are the other database's, so the copy is the same record and a later import of it is recognized.
 4. **Given** the other database is in use by another program (or another running HoploDex), damaged, not a HoploDex database, or from a newer version, **When** the user tries to open it, **Then** it is refused with the reason and the open database is unaffected.
 5. **Given** a record that the save rules refuse here (make, model and serial number of an active firearm, a name already in use), **When** the user copies, **Then** nothing is changed and the clash is named.
 

@@ -2,15 +2,15 @@
 
 Five new commands, all **scoped** (`session: ScopedSession`, the session named in the `HoploDex-Session` header; a late request is `DATABASE_CLOSED` with nothing run, 008 research.md §2). None is added to `UNSCOPED_COMMANDS`. Each is in `commands_list.rs`'s `COMMANDS`, `generate_handler!`, `capabilities/default.json` and `permissions/` (`acl_manifest_test.rs`, `session_scope_test.rs`). Closing sources reuses 031's `close_restore_sources`; listing this computer's databases reuses `list_databases` (its `recent` rows); thumbnails are not shown. The shapes are in [data-model.md](../data-model.md).
 
-Errors are the existing codes (`NOT_FOUND`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELLED`, `DATABASE_DAMAGED`, `DATABASE_NEWER_VERSION`, `DATABASE_IN_USE`, `INSUFFICIENT_SPACE`, `OPERATION_STOPPED`, `OPERATION_IN_PROGRESS`, `CONFIRMATION_REQUIRED`, `VALIDATION_ERROR` with `fieldErrors`, `RESTORE_SOURCE_CLOSED`, `LOCATION_OUT_OF_REACH`). `RESTORE_NOT_THIS_DATABASE` is not returned for an `other` source.
+Errors are the existing codes (`NOT_FOUND`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `DATABASE_DAMAGED`, `DATABASE_NEWER_VERSION`, `DATABASE_IN_USE`, `INSUFFICIENT_SPACE`, `OPERATION_STOPPED`, `OPERATION_IN_PROGRESS`, `CONFIRMATION_REQUIRED`, `VALIDATION_ERROR` with `fieldErrors`, `RESTORE_SOURCE_CLOSED`, `LOCATION_OUT_OF_REACH`). `RESTORE_NOT_THIS_DATABASE` is not returned for an `other` source.
 
 ## `choose_import_database_file() -> ChosenPath | null`
 
-The OS file chooser, in Rust (`Pick::DatabaseFile`, `PickKind::ImportDatabase`), the pick held under the session and returned as the display shape plus a token, as `choose_restore_backup_file` does. `null` if cancelled. A pick made before a lock is gone after it.
+The OS file chooser, in Rust (`Pick::DatabaseFile`, `PickKind::ImportDatabase`), the pick held under the session and returned as the display shape plus a token, as `choose_restore_backup_file` does. `null` if canceled. A pick made before a lock is gone after it.
 
 ## `open_import_source(databasePath) -> RestoreSourceInfo`
 
-Opens one database as a source. `databasePath` is a path in this computer's recent list or one `choose_import_database_file` returned, which is accepted once and put back if the open fails; any other path is `NOT_FOUND`. Tries the other database's saved passphrase first (only for a recent entry with `passphraseSaved` and a database id), then the native passphrase dialog, retrying until opened or cancelled. Registered as the operation `OpenRestoreSource` with 031's progress event `restore_source:progress { phase: "copying" | "checking" | "upgrading", processed, total }`.
+Opens one database as a source. `databasePath` is a path in this computer's recent list or one `choose_import_database_file` returned, which is accepted once and put back if the open fails; any other path is `NOT_FOUND`. Tries the other database's saved passphrase first (only for a recent entry with `passphraseSaved` and a database id), then the native passphrase dialog, retrying until opened or canceled. Registered as the operation `OpenRestoreSource` with 031's progress event `restore_source:progress { phase: "copying" | "checking" | "upgrading", processed, total }`.
 
 ```ts
 type RestoreSourceInfo = {

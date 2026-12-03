@@ -103,8 +103,8 @@
       "crate": "zxcvbn",
       "version": "3.1.2"
     },
-    "texts": ["licenses/texts/burnett-passwords/acknowledgement.txt"],
-    "reason": "zxcvbn's passwords list is counted from Mark Burnett's public-domain data set; the crate carries no acknowledgement (010 research.md §2, amended 2026-11-04)"
+    "texts": ["licenses/texts/burnett-passwords/acknowledgment.txt"],
+    "reason": "zxcvbn's passwords list is counted from Mark Burnett's public-domain data set; the crate carries no acknowledgment (010 research.md §2, amended 2026-11-04)"
   },
   {
     "name": "US television and film word frequencies",

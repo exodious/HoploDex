@@ -247,7 +247,7 @@ describe("Combobox", () => {
 
       const notPrevented = fireEvent.keyDown(input(), { key: "Enter", ...init });
 
-      expect(notPrevented).toBe(false); // the form's implicit submit is cancelled too
+      expect(notPrevented).toBe(false); // the form's implicit submit is canceled too
       expect(onPick).not.toHaveBeenCalled();
       expect(input()).toHaveValue("9x");
       expect(screen.getByRole("listbox")).toBeVisible();

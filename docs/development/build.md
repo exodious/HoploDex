@@ -81,7 +81,7 @@ A plain `tauri build` AppImage carries the build machine's display-stack
 libraries (`libwayland-*`, `libxkbcommon`, `libxcb-*`, `libXau`, `libXdmcp`)
 and puts them ahead of the host's. On a host with a newer Mesa than the build
 machine (Arch and CachyOS, Fedora 44), WebKitGTK then can't create an EGL
-display: the window opens grey, and the terminal shows
+display: the window opens gray, and the terminal shows
 `Could not create default EGL display: EGL_BAD_PARAMETER. Aborting...`
 ([tauri-apps/tauri#15976](https://github.com/tauri-apps/tauri/issues/15976)).
 `scripts/build-appimage.sh` sets `LINUXDEPLOY_EXCLUDED_LIBRARIES` so

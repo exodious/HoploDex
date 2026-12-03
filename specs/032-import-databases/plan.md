@@ -10,7 +10,7 @@ An import opens another HoploDex database as the **read-only second source** tha
 
 Everything 031 built is reused rather than rebuilt ([research.md](research.md)):
 
-1. **Source** (`services/restore/source.rs`, `mod.rs`): `Candidate::open` takes its id check as a parameter (`Origin::Backup` keeps 031's refusal, `Origin::Other` accepts any HoploDex database). The pool of five, the older-layout temporary copy, the sweep and the lock behaviour are unchanged. [§1, §7]
+1. **Source** (`services/restore/source.rs`, `mod.rs`): `Candidate::open` takes its id check as a parameter (`Origin::Backup` keeps 031's refusal, `Origin::Other` accepts any HoploDex database). The pool of five, the older-layout temporary copy, the sweep and the lock behavior are unchanged. [§1, §7]
 2. **Passphrase** (`commands/restore.rs`'s `open_chosen`, `passphrase_dialog`): the saved passphrase is tried from the *other* database's id (the recent entry's), then the native dialog. [§2]
 3. **Listing and matching** (new `services/import_db/`): a backend search over the source, and matching by `uid` then make, model and serial number then policy name, using `import_matching` and `POLICY_LOOKUP_SQL` as the spreadsheet import does. [§4, §5]
 4. **Apply** (`services/restore/compare.rs`, `apply.rs`): the comparison gains an explicit pair and the apply a fresh-uid flag and an id map, so a batch of new, replaced and added-as-new records, with their mounts and policies, runs in one transaction through `create_firearm`, `update_firearm`, `create_policy_with_uid`, `mounts::save_form_mount` and the attachment limits. [§5, §6]

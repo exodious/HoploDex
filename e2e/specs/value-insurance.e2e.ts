@@ -132,7 +132,7 @@ async function openCoverage(name: string) {
   await openFirearm(name);
 }
 
-/** The error shown for the field labelled `label` in the open dialog: the
+/** The error shown for the field labeled `label` in the open dialog: the
  * text of the element its `aria-describedby` names when it is `aria-invalid`,
  * or `null` when the field shows none. */
 async function dialogFieldError(label: string): Promise<string | null> {
@@ -344,7 +344,7 @@ describe("Issue #116 - Dialogs that load their content open at the size they kee
     if (await $("button=Create a new database…").isExisting()) await createDatabase();
   });
 
-  // The Delete policy question is centred and lists what is scheduled under
+  // The Delete policy question is centered and lists what is scheduled under
   // the policy, which it reads after it appears: it moved by half of that.
   it("opens the Delete policy question as tall as it stays once what is scheduled is read (#116)", async () => {
     await goTo("Collection");

@@ -35,7 +35,7 @@ function Harness({ onDispose }: { onDispose: (input: DisposeInput) => Promise<vo
 
 describe("DisposeDialog", () => {
   it("starts from a blank form every time it opens", async () => {
-    // Regression: values typed before cancelling reappeared on reopening.
+    // Regression: values typed before canceling reappeared on reopening.
     const user = userEvent.setup();
     render(<Harness onDispose={vi.fn()} />);
 

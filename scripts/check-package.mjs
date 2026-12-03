@@ -25,7 +25,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** The paths each kind's listing must hold, as `listing` normalises them. */
+/** The paths each kind's listing must hold, as `listing` normalizes them. */
 export const REQUIRED = {
   deb: [
     "usr/bin/hoplodex",

@@ -4,7 +4,7 @@
 // desktop entry", 011 research.md §13). These are the rules `appstreamcli
 // validate` and the linter cannot know: the newest release is this build's
 // version, the screenshots are files in the repository at a commit,
-// the colours are the design tokens', and the desktop entry agrees with the
+// the colors are the design tokens', and the desktop entry agrees with the
 // metadata and the manifest. The files are written by 011 T020 and T021, so
 // these tests are red until then.
 import fs from "node:fs";
@@ -134,7 +134,7 @@ describe("011 US3-3, 011 US4-4 - the AppStream metadata", () => {
     expect(rating?.children).toHaveLength(0);
   });
 
-  it("branding colours are the design tokens' --vellum, light and dark", () => {
+  it("branding colors are the design tokens' --vellum, light and dark", () => {
     const light = text('branding > color[type="primary"][scheme_preference="light"]');
     const dark = text('branding > color[type="primary"][scheme_preference="dark"]');
     expect(light?.toLowerCase()).toBe(token("--vellum", ":root {"));

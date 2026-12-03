@@ -256,7 +256,7 @@ src-tauri/
 │   │   │   ├── surface/
 │   │   │   │   ├── mod.rs           # builds the child web view: label, incognito, protocol URL, navigation,
 │   │   │   │   │                    #  new window, download, frame script, bounds, focus, close
-│   │   │   │   ├── frame_script.js  # PDF.js hook, hidden buttons, cancelled shortcuts and contextmenu
+│   │   │   │   ├── frame_script.js  # PDF.js hook, hidden buttons, canceled shortcuts and contextmenu
 │   │   │   │   ├── linux.rs         # content filter, proxy, print and context-menu signals, input signals
 │   │   │   │   ├── macos.rs         # rule list, proxy, HUD and WebRTC SPI, NSEvent monitor, the kqueue watch
 │   │   │   │   └── windows.rs       # WebResourceRequested, browser args, PDF toolbar, context menu,

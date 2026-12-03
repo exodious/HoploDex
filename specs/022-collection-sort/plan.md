@@ -27,7 +27,7 @@ Both list pages get a **Sort by** menu button beside "Group by". It holds what t
 
 **Performance Goals**: each list within 500 ms at 10,000 records for every sort and direction, with and without a search and a grouping (spec FR-014, SC-002); timings in research.md §7
 
-**Constraints**: no new shared UI primitive beyond two icon paths; the Enter rule (#44) and the menu's keyboard behaviour as `GroupByMenu`'s; nothing a record holds logged (013 FR-016); no text from the web view reaches the SQL
+**Constraints**: no new shared UI primitive beyond two icon paths; the Enter rule (#44) and the menu's keyboard behavior as `GroupByMenu`'s; nothing a record holds logged (013 FR-016); no text from the web view reaches the SQL
 
 **Scale/Scope**: two list commands, one shared menu component, two pages with their list and tile layouts, the export dialog's filter
 

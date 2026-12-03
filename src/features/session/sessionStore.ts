@@ -12,8 +12,8 @@ export interface SessionState {
   status: DatabaseStatus | null;
   /** Opens the database at `path` with the passphrase saved on this
    * computer, or with one the backend asks for in the native passphrase
-   * dialog; rejects with the command's `CommandFailure` (`PASSPHRASE_CANCELLED`
-   * when the dialog was cancelled) and leaves the chooser showing. */
+   * dialog; rejects with the command's `CommandFailure` (`PASSPHRASE_CANCELED`
+   * when the dialog was canceled) and leaves the chooser showing. */
   openDatabase: (path: string, options?: OpenOptions) => Promise<void>;
   /** Upgrades the database waiting under `awaitingId` (`UPGRADE_NEEDED`) and
    * opens it, saving its backup in the folder picked under `backupFolderToken`

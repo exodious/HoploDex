@@ -137,7 +137,7 @@ function day(text, what) {
  * The supported branches next to `branch` in data.json, released and not past
  * their end of life on `today`: the nearest below and the nearest above.
  */
-function neighbours(branch, releases, now) {
+function neighbors(branch, releases, now) {
   const supported = Object.entries(releases ?? {})
     .filter(
       ([name, r]) =>
@@ -229,7 +229,7 @@ export function checkOpenSsl({ version, latest, records, releases, exceptions, t
   const since = day(eol, `data.json ${branchName(branch)}.eol`);
   const warnings = [];
   if (since <= now) {
-    const near = neighbours(branch, releases, now);
+    const near = neighbors(branch, releases, now);
     const names = near.map(branchName).join(" and ");
     warnings.push(
       `OpenSSL ${branchName(branch)} is out of support since ${eol}: a later advisory may not list ${version}, so the audit fails on each one that affects ${names || "a supported branch next to it"}; move the vcpkg pin to a supported branch when vcpkg has one`,

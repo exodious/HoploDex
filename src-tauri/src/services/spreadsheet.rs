@@ -1123,7 +1123,7 @@ pub fn write_workbook(
     workbook.save_to_writer(out).map_err(|e| export_error("Failed saving the export file", e))
 }
 
-/// The rows of one recognised table, or a workbook's sheet that is no table
+/// The rows of one recognized table, or a workbook's sheet that is no table
 /// and was skipped (018 FR-009).
 #[derive(Debug)]
 pub enum TableRows {
@@ -1135,7 +1135,7 @@ pub enum TableRows {
     Skipped(NotATable),
 }
 
-/// Which table a sheet is (006 contracts/spreadsheet-format.md "Recognising a
+/// Which table a sheet is (006 contracts/spreadsheet-format.md "Recognizing a
 /// table on import"; 016 FR-007).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TableKind {
@@ -1146,7 +1146,7 @@ pub enum TableKind {
     StorageLocations,
 }
 
-/// A recognised table and where it was read from: the file, and the sheet of
+/// A recognized table and where it was read from: the file, and the sheet of
 /// a workbook that holds several, kept apart as 008 contracts/tauri-commands.md
 /// keeps `details.file` and `details.sheet`.
 #[derive(Debug)]
@@ -1244,7 +1244,7 @@ fn clashing(found: &[&str]) -> String {
 /// `firearm_type` (the firearm table), `kind` (the accessory table),
 /// `policy_number` (the policy table) and `storage_location_name` (the storage
 /// locations table) makes a table; none, or more than one, is not a table.
-fn recognise(headers: &[String]) -> Result<TableKind, NotATable> {
+fn recognize(headers: &[String]) -> Result<TableKind, NotATable> {
     let names: Vec<String> = headers.iter().map(|h| header_name(h)).collect();
     let present: Vec<(usize, TableKind)> = TELLING_COLUMNS
         .iter()
@@ -1355,7 +1355,7 @@ impl TableReader {
                 self.rows = if is_blank_header(&cells) {
                     Rows::Blank
                 } else {
-                    match recognise(&cells) {
+                    match recognize(&cells) {
                         Err(reason) => Rows::NotATable(reason),
                         // The error, if any, is made again by `finish`, with
                         // the real source.
@@ -1426,7 +1426,7 @@ impl TableReader {
             Rows::Failed => {
                 let source = source(&file, sheet.as_deref());
                 return Err(
-                    match recognise(&self.headers).map(|kind| start(kind, &self.headers, &source)) {
+                    match recognize(&self.headers).map(|kind| start(kind, &self.headers, &source)) {
                         Ok(Err(err)) => err,
                         _ => CommandError::new("INTERNAL_ERROR", "A table's header changed."),
                     },
@@ -1716,13 +1716,13 @@ mod tests {
 
     /// 016 FR-007: exactly one of the three telling columns makes a table.
     #[test]
-    fn each_table_is_recognised_by_its_one_telling_column() {
+    fn each_table_is_recognized_by_its_one_telling_column() {
         for (names, kind) in [
             (&["make", "firearm_type"][..], TableKind::Firearms),
             (&["make", "Kind"][..], TableKind::Accessories),
             (&["name", " POLICY_NUMBER "][..], TableKind::Policies),
         ] {
-            assert_eq!(recognise(&header(names)).unwrap(), kind, "{names:?}");
+            assert_eq!(recognize(&header(names)).unwrap(), kind, "{names:?}");
         }
     }
 

@@ -118,7 +118,7 @@ export function useDirtyForm(form: RegisteredForm): void {
       forgetStaged();
       const index = registered.indexOf(entry);
       if (index >= 0) registered.splice(index, 1);
-      // Saved, cancelled or unmounted: its draft is not unsaved input any
+      // Saved, canceled or unmounted: its draft is not unsaved input any
       // more.
       if (waiting?.from === entry || staged.from === entry) {
         schedule(entry, null);

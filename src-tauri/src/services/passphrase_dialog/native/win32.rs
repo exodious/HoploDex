@@ -49,7 +49,7 @@ use crate::services::passphrase::Passphrase;
 use crate::services::passphrase_dialog::checks::{PAUSE, Texts};
 use crate::services::passphrase_dialog::strength::ADVICE;
 use crate::services::passphrase_dialog::{
-    ACKNOWLEDGEMENT, Answer, DialogWindow, Event, Field, Request, Retry,
+    ACKNOWLEDGMENT, Answer, DialogWindow, Event, Field, Request, Retry,
 };
 
 const CLASS: &str = "HoploDexPassphraseDialog";
@@ -61,7 +61,7 @@ const PAUSE_TIMER: usize = 1;
 static FOCUS_PROP: std::sync::LazyLock<Vec<u16>> =
     std::sync::LazyLock::new(|| wide("HoploDexFocus"));
 const ID_SHOW: i32 = 100;
-const ID_ACKNOWLEDGEMENT: i32 = 101;
+const ID_ACKNOWLEDGMENT: i32 = 101;
 const ID_FIRST_FIELD: i32 = 200;
 /// How the edit controls hide what is typed: a black circle.
 const HIDDEN_CHAR: usize = 0x25CF;
@@ -136,7 +136,7 @@ struct State {
     meter: Cell<HWND>,
     meter_label: Cell<HWND>,
     suggestion: Cell<HWND>,
-    acknowledgement: Cell<HWND>,
+    acknowledgment: Cell<HWND>,
     show: Cell<HWND>,
     busy_label: Cell<HWND>,
     primary: Cell<HWND>,
@@ -200,7 +200,7 @@ fn run(
         meter: Cell::new(std::ptr::null_mut()),
         meter_label: Cell::new(std::ptr::null_mut()),
         suggestion: Cell::new(std::ptr::null_mut()),
-        acknowledgement: Cell::new(std::ptr::null_mut()),
+        acknowledgment: Cell::new(std::ptr::null_mut()),
         show: Cell::new(std::ptr::null_mut()),
         busy_label: Cell::new(std::ptr::null_mut()),
         primary: Cell::new(std::ptr::null_mut()),
@@ -319,7 +319,7 @@ unsafe extern "system" fn window_proc(
                 (IDOK, BN_CLICKED) => state.submit(),
                 (IDCANCEL, BN_CLICKED) => state.cancel(),
                 (ID_SHOW, BN_CLICKED) => state.toggle_show(),
-                (ID_ACKNOWLEDGEMENT, BN_CLICKED) => state.changed(None),
+                (ID_ACKNOWLEDGMENT, BN_CLICKED) => state.changed(None),
                 (_, EN_CHANGE) => {
                     let field = state
                         .rows
@@ -381,7 +381,7 @@ unsafe extern "system" fn window_proc(
         WM_DESTROY => {
             *state.live.lock().expect("live mutex poisoned") = None;
             unsafe { RemovePropW(hwnd, FOCUS_PROP.as_ptr()) };
-            state.send_end(Event::Cancelled);
+            state.send_end(Event::Canceled);
             unsafe { PostQuitMessage(0) };
             0
         }
@@ -538,20 +538,20 @@ impl State {
             );
             self.show.set(show);
             y += line_height + px(8);
-            if shape.has_acknowledgement() {
-                let h = text_height(ACKNOWLEDGEMENT, width - px(20)) + px(4);
+            if shape.has_acknowledgment() {
+                let h = text_height(ACKNOWLEDGMENT, width - px(20)) + px(4);
                 let check = make(
                     "BUTTON",
-                    ACKNOWLEDGEMENT,
+                    ACKNOWLEDGMENT,
                     WS_TABSTOP | BS_AUTOCHECKBOX as u32 | BS_MULTILINE as u32 | BS_NOTIFY as u32,
                     0,
-                    ID_ACKNOWLEDGEMENT,
+                    ID_ACKNOWLEDGMENT,
                     h,
                     y,
                     margin,
                     width,
                 );
-                self.acknowledgement.set(check);
+                self.acknowledgment.set(check);
                 y += h + px(8);
             }
             let busy = make("STATIC", &self.request.busy, 0, 0, 0, line_height, y, margin, width);
@@ -587,7 +587,7 @@ impl State {
             self.cancel.set(cancel);
             y += button_h + margin;
 
-            // The window around that client area, centred on the owner.
+            // The window around that client area, centered on the owner.
             let mut frame = RECT { left: 0, top: 0, right: width + 2 * margin, bottom: y };
             AdjustWindowRectEx(
                 &mut frame,
@@ -638,7 +638,7 @@ impl State {
             current: current.as_deref().map(String::as_str),
             passphrase: passphrase.as_deref().map_or("", String::as_str),
             confirmation: confirmation.as_deref().map_or("", String::as_str),
-            acknowledged: Self::checked(self.acknowledgement.get()),
+            acknowledged: Self::checked(self.acknowledgment.get()),
         };
         with(texts)
     }
@@ -708,7 +708,7 @@ impl State {
 
     fn cancel(&self) {
         if !self.busy.get() {
-            self.send_end(Event::Cancelled);
+            self.send_end(Event::Canceled);
         }
     }
 
@@ -721,8 +721,8 @@ impl State {
                 EnableWindow(row.edit, on);
             }
             EnableWindow(self.show.get(), on);
-            if !self.acknowledgement.get().is_null() {
-                EnableWindow(self.acknowledgement.get(), on);
+            if !self.acknowledgment.get().is_null() {
+                EnableWindow(self.acknowledgment.get(), on);
             }
             EnableWindow(self.cancel.get(), on);
             if busy {

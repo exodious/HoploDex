@@ -87,7 +87,7 @@ before a release:
   doesn't name does not).
 - **New assets and data lists**: the type drawings
   (`src/features/browse/typeDrawings.ts`), the icon set
-  (`src/components/Icon.tsx`), the chooser's catalogue plate
+  (`src/components/Icon.tsx`), the chooser's catalog plate
   (`src/features/databases/plate/`), and the program icon (`tools/icons/`,
   `src-tauri/icons/`) are the project's own work, under the project license.
   The plate's owl is drawn after the owl on the Athenian tetradrachm, a

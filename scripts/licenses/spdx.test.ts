@@ -7,7 +7,7 @@ import { choose, satisfies } from "./spdx.mjs";
 
 const allowed = (id: string) => ALLOWED.has(id);
 
-describe("010 research.md §5 - satisfies() keeps the audit's behaviour", () => {
+describe("010 research.md §5 - satisfies() keeps the audit's behavior", () => {
   it("accepts a single allowed license and refuses an unknown one", () => {
     expect(satisfies("MIT", allowed)).toBe(true);
     expect(satisfies("Proprietary", allowed)).toBe(false);
@@ -24,7 +24,7 @@ describe("010 research.md §5 - satisfies() keeps the audit's behaviour", () => 
     expect(satisfies("Apache-2.0 WITH Other-exception", allowed)).toBe(false);
   });
 
-  it("honours parentheses", () => {
+  it("honors parentheses", () => {
     expect(satisfies("(MIT OR Proprietary) AND ISC", allowed)).toBe(true);
     expect(satisfies("MIT AND (Proprietary OR Unknown)", allowed)).toBe(false);
   });

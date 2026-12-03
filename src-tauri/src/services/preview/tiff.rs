@@ -574,15 +574,15 @@ mod tests {
     }
 
     #[test]
-    fn colour_pages_come_out_in_colour_and_one_bit_pages_in_gray() {
+    fn color_pages_come_out_in_color_and_one_bit_pages_in_gray() {
         assert_eq!(render_page(MIXED, 0, 50).unwrap().channels, 3);
         assert_eq!(render_page(MIXED, 2, 50).unwrap().channels, 1);
     }
 
     #[test]
-    fn the_jpeg_page_has_the_colours_of_the_lzw_page() {
+    fn the_jpeg_page_has_the_colors_of_the_lzw_page() {
         // `generate.py` makes the pages of the mixed fixture from one image,
-        // so a JPEG page (YCbCr) must come out with the same average colour
+        // so a JPEG page (YCbCr) must come out with the same average color
         // as the LZW one (RGB) within JPEG's loss.
         let mean = |page: u32| {
             let pixels = render_page(MIXED, page, 16).unwrap();

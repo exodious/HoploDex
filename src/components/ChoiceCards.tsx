@@ -45,7 +45,7 @@ export function ChoiceCards<T extends string>({
   const errorId = `${name}-error`;
   const hintId = `${name}-hint`;
   const changedId = `${name}-changed`;
-  // A labelled radiogroup rather than a <fieldset>: WebKitGTK counts a
+  // A labeled radiogroup rather than a <fieldset>: WebKitGTK counts a
   // fieldset's legend twice when a dialog first sizes itself, leaving the
   // dialog too tall until something else changes its layout.
   return (

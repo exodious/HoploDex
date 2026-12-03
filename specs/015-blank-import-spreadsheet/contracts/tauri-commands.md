@@ -15,7 +15,7 @@ Writes a blank import spreadsheet into the folder the user picked with `choose_e
 
 `accessorySpreadsheetPath` is `null` for a workbook, which holds both sheets.
 
-**Behaviour**
+**Behavior**
 
 - The folder is the answer `choose_export_folder` holds under `folderToken` (`ops::export_to_chosen_folder`). The save uses it up when it succeeds. When it fails, the save puts it back, so the dialog can try again.
 - It reads the open database's four fixed lists and nothing else (data-model.md), and writes the files in [spreadsheet-format.md](spreadsheet-format.md), each created new.

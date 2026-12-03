@@ -5,7 +5,7 @@ import { ENTRY_BOX, entryLayout, entryNumber } from "./entries";
 import type { PlateEntry } from "./entries";
 
 /*
- * The catalogue plate's artwork (issue #23): a museum plate on the blueprint
+ * The catalog plate's artwork (issue #23): a museum plate on the blueprint
  * grid. Entry 1 is a hoplon drawn head-on, with a braided rim, a band of
  * tongues and Athena's owl as its device; a Greek key rule divides it from
  * entry 2, the app's firearm drawings. It is drawn in plate pixels, in the
@@ -311,7 +311,7 @@ function Meander({ x, y, width, u }: { x: number; y: number; width: number; u: n
   );
 }
 
-/** A catalogue scale bar, alternately filled, with its right end at `right`. */
+/** A catalog scale bar, alternately filled, with its right end at `right`. */
 function ScaleBar({
   right,
   y,
@@ -377,7 +377,7 @@ const ENTRY_RIGHT = ENTRY_BOX.x + ENTRY_BOX.width;
 
 /** Entry 2: one layer per drawing it cycles through, in the order given.
  * The first shows; the others wait, hidden, for animation.ts to bring them
- * in. Each layer's art and caption (with its catalogue number) change
+ * in. Each layer's art and caption (with its catalog number) change
  * separately, and the art can be clipped by the straightedge (`clipId`). */
 function Entry2({ clipId, entries }: { clipId: string; entries: readonly PlateEntry[] }) {
   const clipX = ENTRY_BOX.x - 20;
