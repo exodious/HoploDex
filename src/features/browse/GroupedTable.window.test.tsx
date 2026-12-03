@@ -291,6 +291,21 @@ describe("GroupedTable windowing (issue #109)", () => {
     await waitFor(() => expect(screen.queryByRole("button", { name: "Item 4" })).toBeNull());
   });
 
+  it("keeps the row that has the focus drawn when rows before it are removed", async () => {
+    const { rerender } = render(table([{ key: "All", title: "All", rows: items(0, 1000) }]));
+    await scrollTo(HEAD + TITLE + 300 * ROW);
+    await waitFor(() => expect(screen.getByText("Item 300")).toBeInTheDocument());
+    act(() => screen.getByRole("button", { name: "Item 300" }).focus());
+    await scrollTo(HEAD + TITLE + 800 * ROW);
+    await waitFor(() => expect(screen.getByText("Item 800")).toBeInTheDocument());
+
+    // A refresh drops the first hundred rows, so Item 300 is the group's 200th row.
+    rerender(table([{ key: "All", title: "All", rows: items(100, 1000) }]));
+
+    await waitFor(() => expect(screen.getByText("Item 800")).toBeInTheDocument());
+    expect(screen.getByRole("button", { name: "Item 300" })).toHaveFocus();
+  });
+
   it("keeps the row at the top of the view in place when rows above it are removed", async () => {
     const before = [
       { key: "a", title: "Alpha", rows: items(0, 200) },

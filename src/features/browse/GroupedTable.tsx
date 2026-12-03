@@ -186,24 +186,28 @@ export function GroupedTable<Row>({
   if (layout.current.columns !== columns) {
     layout.current = { columns, id: layout.current.id + 1 };
   }
+  const locate = (key: string | number): [number, number] | null => {
+    for (let group = 0; group < groups.length; group += 1) {
+      const slot = groups[group].rows.findIndex((row) => rowKey(row) === key);
+      if (slot >= 0) return [group, slot];
+    }
+    return null;
+  };
   const { flow, win } = useRowWindow({
     containerRef: tableRef,
     groups,
     counts,
     keyOf: (group, slot) => rowKey(groups[group].rows[slot]),
-    locate: (key) => {
-      for (let group = 0; group < groups.length; group += 1) {
-        const slot = groups[group].rows.findIndex((row) => rowKey(row) === key);
-        if (slot >= 0) return [group, slot];
-      }
-      return null;
-    },
+    locate,
     measure,
     estimate: ROW_ESTIMATE,
     step: ROW_STEP,
     resetKey: layout.current.id,
   });
-  const [pin, focusHandlers] = useFocusPin();
+  const [pin, focusHandlers] = useFocusPin(
+    (group, slot) => rowKey(groups[group].rows[Number(slot.dataset.slot)]),
+    locate,
+  );
   const hiddenCount = columns.filter((column) => column.narrowHidden).length;
   const selectable = selection !== undefined;
   const colSpan = columns.length - hiddenCount + (selectable ? 1 : 0);

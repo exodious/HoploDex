@@ -275,35 +275,44 @@ function buildFlowFrom(
   });
 }
 
-/** The slot a focused element is in, from the `data-slot` of the slot and the
- * `data-group` of the group around it, or null for anything else. */
-function pinFrom(target: EventTarget | null): Pin | null {
+/** The group and the slot element a focused element is in, from the `data-slot`
+ * of the slot and the `data-group` of the group around it, or null for anything
+ * else. */
+function slotOf(target: EventTarget | null): [group: number, slot: HTMLElement] | null {
   if (!(target instanceof Element)) return null;
   const slot = target.closest<HTMLElement>("[data-slot]");
   const group = slot?.closest<HTMLElement>("[data-group]");
   if (!slot || !group) return null;
-  return { group: Number(group.dataset.group), slot: Number(slot.dataset.slot) };
+  return [Number(group.dataset.group), slot];
 }
 
 /** The slot that holds the keyboard focus, to keep it drawn when the window
  * scrolls past it (an unmounted element loses the focus), and the handlers
- * that follow the focus: put them on the element around the list. */
-export function useFocusPin(): [
-  Pin | null,
-  { onFocus: (e: FocusEvent) => void; onBlur: (e: FocusEvent) => void },
-] {
-  const [pin, setPin] = useState<Pin | null>(null);
+ * that follow the focus: put them on the element around the list. The focus is
+ * followed by the key of the row or tile it is in (`keyAt`), and `locate` finds
+ * that key's slot on each render, so the pin moves with it when the rows or the
+ * columns change. */
+export function useFocusPin(
+  keyAt: (group: number, slot: HTMLElement) => string | number,
+  locate: RowWindowOptions["locate"],
+): [Pin | null, { onFocus: (e: FocusEvent) => void; onBlur: (e: FocusEvent) => void }] {
+  const [key, setKey] = useState<string | number | null>(null);
+  const latestKeyAt = useRef(keyAt);
+  useLayoutEffect(() => {
+    latestKeyAt.current = keyAt;
+  });
   const handlers = useMemo(
     () => ({
       onFocus: (e: FocusEvent) => {
-        const next = pinFrom(e.target);
-        setPin((was) => (was?.group === next?.group && was?.slot === next?.slot ? was : next));
+        const at = slotOf(e.target);
+        setKey(at ? latestKeyAt.current(...at) : null);
       },
       onBlur: (e: FocusEvent) => {
-        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setPin(null);
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setKey(null);
       },
     }),
     [],
   );
-  return [pin, handlers];
+  const at = key === null ? null : locate(key);
+  return [at && { group: at[0], slot: at[1] }, handlers];
 }

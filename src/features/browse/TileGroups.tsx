@@ -73,24 +73,28 @@ export function TileGroups<Row>({ groups, rowKey, renderTile, layoutKey }: TileG
     });
     return { origin: 0, chrome, slots };
   }, []);
+  const locate = (key: string | number): [number, number] | null => {
+    for (let group = 0; group < groups.length; group += 1) {
+      const tile = groups[group].rows.findIndex((row) => rowKey(row) === key);
+      if (tile >= 0) return [group, Math.floor(tile / columns)];
+    }
+    return null;
+  };
   const { flow, win } = useRowWindow({
     containerRef: rootRef,
     groups,
     counts,
     keyOf: (group, slot) => rowKey(groups[group].rows[slot * columns]),
-    locate: (key) => {
-      for (let group = 0; group < groups.length; group += 1) {
-        const tile = groups[group].rows.findIndex((row) => rowKey(row) === key);
-        if (tile >= 0) return [group, Math.floor(tile / columns)];
-      }
-      return null;
-    },
+    locate,
     measure,
     estimate: TILE_ROW_ESTIMATE,
     step: TILE_ROW_STEP,
     resetKey: `${columns}:${layoutKey}`,
   });
-  const [pin, focusHandlers] = useFocusPin();
+  const [pin, focusHandlers] = useFocusPin(
+    (group, slot) => rowKey(groups[group].rows[Number(slot.dataset.tile)]),
+    locate,
+  );
 
   // The window's width decides how many tiles make a row. A change in it builds
   // the flow again (`useRowWindow`), which is when this reads it.
@@ -113,6 +117,7 @@ export function TileGroups<Row>({ groups, rowKey, renderTile, layoutKey }: TileG
                       <li
                         key={rowKey(row)}
                         data-slot={Math.floor(tile / columns)}
+                        data-tile={tile}
                         aria-posinset={tile + 1}
                         aria-setsize={group.rows.length}
                       >

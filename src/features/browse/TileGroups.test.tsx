@@ -195,6 +195,30 @@ describe("TileGroups (issue #109)", () => {
     expect(tile.getBoundingClientRect().top).toBe(0);
   });
 
+  it("keeps the tile that has the focus drawn when the tiles take fewer columns", async () => {
+    const groups = [{ key: "All", rows: items(0, 4000) }];
+    const { rerender } = render(tiles(groups, "wide"));
+    // Tile 402 is in row 100 of four tiles across.
+    await scrollTo(100 * (TILE + GAP));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Tile 402" })).toBeInTheDocument(),
+    );
+    act(() => screen.getByRole("button", { name: "Tile 402" }).focus());
+    await scrollTo(900 * (TILE + GAP));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Tile 3600" })).toBeInTheDocument(),
+    );
+
+    // Three tiles across put tile 402 in row 134, where rows 97 to 103 hold tiles 291 to 311.
+    columns = 3;
+    rerender(tiles(groups, "narrow"));
+
+    await waitFor(() => expect(scrolled).toBe(1200 * (TILE + GAP)));
+    const tile = screen.getByRole("button", { name: "Tile 402" });
+    expect(tile).toHaveFocus();
+    expect(tile.closest("li")).toHaveAttribute("data-slot", "134");
+  });
+
   it("keeps each group's heading and its name, drawn or not", () => {
     render(
       tiles([

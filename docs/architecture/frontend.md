@@ -169,7 +169,9 @@ The pieces:
   the slot that was at the top of the view goes back to its place, unless it is
   gone. A different width, or column count, drops the cache. `useFocusPin` keeps the slot that has the keyboard focus drawn, with a
   few neighbours (so Tab and Shift+Tab have somewhere to go), since an
-  unmounted element loses the focus.
+  unmounted element loses the focus. It follows the focused row or tile by its
+  key, so the pin moves with it when rows change or the tiles take a different
+  number of columns.
 - The rows say where they are (`aria-rowindex`, with the table's
   `aria-rowcount`; a tile's `aria-posinset` and `aria-setsize`), and each group
   stays a named `<tbody>`. The browser's own find sees only what is drawn, as
