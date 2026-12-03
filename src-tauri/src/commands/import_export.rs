@@ -1761,16 +1761,16 @@ pub mod ops {
         }
     }
 
-    /// The reason shown for a failing row: every per-field message (the
-    /// summary line alone says nothing about which field is wrong), in a
-    /// stable order. A record disposed of with the row's names itself
-    /// (`withMounted`, issue #56), so it gets no column.
     /// A row's failed lookup, in HoploDex's own words: `from_db` logs the error
     /// by kind and code and picks the text, so SQLite's never reaches the row.
     fn db_row_error(what: &str, err: rusqlite::Error) -> String {
         format!("Couldn't look up the {what}: {}", CommandError::from_db(err).message)
     }
 
+    /// The reason shown for a failing row: every per-field message (the
+    /// summary line alone says nothing about which field is wrong), in a
+    /// stable order. A record disposed of with the row's names itself
+    /// (`withMounted`, issue #56), so it gets no column.
     fn row_message(error: &CommandError) -> String {
         let Some(fields) = &error.field_errors else {
             return error.message.clone();

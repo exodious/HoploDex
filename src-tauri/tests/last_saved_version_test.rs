@@ -14,7 +14,7 @@
 //! The `Session` calls are all in `World`'s helpers, so a change to the
 //! `Session` accessors touches one place.
 
-use crate::support;
+use crate::{sheets, support};
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -24,6 +24,7 @@ use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backups_ops;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
+use hoplodex_lib::commands::import_export::ops::{self as import_export, IMPORT_BATCH_ROWS};
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{CloseReason, Draft, DraftKind, DraftMode, NoteKind};
 use hoplodex_lib::services::backups;
@@ -345,6 +346,31 @@ fn a_write_that_changed_rows_and_then_failed_records_this_version() {
     });
 
     assert!(failed.is_err());
+    assert_eq!(world.saved().as_deref(), Some(APP_VERSION));
+}
+
+/// The real import path, stopped once its first batch has committed (#306).
+#[test]
+fn an_import_stopped_after_a_batch_committed_records_this_version() {
+    let world = seeded();
+    let rows: Vec<_> = (1..=IMPORT_BATCH_ROWS + 1)
+        .map(|n| sheets::firearm_cells("Colt", "Python", &format!("P{n:04}"), &[]))
+        .collect();
+    let file = sheets::csv_in(world.scratch.path(), "firearms.csv", &sheets::firearm_table(&rows));
+    let tables = support::read_files(&[sheets::import_file(&file)]);
+    let done = std::cell::Cell::new(0);
+
+    let stopped = import_export::import_in_session(
+        &world.session,
+        world.session.current_id(),
+        tables,
+        &mut |rows_done, _| done.set(rows_done),
+        &|| done.get() >= IMPORT_BATCH_ROWS,
+        &|_| {},
+    )
+    .unwrap_err();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
     assert_eq!(world.saved().as_deref(), Some(APP_VERSION));
 }
 
