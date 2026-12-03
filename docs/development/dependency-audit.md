@@ -165,8 +165,9 @@ VM's audit this way).
 
 The Windows build links OpenSSL statically from vcpkg, at the commit
 `builtin-baseline` names in `scripts/windows/vcpkg/vcpkg.json` (#25).
-That commit resolves it to 3.5.10, on OpenSSL's 3.5 long-term support
-branch, which vcpkg went back to from 3.6 once 3.6 was out of support (#198).
+That commit, on vcpkg's `master`, resolves it to OpenSSL's 3.5 long-term
+support branch, which vcpkg went back to from 3.6 once 3.6 was out of support
+(#198).
 The pin is moved by hand (Dependabot's version updates are off,
 `.github/dependabot.yml`), and Dependabot raises no security alerts for vcpkg,
 so `npm run audit:openssl`

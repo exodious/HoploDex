@@ -1,5 +1,5 @@
 {
-  "$comment": "The OpenSSL every Windows CI job links statically (x64-windows-static-md), pinned by builtin-baseline, a commit of microsoft/vcpkg's master that resolves it to 3.5.10, the 3.5 LTS line vcpkg went back to from 3.6 (#198). The pin moves by hand, since Dependabot's version updates are off (.github/dependabot.yml), when an advisory or a new 3.5 patch calls for it: npm run audit:openssl checks the OpenSSL version it resolves to against OpenSSL's advisories, and fails when vcpkg's master resolves to another. Nothing uses it unless asked to: docs/development/windows.md.",
+  "$comment": "The OpenSSL every Windows CI job links statically (x64-windows-static-md), pinned by builtin-baseline, a commit of microsoft/vcpkg's master that resolves it to OpenSSL's 3.5 long-term support branch (the 3.5 LTS line), which vcpkg went back to from 3.6 (#198). The pin moves by hand, since Dependabot's version updates are off (.github/dependabot.yml), when an advisory or a new 3.5 patch calls for it: npm run audit:openssl checks the OpenSSL version it resolves to against OpenSSL's advisories, and fails when vcpkg's master resolves to another. Nothing uses it unless asked to: docs/development/windows.md.",
   "dependencies": ["openssl"],
   "builtin-baseline": "d7174ea7ca8398c3aa270ce7d8e48470913fd71b"
 }
