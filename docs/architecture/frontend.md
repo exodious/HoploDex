@@ -178,7 +178,8 @@ The pieces:
   before (the app's search covers the whole collection).
 - Scroll restoration (#270, `AppShell`) keeps, beside the scroll position it holds
   in memory for the session, the row (or the first tile of a row of tiles) at the
-  top of the view and its offset from the top of it (`scrollAnchor.ts`, offered
+  top of the view (or, when a group's title is there, the group's first row)
+  and its offset from the top of it (`scrollAnchor.ts`, offered
   by `useRowWindow`; nothing is written to disk). The page is only as tall as
   the heights known say, and those are lost when the list unmounts, so a pixel
   position can land rows away from where the list was. Going back, `AppShell`

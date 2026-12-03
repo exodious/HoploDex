@@ -506,6 +506,42 @@ describe("GroupedTable measured heights (issue #109)", () => {
     expect(top).toBeCloseTo(-10, 0);
   });
 
+  it("goes back to the group whose title is at the top of the view, whatever the row above it measures (#109)", async () => {
+    // Groups of a 64px row and a 20px one, so the rows not yet measured, taken as
+    // the mean of those that are, are not what they measure.
+    rowHeight = (id) => (id % 2 ? 20 : ROW);
+    const pairs = () =>
+      table(
+        Array.from({ length: 300 }, (_, g) => ({
+          key: `g${g}`,
+          title: `Group ${g}`,
+          rows: items(2 * g, 2 * g + 2),
+        })),
+      );
+    const first = render(pairs());
+    await scrollTo(HEAD + 100 * (TITLE + ROW + 20));
+    await waitFor(() => expect(screen.getByText("Item 200")).toBeInTheDocument());
+    // 10px into the title of the group of rows 200 and 201.
+    await scrollTo(docTop(screen.getByText("Item 200").closest("tr")!) - TITLE + 10);
+    const top = screen.getByText("Item 200").closest("tr")!.getBoundingClientRect().top;
+    const anchor = captureAnchor();
+    // The row above the title is out of view, so it is not what the view follows.
+    expect(anchor?.key).toBe(200);
+    first.unmount();
+
+    scrolled = 0;
+    render(pairs());
+    await act(async () => {
+      expect(restoreAnchor(anchor!)).toBe(true);
+    });
+    await waitFor(() =>
+      expect(screen.getByText("Item 200").closest("tr")!.getBoundingClientRect().top).toBeCloseTo(
+        top,
+        0,
+      ),
+    );
+  });
+
   it("goes back to the row when the list is drawn after the page asked for it", async () => {
     rowHeight = tall;
     let fellBack = 0;

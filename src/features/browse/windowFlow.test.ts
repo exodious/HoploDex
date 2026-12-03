@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { buildFlow, rangesIn, segmentsOf, slotAt, spanHeight, windowFor } from "./windowFlow";
+import {
+  buildFlow,
+  groupOf,
+  rangesIn,
+  segmentsOf,
+  slotAt,
+  slotUnder,
+  spanHeight,
+  windowFor,
+} from "./windowFlow";
 
 /** Three groups of 4, 0 and 6 slots, each slot 10 px tall (the second slot of
  * the first group 30), a 20 px title on each group, and 5 px before the first. */
@@ -54,6 +63,30 @@ describe("slotAt", () => {
       while (expected < flow.total && flow.tops[expected + 1] <= y) expected += 1;
       expect(slotAt(flow, y)).toBe(expected);
     }
+  });
+});
+
+describe("slotUnder", () => {
+  it("is the slot a position falls in, or the first below a title it falls in", () => {
+    const flow = sample();
+    expect(slotUnder(flow, 30)).toBe(0);
+    expect(slotUnder(flow, 84.9)).toBe(3);
+    // The first group ends at 85; the titles of the empty group and the third
+    // run to 125, where the third's first slot (slot 4) starts.
+    expect(slotUnder(flow, 85)).toBe(4);
+    expect(slotUnder(flow, 124)).toBe(4);
+    expect(slotUnder(flow, 125)).toBe(4);
+    expect(slotUnder(flow, 135)).toBe(5);
+    // Past the end, the last slot.
+    expect(slotUnder(flow, 1000)).toBe(9);
+  });
+
+  it("names the group a slot is in, past an empty one", () => {
+    const flow = sample();
+    expect(groupOf(flow, 0)).toBe(0);
+    expect(groupOf(flow, 3)).toBe(0);
+    expect(groupOf(flow, 4)).toBe(2);
+    expect(groupOf(flow, 9)).toBe(2);
   });
 });
 

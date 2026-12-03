@@ -70,6 +70,22 @@ export function slotAt(flow: Flow, y: number): number {
   return lo;
 }
 
+/** The slot that what is in view at `y` follows: the one `y` falls in, or,
+ * when `y` is in a group's title, the group's first slot below it, since the
+ * slot above is out of view and a change in its height moves nothing in view.
+ * The last slot when `y` is past the end. */
+export function slotUnder(flow: Flow, y: number): number {
+  const slot = Math.min(slotAt(flow, y), flow.total - 1);
+  return slot + 1 < flow.total && y >= flow.ends[groupOf(flow, slot)] ? slot + 1 : slot;
+}
+
+/** The group slot `slot` is in. */
+export function groupOf(flow: Flow, slot: number): number {
+  let group = flow.starts.length - 1;
+  while (flow.starts[group] > slot) group -= 1;
+  return group;
+}
+
 export interface SlotWindow {
   /** The first slot to mount. */
   first: number;

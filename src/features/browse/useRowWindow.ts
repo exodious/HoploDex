@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { FocusEvent, RefObject } from "react";
 import { registerAnchorSource } from "./scrollAnchor";
 import type { ScrollAnchor } from "./scrollAnchor";
-import { buildFlow, slotAt, windowFor } from "./windowFlow";
+import { buildFlow, groupOf, slotUnder, windowFor } from "./windowFlow";
 import type { Flow, Pin, SlotWindow } from "./windowFlow";
 
 /** What a list reports about itself after each commit: where its groups start
@@ -201,7 +201,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
     }
     const viewTop = -el.getBoundingClientRect().top;
     if (viewTop > 0 && old.total > 0) {
-      const anchor = Math.min(slotAt(old, viewTop), old.total - 1);
+      const anchor = slotUnder(old, viewTop);
       const next = buildFlowFrom(latest.current, store, layout.current);
       const moved = next.tops[anchor] - old.tops[anchor];
       if (Math.abs(moved) > 0.5) target.current = window.scrollY + moved;
@@ -247,7 +247,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   return { flow, win };
 }
 
-/** The slot at the top of the view in `flow`, by its key and its offset from the
+/** The slot at the top of the view in `flow` (`slotUnder`), by its key and its offset from the
  * top of the view (`viewTop` px below the top of the list), or null when the view
  * is at the top of the list. */
 function anchorIn(
@@ -256,9 +256,8 @@ function anchorIn(
   keyOf: RowWindowOptions["keyOf"],
 ): ScrollAnchor | null {
   if (flow.total === 0 || viewTop <= 0) return null;
-  const slot = Math.min(slotAt(flow, viewTop), flow.total - 1);
-  let group = flow.starts.length - 1;
-  while (flow.starts[group] > slot) group -= 1;
+  const slot = slotUnder(flow, viewTop);
+  const group = groupOf(flow, slot);
   return { key: keyOf(group, slot - flow.starts[group]), offset: flow.tops[slot] - viewTop };
 }
 
