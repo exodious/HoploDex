@@ -596,7 +596,9 @@ if [ ${#failures[@]} -gt 0 ]; then
 fi
 REMOTE
   say "E2E in $user's desktop"
-  cmd_gui npm run test:e2e || failed=1
+  # The VM runs no other HoploDex, so the screen lock's real notices may be
+  # posted (e2e/support/systemNotices.ts).
+  cmd_gui env HOPLODEX_E2E_SYSTEM_NOTICES=1 npm run test:e2e || failed=1
   if [[ $failed -ne 0 ]]; then
     say "some checks failed (see above)"
     exit 1

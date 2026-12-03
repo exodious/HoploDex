@@ -77,8 +77,9 @@ the worker may read, being the app's ancestor.
 One exception runs on macOS only: `databases`' quit test (#107) presses ⌘Q, chooses
 the app menu's Quit and sends the quit Apple Event the Dock's Quit sends (to
 the sandboxed app's process only) with `e2e/support/macInput.ts`, which
-compiles `src-tauri/examples/real_input.swift`. Every one of its functions is addressed to
-the test's own process (⌘Q by `key-to`, which posts the key with
+compiles `src-tauri/examples/real_input.swift`. Every one of its functions but
+`postDistributedNotice` ([E2E tests](e2e.md#how-the-harness-runs-the-app)) is
+addressed to the test's own process (⌘Q by `key-to`, which posts the key with
 `CGEvent.postToPid`; the others through Accessibility and Apple Events), because
 another app can take the front (another worker's, with `HOPLODEX_E2E_WORKERS`
 above 1): a global `key` goes to whichever app is frontmost when it arrives (#122). `locking` sends the quit event with
