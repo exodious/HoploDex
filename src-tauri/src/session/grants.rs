@@ -154,7 +154,7 @@ fn looks_up_automount(path: &Path) -> bool {
                 at.pop();
             }
             Some(Component::Normal(name)) => {
-                if at.parent().is_none() && is_automount(name) {
+                if is_automount(&at, name) {
                     return true;
                 }
                 at.push(name);
@@ -186,10 +186,21 @@ fn looks_up_automount(path: &Path) -> bool {
     false
 }
 
-fn is_automount(name: &OsStr) -> bool {
-    let name = name.to_string_lossy();
-    let name = if cfg!(target_os = "macos") { name.to_lowercase() } else { name.into_owned() };
-    AUTOMOUNT.contains(&name.as_str())
+/// The folders whose [`AUTOMOUNT`] entries the automounter serves: the root,
+/// and on macOS the data volume the root's folders are firmlinks into.
+#[cfg(target_os = "macos")]
+const AUTOMOUNT_IN: &[&str] = &["/", "/system/volumes/data"];
+#[cfg(not(target_os = "macos"))]
+const AUTOMOUNT_IN: &[&str] = &["/"];
+
+/// Whether `name` in the folder `at` is an [`AUTOMOUNT`] folder.
+fn is_automount(at: &Path, name: &OsStr) -> bool {
+    let folded = |text: &OsStr| {
+        let text = text.to_string_lossy();
+        if cfg!(target_os = "macos") { text.to_lowercase() } else { text.into_owned() }
+    };
+    AUTOMOUNT_IN.contains(&folded(at.as_os_str()).as_str())
+        && AUTOMOUNT.contains(&folded(name).as_str())
 }
 
 /// The fixed refusal of a server or device path the page named.
@@ -404,6 +415,9 @@ mod tests {
                 "/NET/server",
                 "/Net",
                 "/Networ\u{212A}/x",
+                "/System/Volumes/Data/net/x",
+                "/System/Volumes/Data/Network/x",
+                "/system/volumes/data/NET",
             ]
         } else if cfg!(target_os = "linux") {
             &["/net/server/a.hoplodex"]
@@ -440,6 +454,7 @@ mod tests {
         if cfg!(target_os = "linux") {
             assert!(!is_server_or_device(Path::new("/Network/Servers/a")));
             assert!(!is_server_or_device(Path::new("/NET/a")));
+            assert!(!is_server_or_device(Path::new("/System/Volumes/Data/net/x")));
         }
     }
 

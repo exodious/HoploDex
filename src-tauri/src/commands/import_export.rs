@@ -965,14 +965,14 @@ pub mod ops {
     /// `name` ending in the extension of the photo's real type, `.jpg` or
     /// `.png`, whatever it was stored with, so the exported file opens as the
     /// image it is. A name already ending in one of its type's extensions is
-    /// kept; a photo of neither type, which HoploDex never adds, loses its
+    /// kept; a photo of neither type, which HoploDex never adds, loses every
     /// extension.
     fn typed_photo_name(name: String, bytes: &[u8]) -> String {
         use crate::models::photo::photo_type;
         let (typed, kept): (&str, &[&str]) = match photo_type(&name, bytes) {
             Ok("image/png") => (".png", &["png"]),
             Ok(_) => (".jpg", &["jpg", "jpeg"]),
-            Err(_) => ("", &[]),
+            Err(_) => return name.split('.').next().unwrap_or_default().to_owned(),
         };
         let stem = match name.rsplit_once('.') {
             Some((_, extension)) if kept.iter().any(|k| extension.eq_ignore_ascii_case(k)) => {
@@ -4257,6 +4257,8 @@ pub mod ops {
                 assert_eq!(typed_photo_name(stored.into(), jpeg), exported);
             }
             assert_eq!(typed_photo_name("1_front.hta".into(), b"GIF89a"), "1_front");
+            assert_eq!(typed_photo_name("1_x.exe.gif".into(), b"GIF89a"), "1_x");
+            assert_eq!(typed_photo_name("a2_a.hta.dat".into(), b"GIF89a"), "a2_a");
         }
     }
 }
