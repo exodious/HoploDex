@@ -95,7 +95,9 @@ the app menu's Quit and sends the quit Apple Event the Dock's Quit sends (to
 the sandboxed app's process only) with `e2e/support/macInput.ts`, which
 compiles `src-tauri/examples/real_input.swift`. Every one of its functions but
 `clickAt` (the passphrase dialog's main-window click, above) and
-`postDistributedNotice` ([E2E tests](e2e.md#how-the-harness-runs-the-app)) is
+`postDistributedNotice` ([E2E tests](e2e.md#how-the-harness-runs-the-app)),
+and the macOS VM's session check's `lockScreen` and `logOutAfter`
+([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)), is
 addressed to the test's own process (⌘Q by `key-to`, which posts the key with
 `CGEvent.postToPid`; the others through Accessibility and Apple Events), because
 another app can take the front (another worker's, with `HOPLODEX_E2E_WORKERS`

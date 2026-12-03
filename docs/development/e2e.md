@@ -184,7 +184,9 @@ HoploDex the user is running, so those tests run only with
 test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
 another worker's app doesn't get them. Never set it on a Mac where you use
 HoploDex. macOS's sleep and power-off notices can't be posted from outside the
-app, and Linux's notices come over D-Bus (above).
+app, and Linux's notices come over D-Bus (above). A real screen lock and log
+out are checked before a release in the macOS VM, outside the suite
+(`e2e/vm/session-check.e2e.ts`, [macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 
 ## The crash check
 
