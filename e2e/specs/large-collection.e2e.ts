@@ -66,15 +66,20 @@ const openFirstInView = () =>
   });
 
 /** Scrolls to the end of the page until it stays there: the page's height is
- * settled as the rows that were never drawn are measured. */
+ * settled as the rows that were never drawn are measured. Each poll checks
+ * whether the last one's scroll is still at the end before scrolling again, since
+ * the rows it drew are measured in the frames after it, so polls are a few frames
+ * apart. */
 async function scrollToEnd() {
   await browser.waitUntil(
     () =>
       browser.execute(() => {
+        const stayed =
+          window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
         window.scrollTo(0, document.documentElement.scrollHeight);
-        return window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+        return stayed;
       }),
-    { timeout: 10000, timeoutMsg: "the end of the list was never reached" },
+    { timeout: 10000, interval: 250, timeoutMsg: "the end of the list was never reached" },
   );
   await settle();
 }
