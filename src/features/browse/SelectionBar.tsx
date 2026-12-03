@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, useToast } from "../../components";
+import { placeFocus } from "../../components/placeFocus";
 import { CommandFailure } from "../../services/tauriClient";
 import type { RecordRef } from "../mounts/types";
 import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
@@ -49,6 +50,8 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
   const [moving, setMoving] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  const undoRef = useRef<HTMLButtonElement>(null);
+  const statusRef = useRef<HTMLParagraphElement>(null);
   const count = selection.selected.size;
   const chosen = selectedRecords(listed, selection.selected);
   const active = chosen.filter((record) => !isDisposed(record));
@@ -107,6 +110,8 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       await result.undo?.();
       setResult({ text: "Undone.", undo: null, undoFailure: "" });
       await onChanged();
+      // Undo is gone now; the result text stays on the page (#315).
+      placeFocus(statusRef.current);
     } catch (e) {
       notify(e instanceof CommandFailure ? e.message : result.undoFailure, "error");
     } finally {
@@ -120,7 +125,13 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       className={shown ? "hd-selection-bar" : "hd-sr-only"}
       aria-label={shown ? "Selection" : undefined}
     >
-      <p className="hd-selection-bar__text" role="status" aria-live="polite">
+      <p
+        ref={statusRef}
+        tabIndex={-1}
+        className="hd-selection-bar__text"
+        role="status"
+        aria-live="polite"
+      >
         {count > 0 ? (
           <>
             <strong className="hd-num">{count}</strong> selected
@@ -163,6 +174,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       ) : (
         result?.undo && (
           <Button
+            ref={undoRef}
             size="sm"
             variant="secondary"
             icon="revert"
@@ -190,6 +202,8 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           confirmLabel="Mark verified"
           destructive={false}
           onConfirm={mark}
+          // Marking clears the selection, so the button that opened this is gone (#315).
+          returnFocusTo={() => undoRef.current}
         />
       )}
     </section>

@@ -1,5 +1,6 @@
-import { act, renderHook, screen, within } from "@testing-library/react";
+import { act, renderHook, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useEffect } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components";
 import { CollectionContext } from "../app/collectionStore";
@@ -110,6 +111,35 @@ describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () =
     expect(restoreVerified).toHaveBeenCalledWith([{ record: rifle, previous: null }]);
     expect(await screen.findByText("Undone.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).not.toBeInTheDocument();
+  });
+
+  it("moves focus to Undo after Mark verified, then to the result text after Undo (#315)", async () => {
+    const user = userEvent.setup();
+    // A live selection, so the bar re-renders when marking clears it.
+    function Live() {
+      const selection = useSelection(listed);
+      useEffect(() => selection.toggle(rifle, true), []); // eslint-disable-line react-hooks/exhaustive-deps
+      return (
+        <ToastProvider>
+          <SelectionBar
+            selection={selection}
+            listed={listed}
+            isDisposed={() => false}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>
+      );
+    }
+    render(<Live />);
+    await user.click(await screen.findByRole("button", { name: "Mark verified" }));
+    const dialog = screen.getByRole("alertdialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mark verified" }));
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+
+    await user.keyboard("{Enter}");
+    const status = (await screen.findByText("Undone.")) as HTMLElement;
+    await waitFor(() => expect(status).toHaveFocus());
   });
 
   it("opens its question on Mark verified, so Enter confirms (023 US3-3)", async () => {

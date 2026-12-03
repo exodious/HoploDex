@@ -38,6 +38,10 @@ export interface ConfirmDialogProps {
    * `true`, Cancel, Escape and a click outside ask "Discard changes?" first, as
    * a `Dialog` holding a form does (014 FR-021a). */
   unsavedChanges?: boolean;
+  /** Where focus goes when it closes, for a caller whose opening control is
+   * gone by then (#315); without it, or when it returns nothing, focus goes
+   * back to the control that opened the dialog. */
+  returnFocusTo?: () => HTMLElement | null | undefined;
   children?: ReactNode;
 }
 
@@ -75,6 +79,7 @@ export function ConfirmDialog({
   alternativeLabel,
   onAlternative,
   unsavedChanges,
+  returnFocusTo,
   children,
 }: ConfirmDialogProps) {
   const [pending, setPending] = useState<"confirm" | "alternative" | null>(null);
@@ -160,7 +165,7 @@ export function ConfirmDialog({
           }}
           onCloseAutoFocus={(event) => {
             event.preventDefault();
-            placeFocus(previouslyFocused.current);
+            placeFocus(returnFocusTo?.() ?? previouslyFocused.current);
           }}
         >
           <header className="hd-dialog__header">
