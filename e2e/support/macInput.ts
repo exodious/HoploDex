@@ -159,7 +159,7 @@ export function screenIsLocked(): boolean {
  * as the keyboard does: loginwindow locks it and posts the real
  * `com.apple.screenIsLocked` to every app of the user. Unlocking needs the
  * password at the lock screen, so only the macOS VM's session check does this
- * (`scripts/tart-vm.sh session-check`), which restarts the VM afterwards. */
+ * (`scripts/tart-vm.sh session-check`), which types it there over VNC. */
 export function lockScreen() {
   // 12 is the virtual key code of Q.
   execFileSync(realInput(), ["key", "12", "ctrl+cmd"]);

@@ -1,3 +1,4 @@
+import fs from "node:fs";
 import path from "node:path";
 import { detachedLauncher, leaveAppRunning, relaunchApp } from "../support/app";
 import { lockScreen, logOutAfter, screenIsLocked } from "../support/macInput";
@@ -22,13 +23,14 @@ import {
 
 /**
  * The macOS VM's session check (#36): a real screen lock and a real log out,
- * which only the macOS VM may have, since unlocking needs the password at the
- * lock screen and a log out ends every app. `scripts/tart-vm.sh session-check`
- * runs this file four times, HOPLODEX_E2E_SESSION_CHECK naming the run:
- * `lock`, then `after-lock` once it has restarted the VM, then `logout` and
- * `after-logout` the same way. The first run of each pair leaves the app's
- * unsaved input to the real event, and the second opens the database again in
- * the same sandbox (support/sandbox.ts, SESSION_CHECK_SANDBOX) and resumes it.
+ * which only the macOS VM may have, since they lock or end the whole session.
+ * `scripts/tart-vm.sh session-check` runs this file three times,
+ * HOPLODEX_E2E_SESSION_CHECK naming the run, and types the test user's
+ * password into the VM over VNC to unlock the screen or log back in:
+ * `lock` leaves the app's unsaved input to a real screen lock and goes on
+ * after the unlock; `logout` leaves it to a real log out, which ends the run,
+ * and `after-logout` opens the database again in the same sandbox
+ * (support/sandbox.ts, SESSION_CHECK_SANDBOX) once the user is back.
  * `locking.e2e.ts` covers the same stories with the notices sent to the app.
  */
 
@@ -61,13 +63,26 @@ async function startEditing(notes: string) {
   await editNotes(notes);
 }
 
+/** Opens the database and resumes the input the app kept as pending changes. */
+async function resumeKept(notes: string) {
+  await submitPassphrase(E2E_PASSPHRASE);
+  expect(await dialogTitled("Unsaved changes to Lockable One (edit)")).toContain(
+    "Your changes were kept.",
+  );
+  await clickButton("Resume editing");
+  await dialogTitled(`Edit ${firearm.make} ${firearm.model}`);
+  expect(await fieldValue("Notes")).toBe(notes);
+}
+
 describe("003 US6 - Lock the Application When I Step Away", () => {
   before(function () {
     if (process.platform !== "darwin") this.skip();
   });
 
   if (run === "lock") {
-    it("locks at a real screen lock, keeping unsaved input (003 US6-4d, FR-038)", async () => {
+    it("locks at a real screen lock, keeping unsaved input, and opens nothing at the unlock (003 US6-4d, US6-6, FR-033, FR-038)", async function () {
+      // Beyond the wait for the unlock below.
+      this.timeout(180000);
       await startEditing(NOTES.lock);
       expect(screenIsLocked()).toBe(false);
 
@@ -77,12 +92,27 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
         timeoutMsg: "Control-Command-Q didn't lock the screen",
       });
       // A locked screen gives the page no frames, so settle() would never
-      // return: the page is only read until the VM's restart.
+      // return: the page is only read until the unlock.
       await browser.waitUntil(() => chooserSays(`HoploDex locked “${NAME}”.`), {
         timeout: 10000,
         timeoutMsg: "the app didn't lock at the real screen lock",
       });
-      // The session's end kills the app, so only what the lock wrote is kept.
+      // session-check types the password at the lock screen once this is there.
+      fs.writeFileSync(path.join(sandboxPath()!, "locked"), "");
+      await browser.waitUntil(() => !screenIsLocked(), {
+        timeout: 120000,
+        interval: 1000,
+        timeoutMsg: "the screen wasn't unlocked (session-check types the password over VNC)",
+      });
+
+      // The unlock opens nothing: the chooser still says the app locked.
+      await waitForChooser();
+      expect(await chooserSays(`HoploDex locked “${NAME}”.`)).toBe(true);
+      expect(await selectedChooserRow()).toBe(NAME);
+      expect(await browser.execute(() => document.querySelectorAll('[role="dialog"]').length)).toBe(
+        0,
+      );
+      await resumeKept(NOTES.lock);
     });
   }
 
@@ -102,22 +132,11 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     });
   }
 
-  if (run === "after-lock" || run === "after-logout") {
-    const event = run === "after-lock" ? "lock" : "logout";
-    const title =
-      event === "lock"
-        ? "opens with the input the real screen lock kept (003 US6-4d, US6-6)"
-        : "opens with the input the real log out kept (003 US6-6a)";
-    it(title, async () => {
+  if (run === "after-logout") {
+    it("opens with the input the real log out kept (003 US6-6a)", async () => {
       await waitForChooser();
       expect(await selectedChooserRow()).toBe(NAME);
-      await submitPassphrase(E2E_PASSPHRASE);
-      expect(await dialogTitled("Unsaved changes to Lockable One (edit)")).toContain(
-        "Your changes were kept.",
-      );
-      await clickButton("Resume editing");
-      await dialogTitled(`Edit ${firearm.make} ${firearm.model}`);
-      expect(await fieldValue("Notes")).toBe(NOTES[event]);
+      await resumeKept(NOTES.logout);
     });
   }
 });

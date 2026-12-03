@@ -230,7 +230,8 @@ request like any other; then start again from the new commit.
    (its budgets need your machine): run it as [Test](docs/development/testing.md),
    "Release-only tests", says, or with `release.mjs checks`, which also runs
    the migration tests. A real screen lock and log out need the macOS VM:
-   run `scripts/tart-vm.sh session-check` there
+   start it with `scripts/tart-vm.sh start --vnc` and run
+   `scripts/tart-vm.sh session-check` there
    ([macOS](docs/development/macos.md#a-real-screen-lock-and-log-out-before-a-release)).
    Everything else the release needs tested, on every OS,
    the workflow's [dry run](#the-release-workflow) runs before the tag: E2E, the

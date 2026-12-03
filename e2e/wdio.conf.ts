@@ -107,10 +107,10 @@ let installedCheck = false;
 
 /**
  * The macOS VM's session check (`scripts/tart-vm.sh session-check`), run only
- * by naming it with --spec, outside `specs/`: a real screen lock or log out in
- * one run and, after the VM's restart, a check of what the app kept in the
- * next. Its sandbox is at a fixed path (support/sandbox.ts) that the first run
- * leaves and the second goes on with and removes.
+ * by naming it with --spec, outside `specs/`: a real screen lock, or a real log
+ * out in one run and, once the user has logged back in, a check of what the
+ * app kept in the next. Its sandbox is at a fixed path (support/sandbox.ts)
+ * that the log out run leaves and the run after goes on with and removes.
  */
 const SESSION_CHECK_SPEC = "/e2e/vm/session-check.e2e.ts";
 const isSessionCheck = (specs: string[]) => specs.some((spec) => spec.endsWith(SESSION_CHECK_SPEC));
@@ -192,7 +192,7 @@ export const config: WebdriverIO.Config = {
       storeShots
         ? { fixedDir: STORE_SHOTS_SANDBOX }
         : sessionCheck
-          ? { fixedDir: SESSION_CHECK_SANDBOX, reuse: sessionCheck.startsWith("after-") }
+          ? { fixedDir: SESSION_CHECK_SANDBOX, reuse: sessionCheck === "after-logout" }
           : {},
     );
     // The Flatpak check's home, buses and stand-in services; the app is started
@@ -258,8 +258,8 @@ export const config: WebdriverIO.Config = {
     if (flatpakRun) await endFlatpakRun();
     else await stopOsEvents();
     await stopDisplay();
-    // The session check's lock or log out leaves its sandbox to the run after the restart.
-    if (!isSessionCheck(specs) || sessionCheckRun().startsWith("after-")) await removeSandbox();
+    // The session check's log out run leaves its sandbox to the run after the user logs back in.
+    if (!isSessionCheck(specs) || sessionCheckRun() !== "logout") await removeSandbox();
   },
 
   before: async () => {

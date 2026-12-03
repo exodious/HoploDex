@@ -132,7 +132,7 @@ of it:
 - `e2e/vm/session-check.e2e.ts` locks the screen and logs the user out for
   real, so it runs only in the macOS VM, through `scripts/tart-vm.sh
   session-check`, which alone sets `HOPLODEX_E2E_SESSION_CHECK`. Its sandbox is
-  at a fixed path, `~/.hoplodex-session-check` in the VM, kept across the VM's
-  restart for the run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
+  at a fixed path, `~/.hoplodex-session-check` in the VM, kept across the log
+  out for the run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 - The [development container](dev-container.md) has
   none of the host's app data at all.

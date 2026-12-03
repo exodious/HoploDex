@@ -79,15 +79,15 @@ function makeSandbox(): string {
 }
 
 /** Where the macOS VM's session check (`e2e/vm/session-check.e2e.ts`,
- * `scripts/tart-vm.sh session-check`) keeps its sandbox from the run before
- * the VM's restart to the run after it: in the user's home, since macOS
- * empties the temp folder at boot. */
+ * `scripts/tart-vm.sh session-check`) keeps its sandbox from the run that
+ * leaves the app to a real log out to the run after the user logs back in. */
 export const SESSION_CHECK_SANDBOX = path.join(os.homedir(), ".hoplodex-session-check");
 
 /** The session check's runs, as HOPLODEX_E2E_SESSION_CHECK names them: a real
- * screen lock or log out, and, after the VM's restart, the run that checks what
- * the app kept. */
-export const SESSION_CHECK_RUNS = ["lock", "logout", "after-lock", "after-logout"] as const;
+ * screen lock, which the run sees through to the unlock, and a real log out,
+ * which ends the run, and the run that checks what the app kept once the user
+ * has logged back in. */
+export const SESSION_CHECK_RUNS = ["lock", "logout", "after-logout"] as const;
 export type SessionCheckRun = (typeof SESSION_CHECK_RUNS)[number];
 
 /** This session check run, from HOPLODEX_E2E_SESSION_CHECK, which only
@@ -109,9 +109,6 @@ export function sessionCheckRun(): SessionCheckRun {
  * or with `reuse` kept, with its databases and settings, but only a directory
  * holding an owner marker (a plain file) whose process has ended; anything
  * else there, or a run still in progress, is an error and nothing is removed.
- * A marker written before this boot names a process that has ended, whatever
- * now runs under its id (the session check keeps its sandbox across the VM's
- * restart).
  */
 function makeFixedSandbox(dir: string, reuse = false): string {
   if (!path.isAbsolute(dir)) throw new Error(`${dir} is not an absolute path`);
@@ -120,9 +117,7 @@ function makeFixedSandbox(dir: string, reuse = false): string {
     if (owner === undefined) {
       throw new Error(`${dir} exists and is not an E2E sandbox (no owner marker); not removing it`);
     }
-    const bootedAt = Date.now() - os.uptime() * 1000;
-    const marked = fs.statSync(path.join(dir, OWNER_MARKER)).mtimeMs;
-    if (owner !== process.pid && marked >= bootedAt && processRunning(owner)) {
+    if (owner !== process.pid && processRunning(owner)) {
       throw new Error(`${dir} belongs to the running process ${owner}; wait for it to end`);
     }
     if (reuse) return dir;

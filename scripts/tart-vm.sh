@@ -5,10 +5,13 @@
 #
 #   scripts/tart-vm.sh setup        clone the VM, create the test user, install
 #                                   the toolchain in its home, log it in
-#   scripts/tart-vm.sh start [--tall]
+#   scripts/tart-vm.sh start [--tall] [--vnc]
 #                                   start the VM (with its window) and wait for
 #                                   SSH; --tall gives it the 1920x4200 screen
-#                                   the screenshot walk needs (see below)
+#                                   the screenshot walk needs (see below);
+#                                   --vnc runs it with tart's VNC server
+#                                   instead of its window, as session-check
+#                                   needs (see below)
 #   scripts/tart-vm.sh stop         shut it down (from inside, as admin)
 #   scripts/tart-vm.sh sync         copy this checkout in (~/HoploDex, no .git)
 #   scripts/tart-vm.sh test         sync, then lint, unit and Rust tests over SSH,
@@ -20,10 +23,12 @@
 #   scripts/tart-vm.sh fetch PATH   copy PATH (relative to the checkout) back
 #                                   from the VM, e.g. e2e/screenshots-out
 #   scripts/tart-vm.sh session-check
-#                                   before a release: sync, then a real screen
-#                                   lock and a real log out against the running
-#                                   app, restarting the VM after each to get its
-#                                   desktop back (docs/development/macos.md)
+#                                   before a release, in a VM started with
+#                                   --vnc: sync, then a real screen lock and a
+#                                   real log out against the running app,
+#                                   typing the test user's password over VNC to
+#                                   unlock and log back in after each
+#                                   (docs/development/macos.md)
 #
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
 # `admin`, passwordless sudo) is used only to shut the VM down and, during
@@ -32,8 +37,7 @@
 # automatically at boot, turn off macOS's "bypass the private window picker"
 # question and, where SIP is off, give Terminal and SSH sessions Accessibility
 # and Screen Recording, and Terminal Automation of loginwindow, for
-# session-check's log out. It's also used to restart the VM after
-# session-check's screen lock. Everything else runs as the test user, with the
+# session-check's log out. Everything else runs as the test user, with the
 # toolchain (rustup, cargo-nextest, cargo-deny, Node and npm at the
 # Dockerfile's versions) in its home, not Homebrew, which belongs to `admin` on
 # the image.
@@ -73,6 +77,14 @@
 # px, as Linux's Xvfb screen is (e2e/support/display.ts). That one is too tall
 # for tart's window to show at a usable scale, so start without --tall again
 # when the walk is done.
+#
+# VNC: start --vnc runs the VM with Virtualization.framework's own VNC server
+# (tart's --vnc-experimental) and no window; its address, with a password
+# tart makes up for each run, is in run.log in the state directory, for
+# Screen Sharing by hand. Its keys arrive as the VM's keyboard, so
+# session-check types the test user's password at the lock screen and the
+# login window with it (scripts/macos/vnc-keys.swift, built here with
+# swiftc from Xcode's command line tools).
 #
 # The test user's password is kept, with the VM's SSH host keys and the logs,
 # in ${XDG_STATE_HOME:-~/.local/state}/hoplodex-tart/<vm>/.
@@ -147,16 +159,19 @@ wait_for_ssh() { # $1: user_ssh or admin_ssh, $2: login
   die "no SSH answer from $2@$ip after 5 minutes"
 }
 
-# Starts the VM with the screen $1 (default $display). A running VM with a
-# different screen, or one this script didn't record, is shut down first.
+# Starts the VM with the screen $1 (default $display), with tart's VNC
+# server instead of its window if $2 is vnc. A running VM with a different
+# screen or way to see it, or one this script didn't record, is shut down
+# first.
 start_vm() {
-  local want="${1:-$display}"
+  local want="${1:-$display}" mode="${2:-window}"
   mkdir -p "$state"
   case "$(vm_state)" in
     missing) die "no VM named $vm; run: $0 setup" ;;
     running)
-      [[ "$(cat "$state/display" 2>/dev/null)" == "$want" ]] && return 0
-      say "restarting $vm with a $want screen"
+      [[ "$(cat "$state/display" 2>/dev/null)" == "$want" &&
+        "$(cat "$state/mode" 2>/dev/null || echo window)" == "$mode" ]] && return 0
+      say "restarting $vm with a $want screen and its $mode"
       stop_vm
       ;;
   esac
@@ -165,8 +180,13 @@ start_vm() {
   # setting it isn't given.
   tart set "$vm" --display "$want" --no-display-refit
   echo "$want" > "$state/display"
+  echo "$mode" > "$state/mode"
   say "starting $vm (log: $state/run.log)"
-  nohup tart run "$vm" > "$state/run.log" 2>&1 &
+  if [[ $mode == vnc ]]; then
+    nohup tart run "$vm" --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
+  else
+    nohup tart run "$vm" > "$state/run.log" 2>&1 &
+  fi
 }
 
 # tart stop cuts a macOS guest's power at once, so whatever the guest hasn't
@@ -204,29 +224,69 @@ screen_locked() {
   user_ssh "$user@$(vm_ip)" 'ioreg -n Root -d1 | grep -q "\"CGSSessionScreenIsLocked\"=Yes"'
 }
 
+# Connects vnc-keys to tart's VNC server on fd 3, for type_password to type
+# into: before a screen lock, since a new connection to a locked screen
+# sometimes stops the VM. tart's password goes to it on stdin.
+vnc_connected=0
+connect_vnc() {
+  [[ "$(cat "$state/mode" 2>/dev/null)" == vnc ]] ||
+    die "$vm isn't running with VNC; start it with: $0 start --vnc"
+  local url port vnc_password client="$state/vnc-keys"
+  url="$(grep -o 'vnc://[^ ]*' "$state/run.log" | tail -1)" || die "no VNC address in $state/run.log"
+  port="${url##*:}"
+  vnc_password="${url#vnc://:}"
+  vnc_password="${vnc_password%@*}"
+  if [[ ! -x "$client" || "$repo/scripts/macos/vnc-keys.swift" -nt "$client" ]]; then
+    swiftc -O -o "$client" "$repo/scripts/macos/vnc-keys.swift" ||
+      die "can't build the VNC client (it needs Xcode's command line tools: xcode-select --install)"
+  fi
+  exec 3> >("$client" "$port")
+  printf '%s\n' "$vnc_password" >&3
+  vnc_connected=1
+}
+
+# Types the test user's password and Return into the VM over VNC, at the lock
+# screen or the login window, on the connection connect_vnc made (or a new
+# one). The password goes from its file to vnc-keys's stdin, never on a
+# command line.
+type_password() {
+  [[ $vnc_connected -eq 1 ]] || connect_vnc
+  { tr -d '\n' < "$state/password"; printf '\n'; } >&3
+}
+
+# Ends vnc-keys's connection.
+close_vnc() {
+  [[ $vnc_connected -eq 1 ]] || return 0
+  exec 3>&-
+  vnc_connected=0
+}
+
 # Gets the test user's desktop back after a real screen lock or log out by
-# restarting the VM, which logs the user in again, unless it is there and
-# unlocked. loginwindow remembers that an automatically logged-in user's screen
-# was locked (autoLoginUserScreenLocked) and locks it again at the next boot,
-# so that is cleared first.
+# typing its password at the lock screen or the login window over VNC, unless
+# it is there and unlocked. Typed just as the screen locks, the password is
+# sometimes lost, so it waits a moment first and tries three times.
 recover_desktop() {
-  if has_desktop && ! screen_locked; then return 0; fi
-  say "restarting $vm to get $user's desktop back"
-  admin_ssh "admin@$(vm_ip)" \
-    'sudo -n defaults delete /Library/Preferences/com.apple.loginwindow autoLoginUserScreenLocked' \
-    >/dev/null 2>&1 || true
-  stop_vm
-  start_vm "$(cat "$state/display" 2>/dev/null || echo "$display")"
-  wait_for_ssh user_ssh "$user"
-  local i
-  for i in $(seq 1 24); do
-    has_desktop && break
-    sleep 5
+  if has_desktop && ! screen_locked; then
+    close_vnc
+    return 0
+  fi
+  sleep 3
+  local attempt i
+  for attempt in 1 2 3; do
+    say "typing $user's password into $vm over VNC"
+    type_password
+    for i in $(seq 1 7); do
+      if has_desktop && ! screen_locked; then
+        close_vnc
+        # Terminal, which gui starts through, comes back a moment after.
+        sleep 5
+        return 0
+      fi
+      sleep 3
+    done
   done
-  need_desktop
-  # The lock screen, if any, comes a moment after the desktop.
-  sleep 10
-  ! screen_locked || die "$user's screen is still locked after the restart; unlock it in the VM's window"
+  close_vnc
+  die "$user's desktop didn't come back after its password was typed over VNC"
 }
 
 # Automation (Apple Events) for Terminal, to loginwindow alone, so that
@@ -299,7 +359,10 @@ cmd_setup() {
     (umask 077; openssl rand -hex 12 > "$state/password")
   fi
 
-  start_vm
+  # A running VM keeps its window or VNC: setup needs neither.
+  local mode=window
+  [[ "$(vm_state)" == running ]] && mode="$(cat "$state/mode" 2>/dev/null || echo window)"
+  start_vm "" "$mode"
   local ip disk_gb
   disk_gb="$(vm_disk)"
   ip="$(vm_ip)"
@@ -527,7 +590,7 @@ USER
   if ! has_desktop && grep -qxF "AUTOLOGIN $user" "$state/admin.log"; then
     say "restarting $vm so $user logs in automatically"
     stop_vm
-    start_vm
+    start_vm "" "$mode"
     wait_for_ssh user_ssh "$user"
     local i
     for i in $(seq 1 24); do
@@ -686,32 +749,54 @@ disarm_logout() {
   user_ssh "$user@$(vm_ip)" "pkill -f 'exec \"[\$]0\" logout'" || true
 }
 
-# The after- run removes the session check's sandbox; a run that failed or
-# stopped leaves it, perhaps the app the log out run left running, and perhaps
-# the log out it still has waiting.
+# The lock run and the after-logout run remove the session check's sandbox; a
+# run that failed or stopped leaves it, perhaps the app the log out run left
+# running, perhaps the log out it still has waiting, and perhaps the screen
+# locked or the user logged out.
 end_session_check() {
   disarm_logout
   user_ssh "$user@$(vm_ip)" \
     "pkill -f '/target/[a-z0-9]+/hoplodex\$'; rm -rf ~/.hoplodex-session-check" || true
+  (recover_desktop) || true
 }
 
-# The pre-release check of a real screen lock and a real log out (#36): the
-# lock run and the log out run each leave unsaved input in the running app to
-# the real event, the VM is restarted to get the desktop back, and the run
-# after opens the database again and resumes the input the app kept.
+# The pre-release check of a real screen lock and a real log out (#36). The
+# lock run leaves unsaved input in the app to a real screen lock and says when
+# the app has locked (a file in its sandbox); the password is typed at the
+# lock screen over VNC, and the run checks the unlock opened nothing and
+# resumes the input. The log out run leaves the app running with unsaved input
+# to a real log out once the run has ended; once the app has quit, the
+# password is typed at the login window, and the run after opens the database
+# again and resumes the input the app kept.
 cmd_session_check() {
-  need_desktop
+  [[ "$(cat "$state/mode" 2>/dev/null)" == vnc ]] ||
+    die "session-check types into the VM over VNC; start it with: $0 start --vnc"
+  # A VM shut down with its screen locked locks it again at boot.
+  recover_desktop
   trap end_session_check EXIT
   cmd_sync
   say "node_modules and the frontend's build"
   { echo "$node_modules_step"; echo "npm run build"; } |
     user_ssh "$user@$(vm_ip)" "cd $checkout && bash -s" || die "the build failed"
-  local event failed=0 i
-  for event in lock logout; do
-    say "a real ${event/logout/log out}"
-    session_run "$event" || failed=1
-    [[ $event == logout && $failed -ne 0 ]] && { disarm_logout; sleep 8; }
-    if [[ $event == logout && $failed -eq 0 ]]; then
+  local failed=0 run i
+
+  say "a real screen lock"
+  connect_vnc
+  session_run lock &
+  run=$!
+  while kill -0 "$run" 2>/dev/null; do
+    if user_ssh "$user@$(vm_ip)" 'test -e ~/.hoplodex-session-check/locked'; then
+      recover_desktop
+      break
+    fi
+    sleep 2
+  done
+  wait "$run" || failed=1
+
+  if [[ $failed -eq 0 ]]; then
+    say "a real log out"
+    connect_vnc
+    if session_run logout; then
       # The run asked for the log out once it has ended (macInput.ts's logOutAfter).
       for i in $(seq 1 30); do
         has_desktop || break
@@ -722,16 +807,21 @@ cmd_session_check() {
         user_ssh "$user@$(vm_ip)" 'cat ~/.hoplodex-session-check/logout.log' >&2 || true
         failed=1
       elif user_ssh "$user@$(vm_ip)" "pgrep -f '/target/[a-z0-9]+/hoplodex\$'" >/dev/null; then
-        # Then the restart's quit, not the log out's, would keep the input.
         echo "tart-vm: the app is still running after the log out" >&2
         failed=1
       fi
+    else
+      failed=1
+      disarm_logout
+      # Past the window in which a log out that got through would come.
+      sleep 8
     fi
     recover_desktop
-    [[ $failed -eq 0 ]] || break
-    say "what the app kept at the ${event/logout/log out}"
-    session_run "after-$event" || { failed=1; break; }
-  done
+    if [[ $failed -eq 0 ]]; then
+      say "what the app kept at the log out"
+      session_run after-logout || failed=1
+    fi
+  fi
   if [[ $failed -ne 0 ]]; then
     say "the session check failed (see above)"
     exit 1
@@ -745,11 +835,15 @@ shift
 case "$sub" in
   setup) cmd_setup ;;
   start)
-    case "${1:-}" in
-      --tall) start_vm "$tall_display" ;;
-      "") start_vm ;;
-      *) usage 1 ;;
-    esac
+    screen="$display" mode=window
+    for arg in "$@"; do
+      case "$arg" in
+        --tall) screen="$tall_display" ;;
+        --vnc) mode=vnc ;;
+        *) usage 1 ;;
+      esac
+    done
+    start_vm "$screen" "$mode"
     wait_for_ssh user_ssh "$user"
     say "$vm is up at $(vm_ip)"
     ;;
