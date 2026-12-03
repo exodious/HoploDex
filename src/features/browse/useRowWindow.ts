@@ -63,6 +63,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   const resetPending = useRef(false);
   const flowRef = useRef<Flow | null>(null);
   const pending = useRef<ScrollAnchor | null>(null);
+  const shift = useRef(0);
   const [version, setVersion] = useState(0);
   const [win, setWin] = useState<SlotWindow>({ first: 0, last: step * 2 });
 
@@ -133,6 +134,14 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
     const el = containerRef.current;
     const old = flowRef.current;
     if (!el || !old) return;
+    // The page is as tall as the flow only once it is drawn, so a scroll that
+    // follows a change waits for the commit that draws it.
+    if (shift.current !== 0) {
+      const by = shift.current;
+      shift.current = 0;
+      window.scrollBy(0, by);
+      place();
+    }
     const { measure, keyOf, estimate: initial } = latest.current;
     const stale = resetPending.current || staleKey.current !== resetKey;
     if (stale) {
@@ -181,14 +190,12 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
       }
       return;
     }
-    if (!stale) {
-      const viewTop = -el.getBoundingClientRect().top;
-      if (viewTop > 0 && old.total > 0) {
-        const anchor = Math.min(slotAt(old, viewTop), old.total - 1);
-        const next = buildFlowFrom(latest.current, store, layout.current);
-        const moved = next.tops[anchor] - old.tops[anchor];
-        if (Math.abs(moved) > 0.5) window.scrollBy(0, moved);
-      }
+    const viewTop = -el.getBoundingClientRect().top;
+    if (viewTop > 0 && old.total > 0) {
+      const anchor = Math.min(slotAt(old, viewTop), old.total - 1);
+      const next = buildFlowFrom(latest.current, store, layout.current);
+      const moved = next.tops[anchor] - old.tops[anchor];
+      if (Math.abs(moved) > 0.5) shift.current += moved;
     }
     setVersion((v) => v + 1);
   });

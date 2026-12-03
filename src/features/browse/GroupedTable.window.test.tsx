@@ -327,6 +327,30 @@ describe("GroupedTable measured heights (issue #109)", () => {
     expect(top).toBeCloseTo(0, 0);
   });
 
+  it("moves the page once the taller list is drawn, since a browser stops a scroll at the end of the page as drawn", async () => {
+    // The rows at the start are the 64px a row is taken to be, so nothing moves
+    // until the end is drawn, where they are 200px.
+    rowHeight = (id) => (id < 100 ? ROW : 200);
+    vi.mocked(window.scrollBy).mockImplementation(((_x: number, y: number) => {
+      let page = HEAD;
+      for (const tr of document.querySelectorAll<HTMLElement>("tbody > tr")) page += heightOfTr(tr);
+      scrolled = Math.max(0, Math.min(scrolled + y, page - VIEWPORT));
+    }) as typeof window.scrollBy);
+    render(ungrouped());
+
+    // The end of the list as it is taken to be before it is measured.
+    await scrollTo(HEAD + 1000 * 64 - VIEWPORT);
+    await waitFor(() => expect(scrolled).toBeGreaterThan(HEAD + 1000 * 64));
+
+    // The row that was at the top of the view still is, 200px a row further down.
+    const atTop = [...document.querySelectorAll<HTMLElement>("tr.hd-row")].filter((tr) => {
+      const { top } = tr.getBoundingClientRect();
+      return top <= 0 && top + 200 > 0;
+    });
+    expect(atTop).toHaveLength(1);
+    expect(idOf(atTop[0])).toBeGreaterThan(900);
+  });
+
   it("keeps the heights of rows that were drawn once they are not", async () => {
     rowHeight = tall;
     const seen = new Set<number>();
@@ -362,8 +386,9 @@ describe("GroupedTable measured heights (issue #109)", () => {
     await scrollTo(HEAD + 500 * 200 + 50);
     await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
     const anchor = captureAnchor();
-    expect(anchor?.key).toBe(500);
-    expect(anchor?.offset).toBeCloseTo(-50, 0);
+    // Row 500 is 40px, so 50px into it is 10px into the row after.
+    expect(anchor?.key).toBe(501);
+    expect(anchor?.offset).toBeCloseTo(-10, 0);
     first.unmount();
     expect(captureAnchor()).toBeNull();
 
@@ -373,9 +398,9 @@ describe("GroupedTable measured heights (issue #109)", () => {
     await act(async () => {
       expect(restoreAnchor(anchor!)).toBe(true);
     });
-    await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
-    const top = screen.getByText("Item 500").closest("tr")!.getBoundingClientRect().top;
-    expect(top).toBeCloseTo(-50, 0);
+    await waitFor(() => expect(screen.getByText("Item 501")).toBeInTheDocument());
+    const top = screen.getByText("Item 501").closest("tr")!.getBoundingClientRect().top;
+    expect(top).toBeCloseTo(-10, 0);
   });
 
   it("does not go back to a row the list no longer has", async () => {
