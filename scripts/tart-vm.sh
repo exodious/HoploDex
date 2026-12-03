@@ -710,7 +710,7 @@ cmd_session_check() {
   for event in lock logout; do
     say "a real ${event/logout/log out}"
     session_run "$event" || failed=1
-    [[ $event == logout && $failed -ne 0 ]] && disarm_logout
+    [[ $event == logout && $failed -ne 0 ]] && { disarm_logout; sleep 8; }
     if [[ $event == logout && $failed -eq 0 ]]; then
       # The run asked for the log out once it has ended (macInput.ts's logOutAfter).
       for i in $(seq 1 30); do
