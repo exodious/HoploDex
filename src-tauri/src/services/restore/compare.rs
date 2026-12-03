@@ -211,8 +211,20 @@ pub enum Standing {
     GoneEnded,
 }
 
+/// Finds the record here that a record of the source's identifier stands for
+/// (`kind`, hidden identifier). A restore finds it by that identifier; an import
+/// also finds one it added under a new identifier, and one that is the same
+/// firearm by its serial number (032 research.md §6).
+pub type Resolve<'a> = &'a dyn Fn(Kind, &str) -> Result<Option<i64>, CommandError>;
+
 /// What a comparison found, with what to do for each key.
 pub struct Plan {
+    /// Bring the record in under an identifier of its own, not the source's
+    /// (032 "Add as new").
+    pub fresh_uid: bool,
+    /// A location is also matched by its name when no location here has its
+    /// uid (032 FR-011): an import's, never a restore's.
+    pub by_name: bool,
     pub kind: Kind,
     pub mode: Mode,
     pub current_id: Option<i64>,
@@ -232,8 +244,33 @@ pub fn compare(
     target: &RestoreTarget,
     today: &str,
 ) -> Result<Plan, CommandError> {
+    compare_with(conn, source, target, today, &|kind, uid| id_by_uid(conn, kind, uid), false, false)
+}
+
+/// [`compare`] with the way a source record's identifier is found here, and, for
+/// an import, a record that is here already taken as a new one (`as_new`) or
+/// named by both its ids (`record_id` and `backup_id`: a match the import found
+/// by its serial number or name, whose identifier differs). An import also
+/// matches a location by its name when no location here has its uid
+/// (`locations_by_name`, 032 FR-011).
+pub fn compare_with(
+    conn: &Connection,
+    source: &Connection,
+    target: &RestoreTarget,
+    today: &str,
+    resolve: Resolve,
+    as_new: bool,
+    locations_by_name: bool,
+) -> Result<Plan, CommandError> {
     let kind = target.kind;
     let (current_id, backup_id, mode) = match (target.record_id, target.backup_id) {
+        (Some(id), Some(backup_id)) => {
+            uid_of(conn, kind, id)?
+                .ok_or_else(|| CommandError::not_found("That record is no longer there."))?;
+            uid_of(source, kind, backup_id)?
+                .ok_or_else(|| CommandError::not_found("That is not in the other database."))?;
+            (Some(id), backup_id, Mode::Changed)
+        }
         (Some(id), None) => {
             let uid = uid_of(conn, kind, id)?
                 .ok_or_else(|| CommandError::not_found("That record is no longer there."))?;
@@ -245,7 +282,7 @@ pub fn compare(
         (None, Some(backup_id)) => {
             let uid = uid_of(source, kind, backup_id)?
                 .ok_or_else(|| CommandError::not_found("That is not in the backup."))?;
-            if id_by_uid(conn, kind, &uid)?.is_some() {
+            if !as_new && id_by_uid(conn, kind, &uid)?.is_some() {
                 return Err(CommandError::validation(
                     "That is in the collection already.",
                     Default::default(),
@@ -267,6 +304,8 @@ pub fn compare(
         None => None,
     };
     let mut builder = Builder {
+        resolve,
+        by_name: locations_by_name,
         conn,
         source,
         kind,
@@ -313,6 +352,8 @@ pub fn compare(
         ..
     } = builder;
     Ok(Plan {
+        fresh_uid: as_new,
+        by_name: locations_by_name,
         kind,
         mode,
         current_id,
@@ -338,20 +379,21 @@ pub fn compare(
     })
 }
 
+/// A firearm's or accessory's name: make and model, then a nickname in quotes.
+pub fn name_of(make: &str, model: &str, nickname: Option<&str>) -> String {
+    let name = format!("{make} {model}").trim().to_owned();
+    match nickname.filter(|nickname| !nickname.is_empty()) {
+        Some(nickname) => format!("{name} \u{201C}{nickname}\u{201D}"),
+        None => name,
+    }
+}
+
 /// The record's name for a heading.
 pub fn describe(map: &Map<String, Value>, kind: Kind) -> String {
     let text = |key: &str| map.get(key).and_then(Value::as_str).unwrap_or("").to_owned();
     match kind {
         Kind::Policy => text("name"),
-        _ => {
-            let mut name = format!("{} {}", text("make"), text("model")).trim().to_owned();
-            if let Some(nickname) = map.get("nickname").and_then(Value::as_str)
-                && !nickname.is_empty()
-            {
-                name = format!("{name} \u{201C}{nickname}\u{201D}");
-            }
-            name
-        }
+        _ => name_of(&text("make"), &text("model"), map.get("nickname").and_then(Value::as_str)),
     }
 }
 
@@ -371,6 +413,8 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
         refusal: None,
     };
     Ok(Plan {
+        fresh_uid: false,
+        by_name: false,
         kind,
         mode: Mode::Changed,
         current_id: Some(id),
@@ -385,6 +429,8 @@ fn not_held(conn: &Connection, kind: Kind, id: i64) -> Result<Plan, CommandError
 }
 
 struct Builder<'a> {
+    resolve: Resolve<'a>,
+    by_name: bool,
     conn: &'a Connection,
     source: &'a Connection,
     kind: Kind,
@@ -435,6 +481,23 @@ impl Builder<'_> {
         backup: &Map<String, Value>,
     ) -> Result<(), CommandError> {
         let Some(current) = current else { return Ok(()) };
+        let mut matched;
+        let mut backup = backup;
+        if self.by_name
+            && let Some(Value::Array(uids)) = backup.get("storageLocationUids")
+        {
+            let mut here = Vec::new();
+            for uid in uids.iter().filter_map(Value::as_str) {
+                if let Some(id) = location_here(self.conn, Some(self.source), uid)? {
+                    here.extend(location_uid(self.conn, id)?);
+                }
+            }
+            here.sort();
+            here.dedup();
+            matched = backup.clone();
+            matched.insert("storageLocationUids".into(), here.into());
+            backup = &matched;
+        }
         for group in groups_of(self.kind) {
             if group.cols.iter().all(|col| current.get(*col) == backup.get(*col)) {
                 continue;
@@ -668,7 +731,7 @@ impl Builder<'_> {
         }
         // The host must be there, and active, to mount on.
         if let Some((kind, uid, name)) = &backup_host {
-            let Some(host_id) = id_by_uid(self.conn, *kind, uid)? else {
+            let Some(host_id) = (self.resolve)(*kind, uid)? else {
                 self.notes.push(format!(
                     "It was mounted on {name}, which is no longer in the collection."
                 ));
@@ -733,7 +796,7 @@ impl Builder<'_> {
         };
         let standing = match &backup_uid {
             None => None,
-            Some(uid) => Some(match id_by_uid(self.conn, Kind::Policy, uid)? {
+            Some(uid) => Some(match (self.resolve)(Kind::Policy, uid)? {
                 Some(id) => Standing::Exists(id),
                 None if ended => Standing::GoneEnded,
                 None => Standing::GoneActive,
@@ -789,7 +852,7 @@ impl Builder<'_> {
         backup_policy: i64,
     ) -> Result<(bool, Option<String>), CommandError> {
         let mut map = record_map(self.source, Kind::Policy, backup_policy)?;
-        locations_by_id(self.conn, Kind::Policy, &mut map)?;
+        locations_by_id(self.conn, self.by_name.then_some(self.source), Kind::Policy, &mut map)?;
         let input: crate::models::insurance_policy::InsurancePolicyInput =
             serde_json::from_value(Value::Object(map)).map_err(|_| {
                 CommandError::new("INTERNAL_ERROR", "That policy couldn't be read from the backup.")
@@ -975,13 +1038,11 @@ fn owner_column(kind: Kind) -> &'static str {
 
 /// A record's `uid` in `conn`, if it is there.
 pub fn uid_of(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>, CommandError> {
-    conn.query_row(
-        &format!("SELECT uid FROM {} WHERE id = :id", table(kind)),
-        named_params! { ":id": id },
-        |row| row.get(0),
-    )
-    .optional()
-    .map_err(CommandError::from_db)
+    conn.prepare_cached(&format!("SELECT uid FROM {} WHERE id = :id", table(kind)))
+        .and_then(|mut stmt| {
+            stmt.query_row(named_params! { ":id": id }, |row| row.get(0)).optional()
+        })
+        .map_err(CommandError::from_db)
 }
 
 /// The id in `conn` of the record with `uid`, if it is there.
@@ -1045,8 +1106,37 @@ fn location_id(conn: &Connection, uid: &str) -> Result<Option<i64>, CommandError
     .map_err(CommandError::from_db)
 }
 
+/// The location here a name stands for: the one whose name is the same once
+/// trimmed and ignoring A to Z case (029 FR-001).
+fn location_id_by_name(conn: &Connection, name: &str) -> Result<Option<i64>, CommandError> {
+    conn.query_row(
+        "SELECT id FROM storage_locations WHERE trim(name) = trim(:name) COLLATE NOCASE",
+        named_params! { ":name": name },
+        |row| row.get(0),
+    )
+    .optional()
+    .map_err(CommandError::from_db)
+}
+
+/// The location here for a uid of the other database: the one with that uid,
+/// else, when `names_from` is the other database, the one with the same name as
+/// the place it names there (032 FR-011).
+pub fn location_here(
+    conn: &Connection,
+    names_from: Option<&Connection>,
+    uid: &str,
+) -> Result<Option<i64>, CommandError> {
+    if let Some(id) = location_id(conn, uid)? {
+        return Ok(Some(id));
+    }
+    match names_from.and_then(|source| location_name(source, uid)) {
+        Some(name) => location_id_by_name(conn, &name),
+        None => Ok(None),
+    }
+}
+
 /// A location's name in `conn`, by its uid.
-fn location_name(conn: &Connection, uid: &str) -> Option<String> {
+pub fn location_name(conn: &Connection, uid: &str) -> Option<String> {
     conn.query_row(
         "SELECT name FROM storage_locations WHERE uid = :uid",
         named_params! { ":uid": uid },
@@ -1093,12 +1183,13 @@ fn locations_by_uid(
 /// with `mark_locations_unrecorded`.
 pub fn locations_by_id(
     conn: &Connection,
+    names_from: Option<&Connection>,
     kind: Kind,
     map: &mut Map<String, Value>,
 ) -> Result<bool, CommandError> {
     if kind != Kind::Policy {
         let id = match map.remove("storageLocationUid") {
-            Some(Value::String(uid)) => location_id(conn, &uid)?,
+            Some(Value::String(uid)) => location_here(conn, names_from, &uid)?,
             _ => None,
         };
         map.insert("storageLocationId".into(), id.map_or(Value::Null, Value::from));
@@ -1107,7 +1198,7 @@ pub fn locations_by_id(
     let mut ids = Vec::new();
     if let Some(Value::Array(uids)) = map.remove("storageLocationUids") {
         for uid in uids.iter().filter_map(Value::as_str) {
-            ids.extend(location_id(conn, uid)?);
+            ids.extend(location_here(conn, names_from, uid)?);
         }
     }
     let unscheduled = map.get("blanketCoverageLimit").is_some_and(|limit| !limit.is_null());

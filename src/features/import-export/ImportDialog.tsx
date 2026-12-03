@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import type { FormEvent } from "react";
+import type { FormEvent, ReactNode } from "react";
 import { useSessionScope } from "../session/sessionScope";
 import { withIdlePaused } from "../session/useIdleActivity";
 import {
@@ -19,8 +19,12 @@ import { mountedStatements } from "../mounts/mountedStatements";
 import { capitalized, countKinds, kindNoun, type RecordCounts } from "../mounts/recordCounts";
 import { recordKey } from "../mounts/recordKey";
 import { accessoryNameText } from "../mounts/recordNames";
+import * as restoreService from "../restore/restoreService";
+import type { RestoreSourceInfo } from "../restore/types";
 import { BlankSpreadsheetDialog } from "./BlankSpreadsheetDialog";
 import { ChosenPathField } from "./ChosenPathField";
+import { ImportDatabaseList } from "./ImportDatabaseList";
+import { ImportSelection } from "./ImportSelection";
 import * as importExportService from "./importExportService";
 import type {
   ChosenPath,
@@ -272,21 +276,104 @@ const SNAPPED_FIELD_LABELS: Partial<Record<SnappedValue["field"], string>> = {
   acquisitionSource: "Acquired from",
 };
 
+type ImportSource = "spreadsheet" | "database";
+
+const CLOSED_NOTE = "The database was closed. Open it again to continue.";
+
+/** "Import from": a spreadsheet's files, or another HoploDex database (032
+ * FR-001, contracts/ui.md "Import dialog"). */
+function SourceChoice({
+  value,
+  onChange,
+  busy,
+}: {
+  value: ImportSource;
+  onChange: (source: ImportSource) => void;
+  busy: boolean;
+}) {
+  return (
+    <SegmentedControl<ImportSource>
+      label="Import from"
+      value={value}
+      onChange={onChange}
+      busy={busy}
+      options={[
+        { value: "spreadsheet", label: "Spreadsheet files" },
+        { value: "database", label: "Another HoploDex database" },
+      ]}
+    />
+  );
+}
+
 /** Import firearm records, without photos or documents, from a spreadsheet (001 US5,
  * FR-019). Failed rows are reported individually without discarding the
  * rest (001 FR-020); rows matching an existing record are resolved one by one
- * or all at once (001 FR-026). */
+ * or all at once (001 FR-026). Or import records, with their photos and
+ * documents, from another HoploDex database (032). */
 export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
+  const scope = useSessionScope();
+  const [source, setSource] = useState<ImportSource>("spreadsheet");
+  const [opened, setOpened] = useState<RestoreSourceInfo | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+
+  // Closing the window starts the next one over (the spreadsheet's flow is
+  // unmounted with it).
+  if (!open && (source !== "spreadsheet" || opened !== null || note !== null)) {
+    setSource("spreadsheet");
+    setOpened(null);
+    setNote(null);
+  }
+
+  // Every source is closed with this window or when the user goes back to
+  // spreadsheets (032 FR-005), and by a lock or sleep, which the backend
+  // announces.
+  useEffect(() => {
+    if (!open || source !== "database") return;
+    const stop = restoreService.onRestoreSourcesClosed(() => {
+      setOpened(null);
+      setNote(CLOSED_NOTE);
+    });
+    return () => {
+      stop();
+      void restoreService.closeRestoreSources(scope).catch(() => undefined);
+    };
+  }, [open, source, scope]);
+
+  function choose(next: ImportSource) {
+    setSource(next);
+    setOpened(null);
+    setNote(null);
+  }
+
+  const choice = (busy: boolean) => <SourceChoice value={source} onChange={choose} busy={busy} />;
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Import from a spreadsheet"
-      description="Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos and documents aren't imported; add them to each record afterwards."
+      title={
+        source === "spreadsheet"
+          ? "Import from a spreadsheet"
+          : opened
+            ? `Import from ${opened.name}`
+            : "Import from another database"
+      }
+      description={
+        source === "spreadsheet"
+          ? "Adds firearms, accessories and insurance policies from CSV or Excel files with the same columns as an export. Photos and documents aren't imported; add them to each record afterwards."
+          : opened
+            ? "Choose what to copy here. Anything mounted on a firearm you choose can come with it. Nothing in the other database is changed."
+            : "Copies firearms, accessories and insurance policies, with their photos and documents, from another HoploDex database. Nothing in that database is changed."
+      }
       size="lg"
       bare
     >
-      <ImportFlow onClose={() => onOpenChange(false)} />
+      {source === "spreadsheet" ? (
+        <ImportFlow onClose={() => onOpenChange(false)} sourceChoice={choice} />
+      ) : opened ? (
+        <ImportSelection source={opened} onClose={() => onOpenChange(false)} />
+      ) : (
+        <ImportDatabaseList sourceChoice={choice} note={note} onOpened={setOpened} />
+      )}
     </Dialog>
   );
 }
@@ -298,7 +385,13 @@ const MAX_IMPORT_FILES = 4;
 const TOO_MANY_FILES =
   "An import takes at most four files: one of firearms, one of accessories, one of insurance policies and one of storage locations. Nothing was added.";
 
-function ImportFlow({ onClose }: { onClose: () => void }) {
+function ImportFlow({
+  onClose,
+  sourceChoice,
+}: {
+  onClose: () => void;
+  sourceChoice: (busy: boolean) => ReactNode;
+}) {
   const sessionScope = useSessionScope();
   const { refresh } = useCollection();
   const notify = useToast();
@@ -470,6 +563,7 @@ function ImportFlow({ onClose }: { onClose: () => void }) {
       <>
         <form className="hd-dialog__form" onSubmit={handleImport} noValidate>
           <div className="hd-dialog__body hd-io-body">
+            {sourceChoice(importing)}
             <ChosenPathField
               label="Spreadsheet file"
               value={

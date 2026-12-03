@@ -945,6 +945,28 @@ impl SessionInner {
         collection: bool,
         change: impl FnOnce(&mut OpenDatabase) -> Result<T, CommandError>,
     ) -> Result<T, CommandError> {
+        self.write_checked_with(id, collection, true, change)
+    }
+
+    /// [`write_open`](Self::write_open) for a trial run that is always rolled
+    /// back (032 `check_import`): the file may be touched while it runs, so it
+    /// is checked first and its fingerprint refreshed after, but the save is
+    /// not recorded as one by this version.
+    pub fn trial_open<T>(
+        &self,
+        id: SessionId,
+        change: impl FnOnce(&OpenDatabase) -> Result<T, CommandError>,
+    ) -> Result<T, CommandError> {
+        self.write_checked_with(id, true, false, |open| change(open))
+    }
+
+    fn write_checked_with<T>(
+        &self,
+        id: SessionId,
+        collection: bool,
+        record_version: bool,
+        change: impl FnOnce(&mut OpenDatabase) -> Result<T, CommandError>,
+    ) -> Result<T, CommandError> {
         let mut guard = self.open_guard_of(id)?;
         let open = guard.as_mut().ok_or_else(CommandError::database_closed)?;
         if collection && open.pending == PendingState::Unresolved {
@@ -973,6 +995,7 @@ impl SessionInner {
         // 008 FR-015: a write that succeeded and changed rows (a trigger's
         // included) is a save by this version.
         if result.is_ok()
+            && record_version
             && !open.storage_lost
             && open.conn.total_changes() != changes_before
             && let Err(err) = db::record_saved_version(&open.conn)

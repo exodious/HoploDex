@@ -163,3 +163,21 @@ tried from the keyring first and then asked for in the native dialog; no source
 holds one. `apply_restore` runs in `write_open` and a savepoint, as the operation
 `RestoreRecords`, so a lock waits for it and a sleep stops it with a rollback.
 See [specs/031-restore-records/research.md](../../specs/031-restore-records/research.md) §7.
+
+## Importing records from another database (032)
+
+`commands/import_database.rs` (`choose_import_database_file`, `open_import_source`,
+`list_import_records`, `check_import`, `apply_import`) is scoped like the restore
+commands, and its source is the same read-only `RestoreSource`, with `origin: other`
+in place of a backup's (`RESTORE_NOT_THIS_DATABASE` does not apply; the open
+database's own file is still refused by identity). `open_import_source` shares
+`commands/restore.rs`'s `open_chosen` (`Opening`): a path in the recent list or one
+`PickKind::ImportDatabase` picked, then the other database's saved passphrase, then
+the native dialog, with the `lock_generation` recheck after `begin`. `check_import`
+and `apply_import` run `services/import_db/apply.rs::run`, which plans the batch
+(policies, then firearms and accessories by mount depth, hosts first) in one
+savepoint, each record in a nested one: a check rolls everything back
+(`Session::trial_open`, which neither saves nor takes the saved version), an apply
+runs in `write_open` as the operation `ImportRecords` and refuses at the first
+refusal, naming the record. See
+[specs/032-import-databases/research.md](../../specs/032-import-databases/research.md).

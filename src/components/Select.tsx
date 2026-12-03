@@ -13,6 +13,8 @@ export interface SelectOption {
   label: string;
   /** Secondary text shown under the label in the open list. */
   detail?: string;
+  /** Shown but not choosable; `detail` can say why. */
+  disabled?: boolean;
 }
 
 export interface SelectProps {
@@ -103,6 +105,7 @@ export function Select({
                 <RadixSelect.Item
                   key={option.value}
                   value={option.value}
+                  disabled={option.disabled}
                   className="hd-select__item"
                 >
                   <span className="hd-select__item-text">

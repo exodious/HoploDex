@@ -22,6 +22,7 @@ use rusqlite::{Connection, OpenFlags};
 
 use crate::commands::CommandError;
 use crate::db::{self, OpenError, cipher};
+use crate::models::restore::Origin;
 use crate::services::backups::{self, CopyError};
 use crate::services::passphrase::Passphrase;
 use crate::services::{disk_space, scratch, secure_delete};
@@ -101,9 +102,20 @@ pub struct RestoreSource {
     made_at: Option<String>,
     size_bytes: u64,
     upgraded: bool,
+    origin: Origin,
+    name: String,
 }
 
 impl RestoreSource {
+    pub fn origin(&self) -> Origin {
+        self.origin
+    }
+
+    /// The file's name without its extension.
+    pub fn name(&self) -> &str {
+        &self.name
+    }
+
     pub fn id(&self) -> u64 {
         self.id
     }
@@ -146,13 +158,13 @@ impl Candidate {
     pub fn check(backup: &Path, open_database: &Path) -> Result<Self, CommandError> {
         let meta = match fs::metadata(backup) {
             Ok(meta) if meta.is_file() => meta,
-            _ => return Err(CommandError::not_found("That backup is no longer there.")),
+            _ => return Err(CommandError::not_found("That file is no longer there.")),
         };
         let file = FileId::of(backup).map_err(|_| CommandError::database_unreadable(backup))?;
         let own = FileId::of(open_database).ok();
         if backups::same_path(backup, open_database) || own.is_some_and(|own| own == file) {
             return Err(CommandError::validation(
-                "That is the open database itself, not a backup of it.",
+                "That is the open database itself.",
                 [("backup".to_string(), "That is the open database itself.".to_string())].into(),
             ));
         }
@@ -170,13 +182,15 @@ impl Candidate {
 
     /// Opens the backup with `passphrase`: `PASSPHRASE_INCORRECT` if it
     /// doesn't open it, and the other refusals of a restore (damaged, newer,
-    /// another database's, in use). `open_database` and `expected_id` are the
-    /// open database's path and database id.
+    /// in use). `open_database` is the open database's path. `expected_id` is
+    /// the open database's id for a backup of it, which a file of another
+    /// database is refused for (031 FR-002); `None` accepts any HoploDex
+    /// database, as an import does (032 research.md §1).
     pub fn open(
         &self,
         passphrase: &Passphrase,
         open_database: &Path,
-        expected_id: &str,
+        expected_id: Option<&str>,
         scratch_dir: &Path,
         cancel: &dyn Fn() -> bool,
         progress: &mut dyn FnMut(Phase, u64, u64),
@@ -185,7 +199,7 @@ impl Candidate {
         let conn = open_read_only(&self.backup, passphrase)?;
         db::check_schema(&conn, open_database).map_err(damaged_or(CommandError::from))?;
         let database_id = db::read_database_id(&conn).map_err(CommandError::from)?;
-        if database_id != expected_id {
+        if expected_id.is_some_and(|expected| database_id != expected) {
             return Err(CommandError::restore_not_this_database());
         }
         let due = db::upgrade::steps_due(&conn, open_database).map_err(OpenError::classify)?;
@@ -221,6 +235,12 @@ impl Candidate {
             made_at,
             size_bytes: self.size_bytes,
             upgraded,
+            origin: if expected_id.is_some() { Origin::Backup } else { Origin::Other },
+            name: self
+                .backup
+                .file_stem()
+                .map(|stem| stem.to_string_lossy().into_owned())
+                .unwrap_or_default(),
         })
     }
 }

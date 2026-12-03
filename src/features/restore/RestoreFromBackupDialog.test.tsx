@@ -77,6 +77,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
       madeAt: BACKUP.madeAt,
       sizeBytes: 1,
       upgraded: false,
+      origin: "backup",
+      name: "Mine",
       closedSourceIds: [],
     });
     vi.mocked(restoreService.compareRestore).mockReset().mockResolvedValue(COMPARISON);
@@ -163,6 +165,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
         madeAt: BACKUP.madeAt,
         sizeBytes: 1,
         upgraded: false,
+        origin: "backup",
+        name: "Mine",
         closedSourceIds: [],
       })
       .mockResolvedValueOnce({
@@ -170,6 +174,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
         madeAt: older.madeAt,
         sizeBytes: 1,
         upgraded: false,
+        origin: "backup",
+        name: "Mine",
         closedSourceIds: [],
       });
     vi.mocked(restoreService.listRestoreDeleted)
@@ -213,6 +219,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
         madeAt: BACKUP.madeAt,
         sizeBytes: 1,
         upgraded: false,
+        origin: "backup",
+        name: "Mine",
         closedSourceIds: [],
       })
       .mockResolvedValueOnce({
@@ -220,6 +228,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
         madeAt: older.madeAt,
         sizeBytes: 1,
         upgraded: false,
+        origin: "backup",
+        name: "Mine",
         closedSourceIds: [1],
       })
       .mockResolvedValueOnce({
@@ -227,6 +237,8 @@ describe("RestoreFromBackupDialog (031 US1)", () => {
         madeAt: BACKUP.madeAt,
         sizeBytes: 1,
         upgraded: false,
+        origin: "backup",
+        name: "Mine",
         closedSourceIds: [],
       });
     vi.mocked(restoreService.listRestoreDeleted).mockResolvedValue({

@@ -4,14 +4,14 @@
 //! mount, so a restore can't save what the form would refuse, and a refusal or
 //! a stop leaves nothing of it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::Value;
 
 use super::compare::{
-    Action, Plan, Standing, id_by_uid, locations_by_id, mark_locations_unrecorded, record_map,
-    table, uid_of,
+    Action, Plan, Resolve, Standing, id_by_uid, locations_by_id, mark_locations_unrecorded,
+    record_map, table, uid_of,
 };
 use crate::commands::{CommandError, accessories, firearms, insurance};
 use crate::models::accessory::AccessoryInput;
@@ -35,8 +35,22 @@ pub fn apply(
     answers: &Answers,
     cancel: &dyn Fn() -> bool,
 ) -> Result<RestoreResult, CommandError> {
+    apply_with(conn, source, plan, chosen, answers, cancel, &|kind, uid| id_by_uid(conn, kind, uid))
+}
+
+/// [`apply`] with the way a source record's identifier is found here, as
+/// [`super::compare::compare_with`] takes it (032 research.md §6).
+pub fn apply_with(
+    conn: &Connection,
+    source: &Connection,
+    plan: &Plan,
+    chosen: &HashSet<String>,
+    answers: &Answers,
+    cancel: &dyn Fn() -> bool,
+    resolve: Resolve,
+) -> Result<RestoreResult, CommandError> {
     check_choices(plan, chosen, answers)?;
-    mounts::atomically(conn, || run(conn, source, plan, chosen, answers, cancel))
+    mounts::atomically(conn, || run(conn, source, plan, chosen, answers, cancel, resolve))
 }
 
 fn invalid(message: &str) -> CommandError {
@@ -100,6 +114,7 @@ fn run(
     chosen: &HashSet<String>,
     answers: &Answers,
     cancel: &dyn Fn() -> bool,
+    resolve: Resolve,
 ) -> Result<RestoreResult, CommandError> {
     let mut counts = BTreeMap::new();
     let deleted = plan.mode == Mode::Deleted;
@@ -111,12 +126,12 @@ fn run(
     };
     let (id, owner) = match (plan.kind, plan.current_id) {
         (Kind::Policy, None) => {
-            let id = restore_policy(conn, source, plan.backup_id, false)?;
+            let id = restore_policy(conn, source, plan.backup_id, false, plan.by_name)?;
             bump(&mut counts, "policy");
             (id, DocumentOwner::Policy(id))
         }
         (Kind::Policy, Some(id)) => {
-            change_policy(conn, plan, chosen, id)?;
+            change_policy(conn, source, plan, chosen, id)?;
             (id, DocumentOwner::Policy(id))
         }
         (kind, None) => {
@@ -131,6 +146,7 @@ fn run(
     if chosen.iter().any(|key| key.starts_with("field:")) {
         bump(&mut counts, "fields");
     }
+    let mut copied: HashMap<String, String> = HashMap::new();
     for (key, action) in &plan.actions {
         if !chosen.contains(key) {
             continue;
@@ -140,11 +156,12 @@ fn run(
         }
         match action {
             Action::Photo(photo) => {
-                copy_photo(conn, source, *photo, owner)?;
+                let (from, stored) = copy_photo(conn, source, *photo, owner, plan.fresh_uid)?;
+                copied.insert(from, stored);
                 bump(&mut counts, "photos");
             }
             Action::Document(document) => {
-                copy_document(conn, source, *document, owner)?;
+                copy_document(conn, source, *document, owner, plan.fresh_uid)?;
                 bump(&mut counts, "documents");
             }
             Action::MountedItem(kind, uid) => {
@@ -177,7 +194,7 @@ fn run(
             Action::Mount(_) if deleted => {
                 // A deleted record's mount: the host is resolved now.
                 if let Action::Mount(Some((kind, uid))) = action
-                    && let Some(host) = id_by_uid(conn, *kind, uid)?
+                    && let Some(host) = resolve(*kind, uid)?
                     && mounts::is_active(conn, record_ref(*kind, host))?
                 {
                     mounts::save_form_mount(
@@ -195,7 +212,7 @@ fn run(
         }
     }
     if plan.kind != Kind::Policy {
-        set_main_photo(conn, source, plan, chosen, id)?;
+        set_main_photo(conn, source, plan, chosen, &copied, id)?;
     }
     Ok(RestoreResult { record_id: id, kind: plan.kind, restored: counts })
 }
@@ -214,7 +231,8 @@ fn coverage_target(
         Standing::GoneEnded => (None, None),
         Standing::GoneActive => match answers.insurance {
             Some(InsuranceAnswer::AlsoRestorePolicy) => {
-                let policy = restore_policy(conn, source, coverage.backup_policy, true)?;
+                let policy =
+                    restore_policy(conn, source, coverage.backup_policy, true, plan.by_name)?;
                 bump(counts, "policy");
                 (Some(policy), coverage.amount)
             }
@@ -225,14 +243,15 @@ fn coverage_target(
 
 /// Makes a policy that is gone again, as the same policy with its documents
 /// (031 FR-016, FR-024).
-fn restore_policy(
+pub(crate) fn restore_policy(
     conn: &Connection,
     source: &Connection,
     backup_policy: i64,
     with_documents: bool,
+    by_name: bool,
 ) -> Result<i64, CommandError> {
     let mut map = record_map(source, Kind::Policy, backup_policy)?;
-    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
+    let unrecorded = locations_by_id(conn, by_name.then_some(source), Kind::Policy, &mut map)?;
     let uid = uid_of(source, Kind::Policy, backup_policy)?.unwrap_or_default();
     let created_at = map.get("createdAt").cloned();
     let input: InsurancePolicyInput = serde_json::from_value(Value::Object(map)).map_err(|_| {
@@ -259,7 +278,7 @@ fn restore_policy(
             })
             .map_err(CommandError::from_db)?;
         for document in documents {
-            copy_document(conn, source, document, DocumentOwner::Policy(policy.id))?;
+            copy_document(conn, source, document, DocumentOwner::Policy(policy.id), false)?;
         }
     }
     Ok(policy.id)
@@ -331,7 +350,7 @@ fn bring_back(
     let mut map = plan.backup.clone();
     // Its storage location is the one here with the backup's uid, else none
     // (029 FR-016).
-    locations_by_id(conn, plan.kind, &mut map)?;
+    locations_by_id(conn, plan.by_name.then_some(source), plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     map.insert("mountedOn".into(), Value::Null);
     if let Some(nickname) = &answers.nickname {
@@ -345,11 +364,15 @@ fn bring_back(
     let id = match plan.kind {
         Kind::Firearm => {
             let input: FirearmInput = parse(map)?;
-            firearms::ops::create_firearm(conn, &input, true, Some(&plan.uid))?.id
+            let uid = (!plan.fresh_uid).then_some(plan.uid.as_str());
+            let excuse = firearms::ops::get_firearm(source, plan.backup_id)?;
+            firearms::ops::create_firearm_excusing(conn, &input, true, uid, Some(&excuse))?.id
         }
         _ => {
             let input: AccessoryInput = parse(map)?;
-            accessories::ops::create_accessory(conn, &input, Some(&plan.uid))?.id
+            let uid = (!plan.fresh_uid).then_some(plan.uid.as_str());
+            let excuse = accessories::ops::get_accessory(source, plan.backup_id)?.accessory;
+            accessories::ops::create_accessory_excusing(conn, &input, uid, Some(&excuse))?.id
         }
     };
     if let Some(created_at) = created_at {
@@ -403,7 +426,7 @@ fn change_record(
     id: i64,
 ) -> Result<(), CommandError> {
     let mut map = overlay(plan, chosen);
-    locations_by_id(conn, plan.kind, &mut map)?;
+    locations_by_id(conn, plan.by_name.then_some(source), plan.kind, &mut map)?;
     set_coverage(&mut map, coverage);
     if let Some(host) = chosen_mount(conn, plan, chosen)? {
         map.insert(
@@ -488,12 +511,13 @@ fn keep_disposition(
 
 fn change_policy(
     conn: &Connection,
+    source: &Connection,
     plan: &Plan,
     chosen: &HashSet<String>,
     id: i64,
 ) -> Result<(), CommandError> {
     let mut map = overlay(plan, chosen);
-    let unrecorded = locations_by_id(conn, Kind::Policy, &mut map)?;
+    let unrecorded = locations_by_id(conn, plan.by_name.then_some(source), Kind::Policy, &mut map)?;
     let input: InsurancePolicyInput = parse(map)?;
     insurance::ops::update_policy(conn, id, &input)?;
     if unrecorded {
@@ -507,7 +531,8 @@ fn copy_photo(
     source: &Connection,
     backup_photo: i64,
     owner: DocumentOwner,
-) -> Result<(), CommandError> {
+    fresh_uid: bool,
+) -> Result<(String, String), CommandError> {
     let row = source
         .query_row(
             "SELECT uid, original_bytes, original_filename, mime_type, thumbnail_bytes,
@@ -527,6 +552,9 @@ fn copy_photo(
         )
         .map_err(CommandError::from_db)?;
     let (uid, bytes, name, mime, thumbnail, sort_order, created_at) = row;
+    // A copy of a record that is here already can't take its photos' identifiers.
+    let source_uid = uid.clone();
+    let uid = if fresh_uid { crate::services::record_id::generate() } else { uid };
     require_room(conn, owner, "photos", "photos", MAX_PHOTOS_PER_RECORD)?;
     require_size("photo", bytes.len() as u64, MAX_PHOTO_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;
@@ -543,7 +571,7 @@ fn copy_photo(
         },
     )
     .map_err(CommandError::from_db)?;
-    Ok(())
+    Ok((source_uid, uid))
 }
 
 fn copy_document(
@@ -551,6 +579,7 @@ fn copy_document(
     source: &Connection,
     backup_document: i64,
     owner: DocumentOwner,
+    fresh_uid: bool,
 ) -> Result<(), CommandError> {
     let (uid, bytes, name, mime, created_at): (String, Vec<u8>, String, String, String) = source
         .query_row(
@@ -560,6 +589,7 @@ fn copy_document(
             |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
         )
         .map_err(CommandError::from_db)?;
+    let uid = if fresh_uid { crate::services::record_id::generate() } else { uid };
     require_room(conn, owner, "document_attachments", "documents", MAX_DOCUMENTS_PER_RECORD)?;
     require_size("document", bytes.len() as u64, MAX_DOCUMENT_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;
@@ -585,9 +615,11 @@ fn set_main_photo(
     source: &Connection,
     plan: &Plan,
     chosen: &HashSet<String>,
+    copied: &HashMap<String, String>,
     id: i64,
 ) -> Result<(), CommandError> {
     let table = table(plan.kind);
+    let column = if plan.kind == Kind::Accessory { "accessory_id" } else { "firearm_id" };
     let wanted: Option<String> = if plan.mode == Mode::Deleted {
         source
             .query_row(
@@ -607,16 +639,18 @@ fn set_main_photo(
         })
     };
     if let Some(uid) = wanted {
+        let uid = copied.get(&uid).unwrap_or(&uid);
         conn.execute(
             &format!(
-                "UPDATE {table} SET thumbnail_photo_id = (SELECT id FROM photos WHERE uid = :uid)
-                 WHERE id = :id AND EXISTS (SELECT 1 FROM photos WHERE uid = :uid)"
+                "UPDATE {table} SET thumbnail_photo_id = (
+                     SELECT id FROM photos WHERE uid = :uid AND {column} = :id)
+                 WHERE id = :id AND EXISTS (
+                     SELECT 1 FROM photos WHERE uid = :uid AND {column} = :id)"
             ),
             named_params! { ":uid": uid, ":id": id },
         )
         .map_err(CommandError::from_db)?;
     }
-    let column = if plan.kind == Kind::Accessory { "accessory_id" } else { "firearm_id" };
     conn.execute(&first_photo_sql(table, column), named_params! { ":id": id })
         .map_err(CommandError::from_db)?;
     Ok(())

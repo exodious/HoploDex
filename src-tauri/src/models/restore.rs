@@ -3,11 +3,23 @@
 
 use serde::Serialize;
 
-/// A backup opened as a restore source.
+/// What a source is: a backup of the open database (031) or any other HoploDex
+/// database (032 FR-002).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Origin {
+    Backup,
+    Other,
+}
+
+/// A backup, or another database, opened as a restore source.
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RestoreSourceInfo {
     pub source_id: u64,
+    pub origin: Origin,
+    /// The file name without its extension, for the page to show; never logged.
+    pub name: String,
     /// When it was made, `YYYY-MM-DDTHH:MM:SS`, if known.
     pub made_at: Option<String>,
     pub size_bytes: u64,
@@ -19,7 +31,7 @@ pub struct RestoreSourceInfo {
 }
 
 /// What a restore is about.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
     Firearm,

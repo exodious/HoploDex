@@ -248,3 +248,15 @@ recorded" by `mark_locations_unrecorded` after its save). A changed record keeps
 its location, so `storageLocationUid` is among the columns no group names, while
 a policy's `coversEveryStorageLocation` and `storageLocationUids` travel with its
 "Unscheduled coverage" group.
+
+`services/import_db/` (032) is that reuse: `mod.rs` lists and searches a source
+(`list`: counts, rows by label with their mounted items, `hide_here`), `matching.rs`
+matches a source record against what is here (`import_matching`'s identifier and
+serial rules, accessories by `uid`) and says whether Add as new is allowed, and
+`apply.rs` runs a batch through 031's `compare_with` and `apply_with` with a
+resolver for what is chosen (`Resolve`), a fresh `uid` for Add as new, and the
+mounts, policy answers and entry-text snapping a batch needs. A location is matched
+by uid and, for an import only (`Plan.by_name`, `compare::location_here`), then by
+name, trimmed and ignoring case; none is created, and the check's and the result's
+notes name each record or policy that arrived without its place (032 FR-021). The
+wire shapes are `models/import_database.rs`.

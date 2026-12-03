@@ -9,6 +9,7 @@ pub mod document_types;
 pub mod entry_text;
 pub mod file_swap;
 pub mod helper;
+pub mod import_db;
 pub mod import_matching;
 pub mod import_reader;
 pub mod import_template;

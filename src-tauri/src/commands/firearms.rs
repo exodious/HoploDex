@@ -692,8 +692,23 @@ pub mod ops {
         confirmed_warnings: bool,
         uid: Option<&str>,
     ) -> Result<Firearm, CommandError> {
+        create_firearm_excusing(conn, input, confirmed_warnings, uid, None)
+    }
+
+    /// [`create_firearm`] where `excuse`, when given, is a record whose
+    /// entry-text values the save is excused from the entry rules for: an
+    /// import brings a record from another database whole, and a value that
+    /// database accepted and the rules since refused is not for the user to fix
+    /// here (032 FR-013; as 031 research.md §6 does for an edit).
+    pub fn create_firearm_excusing(
+        conn: &Connection,
+        input: &FirearmInput,
+        confirmed_warnings: bool,
+        uid: Option<&str>,
+        excuse: Option<&Firearm>,
+    ) -> Result<Firearm, CommandError> {
         let input = &input.normalized();
-        validate_firearm_input(input, None)?;
+        validate_firearm_input(input, excuse)?;
         check_fields_apply(conn, input)?;
         check_registration_class(conn, input)?;
         check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
