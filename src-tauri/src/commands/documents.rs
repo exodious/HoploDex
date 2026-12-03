@@ -539,13 +539,16 @@ pub fn portal_open(
     use zbus::{MatchRule, Message};
 
     let file = std::fs::File::open(copy).map_err(|e| OpenFailure::Other(format!("{e}")))?;
-    let no_app = |what: &str, err: &dyn std::fmt::Display| {
-        log::warn!("the OpenURI portal: {what}: {err}");
+    // The error's name only: the portal's message can name the file, which is
+    // named after the document (logging.rs).
+    let no_app = |what: &str, err: &zbus::Error| {
+        log::warn!("the OpenURI portal: {what}: {}", crate::logging::portal_error(err));
         OpenFailure::NoApp
     };
     let bus = Blocking::from(connection.clone());
     let Some(name) = connection.unique_name() else {
-        return Err(no_app("no unique name", &"the connection has none"));
+        log::warn!("the OpenURI portal: no unique name: the connection has none");
+        return Err(OpenFailure::NoApp);
     };
     let token = format!("hoplodex_{}", crate::db::random_hex(8).unwrap_or_default());
     let handle = format!(
@@ -592,13 +595,7 @@ pub fn portal_open(
         ("writable", Value::from(false)),
     ]);
     let fd = OwnedFd::from(std::os::fd::OwnedFd::from(file));
-    portal.call_method("OpenFile", &("", fd, options)).map_err(|err| match &err {
-        // The error's name only: the portal's message can name the file,
-        // which is named after the document (logging.rs).
-        zbus::Error::MethodError(name, _, _) => no_app("OpenFile", name),
-        zbus::Error::FDO(fdo) => no_app("OpenFile", &zbus::DBusError::name(fdo.as_ref())),
-        other => no_app("OpenFile", other),
-    })?;
+    portal.call_method("OpenFile", &("", fd, options)).map_err(|err| no_app("OpenFile", &err))?;
 
     // 3. The answer.
     let answered = answer.recv_timeout(timeout);

@@ -483,7 +483,7 @@ mod portals {
     use std::collections::HashMap;
     use std::sync::atomic::{AtomicBool, Ordering};
 
-    use hoplodex_lib::commands::documents::portal_open_directory;
+    use hoplodex_lib::commands::documents::{portal_open, portal_open_directory};
     use hoplodex_lib::services::keyring::portal::{
         DesktopPortal, SecretPortal, secret_portal_available,
     };
@@ -584,6 +584,15 @@ mod portals {
             }
             OwnedObjectPath::try_from("/request").map_err(|err| fdo::Error::Failed(err.to_string()))
         }
+
+        async fn open_file(
+            &self,
+            _parent_window: String,
+            _fd: OwnedFd,
+            _options: HashMap<String, OwnedValue>,
+        ) -> fdo::Result<OwnedObjectPath> {
+            Err(fdo::Error::Failed(REFUSAL.to_owned()))
+        }
     }
 
     #[test]
@@ -651,6 +660,35 @@ mod portals {
         let connection = zbus::block_on(zbus::Connection::session()).unwrap();
         portal_open_directory(&connection, &shown).unwrap();
         assert!(portal_open_directory(&connection, &shown).is_err());
+    }
+
+    /// 013 FR-016: a refused `OpenFile` is logged by the error's name, through
+    /// the same helper as the other portal calls (#280).
+    #[test]
+    fn a_refused_open_file_is_logged_by_name_only() {
+        let Some(root) = std::env::var_os(CHILD) else {
+            let bus = Bus::start();
+            let _desktop =
+                bus.serve(DESKTOP, DESKTOP_PATH, OpenUri { accepted: AtomicBool::new(false) });
+            let (_dir, folder, stderr) = in_a_child_with_env(
+                "portals::a_refused_open_file_is_logged_by_name_only",
+                true,
+                &[("DBUS_SESSION_BUS_ADDRESS", bus.address())],
+            );
+            let text = log_text(&folder.join(file::FOLDER));
+            let line = format!("[WARN] the OpenURI portal: OpenFile: {FAILED}\n");
+            assert!(text.contains(&line), "no {line:?} in:\n{text}");
+            assert!(!text.contains("PLANTED"), "{text}");
+            assert!(!stderr.contains("PLANTED"), "{stderr}");
+            return;
+        };
+        let root = PathBuf::from(root);
+        logging::init_with(None, Some("on".into()));
+        logging::start(Some(root.join(file::FOLDER)), None);
+        let copy = root.join("FILE-PLANTED");
+        fs::write(&copy, "").unwrap();
+        let connection = zbus::block_on(zbus::Connection::session()).unwrap();
+        assert!(portal_open(&connection, &copy, std::time::Duration::from_secs(1)).is_err());
     }
 
     /// 013 FR-016: what the portal says when it won't give its version stays out.
