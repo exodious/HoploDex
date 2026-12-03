@@ -133,7 +133,7 @@ fn a_place_here_with_the_same_name_is_matched() {
 }
 
 // 029 FR-016: the uid is tried first, so a copy of this database keeps the place
-// even when another place here has the name.
+// even when this place was renamed and another place here has the copy's name.
 #[test]
 fn a_copy_of_this_database_keeps_the_place_by_its_uid() {
     let world = World::new();
@@ -148,12 +148,16 @@ fn a_copy_of_this_database_keeps_the_place_by_its_uid() {
         .unwrap();
     let copy = world.dir.path().join("Copy of mine.hoplodex");
     fs::copy(world.path(), &copy).unwrap();
-    // The serial here moves on, so the copy is not a duplicate of it.
-    world
+    // The serial here moves on, so the copy is not a duplicate of it, and the
+    // place is renamed while another place takes its old name: only the uid
+    // still leads the copy to the original place.
+    let decoy = world
         .session
         .write(world.id(), |conn| {
             conn.execute("UPDATE firearms SET serial_number = 'Z9' WHERE id = ?1", [colt]).unwrap();
-            Ok(())
+            conn.execute("UPDATE storage_locations SET name = 'Safe room' WHERE id = ?1", [safe])
+                .unwrap();
+            Ok(location(conn, "Home safe"))
         })
         .unwrap();
     world.session.hold_pick(world.id(), PickKind::ImportDatabase, copy.clone()).unwrap();
@@ -182,7 +186,20 @@ fn a_copy_of_this_database_keeps_the_place_by_its_uid() {
                 .unwrap())
         })
         .unwrap();
-    assert_eq!(in_safe, 2, "the original and the copy are both in Home safe");
+    assert_eq!(in_safe, 2, "the original and the copy are both in the place the uid names");
+    let in_decoy: i64 = world
+        .session
+        .read(world.id(), |conn| {
+            Ok(conn
+                .query_row(
+                    "SELECT count(*) FROM firearms WHERE storage_location_id = ?1",
+                    [decoy],
+                    |r| r.get(0),
+                )
+                .unwrap())
+        })
+        .unwrap();
+    assert_eq!(in_decoy, 0, "the place with the copy's old name is not used");
     assert!(result.notes.iter().all(|note| !note.contains("no location")), "{:?}", result.notes);
 }
 
