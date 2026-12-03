@@ -138,6 +138,28 @@ worker at a time there by default; setting `HOPLODEX_E2E_WORKERS` higher brings 
 The harness self-heals after an interrupted prior run,
 killing anything left over on a worker's port before launching the app.
 
+### The OS's notices on Linux
+
+`locking.e2e.ts` sends the app the OS's sleep, shutdown and screen-lock
+notices. On Linux, `wdio.conf.ts` gives that file's worker a private system
+bus and session bus of its own (`e2e/support/osEvents.ts`), with
+python-dbusmock stand-ins on them: logind on the system bus, with a session
+(`c1`) whose own path its `GetSession("auto")` answers and from which the
+session's signals come, as real logind sends them (never from
+`session/auto`), and `org.gnome.ScreenSaver` and `org.freedesktop.ScreenSaver`
+on the session bus. The app is started with
+`DBUS_SYSTEM_BUS_ADDRESS` and `DBUS_SESSION_BUS_ADDRESS` pointing at them, so
+its own listener (`src-tauri/src/platform/linux.rs`) reads what the specs send,
+and nothing reaches the container's or the host's buses. The specs send
+`PrepareForSleep`, `PrepareForShutdown`, the session's `Lock` and `Unlock`, its
+`LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
+inhibitors, and take the session and the screen savers away to show the
+screen-lock setting unavailable. The Flatpak check uses the same module on its
+own buses. These journeys skip on Windows and macOS, and every other spec file
+keeps the buses it was started with. A host needs `dbus-daemon` and
+python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
+both.
+
 ## The crash check
 
 A crash of one of the app's processes fails the spec file it happens in, even

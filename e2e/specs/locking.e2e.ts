@@ -1,7 +1,20 @@
 import fs from "node:fs";
 import path from "node:path";
 import { appPid, killApp, relaunchApp, waitForAppToQuit } from "../support/app";
+import { logMark, waitForLog } from "../support/dialogInput";
 import { sendLogOutQuitEvent, skipWithoutMacInput } from "../support/macInput";
+import {
+  addLogindSession,
+  emitActiveChanged,
+  emitPrepareForShutdown,
+  emitPrepareForSleep,
+  emitSessionLock,
+  holdsInhibitor,
+  removeLogindSession,
+  setLockedHint,
+  startScreenSavers,
+  stopScreenSavers,
+} from "../support/osEvents";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
 import { sandboxPath, seedCollection } from "../support/sandbox";
 import {
@@ -24,12 +37,17 @@ import {
   fieldValue,
   goTo,
   invokeCommand,
+  isFieldDisabled,
   openFirearm,
+  passphraseLog,
   scratchDocuments,
   selectChooserRow,
   selectOption,
   selectedChooserRow,
   submitPassphrase,
+  switchDatabase,
+  toggle,
+  unlock,
   waitForChooser,
   waitForCollection,
   windowIsFullScreen,
@@ -66,6 +84,49 @@ async function pressLockShortcut() {
 
 function pendingQuestion(): Promise<string> {
   return dialogTitled(`Unsaved changes to ${LABEL}`);
+}
+
+// The OS's notices (003 FR-007, FR-037 to FR-039) come from stand-ins for
+// logind and the screen savers on private buses, which wdio.conf.ts starts for
+// this file on Linux only (support/osEvents.ts).
+const NOTICES = "Notices";
+const noticed = {
+  make: "Noticed",
+  model: "One",
+  caliber: "9mm",
+  type: "Handgun" as const,
+  serial: "NT-1",
+};
+const SCREEN_LOCK = "Lock when the computer's screen locks";
+
+/** Skips a test of the OS's notices where nothing stands in for them. */
+function skipWithoutOsEvents(context: Mocha.Context) {
+  if (process.platform !== "linux") context.skip();
+}
+
+/** Waits for the chooser that a notice's lock shows, saying it locked. */
+async function waitForNoticeLock(what: string) {
+  await browser.waitUntil(() => $(".hd-chooser__title").isExisting(), {
+    timeout: 10000,
+    timeoutMsg: `${what} never locked the database`,
+  });
+  await waitForChooser();
+  expect(await chooserSays(`HoploDex locked “${NOTICES}”.`)).toBe(true);
+}
+
+/** At the open after a lock: the pending changes of the noticed firearm's edit
+ * form are offered, resumed with `notes`, then discarded. */
+async function resumeNoticedNotes(notes: string) {
+  expect(
+    await dialogTitled(`Unsaved changes to ${noticed.make} ${noticed.model} (edit)`),
+  ).toContain("Your changes were kept.");
+  await clickButton("Resume editing");
+  await dialogTitled(`Edit ${noticed.make} ${noticed.model}`);
+  expect(await fieldValue("Notes")).toBe(notes);
+  await clickButton("Cancel");
+  await $('[role="alertdialog"]*=Discard changes?').waitForExist({ timeout: 5000 });
+  await clickButton("Discard");
+  await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
 }
 
 describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", () => {
@@ -239,6 +300,127 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await dialogTitled(`Edit ${firearm.make} ${firearm.model}`);
     expect(await fieldValue("Notes")).toBe("typed before the log out");
     await clickButton("Cancel");
+  });
+
+  it("003 US6-4a, 003 FR-037, 003 FR-039: logind's PrepareForSleep locks at once with the idle lock on, keeping a form's unsaved input, and lets go of the sleep inhibitor (Linux)", async function () {
+    skipWithoutOsEvents(this);
+    await waitForChooser();
+    await createDatabase({ folder, name: NOTICES });
+    // The idle lock is on, as in every new database, and too long to lock first.
+    await invokeCommand("update_lock_settings", {
+      idleEnabled: true,
+      idleMinutes: 240,
+      onScreenLock: false,
+    });
+    await addFirearm(noticed);
+    await editNotes("typed before the sleep");
+    expect(holdsInhibitor("sleep")).toBe(true);
+
+    emitPrepareForSleep(true);
+    await waitForNoticeLock("PrepareForSleep");
+    // The lock done, the app lets the sleep go ahead, and only the sleep.
+    await browser.waitUntil(() => !holdsInhibitor("sleep"), {
+      timeout: 10000,
+      timeoutMsg: "the sleep inhibitor was never let go",
+    });
+    expect(holdsInhibitor("shutdown")).toBe(true);
+    emitPrepareForSleep(false);
+    await browser.waitUntil(() => holdsInhibitor("sleep"), {
+      timeout: 10000,
+      timeoutMsg: "the sleep inhibitor was not taken again after waking",
+    });
+
+    await submitPassphrase(E2E_PASSPHRASE);
+    await resumeNoticedNotes("typed before the sleep");
+  });
+
+  it("003 US6-4d, 003 FR-038: with locking on a screen lock turned on, each way the OS reports one locks: logind's Lock signal, its LockedHint and the screen saver's ActiveChanged (Linux)", async function () {
+    skipWithoutOsEvents(this);
+    // The sleep journey above left the database open.
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await isFieldDisabled(SCREEN_LOCK)).toBe(false);
+    await toggle(SCREEN_LOCK);
+    await clickButton("Save");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+
+    const reports: [string, (locked: boolean) => void][] = [
+      ["logind's Lock", emitSessionLock],
+      ["logind's LockedHint", setLockedHint],
+      ["the screen saver's ActiveChanged", (locked) => emitActiveChanged(locked)],
+    ];
+    for (const [what, report] of reports) {
+      report(true);
+      await waitForNoticeLock(what);
+      report(false);
+      await unlock(E2E_PASSPHRASE);
+    }
+  });
+
+  it("003 US6-6a, 003 FR-039: logind's PrepareForShutdown ends the app, keeping the open form's input as pending changes for the next open (Linux)", async function () {
+    skipWithoutOsEvents(this);
+    // The screen-lock journey above left the database open.
+    await openFirearm(`${noticed.make} ${noticed.model}`);
+    await editNotes("typed before the shutdown");
+
+    emitPrepareForShutdown(true);
+    await waitForAppToQuit(20000);
+
+    await relaunchApp();
+    await submitPassphrase(E2E_PASSPHRASE);
+    await resumeNoticedNotes("typed before the shutdown");
+    await switchDatabase();
+  });
+
+  it("003 FR-007: a sleep or a screen lock takes the native passphrase dialog down, with nothing submitted (Linux)", async function () {
+    skipWithoutOsEvents(this);
+    // The real dialog, which waits for keys nobody presses (passphrase-dialog.e2e.ts).
+    process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG = "native";
+    try {
+      await relaunchApp();
+      const notices: [string, (starting: boolean) => void][] = [
+        ["PrepareForSleep", emitPrepareForSleep],
+        ["ActiveChanged", (active) => emitActiveChanged(active)],
+      ];
+      for (const [what, notice] of notices) {
+        await waitForChooser();
+        const mark = logMark();
+        await $(".hd-db-row--selected button[type=submit]").click();
+        await waitForLog(mark, (l) => "shown" in l, "the open dialog's field taking the focus");
+        const shown = logMark();
+        notice(true);
+        await waitForLog(shown, (l) => "closed" in l, `${what} taking the dialog down`);
+        notice(false);
+        // Closed and nothing else: no answer reached the open.
+        expect(passphraseLog().slice(shown)).toEqual([{ closed: true }]);
+        expect(await $('nav[aria-label="Sections"]').isExisting()).toBe(false);
+      }
+    } finally {
+      delete process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG;
+      await relaunchApp();
+    }
+  });
+
+  it("003 US6-4e, 003 FR-038: with no screen saver and no logind session, Database settings shows the screen-lock option unavailable (Linux)", async function () {
+    skipWithoutOsEvents(this);
+    await stopScreenSavers();
+    removeLogindSession();
+    try {
+      await relaunchApp();
+      await unlock(E2E_PASSPHRASE);
+      await chooseMenuItem("button.hd-db-menu", "Database settings…");
+      await $('[role="dialog"]').waitForExist();
+      expect(await isFieldDisabled(SCREEN_LOCK)).toBe(true);
+      expect(
+        await browser.execute(() => document.querySelector('[role="dialog"]')?.textContent ?? ""),
+      ).toContain("Not available: this computer doesn't tell applications when the screen locks.");
+      await clickButton("Cancel");
+      await switchDatabase();
+    } finally {
+      await startScreenSavers();
+      addLogindSession();
+      await relaunchApp();
+    }
   });
 });
 

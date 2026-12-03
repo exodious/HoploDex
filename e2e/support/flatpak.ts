@@ -1,13 +1,22 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 // A type only: app.ts imports this module (its default launcher under
 // HOPLODEX_E2E_FLATPAK=1), so nothing here may import app.ts at run time, nor
 // sandbox.ts or build.ts, which import it (011 research.md §16).
 import type { Launcher } from "./app";
+import {
+  type Mock,
+  type MockSpec,
+  nameHasOwner,
+  startOsEvents,
+  startMock as startMockIn,
+  stopMock,
+  stopOsEvents,
+  waitForName,
+} from "./osEvents";
 
 /**
  * The automated Flatpak check's support (011 FR-021, 011 SC-007; 011
@@ -430,12 +439,6 @@ export function installedOrigin(): string {
 // The run: the throwaway home, the buses and the stand-in services
 // ---------------------------------------------------------------------------
 
-interface Mock {
-  /** The bus name it owns. */
-  name: string;
-  process: ChildProcess;
-}
-
 interface FlatpakRun {
   home: string;
   documents: string;
@@ -443,9 +446,9 @@ interface FlatpakRun {
   /** Where the real keyring's data and runtime folders are: beside the home, in
    * the run's sandbox, and gone with it. */
   keyringDir: string;
+  /** The run's private session bus (support/osEvents.ts's, beside its logind and
+   * screen-saver stand-ins). */
   sessionBus: { address: string; pid: number };
-  logind: Mock;
-  screenSavers: Mock[];
   /** The real Secret Service (a headless gnome-keyring-daemon), kept on the bus
    * for the whole run: the app never talks to it (011 FR-006), and the checks
    * show the shipped permissions are refused its name while it owns it (011
@@ -472,44 +475,9 @@ export function currentRun(): FlatpakRun {
   return run;
 }
 
-/** Runs `gdbus` against the bus at `address`; throws on a failure. */
-function gdbus(address: string, args: string[]): string {
-  const result = spawnSync("gdbus", ["call", "--address", address, ...args], { encoding: "utf-8" });
-  if (result.status !== 0) {
-    throw new Error(
-      `gdbus ${args.join(" ")} failed: ${result.stderr.trim() || result.stdout.trim()}`,
-    );
-  }
-  return result.stdout.trim();
-}
-
-function nameHasOwner(address: string, name: string): boolean {
-  try {
-    return gdbus(address, [
-      "--dest",
-      "org.freedesktop.DBus",
-      "--object-path",
-      "/org/freedesktop/DBus",
-      "--method",
-      "org.freedesktop.DBus.NameHasOwner",
-      name,
-    ]).includes("true");
-  } catch {
-    return false;
-  }
-}
-
-interface MockSpec {
-  bus: "system" | "session";
-  address: string;
-  name: string;
-  /** A dbusmock template (a built-in name or the path of a template file), or
-   * the object's path and interface. */
-  template?: string;
-  /** The template's parameters (`python3 -m dbusmock -p`). */
-  parameters?: Record<string, string>;
-  path?: string;
-  iface?: string;
+/** Starts a python-dbusmock stand-in, logging to flatpak/out/check/. */
+function startMock(spec: MockSpec): Promise<Mock> {
+  return startMockIn(spec, ensureLogDir());
 }
 
 /** The scripted OpenURI portal's template (scripts/flatpak/openuri_mock.py). */
@@ -520,32 +488,6 @@ const KEYRING_DAEMON = path.join(repoRoot, "scripts", "flatpak", "keyring-daemon
 /** What the scripted OpenURI portal writes about each `OpenFile` it gets, one
  * JSON object a line (flatpak/out/check/openuri.log). */
 export const OPENURI_LOG = path.join(CHECK_LOG_DIR, "openuri.log");
-
-/** Starts a python-dbusmock stand-in owning `spec.name`, logging to
- * flatpak/out/check/, and waits until the bus says it does. */
-async function startMock(spec: MockSpec): Promise<Mock> {
-  if (nameHasOwner(spec.address, spec.name)) {
-    throw new Error(
-      `${spec.name} already has an owner on the ${spec.bus} bus; stop the other stand-in first`,
-    );
-  }
-  const fd = fs.openSync(path.join(ensureLogDir(), `standin-${spec.name}.log`), "w");
-  const args = [
-    "-m",
-    "dbusmock",
-    spec.bus === "system" ? "--system" : "--session",
-    ...(spec.template
-      ? ["-t", spec.template]
-      : [spec.name, spec.path as string, spec.iface as string]),
-    ...(spec.parameters ? ["-p", JSON.stringify(spec.parameters)] : []),
-  ];
-  const env = { ...process.env };
-  env[spec.bus === "system" ? "DBUS_SYSTEM_BUS_ADDRESS" : "DBUS_SESSION_BUS_ADDRESS"] =
-    spec.address;
-  const child = spawn("python3", args, { env, stdio: ["ignore", fd, fd] });
-  fs.closeSync(fd);
-  return waitForName(spec, child);
-}
 
 /**
  * The stand-in desktop portal's template parameters (scripts/flatpak/openuri_mock.py):
@@ -603,106 +545,14 @@ async function startKeyring(run: FlatpakRun): Promise<Mock> {
   if (nameHasOwner(run.sessionBus.address, name)) {
     throw new Error(`${name} already has an owner on the run's session bus`);
   }
-  const fd = fs.openSync(path.join(ensureLogDir(), `standin-${name}.log`), "w");
+  const log = path.join(ensureLogDir(), `standin-${name}.log`);
+  const fd = fs.openSync(log, "w");
   const child = spawn(KEYRING_DAEMON, [run.sessionBus.address, run.keyringDir], {
     env: { ...process.env, HOPLODEX_FLATPAK_CHECK: "1" },
     stdio: ["ignore", fd, fd],
   });
   fs.closeSync(fd);
-  return waitForName({ bus: "session", address: run.sessionBus.address, name }, child);
-}
-
-/** Waits until the bus says `child` owns `spec.name`; kills it and throws when it
- * exits first or never does. */
-async function waitForName(
-  spec: Pick<MockSpec, "bus" | "address" | "name">,
-  child: ChildProcess,
-): Promise<Mock> {
-  const deadline = Date.now() + 15000;
-  for (;;) {
-    if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error(
-        `the ${spec.name} stand-in exited at start; see flatpak/out/check/standin-${spec.name}.log`,
-      );
-    }
-    if (nameHasOwner(spec.address, spec.name)) return { name: spec.name, process: child };
-    if (Date.now() > deadline) {
-      child.kill("SIGKILL");
-      throw new Error(`the ${spec.name} stand-in never took its name`);
-    }
-    await sleep(50);
-  }
-}
-
-async function stopMock(mock: Mock | undefined): Promise<void> {
-  if (!mock) return;
-  const child = mock.process;
-  if (child.exitCode !== null || child.signalCode !== null) return;
-  const exited = new Promise<void>((resolve) => child.once("exit", () => resolve()));
-  child.kill("SIGTERM");
-  const timer = setTimeout(() => child.kill("SIGKILL"), 3000);
-  await exited;
-  clearTimeout(timer);
-}
-
-const SCREEN_SAVERS = [
-  { name: "org.gnome.ScreenSaver", path: "/org/gnome/ScreenSaver" },
-  // platform/linux.rs listens to either name.
-  { name: "org.freedesktop.ScreenSaver", path: "/org/freedesktop/ScreenSaver" },
-] as const;
-
-/**
- * A private session bus for the run, with no service activation of the
- * container's own (the container's gnome-keyring would otherwise answer for
- * `org.freedesktop.secrets` once the stand-in is stopped) except Flatpak's two:
- * the session helper and the Flatpak portal, which WebKit's own sandbox asks
- * for (`flatpak-spawn --sandbox`, 011 research.md §9).
- */
-function startSessionBus(busDir: string): { address: string; pid: number } {
-  const services = path.join(busDir, "services");
-  fs.mkdirSync(services, { recursive: true });
-  for (const file of [
-    "org.freedesktop.Flatpak.service",
-    "org.freedesktop.portal.Flatpak.service",
-  ]) {
-    const source = path.join("/usr/share/dbus-1/services", file);
-    if (!fs.existsSync(source)) continue;
-    const text = fs.readFileSync(source, "utf-8").replace(/^SystemdService=.*\n/m, "");
-    fs.writeFileSync(path.join(services, file), text);
-  }
-  const socket = path.join(busDir, "session_bus_socket");
-  fs.writeFileSync(
-    path.join(busDir, "session.conf"),
-    `<!DOCTYPE busconfig PUBLIC "-//freedesktop//DTD D-Bus Bus Configuration 1.0//EN"
-  "http://www.freedesktop.org/standards/dbus/1.0/busconfig.dtd">
-<busconfig>
-  <type>session</type>
-  <listen>unix:path=${socket}</listen>
-  <servicedir>${services}</servicedir>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*" eavesdrop="true"/>
-    <allow eavesdrop="true"/>
-    <allow own="*"/>
-  </policy>
-</busconfig>
-`,
-  );
-  const result = spawnSync(
-    "dbus-daemon",
-    [
-      `--config-file=${path.join(busDir, "session.conf")}`,
-      "--fork",
-      "--print-address=1",
-      "--print-pid=1",
-    ],
-    { encoding: "utf-8" },
-  );
-  const [address, pid] = result.stdout.split("\n");
-  if (result.status !== 0 || !address || !/^\d+$/.test(pid ?? "")) {
-    throw new Error(`could not start the run's session bus: ${result.stderr}`);
-  }
-  return { address, pid: Number(pid) };
+  return waitForName({ bus: "session", address: run.sessionBus.address, name }, child, log);
 }
 
 export interface StartRunOptions {
@@ -716,9 +566,9 @@ export interface StartRunOptions {
 /**
  * Starts the run: its throwaway home (with a `user-dirs.dirs` naming a
  * Documents folder inside it), the private session bus, and the stand-in
- * services: logind on env.sh's private system bus (with a `session/auto`
- * object), and `org.gnome.ScreenSaver`, `org.freedesktop.ScreenSaver`,
- * `org.freedesktop.secrets` (the real daemon, which the Flatpak must never use or be
+ * services: logind on env.sh's private system bus (with the session its
+ * `GetSession("auto")` answers), and `org.gnome.ScreenSaver`, `org.freedesktop.ScreenSaver` (both
+ * support/osEvents.ts's), `org.freedesktop.secrets` (the real daemon, which the Flatpak must never use or be
  * granted) and `org.freedesktop.portal.Desktop` (OpenURI and the Secret portal, whose
  * key for the run is `secretKey`) on the session bus. Then reads the Documents folder inside the sandbox and points this
  * process's `HOPLODEX_E2E_*` variables at the paths the app will see, so a
@@ -748,16 +598,24 @@ export async function startFlatpakRun(options: StartRunOptions): Promise<Flatpak
   // reads its keyring file back (keyringEntries). A real portal's is 64 random bytes.
   const secretKey = randomBytes(32).toString("hex");
 
-  const system = process.env.DBUS_SYSTEM_BUS_ADDRESS as string;
-  const sessionBus = startSessionBus(busDir);
+  // The session bus may activate only Flatpak's own two services: the session
+  // helper and the Flatpak portal, which WebKit's own sandbox asks for
+  // (`flatpak-spawn --sandbox`, 011 research.md §9). Not the container's
+  // gnome-keyring, which would otherwise answer for `org.freedesktop.secrets`
+  // once the stand-in is stopped.
+  const events = await startOsEvents({
+    dir: busDir,
+    logDir: ensureLogDir(),
+    systemBus: process.env.DBUS_SYSTEM_BUS_ADDRESS as string,
+    sessionServices: ["org.freedesktop.Flatpak.service", "org.freedesktop.portal.Flatpak.service"],
+    screenSavers: options.screenSavers,
+  });
   const run: FlatpakRun = {
     home,
     documents: path.join(home, "Documents"),
     busDir,
     keyringDir,
-    sessionBus,
-    logind: undefined as unknown as Mock,
-    screenSavers: [],
+    sessionBus: events.session,
     secrets: undefined,
     portal: undefined,
     secretKey,
@@ -766,14 +624,6 @@ export async function startFlatpakRun(options: StartRunOptions): Promise<Flatpak
   };
   globals[stateKey] = run;
   try {
-    run.logind = await startMock({
-      bus: "system",
-      address: system,
-      name: "org.freedesktop.login1",
-      template: "logind",
-    });
-    addLogindSession();
-    if (options.screenSavers !== false) await startScreenSavers();
     run.secrets = await startKeyring(run);
     // The files it writes, as the journeys read them: its own log, and the one line
     // per copy the `e2e` build's opener writes (HOPLODEX_E2E_OPENED_LOG).
@@ -808,37 +658,8 @@ export async function endFlatpakRun(): Promise<void> {
   if (!run) return;
   delete globals[stateKey];
   await killApp();
-  await Promise.all([run.logind, run.secrets, run.portal, ...run.screenSavers].map(stopMock));
-  try {
-    process.kill(run.sessionBus.pid, "SIGTERM");
-  } catch {
-    // already gone
-  }
-}
-
-/** Starts (again) the two screen-saver stand-ins. */
-export async function startScreenSavers(): Promise<void> {
-  const run = currentRun();
-  if (run.screenSavers.length > 0) return;
-  for (const saver of SCREEN_SAVERS) {
-    run.screenSavers.push(
-      await startMock({
-        bus: "session",
-        address: run.sessionBus.address,
-        name: saver.name,
-        path: saver.path,
-        iface: saver.name,
-      }),
-    );
-  }
-}
-
-/** Stops the screen-saver stand-ins, so the next start of the app finds no
- * owner for either name (011 US2-4). */
-export async function stopScreenSavers(): Promise<void> {
-  const run = currentRun();
-  const savers = run.screenSavers.splice(0);
-  await Promise.all(savers.map(stopMock));
+  await Promise.all([run.secrets, run.portal].map(stopMock));
+  await stopOsEvents();
 }
 
 /** Restarts the stand-in desktop portal without its Secret interface, so the next
@@ -1022,117 +843,6 @@ export function openUriCalls(): OpenUriCall[] {
     .split("\n")
     .filter((line) => line.trim() !== "")
     .map((line) => JSON.parse(line) as OpenUriCall);
-}
-
-const SYSTEM_LOGIND = [
-  "--dest",
-  "org.freedesktop.login1",
-  "--object-path",
-  "/org/freedesktop/login1",
-] as const;
-
-const LOGIND_MOCK = "org.freedesktop.DBus.Mock";
-
-/** Gives the stand-in logind the session the app listens to: logind resolves
- * `auto` from the caller (platform/linux.rs, 011 research.md §6). */
-export function addLogindSession(): void {
-  gdbus(process.env.DBUS_SYSTEM_BUS_ADDRESS as string, [
-    ...SYSTEM_LOGIND,
-    "--method",
-    `${LOGIND_MOCK}.AddSession`,
-    "auto",
-    "seat0",
-    String(os.userInfo().uid),
-    os.userInfo().username,
-    "true",
-  ]);
-}
-
-/** Takes the `auto` session away again, so the next start of the app can't
- * read it: without it and without a screen saver, nothing tells the app the
- * screen locked and the setting shows as unavailable (011 US2-4, 011
- * research.md §6). {@link addLogindSession} puts it back. */
-export function removeLogindSession(): void {
-  gdbus(process.env.DBUS_SYSTEM_BUS_ADDRESS as string, [
-    ...SYSTEM_LOGIND,
-    "--method",
-    `${LOGIND_MOCK}.RemoveObject`,
-    "/org/freedesktop/login1/session/auto",
-  ]);
-}
-
-function emit(address: string, dest: string[], iface: string, signal: string, value: boolean) {
-  gdbus(address, [
-    ...dest,
-    "--method",
-    "org.freedesktop.DBus.Mock.EmitSignal",
-    iface,
-    signal,
-    "b",
-    `[<${value}>]`,
-  ]);
-}
-
-/** logind's `PrepareForSleep(starting)` (true: going to sleep; false: awake). */
-export function emitPrepareForSleep(starting: boolean): void {
-  emit(
-    process.env.DBUS_SYSTEM_BUS_ADDRESS as string,
-    [...SYSTEM_LOGIND],
-    "org.freedesktop.login1.Manager",
-    "PrepareForSleep",
-    starting,
-  );
-}
-
-/** logind's `PrepareForShutdown(starting)`. */
-export function emitPrepareForShutdown(starting: boolean): void {
-  emit(
-    process.env.DBUS_SYSTEM_BUS_ADDRESS as string,
-    [...SYSTEM_LOGIND],
-    "org.freedesktop.login1.Manager",
-    "PrepareForShutdown",
-    starting,
-  );
-}
-
-/** The screen saver's `ActiveChanged(active)` (true: the screen locked), from
- * the stand-in for `name` (GNOME's by default; the app takes either). */
-export function emitActiveChanged(
-  active: boolean,
-  name: (typeof SCREEN_SAVERS)[number]["name"] = "org.gnome.ScreenSaver",
-): void {
-  const saver = SCREEN_SAVERS.find((s) => s.name === name);
-  if (!saver) throw new Error(`no such screen saver: ${name}`);
-  emit(
-    currentRun().sessionBus.address,
-    ["--dest", saver.name, "--object-path", saver.path],
-    saver.name,
-    "ActiveChanged",
-    active,
-  );
-}
-
-export interface Inhibitor {
-  what: string;
-  who: string;
-  why: string;
-  mode: string;
-}
-
-/** logind's inhibitors that are still held. The stand-in's `Inhibit` keeps the
- * other end of each descriptor and drops the inhibitor once the app closes its
- * end, so this shows when the app has let go (011 research.md §6). */
-export function inhibitors(): Inhibitor[] {
-  const out = gdbus(process.env.DBUS_SYSTEM_BUS_ADDRESS as string, [
-    ...SYSTEM_LOGIND,
-    "--method",
-    "org.freedesktop.login1.Manager.ListInhibitors",
-  ]);
-  return [
-    ...out.matchAll(
-      /\('((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)', '((?:[^'\\]|\\.)*)', (?:uint32 )?\d+, (?:uint32 )?\d+\)/g,
-    ),
-  ].map(([, what, who, why, mode]) => ({ what, who, why, mode }));
 }
 
 // ---------------------------------------------------------------------------

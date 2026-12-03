@@ -28,6 +28,9 @@ Most of the app already works in the sandbox as it is. The changes:
   success before it knows.
 - **The logind session** (§6): always `session/auto`, since the sandbox's own
   PIDs make `GetSessionByPID` wrong.
+  _Amended 2026-12-03: the listener asks `Manager.GetSession("auto")` for the
+  session's own path and listens there, since logind never sends from
+  `session/auto`; see [research.md §6](research.md)._
 - **WebKit's sandbox** (§9): the Flatpak runs 007's probe instead of
   skipping it, so web processes get WebKit's own sub-sandbox.
 - **The guide** (§11): one paragraph for Linux about separate installs.

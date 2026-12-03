@@ -70,12 +70,14 @@ your platform's package manager.
 - **Windows**: see [Windows](windows.md).
 
 **End-to-end (E2E) testing extras — Linux only:** an isolated virtual
-display. The E2E build carries its own WebDriver server (see [E2E tests](e2e.md)), so
+display, and `dbus-daemon` with python-dbusmock for the private buses the
+locking spec sends the OS's notices on ([E2E tests](e2e.md#the-oss-notices-on-linux)).
+The E2E build carries its own WebDriver server (see [E2E tests](e2e.md)), so
 there is no driver to install.
 
 ```bash
-sudo apt install -y xvfb xauth               # Debian/Ubuntu
-sudo pacman -S --needed xorg-server-xvfb     # Arch
+sudo apt install -y xvfb xauth dbus python3-dbusmock                # Debian/Ubuntu
+sudo pacman -S --needed xorg-server-xvfb dbus python-dbusmock       # Arch
 ```
 
 **Headless/SSH sessions only:** HoploDex keeps a saved passphrase in the OS

@@ -204,8 +204,13 @@ CONF
 
   system_bus="$DBUS_SYSTEM_BUS_ADDRESS"
   start_mock "$system_bus" --system org.freedesktop.login1 -t logind
+  # A session at its own path, as logind's, which GetSession("auto") answers (as
+  # e2e/support/osEvents.ts's addLogindSession).
   gdbus call --address "$system_bus" --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 \
-    --method org.freedesktop.DBus.Mock.AddSession auto seat0 "$(id -u)" "$(id -un)" true >/dev/null
+    --method org.freedesktop.DBus.Mock.AddSession c1 seat0 "$(id -u)" "$(id -un)" true >/dev/null
+  gdbus call --address "$system_bus" --dest org.freedesktop.login1 --object-path /org/freedesktop/login1 \
+    --method org.freedesktop.DBus.Mock.AddMethod org.freedesktop.login1.Manager GetSession s o \
+    'ret = dbus.ObjectPath("/org/freedesktop/login1/session/c1")' >/dev/null
   # The real Secret Service, unlocked, on the private bus only, its data in the check's
   # scratch folder (keyring-daemon.sh refuses the container's own session bus).
   start_service "$check_session_bus" org.freedesktop.secrets \
@@ -394,11 +399,15 @@ can_suspend="$(sandbox_run --command=gdbus "$app_id" call --system --dest org.fr
   --object-path /org/freedesktop/login1 --method org.freedesktop.login1.Manager.CanSuspend)" ||
   fail "logind does not answer on the system bus from inside the sandbox"
 echo "logind answers on the system bus: $can_suspend"
+session_reply="$(sandbox_run --command=gdbus "$app_id" call --system --dest org.freedesktop.login1 \
+  --object-path /org/freedesktop/login1 --method org.freedesktop.login1.Manager.GetSession auto)" ||
+  fail "logind's GetSession(\"auto\") does not answer from inside the sandbox"
+session_path="$(printf '%s\n' "$session_reply" | sed -n "s/^(objectpath '\(.*\)',)$/\1/p")"
 sandbox_run --command=gdbus "$app_id" call --system --dest org.freedesktop.login1 \
-  --object-path /org/freedesktop/login1/session/auto --method org.freedesktop.DBus.Properties.Get \
+  --object-path "$session_path" --method org.freedesktop.DBus.Properties.Get \
   org.freedesktop.login1.Session LockedHint >/dev/null ||
-  fail "logind's session/auto does not answer from inside the sandbox"
-echo "logind's session/auto answers"
+  fail "logind's session $session_path does not answer from inside the sandbox"
+echo "logind's session answers: $session_path"
 # The delay inhibitor's file descriptor passes through the bus proxy (011 research.md §6).
 sandbox_run --command=gdbus "$app_id" call --system --dest org.freedesktop.login1 \
   --object-path /org/freedesktop/login1 --method org.freedesktop.login1.Manager.Inhibit \

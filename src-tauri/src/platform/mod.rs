@@ -13,6 +13,11 @@ use std::time::{Duration, Instant, SystemTime};
 pub mod core_dumps;
 #[cfg(target_os = "linux")]
 mod linux;
+/// The Linux listeners on buses of the caller's choosing, for
+/// `tests/linux_session_lock_test.rs`.
+#[cfg(target_os = "linux")]
+#[doc(hidden)]
+pub use linux::spawn_on;
 #[cfg(target_os = "macos")]
 mod macos;
 /// The macOS observers under screen-lock notice names of the caller's
