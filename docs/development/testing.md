@@ -199,7 +199,8 @@ ends, whether it passed or failed.
 On macOS and Windows it writes to the signed-in user's real store, so it never
 runs by default. Its tests are `#[ignore]`d and also do nothing unless
 `HOPLODEX_OS_KEYRING_TEST=1`. CI runs it on every OS (the "OS keyring" step of
-each Checks job), and so do the test VMs. Run it anywhere else only if you mean
+each Checks job); `scripts/tart-vm.sh test` doesn't, so on a test VM run it
+yourself in the desktop session (below). Run it anywhere else only if you mean
 to, with the script, which sets that variable:
 
 ```bash
