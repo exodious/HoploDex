@@ -16,6 +16,12 @@ import {
   startFlatpakRun,
   uninstallCheck,
 } from "./support/flatpak";
+import {
+  keychainMode,
+  removeKeychainEntries,
+  startKeychain,
+  stopKeychain,
+} from "./support/keychain";
 import { startOsEvents, stopOsEvents } from "./support/osEvents";
 import {
   applySessionSettings,
@@ -103,11 +109,24 @@ const flatpakRun = flatpakMode();
 /** Whether this process installed the check variant, and so uninstalls it. */
 let installedCheck = false;
 
+/**
+ * The real-keychain journey (HOPLODEX_E2E_KEYCHAIN=1, by `scripts/os-keyring-test.sh
+ * --e2e`; #36) runs one spec file against the `keychain-check` build, the E2E
+ * build with the OS keyring, with one worker, and no other run includes that
+ * file: it writes to the OS store (support/keychain.ts).
+ */
+const KEYCHAIN_SPEC = "./specs/keychain.e2e.ts";
+const keychainRun = keychainMode();
+
 export const config: WebdriverIO.Config = {
   runner: "local",
-  specs: flatpakRun ? [FLATPAK_SPEC] : [...LONGEST_FIRST, "./specs/**/*.e2e.ts"],
-  exclude: flatpakRun ? [] : [FLATPAK_SPEC],
-  maxInstances: flatpakRun ? 1 : workerCount(),
+  specs: flatpakRun
+    ? [FLATPAK_SPEC]
+    : keychainRun
+      ? [KEYCHAIN_SPEC]
+      : [...LONGEST_FIRST, "./specs/**/*.e2e.ts"],
+  exclude: flatpakRun || keychainRun ? [] : [FLATPAK_SPEC, KEYCHAIN_SPEC],
+  maxInstances: flatpakRun || keychainRun ? 1 : workerCount(),
   // Each worker starts its own display in beforeSession (Linux), so the
   // testrunner mustn't start the one shared display it otherwise starts for
   // the whole run when DISPLAY is unset.
@@ -183,17 +202,22 @@ export const config: WebdriverIO.Config = {
     // On Linux the locking and passphrase dialog specs' apps get private system
     // and session buses, with stand-ins for logind and the screen savers that
     // their journeys send the OS's notices from (support/osEvents.ts), never the
-    // container's or the host's.
+    // container's or the host's. The real-keychain journey's gets them too, with
+    // a real Secret Service on that session bus.
     else if (
       process.platform === "linux" &&
-      specs.some(
-        (spec) => spec.endsWith("/locking.e2e.ts") || spec.endsWith("/passphrase-dialog.e2e.ts"),
-      )
+      (keychainRun ||
+        specs.some(
+          (spec) => spec.endsWith("/locking.e2e.ts") || spec.endsWith("/passphrase-dialog.e2e.ts"),
+        ))
     ) {
       const events = await startOsEvents({
         dir: path.join(sandbox, "bus"),
         logDir: path.join(sandbox, "os-events"),
       });
+      // Before this process's session bus is the private one, which the
+      // daemon's script would refuse as the one it was started from.
+      if (keychainRun) await startKeychain(sandbox, events.session.address);
       process.env.DBUS_SYSTEM_BUS_ADDRESS = events.system.address;
       process.env.DBUS_SESSION_BUS_ADDRESS = events.session.address;
     }
@@ -235,6 +259,12 @@ export const config: WebdriverIO.Config = {
 
   afterSession: async () => {
     await killApp();
+    if (keychainRun) {
+      // The OS store's entries go before the sandbox that names them, and
+      // before the crash check, which throws.
+      removeKeychainEntries();
+      await stopKeychain();
+    }
     failOnCrashes();
     if (flatpakRun) await endFlatpakRun();
     else await stopOsEvents();

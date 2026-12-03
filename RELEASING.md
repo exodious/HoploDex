@@ -229,7 +229,9 @@ request like any other; then start again from the new commit.
 6. **The local release-only tests.** `performance_test.rs` doesn't run in CI
    (its budgets need your machine): run it as [Test](docs/development/testing.md),
    "Release-only tests", says, or with `release.mjs checks`, which also runs
-   the migration tests. Everything else the release needs tested, on every OS,
+   the migration tests. The app against the real OS keyring needs the test
+   VMs: run the [real-keychain journey](docs/development/testing.md#the-real-keychain-journey)
+   on the Linux, macOS and Windows VMs. Everything else the release needs tested, on every OS,
    the workflow's [dry run](#the-release-workflow) runs before the tag: E2E, the
    packages, both Flatpak checks, `npm run audit`, `import_largest_test` and
    the surface checks.

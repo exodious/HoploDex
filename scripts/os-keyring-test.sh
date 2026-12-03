@@ -6,6 +6,14 @@
 # OS keyring").
 #
 #   scripts/os-keyring-test.sh [NEXTEST ARGS...]
+#   scripts/os-keyring-test.sh --e2e [WDIO ARGS...]
+#
+# --e2e runs the real-keychain journey instead (e2e/specs/keychain.e2e.ts),
+# before a release on the test VMs: the frontend's build, then the E2E suite in
+# its keychain mode (HOPLODEX_E2E_KEYCHAIN=1), which builds the `keychain-check`
+# variant, the E2E build with the OS keyring, and runs that one spec against it
+# (docs/development/testing.md, "The real-keychain journey"). On Linux its
+# Secret Service is a gnome-keyring-daemon on the run's private session bus.
 #
 # - Linux: each test starts its own dbus-daemon and gnome-keyring-daemon on a
 #   private bus; nothing else is needed (run it in the dev container).
@@ -19,6 +27,12 @@
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
 export HOPLODEX_OS_KEYRING_TEST=1
+e2e=0
+if [ "${1:-}" = --e2e ]; then
+  e2e=1
+  shift
+  export HOPLODEX_E2E_KEYCHAIN=1
+fi
 
 if [ "$(uname)" = Darwin ]; then
   unquote() { sed -e 's/^[[:space:]]*"//' -e 's/"[[:space:]]*$//'; }
@@ -44,6 +58,14 @@ if [ "$(uname)" = Darwin ]; then
   HOPLODEX_OS_KEYRING_TEST_KEYCHAIN=$(security default-keychain -d user | unquote)
   export HOPLODEX_OS_KEYRING_TEST_KEYCHAIN
   export HOPLODEX_OS_KEYRING_TEST_KEYCHAIN_PASSWORD="$password"
+fi
+
+if [ "$e2e" = 1 ]; then
+  cd "$ROOT"
+  # Not exec: the trap above restores the keychains when the run ends.
+  npm run build
+  npm run test:e2e -- "$@"
+  exit
 fi
 
 # One test at a time: on macOS they share the keychain, and one locks it.

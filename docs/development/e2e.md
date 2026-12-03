@@ -107,6 +107,18 @@ keyring (inside a Flatpak, the Secret portal's file keyring) in place of
 `E2eOpener` and the in-memory store.
 [The Flatpak check](flatpak.md#the-flatpak-check) says what it talks to.
 
+The `keychain-check` feature builds on `e2e` for the real-keychain journey
+alone (`e2e/specs/keychain.e2e.ts`): `support/build.ts` builds it in place of
+`e2e` when `HOPLODEX_E2E_KEYCHAIN=1`, which only `scripts/os-keyring-test.sh
+--e2e` sets. `build.rs` leaves out the `mock_keyring` cfg for it, so the app has
+the OS keyring (the Secret Service, the Keychain, the Credential Manager), and
+keeps every other stand-in of `e2e`'s, `E2eDialog` and `E2eOpener` among them.
+In that mode `wdio.conf.ts` runs that one spec with one worker, and no other run
+includes it. The binary is the same `target/<profile>/hoplodex`, so the next
+ordinary run builds the `e2e` one again.
+[The real-keychain journey](testing.md#the-real-keychain-journey) says what it
+checks and where it runs.
+
 ## How the harness runs the app
 
 The harness, not a driver, owns the app's process (`e2e/support/app.ts`):
