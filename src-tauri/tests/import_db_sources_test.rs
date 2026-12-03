@@ -149,9 +149,9 @@ fn only_a_listed_or_picked_path_is_taken() {
     assert_eq!(err.code, "NOT_FOUND");
 
     world.session.hold_pick(world.id(), PickKind::ImportDatabase, stranger.clone()).unwrap();
-    // A refused open (cancelled passphrase) puts the pick back.
-    let cancelled = open_import(&world, &stranger, &Scripted::answering([None]));
-    assert_eq!(cancelled.unwrap_err().code, "PASSPHRASE_CANCELLED");
+    // A refused open (canceled passphrase) puts the pick back.
+    let canceled = open_import(&world, &stranger, &Scripted::answering([None]));
+    assert_eq!(canceled.unwrap_err().code, "PASSPHRASE_CANCELED");
     let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
     open_import(&world, &stranger, &script).unwrap();
     // And a successful one used it up.
@@ -306,9 +306,9 @@ fn damaged_empty_text_and_newer_files_are_refused_and_change_nothing() {
     }
 
     for (path, codes) in [
-        (&truncated, &["DATABASE_DAMAGED", "PASSPHRASE_CANCELLED"][..]),
-        (&text, &["PASSPHRASE_CANCELLED"]),
-        (&empty, &["PASSPHRASE_CANCELLED"]),
+        (&truncated, &["DATABASE_DAMAGED", "PASSPHRASE_CANCELED"][..]),
+        (&text, &["PASSPHRASE_CANCELED"]),
+        (&empty, &["PASSPHRASE_CANCELED"]),
         (&newer, &["DATABASE_NEWER_VERSION"]),
     ] {
         world.session.hold_pick(world.id(), PickKind::ImportDatabase, path.clone()).unwrap();

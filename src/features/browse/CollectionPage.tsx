@@ -82,7 +82,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   }, [loaded, filteredLocation, storageLocations]);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     setFetching(true);
     browseService
       .listFirearms(scope, {
@@ -96,7 +96,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         storageLocation: browse.storageLocation,
       })
       .then((result) => {
-        if (cancelled) return;
+        if (canceled) return;
         setListing({
           groups: result.groups,
           shownValue: result.shownValue,
@@ -112,15 +112,15 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         setError(null);
       })
       .catch((e) => {
-        if (!cancelled) {
+        if (!canceled) {
           setError(e instanceof CommandFailure ? e.message : "The collection couldn't be loaded.");
         }
       })
       .finally(() => {
-        if (!cancelled) setFetching(false);
+        if (!canceled) setFetching(false);
       });
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [
     scope,

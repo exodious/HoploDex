@@ -205,7 +205,7 @@ mod tests {
     }
 
     #[test]
-    fn a_document_url_is_recognised_in_the_form_the_web_view_reports_it() {
+    fn a_document_url_is_recognized_in_the_form_the_web_view_reports_it() {
         let token = [7; 16];
         let url: tauri::Url = document_url(&token).parse().unwrap();
         assert!(is_document_url(&url, &token));

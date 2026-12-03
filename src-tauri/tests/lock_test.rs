@@ -672,7 +672,7 @@ fn a_sleep_stops_an_import_after_the_row_in_progress() {
                     sleeper = Some(world.sleep_from_another_thread());
                 }
             },
-            &|| operation.is_cancelled(),
+            &|| operation.is_canceled(),
             &|count| operation.record_done(count),
         )
     });
@@ -721,7 +721,7 @@ fn a_sleep_part_way_through_an_import_s_batch_keeps_and_counts_its_rows() {
                 sleeper = Some(world.sleep_from_another_thread());
             }
         },
-        &|| operation.is_cancelled(),
+        &|| operation.is_canceled(),
         &|count| operation.record_done(count),
     );
     drop(operation);
@@ -762,7 +762,7 @@ fn a_lock_during_an_import_waits_for_it_and_keeps_every_row() {
                 }));
             }
         },
-        &|| operation.is_cancelled(),
+        &|| operation.is_canceled(),
         &|count| operation.record_done(count),
     );
     drop(operation);
@@ -935,27 +935,27 @@ fn cancel_import_stops_only_an_import_that_is_reading() {
     // An import saving its rows is not stopped by it (only a sleep stops that).
     let saving = operations.begin(OperationKind::Import, None).unwrap();
     import_export::cancel_import(operations);
-    assert!(!saving.is_cancelled() && !saving.is_stopped_by_user());
+    assert!(!saving.is_canceled() && !saving.is_stopped_by_user());
     drop(saving);
 
     // Another kind of operation is never stopped by it.
     let export = operations.begin(OperationKind::Export, None).unwrap();
     export.set_user_stoppable(true);
     import_export::cancel_import(operations);
-    assert!(!export.is_cancelled());
+    assert!(!export.is_canceled());
     drop(export);
 
     // An import reading its files is, and the stop is the user's.
     let reading = operations.begin(OperationKind::Import, None).unwrap();
     reading.set_user_stoppable(true);
     import_export::cancel_import(operations);
-    assert!(reading.is_cancelled() && reading.is_stopped_by_user());
+    assert!(reading.is_canceled() && reading.is_stopped_by_user());
     drop(reading);
 
     // A sleep's stop is not the user's.
     let sleeping = operations.begin(OperationKind::Import, None).unwrap();
     operations.stop_running();
-    assert!(sleeping.is_cancelled() && !sleeping.is_stopped_by_user());
+    assert!(sleeping.is_canceled() && !sleeping.is_stopped_by_user());
 }
 
 #[test]
@@ -979,7 +979,7 @@ fn a_sleep_abandons_an_export_and_removes_what_it_wrote() {
                     sleeper = Some(world.sleep_from_another_thread());
                 }
             },
-            &|| operation.is_cancelled(),
+            &|| operation.is_canceled(),
             &Reach::Unconfined,
         )
     });

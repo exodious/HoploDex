@@ -84,7 +84,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase (was us7-databa
     // until a database is opened. Its structure and timing are in
     // CatalogPlate.test.tsx.
     const plate = await browser.execute(() => {
-      const all = document.querySelector(".hd-catalogue")?.getAnimations({ subtree: true }) ?? [];
+      const all = document.querySelector(".hd-catalog")?.getAnimations({ subtree: true }) ?? [];
       const forever = all.filter((a) => a.effect?.getComputedTiming().iterations === Infinity);
       return { drawing: all.length - forever.length, cycling: forever.length };
     });
@@ -98,9 +98,9 @@ describe("003 US1 - Protect My Collection With My Own Passphrase (was us7-databa
     // A real pointer click: it also shows the beak is what the pointer hits
     // there. (WebDriver's own click is `element.click()`, which an SVG
     // element doesn't have.)
-    await realClick(".hd-catalogue .device .beak");
+    await realClick(".hd-catalog .device .beak");
     const blinks = await browser.execute(() =>
-      [...document.querySelectorAll(".hd-catalogue .device .pf")].map(
+      [...document.querySelectorAll(".hd-catalog .device .pf")].map(
         (pupil) => pupil.getAnimations().filter((a) => !("animationName" in a)).length,
       ),
     );

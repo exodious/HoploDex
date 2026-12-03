@@ -607,13 +607,13 @@ fn ended_after(
     let dir = TempDir::new().unwrap();
     let path = large_valid_csv(&dir.path().join("large.csv"), MAX_ROWS);
     let triggered: Mutex<Option<Instant>> = Mutex::new(None);
-    let cancelled = AtomicBool::new(false);
+    let canceled = AtomicBool::new(false);
     let current = AtomicBool::new(true);
 
     let outcome = read_files(
         Path::new(HELPER),
         &[import_file(&path)],
-        &|| cancelled.load(Ordering::SeqCst),
+        &|| canceled.load(Ordering::SeqCst),
         &|| current.load(Ordering::SeqCst),
         &mut |_, done, total| {
             if done * 100 >= total * percent {
@@ -621,7 +621,7 @@ fn ended_after(
                 if at.is_none() {
                     *at = Some(Instant::now());
                     if cancel_after {
-                        cancelled.store(true, Ordering::SeqCst);
+                        canceled.store(true, Ordering::SeqCst);
                     }
                     if !current_until {
                         current.store(false, Ordering::SeqCst);
@@ -636,7 +636,7 @@ fn ended_after(
 }
 
 #[test]
-fn cancelling_stops_the_reading_within_a_second_wherever_it_is() {
+fn canceling_stops_the_reading_within_a_second_wherever_it_is() {
     let _serial = serial();
     for percent in [1, 25, 60] {
         support::assert_budget(&format!("stopped at {percent}%"), STOP_BUDGET, || {

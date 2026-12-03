@@ -207,7 +207,7 @@ describe("PendingChangesDialog (003 FR-039, contracts/ui-databases.md §13)", ()
     expect(screen.queryByLabelText(/Notes/)).not.toBeInTheDocument();
   });
 
-  it("goes back to the question when discarding is cancelled", async () => {
+  it("goes back to the question when discarding is canceled", async () => {
     const user = userEvent.setup();
     renderOpen(pending);
 

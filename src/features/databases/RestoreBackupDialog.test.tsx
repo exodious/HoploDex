@@ -269,7 +269,7 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
-  it("lets go of the kept passphrase when the replacement is cancelled", async () => {
+  it("lets go of the kept passphrase when the replacement is canceled", async () => {
     const user = userEvent.setup();
     const { session } = renderDialog();
     await user.click(await screen.findByRole("radio", { name: label(older) }));
@@ -418,9 +418,9 @@ describe("RestoreBackupDialog and backups made in an older layout (009 FR-019)",
     );
   });
 
-  it("goes back to the choice, saying nothing, when the passphrase dialog is cancelled", async () => {
+  it("goes back to the choice, saying nothing, when the passphrase dialog is canceled", async () => {
     vi.mocked(databasesService.checkBackup).mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const { session } = renderDialog();
 

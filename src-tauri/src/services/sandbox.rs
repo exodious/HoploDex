@@ -1143,7 +1143,7 @@ mod tests {
     }
 
     #[test]
-    fn dot_dot_is_normalised_without_following_links_and_the_root_is_within_its_grant() {
+    fn dot_dot_is_normalized_without_following_links_and_the_root_is_within_its_grant() {
         let w = world(|_| vec![]);
         let home = w.root.join("home");
         assert_eq!(w.reach.access(&home), Access::Writable);
@@ -1234,7 +1234,7 @@ mod tests {
     // does not count as absolute; a Flatpak runs only on Linux.
     #[cfg(unix)]
     #[test]
-    fn portal_paths_are_recognised_under_run_user_and_the_runtime_dir() {
+    fn portal_paths_are_recognized_under_run_user_and_the_runtime_dir() {
         let doc =
             |p: &str, runtime: Option<&str>| portal_document(Path::new(p), runtime.map(Path::new));
         assert_eq!(doc(DOC, None).as_deref(), Some("a1b2c3"));

@@ -133,10 +133,10 @@ describe("CreateDatabaseDialog (003 contracts/ui-databases.md §2)", () => {
     expect(onCreate).not.toHaveBeenCalled();
   });
 
-  it("keeps the form as it was when the passphrase dialog is cancelled", async () => {
+  it("keeps the form as it was when the passphrase dialog is canceled", async () => {
     const user = userEvent.setup();
     onCreate.mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const { onOpenChange } = renderDialog(onCreate);
     await user.click(createButton());

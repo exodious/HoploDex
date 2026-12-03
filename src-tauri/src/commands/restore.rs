@@ -133,14 +133,14 @@ pub mod ops {
             // A lock that came before this was registered had nothing to stop:
             // stop here, before a key is derived or a copy made.
             if session.lock_generation() != generation {
-                return Err(CommandError::passphrase_cancelled());
+                return Err(CommandError::passphrase_canceled());
             }
             candidate.open(
                 passphrase,
                 open_path,
                 opening.expected_id,
                 scratch_dir,
-                &|| operation.is_cancelled(),
+                &|| operation.is_canceled(),
                 &mut |phase: Phase, processed, total| {
                     events.emit(
                         "restore_source:progress",
@@ -171,7 +171,7 @@ pub mod ops {
         };
         let (_, evicted) = session.inspect_mut(id, |open| {
             if session.lock_generation() != generation {
-                return Err(CommandError::passphrase_cancelled());
+                return Err(CommandError::passphrase_canceled());
             }
             Ok(open.restore_sources.install(source))
         })?;
@@ -249,7 +249,7 @@ pub mod ops {
         });
         match (asked, outcome) {
             (Asked::Done, Some(result)) => result,
-            _ => Err(CommandError::passphrase_cancelled()),
+            _ => Err(CommandError::passphrase_canceled()),
         }
     }
 
@@ -408,7 +408,7 @@ pub mod ops {
                     "Confirm replacing what is on the record with what the backup holds.",
                 ));
             }
-            apply::apply(&open.conn, source, &plan, &chosen, answers, &|| operation.is_cancelled())
+            apply::apply(&open.conn, source, &plan, &chosen, answers, &|| operation.is_canceled())
         })
     }
 

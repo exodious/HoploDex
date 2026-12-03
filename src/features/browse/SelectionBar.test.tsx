@@ -166,7 +166,7 @@ describe("SelectionBar (023 FR-007; 023 contracts/ui-review-dates.md §4)", () =
     expect(dialog).toHaveAccessibleName("Mark 2 records verified today?");
   });
 
-  it("marks nothing when the question is cancelled", async () => {
+  it("marks nothing when the question is canceled", async () => {
     const user = userEvent.setup();
     setup([rifle]);
     await user.click(screen.getByRole("button", { name: "Mark verified" }));

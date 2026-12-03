@@ -72,7 +72,7 @@ export async function pickLocations(label: string, names: string[]) {
     );
     return labelEl?.getAttribute("for") ?? null;
   }, label);
-  if (!id) throw new Error(`no multi-select labelled "${label}"`);
+  if (!id) throw new Error(`no multi-select labeled "${label}"`);
   await openMenu(`[id="${id}"]`);
   for (const name of names) {
     await browser.waitUntil(

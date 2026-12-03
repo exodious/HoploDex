@@ -323,7 +323,7 @@ describe("FirearmForm original-marks warning (002 US3, FR-009)", () => {
     expect(onSubmit.mock.calls[1][1]).toBe(true);
   });
 
-  it("cancelling the warning saves nothing", async () => {
+  it("canceling the warning saves nothing", async () => {
     const user = userEvent.setup();
     const message =
       "Ridgeline Arms Hi-Power (serial RA-1) already has these original maker's marks.";

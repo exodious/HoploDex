@@ -100,7 +100,7 @@ impl OperationGuard<'_> {
 
     /// The operation was asked to stop: finish the current row or chunk and
     /// return.
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.running.cancel.load(Ordering::SeqCst)
     }
 
@@ -196,7 +196,7 @@ impl Operations {
     }
 
     /// Whether the running operation, if any, was asked to stop.
-    pub fn is_cancelled(&self) -> bool {
+    pub fn is_canceled(&self) -> bool {
         self.lock().as_ref().is_some_and(|running| running.cancel.load(Ordering::SeqCst))
     }
 

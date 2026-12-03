@@ -125,8 +125,8 @@ function CreateDatabaseForm({
       // passphrase in the native dialog.
       await onCreate({ ...(folder ? { folderToken: folder.token } : {}), name: trimmedName });
     } catch (e) {
-      if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELLED") {
-        // Cancelled in the dialog: nothing was made, and the form stays.
+      if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED") {
+        // Canceled in the dialog: nothing was made, and the form stays.
       } else if (e instanceof CommandFailure && e.fieldErrors) {
         setErrors(e.fieldErrors);
         // As every form does (the constitution's UI consistency): the first

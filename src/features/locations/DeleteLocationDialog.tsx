@@ -37,18 +37,18 @@ function DeleteBody({ onOpenChange, location, onDeleted }: DeleteLocationDialogP
   const [failure, setFailure] = useState<string | null>(null);
 
   useEffect(() => {
-    let cancelled = false;
+    let canceled = false;
     getStorageLocationDeletionImpact(scope, location.id)
-      .then((loaded) => !cancelled && setImpact(loaded))
+      .then((loaded) => !canceled && setImpact(loaded))
       .catch(
         (e) =>
-          !cancelled &&
+          !canceled &&
           setLoadError(
             e instanceof CommandFailure ? e.message : "This storage location couldn't be checked.",
           ),
       );
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, location.id]);
 

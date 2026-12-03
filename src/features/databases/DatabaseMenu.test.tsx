@@ -115,7 +115,7 @@ describe("DatabaseMenu (003 contracts/ui-databases.md §4)", () => {
       .mockReturnValue(() => {});
   });
 
-  it("is always labelled Database, whichever database is open", async () => {
+  it("is always labeled Database, whichever database is open", async () => {
     renderMenu();
 
     const button = await screen.findByRole("button", { name: "Database" });

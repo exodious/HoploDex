@@ -7,7 +7,7 @@ import {
   mainWindowCorner,
   pressCancelButton,
   pressInDialog,
-  tickAcknowledgement,
+  tickAcknowledgment,
   typeInDialog,
   waitForLog,
   waitForRetry,
@@ -181,7 +181,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
     delete process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG;
   });
 
-  it("creates a database with a passphrase typed twice in the native dialog, which waits for the rules and the acknowledgement (003 FR-003, FR-004)", async () => {
+  it("creates a database with a passphrase typed twice in the native dialog, which waits for the rules and the acknowledgment (003 FR-003, FR-004)", async () => {
     await clickButton("Create a new database…");
     await $('[role="dialog"]').waitForExist();
     await fill("Name", NAME);
@@ -225,7 +225,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
     await waitForView(
       step,
       (v) => v.confirmation === null && v.passphrase === null && !v.ready,
-      "the match, with the acknowledgement still unticked",
+      "the match, with the acknowledgment still unticked",
     );
     // The One Enter rule (#44): Enter does nothing while the button is
     // disabled. (Last, as on macOS it also selects the field's text, so a key
@@ -240,8 +240,8 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
     ).toBe(false);
 
     step = logMark();
-    await tickAcknowledgement();
-    await waitForView(step, (v) => v.ready, "the button enabled by the acknowledgement");
+    await tickAcknowledgment();
+    await waitForView(step, (v) => v.ready, "the button enabled by the acknowledgment");
 
     await submitAndWaitForCollection();
   });

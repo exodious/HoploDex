@@ -1125,7 +1125,7 @@ fn choosing_external_asks_with_the_settings_own_text_and_a_yes_changes_it() {
 }
 
 #[test]
-fn cancelling_the_settings_dialog_keeps_preview() {
+fn canceling_the_settings_dialog_keeps_preview() {
     let world = World::new();
     let consent = FakeConsent::cancel();
 
@@ -1203,7 +1203,7 @@ fn switching_to_external_clears_a_yes_given_under_preview() {
 }
 
 #[test]
-fn a_cancelled_switch_to_external_keeps_the_sessions_yes() {
+fn a_canceled_switch_to_external_keeps_the_sessions_yes() {
     let world = World::new();
     let id = world.pdf("receipt.pdf");
     assert!(world.open(&FakeConsent::open(), &FakeOpener::new(), id).unwrap());
@@ -1271,7 +1271,7 @@ fn with_external_the_first_open_says_it_wont_ask_again_and_the_second_doesnt_ask
 }
 
 #[test]
-fn a_cancelled_first_open_asks_again_with_the_extra_line() {
+fn a_canceled_first_open_asks_again_with_the_extra_line() {
     let world = World::new();
     world.setting(DocumentOpening::External);
     let id = world.pdf("receipt.pdf");

@@ -547,7 +547,7 @@ describe("ExportDialog folder from the backend's chooser", () => {
     });
   });
 
-  it("keeps the folder when the chooser is cancelled", async () => {
+  it("keeps the folder when the chooser is canceled", async () => {
     const user = userEvent.setup();
     await renderDialog();
     await chooseFolder(user, "/out");

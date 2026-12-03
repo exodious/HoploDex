@@ -12,7 +12,7 @@
 }
 
 /* The chooser sits on the blueprint grid: the list on the left, in line
-   with the brand, and the catalogue plate filling the right. */
+   with the brand, and the catalog plate filling the right. */
 .hd-chooser__stage {
   flex: 1;
   background-color: var(--vellum);

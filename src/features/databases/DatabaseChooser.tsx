@@ -13,7 +13,7 @@ import type { BackupProblem } from "./backupProblem";
 import type { ChosenPath } from "../import-export/types";
 import { databaseNameOf } from "./paths";
 import { RecentDatabaseRow } from "./RecentDatabaseRow";
-import { CataloguePlate } from "./plate/CataloguePlate";
+import { CatalogPlate } from "./plate/CatalogPlate";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
 import type { ChooserRow, OpenElsewhere } from "./RecentDatabaseRow";
 import type {
@@ -375,7 +375,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
       else if (options.remember) await session.openDatabase(row.path, { rememberPassphrase: true });
       else await session.openDatabase(row.path);
     } catch (error) {
-      if (error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED") {
+      if (error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED") {
         setFailure(before);
       } else if (error instanceof CommandFailure && error.code === "UPGRADE_NEEDED") {
         const { awaitingId, version, backupFolder } =
@@ -764,7 +764,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
               </>
             )}
           </main>
-          <CataloguePlate className="hd-chooser__plate" />
+          <CatalogPlate className="hd-chooser__plate" />
         </div>
       </div>
 

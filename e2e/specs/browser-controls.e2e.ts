@@ -49,8 +49,8 @@ const MOD = process.platform === "darwin" ? "meta" : "ctrl";
 /** Dispatches a `contextmenu` at the middle of the first element matching
  * `selector` (or, with `inSelection`, of the document's selected text, which
  * is narrower than the element holding it) and says whether the page
- * cancelled it. */
-function contextMenuCancelled(selector: string, inSelection = false): Promise<boolean> {
+ * canceled it. */
+function contextMenuCanceled(selector: string, inSelection = false): Promise<boolean> {
   return browser.execute(
     (css: string, selected: boolean) => {
       const element = document.querySelector(css);
@@ -80,7 +80,7 @@ function fieldSelector(label: string): Promise<string> {
     const labelEl = [...dialog.querySelectorAll("label")].find(
       (l) => l.textContent?.trim() === wanted && l.htmlFor,
     );
-    if (!labelEl) throw new Error(`no field labelled ${wanted}`);
+    if (!labelEl) throw new Error(`no field labeled ${wanted}`);
     return `[id="${labelEl.htmlFor}"]`;
   }, label);
 }
@@ -96,7 +96,7 @@ function valueOf(selector: string): Promise<string> {
 /** Dispatches a key at the focused element (or the page) and says whether the
  * page canceled it: the keys the app and the field's editing need must not
  * be. */
-function keyCancelled(init: KeyboardEventInit): Promise<boolean> {
+function keyCanceled(init: KeyboardEventInit): Promise<boolean> {
   return browser.execute((data: KeyboardEventInit) => {
     const target = document.activeElement ?? document.body;
     const event = new KeyboardEvent("keydown", { bubbles: true, cancelable: true, ...data });
@@ -149,14 +149,14 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
 
   it("cancels the context menu on a blank area, a row, a card, a button and an image", async () => {
     // The record page the firearm was added on: a title-block card.
-    expect(await contextMenuCancelled(".hd-titleblock__cell")).toBe(true);
+    expect(await contextMenuCanceled(".hd-titleblock__cell")).toBe(true);
     await goTo("Collection");
-    expect(await contextMenuCancelled("body")).toBe(true);
-    expect(await contextMenuCancelled(".hd-row")).toBe(true);
-    expect(await contextMenuCancelled('nav[aria-label="Sections"] button')).toBe(true);
+    expect(await contextMenuCanceled("body")).toBe(true);
+    expect(await contextMenuCanceled(".hd-row")).toBe(true);
+    expect(await contextMenuCanceled('nav[aria-label="Sections"] button')).toBe(true);
     // An image, in whatever the page shows: the firearm's drawing, then a
     // real <img>.
-    expect(await contextMenuCancelled(".hd-row__thumb")).toBe(true);
+    expect(await contextMenuCanceled(".hd-row__thumb")).toBe(true);
     await browser.execute(() => {
       const img = document.createElement("img");
       img.id = "controls-probe-image";
@@ -166,7 +166,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       img.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7";
       document.body.append(img);
     });
-    expect(await contextMenuCancelled("#controls-probe-image")).toBe(true);
+    expect(await contextMenuCanceled("#controls-probe-image")).toBe(true);
     await browser.execute(() => document.getElementById("controls-probe-image")?.remove());
   });
 
@@ -174,11 +174,11 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     await clickButton("Add firearm");
     await $('[role="dialog"]').waitForExist();
 
-    expect(await contextMenuCancelled('[role="dialog"] .hd-dialog__title')).toBe(true);
-    expect(await contextMenuCancelled('[role="dialog"]')).toBe(true);
+    expect(await contextMenuCanceled('[role="dialog"] .hd-dialog__title')).toBe(true);
+    expect(await contextMenuCanceled('[role="dialog"]')).toBe(true);
 
-    expect(await contextMenuCancelled(await fieldSelector("Make"))).toBe(false);
-    expect(await contextMenuCancelled(await fieldSelector("Notes"))).toBe(false);
+    expect(await contextMenuCanceled(await fieldSelector("Make"))).toBe(false);
+    expect(await contextMenuCanceled(await fieldSelector("Notes"))).toBe(false);
 
     // A selection in the dialog's text: a click inside it gets a menu (with
     // Copy), a click elsewhere in the dialog does not.
@@ -190,9 +190,9 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       selection.removeAllRanges();
       selection.addRange(range);
     });
-    expect(await contextMenuCancelled('[role="dialog"] .hd-dialog__title', true)).toBe(false);
+    expect(await contextMenuCanceled('[role="dialog"] .hd-dialog__title', true)).toBe(false);
     await browser.execute(() => window.getSelection()?.removeAllRanges());
-    expect(await contextMenuCancelled('[role="dialog"] .hd-dialog__title')).toBe(true);
+    expect(await contextMenuCanceled('[role="dialog"] .hd-dialog__title')).toBe(true);
   });
 
   it("closes a dialog with Escape", async () => {
@@ -205,7 +205,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
 
   it('focuses the search box with "/" and leaves the editing keys alone', async () => {
     await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
-    expect(await keyCancelled({ key: "/" })).toBe(true); // the app's own handler cancels it
+    expect(await keyCanceled({ key: "/" })).toBe(true); // the app's own handler cancels it
     const focused = await browser.execute(
       () => document.activeElement?.matches('input[type="search"]') ?? false,
     );
@@ -223,10 +223,10 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       ["z", { shiftKey: true }],
       ["a", {}],
     ] as const) {
-      is(await keyCancelled({ key, ...mod, ...extra }), false, `${MOD}+${key}`);
+      is(await keyCanceled({ key, ...mod, ...extra }), false, `${MOD}+${key}`);
     }
     for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) {
-      is(await keyCancelled({ key, shiftKey: true }), false, `Shift+${key}`);
+      is(await keyCanceled({ key, shiftKey: true }), false, `Shift+${key}`);
     }
 
     // The reload and navigation keys are canceled, here too.
@@ -236,7 +236,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       { key: "R", shiftKey: true, ...mod },
       { key: "F12" },
     ]) {
-      is(await keyCancelled(init), true, JSON.stringify(init));
+      is(await keyCanceled(init), true, JSON.stringify(init));
     }
     await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
   });
@@ -308,7 +308,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     );
     for (const dom of [3, 4]) {
       greater(seen[dom]?.count ?? 0, 0, `the page saw no mouse button ${dom}`);
-      is(seen[dom].prevented, true, `mouse button ${dom} was not cancelled`);
+      is(seen[dom].prevented, true, `mouse button ${dom} was not canceled`);
     }
 
     // The editing keys, for real: select all, cut, paste, copy, undo.
@@ -326,16 +326,16 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     // text field, not even a bare textarea, so what this checks is that the
     // controls leave the key alone (the page doesn't cancel it).
     await browser.execute(() => {
-      const w = window as unknown as { __hdUndoCancelled?: boolean };
-      w.__hdUndoCancelled = undefined;
+      const w = window as unknown as { __hdUndoCanceled?: boolean };
+      w.__hdUndoCanceled = undefined;
       window.addEventListener("keydown", (e) => {
-        if (e.key.toLowerCase() === "z" && e.ctrlKey) w.__hdUndoCancelled = e.defaultPrevented;
+        if (e.key.toLowerCase() === "z" && e.ctrlKey) w.__hdUndoCanceled = e.defaultPrevented;
       });
     });
     await realKey("Control_L+z");
     is(
       await browser.execute(
-        () => (window as unknown as { __hdUndoCancelled?: boolean }).__hdUndoCancelled,
+        () => (window as unknown as { __hdUndoCanceled?: boolean }).__hdUndoCanceled,
       ),
       false,
       "Ctrl+Z was canceled or never reached the page",
@@ -351,7 +351,7 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
       await clickButton("Edit");
       await $('[role="dialog"]').waitForExist();
     }
-    expect(await keyCancelled({ key: "l", ctrlKey: MOD === "ctrl", metaKey: MOD === "meta" })).toBe(
+    expect(await keyCanceled({ key: "l", ctrlKey: MOD === "ctrl", metaKey: MOD === "meta" })).toBe(
       true,
     ); // SessionProvider's own listener took it
     await waitForChooser();

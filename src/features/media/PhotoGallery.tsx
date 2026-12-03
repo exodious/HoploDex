@@ -316,22 +316,22 @@ function PhotoViewer({
 
   useEffect(() => {
     let url: string | null = null;
-    let cancelled = false;
+    let canceled = false;
     setOriginalUrl(null);
     setCantShow(null);
     mediaService
       .getPhotoOriginal(scope, photo.id)
       .then((buffer) => {
-        if (cancelled) return;
+        if (canceled) return;
         url = URL.createObjectURL(new Blob([buffer], { type: photo.mimeType }));
         setOriginalUrl(url);
       })
       .catch((e) => {
         // A photo with too many pixels is said so; any other failure leaves the thumbnail on screen.
-        if (!cancelled && isTooLarge(e)) setCantShow(e.message);
+        if (!canceled && isTooLarge(e)) setCantShow(e.message);
       });
     return () => {
-      cancelled = true;
+      canceled = true;
       if (url) URL.revokeObjectURL(url);
     };
   }, [scope, photo.id, photo.mimeType]);

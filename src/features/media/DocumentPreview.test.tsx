@@ -516,7 +516,7 @@ describe("DocumentPreview: a multi-page TIFF (007 contracts/ui-document-preview.
     );
   });
 
-  it("scrolls and zooms from the page area's keys, which is focusable and labelled", async () => {
+  it("scrolls and zooms from the page area's keys, which is focusable and labeled", async () => {
     const { user } = await openViewer({ start: 1 });
     await screen.findByAltText("Appraisal scan.tif, page 1 of 3");
     const area = screen.getByLabelText("Appraisal scan.tif, pages");
@@ -1054,7 +1054,7 @@ describe("DocumentPreview: Open in another app… (007 contracts/ui-document-pre
       await waitFor(() => expect(lastVisible()).toBe(true));
     });
 
-    it("says nothing when the user cancelled ({ opened: false })", async () => {
+    it("says nothing when the user canceled ({ opened: false })", async () => {
       const user = await openPdf(() => ({ opened: false }));
 
       await user.click(within(footer()).getByRole("button", { name: OPEN }));

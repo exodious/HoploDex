@@ -25,7 +25,7 @@ use crate::services::passphrase::Passphrase;
 use crate::services::passphrase_dialog::checks::{PAUSE, Texts};
 use crate::services::passphrase_dialog::strength::ADVICE;
 use crate::services::passphrase_dialog::{
-    ACKNOWLEDGEMENT, Answer, DialogWindow, Event, Field, Request, Retry,
+    ACKNOWLEDGMENT, Answer, DialogWindow, Event, Field, Request, Retry,
 };
 
 static IDS: AtomicU64 = AtomicU64::new(1);
@@ -50,7 +50,7 @@ struct Parts {
     meter_label: gtk::Label,
     meter_row: gtk::Box,
     suggestion: gtk::Label,
-    acknowledgement: Option<gtk::CheckButton>,
+    acknowledgment: Option<gtk::CheckButton>,
     show: gtk::CheckButton,
     busy_row: gtk::Box,
     spinner: gtk::Spinner,
@@ -203,9 +203,9 @@ fn build(id: u64, parent: &gtk::ApplicationWindow, request: Request, events: Sen
     let show = gtk::CheckButton::with_mnemonic(&format!("_{}", shape.show_label()));
     show.set_margin_top(6);
     content.pack_start(&show, false, false, 0);
-    let acknowledgement = shape.has_acknowledgement().then(|| {
+    let acknowledgment = shape.has_acknowledgment().then(|| {
         let check = gtk::CheckButton::new();
-        check.add(&wrapped(ACKNOWLEDGEMENT));
+        check.add(&wrapped(ACKNOWLEDGMENT));
         content.pack_start(&check, false, false, 0);
         check
     });
@@ -229,7 +229,7 @@ fn build(id: u64, parent: &gtk::ApplicationWindow, request: Request, events: Sen
         meter_label,
         meter_row,
         suggestion,
-        acknowledgement,
+        acknowledgment,
         show,
         busy_row,
         spinner,
@@ -249,7 +249,7 @@ fn build(id: u64, parent: &gtk::ApplicationWindow, request: Request, events: Sen
             }
         });
     }
-    if let Some(check) = &parts.acknowledgement {
+    if let Some(check) = &parts.acknowledgment {
         check.connect_toggled(move |_| {
             if let Some(parts) = find(id) {
                 parts.changed(None);
@@ -277,13 +277,13 @@ fn build(id: u64, parent: &gtk::ApplicationWindow, request: Request, events: Sen
         if response == ResponseType::Accept {
             parts.submit();
         } else {
-            parts.send_end(Event::Cancelled);
+            parts.send_end(Event::Canceled);
         }
     });
     // However it goes (the parent closing included), the caller hears of it.
     dialog.connect_destroy(move |_| {
         if let Some(parts) = DIALOGS.with(|dialogs| dialogs.borrow_mut().remove(&id)) {
-            parts.send_end(Event::Cancelled);
+            parts.send_end(Event::Canceled);
         }
     });
 
@@ -324,7 +324,7 @@ impl Parts {
             current: text(Field::Current),
             passphrase: text(Field::Passphrase).unwrap_or_default(),
             confirmation: text(Field::Confirmation).unwrap_or_default(),
-            acknowledged: self.acknowledgement.as_ref().is_some_and(|check| check.is_active()),
+            acknowledged: self.acknowledgment.as_ref().is_some_and(|check| check.is_active()),
         };
         with(texts)
     }
@@ -398,7 +398,7 @@ impl Parts {
             row.entry.set_sensitive(!busy);
         }
         self.show.set_sensitive(!busy);
-        if let Some(check) = &self.acknowledgement {
+        if let Some(check) = &self.acknowledgment {
             check.set_sensitive(!busy);
         }
         self.dialog.set_response_sensitive(ResponseType::Cancel, !busy);

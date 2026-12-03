@@ -380,7 +380,7 @@ pub fn copy_chunked(
 /// test database is otherwise over too soon. A missing or unparsable value
 /// waits for nothing. No other build reads it.
 #[cfg(feature = "e2e")]
-pub fn e2e_hold(cancelled: &dyn Fn() -> bool) {
+pub fn e2e_hold(canceled: &dyn Fn() -> bool) {
     let Some(ms) = std::env::var("HOPLODEX_E2E_COPY_DELAY_MS")
         .ok()
         .and_then(|value| value.trim().parse::<u64>().ok())
@@ -388,13 +388,13 @@ pub fn e2e_hold(cancelled: &dyn Fn() -> bool) {
         return;
     };
     let until = std::time::Instant::now() + std::time::Duration::from_millis(ms);
-    while std::time::Instant::now() < until && !cancelled() {
+    while std::time::Instant::now() < until && !canceled() {
         std::thread::sleep(std::time::Duration::from_millis(20));
     }
 }
 
 #[cfg(not(feature = "e2e"))]
-pub fn e2e_hold(_cancelled: &dyn Fn() -> bool) {}
+pub fn e2e_hold(_canceled: &dyn Fn() -> bool) {}
 
 /// Stamps a fresh byte copy of the open database as a backup (003 research.md
 /// §3, §9): attached to the open connection without a key, which makes

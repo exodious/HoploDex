@@ -42,7 +42,7 @@ use crate::services::passphrase::Passphrase;
 use crate::services::passphrase_dialog::checks::{PAUSE, Texts};
 use crate::services::passphrase_dialog::strength::ADVICE;
 use crate::services::passphrase_dialog::{
-    ACKNOWLEDGEMENT, Answer, DialogWindow, Event, Field, Request, Retry,
+    ACKNOWLEDGMENT, Answer, DialogWindow, Event, Field, Request, Retry,
 };
 
 /// How wide the fields and the wrapping text are, in points.
@@ -135,7 +135,7 @@ define_class!(
             if let Some(parts) = find(self.ivars().id)
                 && !parts.busy.get()
             {
-                parts.send_end(Event::Cancelled);
+                parts.send_end(Event::Canceled);
             }
         }
 
@@ -212,7 +212,7 @@ struct Parts {
     meter_label: Retained<NSTextField>,
     meter_row: Retained<NSStackView>,
     suggestion: Retained<NSTextField>,
-    acknowledgement: Option<Retained<NSButton>>,
+    acknowledgment: Option<Retained<NSButton>>,
     show: Retained<NSButton>,
     busy_row: Retained<NSStackView>,
     spinner: Retained<NSProgressIndicator>,
@@ -335,11 +335,11 @@ fn build(
         )
     };
     body.addArrangedSubview(&show);
-    let acknowledgement = shape.has_acknowledgement().then(|| {
+    let acknowledgment = shape.has_acknowledgment().then(|| {
         // SAFETY: as above.
         let check = unsafe {
             NSButton::checkboxWithTitle_target_action(
-                &ns(ACKNOWLEDGEMENT),
+                &ns(ACKNOWLEDGMENT),
                 Some(any_target),
                 Some(sel!(acknowledged:)),
                 mtm,
@@ -374,7 +374,7 @@ fn build(
         meter_label,
         meter_row,
         suggestion,
-        acknowledgement,
+        acknowledgment,
         show,
         busy_row,
         spinner,
@@ -394,7 +394,7 @@ fn build(
     // of it.
     let ended = block2::RcBlock::new(move |_: NSModalResponse| {
         if let Some(parts) = DIALOGS.with(|dialogs| dialogs.borrow_mut().remove(&id)) {
-            parts.send_end(Event::Cancelled);
+            parts.send_end(Event::Canceled);
         }
     });
     alert.beginSheetModalForWindow_completionHandler(&parent, Some(&ended));
@@ -447,7 +447,7 @@ impl Parts {
             passphrase: passphrase.as_deref().map_or("", String::as_str),
             confirmation: confirmation.as_deref().map_or("", String::as_str),
             acknowledged: self
-                .acknowledgement
+                .acknowledgment
                 .as_ref()
                 .is_some_and(|check| check.state() == NSControlStateValueOn),
         };
@@ -529,7 +529,7 @@ impl Parts {
             row.plain.setEnabled(!busy);
         }
         self.show.setEnabled(!busy);
-        if let Some(check) = &self.acknowledgement {
+        if let Some(check) = &self.acknowledgment {
             check.setEnabled(!busy);
         }
         self.cancel.setEnabled(!busy);

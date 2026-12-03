@@ -473,7 +473,7 @@ function ImportFlow({
           ? saved > 0
             ? importEndedMessage(e, saved)
             : e.code === "OPERATION_STOPPED"
-              ? IMPORT_CANCELLED
+              ? IMPORT_CANCELED
               : e.message
           : "The import didn't finish.",
       );

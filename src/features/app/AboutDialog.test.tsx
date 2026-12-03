@@ -423,7 +423,7 @@ describe("010 US1 - AboutDialog's components (010 US1-4, 010 US1-5, 010 FR-005)"
     expect(screen.queryAllByRole("region")).toHaveLength(0);
   });
 
-  it("summarises a row as version · license, and a choice as used under the one chosen", async () => {
+  it("summarizes a row as version · license, and a choice as used under the one chosen", async () => {
     renderAbout();
     await ready();
 

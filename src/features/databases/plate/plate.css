@@ -4,7 +4,7 @@
    Firefox, WebKit and Safari each dash a line in different units, and the
    draw-in dashes every line. */
 
-.hd-catalogue {
+.hd-catalog {
   display: block;
   pointer-events: none;
   user-select: none;
@@ -12,43 +12,43 @@
   --orn: var(--bronze);
 }
 
-.hd-catalogue .part {
+.hd-catalog .part {
   fill: var(--vellum);
   stroke: var(--line);
   stroke-width: calc(1.5px * var(--u, 1));
   stroke-linejoin: round;
 }
 
-.hd-catalogue .open {
+.hd-catalog .open {
   fill: none;
   stroke: var(--line);
   stroke-width: calc(1.5px * var(--u, 1));
   stroke-linejoin: round;
 }
 
-.hd-catalogue .thin,
-.hd-catalogue .detail {
+.hd-catalog .thin,
+.hd-catalog .detail {
   fill: none;
   stroke: var(--line);
   stroke-width: calc(1px * var(--u, 1));
 }
 
-.hd-catalogue .orn {
+.hd-catalog .orn {
   fill: none;
   stroke: var(--orn);
   stroke-width: calc(1px * var(--u, 1));
   stroke-linejoin: round;
 }
 
-.hd-catalogue .dot {
+.hd-catalog .dot {
   fill: var(--orn);
 }
 
-.hd-catalogue .ground {
+.hd-catalog .ground {
   fill: var(--vellum);
 }
 
-.hd-catalogue .device .ol {
+.hd-catalog .device .ol {
   fill: none;
   stroke: var(--orn);
   stroke-width: calc(1.5px * var(--u, 1));
@@ -56,77 +56,77 @@
   stroke-linejoin: round;
 }
 
-.hd-catalogue .device .fe {
+.hd-catalog .device .fe {
   fill: none;
   stroke: var(--orn);
   stroke-width: calc(1px * var(--u, 1));
   stroke-linecap: round;
 }
 
-.hd-catalogue .device .pf,
-.hd-catalogue .device .pfi {
+.hd-catalog .device .pf,
+.hd-catalog .device .pfi {
   fill: var(--orn);
 }
 
 /* The one part that takes the pointer: a click on the beak makes the owl
    blink (animation.ts). The cursor stays as it is. */
-.hd-catalogue .device .beak {
+.hd-catalog .device .beak {
   pointer-events: auto;
 }
 
-.hd-catalogue .device .paper {
+.hd-catalog .device .paper {
   fill: var(--vellum);
 }
 
-.hd-catalogue .device .wash {
+.hd-catalog .device .wash {
   fill: var(--orn);
   opacity: 0.13;
 }
 
-.hd-catalogue .key {
+.hd-catalog .key {
   fill: none;
   stroke: var(--orn);
   stroke-width: calc(1.25px * var(--u, 1));
   stroke-linejoin: miter;
 }
 
-.hd-catalogue .sb-fill {
+.hd-catalog .sb-fill {
   fill: var(--ink-2);
 }
 
-.hd-catalogue .sb-empty {
+.hd-catalog .sb-empty {
   fill: none;
   stroke: var(--ink-2);
   stroke-width: 1;
 }
 
-.hd-catalogue .sb {
+.hd-catalog .sb {
   font: 500 12px var(--font-body);
   fill: var(--ink-2);
 }
 
-.hd-catalogue .no {
+.hd-catalog .no {
   font: 800 30px var(--font-display);
   fill: var(--ink);
 }
 
-.hd-catalogue .cap {
+.hd-catalog .cap {
   font: 15px var(--font-body);
   fill: var(--ink-2);
 }
 
-.hd-catalogue .cap .t {
+.hd-catalog .cap .t {
   font-weight: 700;
   fill: var(--ink);
 }
 
 /* Entry 2: only its first drawing shows until the cycle brings in the
    others. The straightedge shows only while it wipes. */
-.hd-catalogue .layer:not([data-layer="0"]) > * {
+.hd-catalog .layer:not([data-layer="0"]) > * {
   opacity: 0;
 }
 
-.hd-catalogue .edge {
+.hd-catalog .edge {
   fill: none;
   stroke: var(--niter);
   stroke-width: 1.5px;
@@ -139,34 +139,34 @@
    the dash sits at zero length on the line's start, and a round cap paints
    it as a dot before the line starts drawing. Entry 2's other drawings are
    dashed too, but drawn, for the cycle to draw them in again. */
-.hd-catalogue--animate .key,
-.hd-catalogue--animate .open,
-.hd-catalogue--animate .thin,
-.hd-catalogue--animate .detail,
-.hd-catalogue--animate .part,
-.hd-catalogue--animate .swept,
-.hd-catalogue--animate .device .ol,
-.hd-catalogue--animate .device .fe {
+.hd-catalog--animate .key,
+.hd-catalog--animate .open,
+.hd-catalog--animate .thin,
+.hd-catalog--animate .detail,
+.hd-catalog--animate .part,
+.hd-catalog--animate .swept,
+.hd-catalog--animate .device .ol,
+.hd-catalog--animate .device .fe {
   stroke-dasharray: 1 2;
   stroke-dashoffset: 1.01;
 }
 
-.hd-catalogue--animate .layer:not([data-layer="0"]) .art * {
+.hd-catalog--animate .layer:not([data-layer="0"]) .art * {
   stroke-dashoffset: 0;
 }
 
-.hd-catalogue--animate .layer[data-layer="0"] .part,
-.hd-catalogue--animate .ground,
-.hd-catalogue--animate .device .paper {
+.hd-catalog--animate .layer[data-layer="0"] .part,
+.hd-catalog--animate .ground,
+.hd-catalog--animate .device .paper {
   fill-opacity: 0;
 }
 
-.hd-catalogue--animate .dot,
-.hd-catalogue--animate .device .pfi,
-.hd-catalogue--animate .device .wash,
-.hd-catalogue--animate .device .pf,
-.hd-catalogue--animate text,
-.hd-catalogue--animate rect:not(.clip) {
+.hd-catalog--animate .dot,
+.hd-catalog--animate .device .pfi,
+.hd-catalog--animate .device .wash,
+.hd-catalog--animate .device .pf,
+.hd-catalog--animate text,
+.hd-catalog--animate rect:not(.clip) {
   opacity: 0;
 }
 

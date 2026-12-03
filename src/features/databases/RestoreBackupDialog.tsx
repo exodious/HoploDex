@@ -150,7 +150,7 @@ function RestoreForm({
       setUpgradeTo(check.upgradeTo);
       setConfirming(true);
     } catch (error) {
-      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED")) {
+      if (!(error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED")) {
         showFailure(error);
       }
     } finally {
@@ -216,7 +216,7 @@ function RestoreForm({
         });
         return;
       }
-      case "RESTORE_CANCELLED":
+      case "RESTORE_CANCELED":
         setRefusal({
           text: "The database couldn't be backed up, so the restore was canceled. Nothing has been changed.",
           changeLocation: false,

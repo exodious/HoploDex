@@ -1084,7 +1084,7 @@ mod pixels {
             let memory = CreateCompatibleDC(screen);
             let bitmap = CreateCompatibleBitmap(screen, RUN, 1);
             let previous = SelectObject(memory, bitmap);
-            let mut colours = std::collections::HashSet::new();
+            let mut colors = std::collections::HashSet::new();
             if BitBlt(memory, 0, 0, RUN, 1, screen, x, y, SRCCOPY) != 0 {
                 let mut info: BITMAPINFO = std::mem::zeroed();
                 info.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
@@ -1106,8 +1106,8 @@ mod pixels {
                     DIB_RGB_COLORS,
                 ) == 1
                 {
-                    // The colour without the unused fourth byte.
-                    colours.extend(buffer.iter().map(|pixel| pixel & 0x00FF_FFFF));
+                    // The color without the unused fourth byte.
+                    colors.extend(buffer.iter().map(|pixel| pixel & 0x00FF_FFFF));
                 }
             } else {
                 SelectObject(memory, previous);
@@ -1115,7 +1115,7 @@ mod pixels {
             DeleteObject(bitmap);
             DeleteDC(memory);
             ReleaseDC(std::ptr::null_mut(), screen);
-            colours.len() >= 12
+            colors.len() >= 12
         }
     }
 
@@ -1203,7 +1203,7 @@ mod pixels {
             let bytes_per_pixel = CGImageGetBitsPerPixel(image) / 8;
             let width = CGImageGetWidth(image).min(24);
             let data = CGDataProviderCopyData(CGImageGetDataProvider(image));
-            let mut colours = std::collections::HashSet::new();
+            let mut colors = std::collections::HashSet::new();
             let mut readable = false;
             if !data.is_null() {
                 let length = CFDataGetLength(data) as usize;
@@ -1212,13 +1212,13 @@ mod pixels {
                     readable = true;
                     for pixel in 0..width {
                         let at = pixel * bytes_per_pixel;
-                        colours.insert(first_row[at..at + bytes_per_pixel].to_vec());
+                        colors.insert(first_row[at..at + bytes_per_pixel].to_vec());
                     }
                 }
                 CFRelease(data);
             }
             CFRelease(image);
-            readable.then_some(colours.len() >= 12)
+            readable.then_some(colors.len() >= 12)
         }
     }
 

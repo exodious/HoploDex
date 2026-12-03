@@ -79,9 +79,9 @@ describe("ChangePassphraseDialog (003 contracts/ui-databases.md §8)", () => {
     expect(screen.queryByLabelText(/passphrase/i)).not.toBeInTheDocument();
   });
 
-  it("closes, with nothing shown, when the passphrase dialog is cancelled", async () => {
+  it("closes, with nothing shown, when the passphrase dialog is canceled", async () => {
     vi.mocked(databasesService.changePassphrase).mockRejectedValue(
-      new CommandFailure({ code: "PASSPHRASE_CANCELLED", message: "No passphrase was entered." }),
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "No passphrase was entered." }),
     );
     const { onOpenChange } = renderDialog();
 

@@ -354,7 +354,7 @@ function SettingsForm({
       await databasesService.savePassphrase(scope);
     } catch (e) {
       setSaving(false);
-      if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELLED") return;
+      if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED") return;
       setServerError(
         e instanceof CommandFailure && e.code === "KEYRING_UNAVAILABLE"
           ? `${KEYRING_UNAVAILABLE} Nothing was saved.`

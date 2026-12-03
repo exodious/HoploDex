@@ -97,7 +97,7 @@ beforeEach(() => {
 });
 
 describe("MountChooser field (006 contracts/ui-accessories.md §4)", () => {
-  it("is a combobox labelled 'Mounted on'", () => {
+  it("is a combobox labeled 'Mounted on'", () => {
     render(<Harness />);
     expect(field()).toBeInTheDocument();
   });

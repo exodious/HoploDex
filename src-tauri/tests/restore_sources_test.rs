@@ -437,9 +437,9 @@ fn damaged_foreign_and_newer_files_are_refused_and_change_nothing() {
     }
 
     for (file, code) in [
-        (&truncated, &["DATABASE_DAMAGED", "PASSPHRASE_CANCELLED"][..]),
-        (&text, &["PASSPHRASE_CANCELLED"]),
-        (&empty, &["PASSPHRASE_CANCELLED"]),
+        (&truncated, &["DATABASE_DAMAGED", "PASSPHRASE_CANCELED"][..]),
+        (&text, &["PASSPHRASE_CANCELED"]),
+        (&empty, &["PASSPHRASE_CANCELED"]),
         (&other, &["RESTORE_NOT_THIS_DATABASE"]),
         (&newer, &["DATABASE_NEWER_VERSION"]),
     ] {

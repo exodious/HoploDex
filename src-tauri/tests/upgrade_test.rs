@@ -1958,7 +1958,7 @@ fn database_id_of_open(world: &World) -> String {
 /// 009 Edge Cases, 009 research.md §8: Cancel leaves a backup opened directly
 /// untouched, stamp and all.
 #[test]
-fn cancelling_the_upgrade_of_a_backup_opened_directly_leaves_it_a_backup() {
+fn canceling_the_upgrade_of_a_backup_opened_directly_leaves_it_a_backup() {
     let world = World::new();
     let (backup, _) = a_backup_that_needs_an_upgrade(&world);
     let _scope = testing::scope(backup.parent().unwrap()).extra_steps(&[STEP_A]);

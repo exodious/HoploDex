@@ -209,8 +209,8 @@ export async function clickScreen(point: ScreenPoint) {
   } else throw new Error(`no real pointer input on ${process.platform}`);
 }
 
-/** The 003 FR-004 acknowledgement, the create dialog's checkbox. */
-const ACKNOWLEDGEMENT =
+/** The 003 FR-004 acknowledgment, the create dialog's checkbox. */
+const ACKNOWLEDGMENT =
   "I have stored this passphrase somewhere safe. If it is forgotten, nobody, including HoploDex, can open this database or recover the collection.";
 
 /** Ticks the create dialog's acknowledgment, with the focus in its
@@ -218,9 +218,9 @@ const ACKNOWLEDGEMENT =
  * Windows. macOS moves the focus between text fields only, unless the user
  * turned on full keyboard access, so there it is pressed through the
  * accessibility tree, as VoiceOver would. */
-export async function tickAcknowledgement() {
+export async function tickAcknowledgment() {
   if (process.platform === "darwin") {
-    if (!pressElement(appPid(), ACKNOWLEDGEMENT)) throw new Error("no acknowledgement to tick");
+    if (!pressElement(appPid(), ACKNOWLEDGMENT)) throw new Error("no acknowledgment to tick");
     return;
   }
   await pressInDialog("Tab");

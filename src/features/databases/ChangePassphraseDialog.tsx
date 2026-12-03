@@ -67,7 +67,7 @@ export function ChangePassphraseDialog({ open, onOpenChange }: ChangePassphraseD
       })
       .catch((error: unknown) => {
         if (!live) return;
-        if (error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELLED") {
+        if (error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED") {
           latest.current.onOpenChange(false);
           return;
         }

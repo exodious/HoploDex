@@ -185,7 +185,7 @@ describe("PolicyDeleteDialog (001 FR-034)", () => {
 
   // Issue #44: Enter operates the focused control and never submits from a
   // radio, checkbox or select; on Delete it deletes.
-  it("only operates a radio or the acknowledgement on Enter, and deletes on Enter at Delete", async () => {
+  it("only operates a radio or the acknowledgment on Enter, and deletes on Enter at Delete", async () => {
     const user = userEvent.setup();
     renderDialog();
     const radio = await screen.findByRole("radio", { name: /Leave unscheduled/ });
@@ -401,8 +401,8 @@ describe("019 US2 - Delete a policy and its documents together", () => {
     expect(screen.queryByText(LINE)).not.toBeInTheDocument();
   });
 
-  // 019 US2-4: cancelling deletes nothing.
-  it("deletes nothing when cancelled", async () => {
+  // 019 US2-4: canceling deletes nothing.
+  it("deletes nothing when canceled", async () => {
     vi.mocked(insuranceService.deleteInsurancePolicy).mockClear();
     const user = userEvent.setup();
     const { onOpenChange } = renderDialog({

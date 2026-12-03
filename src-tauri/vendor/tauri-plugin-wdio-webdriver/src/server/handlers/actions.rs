@@ -316,7 +316,7 @@ pub async fn perform<R: Runtime + 'static>(
                                     // reject anything else rather than silently treating it as viewport.
                                     Some(Origin::Named(name)) => {
                                         return Err(WebDriverErrorResponse::invalid_argument(&format!(
-                                            "pointerMove origin '{name}' is not a recognised named origin (expected 'viewport' or 'pointer')"
+                                            "pointerMove origin '{name}' is not a recognized named origin (expected 'viewport' or 'pointer')"
                                         )));
                                     }
                                     Some(Origin::Element(refs)) => {

@@ -54,7 +54,7 @@ export async function settle(
         const animating = document.getAnimations().filter((a) => {
           const timing = a.effect?.getComputedTiming();
           const target = (a.effect as KeyframeEffect | null)?.target;
-          if (target?.closest(".hd-catalogue")) return false;
+          if (target?.closest(".hd-catalog")) return false;
           return (
             a.playState === "running" &&
             timing?.iterations !== Infinity &&
@@ -251,7 +251,7 @@ export async function fill(label: string, value: string) {
     label,
     value,
   );
-  if (!found) throw new Error(`no field labelled "${label}"`);
+  if (!found) throw new Error(`no field labeled "${label}"`);
   await settle();
 }
 
@@ -269,7 +269,7 @@ export async function fieldValue(label: string): Promise<string> {
     ) as (label: string) => string | null,
     label,
   );
-  if (value === null) throw new Error(`no field labelled "${label}"`);
+  if (value === null) throw new Error(`no field labeled "${label}"`);
   return value;
 }
 
@@ -303,7 +303,7 @@ export async function pasteInto(label: string, text: string) {
     label,
     text,
   );
-  if (!found) throw new Error(`no field labelled "${label}"`);
+  if (!found) throw new Error(`no field labeled "${label}"`);
   await settle();
 }
 
@@ -370,7 +370,7 @@ export async function isFieldDisabled(label: string): Promise<boolean> {
     ) as (label: string) => boolean | null,
     label,
   );
-  if (state === null) throw new Error(`no field labelled "${label}"`);
+  if (state === null) throw new Error(`no field labeled "${label}"`);
   return state;
 }
 
@@ -503,7 +503,7 @@ export async function toggle(label: string) {
     ) as (label: string) => boolean,
     label,
   );
-  if (!found) throw new Error(`no checkbox labelled "${label}"`);
+  if (!found) throw new Error(`no checkbox labeled "${label}"`);
   await settle();
 }
 
@@ -520,7 +520,7 @@ export async function selectOption(label: string, option: string) {
     ) as (label: string) => boolean,
     label,
   );
-  if (!opened) throw new Error(`no dropdown labelled "${label}"`);
+  if (!opened) throw new Error(`no dropdown labeled "${label}"`);
   // The option list is fetched and portaled asynchronously; wait for it.
   await browser.waitUntil(
     () =>
@@ -853,7 +853,7 @@ export async function waitForChooser() {
  * shuffle put first, so a shot of the chooser is the same every time. */
 export async function settleChooserPlate() {
   await browser.execute(() => {
-    document.querySelectorAll(".hd-catalogue").forEach((svg) => {
+    document.querySelectorAll(".hd-catalog").forEach((svg) => {
       svg.getAnimations({ subtree: true }).forEach((animation) => {
         if (animation.effect?.getComputedTiming().iterations === Infinity) animation.cancel();
         else animation.finish();

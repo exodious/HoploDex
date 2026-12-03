@@ -134,7 +134,7 @@ describe("011 US3-3, 011 US4-4 - the AppStream metadata", () => {
     expect(rating?.children).toHaveLength(0);
   });
 
-  it("branding colours are the design tokens' --vellum, light and dark", () => {
+  it("branding colors are the design tokens' --vellum, light and dark", () => {
     const light = text('branding > color[type="primary"][scheme_preference="light"]');
     const dark = text('branding > color[type="primary"][scheme_preference="dark"]');
     expect(light?.toLowerCase()).toBe(token("--vellum", ":root {"));

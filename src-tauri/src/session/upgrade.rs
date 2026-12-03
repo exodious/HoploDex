@@ -240,7 +240,7 @@ pub fn upgrade_database(
                 backups::shows_progress_at_once(total),
             );
             if processed == 0 {
-                phase_wait(&|| operation.is_cancelled());
+                phase_wait(&|| operation.is_canceled());
             }
         };
         backups::make_backup(
@@ -256,7 +256,7 @@ pub fn upgrade_database(
                 make_folder,
                 now: session.clock().now(),
                 kind: BackupKind::BeforeUpgrade { to_version: APP_VERSION },
-                cancel: &|| operation.is_cancelled(),
+                cancel: &|| operation.is_canceled(),
                 progress: &mut progress,
             },
         )
@@ -319,7 +319,7 @@ pub fn upgrade_database(
     // and stays closed, so this computer no longer has it open (003 FR-032,
     // FR-038, FR-040). Read in the upgraded layout, since the older one need
     // not keep the column.
-    if operation.is_cancelled() || screen_lock_closes(session, &waiting) {
+    if operation.is_canceled() || screen_lock_closes(session, &waiting) {
         if let Err(err) = db::clear_open_marker(&waiting.conn) {
             log::error!(
                 "could not clear the open marker of {}: {}",
@@ -423,20 +423,20 @@ fn emit(session: &Session, phase: UpgradePhase, processed: u64, total: u64, show
 /// missing, unparsable or non-positive value waits for nothing. No other build
 /// reads it.
 #[cfg(feature = "e2e")]
-fn phase_wait(cancelled: &dyn Fn() -> bool) {
+fn phase_wait(canceled: &dyn Fn() -> bool) {
     let seconds = std::env::var("HOPLODEX_E2E_UPGRADE_PHASE_SECONDS")
         .ok()
         .and_then(|value| value.trim().parse::<f64>().ok())
         .filter(|seconds| seconds.is_finite() && *seconds > 0.0);
     let Some(seconds) = seconds else { return };
     let until = std::time::Instant::now() + std::time::Duration::from_secs_f64(seconds);
-    while std::time::Instant::now() < until && !cancelled() {
+    while std::time::Instant::now() < until && !canceled() {
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
 }
 
 #[cfg(not(feature = "e2e"))]
-fn phase_wait(_cancelled: &dyn Fn() -> bool) {}
+fn phase_wait(_canceled: &dyn Fn() -> bool) {}
 
 #[cfg(feature = "upgrade-test-steps")]
 pub mod testing {

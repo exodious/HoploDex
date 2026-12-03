@@ -943,7 +943,7 @@ describe("DocumentList: Open in another app… (007 contracts/ui-document-previe
     expect(toast).not.toHaveClass("hd-toast--error");
   });
 
-  it("says nothing when the user cancelled the native dialog ({ opened: false })", async () => {
+  it("says nothing when the user canceled the native dialog ({ opened: false })", async () => {
     openAnswer = () => ({ opened: false });
     const user = await renderList();
 
@@ -1132,7 +1132,7 @@ describe("DocumentList: the name follows the setting (007 contracts/ui-document-
     expect(calls("open_preview")).toEqual([]);
   });
 
-  it("keeps 'preview' when the setting's confirmation is cancelled ({ changed: false })", async () => {
+  it("keeps 'preview' when the setting's confirmation is canceled ({ changed: false })", async () => {
     settingChanges = false;
     await renderList();
 

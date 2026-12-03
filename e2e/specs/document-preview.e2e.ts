@@ -210,13 +210,13 @@ function decodePng(png: Buffer): { width: number; height: number; pixels: Buffer
       width = body.readUInt32BE(0);
       height = body.readUInt32BE(4);
       const depth = body[8];
-      const colour = body[9];
-      if (depth !== 8 || (colour !== 2 && colour !== 6) || body[12] !== 0) {
+      const color = body[9];
+      if (depth !== 8 || (color !== 2 && color !== 6) || body[12] !== 0) {
         throw new Error(
-          `unsupported PNG: depth ${depth}, colour type ${colour}, interlace ${body[12]}`,
+          `unsupported PNG: depth ${depth}, color type ${color}, interlace ${body[12]}`,
         );
       }
-      channels = colour === 2 ? 3 : 4;
+      channels = color === 2 ? 3 : 4;
     } else if (type === "IDAT") {
       data.push(body);
     }

@@ -360,9 +360,9 @@ fn a_relocated_entry_asks_for_the_passphrase_once_before_the_saved_one_opens_it(
 
     world.machine.locate_recent(&world.path("Saved"), &world.path("Other")).unwrap();
     assert!(saved_failed(&world.open("Other", Unlock::Saved).unwrap_err()));
-    let cancelled = Scripted::answering([None]);
-    assert_eq!(open("Other", &cancelled).unwrap_err().code, "PASSPHRASE_CANCELLED");
-    assert_eq!(cancelled.asked().len(), 1, "the native dialog asks");
+    let canceled = Scripted::answering([None]);
+    assert_eq!(open("Other", &canceled).unwrap_err().code, "PASSPHRASE_CANCELED");
+    assert_eq!(canceled.asked().len(), 1, "the native dialog asks");
     assert!(!world.session.is_open());
 
     world.machine.locate_recent(&world.path("Other"), &world.path("Saved")).unwrap();
@@ -525,11 +525,11 @@ fn a_take_over_with_the_saved_passphrase_still_needs_the_native_confirmation() {
     assert_eq!(err.code, "DATABASE_OPEN_ELSEWHERE");
     assert!(unasked.asked().is_empty());
 
-    let cancelled = Scripted::answering([None]);
-    let err = open(&cancelled, true).unwrap_err();
-    assert_eq!(err.code, "PASSPHRASE_CANCELLED");
+    let canceled = Scripted::answering([None]);
+    let err = open(&canceled, true).unwrap_err();
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
     assert!(!world.session.is_open());
-    assert_eq!(cancelled.asked()[0].title, "Take over \u{201C}Main\u{201D}?");
+    assert_eq!(canceled.asked()[0].title, "Take over \u{201C}Main\u{201D}?");
 
     let confirmed = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
     open(&confirmed, true).unwrap();

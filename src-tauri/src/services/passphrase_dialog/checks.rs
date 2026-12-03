@@ -53,7 +53,7 @@ pub struct Verdict {
 
 /// The fields' verdict for a dialog of `shape`.
 pub fn inspect(shape: Shape, texts: Texts<'_>) -> Verdict {
-    let Shape::Choose { acknowledgement, .. } = shape else {
+    let Shape::Choose { acknowledgment, .. } = shape else {
         return Verdict { ready: !texts.passphrase.is_empty(), problems: Problems::default() };
     };
     let current = texts.current.map(normalized);
@@ -82,7 +82,7 @@ pub fn inspect(shape: Shape, texts: Texts<'_>) -> Verdict {
         && !passphrase.contains('\0')
         && !unchanged
         && confirmation == passphrase
-        && (!acknowledgement || texts.acknowledged);
+        && (!acknowledgment || texts.acknowledged);
     Verdict { ready, problems }
 }
 
@@ -125,8 +125,8 @@ impl Shown {
 mod tests {
     use super::*;
 
-    const CREATE: Shape = Shape::Choose { current: false, acknowledgement: true };
-    const CHANGE: Shape = Shape::Choose { current: true, acknowledgement: false };
+    const CREATE: Shape = Shape::Choose { current: false, acknowledgment: true };
+    const CHANGE: Shape = Shape::Choose { current: true, acknowledgment: false };
 
     fn texts<'a>(passphrase: &'a str, confirmation: &'a str) -> Texts<'a> {
         Texts { current: None, passphrase, confirmation, acknowledged: true }
@@ -156,11 +156,11 @@ mod tests {
     /// 003 FR-004: no database is created until the user says the passphrase
     /// is stored.
     #[test]
-    fn creating_waits_for_the_acknowledgement() {
+    fn creating_waits_for_the_acknowledgment() {
         let good = "correct horse";
         let unticked = Texts { acknowledged: false, ..texts(good, good) };
         assert!(!inspect(CREATE, unticked).ready);
-        let no_ack = Shape::Choose { current: false, acknowledgement: false };
+        let no_ack = Shape::Choose { current: false, acknowledgment: false };
         assert!(inspect(no_ack, unticked).ready);
     }
 

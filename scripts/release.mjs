@@ -337,7 +337,7 @@ const hasPodman = () => spawnSync("podman", ["--version"], { stdio: "ignore" }).
  * A command line for bash, through the dev container when the docs run it
  * there and it applies (CLAUDE.md, "Run tests in the dev container").
  */
-export function containerised(cmd, { container = !inContainer() && hasPodman() } = {}) {
+export function containerized(cmd, { container = !inContainer() && hasPodman() } = {}) {
   const line = ["bash", "-c", cmd.join(" ")];
   return container ? ["scripts/dev-container.sh", ...line] : line;
 }
@@ -348,7 +348,7 @@ const UNWIND = ["env", "CARGO_PROFILE_RELEASE_PANIC=unwind"];
 /** What each step runs: `run` commands, or a `print` the owner acts on. */
 export function plan(step, { version, commit, after, candidate, container }) {
   const { app, final, tag } = parseVersion(version);
-  const c = (cmd) => ({ run: containerised(cmd, { container }) });
+  const c = (cmd) => ({ run: containerized(cmd, { container }) });
   switch (step) {
     case "version":
     case "records":

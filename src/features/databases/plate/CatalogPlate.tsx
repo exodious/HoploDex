@@ -7,7 +7,7 @@ import { PLATE_TIMING } from "./timing";
 import type { PlateTiming } from "./timing";
 import "./plate.css";
 
-export interface CataloguePlateProps {
+export interface CatalogPlateProps {
   className?: string;
   /** The timing to play; the app always plays timing.ts's. */
   timing?: PlateTiming;
@@ -29,11 +29,11 @@ function reducedMotion(): boolean {
  * Decorative only: hidden from assistive technology, and from the pointer
  * all but the owl's beak, which makes the owl blink (animation.ts).
  */
-export const CataloguePlate = memo(function CataloguePlate({
+export const CatalogPlate = memo(function CatalogPlate({
   className,
   timing = PLATE_TIMING,
   entries = STARTUP_ENTRIES,
-}: CataloguePlateProps) {
+}: CatalogPlateProps) {
   const ref = useRef<SVGSVGElement>(null);
   const [animate] = useState(() => !reducedMotion());
   const clipId = `plate${useId().replace(/[^a-zA-Z0-9]/g, "")}`;
@@ -46,7 +46,7 @@ export const CataloguePlate = memo(function CataloguePlate({
   return (
     <svg
       ref={ref}
-      className={["hd-catalogue", animate && "hd-catalogue--animate", className]
+      className={["hd-catalog", animate && "hd-catalog--animate", className]
         .filter(Boolean)
         .join(" ")}
       viewBox={PLATE_VIEWBOX}

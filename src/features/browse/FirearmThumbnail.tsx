@@ -92,16 +92,16 @@ export function FirearmThumbnail({
     setSrc(null);
     if (!nearViewport) return;
 
-    let cancelled = false;
+    let canceled = false;
     loadThumbnail(scope, thumbnailPhotoId)
       .then((url) => {
-        if (!cancelled) setSrc(url);
+        if (!canceled) setSrc(url);
       })
       .catch(() => {
-        if (!cancelled) setFailed(true);
+        if (!canceled) setFailed(true);
       });
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, thumbnailPhotoId, nearViewport]);
 

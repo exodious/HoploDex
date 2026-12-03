@@ -152,10 +152,10 @@ def make_tiffs():
             return os.path.join(tmp, name)
 
         sizes = {1: "200x272", 2: "200x272", 3: "264x200", 4: "200x272"}
-        colours = {1: "#c0392b", 2: "#2980b9", 3: "#27ae60", 4: "#8e44ad"}
+        colors = {1: "#c0392b", 2: "#2980b9", 3: "#27ae60", 4: "#8e44ad"}
         for n in range(1, 5):
-            # Deterministic pictures: a coloured band, a diagonal, and a number.
-            magick("-size", sizes[n], "xc:white", "-fill", colours[n],
+            # Deterministic pictures: a colored band, a diagonal, and a number.
+            magick("-size", sizes[n], "xc:white", "-fill", colors[n],
                    "-draw", "rectangle 0,0 199,40", "-fill", "black",
                    "-draw", "line 0,40 199,259", "-draw", "line 0,259 199,40",
                    "-fill", "black", "-pointsize", "48",
@@ -539,7 +539,7 @@ def make_scan_pdf(path, pages=10, dpi=300):
     committed fixtures): a PDF that looks like what a scanner makes of a typed
     ledger, for measuring the viewer's first paint on a document of realistic
     weight (007 T152, SC-001). `pages` US Letter pages at `dpi`, each a typed
-    acquisition record with rules, a box and drawn signatures, in grey with the
+    acquisition record with rules, a box and drawn signatures, in gray with the
     paper's grain and a little skew and softness, JPEG-compressed (quality 85)
     inside the PDF as a scanner's own PDF output is. The defaults come to about
     10 MB. The content is invented. Fonts are DejaVu unless HD_FONT_SERIF,

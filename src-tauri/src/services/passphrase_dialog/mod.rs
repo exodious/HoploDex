@@ -33,7 +33,7 @@ use crate::session::{Session, SessionId};
 
 /// The 003 FR-004 acknowledgment, ticked in the dialog that creates a
 /// database.
-pub const ACKNOWLEDGEMENT: &str = "I have stored this passphrase somewhere safe. If it is \
+pub const ACKNOWLEDGMENT: &str = "I have stored this passphrase somewhere safe. If it is \
      forgotten, nobody, including HoploDex, can open this database or recover the collection.";
 
 /// The label of a field in a dialog.
@@ -54,8 +54,8 @@ pub enum Shape {
     Enter,
     /// A new passphrase, typed twice and checked as it is typed (003 FR-003),
     /// after the current one when `current` is set (a change), and with the
-    /// acknowledgement when `acknowledgement` is set (a create).
-    Choose { current: bool, acknowledgement: bool },
+    /// acknowledgment when `acknowledgment` is set (a create).
+    Choose { current: bool, acknowledgment: bool },
 }
 
 impl Shape {
@@ -92,9 +92,9 @@ impl Shape {
         matches!(self, Shape::Choose { .. })
     }
 
-    /// Whether the acknowledgement must be ticked.
-    pub fn has_acknowledgement(self) -> bool {
-        matches!(self, Shape::Choose { acknowledgement: true, .. })
+    /// Whether the acknowledgment must be ticked.
+    pub fn has_acknowledgment(self) -> bool {
+        matches!(self, Shape::Choose { acknowledgment: true, .. })
     }
 }
 
@@ -144,7 +144,7 @@ pub enum Event {
     /// until [`DialogWindow::retry`] or [`DialogWindow::close`].
     Submitted(Answer),
     /// Cancel, Escape or the window's close button.
-    Cancelled,
+    Canceled,
     /// The system took it down: the screen locked, the computer is going to
     /// sleep, or the database it was for closed (003 FR-007).
     Dismissed,
@@ -155,8 +155,8 @@ pub enum Event {
 pub enum Asked {
     /// A step said [`Step::Done`].
     Done,
-    /// Cancelled, dismissed, or the dialog couldn't be shown.
-    Cancelled,
+    /// Canceled, dismissed, or the dialog couldn't be shown.
+    Canceled,
 }
 
 /// A dialog on the screen.
@@ -260,13 +260,13 @@ pub fn ask(
     let _registered = session.prompts().register(bound, events.clone());
     // The database it is for may have closed before it was registered.
     if bound.is_some_and(|id| session.current_id() != id) {
-        return Asked::Cancelled;
+        return Asked::Canceled;
     }
     let window = Shown(match dialog.open(request, events) {
         Ok(window) => window,
         Err(err) => {
             log::error!("could not show the passphrase dialog: {err}");
-            return Asked::Cancelled;
+            return Asked::Canceled;
         }
     });
     loop {
@@ -275,7 +275,7 @@ pub fn ask(
                 Step::Done => return Asked::Done,
                 Step::Retry(retry) => window.0.retry(&retry),
             },
-            Ok(Event::Cancelled | Event::Dismissed) | Err(_) => return Asked::Cancelled,
+            Ok(Event::Canceled | Event::Dismissed) | Err(_) => return Asked::Canceled,
         }
     }
 }

@@ -267,25 +267,25 @@ function usePolicySearch(search: string, revision: number) {
       setFetching(false);
       return;
     }
-    let cancelled = false;
+    let canceled = false;
     setFetching(true);
     insuranceService
       .listInsurancePolicies(scope, query)
       .then((found) => {
-        if (cancelled) return;
+        if (canceled) return;
         setAnswer({ query, ids: new Set(found.map((policy) => policy.id)) });
         setError(null);
       })
       .catch((e) => {
-        if (!cancelled) {
+        if (!canceled) {
           setError(e instanceof CommandFailure ? e.message : "The policies couldn't be searched.");
         }
       })
       .finally(() => {
-        if (!cancelled) setFetching(false);
+        if (!canceled) setFetching(false);
       });
     return () => {
-      cancelled = true;
+      canceled = true;
     };
   }, [scope, query, revision]);
 
