@@ -751,12 +751,16 @@ disarm_logout() {
 
 # The lock run and the after-logout run remove the session check's sandbox; a
 # run that failed or stopped leaves it, perhaps the app the log out run left
-# running, perhaps the log out it still has waiting, and perhaps the screen
-# locked or the user logged out.
-end_session_check() {
+# running, and perhaps the log out it still has waiting.
+clear_session_check() {
   disarm_logout
   user_ssh "$user@$(vm_ip)" \
     "pkill -f '/target/[a-z0-9]+/hoplodex\$'; rm -rf ~/.hoplodex-session-check" || true
+}
+
+# A failed or stopped run may also leave the screen locked or the user logged out.
+end_session_check() {
+  clear_session_check
   (recover_desktop) || true
 }
 
@@ -773,6 +777,9 @@ cmd_session_check() {
     die "session-check types into the VM over VNC; start it with: $0 start --vnc"
   # A VM shut down with its screen locked locks it again at boot.
   recover_desktop
+  # An earlier check whose end couldn't reach the VM left its sandbox, whose
+  # locked file would end the wait for the lock at once.
+  clear_session_check
   trap end_session_check EXIT
   cmd_sync
   say "node_modules and the frontend's build"
