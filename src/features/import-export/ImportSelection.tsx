@@ -25,6 +25,7 @@ import type {
   ImportPolicyAnswer,
   ImportRow,
 } from "./types";
+import "../locations/locations.css";
 import "../firearms/forms.css";
 import "./importExport.css";
 
