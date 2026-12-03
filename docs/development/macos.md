@@ -64,7 +64,9 @@ space only as the guest fills it.
 `setup` uses the image's `admin` only to grow the guest's APFS container over
 that disk, create the user, turn off sleep,
 skip the user's Setup Assistant, log it in automatically at boot and give
-Terminal and SSH sessions Accessibility and Screen Recording, and turn off
+Terminal and SSH sessions Accessibility and Screen Recording (and Terminal
+Automation of loginwindow, for the [session check](#a-real-screen-lock-and-log-out-before-a-release)'s
+log out), and turn off
 the "bypass the private window picker" question macOS otherwise asks each of
 them at the first screenshot and every 30 days (`forceBypassScreenCaptureAlert`,
 as a managed preference that a small LaunchDaemon puts back after each boot).

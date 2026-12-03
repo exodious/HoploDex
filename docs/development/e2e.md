@@ -291,7 +291,9 @@ specs' story numbers, began every name.
 `flatpak.e2e.ts` is the exception: it has its own setup (the container's Flatpak
 installation, private buses and stand-in services, `support/flatpak.ts`) and
 runs only under `npm run test:flatpak`; `wdio.conf.ts` excludes it from every
-other run and runs nothing else under `test:flatpak`.
+other run and runs nothing else under `test:flatpak`. `vm/session-check.e2e.ts`
+is another, outside `specs/`, run only by `scripts/tart-vm.sh session-check`
+([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 
 A new journey goes into a new `describe()` in the existing file whose setup
 it shares (the same seed, the same databases, the same relaunch or idle-lock
