@@ -172,8 +172,16 @@ The pieces:
   `aria-rowcount`; a tile's `aria-posinset` and `aria-setsize`), and each group
   stays a named `<tbody>`. The browser's own find sees only what is drawn, as
   before (the app's search covers the whole collection).
-- Scroll restoration (#270, `AppShell`) needs nothing of its own: the page is full
-  height at once.
+- Scroll restoration (#270, `AppShell`) keeps, beside the scroll position it holds
+  in memory for the session, the row (or the first tile of a row of tiles) at the
+  top of the view and its offset from the top of it (`scrollAnchor.ts`, offered
+  by `useRowWindow`; nothing is written to disk). The page is only as tall as
+  the heights known say, and those are lost when the list unmounts, so a pixel
+  position can land rows away from where the list was. Going back, `AppShell`
+  asks the list to scroll to the row by its key; the hook waits until the
+  heights and chrome it measures have settled, then scrolls to the row's place in
+  the flow, and the anchoring above keeps it there as more is measured. A row
+  the list no longer has (or no list) leaves the pixel position as it was.
 The pages hand over every row, so there is nothing to ask for more of: the
 progressive rendering (`renderLimit.ts`, a sentinel and an `IntersectionObserver`)
 is gone. `e2e/perf/collection-10k.e2e.ts` (`npm run perf:ui`) measures it at 10,000

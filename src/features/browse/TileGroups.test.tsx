@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen, waitFor } from "@testing-library/react";
 import { render } from "../../test/sessionScope";
+import { captureAnchor, restoreAnchor } from "./scrollAnchor";
 import { TileGroups } from "./TileGroups";
 import type { TileGroup } from "./TileGroups";
 
@@ -21,9 +22,36 @@ const items = (from: number, to: number): Item[] =>
   Array.from({ length: to - from }, (_, i) => ({ id: from + i }));
 
 let scrolled = 0;
+/** What a row of tiles is tall, by its slot: TILE unless a test says otherwise. */
+let tileHeight: (slot: number) => number = () => TILE;
+
+/** Where a tile's row is in the page, from the rows and spacers before it. */
+function docTop(li: HTMLElement): number {
+  let y = 0;
+  const counted = new Set<string>();
+  for (const item of Array.from(li.parentElement!.children) as HTMLElement[]) {
+    const slot = item.dataset.slot;
+    if (slot === li.dataset.slot) return y;
+    if (slot === undefined) {
+      y += parseFloat(/calc\(([\d.]+)px/.exec(item.style.height)?.[1] ?? "0");
+    } else if (!counted.has(slot)) {
+      counted.add(slot);
+      y += tileHeight(Number(slot)) + GAP;
+    }
+  }
+  return y;
+}
 
 beforeEach(() => {
   scrolled = 0;
+  tileHeight = () => TILE;
+  Object.defineProperty(window, "scrollY", { get: () => scrolled, configurable: true });
+  vi.spyOn(window, "scrollBy").mockImplementation(((_x: number, y: number) => {
+    scrolled += y;
+  }) as typeof window.scrollBy);
+  vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
+    scrolled = y;
+  }) as typeof window.scrollTo);
   // The grid's own style says what the browser would; every other element's is jsdom's.
   const real = window.getComputedStyle.bind(window);
   vi.spyOn(window, "getComputedStyle").mockImplementation((el, pseudo) => {
@@ -38,8 +66,13 @@ beforeEach(() => {
   });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
     const el = this as HTMLElement;
-    const top = el.classList.contains("hd-browse") || el.tagName === "UL" ? -scrolled : 0;
-    const height = el.tagName === "LI" && el.dataset.slot !== undefined ? TILE : 0;
+    const slotted = el.tagName === "LI" && el.dataset.slot !== undefined;
+    const top = slotted
+      ? docTop(el) - scrolled
+      : el.classList.contains("hd-browse") || el.tagName === "UL"
+        ? -scrolled
+        : 0;
+    const height = slotted ? tileHeight(Number(el.dataset.slot)) : 0;
     return {
       top,
       height,
@@ -155,5 +188,91 @@ describe("TileGroups (issue #109)", () => {
     expect(screen.getByRole("region", { name: "Alpha" })).toBeInTheDocument();
     expect(screen.getByRole("region", { name: "Beta" })).toBeInTheDocument();
     expect(screen.getAllByRole("heading", { level: 2 })).toHaveLength(2);
+  });
+
+  describe("measured heights", () => {
+    // The first 100 rows of tiles are 400px tall, the rest 150: both unlike the
+    // 300px a row is taken to be before it is measured.
+    const high = (slot: number) => (slot < 100 ? 400 : 150);
+    const grid = (seen?: Set<number>) => (
+      <TileGroups<Item>
+        groups={[{ key: "All", rows: items(0, 4000) }]}
+        rowKey={(item) => item.id}
+        layoutKey=""
+        renderTile={(item) => {
+          seen?.add(item.id);
+          return <button type="button">{`Tile ${item.id}`}</button>;
+        }}
+      />
+    );
+    const topOf = (id: number) =>
+      screen
+        .getByRole("button", { name: `Tile ${id}` })
+        .closest("li")!
+        .getBoundingClientRect().top;
+
+    it("moves the page by what the rows measured above the view change, so the row at the top stays", async () => {
+      tileHeight = high;
+      render(grid());
+      await waitFor(() => expect(drawn()).toBeGreaterThan(0));
+      await scrollTo(500 * (400 + GAP));
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Tile 2000" })).toBeInTheDocument(),
+      );
+
+      const moved = vi
+        .mocked(window.scrollBy)
+        .mock.calls.reduce((sum, call) => sum + Number(call[1]), 0);
+      expect(moved).toBeLessThan(0);
+      expect(topOf(2000)).toBeCloseTo(0, 0);
+    });
+
+    it("keeps the heights of rows that were drawn once they are not", async () => {
+      tileHeight = high;
+      const seen = new Set<number>();
+      render(grid(seen));
+      await waitFor(() => expect(drawn()).toBeGreaterThan(0));
+      await scrollTo(300 * (400 + GAP));
+      await waitFor(() => expect(drawn()).toBeGreaterThan(0));
+      await waitFor(() => expect(document.querySelector("li[data-slot='300']")).not.toBeNull());
+      expect(screen.queryByRole("button", { name: "Tile 0" })).not.toBeInTheDocument();
+
+      const first = Number(document.querySelector<HTMLElement>("li[data-slot]")!.dataset.slot);
+      const slots = new Set([...seen].map((id) => Math.floor(id / COLUMNS)));
+      const mean = [...slots].reduce((sum, slot) => sum + high(slot) + GAP, 0) / slots.size;
+      const known = [...slots].filter((slot) => slot < first);
+      const spacer = document.querySelector<HTMLElement>(".hd-tiles__spacer")!;
+      // The spacer is as tall as the rows it stands for, less the grid's gap.
+      const height = parseFloat(/calc\(([\d.]+)px/.exec(spacer.style.height)![1]);
+      const rest =
+        (height - known.reduce((sum, slot) => sum + high(slot) + GAP, 0)) / (first - known.length);
+      expect(Math.abs(rest - mean)).toBeLessThanOrEqual(1);
+    });
+
+    it("goes back to the row of tiles that was at the top of the view when the grid is drawn again", async () => {
+      tileHeight = high;
+      const before = render(grid());
+      await waitFor(() => expect(drawn()).toBeGreaterThan(0));
+      await scrollTo(500 * (400 + GAP) + 50);
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Tile 2000" })).toBeInTheDocument(),
+      );
+      const anchor = captureAnchor();
+      expect(anchor?.key).toBe(2000);
+      expect(anchor?.offset).toBeCloseTo(-50, 0);
+      before.unmount();
+      expect(captureAnchor()).toBeNull();
+
+      scrolled = 0;
+      render(grid());
+      await waitFor(() => expect(drawn()).toBeGreaterThan(0));
+      await act(async () => {
+        expect(restoreAnchor(anchor!)).toBe(true);
+      });
+      await waitFor(() =>
+        expect(screen.getByRole("button", { name: "Tile 2000" })).toBeInTheDocument(),
+      );
+      expect(topOf(2000)).toBeCloseTo(-50, 0);
+    });
   });
 });

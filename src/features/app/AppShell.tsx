@@ -10,6 +10,8 @@ import { AccessoryRecordPage } from "../accessories/AccessoryRecordPage";
 import * as accessoriesService from "../accessories/accessoriesService";
 import type { AccessoryInput } from "../accessories/types";
 import { accessoryNameText } from "../mounts/recordNames";
+import { captureAnchor, restoreAnchor } from "../browse/scrollAnchor";
+import type { ScrollAnchor } from "../browse/scrollAnchor";
 import { DEFAULT_SORT } from "../browse/types";
 import type { BrowseState } from "../browse/types";
 import { FirearmForm } from "../firearms/FirearmForm";
@@ -66,10 +68,19 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
   };
 }
 
-/** A page left behind by following a link, with how far it was scrolled. */
-interface Visit {
-  route: Route;
+/** How far a page was scrolled, and the row of a list that was at the top of
+ * the view, which says where the list was more exactly than the pixels do
+ * (#109). */
+interface Scrolled {
   scrollY: number;
+  anchor: ScrollAnchor | null;
+}
+
+const scrolledNow = (): Scrolled => ({ scrollY: window.scrollY, anchor: captureAnchor() });
+
+/** A page left behind by following a link, with how far it was scrolled. */
+interface Visit extends Scrolled {
+  route: Route;
 }
 
 /** The app frame: top bar, the current page, and the dialogs reachable
@@ -127,14 +138,14 @@ export function AppShell() {
     if (resumed.kind === "firearm") return "addFirearm";
     return resumed.kind === "accessory" ? "addAccessory" : null;
   });
-  const scrollMemory = useRef<Partial<Record<Route["page"], number>>>({});
+  const scrollMemory = useRef<Partial<Record<Route["page"], Scrolled>>>({});
   // Set when going back, to restore the scroll position of the page returned to.
-  const restore = useRef<{ route: Route; scrollY: number } | null>(null);
+  const restore = useRef<({ route: Route } & Scrolled) | null>(null);
   const app = useRef<HTMLDivElement>(null);
 
   const navigate = useCallback(
     (next: Route) => {
-      scrollMemory.current[route.page] = window.scrollY;
+      scrollMemory.current[route.page] = scrolledNow();
       setTrail([]);
       setRoute(next);
     },
@@ -153,12 +164,12 @@ export function AppShell() {
       );
       if (index >= 0) {
         const visit = trail[index];
-        restore.current = { route: visit.route, scrollY: visit.scrollY };
+        restore.current = visit;
         setTrail(trail.slice(0, index));
         setRoute(visit.route);
         return;
       }
-      setTrail([...trail, { route, scrollY: window.scrollY }]);
+      setTrail([...trail, { route, ...scrolledNow() }]);
       setRoute(next);
     },
     [route, trail],
@@ -197,7 +208,7 @@ export function AppShell() {
       return {
         label: labelFor(previous.route),
         go: () => {
-          restore.current = { route: previous.route, scrollY: previous.scrollY };
+          restore.current = previous;
           setTrail((visits) => visits.slice(0, -1));
           setRoute(previous.route);
         },
@@ -225,7 +236,8 @@ export function AppShell() {
 
   useLayoutEffect(() => {
     if (restore.current?.route === route) {
-      const target = restore.current.scrollY;
+      const { anchor, scrollY: target } = restore.current;
+      if (anchor && restoreAnchor(anchor)) return;
       const reached = () => window.scrollY >= target - 1;
       window.scrollTo(0, target);
       const element = app.current;
@@ -249,7 +261,9 @@ export function AppShell() {
     // Records always open at the top; list pages return to where they were.
     const isRecord =
       route.page === "firearm" || route.page === "policy" || route.page === "accessory";
-    window.scrollTo(0, isRecord ? 0 : (scrollMemory.current[route.page] ?? 0));
+    const was = isRecord ? undefined : scrollMemory.current[route.page];
+    if (was?.anchor && restoreAnchor(was.anchor)) return;
+    window.scrollTo(0, was?.scrollY ?? 0);
   }, [route]);
 
   useEffect(() => saveAppearance({ browseView: browse.view }), [browse.view]);

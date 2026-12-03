@@ -31,13 +31,39 @@ const MAKES = 300;
 const MOST_DRAWN = 300;
 
 const makeName = (i: number) => `Make ${String(i % MAKES).padStart(3, "0")}`;
+/** Every fifth model is long enough to wrap, so that rows and tiles differ in
+ * height as a real collection's do (the first and the last are not among them). */
+const modelName = (i: number) =>
+  i % 5 === 2 ? `Model ${i} Competition Series Long Slide Target Edition Special` : `Model ${i}`;
 /** Sorted by make and then model, as the list is by default, the last of them. */
 const FIRST = "Make 000 Model 0";
 const LAST = `Make ${MAKES - 1} Model ${ROWS - 1}`;
 
 const drawn = () =>
   browser.execute(() => document.querySelectorAll("tr.hd-row, .hd-tile-card").length);
-const scrollY = () => browser.execute(() => Math.round(window.scrollY));
+
+/** The top of the row or tile named `wanted`, from the top of the window, or null
+ * when it isn't drawn. */
+const topOf = (wanted: string) =>
+  browser.execute((name: string) => {
+    const el = [...document.querySelectorAll<HTMLElement>(".hd-row__name, .hd-tile__name")].find(
+      (e) => e.textContent?.trim() === name,
+    );
+    return el ? Math.round(el.getBoundingClientRect().top) : null;
+  }, wanted);
+
+/** Opens the first record whose name is in the window, below the table's heading
+ * (or the tiles' top bar), and reports its name and where its top was. */
+const openFirstInView = () =>
+  browser.execute(() => {
+    const head = document.querySelector("thead th")?.getBoundingClientRect().bottom ?? 80;
+    const name = [...document.querySelectorAll<HTMLElement>(".hd-row__name, .hd-tile__name")].find(
+      (b) => b.getBoundingClientRect().top > head + 20,
+    )!;
+    const top = Math.round(name.getBoundingClientRect().top);
+    name.click();
+    return { name: name.textContent?.trim() ?? "", top };
+  });
 
 /** Scrolls to the end of the page until it stays there: the page's height is
  * settled as the rows that were never drawn are measured. */
@@ -85,7 +111,7 @@ describe("001 US2 - Browse, Search, and Group the Collection", () => {
     for (let i = 0; i < ROWS; i += 1) {
       rows.push([
         makeName(i),
-        `Model ${i}`,
+        modelName(i),
         `LC-${String(i).padStart(6, "0")}`,
         "FALSE",
         calibers[i % calibers.length]!,
@@ -223,29 +249,20 @@ describe("001 US2 - Browse, Search, and Group the Collection", () => {
     expect(kept).toEqual({ onName: true, text: FIRST });
     expect(await drawn()).toBeLessThan(MOST_DRAWN);
 
-    // Open a record from where the list is, and come back to the same place.
+    // Open a record from where the list is, and come back to the same place. The
+    // rows are of different heights, and those above are not measured again, so
+    // it is the row's key that finds the place, not the pixel.
     await browser.execute(
       () => document.activeElement instanceof HTMLElement && document.activeElement.blur(),
     );
-    const saved = await scrollY();
-    const opened = await browser.execute(() => {
-      const head = document.querySelector("thead th")!.getBoundingClientRect().bottom;
-      const name = [...document.querySelectorAll<HTMLElement>(".hd-row__name")].find(
-        (b) => b.getBoundingClientRect().top > head + 20,
-      )!;
-      name.click();
-      return name.textContent?.trim();
-    });
+    const opened = await openFirstInView();
     await $("#record-name").waitForExist({ timeout: 10000 });
     await back();
-    // The rows are measured again, so the page lands within a row of where it
-    // was, not necessarily on the pixel.
-    await browser.waitUntil(async () => Math.abs((await scrollY()) - saved) <= 30, {
-      timeout: 10000,
-      timeoutMsg: `the list was not scrolled back to ${saved}`,
-    });
-    await $(`.hd-row__name=${opened}`).waitForExist({ timeout: 10000 });
-    expect(await inView(opened!)).toBe(true);
+    await $(`.hd-row__name=${opened.name}`).waitForExist({ timeout: 10000 });
+    await browser.waitUntil(
+      async () => Math.abs(((await topOf(opened.name)) ?? Infinity) - opened.top) <= 4,
+      { timeout: 10000, timeoutMsg: `${opened.name} was not back at ${opened.top}` },
+    );
   });
 
   it("moves the focus from a row that has scrolled out of the window to the next one by Tab (#109)", async function () {
@@ -295,5 +312,26 @@ describe("001 US2 - Browse, Search, and Group the Collection", () => {
     await scrollToEnd();
     await $(`.hd-tile__name=${LAST}`).waitForExist({ timeout: 10000 });
     expect(await inView(LAST)).toBe(true);
+  });
+
+  it("goes back to the same tile at the same place after opening a record from far down (#109)", async () => {
+    for (const grouping of ["None", "Make"]) {
+      await groupBy(grouping);
+      await browser.execute(() => window.scrollTo(0, 0));
+      await $$(".hd-tile-card")[0]!.waitForExist({ timeout: 10000 });
+      await browser.execute(() =>
+        window.scrollTo(0, (document.documentElement.scrollHeight - window.innerHeight) * 0.6),
+      );
+      await settle();
+
+      const opened = await openFirstInView();
+      await $("#record-name").waitForExist({ timeout: 10000 });
+      await back();
+      await $(`.hd-tile__name=${opened.name}`).waitForExist({ timeout: 10000 });
+      await browser.waitUntil(
+        async () => Math.abs(((await topOf(opened.name)) ?? Infinity) - opened.top) <= 4,
+        { timeout: 10000, timeoutMsg: `${grouping}: ${opened.name} was not back at ${opened.top}` },
+      );
+    }
   });
 });

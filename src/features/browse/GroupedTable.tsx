@@ -191,6 +191,13 @@ export function GroupedTable<Row>({
     groups,
     counts,
     keyOf: (group, slot) => rowKey(groups[group].rows[slot]),
+    locate: (key) => {
+      for (let group = 0; group < groups.length; group += 1) {
+        const slot = groups[group].rows.findIndex((row) => rowKey(row) === key);
+        if (slot >= 0) return [group, slot];
+      }
+      return null;
+    },
     measure,
     estimate: ROW_ESTIMATE,
     step: ROW_STEP,

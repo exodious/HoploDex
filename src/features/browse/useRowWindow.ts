@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { FocusEvent, RefObject } from "react";
+import { registerAnchorSource } from "./scrollAnchor";
+import type { ScrollAnchor } from "./scrollAnchor";
 import { buildFlow, slotAt, windowFor } from "./windowFlow";
 import type { Flow, Pin, SlotWindow } from "./windowFlow";
 
@@ -25,6 +27,8 @@ export interface RowWindowOptions {
   counts: number[];
   /** What names a slot in the cache of measured heights. */
   keyOf: (group: number, slot: number) => string | number;
+  /** Where the slot named by `keyOf` is now, or null when no slot has the key. */
+  locate: (key: string | number) => [group: number, slot: number] | null;
   /** Reads the geometry of what is mounted. Called after every commit. */
   measure: () => Measured;
   /** A slot's height before any has been measured. */
@@ -58,6 +62,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   const staleKey = useRef(resetKey);
   const resetPending = useRef(false);
   const flowRef = useRef<Flow | null>(null);
+  const pending = useRef<ScrollAnchor | null>(null);
   const [version, setVersion] = useState(0);
   const [win, setWin] = useState<SlotWindow>({ first: 0, last: step * 2 });
 
@@ -90,6 +95,35 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
     flowRef.current = flow;
     place();
   });
+
+  // Lets `AppShell` keep where the list is scrolled to by its row, and go back to
+  // that row once the list is mounted again and its heights have settled.
+  useLayoutEffect(
+    () =>
+      registerAnchorSource({
+        capture: () => {
+          const el = containerRef.current;
+          const current = flowRef.current;
+          if (!el || !current || current.total === 0) return null;
+          const viewTop = -el.getBoundingClientRect().top;
+          if (viewTop <= 0) return null;
+          const slot = Math.min(slotAt(current, viewTop), current.total - 1);
+          let group = current.starts.length - 1;
+          while (current.starts[group] > slot) group -= 1;
+          return {
+            key: latest.current.keyOf(group, slot - current.starts[group]),
+            offset: current.tops[slot] - viewTop,
+          };
+        },
+        restore: (anchor) => {
+          if (!latest.current.locate(anchor.key)) return false;
+          pending.current = anchor;
+          setVersion((v) => v + 1);
+          return true;
+        },
+      }),
+    [containerRef],
+  );
 
   // Reads what the commit drew. A change builds the flow again, and the scroll
   // position follows the slot at the top of the view. It runs after every commit
@@ -136,7 +170,17 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
       layout.current.chrome = measured.chrome;
       changed = true;
     }
-    if (!changed) return;
+    if (!changed) {
+      const wanted = pending.current;
+      pending.current = null;
+      const at = wanted && latest.current.locate(wanted.key);
+      if (wanted && at) {
+        const top = el.getBoundingClientRect().top + window.scrollY;
+        window.scrollTo(0, top + old.tops[old.starts[at[0]] + at[1]] - wanted.offset);
+        place();
+      }
+      return;
+    }
     if (!stale) {
       const viewTop = -el.getBoundingClientRect().top;
       if (viewTop > 0 && old.total > 0) {

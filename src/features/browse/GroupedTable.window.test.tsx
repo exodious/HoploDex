@@ -3,6 +3,7 @@ import { act, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { render } from "../../test/sessionScope";
 import { GroupedTable } from "./GroupedTable";
+import { captureAnchor, restoreAnchor } from "./scrollAnchor";
 import type { TableColumn, TableGroup } from "./GroupedTable";
 
 // Issue #109: only the rows near the viewport are drawn. jsdom has no layout, so
@@ -35,6 +36,27 @@ const columns: TableColumn<Item>[] = [
 ];
 
 let scrolled = 0;
+/** What a row is tall, by its item's id: ROW unless a test says otherwise. */
+let rowHeight: (id: number) => number = () => ROW;
+
+const idOf = (row: HTMLElement) => Number(/Item (\d+)/.exec(row.textContent ?? "")?.[1]);
+
+/** How tall a row of the table is, drawn or a spacer standing for rows. */
+function heightOfTr(tr: HTMLElement): number {
+  if (tr.dataset.slot !== undefined) return rowHeight(idOf(tr));
+  if (tr.classList.contains("hd-group-row")) return TITLE;
+  return parseFloat(tr.querySelector<HTMLElement>("td")?.style.height ?? "0") || 0;
+}
+
+/** Where a row is in the page, from what comes before it in the table. */
+function docTop(tr: HTMLElement): number {
+  let y = HEAD;
+  for (const row of Array.from(tr.closest("table")!.querySelectorAll<HTMLElement>("tbody > tr"))) {
+    if (row === tr) return y;
+    y += heightOfTr(row);
+  }
+  return y;
+}
 
 function layOut() {
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -42,8 +64,10 @@ function layOut() {
     let top = 0;
     let height = 0;
     if (el.tagName === "TABLE") top = -scrolled;
-    else if (el.tagName === "TR" && el.dataset.slot !== undefined) height = ROW;
-    else if (el.classList.contains("hd-group-row")) height = TITLE;
+    else if (el.tagName === "TR" && el.dataset.slot !== undefined) {
+      height = rowHeight(idOf(el));
+      top = docTop(el) - scrolled;
+    } else if (el.classList.contains("hd-group-row")) height = TITLE;
     else if (el.tagName === "TBODY") top = -scrolled + HEAD;
     return {
       top,
@@ -83,7 +107,16 @@ function table(groups: TableGroup<Item>[], grouped = true) {
 
 beforeEach(() => {
   scrolled = 0;
+  rowHeight = () => ROW;
+  Object.defineProperty(window, "scrollY", { get: () => scrolled, configurable: true });
   layOut();
+  // A scroll the table makes itself moves the page, as in the browser.
+  vi.spyOn(window, "scrollBy").mockImplementation(((_x: number, y: number) => {
+    scrolled += y;
+  }) as typeof window.scrollBy);
+  vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
+    scrolled = y;
+  }) as typeof window.scrollTo);
 });
 
 afterEach(() => {
@@ -256,5 +289,99 @@ describe("GroupedTable windowing (issue #109)", () => {
 
     await waitFor(() => expect(names()).toHaveLength(5));
     expect(document.querySelectorAll(".hd-spacer")).toHaveLength(0);
+  });
+});
+
+describe("GroupedTable measured heights (issue #109)", () => {
+  // The first 100 rows are 200px tall, the rest 40: both unlike the 64px a row
+  // is taken to be before it is measured.
+  const tall = (id: number) => (id < 100 ? 200 : 40);
+  const ungrouped = (render_: (item: Item) => string = (item) => item.name) => {
+    const counted: TableColumn<Item>[] = [{ id: "name", header: "Name", cell: render_ }];
+    return (
+      <GroupedTable<Item>
+        columns={counted}
+        groups={[{ key: "All", title: "All", rows: items(0, 1000) }]}
+        grouped={false}
+        rowKey={(item) => item.id}
+        onRowClick={() => {}}
+      />
+    );
+  };
+
+  it("moves the page by what the rows measured above the view change, so the row at the top stays", async () => {
+    rowHeight = tall;
+    render(ungrouped());
+    // The rows drawn at first are measured tall, so the rest are taken as 200.
+    await scrollTo(HEAD + 500 * 200);
+    await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
+
+    // Rows around 500 are 40, so the rows above the view are worth less than they
+    // were taken for: the page moves up by as much to keep row 500 at the top.
+    expect(window.scrollBy).toHaveBeenCalled();
+    const moved = vi
+      .mocked(window.scrollBy)
+      .mock.calls.reduce((sum, call) => sum + Number(call[1]), 0);
+    expect(moved).toBeLessThan(0);
+    const top = screen.getByText("Item 500").closest("tr")!.getBoundingClientRect().top;
+    expect(top).toBeCloseTo(0, 0);
+  });
+
+  it("keeps the heights of rows that were drawn once they are not", async () => {
+    rowHeight = tall;
+    const seen = new Set<number>();
+    render(
+      ungrouped((item) => {
+        seen.add(item.id);
+        return item.name;
+      }),
+    );
+    await scrollTo(HEAD + 300 * 200);
+    await waitFor(() => expect(names().some((n) => Number(n!.slice(5)) >= 200)).toBe(true));
+    expect(screen.queryByText("Item 0")).not.toBeInTheDocument();
+
+    // The first spacer stands for the rows above those drawn: each that was
+    // drawn at its own height, the rest at one height, which is the mean of those
+    // drawn (give or take the px the mean may drift before it is taken up).
+    const first = Math.min(...names().map((n) => Number(n!.slice(5))));
+    const measured = [...seen];
+    const mean = measured.reduce((sum, id) => sum + tall(id), 0) / measured.length;
+    const known = measured.filter((id) => id < first);
+    const spacer = document.querySelector<HTMLElement>(".hd-spacer td")!;
+    const rest =
+      (parseFloat(spacer.style.height) - known.reduce((sum, id) => sum + tall(id), 0)) /
+      (first - known.length);
+    expect(Math.abs(rest - mean)).toBeLessThanOrEqual(1);
+  });
+
+  it("goes back to the row that was at the top of the view when the list is drawn again (#109)", async () => {
+    rowHeight = tall;
+    const first = render(ungrouped());
+    // 50px into row 500, which the rows around it then make 40px tall: the page
+    // is moved from the pixel it was scrolled to, and a pixel is not where it is.
+    await scrollTo(HEAD + 500 * 200 + 50);
+    await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
+    const anchor = captureAnchor();
+    expect(anchor?.key).toBe(500);
+    expect(anchor?.offset).toBeCloseTo(-50, 0);
+    first.unmount();
+    expect(captureAnchor()).toBeNull();
+
+    // Drawn again with nothing known of the heights, the page at the top.
+    scrolled = 0;
+    render(ungrouped());
+    await act(async () => {
+      expect(restoreAnchor(anchor!)).toBe(true);
+    });
+    await waitFor(() => expect(screen.getByText("Item 500")).toBeInTheDocument());
+    const top = screen.getByText("Item 500").closest("tr")!.getBoundingClientRect().top;
+    expect(top).toBeCloseTo(-50, 0);
+  });
+
+  it("does not go back to a row the list no longer has", async () => {
+    render(ungrouped());
+    await act(async () => {
+      expect(restoreAnchor({ key: 5000, offset: 0 })).toBe(false);
+    });
   });
 });

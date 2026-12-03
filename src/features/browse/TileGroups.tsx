@@ -78,6 +78,13 @@ export function TileGroups<Row>({ groups, rowKey, renderTile, layoutKey }: TileG
     groups,
     counts,
     keyOf: (group, slot) => rowKey(groups[group].rows[slot * columns]),
+    locate: (key) => {
+      for (let group = 0; group < groups.length; group += 1) {
+        const tile = groups[group].rows.findIndex((row) => rowKey(row) === key);
+        if (tile >= 0) return [group, Math.floor(tile / columns)];
+      }
+      return null;
+    },
     measure,
     estimate: TILE_ROW_ESTIMATE,
     step: TILE_ROW_STEP,
