@@ -429,10 +429,10 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   });
 
   // 003 US6-4c: a sleep stops a backup, a restore, a passphrase change or a move
-  // of backups. On a test database each is over in an instant, so the e2e
-  // build holds each copy for HOPLODEX_E2E_COPY_DELAY_MS, or until it is
-  // stopped (services/backups.rs `e2e_hold`), and the sleep is sent once the
-  // copy's file shows.
+  // of backups, sent on Linux and Windows. On a test database each is over in
+  // an instant, so the e2e build holds each copy for
+  // HOPLODEX_E2E_COPY_DELAY_MS, or until it is stopped (services/backups.rs
+  // `e2e_hold`), and the sleep is sent once the copy's file shows.
   describe("a sleep while an operation runs", () => {
     const STOPPED = "Interrupted";
     const stoppedFolder = path.join(scratchDocuments(), STOPPED);
@@ -477,17 +477,30 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       });
     }
 
+    /** Skips where no sleep can be sent: it runs on Linux (logind's stand-in)
+     * and Windows (the window message), not on macOS, where a sleep can't be
+     * posted from outside the app (systemNotices.ts). */
+    function skipWithoutSleep(context: Mocha.Context) {
+      if (process.platform !== "linux") skipWithoutSystemNotices(context, "sleep", "wake");
+    }
+
+    /** Sends the sleep, or the wake after it, as the OS does. */
+    function sendSleep(asleep: boolean) {
+      if (process.platform === "linux") emitPrepareForSleep(asleep);
+      else sendSystemNotice(asleep ? "sleep" : "wake");
+    }
+
     /** Sends the sleep, waits for the chooser to say what it stopped, and
      * sends the wake. */
     async function sleepStops(says: string) {
-      emitPrepareForSleep(true);
+      sendSleep(true);
       try {
         await browser.waitUntil(async () => chooserSays(says), { timeout: 15000 });
       } catch {
         const shown = await browser.execute(() => document.body.innerText);
         throw new Error(`the chooser never said "${says}"; the page shows:\n${shown}`);
       }
-      emitPrepareForSleep(false);
+      sendSleep(false);
     }
 
     /** Restores the backup listed first, through its confirmation. */
@@ -501,8 +514,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
     }
 
-    it("003 US6-4c, 003 FR-037, 003 FR-027: a sleep during a close's backup stops it, leaves no partial backup and keeps the changes waiting for the next close (Linux)", async function () {
-      skipWithoutOsEvents(this);
+    it("003 US6-4c, 003 FR-037, 003 FR-027: a sleep during a close's backup stops it, leaves no partial backup and keeps the changes waiting for the next close (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
       await relaunchHoldingCopies(UNTIL_STOPPED_MS);
       await createDatabase({ folder: stoppedFolder, name: STOPPED });
       await addFirearm(kept);
@@ -521,8 +534,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       expect(filesIn(stoppedBackups, isBackup)).toHaveLength(1);
     });
 
-    it("003 US6-4c, 003 FR-037, 003 FR-028: a sleep during a restore stops it and leaves the database as it was (Linux)", async function () {
-      skipWithoutOsEvents(this);
+    it("003 US6-4c, 003 FR-037, 003 FR-028: a sleep during a restore stops it and leaves the database as it was (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
       // Closed, with one backup: the journey above.
       await relaunchHoldingCopies(UNTIL_STOPPED_MS);
       await unlock(E2E_PASSPHRASE);
@@ -541,8 +554,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       expect((await listedNames()).some((name) => name.includes("After"))).toBe(true);
     });
 
-    it("003 US6-4c, 003 FR-037, 003 FR-016: a sleep during a passphrase change stops it, and the old passphrase still opens the database (Linux)", async function () {
-      skipWithoutOsEvents(this);
+    it("003 US6-4c, 003 FR-037, 003 FR-016: a sleep during a passphrase change stops it, and the old passphrase still opens the database (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
       // Open, its copies still held: the journey above.
       answerPassphrase({
         current: E2E_PASSPHRASE,
@@ -557,8 +570,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       await unlock(E2E_PASSPHRASE);
     });
 
-    it("003 US6-4c, 003 FR-037, 003 FR-026: a sleep during a move of backups stops it between files, each backup whole at one location, and keeps the new location (Linux)", async function () {
-      skipWithoutOsEvents(this);
+    it("003 US6-4c, 003 FR-037, 003 FR-026: a sleep during a move of backups stops it between files, each backup whole at one location, and keeps the new location (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
       // A second backup: the "before restoring" one of a restore that finishes.
       await relaunchHoldingCopies();
       await unlock(E2E_PASSPHRASE);

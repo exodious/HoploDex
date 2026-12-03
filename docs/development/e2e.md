@@ -80,7 +80,8 @@ the notice and the settings still say "1 minute". The scaling's unit tests
 each file of a move of backups and a passphrase change's export for that many
 milliseconds, or until the operation is stopped (`e2e_hold` in
 `services/backups.rs`), so `locking.e2e.ts` can send a sleep while one runs
-(003 US6-4c); a test database's are otherwise over at once.
+(003 US6-4c); a test database's are otherwise over at once. Those journeys run
+on Linux and Windows; macOS has no sleep notice a test can send.
 
 No WebDriver can pick in a native chooser or drop a file from the desktop, so an
 `e2e` build answers every chooser Rust opens (the import's, the export's, the
