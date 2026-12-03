@@ -165,6 +165,22 @@ keeps the buses it was started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
 both.
 
+### The OS's notices on Windows and macOS
+
+`locking`'s last block sends the OS's own sleep, screen-lock and session-end
+notices to the running app's listener (#36, `e2e/support/systemNotices.ts`).
+On Windows `e2e/scripts/system-message.ps1` sends each window message to the
+app's hidden `HoploDexSystemMessages` window, found by its process id, as the
+OS does at a real suspend, resume, lock, unlock or sign-out; the computer
+itself does none of them. On macOS `real_input.swift`'s `notify` posts the
+screen lock's distributed notices under their real names, which lock every
+HoploDex the user is running, so those tests run only with
+`HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
+test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
+another worker's app doesn't get them. Never set it on a Mac where you use
+HoploDex. macOS's sleep and power-off notices can't be posted from outside the
+app, and Linux's notices come over D-Bus (above).
+
 ## The crash check
 
 A crash of one of the app's processes fails the spec file it happens in, even

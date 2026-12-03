@@ -17,6 +17,7 @@ import {
 } from "../support/osEvents";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
 import { sandboxPath, seedCollection } from "../support/sandbox";
+import { sendSystemNotice, skipWithoutSystemNotices } from "../support/systemNotices";
 import {
   $,
   $$,
@@ -766,5 +767,113 @@ describe("Issue #44 - Enter on a radio", () => {
       await browser.execute(() => (window as unknown as { __submits?: number }).__submits),
     ).toBe(0);
     expect(await $('[role="dialog"]').isExisting()).toBe(true);
+  });
+});
+
+// #36: the OS's own notices, sent to the running app's listener as the OS sends
+// them (systemNotices.ts): on Windows every one, to its hidden window; on macOS
+// the screen lock's, under their real names, on CI and the macOS VM only.
+// Linux's come over D-Bus from stand-ins of their own.
+describe("003 US6 - Lock the Application When I Step Away", () => {
+  const NAME = "System notices";
+  const EDIT = `Edit ${firearm.make} ${firearm.model}`;
+
+  const lockSettings = (idleEnabled: boolean, onScreenLock: boolean) =>
+    invokeCommand("update_lock_settings", { idleEnabled, idleMinutes: 240, onScreenLock });
+
+  /** Leaves the edit form without saving it, back on the record. */
+  async function discardEdit() {
+    await clickButton("Cancel");
+    await $('[role="alertdialog"]*=Discard changes?').waitForExist({ timeout: 5000 });
+    await clickButton("Discard");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  }
+
+  /** Opens the locked database again, resumes the edit the lock kept and
+   * checks its input, then discards it. */
+  async function resumeKept(notes: string) {
+    await submitPassphrase(E2E_PASSPHRASE);
+    expect(await pendingQuestion()).toContain("Your changes were kept.");
+    await clickButton("Resume editing");
+    await dialogTitled(EDIT);
+    expect(await fieldValue("Notes")).toBe(notes);
+    await discardEdit();
+  }
+
+  /** Checks, a moment after a notice nothing waits on, that the edit form is
+   * still open with `notes`, and discards it. */
+  async function stillEditing(notes: string) {
+    // Nothing shows that a notice which locks nothing was handled, so this
+    // waits a moment for a lock that shouldn't come.
+    await browser.pause(1000);
+    expect(await $('nav[aria-label="Sections"]').isExisting()).toBe(true);
+    await dialogTitled(EDIT);
+    expect(await fieldValue("Notes")).toBe(notes);
+    await discardEdit();
+  }
+
+  before(async function () {
+    skipWithoutSystemNotices(this, "screenLocked", "screenUnlocked");
+    // The stories before leave a database open, and perhaps a form.
+    await pressLockShortcut();
+    await waitForChooser();
+    await createDatabase({ folder, name: NAME });
+    await addFirearm(firearm);
+  });
+
+  it("locks when the screen locks only with the option on, keeping unsaved input, and the unlock opens nothing (003 US6-4d, FR-038)", async function () {
+    skipWithoutSystemNotices(this, "screenLocked", "screenUnlocked");
+    await lockSettings(true, false);
+    await editNotes("typed before a screen lock that locks nothing");
+    sendSystemNotice("screenLocked");
+    sendSystemNotice("screenUnlocked");
+    await stillEditing("typed before a screen lock that locks nothing");
+
+    await lockSettings(true, true);
+    await editNotes("typed before the screen lock");
+    sendSystemNotice("screenLocked");
+    await waitForChooser();
+    expect(await chooserSays(`HoploDex locked “${NAME}”.`)).toBe(true);
+    sendSystemNotice("screenUnlocked");
+    // As above: nothing to wait for but an open that shouldn't come.
+    await browser.pause(1000);
+    expect(await $('nav[aria-label="Sections"]').isExisting()).toBe(false);
+    await resumeKept("typed before the screen lock");
+  });
+
+  it("locks at a sleep with the idle lock on, keeping unsaved input, and not with it off (003 US6-4a, US6-4b)", async function () {
+    skipWithoutSystemNotices(this, "sleep", "wake");
+    await lockSettings(false, false);
+    await editNotes("typed before a sleep that locks nothing");
+    sendSystemNotice("sleep");
+    sendSystemNotice("wake");
+    await stillEditing("typed before a sleep that locks nothing");
+
+    await lockSettings(true, false);
+    await editNotes("typed before the sleep");
+    // Windows waits for the app's answer to the suspend, so the lock is done.
+    sendSystemNotice("sleep");
+    sendSystemNotice("wake");
+    await waitForChooser();
+    expect(await chooserSays(`HoploDex locked “${NAME}”.`)).toBe(true);
+    await resumeKept("typed before the sleep");
+  });
+
+  it("quits at once when the session ends, keeping unsaved input as pending changes (003 US6-6a, FR-039)", async function () {
+    skipWithoutSystemNotices(this, "sessionEnd");
+    await editNotes("typed before the sign-out");
+
+    sendSystemNotice("sessionEnd");
+    // The process ends without the unsaved-changes question being answered.
+    await waitForAppToQuit(15000);
+
+    await relaunchApp();
+    await browser.waitUntil(
+      async () => (await browser.execute(() => document.readyState)) === "complete",
+      { timeout: 10000, timeoutMsg: "the relaunched app never finished loading" },
+    );
+    await waitForChooser();
+    expect(await selectedChooserRow()).toBe(NAME);
+    await resumeKept("typed before the sign-out");
   });
 });
