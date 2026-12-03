@@ -45,7 +45,9 @@ walk needs 1920×4200, since macOS keeps a window within the screen and the
 full-page shots grow to 4000, but tart's window shrinks a screen that tall
 until the desktop is too small to use by hand. tart changes the screen only
 while the VM is stopped, so `start` shuts a running VM down and starts it
-again when it has the other size. It also turns off tart's display refit
+again when it has the other size, or when it was started with `--vnc` and
+this `start` doesn't ask for it, or the other way round (`setup` keeps a
+running VM's). It also turns off tart's display refit
 (`--no-display-refit`), which otherwise reshapes the VM's screen to fit tart's
 window (one that remembered an earlier size gave a 1920×2012 screen for
 1080), so the screen is the size asked for and tart scales it into the
