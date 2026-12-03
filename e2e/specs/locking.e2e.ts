@@ -27,6 +27,8 @@ import {
   clickEl,
   attachFile,
   browser,
+  choose,
+  chooseFolder,
   chooseMenuItem,
   clickButton,
   chooserSays,
@@ -39,12 +41,14 @@ import {
   goTo,
   invokeCommand,
   isFieldDisabled,
+  listedNames,
   openFirearm,
   passphraseLog,
   scratchDocuments,
   selectChooserRow,
   selectOption,
   selectedChooserRow,
+  settle,
   submitPassphrase,
   switchDatabase,
   toggle,
@@ -422,6 +426,180 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
       addLogindSession();
       await relaunchApp();
     }
+  });
+
+  // 003 US6-4c: a sleep stops a backup, a restore, a passphrase change or a move
+  // of backups, sent on Linux and Windows. On a test database each is over in
+  // an instant, so the e2e build holds each copy for
+  // HOPLODEX_E2E_COPY_DELAY_MS, or until it is stopped (services/backups.rs
+  // `e2e_hold`), and the sleep is sent once the copy's file shows.
+  describe("a sleep while an operation runs", () => {
+    const STOPPED = "Interrupted";
+    const stoppedFolder = path.join(scratchDocuments(), STOPPED);
+    const stoppedBackups = path.join(stoppedFolder, "HoploDex backups");
+    const elsewhere = path.join(scratchDocuments(), "Interrupted elsewhere");
+    // The copy a restore or a passphrase change makes beside the database.
+    const newCopy = path.join(stoppedFolder, `.${STOPPED}.hoplodex.new`);
+    const kept = {
+      make: "Kept",
+      model: "One",
+      caliber: "9mm",
+      type: "Handgun" as const,
+      serial: "ST-1",
+    };
+    // Held until the sleep stops it; the test fails long before it runs out.
+    const UNTIL_STOPPED_MS = 60000;
+
+    /** Relaunches the app with each copy held for `ms`, or not held. */
+    async function relaunchHoldingCopies(ms?: number) {
+      if (ms === undefined) delete process.env.HOPLODEX_E2E_COPY_DELAY_MS;
+      else process.env.HOPLODEX_E2E_COPY_DELAY_MS = String(ms);
+      await relaunchApp();
+    }
+
+    after(async () => {
+      if (process.env.HOPLODEX_E2E_COPY_DELAY_MS !== undefined) await relaunchHoldingCopies();
+    });
+
+    /** The names in `dir` that `match`, sorted; none when it isn't there. */
+    function filesIn(dir: string, match: (name: string) => boolean = () => true): string[] {
+      return fs.existsSync(dir) ? fs.readdirSync(dir).filter(match).sort() : [];
+    }
+
+    const isBackup = (name: string) => name.endsWith(".hoplodex");
+    const isPartial = (name: string) => name.endsWith(".partial");
+
+    async function waitUntilStarted(started: () => boolean, what: string) {
+      await browser.waitUntil(async () => started(), {
+        timeout: 20000,
+        interval: 50,
+        timeoutMsg: `${what} never started`,
+      });
+    }
+
+    /** Skips where no sleep can be sent: it runs on Linux (logind's stand-in)
+     * and Windows (the window message), not on macOS, where a sleep can't be
+     * posted from outside the app (systemNotices.ts). */
+    function skipWithoutSleep(context: Mocha.Context) {
+      if (process.platform !== "linux") skipWithoutSystemNotices(context, "sleep", "wake");
+    }
+
+    /** Sends the sleep, or the wake after it, as the OS does. */
+    function sendSleep(asleep: boolean) {
+      if (process.platform === "linux") emitPrepareForSleep(asleep);
+      else sendSystemNotice(asleep ? "sleep" : "wake");
+    }
+
+    /** Sends the sleep, waits for the chooser to say what it stopped, and
+     * sends the wake. */
+    async function sleepStops(says: string) {
+      sendSleep(true);
+      try {
+        await browser.waitUntil(async () => chooserSays(says), { timeout: 15000 });
+      } catch {
+        const shown = await browser.execute(() => document.body.innerText);
+        throw new Error(`the chooser never said "${says}"; the page shows:\n${shown}`);
+      }
+      sendSleep(false);
+    }
+
+    /** Restores the backup listed first, through its confirmation. */
+    async function restoreNewestBackup() {
+      await chooseMenuItem("button.hd-db-menu", "Restore from a backup…");
+      await $$('[role="dialog"] input[type="radio"]')[0].waitForExist();
+      await settle();
+      answerPassphrase(E2E_PASSPHRASE);
+      await clickEl('[role="dialog"] button[type="submit"]');
+      await $('[role="alertdialog"]').waitForExist({ timeout: 20000 });
+      await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+    }
+
+    it("003 US6-4c, 003 FR-037, 003 FR-027: a sleep during a close's backup stops it, leaves no partial backup and keeps the changes waiting for the next close (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
+      await relaunchHoldingCopies(UNTIL_STOPPED_MS);
+      await createDatabase({ folder: stoppedFolder, name: STOPPED });
+      await addFirearm(kept);
+
+      await chooseMenuItem("button.hd-db-menu", "Lock now", { settles: false });
+      await waitUntilStarted(() => filesIn(stoppedBackups, isPartial).length > 0, "the backup");
+      await sleepStops(
+        `The computer went to sleep while a backup was running, so it was stopped. “${STOPPED}” is as it was before it started.`,
+      );
+      expect(filesIn(stoppedBackups)).toEqual([]);
+
+      // The changes still wait: the next close backs them up.
+      await relaunchHoldingCopies();
+      await unlock(E2E_PASSPHRASE);
+      await switchDatabase();
+      expect(filesIn(stoppedBackups, isBackup)).toHaveLength(1);
+    });
+
+    it("003 US6-4c, 003 FR-037, 003 FR-028: a sleep during a restore stops it and leaves the database as it was (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
+      // Closed, with one backup: the journey above.
+      await relaunchHoldingCopies(UNTIL_STOPPED_MS);
+      await unlock(E2E_PASSPHRASE);
+      await addFirearm({ ...kept, make: "After", serial: "ST-2" });
+
+      await restoreNewestBackup();
+      await waitUntilStarted(() => fs.existsSync(newCopy), "the restore");
+      await sleepStops(
+        `The computer went to sleep while a restore was running, so it was stopped. “${STOPPED}” is as it was before it started.`,
+      );
+      expect(fs.existsSync(newCopy)).toBe(false);
+      expect(filesIn(stoppedBackups, isBackup)).toHaveLength(1);
+
+      await unlock(E2E_PASSPHRASE);
+      await goTo("Collection");
+      expect((await listedNames()).some((name) => name.includes("After"))).toBe(true);
+    });
+
+    it("003 US6-4c, 003 FR-037, 003 FR-016: a sleep during a passphrase change stops it, and the old passphrase still opens the database (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
+      // Open, its copies still held: the journey above.
+      answerPassphrase({
+        current: E2E_PASSPHRASE,
+        passphrase: "a different end to end passphrase",
+      });
+      await chooseMenuItem("button.hd-db-menu", "Change passphrase…", { settles: false });
+      await waitUntilStarted(() => fs.existsSync(newCopy), "the passphrase change");
+      await sleepStops(
+        `The computer went to sleep while the passphrase change was running, so it was stopped. “${STOPPED}” is as it was before it started.`,
+      );
+      expect(fs.existsSync(newCopy)).toBe(false);
+      await unlock(E2E_PASSPHRASE);
+    });
+
+    it("003 US6-4c, 003 FR-037, 003 FR-026: a sleep during a move of backups stops it between files, each backup whole at one location, and keeps the new location (Linux, Windows)", async function () {
+      skipWithoutSleep(this);
+      // A second backup: the "before restoring" one of a restore that finishes.
+      await relaunchHoldingCopies();
+      await unlock(E2E_PASSPHRASE);
+      await restoreNewestBackup();
+      await $('section[aria-label="Restored from a backup"]').waitForExist({ timeout: 20000 });
+      const made = filesIn(stoppedBackups, isBackup);
+      expect(made).toHaveLength(2);
+
+      // Each file held long enough to send the sleep once the first has moved.
+      await relaunchHoldingCopies(4000);
+      await unlock(E2E_PASSPHRASE);
+      fs.mkdirSync(elsewhere, { recursive: true });
+      await chooseMenuItem("button.hd-db-menu", "Database settings…");
+      await $('[role="dialog"]').waitForExist();
+      await chooseFolder(elsewhere, "Change…");
+      await clickButton("Save");
+      await $("h2=Backups at the old location").waitForExist();
+      await choose("Move them to the new location");
+      await clickButton("Change location", { settles: false });
+      await waitUntilStarted(() => filesIn(elsewhere, isBackup).length > 0, "the move");
+      await sleepStops(
+        `The computer went to sleep while the backups of “${STOPPED}” were being moved, so it was stopped. 1 is still in `,
+      );
+      // Oldest first: the first moved, the second still where it was.
+      expect(filesIn(elsewhere)).toEqual([made[0]]);
+      expect(filesIn(stoppedBackups)).toEqual([made[1]]);
+      expect(await chooserSays("The new backup location is kept.")).toBe(true);
+    });
   });
 });
 

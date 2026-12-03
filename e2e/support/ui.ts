@@ -1005,8 +1005,13 @@ export async function unlock(passphrase: string) {
 
 /** Opens the Radix menu behind `triggerSelector` (it opens on pointer
  * down, which a plain click doesn't send) and picks the item whose label
- * starts with `item`. */
-export async function chooseMenuItem(triggerSelector: string, item: string) {
+ * starts with `item`; then settles, unless told not to (an item that starts
+ * work the spec interrupts). */
+export async function chooseMenuItem(
+  triggerSelector: string,
+  item: string,
+  { settles = true }: { settles?: boolean } = {},
+) {
   await openMenu(triggerSelector);
   await browser.waitUntil(
     () =>
@@ -1019,7 +1024,7 @@ export async function chooseMenuItem(triggerSelector: string, item: string) {
       }, item),
     { timeout: 5000, timeoutMsg: `no menu item "${item}"` },
   );
-  await settle();
+  if (settles) await settle();
 }
 
 /** Leaves the open database the way the database menu does, by locking it,

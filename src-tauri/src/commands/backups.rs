@@ -1081,7 +1081,10 @@ pub mod ops {
 
         let copied = cipher::key(conn, "rekey", new)
             .and_then(|()| cipher::apply_cipher_settings(conn, "rekey"))
-            .and_then(|()| export_reporting_size(conn, events, new_copy, total))
+            .and_then(|()| {
+                backups::e2e_hold(&|| operation.is_cancelled());
+                export_reporting_size(conn, events, new_copy, total)
+            })
             .and_then(|()| {
                 conn.execute_batch(
                     "BEGIN;

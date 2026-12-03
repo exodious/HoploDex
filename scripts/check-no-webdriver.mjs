@@ -6,8 +6,10 @@
 // does (007: HOPLODEX_E2E_PDF_PREVIEW turns PDF preview off, and
 // HOPLODEX_E2E_CONSENT answers the native confirmation before a document goes
 // to another app, HOPLODEX_E2E_PASSPHRASES answers the native passphrase
-// dialog, HOPLODEX_E2E_CHOOSER the native choosers, and
-// HOPLODEX_E2E_NETWORK_FOLDER stands in for a network share), each held out of a shipped build by the same feature and
+// dialog, HOPLODEX_E2E_CHOOSER the native choosers,
+// HOPLODEX_E2E_NETWORK_FOLDER stands in for a network share, and
+// HOPLODEX_E2E_COPY_DELAY_MS holds a backup, restore, passphrase change or
+// move of backups), each held out of a shipped build by the same feature and
 // checked by its name in the binary, and the in-memory keyring that `e2e`
 // brings with `mock-keyring` (HOPLODEX_E2E_KEYRING_FILE), which
 // services/keyring.rs also refuses to compile alone in a shipped build.
@@ -53,6 +55,10 @@ const markers = [
   {
     name: "HOPLODEX_E2E_NETWORK_FOLDER",
     what: "the E2E stand-in for a network share, which an export there asks about first",
+  },
+  {
+    name: "HOPLODEX_E2E_COPY_DELAY_MS",
+    what: "the E2E hold that keeps a backup, restore, passphrase change or move of backups running",
   },
   {
     name: "HOPLODEX_E2E_KEYRING_FILE",

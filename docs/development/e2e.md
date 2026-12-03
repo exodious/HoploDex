@@ -75,7 +75,13 @@ release binary in `scripts/build-appimage.sh`. The feature also implies
 as one minute (default 60). The harness sets it to 3 for
 `locking.e2e.ts`, so its idle-lock test waits seconds, not a real minute;
 the notice and the settings still say "1 minute". The scaling's unit tests
-(`session/idle.rs`) run in the default Rust test run.
+(`session/idle.rs`) run in the default Rust test run. It also lets
+`HOPLODEX_E2E_COPY_DELAY_MS` hold each copy chunk of a backup or restore,
+each file of a move of backups and a passphrase change's export for that many
+milliseconds, or until the operation is stopped (`e2e_hold` in
+`services/backups.rs`), so `locking.e2e.ts` can send a sleep while one runs
+(003 US6-4c); a test database's are otherwise over at once. Those journeys run
+on Linux and Windows; macOS has no sleep notice a test can send.
 
 No WebDriver can pick in a native chooser or drop a file from the desktop, so an
 `e2e` build answers every chooser Rust opens (the import's, the export's, the
