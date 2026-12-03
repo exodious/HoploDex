@@ -99,7 +99,7 @@ pub fn not_picked() -> CommandError {
 /// on every OS, and a path under an automount map's folder ([`AUTOMOUNT`]).
 /// Only a location Rust holds (a chooser answer, the recent list, a folder it
 /// derived) may take that form; one the page names is refused before anything
-/// looks at it, since even a look reaches the server.
+/// but this check looks at it, since even a look reaches the server.
 pub fn is_server_or_device(path: &Path) -> bool {
     let text = path.as_os_str().to_string_lossy();
     let mut start = text.chars();
@@ -189,18 +189,50 @@ fn looks_up_automount(path: &Path) -> bool {
 /// The folders whose [`AUTOMOUNT`] entries the automounter serves: the root,
 /// and on macOS the data volume the root's folders are firmlinks into.
 #[cfg(target_os = "macos")]
-const AUTOMOUNT_IN: &[&str] = &["/", "/system/volumes/data"];
+const AUTOMOUNT_IN: &[&str] = &["/", "/System/Volumes/Data"];
 #[cfg(not(target_os = "macos"))]
 const AUTOMOUNT_IN: &[&str] = &["/"];
 
-/// Whether `name` in the folder `at` is an [`AUTOMOUNT`] folder.
+/// The root's names macOS's lookup takes as a way to reach other folders
+/// (`/.vol/<volume>/<folder id>`, `/.nofollow/…`, `/.resolve/<flags>/…`), so a
+/// path through one can land in an [`AUTOMOUNT`] folder whatever it spells.
+#[cfg(target_os = "macos")]
+const REACHES_ANY: &[&str] = &[".vol", ".nofollow", ".resolve"];
+#[cfg(not(target_os = "macos"))]
+const REACHES_ANY: &[&str] = &[];
+
+/// Whether `name` in the folder `at` is an [`AUTOMOUNT`] folder, or one of the
+/// root's [`REACHES_ANY`] names.
 fn is_automount(at: &Path, name: &OsStr) -> bool {
-    let folded = |text: &OsStr| {
-        let text = text.to_string_lossy();
-        if cfg!(target_os = "macos") { text.to_lowercase() } else { text.into_owned() }
-    };
-    AUTOMOUNT_IN.contains(&folded(at.as_os_str()).as_str())
-        && AUTOMOUNT.contains(&folded(name).as_str())
+    let name = folded(name);
+    (AUTOMOUNT.contains(&name.as_str()) && AUTOMOUNT_IN.iter().any(|folder| is_folder(at, folder)))
+        || (REACHES_ANY.contains(&name.as_str()) && is_folder(at, "/"))
+}
+
+/// Whether `at` is `folder`: by its spelling as the volume compares names, or,
+/// where both can be read, by being the same folder, so a spelling the volume
+/// folds that `to_lowercase` doesn't (`/ſystem`) or a bind mount of `/` is told
+/// too. Reading `at` looks at nothing inside an [`AUTOMOUNT`] folder, since
+/// the walk refuses before it steps into one.
+fn is_folder(at: &Path, folder: &str) -> bool {
+    if folded(at.as_os_str()) == folded(OsStr::new(folder)) {
+        return true;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        if let (Ok(at), Ok(folder)) = (std::fs::metadata(at), std::fs::metadata(folder)) {
+            return at.dev() == folder.dev() && at.ino() == folder.ino();
+        }
+    }
+    false
+}
+
+/// `text` as macOS's default volume compares names, ignoring case; as it is
+/// elsewhere.
+fn folded(text: &OsStr) -> String {
+    let text = text.to_string_lossy();
+    if cfg!(target_os = "macos") { text.to_lowercase() } else { text.into_owned() }
 }
 
 /// The fixed refusal of a server or device path the page named.
@@ -418,6 +450,10 @@ mod tests {
                 "/System/Volumes/Data/net/x",
                 "/System/Volumes/Data/Network/x",
                 "/system/volumes/data/NET",
+                "/.vol/16777220/2/net/x",
+                "/.VOL/1/2",
+                "/.nofollow/net/x",
+                "/.resolve/1/net/x",
             ]
         } else if cfg!(target_os = "linux") {
             &["/net/server/a.hoplodex"]
@@ -482,6 +518,12 @@ mod tests {
         assert!(is_server_or_device(&real.join("usr/../net/server/a")));
         for path in ["local/a.hoplodex", "local_up/a", "folder/../local/a", "missing/../net/a"] {
             assert!(!is_server_or_device(&real.join(path)), "{path}");
+        }
+        // The volume folds `ſ` to `s` where it is case-insensitive, so this
+        // reaches the data volume's folder only there.
+        if cfg!(target_os = "macos") && std::fs::metadata("/\u{17F}ystem/Volumes/Data").is_ok() {
+            assert!(is_server_or_device(Path::new("/\u{17F}ystem/Volumes/Data/net/x")));
+            assert!(is_server_or_device(Path::new("/\u{17F}ystem/Volumes/Data/Network/x")));
         }
         if cfg!(target_os = "linux") {
             assert!(is_server_or_device(Path::new("/proc/self/root/net/server/a.hoplodex")));
