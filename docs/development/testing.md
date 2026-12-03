@@ -302,7 +302,7 @@ the databases on the sandbox's recent list are deleted, whether it passed or
 failed. Each VM is used under its VM lock, and left as it was found.
 
 ```bash
-scripts/dev-container.sh scripts/os-keyring-test.sh --e2e   # Linux, in the dev container or the Linux VM's desktop
+scripts/dev-container.sh scripts/os-keyring-test.sh --e2e   # Linux, in the dev container (the Linux VM: below)
 scripts/tart-vm.sh sync && scripts/tart-vm.sh gui scripts/os-keyring-test.sh --e2e   # the macOS VM, from the Mac host
 ```
 
@@ -318,3 +318,22 @@ PS
 
 The script runs `npm run build` and then the suite in its keychain mode, which
 builds the `keychain-check` variant first.
+
+The Linux VM has no build toolchain and its test user no admin rights, so the
+app is built in the dev container and copied in, and the run is told to use it
+(`HOPLODEX_E2E_PREBUILT=1`, honoured only in keychain mode). It runs over SSH:
+the journey brings its own Xvfb display and private buses. The VM needs
+`xvfb`, `python3-dbusmock` and `libsecret-tools` besides what an Ubuntu
+desktop has (`gnome-keyring`, `dbus-daemon`, `gdbus`, WebKitGTK 4.1), and
+Node goes in the test user's home from the official tarball, removed after:
+
+```bash
+scripts/dev-container.sh bash -c 'npm run build && cargo build --profile e2e --features custom-protocol,keychain-check --manifest-path src-tauri/Cargo.toml --bin hoplodex && cp src-tauri/target/e2e/hoplodex /workspace/hoplodex.keychain-check'
+git archive --format=tar.gz -o src.tgz HEAD
+# copy src.tgz, hoplodex.keychain-check and node-v<Dockerfile's NODE_VERSION>-linux-x64.tar.xz
+# to ~/work on the VM; there, extract the source into ~/work/<task> and Node into
+# ~/work/node, put the binary at <task>/src-tauri/target/e2e/hoplodex, then:
+cd ~/work/<task> && export PATH=~/work/node/bin:$PATH && npm ci
+HOPLODEX_E2E_PREBUILT=1 scripts/os-keyring-test.sh --e2e
+# then remove ~/work/<task>, ~/work/node and ~/.npm
+```
