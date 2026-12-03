@@ -146,11 +146,20 @@ fn under_automount(path: &Path) -> bool {
         .any(|path| looks_up_automount(path, &by_name))
 }
 
+/// An automount map that mounts by name: where the table says it is, and the
+/// device its own folder is on, which tells it whatever spelling reaches it.
+#[derive(Debug, PartialEq)]
+#[cfg_attr(not(unix), allow(dead_code))]
+struct MapByName {
+    point: PathBuf,
+    dev: u64,
+}
+
 /// The automount maps that mount by name, where the name looked up decides
 /// what gets mounted, read from the mount table at each check. A fixed mount
 /// and a share already mounted stay allowed. Without the table, only
 /// [`AUTOMOUNT`] is refused.
-fn mounts_by_name(read: std::io::Result<Vec<PathBuf>>) -> Vec<PathBuf> {
+fn mounts_by_name(read: std::io::Result<Vec<MapByName>>) -> Vec<MapByName> {
     read.unwrap_or_else(|err| {
         log::warn!(
             "Couldn't read the mount table, so only the usual automount folders are refused: {err}"
@@ -160,15 +169,16 @@ fn mounts_by_name(read: std::io::Result<Vec<PathBuf>>) -> Vec<PathBuf> {
 }
 
 /// Linux: this process's mount table, which reading looks at no mounted folder.
+/// Read as bytes, since a mount point needn't be UTF-8.
 #[cfg(target_os = "linux")]
-fn read_mounts_by_name() -> std::io::Result<Vec<PathBuf>> {
-    Ok(indirect_in_mountinfo(&std::fs::read_to_string("/proc/self/mountinfo")?))
+fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
+    Ok(indirect_in_mountinfo(&std::fs::read("/proc/self/mountinfo")?))
 }
 
 /// macOS: the mounted file systems as the system last knew them
 /// (`MNT_NOWAIT`, so no file system is asked).
 #[cfg(target_os = "macos")]
-fn read_mounts_by_name() -> std::io::Result<Vec<PathBuf>> {
+fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
     let field = |text: &[libc::c_char]| -> Vec<u8> {
         text.iter().take_while(|c| **c != 0).map(|c| *c as u8).collect()
     };
@@ -193,23 +203,29 @@ fn read_mounts_by_name() -> std::io::Result<Vec<PathBuf>> {
         .filter_map(|mount| {
             use std::os::unix::ffi::OsStringExt;
             let point = PathBuf::from(OsString::from_vec(field(&mount.f_mntonname)));
+            // SAFETY: `fsid_t` is `repr(C)` around two `i32`s, whose first is
+            // the `st_dev` of every file on the mount.
+            let [dev, _] = unsafe { std::mem::transmute::<libc::fsid_t, [i32; 2]>(mount.f_fsid) };
+            // As `MetadataExt::dev` widens macOS's `i32` `st_dev`.
+            let dev = dev as u64;
             autofs_by_name(&field(&mount.f_fstypename), &field(&mount.f_mntfromname))
-                .then_some(point)
+                .then_some((point, dev))
         })
-        .flat_map(|point| {
+        .flat_map(|(point, dev)| {
             // The root's folders are firmlinks into the data volume, where the
             // table lists a map such as `auto_home`.
             let root = point
                 .strip_prefix("/System/Volumes/Data")
                 .ok()
                 .map(|rest| Path::new("/").join(rest));
-            std::iter::once(point.clone()).chain(root.filter(|root| root != Path::new("/")))
+            let root = root.filter(|root| root != Path::new("/"));
+            std::iter::once(point).chain(root).map(move |point| MapByName { point, dev })
         })
         .collect())
 }
 
 #[cfg(not(any(target_os = "linux", target_os = "macos")))]
-fn read_mounts_by_name() -> std::io::Result<Vec<PathBuf>> {
+fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
     Ok(Vec::new())
 }
 
@@ -227,26 +243,32 @@ fn autofs_by_name(kind: &[u8], from: &[u8]) -> bool {
 /// `indirect`, such as `/smb` or a wildcard map. A `direct` map (an
 /// `x-systemd.automount` line in fstab included) and an `offset` inside a
 /// mounted map are fixed places.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn indirect_in_mountinfo(table: &str) -> Vec<PathBuf> {
+#[cfg(target_os = "linux")]
+fn indirect_in_mountinfo(table: &[u8]) -> Vec<MapByName> {
+    use std::os::unix::ffi::OsStringExt;
     table
-        .lines()
+        .split(|byte| *byte == b'\n')
         .filter_map(|line| {
-            // `id parent dev root point options [tags…] - type source super-options`
-            let mut fields = line.split(' ');
-            let point = fields.nth(4)?;
-            let mut rest = fields.skip_while(|field| *field != "-").skip(1);
+            // `id parent major:minor root point options [tags…] - type source super-options`
+            let mut fields = line.split(|byte| *byte == b' ');
+            let dev = std::str::from_utf8(fields.nth(2)?).ok()?;
+            let (major, minor) = dev.split_once(':')?;
+            let dev = libc::makedev(major.parse().ok()?, minor.parse().ok()?);
+            let point = fields.nth(1)?;
+            let mut rest = fields.skip_while(|field| *field != b"-").skip(1);
             let (kind, options) = (rest.next()?, rest.nth(1)?);
-            (kind == "autofs" && options.split(',').any(|option| option == "indirect"))
-                .then(|| PathBuf::from(unescaped(point)))
+            (kind == b"autofs" && options.split(|byte| *byte == b',').any(|o| o == b"indirect"))
+                .then(|| MapByName {
+                    point: PathBuf::from(OsString::from_vec(unescaped(point))),
+                    dev,
+                })
         })
         .collect()
 }
 
 /// A mountinfo field with its `\ooo` escapes (a space is `\040`) undone.
-#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
-fn unescaped(field: &str) -> OsString {
-    let bytes = field.as_bytes();
+#[cfg(target_os = "linux")]
+fn unescaped(bytes: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(bytes.len());
     let mut at = 0;
     while at < bytes.len() {
@@ -263,14 +285,7 @@ fn unescaped(field: &str) -> OsString {
             }
         }
     }
-    #[cfg(unix)]
-    {
-        std::os::unix::ffi::OsStringExt::from_vec(out)
-    }
-    #[cfg(not(unix))]
-    {
-        String::from_utf8_lossy(&out).into_owned().into()
-    }
+    out
 }
 
 /// The most links one lookup follows before the system gives up (Linux's
@@ -300,7 +315,7 @@ fn followed_by_folder(at: &Path) -> bool {
 /// Walks absolute `path` one name at a time as the system looks it up: a link
 /// is replaced by its target and `..` leaves the folder actually reached. Once
 /// a name isn't there (or can't be read), the rest is judged as written.
-fn looks_up_automount(path: &Path, by_name: &[PathBuf]) -> bool {
+fn looks_up_automount(path: &Path, by_name: &[MapByName]) -> bool {
     let mut names: Vec<OsString> =
         path.components().rev().map(|part| part.as_os_str().to_owned()).collect();
     let mut at = PathBuf::from("/");
@@ -321,6 +336,9 @@ fn looks_up_automount(path: &Path, by_name: &[PathBuf]) -> bool {
                     continue;
                 }
                 match std::fs::symlink_metadata(&at) {
+                    // The map's own folder, by whatever spelling the volume
+                    // folds to it; looking at it mounts nothing.
+                    Ok(found) if on_map_by_name(&found, by_name) => return true,
                     Ok(found) if found.is_symlink() => {
                         if cfg!(target_os = "linux") && followed_by_folder(&at) {
                             return true;
@@ -372,11 +390,27 @@ fn is_automount(at: &Path, name: &OsStr) -> bool {
 }
 
 /// Whether `name` in the folder `at` is one of the maps that mount by name
-/// ([`mounts_by_name`]). The table lists each place a map is mounted, bind
-/// mounts included, by the path the walk reaches, so the spelling decides.
-fn mounts_by_name_at(at: &Path, name: &OsStr, by_name: &[PathBuf]) -> bool {
+/// ([`mounts_by_name`]) by its spelling, before anything looks it up. The
+/// table lists each place a map is mounted, bind mounts included.
+fn mounts_by_name_at(at: &Path, name: &OsStr, by_name: &[MapByName]) -> bool {
     let here = folded(at.join(name).as_os_str());
-    by_name.iter().any(|point| folded(point.as_os_str()) == here)
+    by_name.iter().any(|map| folded(map.point.as_os_str()) == here)
+}
+
+/// Whether `found` is on one of the maps that mount by name, by its device,
+/// for a spelling [`mounts_by_name_at`] doesn't fold as the volume does
+/// (`/ſmb` on macOS).
+fn on_map_by_name(found: &std::fs::Metadata, by_name: &[MapByName]) -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        by_name.iter().any(|map| map.dev == found.dev())
+    }
+    #[cfg(not(unix))]
+    {
+        let _ = (found, by_name);
+        false
+    }
 }
 
 /// Whether `at` is `folder`: by its spelling as the volume compares names, or,
@@ -601,7 +635,7 @@ mod tests {
             assert!(is_server_or_device(Path::new(path)), "{path}");
         }
         for path in
-            [r"C:\Users\a.hoplodex", "/home/a/a.hoplodex", r"\Users\a", "/??", "/?/a", "a", ""]
+            [r"C:\Users\a.hoplodex", "/usr/a/a.hoplodex", r"\Users\a", "/??", "/?/a", "a", ""]
         {
             assert!(!is_server_or_device(Path::new(path)), "{path}");
         }
@@ -653,7 +687,7 @@ mod tests {
         if let Some(first) = automounted.first() {
             assert!(is_server_or_device(&Path::new(&relative).join(first.trim_start_matches('/'))));
         }
-        for path in ["/home/a/net/a.hoplodex", "/network/a", "/netx/a", "/tmp/net", "/", "net-a"] {
+        for path in ["/usr/a/net/a.hoplodex", "/network/a", "/netx/a", "/tmp/net", "/", "net-a"] {
             let told = cfg!(target_os = "macos") && path == "/network/a";
             assert_eq!(is_server_or_device(Path::new(path)), told, "{path}");
         }
@@ -721,6 +755,7 @@ mod tests {
         }
     }
 
+    #[cfg(target_os = "linux")]
     #[test]
     fn only_maps_that_mount_by_name_are_read_from_the_mount_table() {
         let table = [
@@ -740,10 +775,18 @@ mod tests {
             "",
         ]
         .join("\n");
-        assert_eq!(
-            indirect_in_mountinfo(&table),
-            [PathBuf::from("/smb"), PathBuf::from("/mnt/a wildcard\\map")]
-        );
+        let map =
+            |point: &str, minor| MapByName { point: point.into(), dev: libc::makedev(0, minor) };
+        let found = [map("/smb", 40), map("/mnt/a wildcard\\map", 41)];
+        assert_eq!(indirect_in_mountinfo(table.as_bytes()), found);
+        // A mount point that isn't UTF-8, elsewhere or a map's own, loses nothing.
+        let mut odd = b"60 1 0:47 / /mnt/caf\xe9 rw - ext4 /dev/sdb1 rw\n".to_vec();
+        odd.extend_from_slice(table.as_bytes());
+        odd.extend_from_slice(b"\n61 1 0:48 / /m\xff rw - autofs auto.x rw,indirect");
+        let read = indirect_in_mountinfo(&odd);
+        assert_eq!(read[..2], found);
+        use std::os::unix::ffi::OsStrExt;
+        assert_eq!(read[2].point.as_os_str().as_bytes(), b"/m\xff");
         let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(mounts_by_name(Err(unreadable)).is_empty());
     }
@@ -765,7 +808,8 @@ mod tests {
         use std::os::unix::fs::symlink;
         let dir = tempfile::TempDir::new().unwrap();
         let real = dir.path().canonicalize().unwrap();
-        let by_name = [real.join("auto")];
+        // A device no file is on, so only the spelling tells it.
+        let by_name = [MapByName { point: real.join("auto"), dev: u64::MAX }];
         std::fs::create_dir(real.join("auto")).unwrap();
         std::fs::create_dir(real.join("fixed")).unwrap();
         symlink(real.join("auto/host"), real.join("into")).unwrap();
@@ -782,6 +826,25 @@ mod tests {
         assert!(!looks_up_automount(&real.join("auto/host"), &[]));
         // The table itself can be read on this OS.
         assert!(read_mounts_by_name().is_ok());
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn a_map_is_told_by_its_device_whatever_the_spelling() {
+        use std::os::unix::fs::MetadataExt;
+        // A folder with a device of its own stands in for a map's.
+        let own = if cfg!(target_os = "linux") { "/proc" } else { "/dev" };
+        let dev = std::fs::metadata(own).unwrap().dev();
+        let by_name = [MapByName { point: "/spelled/otherwise".into(), dev }];
+        assert!(looks_up_automount(&Path::new(own).join("x"), &by_name));
+        assert!(looks_up_automount(&Path::new("/tmp/..").join(&own[1..]), &by_name));
+        assert!(!looks_up_automount(Path::new("/tmp/a.hoplodex"), &by_name));
+        // Each map the table lists is told by the device its folder shows.
+        for map in read_mounts_by_name().unwrap() {
+            if let Ok(found) = std::fs::metadata(&map.point) {
+                assert_eq!(found.dev(), map.dev, "{}", map.point.display());
+            }
+        }
     }
 
     #[test]
