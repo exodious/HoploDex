@@ -22,6 +22,8 @@ const items = (from: number, to: number): Item[] =>
   Array.from({ length: to - from }, (_, i) => ({ id: from + i }));
 
 let scrolled = 0;
+/** How many tiles across the grid is: COLUMNS unless a test says otherwise. */
+let columns = COLUMNS;
 /** What a row of tiles is tall, by its slot: TILE unless a test says otherwise. */
 let tileHeight: (slot: number) => number = () => TILE;
 
@@ -44,6 +46,7 @@ function docTop(li: HTMLElement): number {
 
 beforeEach(() => {
   scrolled = 0;
+  columns = COLUMNS;
   tileHeight = () => TILE;
   Object.defineProperty(window, "scrollY", { get: () => scrolled, configurable: true });
   vi.spyOn(window, "scrollTo").mockImplementation(((_x: number, y: number) => {
@@ -55,7 +58,7 @@ beforeEach(() => {
     const style = real(el, pseudo);
     if (el.classList.contains("hd-tiles")) {
       Object.defineProperty(style, "gridTemplateColumns", {
-        value: Array(COLUMNS).fill("220px").join(" "),
+        value: Array(columns).fill("220px").join(" "),
       });
       Object.defineProperty(style, "rowGap", { value: `${GAP}px` });
     }
@@ -95,12 +98,12 @@ async function scrollTo(y: number) {
   });
 }
 
-function tiles(groups: TileGroup<Item>[]) {
+function tiles(groups: TileGroup<Item>[], layoutKey = "") {
   return (
     <TileGroups<Item>
       groups={groups}
       rowKey={(item) => item.id}
-      layoutKey=""
+      layoutKey={layoutKey}
       renderTile={(item) => <button type="button">{`Tile ${item.id}`}</button>}
     />
   );
@@ -172,6 +175,24 @@ describe("TileGroups (issue #109)", () => {
       expect(screen.getByRole("button", { name: "Tile 800" })).toBeInTheDocument(),
     );
     expect(screen.getByRole("button", { name: "Tile 5" })).toHaveFocus();
+  });
+
+  it("keeps the tile at the top of the view in place when the tiles take fewer columns", async () => {
+    const groups = [{ key: "All", rows: items(0, 4000) }];
+    const { rerender } = render(tiles(groups, "wide"));
+    // Row 500 of four tiles at the top of the view: tiles 2,000 to 2,003.
+    await scrollTo(500 * (TILE + GAP));
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: "Tile 2000" })).toBeInTheDocument(),
+    );
+
+    // The window narrows to three tiles across, so tile 2,000 is in row 666.
+    columns = 3;
+    rerender(tiles(groups, "narrow"));
+
+    await waitFor(() => expect(scrolled).toBe(666 * (TILE + GAP)));
+    const tile = screen.getByRole("button", { name: "Tile 2000" }).closest("li")!;
+    expect(tile.getBoundingClientRect().top).toBe(0);
   });
 
   it("keeps each group's heading and its name, drawn or not", () => {

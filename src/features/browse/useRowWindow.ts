@@ -65,6 +65,7 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
   const pending = useRef<ScrollAnchor | null>(null);
   const target = useRef<number | null>(null);
   const shown = useRef(groups);
+  const shownCounts = useRef(counts.join(","));
   const viewed = useRef(0);
   const [version, setVersion] = useState(0);
   const [win, setWin] = useState<SlotWindow>({ first: 0, last: step * 2 });
@@ -94,16 +95,18 @@ export function useRowWindow(options: RowWindowOptions): { flow: Flow; win: Slot
     setWin((was) => (was.first === next.first && was.last === next.last ? was : next));
   }, [containerRef]);
 
-  // Rows added, removed or moved above the view would move what is in it, so
-  // when the rows change the slot at the top of the view goes back to its place.
+  // Rows added, removed or moved above the view would move what is in it, as
+  // would a slot standing for other rows (tiles in fewer columns), so when the
+  // rows or slots change the slot at the top of the view goes back to its place.
   // Where the view was is read from before the commit: a page that got shorter
   // has already moved it.
   useLayoutEffect(() => {
     const was = flowRef.current;
-    if (shown.current !== groups && was) {
+    if ((shown.current !== groups || shownCounts.current !== countsKey) && was) {
       pending.current ??= anchorIn(viewed.current, was, latest.current.keyOf);
     }
     shown.current = groups;
+    shownCounts.current = countsKey;
     latest.current = options;
     flowRef.current = flow;
     place();
