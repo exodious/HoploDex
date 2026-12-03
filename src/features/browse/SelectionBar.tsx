@@ -89,7 +89,6 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       const out = await moveToStorageLocation(scope, chosen, storageLocationId);
       const place =
         locations.find((l) => l.id === storageLocationId)?.name ?? "no storage location";
-      setMoving(false);
       selection.clear();
       setResult({
         text: movedText(out, place),
@@ -97,6 +96,9 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
         undoFailure: "The records couldn't be put back.",
       });
       await onChanged();
+      // Close only once Undo is enabled, so the dialog can hand focus to it (#315).
+      setBusy(false);
+      setMoving(false);
     } catch (e) {
       notify(e instanceof CommandFailure ? e.message : "The records couldn't be moved.", "error");
     } finally {
