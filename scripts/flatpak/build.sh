@@ -146,7 +146,7 @@ exceptions="$repo/flatpak/linter-exceptions.json"
 # (`flatpak remote-info --log flathub app/org.flatpak.Builder/x86_64/stable` lists the
 # commits). If Flathub ever prunes it, the update below fails and the pin is moved.
 # The linter's runtime (org.freedesktop.Sdk) still follows its branch.
-linter_commit=41751e9b8972eff8aecdece96ef4f414a0d0379c7f133a1e60946b9dbfcc1f00
+linter_commit=7b518edee43560cac0f8c1ed1695a1e226eb83a48706a7f3deef222e5e8f446c
 
 step "install Flathub's linter, org.flatpak.Builder, at its pinned commit (network, only if missing or not at it)"
 if ! flatpak info --user org.flatpak.Builder >/dev/null 2>&1; then

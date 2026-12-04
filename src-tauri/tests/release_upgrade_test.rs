@@ -47,6 +47,7 @@ struct Release {
 const RELEASES: &[Release] = &[
     Release { version: "0.1.0", file: "0.1.0.hoplodex", passphrase: "release fixture 0.1.0" },
     Release { version: "0.1.1", file: "0.1.1.hoplodex", passphrase: "release fixture 0.1.1" },
+    Release { version: "0.2.0", file: "0.2.0.hoplodex", passphrase: "release fixture 0.2.0" },
 ];
 
 fn fixture_path(release: &Release) -> PathBuf {

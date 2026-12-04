@@ -60,6 +60,28 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.2.0" date="2026-12-04">
+      <description>
+        <p>New:</p>
+        <ul>
+          <li>Storage locations, with unscheduled coverage per location.</li>
+          <li>Restore single records, photos, documents and policies from a backup.</li>
+          <li>Import records from another HoploDex database.</li>
+          <li>A slideshow of the collection's photos.</li>
+          <li>How each item was acquired, when each value was last updated and each item last verified, and a way to find those out of date.</li>
+          <li>Insurance: documents attached to a policy, an unscheduled limit per item, search, and policies in the spreadsheet import and export.</li>
+          <li>Sort by value, price paid and dates, filter by photos, and a blank import spreadsheet from the Import dialog.</li>
+          <li>Forms show which fields changed, each with a revert, and Save is enabled only when something changed.</li>
+        </ul>
+        <p>Fixes:</p>
+        <ul>
+          <li>Unsaved input is kept at a Windows shutdown and, outside the Flatpak, at a GNOME log out.</li>
+          <li>A second start brings the running HoploDex to the front.</li>
+          <li>Large collections scroll and import faster.</li>
+          <li>The Windows build uses the OpenSSL 3.5 long-term release.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.1.1" date="2026-11-25">
       <description>
         <p>Fixes and security hardening:</p>
