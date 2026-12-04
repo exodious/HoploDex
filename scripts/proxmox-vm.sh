@@ -254,7 +254,14 @@ win_cleanup() {
   [[ "$(vm_state 2>/dev/null)" == stopped ]] && ( start_vm && wait_for_desktop ) || true
   winps 'Stop-Process -Name hoplodex -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force "$HOME\.hoplodex-session-check" -ErrorAction SilentlyContinue' >/dev/null 2>&1 || true
   # One sign-in a run: a password that was refused once would be refused again.
-  [[ -n "$(win_session)" || -n ${signed_in_once:-} ]] || (win_sign_in) || true
+  # Only at a VM that answers and has no session: never typed at a desktop.
+  if [[ -z ${signed_in_once:-} ]]; then
+    if ! winps 'exit 0' >/dev/null 2>&1; then
+      say "the VM doesn't answer over SSH: not signing in at its screen"
+    elif [[ -z "$(win_session)" ]]; then
+      (win_sign_in) || true
+    fi
+  fi
 }
 
 session_check_windows() {
@@ -474,7 +481,14 @@ lin_log_in_at_gdm() {
 lin_cleanup() {
   [[ "$(vm_state 2>/dev/null)" == stopped ]] && ( start_vm && wait_for_linux_desktop ) || true
   # One sign-in a run: a password that was refused once would be refused again.
-  [[ -n "$(lin_session)" || -n ${signed_in_once:-} ]] || (lin_log_in_at_gdm) || true
+  # Only at a VM that answers and has no session: never typed at a desktop.
+  if [[ -z ${signed_in_once:-} ]]; then
+    if ! linssh -n true >/dev/null 2>&1; then
+      say "the VM doesn't answer over SSH: not logging in at its screen"
+    elif [[ -z "$(lin_session)" ]]; then
+      (lin_log_in_at_gdm) || true
+    fi
+  fi
   local session
   session="$(lin_session)"
   [[ -z $session ]] || linssh -n "loginctl unlock-session $session" >/dev/null 2>&1 || true

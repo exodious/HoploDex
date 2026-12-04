@@ -80,15 +80,16 @@ const screen = process.platform === "linux" ? linuxSession : macInput;
 const event = run.replace(/^after-/, "") as SessionEvent;
 
 /** Creates the database with a record and leaves `notes` typed into its edit
- * form, unsaved, with the lock at a screen lock on. */
-async function startEditing(notes: string) {
+ * form, unsaved, with the idle lock on and the lock at a screen lock as
+ * `onScreenLock` says. */
+async function startEditing(notes: string, onScreenLock = true) {
   await waitForChooser();
   await createDatabase({ folder, name: NAME });
   await addFirearm(firearm);
   await invokeCommand("update_lock_settings", {
     idleEnabled: true,
     idleMinutes: 240,
-    onScreenLock: true,
+    onScreenLock,
   });
   await editNotes(notes);
 }
@@ -167,7 +168,9 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     it("locks at a real sleep, keeping unsaved input, and opens nothing at the unlock (003 US6-4a, US6-6)", async function () {
       // Asleep until the script's resume, which it gives a few minutes.
       this.timeout(12 * 60 * 1000);
-      await startEditing(NOTES.sleep);
+      // GNOME locks the screen before the VM sleeps: with the lock at a screen
+      // lock off, only the lock at sleep (003 FR-037) can lock the app.
+      await startEditing(NOTES.sleep, false);
       linuxSession.suspend();
       // GNOME locks the screen as the VM sleeps, and a locked screen gives the
       // page no frames: the page is only read until the script's unlock.
