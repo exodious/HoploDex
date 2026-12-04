@@ -32,10 +32,9 @@ report is read.
 
 ## Supported versions
 
-No version is supported yet. HoploDex 0.1.0 is released, and security fixes
-go into the next release through ordinary public pull requests. A version
-listed here as supported gets its vulnerabilities fixed privately and
-published as security advisories.
+No version is supported yet. Security fixes go into the next release through
+ordinary public pull requests. A version listed here as supported gets its
+vulnerabilities fixed privately and published as security advisories.
 
 ## Scope
 

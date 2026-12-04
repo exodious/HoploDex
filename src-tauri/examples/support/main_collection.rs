@@ -396,6 +396,27 @@ fn seed_placements(conn: &Connection, places: &Places) {
     to(firearms.iter().rev().take(2).copied().map(RecordRef::Firearm).collect(), None);
 }
 
+/// 023 FR-001, FR-005: value and verification dates of many ages, relative to
+/// the day it is seeded, as policy dates are. Every fifth valued record's value
+/// date is "not recorded", as after the upgrade, and every third record was
+/// never verified, so the Filter menu, the sort and the Insurance page's line
+/// all have something to show.
+pub fn seed_review_dates(conn: &Connection) {
+    for table in ["firearms", "accessories"] {
+        must(
+            conn.execute_batch(&format!(
+                "UPDATE {table} SET value_updated_on = CASE
+                     WHEN estimated_value IS NULL OR id % 5 = 0 THEN NULL
+                     ELSE date('now', 'localtime', '-' || ((id * 97) % 1100) || ' days') END;
+                 UPDATE {table} SET verified_on = CASE
+                     WHEN id % 3 = 0 THEN NULL
+                     ELSE date('now', 'localtime', '-' || ((id * 53) % 700) || ' days') END;"
+            )),
+            "the review dates",
+        );
+    }
+}
+
 /// `pub` so `tests/human_seed_coverage_test.rs` can run it.
 pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     let places = seed_locations(conn);

@@ -94,7 +94,13 @@ before a release:
   5th-century BC coin whose design is in the public domain. Record the source
   and license of any third-party artwork, font or data file, and of any word
   list added to the strength hint, before adding it. A list that needs a
-  notice becomes a hand-recorded entry.
+  notice becomes a hand-recorded entry. Recorded so far: the `jiff-tzdb`
+  crate (through `jiff`'s default `tzdb-bundle-platform` feature, by way of
+  `jiff-tzdb-platform`, so only the Windows build carries it) embeds the
+  [IANA Time Zone Database](https://www.iana.org/time-zones) as
+  `concatenated-zoneinfo.dat`. That data is in the public domain, and the
+  crate itself is Unlicense OR MIT, whose notice the generated notices
+  already carry like any crate's.
 - **System libraries**: WebKitGTK, GTK and their stack on Linux (LGPL),
   WebView2 on Windows and WKWebView on macOS are system components, and the
   notices don't list them. No published bundle carries them (010 FR-017). A

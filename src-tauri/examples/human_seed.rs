@@ -446,27 +446,6 @@ pub fn seed_sandbox_with(
     paths
 }
 
-/// 023 FR-001, FR-005: value and verification dates of many ages, relative to
-/// the day it is seeded, as policy dates are. Every fifth valued record's value
-/// date is "not recorded", as after the upgrade, and every third record was
-/// never verified, so the Filter menu, the sort and the Insurance page's line
-/// all have something to show.
-fn seed_review_dates(conn: &Connection) {
-    for table in ["firearms", "accessories"] {
-        must(
-            conn.execute_batch(&format!(
-                "UPDATE {table} SET value_updated_on = CASE
-                     WHEN estimated_value IS NULL OR id % 5 = 0 THEN NULL
-                     ELSE date('now', 'localtime', '-' || ((id * 97) % 1100) || ' days') END;
-                 UPDATE {table} SET verified_on = CASE
-                     WHEN id % 3 = 0 THEN NULL
-                     ELSE date('now', 'localtime', '-' || ((id * 53) % 700) || ' days') END;"
-            )),
-            "the review dates",
-        );
-    }
-}
-
 /// What the seed stamps its backups with: now, or with `fixed_times` today at
 /// [`FIXED_CLOCK`], local time ("Today at 10:30 AM", and "yesterday" for the
 /// earlier backup, on whatever day it runs).
