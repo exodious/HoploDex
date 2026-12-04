@@ -21,7 +21,8 @@
 # run. The shutdown and the sign-out are started from inside the guest's
 # desktop session, as a user starts them, by the test user (who needs "Shut
 # down the system"):
-# Proxmox only starts the VM again and reads its state. A shutdown through
+# Proxmox starts the VM again, reads its state and types the password at the
+# sign-in screen after a sign-out; it never shuts the VM down. A shutdown through
 # Proxmox would go through the QEMU guest agent, which on Windows forces it and
 # skips WM_QUERYENDSESSION, the message the app answers.
 #
