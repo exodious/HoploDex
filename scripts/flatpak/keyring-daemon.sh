@@ -11,7 +11,9 @@
 # stop the keyring) and becomes the daemon, so the caller's process id is the daemon's.
 #
 # It must never reach the developer's keyring:
-#   - it runs only with HOPLODEX_FLATPAK_CHECK=1 (check.sh sets it after the host guard);
+#   - it runs only with HOPLODEX_FLATPAK_CHECK=1 (check.sh sets it after the host guard)
+#     or HOPLODEX_E2E_KEYCHAIN=1 (the real-keychain journey, which
+#     scripts/os-keyring-test.sh --e2e sets; e2e/support/keychain.ts);
 #   - the daemon starts under `env -i` with nothing but PATH, HOME, XDG_DATA_HOME,
 #     XDG_RUNTIME_DIR and the bus address it was given, so no GNOME_KEYRING_CONTROL,
 #     SSH_AUTH_SOCK or DISPLAY of this shell reaches it, and its control socket and
@@ -22,8 +24,8 @@
 # creates it only for a password that is not empty, and nothing here is secret.
 set -euo pipefail
 
-if [ "${HOPLODEX_FLATPAK_CHECK:-}" != 1 ]; then
-  echo "keyring-daemon.sh: run through scripts/flatpak/check.sh (npm run test:flatpak)." >&2
+if [ "${HOPLODEX_FLATPAK_CHECK:-}" != 1 ] && [ "${HOPLODEX_E2E_KEYCHAIN:-}" != 1 ]; then
+  echo "keyring-daemon.sh: run through scripts/flatpak/check.sh (npm run test:flatpak) or scripts/os-keyring-test.sh --e2e." >&2
   exit 2
 fi
 if [ "$#" -ne 2 ]; then

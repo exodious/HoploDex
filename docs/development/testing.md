@@ -212,8 +212,9 @@ slot, so no other test runs beside it.
 
 ## The OS keyring
 
-Every other test of saved passphrases uses keyring-core's in-memory store
-(`mock-keyring`) or `Keyring::off()`. `tests/os_keyring_test.rs` (#36) runs the
+Every other test of saved passphrases, apart from the
+[real-keychain journey](#the-real-keychain-journey), uses keyring-core's
+in-memory store (`mock-keyring`) or `Keyring::off()`. `tests/os_keyring_test.rs` (#36) runs the
 app's real store, `Keyring::system()`: it saves a passphrase, loads it in another
 process (as a relaunch does), forgets it and finds nothing left, and on Linux and
 macOS checks that a locked keyring loads nothing and doesn't hang. On Linux it
@@ -270,3 +271,80 @@ scripts/os-keyring-test.sh                            # macOS, in a desktop sess
   `passphrase:<id>.io.github.exodious.HoploDex`. It has no locked state. It
   refuses a logon that isn't interactive (error 1312, over SSH), so on the
   Windows VM run it in the desktop session (`scripts/windows/gui.ps1`).
+
+### The real-keychain journey
+
+`e2e/specs/keychain.e2e.ts` (#36) is the app itself against the OS keyring,
+run before each release on the Linux, macOS and Windows test VMs
+([RELEASING.md](../../RELEASING.md), step 6), not on every pull request. It is
+the E2E build with the real store (the `keychain-check` feature,
+[E2E](e2e.md#the-e2e-profile-and-features)), and the journey of
+`databases.e2e.ts`'s saved passphrases (003 FR-017 to FR-019):
+
+- tick Remember on this computer at open, and the store holds the app's entry;
+- relaunch, and Open opens it with no passphrase asked;
+- forget it in Database settings, and the entry is gone and the next open asks;
+- **locked** (Linux and macOS): save it again, lock the store, and Open says the
+  saved passphrase no longer opens the database, then opens with the one typed.
+  On macOS the read waits on the prompt macOS shows to unlock the keychain,
+  which the journey answers Cancel through the Accessibility API;
+- **missing** (Linux): with no Secret Service, saving shows as unavailable and
+  the database opens with the one typed.
+
+The Credential Manager has no locked state, and is missing only in a logon that
+isn't interactive, where the app has no window, so on Windows the last two are
+skipped; a Mac always has a keychain. The stores and the opt-in are the OS
+keyring test's (above): a gnome-keyring-daemon on the run's private session bus
+on Linux, the throwaway default keychain on macOS, the signed-in user's
+Credential Manager on Windows, and only with the script, which sets
+`HOPLODEX_E2E_KEYCHAIN=1`. On macOS the app runs with the sandbox's home, and
+macOS reads a user's keychain list from that home's own preferences: there
+the app finds no keychain at all (saving shows as unavailable), so the journey
+makes the throwaway keychain the only one, and the default, for that home. What the store holds is read with its own tools
+(`secret-tool`, `security`, `cmdkey`), and when the session ends the entries of
+the databases on the sandbox's recent list are deleted, whether it passed or
+failed. Each VM is used under its VM lock, and left as it was found.
+
+```bash
+scripts/dev-container.sh scripts/os-keyring-test.sh --e2e   # Linux, in the dev container (the Linux VM: below)
+scripts/tart-vm.sh sync && scripts/tart-vm.sh gui scripts/os-keyring-test.sh --e2e   # the macOS VM, from the Mac host
+```
+
+On the Windows VM, from Linux (`winps` as in
+[Windows](windows.md#driving-a-test-machine-from-linux-over-ssh)):
+
+```bash
+winps <<'PS'
+C:\HoploDex\scripts\windows\gui.ps1 "& 'C:\Program Files\Git\bin\bash.exe' scripts/os-keyring-test.sh --e2e"
+exit $LASTEXITCODE
+PS
+```
+
+Git for Windows' `bash.exe` is named by its path: the test machine's `PATH` has
+Git's `cmd` folder, not its `bin`. The script runs `npm run build` and then the
+suite in its keychain mode, which builds the `keychain-check` variant first.
+
+The Linux VM has no build toolchain and its test user no admin rights, so the
+app is built in the dev container and copied in, and the run is told to use it
+(`HOPLODEX_E2E_PREBUILT=1`, honored only in keychain mode). It runs over SSH:
+the journey brings its own Xvfb display and private buses. The VM needs
+`xvfb`, `python3-dbusmock` and `libsecret-tools` besides what an Ubuntu
+desktop has (`gnome-keyring`, `dbus-daemon`, `gdbus`, WebKitGTK 4.1), and
+Node goes in the test user's home from the official tarball, removed after:
+
+```bash
+scripts/dev-container.sh bash -c 'npm run build && cargo build --profile e2e --features custom-protocol,keychain-check --manifest-path src-tauri/Cargo.toml --bin hoplodex && mkdir -p e2e/wdio-logs && cp src-tauri/target/e2e/hoplodex e2e/wdio-logs/hoplodex.keychain-check'
+out=$(mktemp -d)
+mv e2e/wdio-logs/hoplodex.keychain-check "$out/"
+git archive --format=tar.gz -o "$out/src.tgz" HEAD
+# copy $out/src.tgz, $out/hoplodex.keychain-check and
+# node-v<Dockerfile's NODE_VERSION>-linux-x64.tar.xz to ~/work on the VM; there,
+# extract the source into ~/work/<task> and Node into ~/work/node, put the binary
+# at <task>/src-tauri/target/e2e/hoplodex, then:
+cd ~/work/<task> && export PATH=~/work/node/bin:$PATH && npm ci
+HOPLODEX_E2E_PREBUILT=1 scripts/os-keyring-test.sh --e2e
+# then remove ~/work/<task>, ~/work/node and ~/.npm on the VM, and "$out" here
+```
+
+The container's `src-tauri/target` is a volume of its own, so the binary
+comes out through `e2e/wdio-logs/`, which git ignores.

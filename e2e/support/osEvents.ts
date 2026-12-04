@@ -2,6 +2,7 @@ import { spawn, spawnSync, type ChildProcess } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 /**
  * The OS's notices on Linux, from python-dbusmock stand-ins on private buses
@@ -10,7 +11,9 @@ import path from "node:path";
  * bus. The app's own listener
  * (src-tauri/src/platform/linux.rs) reads them as it reads a desktop's. The
  * Flatpak check (support/flatpak.ts) and the regular Linux E2E run of
- * `locking.e2e.ts` and `passphrase-dialog.e2e.ts` (wdio.conf.ts) start them.
+ * `locking.e2e.ts` and `passphrase-dialog.e2e.ts` (wdio.conf.ts) start them,
+ * and the real-keychain journey (support/keychain.ts) starts a real Secret
+ * Service on its session bus.
  *
  * Isolation: the session bus is always one this module starts, with no service
  * activation but what the caller names, and the system bus is one it starts or
@@ -267,6 +270,100 @@ export async function stopOsEvents(): Promise<void> {
       // already gone
     }
   }
+}
+
+/** The real Secret Service's launcher (scripts/flatpak/keyring-daemon.sh). */
+const KEYRING_DAEMON = path.resolve(
+  path.dirname(fileURLToPath(import.meta.url)),
+  "../../scripts/flatpak/keyring-daemon.sh",
+);
+
+/**
+ * Starts a real Secret Service: a headless, unlocked gnome-keyring-daemon on the
+ * private session bus at `address` only, with its data under `dataDir`
+ * (scripts/flatpak/keyring-daemon.sh, which refuses the session bus of the
+ * environment it was started from and starts the daemon with an empty
+ * environment). Nothing here reaches another keyring: it is given that address and
+ * no other. `guard` is the variable the script runs under: the Flatpak check's, or
+ * the real-keychain journey's (support/keychain.ts).
+ */
+export async function startSecretService(options: {
+  address: string;
+  dataDir: string;
+  logDir: string;
+  guard: "HOPLODEX_FLATPAK_CHECK" | "HOPLODEX_E2E_KEYCHAIN";
+}): Promise<Mock> {
+  const name = "org.freedesktop.secrets";
+  if (nameHasOwner(options.address, name)) {
+    throw new Error(`${name} already has an owner on the private session bus`);
+  }
+  fs.mkdirSync(options.dataDir, { recursive: true });
+  fs.mkdirSync(options.logDir, { recursive: true });
+  const log = path.join(options.logDir, `standin-${name}.log`);
+  const fd = fs.openSync(log, "w");
+  const child = spawn(KEYRING_DAEMON, [options.address, options.dataDir], {
+    env: { ...process.env, [options.guard]: "1" },
+    stdio: ["ignore", fd, fd],
+  });
+  fs.closeSync(fd);
+  return waitForName({ bus: "session", address: options.address, name }, child, log);
+}
+
+/** One entry of a keyring: its attributes and its secret. */
+export interface KeyringEntry {
+  attributes: Record<string, string>;
+  secret: string;
+}
+
+/**
+ * The entries under `service` in the Secret Service on the private session bus at
+ * `address`, whose data is under `home`, read with `secret-tool search` against
+ * that bus and no other (its environment is that address, the PATH and nothing
+ * else, so it cannot find the container's own keyring).
+ */
+export function secretServiceEntries(
+  address: string,
+  home: string,
+  service: string,
+): KeyringEntry[] {
+  // `secret-tool` prints an entry's secret on standard output and its attributes
+  // on standard error, so the two are read together, in order.
+  const result = spawnSync(
+    "sh",
+    [
+      "-c",
+      'exec secret-tool "$@" 2>&1',
+      "secret-tool",
+      "search",
+      "--all",
+      "--unlock",
+      "service",
+      service,
+    ],
+    {
+      env: { PATH: process.env.PATH ?? "", HOME: home, DBUS_SESSION_BUS_ADDRESS: address },
+      encoding: "utf-8",
+      timeout: 20000,
+    },
+  );
+  // `secret-tool search` prints nothing when nothing matches.
+  const entries: KeyringEntry[] = [];
+  let current: KeyringEntry | undefined;
+  for (const line of (result.stdout ?? "").split("\n")) {
+    if (line.startsWith("[/")) {
+      current = { attributes: {}, secret: "" };
+      entries.push(current);
+    } else if (current && line.startsWith("secret = ")) {
+      current.secret = line.slice("secret = ".length);
+    } else if (current && line.startsWith("attribute.")) {
+      const at = line.indexOf(" = ");
+      if (at > 0) current.attributes[line.slice("attribute.".length, at)] = line.slice(at + 3);
+    }
+  }
+  if (result.status !== 0 && result.status !== 1) {
+    throw new Error(`secret-tool search failed (${result.status}): ${result.stdout}`);
+  }
+  return entries;
 }
 
 const SCREEN_SAVERS = [

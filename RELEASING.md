@@ -229,8 +229,10 @@ request like any other; then start again from the new commit.
 6. **The local release-only tests.** `performance_test.rs` doesn't run in CI
    (its budgets need your machine): run it as [Test](docs/development/testing.md),
    "Release-only tests", says, or with `release.mjs checks`, which also runs
-   the migration tests. A real screen lock and log out need the macOS VM:
-   start it with `scripts/tart-vm.sh start --vnc` and run
+   the migration tests. The app against the real OS keyring needs the test
+   VMs: run the [real-keychain journey](docs/development/testing.md#the-real-keychain-journey)
+   on the Linux, macOS and Windows VMs. A real screen lock and log out need the
+   macOS VM: start it with `scripts/tart-vm.sh start --vnc` and run
    `scripts/tart-vm.sh session-check` there
    ([macOS](docs/development/macos.md#a-real-screen-lock-and-log-out-before-a-release)).
    Everything else the release needs tested, on every OS,
