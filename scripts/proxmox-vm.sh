@@ -3,12 +3,12 @@
 # VMs on Proxmox (#36), driven from a Linux host. See
 # docs/development/proxmox-vms.md.
 #
-#   scripts/proxmox-vm.sh session-check windows [--ref REF | --no-sync]
+#   scripts/proxmox-vm.sh session-check windows [--ref REF]
 #       In the Windows test VM: leaves unsaved input in the running app, shuts
 #       the VM down from inside and has Proxmox start it again, then checks the
 #       next open offers the input; then the same with a sign-out. REF (default
 #       origin/main) is what the VM's checkout is switched to first; push it
-#       before. --no-sync uses the checkout as it is.
+#       before.
 #   scripts/proxmox-vm.sh session-check linux
 #       In the Linux test VM (GNOME, auto-login): a real screen lock, sleep,
 #       shutdown and log out, each leaving unsaved input that the next open
@@ -250,7 +250,7 @@ win_run() {
 # Leaves no app and no sandbox behind, even after a failure; and the VM
 # running, with the user signed in.
 win_cleanup() {
-  [[ "$(vm_state 2>/dev/null)" == stopped ]] && { start_vm && wait_for_desktop; } || true
+  [[ "$(vm_state 2>/dev/null)" == stopped ]] && ( start_vm && wait_for_desktop ) || true
   winps 'Stop-Process -Name hoplodex -Force -ErrorAction SilentlyContinue; Remove-Item -Recurse -Force "$HOME\.hoplodex-session-check" -ErrorAction SilentlyContinue' >/dev/null 2>&1 || true
   # One sign-in a run: a password that was refused once would be refused again.
   [[ -n "$(win_session)" || -n ${signed_in_once:-} ]] || (win_sign_in) || true
@@ -270,11 +270,9 @@ session_check_windows() {
   ! win_app_running || die "HoploDex is running in the VM; quit it first"
   trap win_cleanup EXIT
 
-  if [[ $sync -eq 1 ]]; then
-    say "switching the VM's checkout to $ref"
-    winps "cd '$checkout'; if (git status --porcelain) { 'the checkout has changes'; exit 1 }; git fetch -q origin; if (\$LASTEXITCODE) { exit 1 }; git switch -q --detach '$ref'; exit \$LASTEXITCODE" ||
-      die "couldn't switch the VM's checkout to $ref"
-  fi
+  say "switching the VM's checkout to $ref"
+  winps "cd '$checkout'; if (git status --porcelain) { 'the checkout has changes'; exit 1 }; git fetch -q origin; if (\$LASTEXITCODE) { exit 1 }; git switch -q --detach '$ref'; exit \$LASTEXITCODE" ||
+    die "couldn't switch the VM's checkout to $ref"
   say "node_modules and the frontend's build"
   wingui '$lock = (Get-FileHash package-lock.json).Hash; if ((Get-Content node_modules\.hoplodex-lock -ErrorAction SilentlyContinue) -ne $lock) { npm ci --no-fund --no-audit; if ($LASTEXITCODE) { exit 1 }; Set-Content node_modules\.hoplodex-lock $lock }; npm run build' ||
     die "the build failed"
@@ -473,7 +471,7 @@ lin_log_in_at_gdm() {
 # Leaves no app, sandbox, checkout or Node behind, even after a failure; the
 # screen unlocked; and the VM running, with the user logged in.
 lin_cleanup() {
-  [[ "$(vm_state 2>/dev/null)" == stopped ]] && { start_vm && wait_for_linux_desktop; } || true
+  [[ "$(vm_state 2>/dev/null)" == stopped ]] && ( start_vm && wait_for_linux_desktop ) || true
   # One sign-in a run: a password that was refused once would be refused again.
   [[ -n "$(lin_session)" || -n ${signed_in_once:-} ]] || (lin_log_in_at_gdm) || true
   local session
@@ -532,18 +530,16 @@ session_check_linux() {
 target=$2
 shift 2
 ref=origin/main
-sync=1
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --ref) ref="${2:?--ref needs a ref}"; shift 2 ;;
-    --no-sync) sync=0; shift ;;
     *) die "unknown option $1" ;;
   esac
 done
 case "$target" in
   windows) session_check_windows ;;
   linux)
-    [[ $sync -eq 1 && $ref == origin/main ]] || die "--ref and --no-sync are for windows; linux copies this checkout"
+    [[ $ref == origin/main ]] || die "--ref is for windows; linux copies this checkout"
     session_check_linux
     ;;
   *) die "session-check takes windows or linux" ;;

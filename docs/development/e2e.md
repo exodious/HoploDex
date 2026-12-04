@@ -9,8 +9,9 @@ custom-protocol,e2e` and drives it through the WebDriver server compiled
 into it. That binary embeds whatever is in `dist/`, so **run `npm run build`
 first** (the same goes for `npm run screenshots`). With
 `HOPLODEX_E2E_PREBUILT=1` it builds nothing and runs the app and seed already
-in `src-tauri/target/e2e/`; only the Linux test VM's session check sets it,
-since that guest has no Rust toolchain ([Proxmox VMs](proxmox-vms.md)).
+in `src-tauri/target/` (in keychain mode too); the Linux test VM's session
+check and the real-keychain journey on that VM set it, since that guest has no
+Rust toolchain ([Proxmox VMs](proxmox-vms.md), [testing](testing.md)).
 
 Spec files run in parallel, each in a WebdriverIO worker of its own: up to
 `HOPLODEX_E2E_WORKERS` at once, by default half the CPUs and at most 8 on
