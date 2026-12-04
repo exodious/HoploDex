@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -18,8 +18,9 @@ import { fileURLToPath } from "node:url";
  * Accessibility API and Apple Events), because another app can take the front
  * (another worker's, with HOPLODEX_E2E_WORKERS above 1). Only the real_input tool's
  * `activate`, which {@link pressCommandQ} and {@link chooseMenuBarItem} call
- * first, and its pointer and `key` commands (not used here) go to the
- * frontmost app or the screen.
+ * first, and its pointer and `key` commands go to the frontmost app or the
+ * screen; and the session check's {@link lockScreen} and {@link logOutAfter}
+ * lock or end the whole session.
  */
 
 const SOURCE = fileURLToPath(new URL("../../src-tauri/examples/real_input.swift", import.meta.url));
@@ -144,4 +145,49 @@ export function clickAt(x: number, y: number) {
 export function postDistributedNotice(name: string) {
   const result = execFileSync(realInput(), ["notify", name]).toString().trim();
   if (result !== "posted") throw new Error(`the notice ${name} wasn't posted: ${result}`);
+}
+
+/** Whether this user's screen is locked, as loginwindow says
+ * (`CGSSessionScreenIsLocked` in the console session's record). */
+export function screenIsLocked(): boolean {
+  return /"CGSSessionScreenIsLocked"=Yes/.test(
+    execFileSync("ioreg", ["-n", "Root", "-d1"]).toString(),
+  );
+}
+
+/** Locks the screen for real with Control-Command-Q, posted at the HID level,
+ * as the keyboard does: loginwindow locks it and posts the real
+ * `com.apple.screenIsLocked` to every app of the user. Unlocking needs the
+ * password at the lock screen, so only the macOS VM's session check does this
+ * (`scripts/tart-vm.sh session-check`), which types it there over VNC. */
+export function lockScreen() {
+  // 12 is the virtual key code of Q.
+  execFileSync(realInput(), ["key", "12", "ctrl+cmd"]);
+}
+
+/** Logs this user out for real once the process `pid` (the test run) has
+ * ended, as the Apple menu's Log Out does once confirmed: loginwindow's
+ * kAEReallyLogOut asks every app to quit with a log out's reason, then ends the
+ * session. Sent from a process apart from this one, which the log out would
+ * end too, and only after the run, so that Terminal, which runs it, has
+ * nothing left running to ask about and cancel the log out with. What it says
+ * ("sent", or why not) goes to the file `log`. Needs Automation for
+ * loginwindow (`scripts/tart-vm.sh setup`); only the macOS VM's session check
+ * does this. */
+export function logOutAfter(pid: number, log: string) {
+  const out = fs.openSync(log, "a");
+  try {
+    spawn(
+      "/bin/sh",
+      [
+        "-c",
+        'while kill -0 "$1" 2>/dev/null; do sleep 1; done; sleep 5; exec "$0" logout',
+        realInput(),
+        String(pid),
+      ],
+      { detached: true, stdio: ["ignore", out, out] },
+    ).unref();
+  } finally {
+    fs.closeSync(out);
+  }
 }

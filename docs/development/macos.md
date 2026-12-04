@@ -45,7 +45,9 @@ walk needs 1920×4200, since macOS keeps a window within the screen and the
 full-page shots grow to 4000, but tart's window shrinks a screen that tall
 until the desktop is too small to use by hand. tart changes the screen only
 while the VM is stopped, so `start` shuts a running VM down and starts it
-again when it has the other size. It also turns off tart's display refit
+again when it has the other size, or when it was started with `--vnc` and
+this `start` doesn't ask for it, or the other way round (`setup` keeps a
+running VM's). It also turns off tart's display refit
 (`--no-display-refit`), which otherwise reshapes the VM's screen to fit tart's
 window (one that remembered an earlier size gave a 1920×2012 screen for
 1080), so the screen is the size asked for and tart scales it into the
@@ -64,7 +66,9 @@ space only as the guest fills it.
 `setup` uses the image's `admin` only to grow the guest's APFS container over
 that disk, create the user, turn off sleep,
 skip the user's Setup Assistant, log it in automatically at boot and give
-Terminal and SSH sessions Accessibility and Screen Recording, and turn off
+Terminal and SSH sessions Accessibility and Screen Recording (and Terminal
+Automation of loginwindow, for the [session check](#a-real-screen-lock-and-log-out-before-a-release)'s
+log out), and turn off
 the "bypass the private window picker" question macOS otherwise asks each of
 them at the first screenshot and every 30 days (`forceBypassScreenCaptureAlert`,
 as a managed preference that a small LaunchDaemon puts back after each boot).
@@ -91,6 +95,67 @@ answers it, the first request's prompt sits over the middle of the screen
 and catches the clicks. The tart VM and podman's VM together can need more
 memory than a host has; if so, run the dev container's checks on another
 computer.
+
+## A real screen lock and log out, before a release
+
+The E2E suite sends the app the screen lock's notices, and a log out's quit
+event, without the VM locking or logging out (#36, [E2E
+tests](e2e.md#the-oss-notices-on-windows-and-macos)). Before each release,
+check the real thing too, in the VM:
+
+```bash
+scripts/tart-vm.sh start --vnc     # tart's VNC server instead of its window
+scripts/tart-vm.sh session-check   # a few minutes
+scripts/tart-vm.sh stop
+```
+
+It copies the checkout in, builds, and runs `e2e/vm/session-check.e2e.ts`
+three times in the test user's desktop, each with unsaved input left in the
+app's edit form and the lock at a screen lock on:
+
+- **A real screen lock.** The run locks the screen with a real
+  Control-Command-Q and checks the app locked. The script then types the test
+  user's password at the lock screen, and the run checks the unlock opened
+  nothing (the chooser still says the app locked), then opens the database
+  again and resumes the input the lock kept.
+- **A real log out.** The run ends with the app left running and a real log
+  out on its way (loginwindow's `kAEReallyLogOut`, sent by
+  `real_input.swift`'s `logout`). The script checks the user was logged out and
+  the app quit, types the password at the login window, and the run after
+  checks the app's log (`app.log` in the sandbox) has no crash line and macOS
+  wrote no crash report for it since (`~/Library/Logs/DiagnosticReports`), then
+  opens the database again and resumes the input the log out kept.
+
+The password is typed over tart's VNC server (`--vnc-experimental`,
+Virtualization.framework's own), whose keys arrive as the VM's keyboard: the
+lock screen and the login window take no synthetic input from inside the VM.
+The client is `scripts/macos/vnc-keys.swift`, which the script builds on the
+Mac host with `swiftc` (Xcode's command line tools) and gives both passwords on
+stdin: tart's, from `run.log` in the state directory, and the test user's,
+from the file there. It connects before each lock or log out and types on
+that connection: tart calls its VNC server experimental, and twice in five
+tries the VM stopped when a new connection was made to its locked screen. A
+VM started with `--vnc` has no window; to watch it, open the `vnc://` address
+in `run.log` with Screen Sharing, which makes a connection of its own.
+
+The sandbox is `~/.hoplodex-session-check` in the VM, kept from the log out run
+to the run after it, and deleted at the end, even when the check fails. A
+check that fails also stops a log out still waiting, and types the password
+again if it left the screen locked or the user logged out. A real sleep can't
+be checked in any VM, so it stays a check on a real Mac.
+
+The log out needs Terminal to have Automation of loginwindow, which `setup`
+grants where SIP is off (in the user's own TCC database, once the user has
+logged in; run `setup` again on a VM made before it did). Without it the log
+out is refused without asking, and the check fails saying the user is still
+logged in. A VM shut down while its screen is locked locks it again at the next
+boot, since loginwindow remembers that the automatically logged-in user's
+screen was locked; `session-check` unlocks it before it starts.
+
+Never run the spec anywhere but the VM: it locks the screen of whoever runs
+it, and its log out ends every app of theirs. It runs only with
+`HOPLODEX_E2E_SESSION_CHECK`, which only `session-check` sets, and isn't in
+the suite's `specs/`.
 
 ## Driving the Mac from Linux, over SSH
 

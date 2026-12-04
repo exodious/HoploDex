@@ -184,7 +184,9 @@ HoploDex the user is running, so those tests run only with
 test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
 another worker's app doesn't get them. Never set it on a Mac where you use
 HoploDex. macOS's sleep and power-off notices can't be posted from outside the
-app, and Linux's notices come over D-Bus (above).
+app, and Linux's notices come over D-Bus (above). A real screen lock and log
+out are checked before a release in the macOS VM, outside the suite
+(`e2e/vm/session-check.e2e.ts`, [macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 
 ## The crash check
 
@@ -194,7 +196,8 @@ way, #166). `e2e/support/app.ts` pipes the app's standard error, passes it on
 to the run's log, and records two things:
 
 - **A crash line** (`CRASH_LINES`): the app's own `ending without a core dump
-  (#166)`, `Segmentation fault`, glibc's heap-check, assertion and fortify
+  (#166)`, a panic's `[PANIC] at …` (or, in a debug build, `thread '…'
+  panicked at`), `Segmentation fault`, glibc's heap-check, assertion and fortify
   messages, and macOS's libmalloc errors.
 - **The app ending on its own** any other way than with exit code 0, which a
   test that quits it gets. `killApp()`'s own SIGKILL is the one expected kill;
@@ -219,7 +222,11 @@ What it can see differs by OS:
 The Flatpak check isn't covered: its app's output goes to a log file, and some
 of its tests end the sandbox themselves. Nor are the quit cleanup scripts, which
 start the app on their own. `npm run session` passes the lines on and fails
-nothing.
+nothing. The macOS VM's log out check (`e2e/vm/session-check.e2e.ts`) leaves its
+app's output in a log, and the run after it fails on a crash line there
+(`crashLinesIn`) or on a `hoplodex-….ips` crash report in
+`~/Library/Logs/DiagnosticReports` newer than the log, which macOS writes for a
+fault or an abort that prints nothing.
 
 ## Quit cleanup
 
@@ -289,7 +296,9 @@ specs' story numbers, began every name.
 `flatpak.e2e.ts` is the exception: it has its own setup (the container's Flatpak
 installation, private buses and stand-in services, `support/flatpak.ts`) and
 runs only under `npm run test:flatpak`; `wdio.conf.ts` excludes it from every
-other run and runs nothing else under `test:flatpak`.
+other run and runs nothing else under `test:flatpak`. `vm/session-check.e2e.ts`
+is another, outside `specs/`, run only by `scripts/tart-vm.sh session-check`
+([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 
 A new journey goes into a new `describe()` in the existing file whose setup
 it shares (the same seed, the same databases, the same relaunch or idle-lock
