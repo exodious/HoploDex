@@ -2,6 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { KEYCHAIN_SERVICE, keychainMode, recentDatabaseIds } from "./keychain";
 
@@ -87,6 +88,55 @@ describe("the default E2E run never includes the real-keychain journey", () => {
       const { specs, maxInstances } = await config(true);
       expect(specs).toEqual(["./specs/keychain.e2e.ts"]);
       expect(maxInstances).toBe(1);
+    },
+  );
+});
+
+// scripts/check-no-webdriver.mjs reads the E2E binary at this fixed path, so the
+// keychain-check build (no E2E keyring file) must never land there (#350).
+describe("the real-keychain build never replaces the E2E binary", () => {
+  const exe = process.platform === "win32" ? ".exe" : "";
+  const e2eBinary = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    "../../src-tauri/target/e2e/hoplodex" + exe,
+  );
+
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("node:child_process");
+    vi.resetModules();
+  });
+
+  async function build(keychainRun: boolean) {
+    vi.stubEnv("HOPLODEX_E2E_KEYCHAIN", keychainRun ? "1" : "");
+    vi.stubEnv("HOPLODEX_E2E_PROFILE", "");
+    vi.resetModules();
+    const spawnSync = vi.fn(() => ({ status: 0 }));
+    vi.doMock("node:child_process", async (original) => ({
+      ...(await original<typeof import("node:child_process")>()),
+      spawnSync,
+    }));
+    const { application } = await import("./app");
+    const { buildApp } = await import("./build");
+    expect(buildApp()).toBe(true);
+    const args = spawnSync.mock.calls[0][1] as string[];
+    const cargoBinary = path.join(args[args.indexOf("--target-dir") + 1], "e2e", "hoplodex" + exe);
+    return { application, cargoBinary };
+  }
+
+  it("an ordinary run builds and drives the E2E binary", { timeout: 60_000 }, async () => {
+    const { application, cargoBinary } = await build(false);
+    expect(application).toBe(e2eBinary);
+    expect(cargoBinary).toBe(e2eBinary);
+  });
+
+  it(
+    "HOPLODEX_E2E_KEYCHAIN=1 builds and drives a binary elsewhere",
+    { timeout: 60_000 },
+    async () => {
+      const { application, cargoBinary } = await build(true);
+      expect(cargoBinary).not.toBe(e2eBinary);
+      expect(application).toBe(cargoBinary);
     },
   );
 });
