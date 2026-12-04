@@ -174,7 +174,8 @@ and nothing reaches the container's or the host's buses. The specs send
 `LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
 inhibitors, and take the session and the screen savers away to show the
 screen-lock setting unavailable. The Flatpak check uses the same module on its
-own buses. On Windows and macOS these specs send the notices they can through
+own buses, and the real-keychain journey's worker gets them too, with a real
+Secret Service on the session bus (`e2e/support/keychain.ts`). On Windows and macOS these specs send the notices they can through
 the senders below instead, and every other spec file keeps the buses it was
 started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
