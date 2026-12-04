@@ -191,6 +191,9 @@ install, and is isolated from your real data like everywhere else (see
 [Test isolation](test-isolation.md)). The real-input tests skip themselves,
 by decision (see
 [Real keyboard and mouse input](real-input.md)).
+A real shutdown and sign-out against the running app are checked before a
+release from a Linux host, by `scripts/proxmox-vm.sh session-check windows`
+([Real session events on the Proxmox test VMs](proxmox-vms.md)).
 `npm run screenshots` runs there too, with the window on the desktop. Its
 frame takes some of the 1200×800, so the shots are 1184×761. Full-page shots
 grow the window past the bottom of the screen, which Windows allows. So take

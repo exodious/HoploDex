@@ -248,7 +248,10 @@ export const config: WebdriverIO.Config = {
         showcase: showcaseShots,
       });
     }
-    await startDisplay();
+    // The Linux VM's session check runs the app on the test user's own desktop
+    // (DISPLAY, its Xwayland), which a real log out ends; every other run gets
+    // a display of its own.
+    if (!(sessionCheck && process.platform === "linux")) await startDisplay();
     await launchApp();
   },
 

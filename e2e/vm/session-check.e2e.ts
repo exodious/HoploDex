@@ -1,6 +1,7 @@
 import path from "node:path";
 import { detachedLauncher, leaveAppRunning, relaunchApp } from "../support/app";
-import { lockScreen, logOutAfter, screenIsLocked } from "../support/macInput";
+import * as linuxSession from "../support/linuxSession";
+import * as macInput from "../support/macInput";
 import { sandboxPath, sessionCheckRun } from "../support/sandbox";
 import {
   E2E_PASSPHRASE,
@@ -21,14 +22,27 @@ import {
 } from "../support/ui";
 
 /**
- * The macOS VM's session check (#36): a real screen lock and a real log out,
- * which only the macOS VM may have, since unlocking needs the password at the
- * lock screen and a log out ends every app. `scripts/tart-vm.sh session-check`
- * runs this file four times, HOPLODEX_E2E_SESSION_CHECK naming the run:
- * `lock`, then `after-lock` once it has restarted the VM, then `logout` and
- * `after-logout` the same way. The first run of each pair leaves the app's
- * unsaved input to the real event, and the second opens the database again in
- * the same sandbox (support/sandbox.ts, SESSION_CHECK_SANDBOX) and resumes it.
+ * The VMs' session check (#36): a real screen lock, log out or shutdown, which
+ * only a test VM may have, since unlocking needs the password at the lock
+ * screen and a log out or shutdown ends every app. A script on the host runs
+ * this file once per run, HOPLODEX_E2E_SESSION_CHECK naming it, and gets the
+ * desktop back between them:
+ *
+ * - **macOS** (`scripts/tart-vm.sh session-check`): `lock`, then `after-lock`
+ *   once it has restarted the VM, then `logout` and `after-logout` the same way.
+ * - **Windows** (`scripts/proxmox-vm.sh session-check windows`): `shutdown`,
+ *   then `after-shutdown` once Proxmox has started the VM again, then `logout`
+ *   (a sign-out) and `after-logout`. The script shuts the VM down or signs the
+ *   user out from inside, after the run has ended.
+ * - **Linux** (`scripts/proxmox-vm.sh session-check linux`): `lock` and
+ *   `after-lock` (the script unlocks the screen between them), `sleep` (which
+ *   suspends the VM and waits for the script to wake it through Proxmox) and
+ *   `after-sleep`, then `shutdown` and `logout` as on Windows, with the app on
+ *   the user's GNOME desktop.
+ *
+ * The first run of each pair leaves the app's unsaved input to the real event,
+ * and the second opens the database again in the same sandbox
+ * (support/sandbox.ts, SESSION_CHECK_SANDBOX) and resumes it.
  * `locking.e2e.ts` covers the same stories with the notices sent to the app.
  */
 
@@ -45,7 +59,21 @@ const firearm = {
 const NOTES = {
   lock: "typed before the real screen lock",
   logout: "typed before the real log out",
+  shutdown: "typed before the real shutdown",
+  sleep: "typed before the real sleep",
 };
+type SessionEvent = keyof typeof NOTES;
+
+/** Where each event's runs go: the platforms a session check script covers it on. */
+const PLATFORMS: Record<SessionEvent, NodeJS.Platform[]> = {
+  lock: ["darwin", "linux"],
+  logout: ["darwin", "win32", "linux"],
+  shutdown: ["win32", "linux"],
+  sleep: ["linux"],
+};
+/** A real screen lock: Control-Command-Q on macOS, logind's on Linux. */
+const screen = process.platform === "linux" ? linuxSession : macInput;
+const event = run.replace(/^after-/, "") as SessionEvent;
 
 /** Creates the database with a record and leaves `notes` typed into its edit
  * form, unsaved, with the lock at a screen lock on. */
@@ -63,21 +91,22 @@ async function startEditing(notes: string) {
 
 describe("003 US6 - Lock the Application When I Step Away", () => {
   before(function () {
-    if (process.platform !== "darwin") this.skip();
+    if (!PLATFORMS[event].includes(process.platform)) this.skip();
   });
 
   if (run === "lock") {
     it("locks at a real screen lock, keeping unsaved input (003 US6-4d, FR-038)", async () => {
       await startEditing(NOTES.lock);
-      expect(screenIsLocked()).toBe(false);
+      expect(screen.screenIsLocked()).toBe(false);
 
-      lockScreen();
-      await browser.waitUntil(() => screenIsLocked(), {
+      screen.lockScreen();
+      await browser.waitUntil(() => screen.screenIsLocked(), {
         timeout: 10000,
-        timeoutMsg: "Control-Command-Q didn't lock the screen",
+        timeoutMsg: "the screen didn't lock",
       });
       // A locked screen gives the page no frames, so settle() would never
-      // return: the page is only read until the VM's restart.
+      // return: the page is only read until the VM's restart (or, on Linux,
+      // the script's unlock).
       await browser.waitUntil(() => chooserSays(`HoploDex locked “${NAME}”.`), {
         timeout: 10000,
         timeoutMsg: "the app didn't lock at the real screen lock",
@@ -86,28 +115,53 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     });
   }
 
-  if (run === "logout") {
-    it("is left editing for a real log out (003 US6-6a, FR-039)", async () => {
+  if (run === "sleep") {
+    it("locks at a real sleep, keeping unsaved input (003 US6-4a)", async function () {
+      // Asleep until the script's resume, which it gives a few minutes.
+      this.timeout(10 * 60 * 1000);
+      await startEditing(NOTES.sleep);
+      linuxSession.suspend();
+      // The page is only read until the run after: GNOME locks the screen as
+      // it sleeps, and a locked screen gives the page no frames.
+      await browser.waitUntil(() => chooserSays(`HoploDex locked “${NAME}”.`), {
+        timeout: 8 * 60 * 1000,
+        interval: 2000,
+        timeoutMsg: "the app didn't lock at the real sleep",
+      });
+    });
+  }
+
+  if (run === "logout" || run === "shutdown") {
+    const title =
+      run === "logout"
+        ? "is left editing for a real log out (003 US6-6a, FR-039)"
+        : "is left editing for a real shutdown (003 US6-6a, FR-039)";
+    it(title, async () => {
       const sandbox = sandboxPath()!;
-      // An app that outlives this run, for loginwindow to quit.
+      // An app that outlives this run, for the session's end to quit.
       await relaunchApp(detachedLauncher(path.join(sandbox, "app.log")));
       await browser.waitUntil(
         async () => (await browser.execute(() => document.readyState)) === "complete",
         { timeout: 10000, timeoutMsg: "the relaunched app never finished loading" },
       );
-      await startEditing(NOTES.logout);
+      await startEditing(NOTES[run]);
       leaveAppRunning();
-      // The wdio launcher is this worker's parent.
-      logOutAfter(process.ppid, path.join(sandbox, "logout.log"));
+      // On macOS the log out is asked for here, for once the run has ended (the
+      // wdio launcher is this worker's parent); on Windows and Linux the script
+      // ends the session itself once the run has ended.
+      if (process.platform === "darwin") {
+        macInput.logOutAfter(process.ppid, path.join(sandbox, "logout.log"));
+      }
     });
   }
 
-  if (run === "after-lock" || run === "after-logout") {
-    const event = run === "after-lock" ? "lock" : "logout";
-    const title =
-      event === "lock"
-        ? "opens with the input the real screen lock kept (003 US6-4d, US6-6)"
-        : "opens with the input the real log out kept (003 US6-6a)";
+  if (run.startsWith("after-")) {
+    const title = {
+      lock: "opens with the input the real screen lock kept (003 US6-4d, US6-6)",
+      logout: "opens with the input the real log out kept (003 US6-6a)",
+      shutdown: "opens with the input the real shutdown kept (003 US6-6a)",
+      sleep: "opens with the input the real sleep kept (003 US6-4a, US6-6)",
+    }[event];
     it(title, async () => {
       await waitForChooser();
       expect(await selectedChooserRow()).toBe(NAME);

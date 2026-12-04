@@ -74,6 +74,7 @@ which older specs and commits still cite.
 | Set up a host by hand: E2E's display, a keyring over SSH | [prerequisites.md](docs/development/prerequisites.md) | "Prerequisites", "Headless/SSH sessions only" |
 | Work on macOS: what's ported, the VM, driving it over SSH | [macos.md](docs/development/macos.md) | "macOS (partly ported, #28)", "macOS in a VM", "A real screen lock and log out, before a release", "Driving the Mac from Linux, over SSH" |
 | Set up Windows, drive it over SSH, run E2E there | [windows.md](docs/development/windows.md) | "Windows", "Driving a test machine from Linux, over SSH", "E2E on Windows" |
+| Check a real shutdown, sign-out, sleep and screen lock on the Windows and Linux test VMs before a release | [proxmox-vms.md](docs/development/proxmox-vms.md) | |
 | Build, clear `target`, make an AppImage | [build.md](docs/development/build.md) | "Install dependencies", "Build", "Linux AppImage" |
 | Build or check the Flatpak, update its source lists | [flatpak.md](docs/development/flatpak.md) | "Flatpak", "Where it runs", "Without podman", "What the Flatpak reaches", "The source lists", "The Flatpak check", "On a GitHub-hosted runner" |
 | Run the tests, or one file or test; add a Rust test; run the release-only tests | [testing.md](docs/development/testing.md) | "Test" |

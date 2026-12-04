@@ -78,27 +78,37 @@ function makeSandbox(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
 }
 
-/** Where the macOS VM's session check (`e2e/vm/session-check.e2e.ts`,
- * `scripts/tart-vm.sh session-check`) keeps its sandbox from the run before
- * the VM's restart to the run after it: in the user's home, since macOS
- * empties the temp folder at boot. */
+/** Where the VMs' session check (`e2e/vm/session-check.e2e.ts`,
+ * `scripts/tart-vm.sh session-check` and `scripts/proxmox-vm.sh
+ * session-check`) keeps its sandbox from the run before the VM's restart to
+ * the run after it: in the user's home, since macOS empties the temp folder
+ * at boot. */
 export const SESSION_CHECK_SANDBOX = path.join(os.homedir(), ".hoplodex-session-check");
 
 /** The session check's runs, as HOPLODEX_E2E_SESSION_CHECK names them: a real
- * screen lock or log out, and, after the VM's restart, the run that checks what
- * the app kept. */
-export const SESSION_CHECK_RUNS = ["lock", "logout", "after-lock", "after-logout"] as const;
+ * screen lock, log out, shutdown or sleep, and, after it, the run that checks
+ * what the app kept. */
+export const SESSION_CHECK_RUNS = [
+  "lock",
+  "logout",
+  "shutdown",
+  "sleep",
+  "after-lock",
+  "after-logout",
+  "after-shutdown",
+  "after-sleep",
+] as const;
 export type SessionCheckRun = (typeof SESSION_CHECK_RUNS)[number];
 
-/** This session check run, from HOPLODEX_E2E_SESSION_CHECK, which only
- * `scripts/tart-vm.sh session-check` sets: it locks or ends the whole
- * session, so it never runs by itself. */
+/** This session check run, from HOPLODEX_E2E_SESSION_CHECK, which only the
+ * VMs' `session-check` scripts set: it locks or ends the whole session, so it
+ * never runs by itself. */
 export function sessionCheckRun(): SessionCheckRun {
   const run = process.env.HOPLODEX_E2E_SESSION_CHECK;
   if (!SESSION_CHECK_RUNS.includes(run as SessionCheckRun)) {
     throw new Error(
       `HOPLODEX_E2E_SESSION_CHECK is "${run ?? ""}", not one of ${SESSION_CHECK_RUNS.join(", ")}: ` +
-        "the session check runs only through scripts/tart-vm.sh session-check, in the macOS VM",
+        "the session check runs only through scripts/tart-vm.sh or scripts/proxmox-vm.sh session-check, in a test VM",
     );
   }
   return run as SessionCheckRun;
