@@ -29,6 +29,8 @@ import {
   isolateAppData,
   removeSandbox,
   seedCollection,
+  SESSION_CHECK_SANDBOX,
+  sessionCheckRun,
   STORE_SHOTS_SANDBOX,
   sweepStaleSandboxes,
 } from "./support/sandbox";
@@ -119,6 +121,16 @@ let installedCheck = false;
 const KEYCHAIN_SPEC = "./specs/keychain.e2e.ts";
 const keychainRun = keychainMode();
 
+/**
+ * The macOS VM's session check (`scripts/tart-vm.sh session-check`), run only
+ * by naming it with --spec, outside `specs/`: a real screen lock, or a real log
+ * out in one run and, once the user has logged back in, a check of what the
+ * app kept in the next. Its sandbox is at a fixed path (support/sandbox.ts)
+ * that the log out run leaves and the run after goes on with and removes.
+ */
+const SESSION_CHECK_SPEC = "/e2e/vm/session-check.e2e.ts";
+const isSessionCheck = (specs: string[]) => specs.some((spec) => spec.endsWith(SESSION_CHECK_SPEC));
+
 export const config: WebdriverIO.Config = {
   runner: "local",
   specs: flatpakRun
@@ -205,7 +217,14 @@ export const config: WebdriverIO.Config = {
     const showcaseShots = specs.some((spec) => spec.endsWith("/e2e/screenshots/showcase.e2e.ts"));
     const storeShots =
       showcaseShots || specs.some((spec) => spec.endsWith("/e2e/screenshots/store.e2e.ts"));
-    const sandbox = isolateAppData(storeShots ? { fixedDir: STORE_SHOTS_SANDBOX } : {});
+    const sessionCheck = isSessionCheck(specs) ? sessionCheckRun() : undefined;
+    const sandbox = isolateAppData(
+      storeShots
+        ? { fixedDir: STORE_SHOTS_SANDBOX }
+        : sessionCheck
+          ? { fixedDir: SESSION_CHECK_SANDBOX, reuse: sessionCheck === "after-logout" }
+          : {},
+    );
     // The Flatpak check's home, buses and stand-in services; the app is started
     // by support/app.ts's default launcher, which is the Flatpak's under
     // HOPLODEX_E2E_FLATPAK=1.
@@ -269,7 +288,7 @@ export const config: WebdriverIO.Config = {
     await launchApp();
   },
 
-  afterSession: async () => {
+  afterSession: async (_config, _capabilities, specs) => {
     await killApp();
     if (keychainRun) {
       // The OS store's entries go before the sandbox that names them, and
@@ -281,7 +300,8 @@ export const config: WebdriverIO.Config = {
     if (flatpakRun) await endFlatpakRun();
     else await stopOsEvents();
     await stopDisplay();
-    await removeSandbox();
+    // The session check's log out run leaves its sandbox to the run after the user logs back in.
+    if (!isSessionCheck(specs) || sessionCheckRun() !== "logout") await removeSandbox();
   },
 
   before: async () => {

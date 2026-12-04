@@ -149,7 +149,7 @@ export function DocumentPreview({
   });
 
   // The preview open now, to close when the viewer goes. Moving to another
-  // document closes nothing: `open_preview` replaces the one before it, and a
+  // document closes nothing shown: `open_preview` replaces the one before it, and a
   // PDF followed by a PDF keeps its surface (007 research.md §4).
   const openPreviewId = useRef<number | null>(null);
   const unmounted = useRef(false);
@@ -169,12 +169,13 @@ export function DocumentPreview({
     setOpenStatus(null);
     openPreview(scope, doc.id).then(
       (info) => {
-        // Closed while it was preparing: the answer is closed as soon as it's known.
-        if (unmounted.current) {
+        // Closed or moved on while it was preparing: the answer is closed as soon as
+        // it's known. The next open_preview usually replaced it already (a stale id is
+        // ignored), but the backend can run the two in either order.
+        if (unmounted.current || canceled) {
           closePreview(scope, info.previewId).catch(() => {});
           return;
         }
-        if (canceled) return;
         openPreviewId.current = info.previewId;
         setView({ phase: "ready", info });
       },

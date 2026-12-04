@@ -50,12 +50,22 @@
 //                                   every process of this user that observes it
 //                                   (com.apple.screenIsLocked locks every
 //                                   HoploDex running: e2e/support/systemNotices.ts)
+//   real_input logout          log this user out at once, as the Apple menu's
+//                                   Log Out does once confirmed: loginwindow's
+//                                   kAEReallyLogOut. Needs Automation for
+//                                   loginwindow (scripts/tart-vm.sh setup grants
+//                                   Terminal it), and asks nothing without it.
+//                                   Ends every app of the session: the macOS
+//                                   VM's session check only
 import AppKit
 import ApplicationServices
 import CoreGraphics
 import Foundation
 
 let args = CommandLine.arguments
+
+/// A four-letter Apple Event code.
+func code(_ text: String) -> OSType { text.utf8.reduce(0) { ($0 << 8) | OSType($1) } }
 
 func post(_ type: CGEventType, _ x: Double, _ y: Double, _ button: CGMouseButton = .left) {
     CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: CGPoint(x: x, y: y),
@@ -250,7 +260,6 @@ case "quit":
         // The event itself, with the reason loginwindow adds, addressed to
         // this process alone, and sent without waiting for a reply (the app
         // answers it once it has closed).
-        func code(_ text: String) -> OSType { text.utf8.reduce(0) { ($0 << 8) | OSType($1) } }
         let event = NSAppleEventDescriptor(
             eventClass: code("aevt"), eventID: code("quit"),
             targetDescriptor: NSAppleEventDescriptor(processIdentifier: pid),
@@ -271,7 +280,18 @@ case "notify":
     DistributedNotificationCenter.default().postNotificationName(
         NSNotification.Name(args[2]), object: nil, userInfo: nil, deliverImmediately: true)
     print("posted")
+case "logout":
+    let loginwindow = NSAppleEventDescriptor(bundleIdentifier: "com.apple.loginwindow")
+    // Checked first, without asking: a missing grant would otherwise raise the
+    // Automation prompt over the screen, or fail with nothing said.
+    let allowed = AEDeterminePermissionToAutomateTarget(loginwindow.aeDesc, typeWildCard, typeWildCard, false)
+    guard allowed == noErr else { print("not allowed (\(allowed))"); exit(1) }
+    let event = NSAppleEventDescriptor(
+        eventClass: code("aevt"), eventID: code("rlgo"), targetDescriptor: loginwindow,
+        returnID: AEReturnID(kAutoGenerateReturnID), transactionID: AETransactionID(kAnyTransactionID))
+    let status = AESendMessage(event.aeDesc!, nil, AESendMode(kAENoReply), kAEDefaultTimeout)
+    print(status == noErr ? "sent" : "not sent (\(status))")
 default:
-    FileHandle.standardError.write("usage: bounds PID | move X Y | click X Y | rclick X Y | scroll X Y N | text PID | press PID TITLE | clickt X Y | find PID ROLE TITLE | key CODE [MODS] | key-to PID CODE [MODS] | xbutton X Y back|forward | windows PID | menu PID | activate PID | quit PID [WHY] | notify NAME\n".data(using: .utf8)!)
+    FileHandle.standardError.write("usage: bounds PID | move X Y | click X Y | rclick X Y | scroll X Y N | text PID | press PID TITLE | clickt X Y | find PID ROLE TITLE | key CODE [MODS] | key-to PID CODE [MODS] | xbutton X Y back|forward | windows PID | menu PID | activate PID | quit PID [WHY] | notify NAME | logout\n".data(using: .utf8)!)
     exit(2)
 }

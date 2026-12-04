@@ -78,13 +78,39 @@ function makeSandbox(): string {
   return fs.mkdtempSync(path.join(os.tmpdir(), SANDBOX_PREFIX));
 }
 
+/** Where the macOS VM's session check (`e2e/vm/session-check.e2e.ts`,
+ * `scripts/tart-vm.sh session-check`) keeps its sandbox from the run that
+ * leaves the app to a real log out to the run after the user logs back in. */
+export const SESSION_CHECK_SANDBOX = path.join(os.homedir(), ".hoplodex-session-check");
+
+/** The session check's runs, as HOPLODEX_E2E_SESSION_CHECK names them: a real
+ * screen lock, which the run sees through to the unlock, and a real log out,
+ * which ends the run, and the run that checks what the app kept once the user
+ * has logged back in. */
+export const SESSION_CHECK_RUNS = ["lock", "logout", "after-logout"] as const;
+export type SessionCheckRun = (typeof SESSION_CHECK_RUNS)[number];
+
+/** This session check run, from HOPLODEX_E2E_SESSION_CHECK, which only
+ * `scripts/tart-vm.sh session-check` sets: it locks or ends the whole
+ * session, so it never runs by itself. */
+export function sessionCheckRun(): SessionCheckRun {
+  const run = process.env.HOPLODEX_E2E_SESSION_CHECK;
+  if (!SESSION_CHECK_RUNS.includes(run as SessionCheckRun)) {
+    throw new Error(
+      `HOPLODEX_E2E_SESSION_CHECK is "${run ?? ""}", not one of ${SESSION_CHECK_RUNS.join(", ")}: ` +
+        "the session check runs only through scripts/tart-vm.sh session-check, in the macOS VM",
+    );
+  }
+  return run as SessionCheckRun;
+}
+
 /**
  * A sandbox at the fixed path `dir`: one an earlier run left is removed first,
- * but only a directory holding an owner marker (a plain file) whose process
- * has ended; anything else there, or a run still in progress, is an error
- * and nothing is removed.
+ * or with `reuse` kept, with its databases and settings, but only a directory
+ * holding an owner marker (a plain file) whose process has ended; anything
+ * else there, or a run still in progress, is an error and nothing is removed.
  */
-function makeFixedSandbox(dir: string): string {
+function makeFixedSandbox(dir: string, reuse = false): string {
   if (!path.isAbsolute(dir)) throw new Error(`${dir} is not an absolute path`);
   if (fs.existsSync(dir)) {
     const owner = ownerOf(dir);
@@ -94,7 +120,10 @@ function makeFixedSandbox(dir: string): string {
     if (owner !== process.pid && processRunning(owner)) {
       throw new Error(`${dir} belongs to the running process ${owner}; wait for it to end`);
     }
+    if (reuse) return dir;
     fs.rmSync(dir, { recursive: true, force: true });
+  } else if (reuse) {
+    throw new Error(`${dir} isn't there: no earlier run left a sandbox to go on with`);
   }
   fs.mkdirSync(dir);
   return dir;
@@ -112,8 +141,8 @@ function makeFixedSandbox(dir: string): string {
  * Specs read HOPLODEX_E2E_DOCUMENTS to type locations inside the sandbox.
  * Returns the sandbox's directory.
  */
-export function isolateAppData(options: { fixedDir?: string } = {}): string {
-  const root = options.fixedDir ? makeFixedSandbox(options.fixedDir) : makeSandbox();
+export function isolateAppData(options: { fixedDir?: string; reuse?: boolean } = {}): string {
+  const root = options.fixedDir ? makeFixedSandbox(options.fixedDir, options.reuse) : makeSandbox();
   state.dir = root;
   // Says whose sandbox this is, so a later run can tell it from one still in
   // use and sweep it if this process never got to removeSandbox() (#111).

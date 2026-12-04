@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { killApp, launchApp, setPort, takeCrashes, waitForAppToQuit } from "./app";
+import { crashLinesIn, killApp, launchApp, setPort, takeCrashes, waitForAppToQuit } from "./app";
 
 /** A process that names itself (its `/proc` name, as an exec would), starts
  * its children, logs "<pid> <name>" and stays up. Given a port, it answers the
@@ -198,6 +198,8 @@ describe("the crash check", () => {
     "*** stack smashing detected ***: terminated",
     "Segmentation fault (core dumped)",
     "hoplodex(71,0x2) malloc: *** error for object 0x1: pointer being freed was not allocated",
+    "[PANIC] at src/session.rs:12",
+    "thread 'main' panicked at src/session.rs:12:5:",
   ])("records %j from a process of an app that stays up", async (line) => {
     await end({ line });
     await vi.waitFor(() => expect(takeCrashes()).toEqual([line]));
@@ -216,6 +218,16 @@ describe("the crash check", () => {
     await waitForAppToQuit(10_000);
     await killApp();
     expect(takeCrashes()).toEqual([]);
+  });
+});
+
+describe("crashLinesIn", () => {
+  it("finds the crash lines in a detached app's log, and only those", () => {
+    const malloc =
+      "hoplodex(71,0x2) malloc: *** error for object 0x1: pointer being freed was not allocated";
+    const log = `[INFO] started\n${malloc}\n[INFO] quitting: the user is logging out\n${ABORT_LINE}\n`;
+    expect(crashLinesIn(log)).toEqual([malloc, ABORT_LINE]);
+    expect(crashLinesIn("[INFO] started\n[INFO] quitting\n")).toEqual([]);
   });
 });
 
