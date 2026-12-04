@@ -28,6 +28,11 @@ next run opens the database again in the same sandbox
 and that the app logged no crash (003 US6-4a, US6-4d, US6-6, US6-6a, FR-033,
 FR-038, FR-039).
 
+Until [#354](https://github.com/exodious/HoploDex/issues/354) is fixed, the
+Linux log out fails its `after-logout` run: the app ends when GNOME's Xwayland
+does, with no signal, before it keeps the unsaved input. E2E's logind
+stand-ins can't show it.
+
 | VM | Event | How it is made | How the desktop comes back |
 |---|---|---|---|
 | Windows | shutdown | `shutdown /s /t 0` in the test user's desktop session (`gui.ps1`): every app gets `WM_QUERYENDSESSION`, then `WM_ENDSESSION` | Proxmox starts the VM; auto-logon |
