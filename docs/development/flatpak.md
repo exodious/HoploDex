@@ -242,8 +242,9 @@ runs in a Flatpak and for the two folders.
 The [release workflow](ci.md#the-release-workflow) runs both checks for every
 release. Run the first for a pull request that changes any of these
 paths (`011 FR-021`): `flatpak/`, `scripts/flatpak/`,
-`e2e/specs/flatpak.e2e.ts`, `e2e/wdio.conf.ts`, `e2e/support/flatpak.ts`,
+`e2e/specs/flatpak.e2e.ts`, `e2e/wdio.conf.ts`, `e2e/run-e2e.mjs`, `e2e/support/flatpak.ts`,
 `e2e/support/osEvents.ts`, `e2e/support/build.ts`, `e2e/support/keychain.ts`,
+`e2e/support/app.ts`, `e2e/support/display.ts`,
 `src-tauri/src/platform/linux.rs`, `src-tauri/src/platform/core_dumps.rs`,
 `src-tauri/src/main.rs`, `src-tauri/src/app_dirs.rs`,
 `src-tauri/src/session/lifecycle.rs`, `src-tauri/src/session/grants.rs`,
