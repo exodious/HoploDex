@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { application, buildProfile } from "./app";
+import { application, buildProfile, targetDir } from "./app";
 
 /**
  * The E2E build, shared by the test runner (`onPrepare` in wdio.conf.ts) and
@@ -44,19 +44,20 @@ const cargoArgs = [
     : "custom-protocol,e2e",
   "--manifest-path",
   "src-tauri/Cargo.toml",
+  "--target-dir",
+  targetDir,
 ];
 
 /** The human-testing seed (src-tauri/examples/human_seed.rs), built with the
  * app's profile and features by `buildApp`. */
 export const seedBinary = path.resolve(
-  repoRoot,
-  `src-tauri/target/${buildProfile}/examples/human_seed` +
-    (process.platform === "win32" ? ".exe" : ""),
+  targetDir,
+  `${buildProfile}/examples/human_seed` + (process.platform === "win32" ? ".exe" : ""),
 );
 
 /** Builds the app and the human-testing seed with cargo, showing its output.
  * Returns whether the build succeeded. With HOPLODEX_E2E_PREBUILT=1 it builds
- * nothing and uses the binaries already in `target/`, built elsewhere: the
+ * nothing and uses the binaries already in `targetDir`, built elsewhere: the
  * Linux test VM's session check (`scripts/proxmox-vm.sh`), whose guest has no
  * Rust toolchain, copies in the ones the dev container built. */
 export function buildApp(): boolean {

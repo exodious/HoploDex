@@ -118,8 +118,11 @@ alone (`e2e/specs/keychain.e2e.ts`): `support/build.ts` builds it in place of
 the OS keyring (the Secret Service, the Keychain, the Credential Manager), and
 keeps every other stand-in of `e2e`'s, `E2eDialog` and `E2eOpener` among them.
 In that mode `wdio.conf.ts` runs that one spec with one worker, and no other run
-includes it. The binary is the same `target/<profile>/hoplodex`, so the next
-ordinary run builds the `e2e` one again.
+includes it. It builds into a target directory of its own,
+`src-tauri/target/keychain-check/` (`support/app.ts`'s `targetDir`), so it never
+replaces the `e2e` binary at `target/<profile>/hoplodex`, which
+`scripts/check-no-webdriver.mjs` reads to see that its markers are still there
+(#350).
 [The real-keychain journey](testing.md#the-real-keychain-journey) says what it
 checks and where it runs.
 
