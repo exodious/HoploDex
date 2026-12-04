@@ -97,7 +97,8 @@ Proxmox and the check fails.
 Each run leaves the VM running, with the test user signed in, the screen
 unlocked, and no app, sandbox, checkout or Node of its own, also when it fails
 (a trap cleans up, starting the VM if it is stopped and signing the user in
-if they aren't).
+if the VM answers over SSH with no session of theirs and the run hasn't tried
+a sign-in yet; a VM that doesn't answer is left as it is for the maintainer).
 
 ## A real sleep on Windows and macOS
 

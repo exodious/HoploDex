@@ -222,8 +222,8 @@ win_sign_out() {
   say "signing the test user out"
   wingui 'shutdown /l; exit $LASTEXITCODE' || true
   local waited=0
-  while [[ -n "$(win_session)" ]]; do
-    ((waited < 120)) || die "the test user is still signed in 2 minutes after the sign-out"
+  until winps 'exit 0' >/dev/null 2>&1 && [[ -z "$(win_session)" ]]; do
+    ((waited < 120)) || die "the test user is still signed in, or the VM doesn't answer over SSH, 2 minutes after the sign-out"
     sleep 5
     waited=$((waited + 5))
   done
@@ -456,6 +456,7 @@ lin_log_out() {
   say "logging the test user out"
   lin_user_run 'gnome-session-quit --logout --no-prompt' || true
   sleep 60
+  linssh -n true >/dev/null 2>&1 || die "the VM doesn't answer over SSH a minute after the log out"
   [[ -z "$(lin_session)" ]] || die "the test user is still logged in a minute after the log out"
 }
 
