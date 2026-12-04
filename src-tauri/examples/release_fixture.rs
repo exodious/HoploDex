@@ -27,7 +27,7 @@ use hoplodex_lib::services::passphrase::Passphrase;
 #[path = "support/main_collection.rs"]
 mod main_collection;
 
-use main_collection::{Images, must, seed};
+use main_collection::{Images, must, seed, seed_review_dates};
 
 /// The fixture's passphrase (a fixture, not a secret).
 pub const PASSPHRASE: &str = concat!("release fixture ", env!("CARGO_PKG_VERSION"));
@@ -74,6 +74,7 @@ fn main() {
     let passphrase = Passphrase::from_input(PASSPHRASE.to_owned());
     let conn = db::create_database(&path, &passphrase, &machine).expect("creating the fixture");
     seed(&conn, 0, Images::Small);
+    seed_review_dates(&conn);
 
     must(
         conn.execute(

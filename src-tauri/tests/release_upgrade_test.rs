@@ -844,18 +844,24 @@ fn conn_stamp(conn: &Connection) -> Vec<Cell> {
 }
 
 /// 009 US4-3, 009 research.md §12: with no step due, a database opens at once,
-/// with no question and no backup before an upgrade, and keeps every row. Since
-/// 019's step no stored release is at this build's layout, so each copy is
-/// upgraded and closed first.
+/// with no question and no backup before an upgrade, and keeps every row. A copy
+/// of a release older than this build's layout is upgraded first; each is closed
+/// before the open under test.
 #[test]
 fn a_database_with_nothing_to_upgrade_opens_unchanged() {
     let _serial = one_at_a_time();
     for release in RELEASES {
         let world = World::new();
         let path = world.copy_of(release);
-        let refused = world.open(&path, release).expect_err("steps are due, so it must ask");
-        databases::upgrade_database(&world.session, &world.machine, awaiting_id(&refused), None)
+        if let Err(refused) = world.open(&path, release) {
+            databases::upgrade_database(
+                &world.session,
+                &world.machine,
+                awaiting_id(&refused),
+                None,
+            )
             .unwrap_or_else(|err| panic!("{}: the upgrade failed: {err:?}", release.version));
+        }
         databases::close_database(
             &world.session,
             world.session.current_id(),
