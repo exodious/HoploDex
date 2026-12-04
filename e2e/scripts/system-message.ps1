@@ -2,7 +2,7 @@
 # "HoploDexSystemMessages" window (src-tauri/src/platform/windows.rs) as
 # Windows sends them, for e2e/support/systemNotices.ts (#36). A session end
 # goes to every top-level window of the app, tao's own hidden one included
-# (#349), the HoploDex window last. The app's own window procedures and
+# (#349), "HoploDexSystemMessages" last. The app's own window procedures and
 # everything after them run as at a real sleep, lock or sign-out; only the
 # sender is a stand-in. Nothing is sent to the OS: the computer doesn't
 # sleep, lock or sign out.
