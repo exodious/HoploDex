@@ -235,6 +235,11 @@ request like any other; then start again from the new commit.
    macOS VM: start it with `scripts/tart-vm.sh start --vnc` and run
    `scripts/tart-vm.sh session-check` there
    ([macOS](docs/development/macos.md#a-real-screen-lock-and-log-out-before-a-release)).
+   A real shutdown and sign-out on Windows, and a real screen lock, sleep,
+   shutdown and log out on Linux, need the Proxmox test VMs: run
+   `scripts/proxmox-vm.sh session-check windows` and `… linux`
+   ([Real session events on the Proxmox test VMs](docs/development/proxmox-vms.md)).
+   A real sleep on Windows and macOS stays a check on real hardware.
    Everything else the release needs tested, on every OS,
    the workflow's [dry run](#the-release-workflow) runs before the tag: E2E, the
    packages, both Flatpak checks, `npm run audit`, `import_largest_test` and

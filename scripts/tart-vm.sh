@@ -533,6 +533,7 @@ ADMIN
       "$(dockerfile_arg NODE_VERSION)" "$(dockerfile_arg NPM_VERSION)" \
       "$(dockerfile_arg CARGO_NEXTEST_VERSION)" "$(dockerfile_arg CARGO_DENY_VERSION)" \
       "$(dockerfile_arg RUST_TOOLCHAIN)"
+    cat "$repo/scripts/node-in-home.sh"
     cat <<'USER'
 set -euo pipefail
 export PATH="$HOME/.cargo/bin:$HOME/.local/node/bin:$PATH"
@@ -544,19 +545,10 @@ if [ ! -x "$HOME/.cargo/bin/rustup" ]; then
 fi
 rustup update "$rust_toolchain" --no-self-update >/dev/null 2>&1 || true
 
-# Node, the official build, checksum-verified, as in the Dockerfile.
+# Node, the official build, checksum-verified (scripts/node-in-home.sh).
 if [ "$(node --version 2>/dev/null)" != "v$node_version" ]; then
-  tarball="node-v${node_version}-darwin-arm64.tar.xz"
   tmp="$(mktemp -d)"
-  (
-    cd "$tmp"
-    curl -fsSLO "https://nodejs.org/dist/v${node_version}/${tarball}"
-    curl -fsSL "https://nodejs.org/dist/v${node_version}/SHASUMS256.txt" |
-      grep " ${tarball}\$" | shasum -a 256 -c -
-  )
-  rm -rf "$HOME/.local/node"
-  mkdir -p "$HOME/.local/node"
-  tar -xJf "$tmp/$tarball" -C "$HOME/.local/node" --strip-components=1
+  unpack_node_in_home < "$(download_node "$node_version" darwin-arm64 "$tmp")"
   rm -rf "$tmp"
 fi
 case "$(npm --version)" in

@@ -135,10 +135,13 @@ of it:
   set, and with one worker, so no other worker's app gets them
   ([E2E tests](e2e.md#how-the-harness-runs-the-app)). Windows' notices go
   to the test app's own window alone.
-- `e2e/vm/session-check.e2e.ts` locks the screen and logs the user out for
-  real, so it runs only in the macOS VM, through `scripts/tart-vm.sh
-  session-check`, which alone sets `HOPLODEX_E2E_SESSION_CHECK`. Its sandbox is
-  at a fixed path, `~/.hoplodex-session-check` in the VM, kept across the log
-  out for the run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
+- `e2e/vm/session-check.e2e.ts` locks the screen, puts the VM to sleep, logs
+  the user out or shuts the VM down for real, so it runs only in the test VMs,
+  through `scripts/tart-vm.sh session-check` (macOS) and `scripts/proxmox-vm.sh
+  session-check` (Windows and Linux), which alone set
+  `HOPLODEX_E2E_SESSION_CHECK`. Its sandbox is at a fixed path,
+  `~/.hoplodex-session-check` in the VM, kept across the log out or shutdown
+  for the run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release),
+  [Windows and Linux](proxmox-vms.md)).
 - The [development container](dev-container.md) has
   none of the host's app data at all.

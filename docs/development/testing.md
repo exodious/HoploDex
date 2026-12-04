@@ -326,7 +326,7 @@ suite in its keychain mode, which builds the `keychain-check` variant first.
 
 The Linux VM has no build toolchain and its test user no admin rights, so the
 app is built in the dev container and copied in, and the run is told to use it
-(`HOPLODEX_E2E_PREBUILT=1`, honored only in keychain mode). It runs over SSH:
+(`HOPLODEX_E2E_PREBUILT=1`, which makes `buildApp()` build nothing in any mode). It runs over SSH:
 the journey brings its own Xvfb display and private buses. The VM needs
 `xvfb`, `python3-dbusmock` and `libsecret-tools` besides what an Ubuntu
 desktop has (`gnome-keyring`, `dbus-daemon`, `gdbus`, WebKitGTK 4.1), and

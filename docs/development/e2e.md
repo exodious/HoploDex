@@ -7,7 +7,11 @@ _Part of the [development docs](../../DEVELOPMENT.md)._
 `npm run test:e2e` builds the app with `cargo build --profile e2e --features
 custom-protocol,e2e` and drives it through the WebDriver server compiled
 into it. That binary embeds whatever is in `dist/`, so **run `npm run build`
-first** (the same goes for `npm run screenshots`).
+first** (the same goes for `npm run screenshots`). With
+`HOPLODEX_E2E_PREBUILT=1` it builds nothing and runs the app and seed already
+in `src-tauri/target/` (in keychain mode too); the Linux test VM's session
+check and the real-keychain journey on that VM set it, since that guest has no
+Rust toolchain ([Proxmox VMs](proxmox-vms.md), [testing](testing.md)).
 
 Spec files run in parallel, each in a WebdriverIO worker of its own: up to
 `HOPLODEX_E2E_WORKERS` at once, by default half the CPUs and at most 8 on
@@ -203,9 +207,10 @@ the user is running, so those tests run only with
 test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
 another worker's app doesn't get them. Never set it on a Mac where you use
 HoploDex. macOS's sleep and power-off notices can't be posted from outside the
-app, and Linux's notices come over D-Bus (above). A real screen lock and log
-out are checked before a release in the macOS VM, outside the suite
-(`e2e/vm/session-check.e2e.ts`, [macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
+app, and Linux's notices come over D-Bus (above). A real screen lock, sleep,
+log out and shutdown are checked before a release in the test VMs, outside the
+suite (`e2e/vm/session-check.e2e.ts`: [macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release),
+[Windows and Linux](proxmox-vms.md)).
 
 ## The crash check
 
@@ -322,7 +327,8 @@ container's Flatpak installation, private buses and stand-in services
 ([The `e2e` profile and features](#the-e2e-profile-and-features)).
 `vm/session-check.e2e.ts` is another, outside `specs/`, run only by
 `scripts/tart-vm.sh session-check`
-([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
+([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)) and
+`scripts/proxmox-vm.sh session-check` ([Windows and Linux](proxmox-vms.md)).
 
 A new journey goes into a new `describe()` in the existing file whose setup
 it shares (the same seed, the same databases, the same relaunch or idle-lock

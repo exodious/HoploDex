@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildProfile, targetDir } from "./app";
+import { application, buildProfile, targetDir } from "./app";
 
 /**
  * The E2E build, shared by the test runner (`onPrepare` in wdio.conf.ts) and
@@ -56,8 +56,17 @@ export const seedBinary = path.resolve(
 );
 
 /** Builds the app and the human-testing seed with cargo, showing its output.
- * Returns whether the build succeeded. */
+ * Returns whether the build succeeded. With HOPLODEX_E2E_PREBUILT=1 it builds
+ * nothing and uses the binaries already in `targetDir`, built elsewhere: the
+ * Linux test VM's session check (`scripts/proxmox-vm.sh`), whose guest has no
+ * Rust toolchain, copies in the ones the dev container built. */
 export function buildApp(): boolean {
+  if (process.env.HOPLODEX_E2E_PREBUILT === "1") {
+    const missing = [application, seedBinary].filter((binary) => !fs.existsSync(binary));
+    if (missing.length > 0)
+      console.error(`HOPLODEX_E2E_PREBUILT=1, but there is no ${missing.join(" or ")}`);
+    return missing.length === 0;
+  }
   const build = spawnSync(
     "cargo",
     ["build", ...cargoArgs, "--bin", "hoplodex", "--example", "human_seed"],

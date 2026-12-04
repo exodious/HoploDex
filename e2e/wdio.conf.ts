@@ -122,11 +122,12 @@ const KEYCHAIN_SPEC = "./specs/keychain.e2e.ts";
 const keychainRun = keychainMode();
 
 /**
- * The macOS VM's session check (`scripts/tart-vm.sh session-check`), run only
- * by naming it with --spec, outside `specs/`: a real screen lock, or a real log
- * out in one run and, once the user has logged back in, a check of what the
- * app kept in the next. Its sandbox is at a fixed path (support/sandbox.ts)
- * that the log out run leaves and the run after goes on with and removes.
+ * The VMs' session check (`scripts/tart-vm.sh session-check`,
+ * `scripts/proxmox-vm.sh session-check`), run only by naming it with --spec,
+ * outside `specs/`: a real screen lock or sleep, or a real log out or shutdown
+ * in one run and, once the user is back, a check of what the app kept in the
+ * next. Its sandbox is at a fixed path (support/sandbox.ts) that the log out or
+ * shutdown run leaves and the run after goes on with and removes.
  */
 const SESSION_CHECK_SPEC = "/e2e/vm/session-check.e2e.ts";
 const isSessionCheck = (specs: string[]) => specs.some((spec) => spec.endsWith(SESSION_CHECK_SPEC));
@@ -222,7 +223,7 @@ export const config: WebdriverIO.Config = {
       storeShots
         ? { fixedDir: STORE_SHOTS_SANDBOX }
         : sessionCheck
-          ? { fixedDir: SESSION_CHECK_SANDBOX, reuse: sessionCheck === "after-logout" }
+          ? { fixedDir: SESSION_CHECK_SANDBOX, reuse: sessionCheck.startsWith("after-") }
           : {},
     );
     // The Flatpak check's home, buses and stand-in services; the app is started
@@ -284,7 +285,10 @@ export const config: WebdriverIO.Config = {
         showcase: showcaseShots,
       });
     }
-    await startDisplay();
+    // The Linux VM's session check runs the app on the test user's own desktop
+    // (DISPLAY, its Xwayland), which a real log out ends; every other run gets
+    // a display of its own.
+    if (!(sessionCheck && process.platform === "linux")) await startDisplay();
     await launchApp();
   },
 
@@ -300,8 +304,10 @@ export const config: WebdriverIO.Config = {
     if (flatpakRun) await endFlatpakRun();
     else await stopOsEvents();
     await stopDisplay();
-    // The session check's log out run leaves its sandbox to the run after the user logs back in.
-    if (!isSessionCheck(specs) || sessionCheckRun() !== "logout") await removeSandbox();
+    // The session check's log out or shutdown run leaves its sandbox to the run
+    // after the user is back.
+    const run = isSessionCheck(specs) ? sessionCheckRun() : undefined;
+    if (run !== "logout" && run !== "shutdown") await removeSandbox();
   },
 
   before: async () => {
