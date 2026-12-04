@@ -177,7 +177,9 @@ passphrase dialog is up.
 On Windows `e2e/scripts/system-message.ps1` sends each window message to the
 app's hidden `HoploDexSystemMessages` window, found by its process id, as the
 OS does at a real suspend, resume, lock, unlock or sign-out; the computer
-itself does none of them. On macOS `real_input.swift`'s `notify` posts the
+itself does none of them. A sign-out's messages go to every top-level window
+of the app, the hidden one last, since tao ends its event loop on its own
+hidden window's `WM_ENDSESSION` (#349). On macOS `real_input.swift`'s `notify` posts the
 screen lock's distributed notices under their real names, which lock every
 HoploDex the user is running, so those tests run only with
 `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
