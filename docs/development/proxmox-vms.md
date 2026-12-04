@@ -69,7 +69,11 @@ Proxmox and the check fails.
   checkout at `C:\HoploDex`, or `HOPLODEX_WINDOWS_CHECKOUT`), with "Shut down
   the system" granted to the test user, and the test user's password in a
   file of the host's named by `HOPLODEX_WINDOWS_PASSWORD_FILE`, as for Linux
-  (below). The `--ref` the checkout is switched to must be pushed.
+  (below). Auto-logon keeps a copy of the password of its own, so after a
+  change of the test user's password run its setup again
+  ([Windows](windows.md)), or the VM comes back from the shutdown to the
+  sign-in screen and the check fails. The `--ref` the checkout is switched to
+  must be pushed.
 - **Linux:** GNOME with GDM's automatic login for the test user, S3 on for the
   VM (`args: -global PIIX4_PM.disable_s3=0`, then a full stop and start, by an
   administrator of the host; `/sys/power/mem_sleep` then shows `[deep]`), and
