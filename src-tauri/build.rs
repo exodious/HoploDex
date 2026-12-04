@@ -6,7 +6,8 @@ fn main() {
     // T102): `flatpak-check` is the `e2e` build with the real routes, so the
     // opener and the keyring that `e2e` swaps for stand-ins stay what a shipped
     // build has. `mock_keyring`: the in-memory keyring, in a `mock-keyring` build
-    // that is not the check variant. `app_opener`: `AppOpener`, in every build but
+    // that is neither the check variant nor `keychain-check` (the E2E build with
+    // the OS keyring, for the real-keychain journey, #36). `app_opener`: `AppOpener`, in every build but
     // an `e2e` one that is not the check variant (`E2eOpener` logs instead).
     println!("cargo::rustc-check-cfg=cfg(mock_keyring)");
     println!("cargo::rustc-check-cfg=cfg(app_opener)");
@@ -30,7 +31,7 @@ fn main() {
         "LIBSQLITE3_SYS_USE_PKG_CONFIG links a system SQLite, built without OMIT_MEMLOCK"
     );
     let has = |feature: &str| std::env::var_os(format!("CARGO_FEATURE_{feature}")).is_some();
-    if has("MOCK_KEYRING") && !has("FLATPAK_CHECK") {
+    if has("MOCK_KEYRING") && !has("FLATPAK_CHECK") && !has("KEYCHAIN_CHECK") {
         println!("cargo::rustc-cfg=mock_keyring");
     }
     if !has("E2E") || has("FLATPAK_CHECK") {

@@ -107,6 +107,18 @@ keyring (inside a Flatpak, the Secret portal's file keyring) in place of
 `E2eOpener` and the in-memory store.
 [The Flatpak check](flatpak.md#the-flatpak-check) says what it talks to.
 
+The `keychain-check` feature builds on `e2e` for the real-keychain journey
+alone (`e2e/specs/keychain.e2e.ts`): `support/build.ts` builds it in place of
+`e2e` when `HOPLODEX_E2E_KEYCHAIN=1`, which only `scripts/os-keyring-test.sh
+--e2e` sets. `build.rs` leaves out the `mock_keyring` cfg for it, so the app has
+the OS keyring (the Secret Service, the Keychain, the Credential Manager), and
+keeps every other stand-in of `e2e`'s, `E2eDialog` and `E2eOpener` among them.
+In that mode `wdio.conf.ts` runs that one spec with one worker, and no other run
+includes it. The binary is the same `target/<profile>/hoplodex`, so the next
+ordinary run builds the `e2e` one again.
+[The real-keychain journey](testing.md#the-real-keychain-journey) says what it
+checks and where it runs.
+
 ## How the harness runs the app
 
 The harness, not a driver, owns the app's process (`e2e/support/app.ts`):
@@ -162,7 +174,8 @@ and nothing reaches the container's or the host's buses. The specs send
 `LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
 inhibitors, and take the session and the screen savers away to show the
 screen-lock setting unavailable. The Flatpak check uses the same module on its
-own buses. On Windows and macOS these specs send the notices they can through
+own buses, and the real-keychain journey's worker gets them too, with a real
+Secret Service on the session bus (`e2e/support/keychain.ts`). On Windows and macOS these specs send the notices they can through
 the senders below instead, and every other spec file keeps the buses it was
 started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
@@ -293,11 +306,16 @@ the story's heading exactly. To find a story's tests,
 gives the file's name before #121, when a `usN` number, unrelated to the
 specs' story numbers, began every name.
 
-`flatpak.e2e.ts` is the exception: it has its own setup (the container's Flatpak
-installation, private buses and stand-in services, `support/flatpak.ts`) and
-runs only under `npm run test:flatpak`; `wdio.conf.ts` excludes it from every
-other run and runs nothing else under `test:flatpak`. `vm/session-check.e2e.ts`
-is another, outside `specs/`, run only by `scripts/tart-vm.sh session-check`
+`flatpak.e2e.ts` and `keychain.e2e.ts` are the exceptions: each has its own
+setup and runs only in its own mode, and `wdio.conf.ts` excludes both from every
+other run and runs nothing else in either mode. `flatpak.e2e.ts` has the
+container's Flatpak installation, private buses and stand-in services
+(`support/flatpak.ts`) and runs only under `npm run test:flatpak`;
+`keychain.e2e.ts` has the OS keychain and its private buses
+(`support/keychain.ts`) and runs only under `HOPLODEX_E2E_KEYCHAIN=1`
+([The `e2e` profile and features](#the-e2e-profile-and-features)).
+`vm/session-check.e2e.ts` is another, outside `specs/`, run only by
+`scripts/tart-vm.sh session-check`
 ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)).
 
 A new journey goes into a new `describe()` in the existing file whose setup
