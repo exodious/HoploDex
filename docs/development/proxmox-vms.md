@@ -26,7 +26,9 @@ and that the notes are offered and resume; after a shutdown or sign-out, the
 next run opens the database again in the same sandbox
 (`~/.hoplodex-session-check` in the VM) and checks the notes the same way,
 and that the app logged no crash (003 US6-4a, US6-4d, US6-6, US6-6a, FR-033,
-FR-038, FR-039).
+FR-037, FR-038, FR-039). The sleep run turns the lock at a screen lock off,
+since GNOME locks the screen before the VM sleeps: only the lock at sleep can
+lock the app.
 
 Until [#354](https://github.com/exodious/HoploDex/issues/354) is fixed, the
 Linux log out fails its `after-logout` run: the app ends when GNOME's Xwayland
