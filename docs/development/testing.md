@@ -212,8 +212,9 @@ slot, so no other test runs beside it.
 
 ## The OS keyring
 
-Every other test of saved passphrases uses keyring-core's in-memory store
-(`mock-keyring`) or `Keyring::off()`. `tests/os_keyring_test.rs` (#36) runs the
+Every other test of saved passphrases, apart from the
+[real-keychain journey](#the-real-keychain-journey), uses keyring-core's
+in-memory store (`mock-keyring`) or `Keyring::off()`. `tests/os_keyring_test.rs` (#36) runs the
 app's real store, `Keyring::system()`: it saves a passphrase, loads it in another
 process (as a relaunch does), forgets it and finds nothing left, and on Linux and
 macOS checks that a locked keyring loads nothing and doesn't hang. On Linux it
