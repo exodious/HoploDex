@@ -70,6 +70,7 @@ mod insurance_policy_test;
 mod insurance_status_test;
 mod keyring_test;
 mod last_saved_version_test;
+mod linux_session_end_test;
 mod linux_session_lock_test;
 mod list_accessories_test;
 mod list_firearms_test;

@@ -1,6 +1,7 @@
 //! Linux: logind on the system bus for sleep, shutdown and the session's
-//! lock, and the ScreenSaver interfaces on the session bus (003 research.md
-//! §14). Each signal stream is read on its own thread.
+//! lock, and on the session bus the ScreenSaver interfaces and GNOME's
+//! session manager, which tells its clients of a log out (003 research.md
+//! §14, #354). Each signal stream is read on its own thread.
 
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -24,6 +25,13 @@ const SCREENSAVERS: [(&str, &str); 2] = [
     ("org.freedesktop.ScreenSaver", "/org/freedesktop/ScreenSaver"),
     ("org.gnome.ScreenSaver", "/org/gnome/ScreenSaver"),
 ];
+
+/// GNOME's session manager, which the app registers with as a client to hear
+/// of a log out before the session's display goes (#354).
+const SESSION_MANAGER: &str = "org.gnome.SessionManager";
+const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
+const SESSION_CLIENT: &str = "org.gnome.SessionManager.ClientPrivate";
+const APP_ID: &str = "io.github.exodious.HoploDex";
 
 /// Starts the listeners. Returns whether a screen lock can be reported: the
 /// logind session object or a ScreenSaver interface is reachable now.
@@ -53,6 +61,7 @@ pub fn spawn_on(
             for (name, path) in SCREENSAVERS {
                 supported |= listen_to_screensaver(&session, name, path, &sender, &locked);
             }
+            listen_to_session_manager(&session, sender.clone());
         }
         Err(err) => log::warn!("no session bus, so no screensaver notices: {err}"),
     }
@@ -220,6 +229,71 @@ fn listen_to_screensaver(
         log::error!("could not start the {name} listener: {err}");
     }
     true
+}
+
+/// GNOME's session manager, as one of its clients (#354). A log out ends the
+/// session's Xwayland, and GTK with it, without a signal or a logind notice, so
+/// only the session manager tells the app before. Its `EndSession` closes the
+/// database as a shutdown does (003 FR-039), and the log out waits for the
+/// answer, sent once the close is done (the event's ack). `QueryEndSession` is
+/// let through at once: the log out can still be canceled then. Nothing
+/// happens where no session manager owns the name (another desktop, or inside
+/// the Flatpak, whose bus doesn't show it).
+fn listen_to_session_manager(session: &Connection, sender: Sender<SystemEvent>) {
+    let owned = DBusProxy::new(session)
+        .and_then(|bus| Ok(bus.name_has_owner(SESSION_MANAGER.try_into()?)?))
+        .unwrap_or(false);
+    if !owned {
+        return;
+    }
+    let session = session.clone();
+    let spawned = thread::Builder::new().name("session-manager".into()).spawn(move || {
+        let client = Proxy::new(&session, SESSION_MANAGER, SESSION_MANAGER_PATH, SESSION_MANAGER)
+            .and_then(|manager| {
+                manager.call::<_, _, OwnedObjectPath>("RegisterClient", &(APP_ID, ""))
+            })
+            .and_then(|path| {
+                Proxy::new_owned(session.clone(), SESSION_MANAGER, path, SESSION_CLIENT)
+            });
+        let client = match client {
+            Ok(client) => client,
+            Err(err) => return log::warn!("could not register with the session manager: {err}"),
+        };
+        let signals = match client.receive_all_signals() {
+            Ok(signals) => signals,
+            Err(err) => return log::warn!("could not listen to the session manager: {err}"),
+        };
+        for message in signals {
+            let event = match message.header().member().map(|member| member.as_str()) {
+                Some("QueryEndSession") => {
+                    respond_to_end_session(&client);
+                    continue;
+                }
+                Some("EndSession") => {
+                    let client = client.clone();
+                    SystemEvent::WillShutDown {
+                        ack: Ack::new(move || respond_to_end_session(&client)),
+                    }
+                }
+                // The session ends now, with no answer awaited.
+                Some("Stop") => SystemEvent::WillShutDown { ack: Ack::none() },
+                _ => continue,
+            };
+            if sender.send(event).is_err() {
+                return;
+            }
+        }
+    });
+    if let Err(err) = spawned {
+        log::error!("could not start the session manager listener: {err}");
+    }
+}
+
+/// Tells the session manager the app is ready for the session to end.
+fn respond_to_end_session(client: &Proxy<'_>) {
+    if let Err(err) = client.call_method("EndSessionResponse", &(true, "")) {
+        log::warn!("could not answer the session manager: {err}");
+    }
 }
 
 #[cfg(test)]

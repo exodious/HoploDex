@@ -696,6 +696,8 @@ application is ready. Each OS backend runs on its own thread.
 | **macOS** | IOKit `IORegisterForSystemPower`: `kIOMessageSystemWillSleep`, answered by `IOAllowPowerChange` once the lock finishes (the system waits up to 30 s) | `kIOMessageSystemHasPoweredOn` | distributed notification `com.apple.screenIsLocked`, registered to be delivered immediately (AppKit holds distributed notifications back while the application isn't active) | `NSWorkspaceWillPowerOffNotification`, then the quit Apple event (tao reports it as an exit request, which is then known to be OS-initiated) |
 | **Windows** | `WM_POWERBROADCAST` / `PBT_APMSUSPEND` (about 2 s allowed) | `PBT_APMRESUMEAUTOMATIC` | `WTSRegisterSessionNotification` then `WM_WTSSESSION_CHANGE` / `WTS_SESSION_LOCK` | `WM_QUERYENDSESSION` / `WM_ENDSESSION`, with `ShutdownBlockReasonCreate` while pending changes are saved |
 
+_Amended 2026-12-03 (#354): a GNOME log out sends neither a signal nor logind's `PrepareForShutdown` before it ends the session's display, so on Linux the app also registers as a client of `org.gnome.SessionManager` on the session bus and takes its `EndSession` and `Stop` as `WillShutDown`, answering `EndSession` once the close is done ([startup and platform](../../docs/architecture/startup-and-platform.md)). The Flatpak can't reach it yet (#355)._
+
 On Windows these messages go only to **top-level** windows. Message-only
 windows (`HWND_MESSAGE`) do not receive broadcasts, so the backend creates
 one hidden, never-shown top-level window on its own thread with its own

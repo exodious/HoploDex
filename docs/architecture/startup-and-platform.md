@@ -159,6 +159,16 @@ research.md §6). The lock listeners read `LockedHint` and listen for `Lock`,
 never from `session/auto` (003 FR-038). When the call or the read fails, the
 session doesn't count as a way to learn of a screen lock.
 
+A GNOME log out ends the session's Xwayland, and GTK with it, with no signal
+and no logind notice (#354), so `linux.rs` also registers the app as a client
+of GNOME's session manager (`org.gnome.SessionManager.RegisterClient`) where
+that name has an owner on the session bus. Its `EndSession` and `Stop` arrive
+as `WillShutDown`, and `EndSessionResponse` answers `EndSession` once the close
+is done (the event's ack), which the log out waits for; `QueryEndSession` is
+answered at once. Inside the Flatpak the session bus doesn't show the name, so
+there is no registration, and the Flatpak doesn't keep unsaved input at a GNOME
+log out yet (#355).
+
 ## `window_controls/`
 
 `window_controls/` (one file per OS) takes the browser out of the main window in
