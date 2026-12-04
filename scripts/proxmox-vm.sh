@@ -347,11 +347,21 @@ lin_user_run() {
 
 # The session check's run `$1`, with the app on the user's desktop (its
 # Xwayland) and in a scope of its own, as an app GNOME starts is, so it can
-# outlive the run. A blank screen gives the page no frames, so a key (Shift)
-# wakes it first, and the run holds off GNOME's idle blanking, as a user at the
-# VM would.
+# outlive the run. A blank or locked screen gives the page no frames, so a key
+# (Shift) wakes it first, the screen GNOME locked as it blanked an idle VM is
+# unlocked as at the run's own unlock, and the run holds off GNOME's idle
+# blanking, as a user at the VM would.
 lin_run() {
+  local session waited=0
   echo shift | pve_keys
+  session="$(lin_session)"
+  [[ -n $session ]] || die "the test user has no desktop session to run in"
+  until [[ "$(linssh -n "loginctl show-session $session --property=LockedHint --value")" == no ]]; do
+    ((waited < 30)) || die "the screen is still locked 30 seconds before the $1 run"
+    linssh -n "loginctl unlock-session $session" >/dev/null 2>&1 || true
+    sleep 2
+    waited=$((waited + 2))
+  done
   linssh -n "set -e
 cd ~/HoploDex
 eval \"\$(systemctl --user show-environment | grep -E '^(DISPLAY|XAUTHORITY|WAYLAND_DISPLAY|XDG_SESSION_TYPE|XDG_CURRENT_DESKTOP)=' | sed 's/^/export /')\"

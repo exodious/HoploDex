@@ -91,10 +91,12 @@ Proxmox and the check fails.
   sandbox. The VM needs only `tar`, `xz`, `systemd-run`,
   `loginctl` and `gnome-session-quit`. The app runs on the user's desktop
   (its Xwayland, `GDK_BACKEND=x11` as everywhere in E2E), in a scope of its
-  own, as GNOME starts an app. A blank screen gives the page no frames, so
-  each run first wakes the screen with a Shift key through Proxmox and holds
-  off GNOME's idle blanking while it runs (`gnome-session-inhibit --inhibit
-  idle`), as a user at the VM would.
+  own, as GNOME starts an app. A blank or locked screen gives the page no
+  frames, so each run first wakes the screen with a Shift key through Proxmox,
+  unlocks it if GNOME locked it as it blanked the idle VM (`loginctl
+  unlock-session`, as the run's own unlock does), and holds off GNOME's idle
+  blanking while it runs (`gnome-session-inhibit --inhibit idle`), as a user
+  at the VM would.
 
 Each run leaves the VM running, with the test user signed in, the screen
 unlocked, and no app, sandbox, checkout or Node of its own, also when it fails
