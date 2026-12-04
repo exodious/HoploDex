@@ -80,23 +80,22 @@ function makeSandbox(): string {
 
 /** Where the VMs' session check (`e2e/vm/session-check.e2e.ts`,
  * `scripts/tart-vm.sh session-check` and `scripts/proxmox-vm.sh
- * session-check`) keeps its sandbox from the run before the VM's restart to
- * the run after it: in the user's home, since macOS empties the temp folder
- * at boot. */
+ * session-check`) keeps its sandbox from the run that leaves the app to a real
+ * log out or shutdown to the run after the user is back: in the user's home,
+ * since macOS empties the temp folder at boot. */
 export const SESSION_CHECK_SANDBOX = path.join(os.homedir(), ".hoplodex-session-check");
 
 /** The session check's runs, as HOPLODEX_E2E_SESSION_CHECK names them: a real
- * screen lock, log out, shutdown or sleep, and, after it, the run that checks
- * what the app kept. */
+ * screen lock or sleep, which the run sees through to the unlock, a real log
+ * out or shutdown, which ends the run, and the run that checks what the app
+ * kept once the user is back. */
 export const SESSION_CHECK_RUNS = [
   "lock",
+  "sleep",
   "logout",
   "shutdown",
-  "sleep",
-  "after-lock",
   "after-logout",
   "after-shutdown",
-  "after-sleep",
 ] as const;
 export type SessionCheckRun = (typeof SESSION_CHECK_RUNS)[number];
 
@@ -120,8 +119,8 @@ export function sessionCheckRun(): SessionCheckRun {
  * holding an owner marker (a plain file) whose process has ended; anything
  * else there, or a run still in progress, is an error and nothing is removed.
  * A marker written before this boot names a process that has ended, whatever
- * now runs under its id (the session check keeps its sandbox across the VM's
- * restart).
+ * now runs under its id (the session check keeps its sandbox across a
+ * shutdown and restart of the VM).
  */
 function makeFixedSandbox(dir: string, reuse = false): string {
   if (!path.isAbsolute(dir)) throw new Error(`${dir} is not an absolute path`);

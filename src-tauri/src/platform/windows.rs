@@ -1,7 +1,8 @@
 //! Windows: power, session and shutdown messages, received by one hidden,
 //! never-shown top-level window with its own message loop on its own thread
 //! (003 research.md §14). Broadcasts go only to top-level windows, so a
-//! message-only (`HWND_MESSAGE`) window would miss them.
+//! message-only (`HWND_MESSAGE`) window would miss them. tao's own hidden
+//! window's `WM_ENDSESSION` is kept from tao ([`keep_session_end_from_loop`]).
 
 use std::sync::mpsc::{self, Sender};
 use std::sync::{Mutex, OnceLock};
@@ -13,12 +14,15 @@ use windows_sys::Win32::System::RemoteDesktop::{
     NOTIFY_FOR_THIS_SESSION, WTSRegisterSessionNotification,
 };
 use windows_sys::Win32::System::Shutdown::{ShutdownBlockReasonCreate, ShutdownBlockReasonDestroy};
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
+use windows_sys::Win32::UI::Shell::{DefSubclassProc, SetWindowSubclass};
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    CreateWindowExW, DefWindowProcW, DispatchMessageW, GetMessageW, MSG, PBT_APMRESUMEAUTOMATIC,
-    PBT_APMSUSPEND, RegisterClassW, TranslateMessage, WM_CLOSE, WM_ENDSESSION, WM_POWERBROADCAST,
-    WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE, WNDCLASSW, WS_EX_TOOLWINDOW, WS_OVERLAPPED,
-    WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
+    CreateWindowExW, DefWindowProcW, DispatchMessageW, EnumThreadWindows, GetClassNameW,
+    GetMessageW, MSG, PBT_APMRESUMEAUTOMATIC, PBT_APMSUSPEND, RegisterClassW, TranslateMessage,
+    WM_CLOSE, WM_ENDSESSION, WM_POWERBROADCAST, WM_QUERYENDSESSION, WM_WTSSESSION_CHANGE,
+    WNDCLASSW, WS_EX_TOOLWINDOW, WS_OVERLAPPED, WTS_SESSION_LOCK, WTS_SESSION_UNLOCK,
 };
+use windows_sys::core::BOOL;
 
 use super::{Ack, SystemEvent};
 
@@ -98,6 +102,65 @@ unsafe extern "system" fn window_procedure(
         WM_CLOSE => 0,
         // SAFETY: the arguments are the ones Windows gave this procedure.
         _ => unsafe { DefWindowProcW(window, message, wparam, lparam) },
+    }
+}
+
+/// The class of the hidden window tao's event loop makes on the main thread.
+const TAO_EVENT_TARGET: &str = "Tao Thread Event Target";
+
+/// tao's window procedure, ahead of tao's own: on `WM_ENDSESSION`, tao
+/// destroys its event loop, and the next event then panics, ending the app
+/// before the hidden window's close keeps the unsaved input (#349). Answered
+/// here, the loop stays up for that close, which then exits the app.
+unsafe extern "system" fn event_target_procedure(
+    window: HWND,
+    message: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    _id: usize,
+    _data: usize,
+) -> LRESULT {
+    match message {
+        WM_ENDSESSION => 0,
+        // SAFETY: the arguments are the ones Windows gave this procedure.
+        _ => unsafe { DefSubclassProc(window, message, wparam, lparam) },
+    }
+}
+
+/// Subclasses `window` if it is tao's, counting it in `*found`.
+unsafe extern "system" fn subclass_event_target(window: HWND, found: LPARAM) -> BOOL {
+    let mut class = [0u16; 64];
+    // SAFETY: `class` outlives the call, which writes at most its length.
+    let len = unsafe { GetClassNameW(window, class.as_mut_ptr(), class.len() as i32) };
+    if String::from_utf16_lossy(&class[..len.max(0) as usize]) == TAO_EVENT_TARGET {
+        // SAFETY: `found` is the counter `keep_session_end_from_loop` passed,
+        // and the window belongs to this thread and lives until the app ends,
+        // as the procedure, a plain function, does.
+        unsafe {
+            *(found as *mut usize) += 1;
+            if SetWindowSubclass(window, Some(event_target_procedure), 1, 0) == 0 {
+                log::error!("the session's end can't be kept from tao's event loop");
+            }
+        }
+    }
+    1
+}
+
+/// Keeps the session's end from tao's event loop; the hidden window answers
+/// it for the app. Call on the main thread, after the event loop is made.
+pub fn keep_session_end_from_loop() {
+    let mut found = 0usize;
+    // SAFETY: `found` outlives the call, which runs the callback on this
+    // thread's windows only.
+    unsafe {
+        EnumThreadWindows(
+            GetCurrentThreadId(),
+            Some(subclass_event_target),
+            &mut found as *mut usize as LPARAM,
+        )
+    };
+    if found == 0 {
+        log::error!("tao's event-loop window wasn't found, so the session's end can end the loop");
     }
 }
 

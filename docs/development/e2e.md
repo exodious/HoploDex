@@ -110,6 +110,18 @@ keyring (inside a Flatpak, the Secret portal's file keyring) in place of
 `E2eOpener` and the in-memory store.
 [The Flatpak check](flatpak.md#the-flatpak-check) says what it talks to.
 
+The `keychain-check` feature builds on `e2e` for the real-keychain journey
+alone (`e2e/specs/keychain.e2e.ts`): `support/build.ts` builds it in place of
+`e2e` when `HOPLODEX_E2E_KEYCHAIN=1`, which only `scripts/os-keyring-test.sh
+--e2e` sets. `build.rs` leaves out the `mock_keyring` cfg for it, so the app has
+the OS keyring (the Secret Service, the Keychain, the Credential Manager), and
+keeps every other stand-in of `e2e`'s, `E2eDialog` and `E2eOpener` among them.
+In that mode `wdio.conf.ts` runs that one spec with one worker, and no other run
+includes it. The binary is the same `target/<profile>/hoplodex`, so the next
+ordinary run builds the `e2e` one again.
+[The real-keychain journey](testing.md#the-real-keychain-journey) says what it
+checks and where it runs.
+
 ## How the harness runs the app
 
 The harness, not a driver, owns the app's process (`e2e/support/app.ts`):
@@ -165,7 +177,8 @@ and nothing reaches the container's or the host's buses. The specs send
 `LockedHint` (through `PropertiesChanged`) and `ActiveChanged`, read logind's
 inhibitors, and take the session and the screen savers away to show the
 screen-lock setting unavailable. The Flatpak check uses the same module on its
-own buses. On Windows and macOS these specs send the notices they can through
+own buses, and the real-keychain journey's worker gets them too, with a real
+Secret Service on the session bus (`e2e/support/keychain.ts`). On Windows and macOS these specs send the notices they can through
 the senders below instead, and every other spec file keeps the buses it was
 started with. A host needs `dbus-daemon` and
 python-dbusmock ([prerequisites](prerequisites.md)); the dev container has
@@ -180,15 +193,18 @@ passphrase dialog is up.
 On Windows `e2e/scripts/system-message.ps1` sends each window message to the
 app's hidden `HoploDexSystemMessages` window, found by its process id, as the
 OS does at a real suspend, resume, lock, unlock or sign-out; the computer
-itself does none of them. On macOS `real_input.swift`'s `notify` posts the
-screen lock's distributed notices under their real names, which lock every
-HoploDex the user is running, so those tests run only with
+itself does none of them. A sign-out's messages go to every top-level window
+of the app, `HoploDexSystemMessages` last, since tao's own hidden window gets
+`WM_ENDSESSION` too and would end the event loop without the app's subclass
+(#349). On macOS `real_input.swift`'s `notify` posts the screen lock's
+distributed notices under their real names, which lock every HoploDex
+the user is running, so those tests run only with
 `HOPLODEX_E2E_SYSTEM_NOTICES=1`, which CI's macOS E2E and `scripts/tart-vm.sh
 test` set, and only with one worker (`HOPLODEX_E2E_WORKERS` unset or `1`), so
 another worker's app doesn't get them. Never set it on a Mac where you use
 HoploDex. macOS's sleep and power-off notices can't be posted from outside the
-app, and Linux's notices come over D-Bus (above). A real screen lock, log
-out and shutdown are checked before a release in the test VMs, outside the
+app, and Linux's notices come over D-Bus (above). A real screen lock, sleep,
+log out and shutdown are checked before a release in the test VMs, outside the
 suite (`e2e/vm/session-check.e2e.ts`: [macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release),
 [Windows and Linux](proxmox-vms.md)).
 
@@ -200,7 +216,8 @@ way, #166). `e2e/support/app.ts` pipes the app's standard error, passes it on
 to the run's log, and records two things:
 
 - **A crash line** (`CRASH_LINES`): the app's own `ending without a core dump
-  (#166)`, `Segmentation fault`, glibc's heap-check, assertion and fortify
+  (#166)`, a panic's `[PANIC] at …` (or, in a debug build, `thread '…'
+  panicked at`), `Segmentation fault`, glibc's heap-check, assertion and fortify
   messages, and macOS's libmalloc errors.
 - **The app ending on its own** any other way than with exit code 0, which a
   test that quits it gets. `killApp()`'s own SIGKILL is the one expected kill;
@@ -225,7 +242,11 @@ What it can see differs by OS:
 The Flatpak check isn't covered: its app's output goes to a log file, and some
 of its tests end the sandbox themselves. Nor are the quit cleanup scripts, which
 start the app on their own. `npm run session` passes the lines on and fails
-nothing.
+nothing. The macOS VM's log out check (`e2e/vm/session-check.e2e.ts`) leaves its
+app's output in a log, and the run after it fails on a crash line there
+(`crashLinesIn`) or on a `hoplodex-….ips` crash report in
+`~/Library/Logs/DiagnosticReports` newer than the log, which macOS writes for a
+fault or an abort that prints nothing.
 
 ## Quit cleanup
 
@@ -292,11 +313,16 @@ the story's heading exactly. To find a story's tests,
 gives the file's name before #121, when a `usN` number, unrelated to the
 specs' story numbers, began every name.
 
-`flatpak.e2e.ts` is the exception: it has its own setup (the container's Flatpak
-installation, private buses and stand-in services, `support/flatpak.ts`) and
-runs only under `npm run test:flatpak`; `wdio.conf.ts` excludes it from every
-other run and runs nothing else under `test:flatpak`. `vm/session-check.e2e.ts`
-is another, outside `specs/`, run only by `scripts/tart-vm.sh session-check`
+`flatpak.e2e.ts` and `keychain.e2e.ts` are the exceptions: each has its own
+setup and runs only in its own mode, and `wdio.conf.ts` excludes both from every
+other run and runs nothing else in either mode. `flatpak.e2e.ts` has the
+container's Flatpak installation, private buses and stand-in services
+(`support/flatpak.ts`) and runs only under `npm run test:flatpak`;
+`keychain.e2e.ts` has the OS keychain and its private buses
+(`support/keychain.ts`) and runs only under `HOPLODEX_E2E_KEYCHAIN=1`
+([The `e2e` profile and features](#the-e2e-profile-and-features)).
+`vm/session-check.e2e.ts` is another, outside `specs/`, run only by
+`scripts/tart-vm.sh session-check`
 ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release)) and
 `scripts/proxmox-vm.sh session-check` ([Windows and Linux](proxmox-vms.md)).
 

@@ -30,6 +30,9 @@ pub use macos::observe_notifications;
 pub use macos::{QuitSource, Termination, ask_before_terminate, reply_to_terminate};
 #[cfg(windows)]
 mod windows;
+/// Keeps tao from ending the event loop at the session's end (#349).
+#[cfg(windows)]
+pub use windows::keep_session_end_from_loop;
 
 /// Tells the OS the application is ready for what it announced, when
 /// dropped: a sleep or shutdown waits for it, within the OS's limit.

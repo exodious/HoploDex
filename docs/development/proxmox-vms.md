@@ -20,22 +20,19 @@ HOPLODEX_LINUX_SSH=<linux test user> HOPLODEX_LINUX_PASSWORD_FILE=<file> scripts
 Each takes about ten minutes and the VM's desktop away for all of it, so run
 it with the VM to yourself. Each runs `e2e/vm/session-check.e2e.ts` once per
 step, `HOPLODEX_E2E_SESSION_CHECK` naming it: a run leaves unsaved notes in a
-record's edit form, the real event happens, and the next run opens the
-database again in the same sandbox (`~/.hoplodex-session-check` in the VM)
-and checks the notes are offered and resume (003 US6-4d, US6-6, US6-6a,
+record's edit form and the real event happens. After a screen lock or sleep,
+the same run checks, once the screen is unlocked, that the app opened nothing
+and that the notes are offered and resume; after a shutdown or sign-out, the
+next run opens the database again in the same sandbox
+(`~/.hoplodex-session-check` in the VM) and checks the notes the same way,
+and that the app logged no crash (003 US6-4a, US6-4d, US6-6, US6-6a, FR-033,
 FR-038, FR-039).
-
-Until [#349](https://github.com/exodious/HoploDex/issues/349) is fixed, the
-Windows shutdown fails its `after-shutdown` run: the app panics in `tao` at
-the real `WM_ENDSESSION` its main window gets, before it keeps the unsaved
-input. E2E's stand-in sends the message only to the app's hidden window, so CI
-doesn't see it.
 
 | VM | Event | How it is made | How the desktop comes back |
 |---|---|---|---|
 | Windows | shutdown | `shutdown /s /t 0` in the test user's desktop session (`gui.ps1`): every app gets `WM_QUERYENDSESSION`, then `WM_ENDSESSION` | Proxmox starts the VM; auto-logon |
 | Windows | sign-out | `shutdown /l` in the desktop session: the same messages, with `ENDSESSION_LOGOFF` | the password typed at the sign-in screen through Proxmox's `sendkey`, after Ctrl+Alt+Del |
-| Linux | screen lock | `loginctl lock-session`: logind's `Lock`, GNOME's lock screen, `LockedHint` | `loginctl unlock-session` |
+| Linux | screen lock | `loginctl lock-session`: logind's `Lock`, GNOME's lock screen, `LockedHint` | `loginctl unlock-session`, by the run |
 | Linux | sleep | `systemctl suspend` in the user's systemd manager: logind's `PrepareForSleep`, then S3 | Proxmox's `status/resume` once it reports the guest suspended; `loginctl unlock-session` |
 | Linux | shutdown | `systemctl poweroff` in the user's systemd manager: logind's `PrepareForShutdown`, then every process is stopped | Proxmox starts the VM; GDM's auto-login |
 | Linux | log out | `gnome-session-quit --logout --no-prompt`; the script then leaves the VM alone for a minute, so the user's last session ends as it does for a user | the password typed at GDM's login screen through Proxmox's `sendkey` |

@@ -10,13 +10,17 @@ import type { Launcher } from "./app";
 import {
   type Mock,
   type MockSpec,
+  type KeyringEntry,
   nameHasOwner,
+  secretServiceEntries as secretServiceEntriesOn,
   startOsEvents,
   startMock as startMockIn,
+  startSecretService,
   stopMock,
   stopOsEvents,
-  waitForName,
 } from "./osEvents";
+
+export type { KeyringEntry };
 
 /**
  * The automated Flatpak check's support (011 FR-021, 011 SC-007; 011
@@ -482,8 +486,6 @@ function startMock(spec: MockSpec): Promise<Mock> {
 
 /** The scripted OpenURI portal's template (scripts/flatpak/openuri_mock.py). */
 const OPENURI_TEMPLATE = path.join(repoRoot, "scripts", "flatpak", "openuri_mock.py");
-/** The real keyring's launcher (scripts/flatpak/keyring-daemon.sh). */
-const KEYRING_DAEMON = path.join(repoRoot, "scripts", "flatpak", "keyring-daemon.sh");
 
 /** What the scripted OpenURI portal writes about each `OpenFile` it gets, one
  * JSON object a line (flatpak/out/check/openuri.log). */
@@ -533,26 +535,17 @@ async function startPortal(run: FlatpakRun, secret: boolean): Promise<Mock> {
 }
 
 /**
- * Starts the real Secret Service: a headless, unlocked gnome-keyring-daemon on the
- * run's private session bus only (kept running for the whole run and used by nothing
- * in the sandbox: the Flatpak's saved passphrases go through the Secret portal), with its data under the run's keyring folder
- * (scripts/flatpak/keyring-daemon.sh, which refuses the container's own bus and
- * starts the daemon with an empty environment). Nothing here reaches another
- * keyring: it is given the private bus's address and no other.
+ * Starts the real Secret Service on the run's private session bus only (support/osEvents.ts's
+ * `startSecretService`): kept running for the whole run and used by nothing in the
+ * sandbox, since the Flatpak's saved passphrases go through the Secret portal.
  */
-async function startKeyring(run: FlatpakRun): Promise<Mock> {
-  const name = "org.freedesktop.secrets";
-  if (nameHasOwner(run.sessionBus.address, name)) {
-    throw new Error(`${name} already has an owner on the run's session bus`);
-  }
-  const log = path.join(ensureLogDir(), `standin-${name}.log`);
-  const fd = fs.openSync(log, "w");
-  const child = spawn(KEYRING_DAEMON, [run.sessionBus.address, run.keyringDir], {
-    env: { ...process.env, HOPLODEX_FLATPAK_CHECK: "1" },
-    stdio: ["ignore", fd, fd],
+function startKeyring(run: FlatpakRun): Promise<Mock> {
+  return startSecretService({
+    address: run.sessionBus.address,
+    dataDir: run.keyringDir,
+    logDir: ensureLogDir(),
+    guard: "HOPLODEX_FLATPAK_CHECK",
   });
-  fs.closeSync(fd);
-  return waitForName({ bus: "session", address: run.sessionBus.address, name }, child, log);
 }
 
 export interface StartRunOptions {
@@ -691,12 +684,6 @@ async function restartPortal(secret: boolean): Promise<void> {
   run.portal = await startPortal(run, secret);
 }
 
-/** One entry of the app's keyring file. */
-export interface KeyringEntry {
-  attributes: Record<string, string>;
-  secret: string;
-}
-
 /** The app's Secret-portal keyring file in the run's home:
  * `~/.var/app/<id>/data/keyrings/default.keyring` (src-tauri/src/services/keyring/portal.rs). */
 export function keyringFile(): string {
@@ -770,57 +757,14 @@ export function keyringEntries(): KeyringEntry[] {
 }
 
 /**
- * The entries under the app's service (`io.github.exodious.HoploDex`) in the run's
- * real Secret Service (the headless daemon), read with `secret-tool search` against
- * the run's private session bus and no other (its environment is that address, the
- * PATH and nothing else, so it cannot find the container's own keyring). The
- * Flatpak keeps its saved passphrases in its own file instead ({@link keyringEntries}),
- * so this is empty whatever the app saved (011 FR-006).
+ * The entries under the app's service in the run's real Secret Service (the headless
+ * daemon; support/osEvents.ts's `secretServiceEntries`). The Flatpak keeps its saved
+ * passphrases in its own file instead ({@link keyringEntries}), so this is empty
+ * whatever the app saved (011 FR-006).
  */
 export function secretServiceEntries(): KeyringEntry[] {
   const run = currentRun();
-  // `secret-tool` prints an entry's secret on standard output and its attributes
-  // on standard error, so the two are read together, in order.
-  const result = spawnSync(
-    "sh",
-    [
-      "-c",
-      'exec secret-tool "$@" 2>&1',
-      "secret-tool",
-      "search",
-      "--all",
-      "--unlock",
-      "service",
-      FLATPAK_APP_ID,
-    ],
-    {
-      env: {
-        PATH: process.env.PATH ?? "",
-        HOME: run.keyringDir,
-        DBUS_SESSION_BUS_ADDRESS: run.sessionBus.address,
-      },
-      encoding: "utf-8",
-      timeout: 20000,
-    },
-  );
-  // `secret-tool search` prints nothing when nothing matches.
-  const entries: KeyringEntry[] = [];
-  let current: KeyringEntry | undefined;
-  for (const line of (result.stdout ?? "").split("\n")) {
-    if (line.startsWith("[/")) {
-      current = { attributes: {}, secret: "" };
-      entries.push(current);
-    } else if (current && line.startsWith("secret = ")) {
-      current.secret = line.slice("secret = ".length);
-    } else if (current && line.startsWith("attribute.")) {
-      const at = line.indexOf(" = ");
-      if (at > 0) current.attributes[line.slice("attribute.".length, at)] = line.slice(at + 3);
-    }
-  }
-  if (result.status !== 0 && result.status !== 1) {
-    throw new Error(`secret-tool search failed (${result.status}): ${result.stdout}`);
-  }
-  return entries;
+  return secretServiceEntriesOn(run.sessionBus.address, run.keyringDir, FLATPAK_APP_ID);
 }
 
 /** What the scripted OpenURI portal recorded of one `OpenFile` call. */

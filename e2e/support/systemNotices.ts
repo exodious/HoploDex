@@ -10,7 +10,8 @@ import { postDistributedNotice } from "./macInput";
  * stand-in; the computer itself never sleeps, locks or signs out.
  *
  * - **Windows:** `e2e/scripts/system-message.ps1` sends the window messages to
- *   the app's hidden window, found by its process id, so no other app gets them.
+ *   the app's hidden window, found by its process id, so no other app gets them;
+ *   a session end goes to each of the app's top-level windows (#349).
  * - **macOS:** the screen lock's distributed notices, under their real names
  *   (`com.apple.screenIsLocked`, `com.apple.screenIsUnlocked`). They reach
  *   every app of the user, so they lock every HoploDex running there, a

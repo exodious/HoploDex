@@ -315,12 +315,16 @@ lin_session() {
   done' 2>/dev/null | head -1 || true
 }
 
+# Waits up to `seconds` (default 10 minutes) for the test user's desktop: a
+# graphical session and, in their systemd manager, GNOME's session target and
+# the DISPLAY the app opens (logind lists the session before GTK can start).
 wait_for_linux_desktop() {
-  local waited=0
-  until [[ -n "$(lin_session)" ]]; do
-    ((waited < 600)) || die "the test user's desktop isn't back 10 minutes after the start"
-    sleep 10
-    waited=$((waited + 10))
+  local seconds=${1:-600} waited=0
+  until [[ -n "$(lin_session)" ]] && linssh -n 'systemctl --user is-active -q graphical-session.target &&
+    systemctl --user show-environment | grep -q "^DISPLAY="' 2>/dev/null; do
+    ((waited < seconds)) || die "the test user's desktop isn't back ${seconds}s after the start or sign-in"
+    sleep 5
+    waited=$((waited + 5))
   done
 }
 
@@ -390,7 +394,7 @@ lin_power_off() {
 
 # Sleeps the VM for real (the run asks logind to suspend once it is editing),
 # wakes it through Proxmox once the guest is in S3, and unlocks the screen
-# GNOME locked as it slept. If it isn't back 5 minutes after the resume, it is
+# GNOME locked as it slept, which the run waits for before it checks the app. If it isn't back 5 minutes after the resume, it is
 # reset, as the owner allows, and the check fails with what was seen.
 lin_sleep() {
   local run waited=0
@@ -419,14 +423,23 @@ lin_sleep() {
     sleep 10
     waited=$((waited + 10))
   done
-  wait "$run" || die "the sleep run failed"
   lin_unlock
+  wait "$run" || die "the sleep run failed"
 }
 
+# Unlocks the screen GNOME locked, as its lock screen does with the password:
+# logind's Unlock, once GNOME says it is locked (up to a minute after the
+# resume).
 lin_unlock() {
-  local session
+  local session waited=0
   session="$(lin_session)"
-  [[ -n $session ]] && linssh -n "loginctl unlock-session $session" || die "couldn't unlock the screen"
+  [[ -n $session ]] || die "the test user has no desktop session to unlock"
+  until [[ "$(linssh -n "loginctl show-session $session --property=LockedHint --value")" == yes ]]; do
+    ((waited < 60)) || break
+    sleep 2
+    waited=$((waited + 2))
+  done
+  linssh -n "loginctl unlock-session $session" || die "couldn't unlock the screen"
 }
 
 # Logs the test user out, as the desktop's Log Out does, then leaves the VM
@@ -454,12 +467,7 @@ lin_log_in_at_gdm() {
   sleep 5
   password_keys "$HOPLODEX_LINUX_PASSWORD_FILE" | pve_keys
   echo ret | pve_keys
-  local waited=0
-  until [[ -n "$(lin_session)" ]]; do
-    ((waited < 120)) || die "the test user isn't logged in 2 minutes after typing the password at GDM"
-    sleep 5
-    waited=$((waited + 5))
-  done
+  wait_for_linux_desktop 120
 }
 
 # Leaves no app, sandbox, checkout or Node behind, even after a failure; the
@@ -494,10 +502,8 @@ session_check_linux() {
   for event in lock sleep shutdown logout; do
     say "a real ${event/logout/log out}: leaving unsaved input in the app"
     case $event in
-      lock)
-        lin_run lock || die "the lock run failed"
-        lin_unlock
-        ;;
+      # The run unlocks the screen itself, through logind, and checks the app.
+      lock) lin_run lock || die "the lock run failed" ;;
       sleep) lin_sleep ;;
       shutdown)
         lin_run shutdown || die "the shutdown run failed"
@@ -514,8 +520,10 @@ session_check_linux() {
         lin_log_in_at_gdm
         ;;
     esac
-    say "what the app kept at the ${event/logout/log out}"
-    lin_run "after-$event" || die "the after-$event run failed"
+    if [[ $event == shutdown || $event == logout ]]; then
+      say "what the app kept at the ${event/logout/log out}"
+      lin_run "after-$event" || die "the after-$event run failed"
+    fi
   done
   say "the session check passed"
 }

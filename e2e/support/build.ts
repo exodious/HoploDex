@@ -36,8 +36,12 @@ const cargoArgs = [
   // e2e compiles in the WebDriver server. It implies mock-keyring, which
   // swaps the OS keyring for an in-memory store, for saved passphrases:
   // headless environments have no way to unlock a real one. It also lets a
-  // spec shorten the idle lock's minute.
-  "custom-protocol,e2e",
+  // spec shorten the idle lock's minute. The real-keychain journey
+  // (HOPLODEX_E2E_KEYCHAIN=1, support/keychain.ts) builds `keychain-check`
+  // instead: the same build with the OS keyring.
+  process.env.HOPLODEX_E2E_KEYCHAIN === "1"
+    ? "custom-protocol,keychain-check"
+    : "custom-protocol,e2e",
   "--manifest-path",
   "src-tauri/Cargo.toml",
 ];

@@ -33,7 +33,12 @@ of it:
   `scripts/os-keyring-test.sh` when you run it yourself), writes only throwaway
   `passphrase:` entries and deletes them, uses a private `gnome-keyring-daemon`
   on Linux and a throwaway default keychain on macOS
-  ([The OS keyring](testing.md#the-os-keyring)).
+  ([The OS keyring](testing.md#the-os-keyring)). The
+  [real-keychain journey](testing.md#the-real-keychain-journey) is its E2E
+  counterpart, with the same opt-in and the same stores: it runs only with
+  `HOPLODEX_E2E_KEYCHAIN=1` (`scripts/os-keyring-test.sh --e2e`), and deletes
+  the entries of the databases on its sandbox's recent list when its session
+  ends, whether it passed or failed.
 - On Windows, each helper a test or E2E run starts has an AppContainer profile
   in the user's own profile, named for its process (`services/helper/job.rs`). It
   holds no database, key or setting, and is deleted when the helper ends. The
@@ -80,8 +85,9 @@ of it:
   `mock-keyring` with Tauri's `custom-protocol` unless `e2e` brings it, and
   the variable's name is one of the markers `scripts/check-no-webdriver.mjs`
   looks for in a shipped binary. A computer without a keyring is tested in
-  Rust and Vitest, not in E2E (`tests/keyring_test.rs`,
-  `DatabaseChooser.test.tsx`, `DatabaseSettingsDialog.test.tsx`).
+  Rust and Vitest (`tests/keyring_test.rs`,
+  `DatabaseChooser.test.tsx`, `DatabaseSettingsDialog.test.tsx`), and in E2E
+  only by the real-keychain journey, on Linux.
 - A sandbox is a `hoplodex-e2e-XXXXXX` directory in the system's temp
   folder with an owner file (`.hoplodex-e2e-owner`, the creating process's
   id) written at creation (#111). When a session ends, `removeSandbox()`
@@ -129,13 +135,13 @@ of it:
   set, and with one worker, so no other worker's app gets them
   ([E2E tests](e2e.md#how-the-harness-runs-the-app)). Windows' notices go
   to the test app's own window alone.
-- `e2e/vm/session-check.e2e.ts` locks the screen, logs the user out or shuts
-  the VM down for real, so it runs only in the test VMs, through
-  `scripts/tart-vm.sh session-check` (macOS) and `scripts/proxmox-vm.sh
+- `e2e/vm/session-check.e2e.ts` locks the screen, puts the VM to sleep, logs
+  the user out or shuts the VM down for real, so it runs only in the test VMs,
+  through `scripts/tart-vm.sh session-check` (macOS) and `scripts/proxmox-vm.sh
   session-check` (Windows and Linux), which alone set
   `HOPLODEX_E2E_SESSION_CHECK`. Its sandbox is at a fixed path,
-  `~/.hoplodex-session-check` in the VM, kept across the VM's restart for the
-  run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release),
+  `~/.hoplodex-session-check` in the VM, kept across the log out or shutdown
+  for the run after and then deleted ([macOS](macos.md#a-real-screen-lock-and-log-out-before-a-release),
   [Windows and Linux](proxmox-vms.md)).
 - The [development container](dev-container.md) has
   none of the host's app data at all.

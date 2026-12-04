@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { SevereServiceError } from "webdriverio";
 import { SCREENSHOT_WINDOW, screenshotsEnabled } from "./support/screenshots";
-import { assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
+import { application, assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
 import { readStoreShots } from "./screenshots/storeShots";
 import { buildApp } from "./support/build";
 import { startDisplay, stopDisplay } from "./support/display";
@@ -16,6 +16,13 @@ import {
   startFlatpakRun,
   uninstallCheck,
 } from "./support/flatpak";
+import {
+  keychainMode,
+  prepareKeychainHome,
+  removeKeychainEntries,
+  startKeychain,
+  stopKeychain,
+} from "./support/keychain";
 import { startOsEvents, stopOsEvents } from "./support/osEvents";
 import {
   applySessionSettings,
@@ -106,20 +113,34 @@ const flatpakRun = flatpakMode();
 let installedCheck = false;
 
 /**
- * The macOS VM's session check (`scripts/tart-vm.sh session-check`), run only
- * by naming it with --spec, outside `specs/`: a real screen lock or log out in
- * one run and, after the VM's restart, a check of what the app kept in the
- * next. Its sandbox is at a fixed path (support/sandbox.ts) that the first run
- * leaves and the second goes on with and removes.
+ * The real-keychain journey (HOPLODEX_E2E_KEYCHAIN=1, by `scripts/os-keyring-test.sh
+ * --e2e`; #36) runs one spec file against the `keychain-check` build, the E2E
+ * build with the OS keyring, with one worker, and no other run includes that
+ * file: it writes to the OS store (support/keychain.ts).
+ */
+const KEYCHAIN_SPEC = "./specs/keychain.e2e.ts";
+const keychainRun = keychainMode();
+
+/**
+ * The VMs' session check (`scripts/tart-vm.sh session-check`,
+ * `scripts/proxmox-vm.sh session-check`), run only by naming it with --spec,
+ * outside `specs/`: a real screen lock or sleep, or a real log out or shutdown
+ * in one run and, once the user is back, a check of what the app kept in the
+ * next. Its sandbox is at a fixed path (support/sandbox.ts) that the log out or
+ * shutdown run leaves and the run after goes on with and removes.
  */
 const SESSION_CHECK_SPEC = "/e2e/vm/session-check.e2e.ts";
 const isSessionCheck = (specs: string[]) => specs.some((spec) => spec.endsWith(SESSION_CHECK_SPEC));
 
 export const config: WebdriverIO.Config = {
   runner: "local",
-  specs: flatpakRun ? [FLATPAK_SPEC] : [...LONGEST_FIRST, "./specs/**/*.e2e.ts"],
-  exclude: flatpakRun ? [] : [FLATPAK_SPEC],
-  maxInstances: flatpakRun ? 1 : workerCount(),
+  specs: flatpakRun
+    ? [FLATPAK_SPEC]
+    : keychainRun
+      ? [KEYCHAIN_SPEC]
+      : [...LONGEST_FIRST, "./specs/**/*.e2e.ts"],
+  exclude: flatpakRun || keychainRun ? [] : [FLATPAK_SPEC, KEYCHAIN_SPEC],
+  maxInstances: flatpakRun || keychainRun ? 1 : workerCount(),
   // Each worker starts its own display in beforeSession (Linux), so the
   // testrunner mustn't start the one shared display it otherwise starts for
   // the whole run when DISPLAY is unset.
@@ -168,6 +189,16 @@ export const config: WebdriverIO.Config = {
       }
       return;
     }
+    // The real-keychain journey on a machine with no build toolchain (the Linux
+    // VM) runs the `keychain-check` binary built elsewhere and copied in.
+    if (keychainRun && process.env.HOPLODEX_E2E_PREBUILT === "1") {
+      if (!fs.existsSync(application)) {
+        throw new SevereServiceError(
+          `HOPLODEX_E2E_PREBUILT is set, but there is no app at ${application}`,
+        );
+      }
+      return;
+    }
     if (!buildApp()) throw new SevereServiceError("building the app for E2E failed");
   },
 
@@ -199,20 +230,26 @@ export const config: WebdriverIO.Config = {
     // by support/app.ts's default launcher, which is the Flatpak's under
     // HOPLODEX_E2E_FLATPAK=1.
     if (flatpakRun) await startFlatpakRun({ sandbox });
+    else if (keychainRun && process.platform === "darwin") prepareKeychainHome();
     // On Linux the locking and passphrase dialog specs' apps get private system
     // and session buses, with stand-ins for logind and the screen savers that
     // their journeys send the OS's notices from (support/osEvents.ts), never the
-    // container's or the host's.
+    // container's or the host's. The real-keychain journey's gets them too, with
+    // a real Secret Service on that session bus.
     else if (
       process.platform === "linux" &&
-      specs.some(
-        (spec) => spec.endsWith("/locking.e2e.ts") || spec.endsWith("/passphrase-dialog.e2e.ts"),
-      )
+      (keychainRun ||
+        specs.some(
+          (spec) => spec.endsWith("/locking.e2e.ts") || spec.endsWith("/passphrase-dialog.e2e.ts"),
+        ))
     ) {
       const events = await startOsEvents({
         dir: path.join(sandbox, "bus"),
         logDir: path.join(sandbox, "os-events"),
       });
+      // Before this process's session bus is the private one, which the
+      // daemon's script would refuse as the one it was started from.
+      if (keychainRun) await startKeychain(sandbox, events.session.address);
       process.env.DBUS_SYSTEM_BUS_ADDRESS = events.system.address;
       process.env.DBUS_SESSION_BUS_ADDRESS = events.session.address;
     }
@@ -257,12 +294,20 @@ export const config: WebdriverIO.Config = {
 
   afterSession: async (_config, _capabilities, specs) => {
     await killApp();
+    if (keychainRun) {
+      // The OS store's entries go before the sandbox that names them, and
+      // before the crash check, which throws.
+      removeKeychainEntries();
+      await stopKeychain();
+    }
     failOnCrashes();
     if (flatpakRun) await endFlatpakRun();
     else await stopOsEvents();
     await stopDisplay();
-    // The session check's lock or log out leaves its sandbox to the run after the restart.
-    if (!isSessionCheck(specs) || sessionCheckRun().startsWith("after-")) await removeSandbox();
+    // The session check's log out or shutdown run leaves its sandbox to the run
+    // after the user is back.
+    const run = isSessionCheck(specs) ? sessionCheckRun() : undefined;
+    if (run !== "logout" && run !== "shutdown") await removeSandbox();
   },
 
   before: async () => {

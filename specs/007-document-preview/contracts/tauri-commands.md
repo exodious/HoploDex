@@ -259,6 +259,7 @@ All refuse with `DATABASE_CLOSED` when nothing is open. They need no
   sweep, research.md §7); a TIFF's helper is killed. Idempotent: a stale
   id is ignored. Called when the viewer closes, and harmlessly after a
   lock.
+  _Amended 2026-12-03: also called for an `open_preview` answer that arrives after the viewer has moved to another document, since each open runs on its own thread and the backend can install the earlier one after the later (`DocumentPreview.tsx`)._
 
 ## Events *(new)*, Rust → main web view
 
