@@ -399,6 +399,28 @@ describe("DocumentPreview: closing and focus (007 US1-6, US1-7)", () => {
     expect(calls("close_preview")).toEqual([]);
   });
 
+  it("closes a preview that answers after the viewer moved on, and the shown one at the end", async () => {
+    // Each open_preview runs on a thread of its own, so the backend can install the
+    // document moved away from after the one moved to; its id is closed when it
+    // answers, or it would stay open after the viewer closes (007 research.md §20).
+    const first = deferred<PreviewInfo>();
+    installBackend({
+      open_preview: (args) => (args.documentId === 1 ? first.promise : infos[2]),
+    });
+    const { user } = await openViewer();
+    await screen.findByText("Preparing Purchase receipt.pdf…");
+
+    await user.click(within(viewer()).getByRole("button", { name: "Next document" }));
+    await screen.findByAltText("Appraisal scan.tif, page 1 of 3");
+    first.resolve(infos[1]);
+    await waitFor(() => expect(calls("close_preview")).toEqual([{ previewId: 11 }]));
+
+    await user.keyboard("{Escape}");
+    await waitFor(() =>
+      expect(calls("close_preview")).toEqual([{ previewId: 11 }, { previewId: 12 }]),
+    );
+  });
+
   it("calls onDelete with the document shown", async () => {
     const onDelete = vi.fn();
     const { user } = await openViewer({ onDelete, start: 2 });
