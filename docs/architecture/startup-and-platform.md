@@ -166,7 +166,8 @@ that name has an owner on the session bus. Its `EndSession` and `Stop` arrive
 as `WillShutDown`, and `EndSessionResponse` answers `EndSession` once the close
 is done (the event's ack), which the log out waits for; `QueryEndSession` is
 answered at once. Inside the Flatpak the session bus doesn't show the name, so
-there is no registration.
+there is no registration, and the Flatpak doesn't keep unsaved input at a GNOME
+log out yet (#355).
 
 ## `window_controls/`
 
