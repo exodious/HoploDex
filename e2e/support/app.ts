@@ -25,9 +25,19 @@ if (buildProfile !== "e2e" && buildProfile !== "release") {
   throw new Error(`HOPLODEX_E2E_PROFILE must be "e2e" or "release", not "${buildProfile}"`);
 }
 
-export const application = path.resolve(
+/** Cargo's target directory. The real-keychain journey's `keychain-check` build
+ * (HOPLODEX_E2E_KEYCHAIN=1, support/build.ts) has one of its own, so it never
+ * replaces the `e2e` binary that `scripts/check-no-webdriver.mjs` reads (#350). */
+export const targetDir = path.resolve(
   repoRoot,
-  `src-tauri/target/${buildProfile}/hoplodex` + (process.platform === "win32" ? ".exe" : ""),
+  process.env.HOPLODEX_E2E_KEYCHAIN === "1"
+    ? "src-tauri/target/keychain-check"
+    : "src-tauri/target",
+);
+
+export const application = path.resolve(
+  targetDir,
+  `${buildProfile}/hoplodex` + (process.platform === "win32" ? ".exe" : ""),
 );
 
 /**
