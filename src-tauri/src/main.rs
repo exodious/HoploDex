@@ -557,6 +557,10 @@ fn main() {
             // the idle lock (003 FR-034).
             let (sender, events) = mpsc::channel();
             platform::spawn_listener(sender);
+            // The session's end closes the database from the hidden window,
+            // which needs the event loop to last until then (#349).
+            #[cfg(windows)]
+            platform::keep_session_end_from_loop();
             handle_system_events(app.handle().clone(), events);
             tick_idle_clock(app.handle().clone());
             // The main window is built here rather than from tauri.conf.json
