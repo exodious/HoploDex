@@ -1,0 +1,6 @@
+target/
+corpus/
+artifacts/
+coverage/
+# Copied from ../Cargo.lock before each build, so the shipped versions are fuzzed.
+Cargo.lock

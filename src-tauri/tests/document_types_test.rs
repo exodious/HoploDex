@@ -457,3 +457,68 @@ fn list_document_types_gives_the_list_in_the_contracts_shape() {
     assert_eq!(value[4]["previewKind"], json!(null));
     assert_eq!(value[10]["label"], json!("OpenDocument spreadsheet"));
 }
+
+/// Writes the fuzz target's seed corpus (docs/development/testing.md) into
+/// `HOPLODEX_FUZZ_CORPUS`: every fixture, every hostile document of 007
+/// T004 and the bounded ones above at small sizes, and each type's bare
+/// signature, each as its name, a NUL and its bytes.
+#[test]
+#[ignore = "run by hand to seed the fuzz corpus"]
+fn writes_the_fuzz_seeds() {
+    let dir = std::path::PathBuf::from(
+        std::env::var_os("HOPLODEX_FUZZ_CORPUS").expect("HOPLODEX_FUZZ_CORPUS names a folder"),
+    );
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut seeds: Vec<(String, Vec<u8>)> = Vec::new();
+    let fixtures =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/documents");
+    for entry in std::fs::read_dir(fixtures).unwrap() {
+        let name = entry.unwrap().file_name().into_string().unwrap();
+        if !name.ends_with(".md") && !name.ends_with(".py") {
+            seeds.push((name.clone(), document_fixture(&name)));
+        }
+    }
+    let generated = hostile::refused_documents()
+        .into_iter()
+        .map(|h| h.document)
+        .chain(hostile::hostile_tiffs())
+        .chain([
+            hostile::docx_with_hyperlink(),
+            hostile::docx_with_chart_workbook(),
+            hostile::plain_rtf(),
+            hostile::docx_with_differing_times(),
+            hostile::docx_declaring_gigabytes(),
+            hostile::doc_listing_one_fat_sector_over_and_over(64 << 10),
+            hostile::doc_with_a_free_fat_sector(false),
+            hostile::doc_with_a_free_fat_sector(true),
+            hostile::doc_with_storages(64),
+            hostile::doc_with_nested_storages("Nested", 33),
+            hostile::docx_with_many_end_records(128 << 10, 20),
+            hostile::docx_with_end_records_in_its_comment(16),
+            hostile::docx_in_zip64_form(2, 0xFFFF, 44 + 1024),
+            hostile::docx_in_zip64_form_with_a_stray_record(),
+        ]);
+    seeds.extend(generated.map(|g| (g.name, g.bytes)));
+    for (name, bytes) in [
+        ("a.pdf", &b"%PDF-1.7\n"[..]),
+        ("a.tif", b"II*\0"),
+        ("a.tiff", b"MM\0+"),
+        ("a.txt", b"\xFF\xFE<\0h\0t\0m\0l\0"),
+        ("a.csv", b"\xEF\xBB\xBF date,rounds\n"),
+        ("a.rtf", b"{\\rtf1\\ansi Hello}"),
+        ("a.doc", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"),
+        ("a.xls", b"\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1"),
+        ("a.docx", b"PK\x03\x04"),
+        ("a.xlsx", b"PK\x03\x04"),
+        ("a.odt", b"PK\x03\x04"),
+        ("a.ods", b"PK\x03\x04"),
+    ] {
+        seeds.push((name.to_owned(), bytes.to_vec()));
+    }
+    for (index, (name, bytes)) in seeds.into_iter().enumerate() {
+        let mut input = name.into_bytes();
+        input.push(0);
+        input.extend(bytes);
+        std::fs::write(dir.join(format!("seed-{index:03}")), input).unwrap();
+    }
+}
