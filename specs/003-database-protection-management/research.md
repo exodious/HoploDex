@@ -698,6 +698,8 @@ application is ready. Each OS backend runs on its own thread.
 
 _Amended 2026-12-03 (#354): a GNOME log out sends neither a signal nor logind's `PrepareForShutdown` before it ends the session's display, so on Linux the app also registers as a client of `org.gnome.SessionManager` on the session bus and takes its `EndSession` and `Stop` as `WillShutDown`, answering `EndSession` once the close is done ([startup and platform](../../docs/architecture/startup-and-platform.md)). The Flatpak can't reach it yet (#355)._
 
+_Amended 2026-12-04 (#355): inside the Flatpak the app creates the Inhibit portal's session monitor instead (`org.freedesktop.portal.Inhibit.CreateMonitor`, no new permission) and takes its query-end `StateChanged` as `WillShutDown`, answering `QueryEndResponse` once the close is done. The portal's backend doesn't wait for apps, so a GNOME log out inside the Flatpak closes the database at the log out's confirmation point: a log out another app then cancels still leaves HoploDex closed, with the unsaved input kept as pending changes for the next open (FR-039) ([startup and platform](../../docs/architecture/startup-and-platform.md))._
+
 On Windows these messages go only to **top-level** windows. Message-only
 windows (`HWND_MESSAGE`) do not receive broadcasts, so the backend creates
 one hidden, never-shown top-level window on its own thread with its own

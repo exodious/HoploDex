@@ -311,6 +311,11 @@ the newest on the day), cloned into `/opt/flatpak-builder-tools` by the
     reports screen-lock and the session ending, but offers no delay
     before sleep (spec, Assumptions), so logind is needed anyway. It is a
     second code path for the same notices.
+    _Amended 2026-12-04 (#355): the app now also creates this monitor inside
+    the Flatpak, for a GNOME log out only, since `org.gnome.SessionManager`
+    (#354) isn't on the Flatpak's bus; logind and the ScreenSaver names stay
+    for the rest, and no finish-arg was added
+    ([startup and platform](../../docs/architecture/startup-and-platform.md))._
   - **The Secret portal**: see §7.
 
 ## §5 What is within reach, and refusing what isn't (FR-003, FR-004, FR-007, FR-010)
