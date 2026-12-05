@@ -306,6 +306,8 @@ artifacts.
   HWND, parked offscreen with the window and back at the same rectangle.
   No surface code is involved.)
 
+  _Amended 2026-12-05: the page sends its rectangle in CSS pixels with its `devicePixelRatio`, and Rust scales it by `devicePixelRatio / scale_factor` (the page zoom: 1, except under an OS text size such as GNOME's Large Text or Windows' Text size) to the window's logical pixels before placing the surface (#381); see [`set_preview_bounds`](contracts/tauri-commands.md#set_preview_bounds)._
+
   **Its lifetime**:
   - **Created** when the viewer shows a PDF and has no surface,
     **navigated to the next document's URL** when the viewer moves from

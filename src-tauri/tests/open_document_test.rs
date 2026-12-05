@@ -937,6 +937,8 @@ fn a_shown_pdf_surface_is_hidden_while_the_dialog_is_up() {
         world.session.current_id(),
         preview_id,
         bounds,
+        1.0,
+        1.0,
         true,
     )
     .unwrap();

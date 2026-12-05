@@ -83,6 +83,8 @@ type PdfEndReason =
 type DocumentOpening = "preview" | "external";
 ```
 
+_Amended 2026-12-05: `SurfaceBounds` is sent in the page's CSS pixels, with the page's `devicePixelRatio` beside it; Rust turns it into logical pixels (see [`set_preview_bounds`](#set_preview_bounds), #381)._
+
 ## Amended commands
 
 ### `list_document_types` *(new)*
@@ -224,6 +226,8 @@ All refuse with `DATABASE_CLOSED` when nothing is open. They need no
   the viewer (ui contract §2).
 - **Errors**: `PREVIEW_CLOSED`; `VALIDATION_ERROR` (a negative or
   non-finite value, or a size under 1 px).
+
+_Amended 2026-12-05: the input is `{ previewId: number, bounds: SurfaceBounds, devicePixelRatio: number, visible: boolean }`, with `bounds` in the page's CSS pixels. Rust scales them by `devicePixelRatio` over the main window's `scale_factor` (the page zoom: 1, except under an OS text size such as GNOME's Large Text or Windows' Text size) to logical pixels before placing the surface. `VALIDATION_ERROR` also when that ratio isn't a finite positive number, or the scaled bounds would be invalid (#381)._
 
 ### `focus_preview`
 

@@ -291,6 +291,7 @@ scanning finding.
   - Is the `hdpreview` token one-time, and refused to every web view but the preview's?
   - On macOS, are the WebKit SPI switches (`webkit_switches`) and their startup check, the watch and the `pdfPreviewHold` in place?
   - Is `tripwire.rs` intact?
+  - Does `set_preview_bounds` refuse a `devicePixelRatio` that isn't a finite positive number, and bounds that aren't valid both as sent and once scaled to the window's logical pixels (`SurfaceBounds::in_window`), before anything reaches the surface?
   - Does `sandbox_probe.rs` fail closed and resist steering by the environment? (It skips only containers, and runs in Flatpak since 011.)
   - Does the main web view receive only PNGs HoploDex encoded? A render helper answers a page with raw pixels: does the app check them against the request (`helper_handle.rs`'s `fits_the_request`) before it encodes them, and is that all it reads of them, from a render helper a hostile attachment took over too?
   - Is the text preview (`text.rs`'s `decode`) bounded by the document's admitted size, total over every byte it is given, and inert (control characters replaced), and is what it returns only ever shown as a React text child?

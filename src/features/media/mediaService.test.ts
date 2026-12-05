@@ -68,8 +68,8 @@ describe("mediaService", () => {
     ["open_preview", { documentId: 5 }, () => mediaService.openPreview(scope, 5)],
     [
       "set_preview_bounds",
-      { previewId: 9, bounds, visible: true },
-      () => mediaService.setPreviewBounds(scope, 9, bounds, true),
+      { previewId: 9, bounds, devicePixelRatio: 1.5, visible: true },
+      () => mediaService.setPreviewBounds(scope, 9, bounds, 1.5, true),
     ],
     ["focus_preview", { previewId: 9 }, () => mediaService.focusPreview(scope, 9)],
     [
