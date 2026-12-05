@@ -141,6 +141,9 @@ export const config: WebdriverIO.Config = {
       : [...LONGEST_FIRST, "./specs/**/*.e2e.ts"],
   exclude: flatpakRun || keychainRun ? [] : [FLATPAK_SPEC, KEYCHAIN_SPEC],
   maxInstances: flatpakRun || keychainRun ? 1 : workerCount(),
+  // How many more times a failed spec file runs before the run fails: 0 by
+  // default; ci.yml sets 1 for a release's macOS E2E, whose runner flakes (#369).
+  specFileRetries: Number(process.env.HOPLODEX_E2E_SPEC_RETRIES ?? 0),
   // Each worker starts its own display in beforeSession (Linux), so the
   // testrunner mustn't start the one shared display it otherwise starts for
   // the whole run when DISPLAY is unset.

@@ -112,9 +112,10 @@ and with more codegen units, and no debug assertions
 Cargo builds a test and its dependencies to unwind while the profile aborts, so
 the step compiles its own copy of them, and the binary under test is still the
 abort build. It runs after quit-cleanup, even
-when E2E failed. macOS E2E is optional, so a failure there is recorded in the
-run's summary and as a warning rather than failing the job; a release's run
-counts it. To do the same, printing each case's time (run `npm run build`
+when E2E failed. macOS E2E is optional on a pull request or push, so a
+failure there is recorded in the run's summary and as a warning rather than
+failing the job; a release's run counts it
+([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each case's time (run `npm run build`
 first: `custom-protocol` embeds `dist/`):
 
 ```bash

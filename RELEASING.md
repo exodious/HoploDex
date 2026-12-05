@@ -314,7 +314,9 @@ On the build path:
 
 - **CI**, ci.yml called with `release` set, from clean release builds: format,
   lint and the tests on every OS; E2E against the shipping profile
-  (`HOPLODEX_E2E_PROFILE=release`) on all three, macOS's counting too; the
+  (`HOPLODEX_E2E_PROFILE=release`) on all three, macOS's counting too (the
+  job optional on pull requests and pushes is a gate here, named "E2E
+  (macOS)", and a failed spec file there runs once more before it counts); the
   packages, each checked by `scripts/check-package.mjs` (`NOTICES.txt` beside
   the program; in the `.deb`, apport's ignore entry; in the `.dmg`, the `.app`'s
   signature), the `.deb` and `.rpm` installed on clean Ubuntu and Fedora images with only what they declare (`scripts/check-linux-install.sh`), renamed to their release names and kept as the run's artifacts; and the Flatpak, with `test:flatpak` and then
@@ -333,6 +335,14 @@ On the build path:
   with the version and tag filled in (`{{app_version}}`, in the file names, is
   the version without a release candidate's suffix), the commit it was built
   from, and for a candidate how to reinstall it over an earlier one.
+
+**When a job fails,** the draft is skipped. If the failure is "E2E (macOS)"
+and its log shows a flaky spec rather than a fault (the macOS runner is the
+smallest: v0.2.0-rc.2's failing spec had passed at the same commit an hour
+earlier), rerun it with **Re-run failed jobs** on the run's page: that reruns
+the failed job and the skipped draft after it, at the same tag. Record the
+flake in an issue. A failure that repeats is a fault: fix it on `main` and
+tag a new release candidate.
 
 On the promote path, nothing is built, tested or surface-checked: the release
 candidate's own release run did that. **Release checks** runs `npm run audit`

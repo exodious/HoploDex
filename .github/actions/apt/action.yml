@@ -50,10 +50,20 @@ runs:
         # hangs (two jobs once sat 43 minutes here) is tried again rather than
         # holding the job. The install itself then needs no network.
         out=$(mktemp)
+        # apt's output can't be read as workflow commands: each apt call runs
+        # with them stopped for a token made here, and they start again after
+        # it, and however the step ends; the step's own warnings stay outside (#369).
+        token=$(tr -d - </proc/sys/kernel/random/uuid)
+        stopped=
+        quiet() { echo "::stop-commands::$token"; stopped=1; }
+        resume() { [ -z "$stopped" ] || { echo "::$token::"; stopped=; }; }
+        trap resume EXIT
         fetch() {
           local status=0
+          quiet
           # timeout runs as root, so it signals apt-get itself, not sudo.
           sudo timeout --kill-after=30s 5m "$@" 2>&1 | tee "$out" || status=$?
+          resume
           if [ "$status" = 124 ] || [ "$status" = 137 ]; then
             echo "::warning::try $try of 3 ran past 5 minutes: $*"
           elif [ "$status" != 0 ]; then
@@ -77,4 +87,7 @@ runs:
           fetch apt-get install -y --download-only --no-install-recommends "${packages[@]}" && break || status=$?
           [ "$try" != 3 ] || exit "$status"
         done
-        sudo apt-get install -y --no-install-recommends "${packages[@]}"
+        quiet
+        # One stream, as in fetch: the runner may read stderr before stdout's stop.
+        sudo apt-get install -y --no-install-recommends "${packages[@]}" 2>&1
+        resume

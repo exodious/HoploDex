@@ -64,12 +64,18 @@ here; [Test](testing.md) says when to run them.
   (`wdio.conf.ts`'s default off Linux), since workers would share a desktop
   and another worker's window can close an open menu ([E2E](e2e.md)); Linux
   runs half the runner's CPUs, each worker on a display of its own.
-- **Optional: E2E on macOS.** The runner has 3 CPUs and 7 GB, which one worker
-  fills, so the job runs the suite on every pull
-  request but passes whatever it finds. A failure, or a hang that the step's
-  timeout (40 minutes, 5 for quit-cleanup, 10 for the import's refusal
-  budgets) ends, appears in the run's summary and as a warning naming each
-  failed spec file or step; record it in an issue so it is tracked.
+- **E2E on macOS: optional on pull requests and pushes, a gate in a
+  release.** The runner has 3 CPUs and 7 GB, which one worker fills. On a pull
+  request or a push to `main` the job, "E2E (macOS, optional)", runs the suite
+  but passes whatever it finds. A failure, or a hang that the step's timeout
+  (40 minutes, 5 for quit-cleanup, 10 for the import's refusal budgets) ends,
+  appears in the run's summary and as a warning naming each failed spec file
+  or step; record it in an issue so it is tracked. In a release's run the job
+  is "E2E (macOS)" and counts like the others: a failure fails it, and the
+  release isn't drafted (#369). There, a failed spec file runs once more
+  before it counts (`HOPLODEX_E2E_SPEC_RETRIES=1`, WebdriverIO's
+  `specFileRetries`); if it still fails, [RELEASING.md](../../RELEASING.md#the-release-workflow)
+  says what to do.
 - **Docs-only pull requests** skip each job's steps, as the audit does: a
   pull request that changes only Markdown (`*.md`) passes without them
   (`.github/actions/scope`). A change to any other file, the other workflows'
@@ -216,8 +222,9 @@ each push to the pull request adds a new set, and each expires on its own.
 GitHub release; [RELEASING.md](../../RELEASING.md) is the process around it.
 It calls this CI workflow (`workflow_call`) with its `release` input set, which
 changes only this: E2E runs against the shipping profile
-(`HOPLODEX_E2E_PROFILE=release`), macOS E2E counts, the Flatpak job runs
-`test:flatpak` and then `test:flatpak -- --fresh-install`, and the package
+(`HOPLODEX_E2E_PROFILE=release`), macOS E2E counts (retrying a failed spec
+file once), the Flatpak job runs `test:flatpak` and then
+`test:flatpak -- --fresh-install`, and the package
 jobs keep what they built as artifacts, whose ids the workflow's outputs
 return for the draft job to download. Its own jobs check the tag and the
 release's AI security review, run `npm run audit`, `import_largest_test` and
