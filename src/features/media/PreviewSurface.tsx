@@ -31,10 +31,13 @@ export function PreviewSurface({ previewId, name, hidden = false }: PreviewSurfa
     // The backend refuses a size under 1 px; a collapsed area has nothing to show.
     if (!(width >= 1) || !(height >= 1)) return;
     const visible = !hidden && document.querySelector(COVERS) === null;
-    const key = `${previewId}|${x}|${y}|${width}|${height}|${visible}`;
+    // The rectangle is in CSS px; a page zoom (an OS text size) makes those
+    // larger than the window's logical px, which the backend works out from this.
+    const ratio = window.devicePixelRatio;
+    const key = `${previewId}|${x}|${y}|${width}|${height}|${ratio}|${visible}`;
     if (key === sent.current) return;
     sent.current = key;
-    setPreviewBounds(scope, previewId, { x, y, width, height }, visible).catch(() => {
+    setPreviewBounds(scope, previewId, { x, y, width, height }, ratio, visible).catch(() => {
       // PREVIEW_CLOSED: the viewer is going away, or the lock closed it.
     });
   }, [scope, previewId, hidden]);

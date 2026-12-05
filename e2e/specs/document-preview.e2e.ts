@@ -837,4 +837,49 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     await closeViewer();
     delete process.env.HOPLODEX_E2E_PDF_PREVIEW;
   });
+
+  it("the PDF surface lies over the page area under GNOME's text scaling, a page zoom (#381)", async function () {
+    // GDK_DPI_SCALE zooms the page as GNOME's Large Text does (and Windows'
+    // Text size, which no test can set): a CSS pixel is then more than a
+    // logical pixel, and the surface was placed as if it weren't.
+    if (process.platform !== "linux") this.skip();
+    this.timeout(240000);
+    delete process.env.HOPLODEX_E2E_PDF_PREVIEW;
+    try {
+      for (const scale of [1.25, 1.5]) {
+        process.env.GDK_DPI_SCALE = String(scale);
+        await relaunchApp();
+        await waitForChooser();
+        await chooseMainCollection();
+        await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+        await recordPreviewEvents();
+        await openRecord(GLOCK);
+        expect(await browser.execute(() => window.devicePixelRatio)).toBeCloseTo(scale);
+        const name = `Magenta at ${scale}.pdf`;
+        await attach(name, "application/pdf", pdfWith("1 0 1 rg 0 0 612 792 re f"));
+        const mark = await eventMark();
+        await openDocument(name);
+        await waitForEvent("preview:pdf-ready", mark);
+        await dismissToasts();
+        const screen = await screenWithPdf();
+        // The page area in the screen's pixels, which are the page's CSS
+        // pixels times the zoom here (the X screen's scale is 1).
+        const area = await browser.execute(() => {
+          const r = document.querySelector(".hd-preview__surface")!.getBoundingClientRect();
+          const z = window.devicePixelRatio;
+          return { left: r.left * z, top: r.top * z, right: r.right * z, bottom: r.bottom * z };
+        });
+        // Nothing of the PDF outside the area (it sat high and to the left,
+        // over the viewer's title), and the area filled, not a corner of it.
+        expect(magentaPixels(screen, area)).toBeLessThan(100);
+        const areaPixels = (area.right - area.left) * (area.bottom - area.top);
+        expect(magentaPixels(screen) - magentaPixels(screen, area)).toBeGreaterThan(
+          0.7 * areaPixels,
+        );
+        await closeViewer();
+      }
+    } finally {
+      delete process.env.GDK_DPI_SCALE;
+    }
+  });
 });

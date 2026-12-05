@@ -95,6 +95,8 @@ OS):
   placed over. It:
   - sends its rectangle with `set_preview_bounds` on mount, on resize and
     when the window resizes;
+
+    _Amended 2026-12-05: in CSS pixels, with the page's `devicePixelRatio`, and again when only that changes, so that Rust can allow for a page zoom such as an OS text size ([`set_preview_bounds`](tauri-commands.md#set_preview_bounds), #381)._
   - sends `visible: false` while anything is drawn above the viewer (the
     delete `ConfirmDialog`, a `Menu`, a toast) or while the native
     confirmation is up, and `visible: true` once it's gone;

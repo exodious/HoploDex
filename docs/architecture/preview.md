@@ -38,5 +38,10 @@ exit).
 
 `commands/preview.rs` holds `open_preview`, `set_preview_bounds`,
 `focus_preview`, `render_preview_page` and `close_preview`.
+`PreviewSurface.tsx` sends `set_preview_bounds` its page area in CSS pixels
+with the page's `devicePixelRatio`; the command reads the main window's
+`scale_factor`, and `SurfaceBounds::in_window` scales the area by their ratio,
+the page zoom (an OS text size: GNOME's Large Text, Windows' Text size), to
+the logical pixels the surface is placed in (#381).
 
 Read `specs/007-document-preview/research.md` before changing any of it.

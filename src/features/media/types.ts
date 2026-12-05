@@ -59,7 +59,8 @@ export type PreviewInfo =
   | { previewId: number; documentId: number; kind: "tiff"; pages: PageSize[] }
   | { previewId: number; documentId: number; kind: "text"; text: string };
 
-/** Logical px, relative to the window's content area. */
+/** CSS px, relative to the window's content area; sent with the page's
+ * `devicePixelRatio`, so that the backend can allow for a page zoom (#381). */
 export interface SurfaceBounds {
   x: number;
   y: number;

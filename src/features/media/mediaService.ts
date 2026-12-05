@@ -120,14 +120,17 @@ export function openPreview(scope: SessionScope, documentId: number): Promise<Pr
   return scope.invoke<PreviewInfo>("open_preview", { documentId });
 }
 
-/** Places the PDF surface over the page area, and shows or hides it. */
+/** Places the PDF surface over the page area, and shows or hides it. The
+ * bounds are in CSS px; `devicePixelRatio` lets the backend allow for a page
+ * zoom, such as an OS text size (#381). */
 export function setPreviewBounds(
   scope: SessionScope,
   previewId: number,
   bounds: SurfaceBounds,
+  devicePixelRatio: number,
   visible: boolean,
 ): Promise<void> {
-  return scope.invoke<void>("set_preview_bounds", { previewId, bounds, visible });
+  return scope.invoke<void>("set_preview_bounds", { previewId, bounds, devicePixelRatio, visible });
 }
 
 /** Gives the PDF surface the keyboard focus (F6). */

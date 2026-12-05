@@ -789,6 +789,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - On macOS, are the WebKit SPI switches (`webkit_switches`) and their startup check,
     the watch and the `pdfPreviewHold` in place?
   - Is `tripwire.rs` intact?
+  - Does `set_preview_bounds` refuse a `devicePixelRatio` that isn't a finite positive number,
+    and bounds that aren't valid both as sent and once scaled to the window's logical pixels
+    (`SurfaceBounds::in_window`), before anything reaches the surface?
   - Does `sandbox_probe.rs` fail closed and resist steering by the environment?
     (It skips only containers, and runs in Flatpak since 011.)
   - Does the main web view receive only PNGs HoploDex encoded?
