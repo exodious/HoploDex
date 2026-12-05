@@ -20,4 +20,4 @@ They are handled in Rust; the page is sent nothing.
 
 ## Unchanged
 
-`set_preview_bounds` (007, #381) already scales the PDF surface by `devicePixelRatio / scale_factor`. `set_appearance` takes no zoom. The capability is unchanged: no `core:webview:allow-set-webview-zoom`.
+`set_preview_bounds` (007, #381) already scales the PDF surface by `devicePixelRatio / scale_factor`. `set_appearance` takes no zoom. The capability gains only the command's own `allow-zoom`, no `core:webview:allow-set-webview-zoom`.

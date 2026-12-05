@@ -32,7 +32,7 @@ On macOS, `app_menu::build` puts Zoom In (⌘=), Zoom Out (⌘-) and Actual Size
 
 ## §5 Security
 
-**Decision**: `zoom` is unscoped (it touches no database) and takes a closed enum, deserialized by serde; anything else is refused before the command runs. It sets only the `main` web view's zoom and writes only `zoom` in `machine.json`. Tauri's zoom hotkeys stay off, so WebView2's own zoom control and pinch zoom stay off (wry sets `IsZoomControlEnabled` and `IsPinchZoomEnabled` from it), and the capability gains no permission.
+**Decision**: `zoom` is unscoped (it touches no database) and takes a closed enum, deserialized by serde; anything else is refused before the command runs. It sets only the `main` web view's zoom and writes only `zoom` in `machine.json`. Tauri's zoom hotkeys stay off, so WebView2's own zoom control and pinch zoom stay off (wry sets `IsZoomControlEnabled` and `IsPinchZoomEnabled` from it), and the capability gains no permission but the command's own `allow-zoom`.
 
 **Rationale**: a compromised page can at most zoom between 100% and 200%, which the user can undo with Ctrl/⌘ 0.
 
