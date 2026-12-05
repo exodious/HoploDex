@@ -3,7 +3,9 @@
 // install (code scanning alert build-ci/cwe-829), and the paths whose pull
 // requests run the Flatpak check (code scanning alert build-ci/cwe-693,
 // 011 FR-021).
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import yaml from "js-yaml";
 import { describe, expect, it } from "vitest";
@@ -134,16 +136,56 @@ describe("code scanning alert build-ci/cwe-693 - FLATPAK_PATHS covers what the F
 });
 
 describe("the apt action keeps apt's output from issuing workflow commands (#369)", () => {
-  it("stops workflow commands before apt runs and starts them again on every exit", () => {
-    const [step] = actionSteps(".github/actions/apt/action.yml");
-    const script = step.run!.split("\n").map((line) => line.trim());
-    const at = (pattern: RegExp) => script.findIndex((line) => pattern.test(line));
-    const stop = at(/^echo "::stop-commands::\$token"$/);
-    const resume = at(/^trap 'echo "::\$token::"' EXIT$/);
-    expect(at(/^token=\$\(tr -d - <\/proc\/sys\/kernel\/random\/uuid\)$/)).toBeGreaterThan(-1);
-    expect(stop).toBeGreaterThan(-1);
-    expect(resume).toBeGreaterThan(stop);
-    expect(at(/apt-get update/)).toBeGreaterThan(resume);
-    expect(at(/apt-get install/)).toBeGreaterThan(resume);
-  });
+  // Runs the step as GitHub's `shell: bash` does (bash -eo pipefail) with a
+  // stand-in sudo that prints a workflow-command-looking line. GitHub's
+  // stop-commands contract: nothing between `::stop-commands::<T>` and `::<T>::`
+  // is acted on, so apt's lines must sit between the two, whatever apt exits with.
+  const [step] = actionSteps(".github/actions/apt/action.yml");
+  const run = (failInstall: boolean) => {
+    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
+    try {
+      fs.writeFileSync(
+        path.join(bin, "sudo"),
+        `#!/bin/sh\necho "::warning::from $1 $2"\n[ "$2" = install ] && [ "$FAIL_INSTALL" = 1 ] && exit 1\nexit 0\n`,
+        { mode: 0o755 },
+      );
+      const result = spawnSync(
+        "bash",
+        ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run!],
+        {
+          env: {
+            ...process.env,
+            PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+            SETS: "build",
+            FAIL_INSTALL: failInstall ? "1" : "0",
+          },
+          encoding: "utf8",
+        },
+      );
+      return { status: result.status, lines: result.stdout.trim().split("\n") };
+    } finally {
+      fs.rmSync(bin, { recursive: true, force: true });
+    }
+  };
+  const bracketing = ({ lines }: { lines: string[] }) => {
+    const token = /^::stop-commands::(.+)$/.exec(lines[0])?.[1];
+    expect(token, lines.join("\n")).toBeTruthy();
+    expect(lines.at(-1)).toBe(`::${token}::`);
+    expect(lines.slice(1, -1)).toEqual([
+      "::warning::from apt-get update",
+      "::warning::from apt-get install",
+    ]);
+    return token!;
+  };
+
+  it.skipIf(process.platform !== "linux")(
+    "stops workflow commands around apt's output with a fresh token, on success and on failure",
+    () => {
+      const ok = run(false);
+      expect(ok.status).toBe(0);
+      const failed = run(true);
+      expect(failed.status).not.toBe(0);
+      expect(bracketing(ok)).not.toBe(bracketing(failed));
+    },
+  );
 });
