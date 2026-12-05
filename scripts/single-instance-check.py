@@ -24,16 +24,16 @@ Linux, on a virtual display (Xvfb, libX11, dbus-daemon and python3). The app
 gets a private session bus and throwaway HOME and XDG_* folders, never the
 real ones:
 
-    xvfb-run -a python3 scripts/single-instance-check.py [BINARY]
+    xvfb-run -a python3 scripts/single-instance-check.py
 
-BINARY defaults to src-tauri/target/release/hoplodex. `--flatpak` checks the
+It checks src-tauri/target/release/hoplodex. `--flatpak` checks the
 installed Flatpak instead, through `flatpak run` (its folders are under the
 throwaway HOME's .var/app); run it as scripts/flatpak/single-instance-check.sh,
 which applies the Flatpak scripts' host guard.
 
 Windows, in a desktop session (over SSH, through scripts\\windows\\gui.ps1):
 
-    python scripts\\single-instance-check.py [BINARY]
+    python scripts\\single-instance-check.py
 
 A release build takes its folders from the account's known folders, which no
 variable moves, so on Windows the script refuses to run when HoploDex's
@@ -367,20 +367,18 @@ def check(desktop, command, env, cache, logs):
 
 def main():
     parser = argparse.ArgumentParser(description="The single-instance check (#274).")
-    parser.add_argument("binary", nargs="?", help="the release binary (default: target/release's)")
     parser.add_argument("--flatpak", action="store_true", help="check the installed Flatpak (Linux)")
     args = parser.parse_args()
     if not (LINUX or WINDOWS):
         refuse("Linux and Windows only: macOS builds have no single-instance guard")
     if args.flatpak:
-        if not LINUX or args.binary:
-            refuse("--flatpak is Linux's, and takes no BINARY")
+        if not LINUX:
+            refuse("--flatpak is Linux's")
         if not os.environ.get("FLATPAK_USER_DIR"):
             refuse("--flatpak runs from scripts/flatpak/single-instance-check.sh, which names the installation")
         command = ["flatpak", "run", "--user", IDENTIFIER]
     else:
-        binary = args.binary or os.path.join(ROOT, "src-tauri", "target", "release",
-                                             "hoplodex.exe" if WINDOWS else "hoplodex")
+        binary = os.path.join(ROOT, "src-tauri", "target", "release", "hoplodex.exe" if WINDOWS else "hoplodex")
         if not os.path.isfile(binary):
             refuse(f"build the release binary first: {binary} not found")
         command = [os.path.abspath(binary)]
