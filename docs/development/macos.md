@@ -100,10 +100,22 @@ computer.
 
 The VM runs only on [softnet](https://github.com/cirruslabs/softnet)'s
 isolated network (`tart run --net-softnet`), never tart's default shared
-one: the guest reaches the internet, which `setup`'s downloads and the
-builds need, but not the Mac host or anything else on its local network.
-The Mac still reaches the guest, so `sync`, `ssh`, `gui`, `fetch` and the
-rest work as before.
+one. From the guest, the internet is reachable (`setup`'s downloads, the
+builds, `npm run audit`), but the local network is not, over IPv4 or IPv6:
+not the router, other machines, or the Mac's own addresses there and on its
+other networks. The Mac stays reachable only on the VM's private bridge,
+where it is the guest's router and DNS server: softnet allows that address by
+design, so a service of the Mac's that listens on every interface answers
+the guest there, asking for its credentials as on any network. Blocking that
+address too (`--net-softnet-block=@host`) isn't an option: softnet then
+drops the guest's replies to the Mac as well, and every command here runs
+over SSH from the Mac. The Mac reaches the guest, so `sync`, `ssh`, `gui`,
+`fetch` and the rest work as before.
+
+softnet gives the VM a new private subnet at every start, so the guest's
+address changes each time; the script asks tart for it again whenever it
+needs it, since until the new lease comes, `tart ip` answers with the last
+run's.
 
 softnet needs root to start, so the Mac needs, once, a sudoers rule that lets
 the account running the script start it without a password. `start` (and

@@ -87,8 +87,9 @@
 # swiftc from Xcode's command line tools).
 #
 # The network: the VM runs only on softnet's (tart's --net-softnet), which
-# lets it reach the internet but not the Mac or the local network, and start
-# refuses when softnet can't start as root without a password. The Mac then
+# lets it reach the internet but not the local network, and of the Mac only
+# its address on the VM's private bridge; start refuses when softnet can't
+# start as root without a password. The Mac then
 # needs, once, a sudoers rule for its account naming softnet's Cellar path
 # (start's refusal prints it), which every Homebrew upgrade of softnet
 # changes; see "The VM's network" in docs/development/macos.md.
@@ -187,7 +188,7 @@ need_softnet() {
   # A root-owned SUID binary needs no sudo.
   [[ -u "$real" && "$(stat -f %u "$real")" == 0 ]] && return 0
   sudo -n -l "$bin" --help >/dev/null 2>&1 && return 0
-  die "$vm runs only isolated from this Mac and its network (tart --net-softnet), and softnet can't start as root without a password.
+  die "$vm runs only isolated from the local network (tart --net-softnet), and softnet can't start as root without a password.
   Installed: $(softnet --version 2>/dev/null | head -1) at $real
   A Homebrew upgrade of softnet changes that path: check whether softnet's version changed
   and, if so, edit the sudoers file to name the new one. As an admin, run
