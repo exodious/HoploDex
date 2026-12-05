@@ -45,9 +45,8 @@ npx wdio session close                             # also ends the launcher
 agent gets the same loop from the `wdio-session` skill
 (`.agents/skills/wdio-session/`, written by `npx wdio session skill
 --install .` from the installed `@wdio/session`, so rerun that after
-upgrading WebdriverIO; it isn't in `skills-lock.json`, which is the `skills`
-CLI's), which says to `open` a browser or a binary itself; the rules here
-override that:
+upgrading WebdriverIO), which says to `open` a browser or a binary itself;
+the rules here override that:
 
 - **Always `npm run session`.** Never `wdio session open tauri <app>` or
   `open <app>`: they launch the real binary outside the sandbox, on your real

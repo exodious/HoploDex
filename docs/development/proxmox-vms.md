@@ -30,10 +30,13 @@ FR-037, FR-038, FR-039). The sleep run turns the lock at a screen lock off,
 since GNOME locks the screen before the VM sleeps: only the lock at sleep can
 lock the app.
 
-Until [#354](https://github.com/exodious/HoploDex/issues/354) is fixed, the
-Linux log out fails its `after-logout` run: the app ends when GNOME's Xwayland
-does, with no signal, before it keeps the unsaved input. E2E's logind
-stand-ins can't show it.
+A Linux log out keeps the unsaved input both ways the app is installed: the
+native build registers with GNOME's session manager
+([#354](https://github.com/exodious/HoploDex/issues/354)), and the Flatpak,
+which can't reach it, uses the Inhibit portal's session monitor
+([#355](https://github.com/exodious/HoploDex/issues/355)). Without them the app
+ends when GNOME's Xwayland does, with no signal, before it keeps the input.
+E2E's logind stand-ins can't show it; only a real log out does.
 
 | VM | Event | How it is made | How the desktop comes back |
 |---|---|---|---|
