@@ -146,8 +146,9 @@ fn under_automount(path: &Path) -> bool {
         .any(|path| looks_up_automount(path, &by_name))
 }
 
-/// An automount map that mounts by name: where the table says it is, and the
-/// device its own folder is on, which tells it whatever spelling reaches it.
+/// An automount map that mounts by name, or a file system that does the same
+/// (AFS, a FUSE automounter): where the table says it is, and the device its
+/// own folder is on, which tells it whatever spelling reaches it.
 #[derive(Debug, PartialEq)]
 #[cfg_attr(not(unix), allow(dead_code))]
 struct MapByName {
@@ -156,7 +157,10 @@ struct MapByName {
 }
 
 /// The automount maps that mount by name, where the name looked up decides
-/// what gets mounted, read from the mount table at each check. A fixed mount
+/// what gets mounted or which server is asked, read from the mount table at
+/// each check: autofs maps ([`by_name_on_macos`], [`by_name_in_mountinfo`]),
+/// AFS (a dynamic root looks a cell up through DNS by its name) and the FUSE
+/// automounters in [`FUSE_BY_NAME`]. A fixed mount
 /// and a share already mounted stay allowed. Without the table, only
 /// [`AUTOMOUNT`] is refused.
 fn mounts_by_name(read: std::io::Result<Vec<MapByName>>) -> Vec<MapByName> {
@@ -172,7 +176,7 @@ fn mounts_by_name(read: std::io::Result<Vec<MapByName>>) -> Vec<MapByName> {
 /// Read as bytes, since a mount point needn't be UTF-8.
 #[cfg(target_os = "linux")]
 fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
-    Ok(indirect_in_mountinfo(&std::fs::read("/proc/self/mountinfo")?))
+    Ok(by_name_in_mountinfo(&std::fs::read("/proc/self/mountinfo")?))
 }
 
 /// macOS: the mounted file systems as the system last knew them
@@ -208,7 +212,7 @@ fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
             let [dev, _] = unsafe { std::mem::transmute::<libc::fsid_t, [i32; 2]>(mount.f_fsid) };
             // As `MetadataExt::dev` widens macOS's `i32` `st_dev`.
             let dev = dev as u64;
-            autofs_by_name(&field(&mount.f_fstypename), &field(&mount.f_mntfromname))
+            by_name_on_macos(&field(&mount.f_fstypename), &field(&mount.f_mntfromname))
                 .then_some((point, dev))
         })
         .flat_map(|(point, dev)| {
@@ -229,22 +233,33 @@ fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
     Ok(Vec::new())
 }
 
-/// macOS: whether a mount of type `kind` from `from` is an automount map that
-/// mounts by name. Its table can't tell an indirect map from a direct one, so
-/// every autofs map counts but `-static`, the fstab entries' (`/-  -static` in
+/// The FUSE file systems that mount, or ask a server, by the name looked up
+/// (`/mnt/afuse/<host>`, smbnetfs's `/<host>/<share>`), told by their FUSE
+/// subtype (Linux's `fuse.<name>`) or, on macOS, by their default source, the
+/// program's name. Every other FUSE mount (the document portal, sshfs, rclone,
+/// gocryptfs, Cryptomator) is a fixed place.
+const FUSE_BY_NAME: &[&[u8]] = &[b"afuse", b"smbnetfs"];
+
+/// macOS: whether a mount of type `kind` from `from` mounts by name. Its
+/// table can't tell an indirect map from a direct one, so every autofs map
+/// counts but `-static`, the fstab entries' (`/-  -static` in
 /// `/etc/auto_master`); a direct map an administrator adds is refused too,
-/// for a page-named path only.
+/// for a page-named path only. All of AFS counts, as on Linux.
 #[cfg_attr(not(target_os = "macos"), allow(dead_code))]
-fn autofs_by_name(kind: &[u8], from: &[u8]) -> bool {
-    kind == b"autofs" && from != b"map -static"
+fn by_name_on_macos(kind: &[u8], from: &[u8]) -> bool {
+    (kind == b"autofs" && from != b"map -static")
+        || kind == b"afs"
+        || ([&b"macfuse"[..], b"osxfuse"].contains(&kind) && FUSE_BY_NAME.contains(&from))
 }
 
-/// Linux: the autofs mounts in `table` (`/proc/self/mountinfo`) marked
-/// `indirect`, such as `/smb` or a wildcard map. A `direct` map (an
-/// `x-systemd.automount` line in fstab included) and an `offset` inside a
-/// mounted map are fixed places.
+/// Linux: the mounts in `table` (`/proc/self/mountinfo`) that mount by name:
+/// the autofs mounts marked `indirect`, such as `/smb` or a wildcard map,
+/// every AFS mount (kAFS and OpenAFS are both `afs`, and the table doesn't
+/// say whether the client looks cells up by name), and the [`FUSE_BY_NAME`]
+/// subtypes. A `direct` map (an `x-systemd.automount` line in fstab included)
+/// and an `offset` inside a mounted map are fixed places.
 #[cfg(target_os = "linux")]
-fn indirect_in_mountinfo(table: &[u8]) -> Vec<MapByName> {
+fn by_name_in_mountinfo(table: &[u8]) -> Vec<MapByName> {
     use std::os::unix::ffi::OsStringExt;
     table
         .split(|byte| *byte == b'\n')
@@ -257,11 +272,11 @@ fn indirect_in_mountinfo(table: &[u8]) -> Vec<MapByName> {
             let point = fields.nth(1)?;
             let mut rest = fields.skip_while(|field| *field != b"-").skip(1);
             let (kind, options) = (rest.next()?, rest.nth(1)?);
-            (kind == b"autofs" && options.split(|byte| *byte == b',').any(|o| o == b"indirect"))
-                .then(|| MapByName {
-                    point: PathBuf::from(OsString::from_vec(unescaped(point))),
-                    dev,
-                })
+            let fuse = kind.strip_prefix(b"fuse.");
+            ((kind == b"autofs" && options.split(|byte| *byte == b',').any(|o| o == b"indirect"))
+                || kind == b"afs"
+                || fuse.is_some_and(|subtype| FUSE_BY_NAME.contains(&subtype)))
+            .then(|| MapByName { point: PathBuf::from(OsString::from_vec(unescaped(point))), dev })
         })
         .collect()
 }
@@ -771,35 +786,66 @@ mod tests {
             "49 1 0:44 / /mnt/nfs rw,relatime shared:34 - nfs4 server:/export rw,vers=4.2",
             "50 47 0:45 / /srv/media rw,relatime shared:35 - nfs4 server:/media rw,vers=4.2",
             "51 45 0:46 / /smb/host/share rw,relatime - autofs /etc/auto.smb rw,fd=7,pgrp=900,offset",
+            // AFS: kAFS's dynamic root and a volume mounted in it, and OpenAFS.
+            "52 1 0:50 / /afs rw,relatime shared:40 - afs none rw,dyn",
+            "53 52 0:51 / /afs/example.org rw,relatime - afs %example.org:root.cell. rw",
+            "54 1 0:52 / /mnt/openafs rw,relatime - afs AFS rw",
+            // FUSE automounters, told by their subtype.
+            "55 1 0:53 / /mnt/afuse rw,nosuid,nodev,relatime - fuse.afuse afuse rw,user_id=1000,group_id=1000",
+            "56 1 0:54 / /mnt/smbnet rw,nosuid,nodev,relatime - fuse.smbnetfs smbnetfs rw,user_id=1000,group_id=1000",
+            // Ordinary FUSE mounts: the document portal, sshfs, rclone,
+            // gocryptfs, Cryptomator, and one with no subtype.
+            "57 30 0:55 / /run/user/1000/doc rw,nosuid,nodev,relatime shared:331 - fuse.portal portal rw,user_id=1000,group_id=1000",
+            "58 1 0:56 / /mnt/ssh rw,nosuid,nodev,relatime - fuse.sshfs user@host:/data rw,user_id=1000,group_id=1000",
+            "59 1 0:57 / /mnt/rclone rw,nosuid,nodev,relatime - fuse.rclone remote: rw,user_id=1000,group_id=1000",
+            "60 1 0:58 / /mnt/vault rw,nosuid,nodev,relatime - fuse.gocryptfs /home/u/cipher rw,user_id=1000,group_id=1000",
+            "61 1 0:59 / /mnt/crypto rw,nosuid,nodev,relatime - fuse.cryptomator vault rw,user_id=1000,group_id=1000",
+            "62 1 0:60 / /mnt/plain rw,nosuid,nodev,relatime - fuse afuse rw,user_id=1000,group_id=1000",
             "garbage",
             "",
         ]
         .join("\n");
         let map =
             |point: &str, minor| MapByName { point: point.into(), dev: libc::makedev(0, minor) };
-        let found = [map("/smb", 40), map("/mnt/a wildcard\\map", 41)];
-        assert_eq!(indirect_in_mountinfo(table.as_bytes()), found);
+        let found = [
+            map("/smb", 40),
+            map("/mnt/a wildcard\\map", 41),
+            map("/afs", 50),
+            map("/afs/example.org", 51),
+            map("/mnt/openafs", 52),
+            map("/mnt/afuse", 53),
+            map("/mnt/smbnet", 54),
+        ];
+        assert_eq!(by_name_in_mountinfo(table.as_bytes()), found);
         // A mount point that isn't UTF-8, elsewhere or a map's own, loses nothing.
         let mut odd = b"60 1 0:47 / /mnt/caf\xe9 rw - ext4 /dev/sdb1 rw\n".to_vec();
         odd.extend_from_slice(table.as_bytes());
         odd.extend_from_slice(b"\n61 1 0:48 / /m\xff rw - autofs auto.x rw,indirect");
-        let read = indirect_in_mountinfo(&odd);
-        assert_eq!(read[..2], found);
+        let read = by_name_in_mountinfo(&odd);
+        assert_eq!(read[..found.len()], found);
         use std::os::unix::ffi::OsStrExt;
-        assert_eq!(read[2].point.as_os_str().as_bytes(), b"/m\xff");
+        assert_eq!(read[found.len()].point.as_os_str().as_bytes(), b"/m\xff");
         let unreadable = std::io::Error::from(std::io::ErrorKind::PermissionDenied);
         assert!(mounts_by_name(Err(unreadable)).is_empty());
     }
 
     #[test]
-    fn on_macos_every_autofs_map_but_the_fstab_entries_mounts_by_name() {
+    fn on_macos_every_autofs_map_but_the_fstab_entries_afs_and_fuse_automounters_mount_by_name() {
         for from in ["map auto_home", "map -hosts", "map -fstab", "map auto_smb", "map auto_direct"]
         {
-            assert!(autofs_by_name(b"autofs", from.as_bytes()), "{from}");
+            assert!(by_name_on_macos(b"autofs", from.as_bytes()), "{from}");
         }
-        assert!(!autofs_by_name(b"autofs", b"map -static"));
-        assert!(!autofs_by_name(b"nfs", b"server:/export"));
-        assert!(!autofs_by_name(b"smbfs", b"//user@server/share"));
+        assert!(!by_name_on_macos(b"autofs", b"map -static"));
+        assert!(!by_name_on_macos(b"nfs", b"server:/export"));
+        assert!(!by_name_on_macos(b"smbfs", b"//user@server/share"));
+        assert!(by_name_on_macos(b"afs", b"AFS"));
+        for kind in [&b"macfuse"[..], b"osxfuse"] {
+            assert!(by_name_on_macos(kind, b"afuse"));
+            assert!(by_name_on_macos(kind, b"smbnetfs"));
+            for from in [&b"user@host:/data"[..], b"rclone", b"gocryptfs", b"Cryptomator"] {
+                assert!(!by_name_on_macos(kind, from));
+            }
+        }
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
