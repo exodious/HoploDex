@@ -88,5 +88,6 @@ runs:
           [ "$try" != 3 ] || exit "$status"
         done
         quiet
-        sudo apt-get install -y --no-install-recommends "${packages[@]}"
+        # One stream, as in fetch: the runner may read stderr before stdout's stop.
+        sudo apt-get install -y --no-install-recommends "${packages[@]}" 2>&1
         resume

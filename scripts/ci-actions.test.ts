@@ -208,6 +208,7 @@ describeLinux("the apt action keeps apt's output from issuing workflow commands 
     stub(
       "apt-get",
       `echo "::warning::apt says $*"
+       echo "::warning::apt says on stderr $*" >&2
        if [[ " $* " == *" --download-only "* ]]; then [ ${downloadFails ? 1 : 0} = 0 ] || exit 100
        elif [ "$1" = install ]; then [ ${installFails ? 1 : 0} = 0 ] || exit 100; fi`,
     );
@@ -244,7 +245,8 @@ describeLinux("the apt action keeps apt's output from issuing workflow commands 
   it("runs every apt call with commands stopped, and only those", () => {
     const r = run(false, false);
     expect(r.status).toBe(0);
-    expect(r.lines.filter((l) => l.startsWith("::warning::apt says"))).toHaveLength(3);
+    // Each call's stdout and stderr line, both in the step's one stream.
+    expect(r.lines.filter((l) => l.startsWith("::warning::apt says"))).toHaveLength(6);
     check(r);
   });
 
