@@ -96,6 +96,33 @@ and catches the clicks. The tart VM and podman's VM together can need more
 memory than a host has; if so, run the dev container's checks on another
 computer.
 
+## The VM's network
+
+The VM runs only on [softnet](https://github.com/cirruslabs/softnet)'s
+isolated network (`tart run --net-softnet`), never tart's default shared
+one: the guest reaches the internet, which `setup`'s downloads and the
+builds need, but not the Mac host or anything else on its local network.
+The Mac still reaches the guest, so `sync`, `ssh`, `gui`, `fetch` and the
+rest work as before.
+
+softnet needs root to start, so the Mac needs, once, a sudoers rule that lets
+the account running the script start it without a password. `start` (and
+`setup`) checks for it and refuses to start the VM without it, printing the
+installed softnet version, its resolved path in Homebrew's Cellar and the
+line to put in `/etc/sudoers.d/tart-softnet`, which an admin writes with
+`sudo visudo -f /etc/sudoers.d/tart-softnet`:
+
+```text
+<user> ALL=(root) NOPASSWD: SETENV: /opt/homebrew/bin/softnet, /opt/homebrew/Cellar/softnet/<version>/bin/softnet
+```
+
+The rule names the version, so a Homebrew upgrade of softnet, which moves it
+to a new Cellar path, makes `start` refuse again: check whether softnet's
+version changed and edit the rule to name the new path. (softnet re-runs
+itself through `sudo` with its own path and environment, hence `SETENV` and
+both paths.) A root-owned softnet with the SUID bit, tart's other way, also
+passes the check.
+
 ## A real screen lock and log out, before a release
 
 The E2E suite sends the app the screen lock's notices, and a log out's quit

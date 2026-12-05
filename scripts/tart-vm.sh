@@ -158,8 +158,10 @@ admin_ssh() {
 
 wait_for_ssh() { # $1: user_ssh or admin_ssh, $2: login
   local ip i
-  ip="$(vm_ip)"
   for i in $(seq 1 60); do
+    # Asked each time: softnet gives the VM a new subnet at every start, and
+    # until its lease comes tart ip answers with the last run's address.
+    ip="$(vm_ip)"
     if "$1" "$2@$ip" true 2>/dev/null; then return 0; fi
     sleep 5
   done
@@ -404,9 +406,9 @@ cmd_setup() {
   start_vm "" "$mode"
   local ip disk_gb
   disk_gb="$(vm_disk)"
-  ip="$(vm_ip)"
-  say "waiting for SSH on $ip"
+  say "waiting for SSH"
   wait_for_ssh admin_ssh admin
+  ip="$(vm_ip)"
 
   say "configuring the VM as admin: user $user, sleep, Setup Assistant, auto-login"
   {
