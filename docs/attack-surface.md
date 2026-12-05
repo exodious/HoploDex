@@ -362,6 +362,7 @@ scanning finding.
   - Is every write location checked against `Reach` first? Can `HostPaths`' mapping of a Documents-portal path be steered outside the grants?
   - Does every chooser Rust opens but the import's files and the export's folder open GTK's own (`SandboxChooser`), which sees only the sandbox and makes no Documents-portal grant, so no grant is made where `Reach` can only refuse the path, leaving the portal to those two and the web view's file input for an attached photo or document?
   - Is the Secret portal used, and never the Secret Service?
+  - Is the Inhibit portal reached only by `listen_to_session_monitor` (`platform/linux.rs`, #355): one `CreateMonitor` with fixed tokens and no window, then `QueryEndResponse` for that monitor's session, with no inhibition taken and no permission beyond 011 research.md §4's table?
   - Does the web process match 011 research.md §9's arguments with the sandbox on?
   - Does the bundle carry only what `contents.mjs` allows?
 - **Accepted** ([011 research.md §20](../specs/011-flatpak/research.md)):
@@ -372,7 +373,7 @@ scanning finding.
   - The runtime ends with GNOME 51 (#129).
   - The `.flatpak` file is unsigned (#19).
 - **Rerun:** the Flatpak check (`docs/development/flatpak.md`, "The Flatpak check").
-- **Since:** 011; OpenURI for About's project pages #256.
+- **Since:** 011; OpenURI for About's project pages #256; the Inhibit portal's session monitor #355.
 
 ## single-instance: one running instance
 
