@@ -119,7 +119,7 @@ fn session_lock_from_its_own_path_is_reported() {
     let (sender, events) = channel();
     let connect = || Ok(zbus::blocking::Connection::from(bus.connect()));
 
-    assert!(spawn_on(connect(), connect(), sender), "the session's lock is supported");
+    assert!(spawn_on(connect(), connect(), false, sender), "the session's lock is supported");
 
     until_reported(&events, true, || emit_lock(&logind, true));
     until_reported(&events, false, || emit_lock(&logind, false));
@@ -145,5 +145,5 @@ fn no_session_and_no_screen_saver_is_unsupported() {
     .unwrap();
     let (sender, _events) = channel();
     let connect = || Ok(zbus::blocking::Connection::from(bus.connect()));
-    assert!(!spawn_on(connect(), connect(), sender));
+    assert!(!spawn_on(connect(), connect(), false, sender));
 }

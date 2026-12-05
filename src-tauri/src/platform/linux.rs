@@ -1,8 +1,10 @@
 //! Linux: logind on the system bus for sleep, shutdown and the session's
 //! lock, and on the session bus the ScreenSaver interfaces and GNOME's
 //! session manager, which tells its clients of a log out (003 research.md
-//! §14, #354). Each signal stream is read on its own thread.
+//! §14, #354), or inside the Flatpak the Inhibit portal's session monitor
+//! (#355). Each signal stream is read on its own thread.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -10,7 +12,7 @@ use std::thread;
 
 use zbus::blocking::fdo::DBusProxy;
 use zbus::blocking::{Connection, Proxy};
-use zbus::zvariant::{OwnedFd, OwnedObjectPath};
+use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
 use super::{Ack, SystemEvent};
 
@@ -33,16 +35,28 @@ const SESSION_MANAGER_PATH: &str = "/org/gnome/SessionManager";
 const SESSION_CLIENT: &str = "org.gnome.SessionManager.ClientPrivate";
 const APP_ID: &str = "io.github.exodious.HoploDex";
 
+/// The Inhibit portal, whose session monitor reaches the Flatpak (#355).
+const PORTAL: &str = "org.freedesktop.portal.Desktop";
+const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
+const PORTAL_INHIBIT: &str = "org.freedesktop.portal.Inhibit";
+/// The monitor's `session-state` when the session is about to end.
+const QUERY_END: u32 = 2;
+/// The monitor's request and session tokens.
+const MONITOR_TOKEN: &str = "hoplodex_session_monitor";
+
 /// Starts the listeners. Returns whether a screen lock can be reported: the
 /// logind session object or a ScreenSaver interface is reachable now.
 pub fn spawn(sender: Sender<SystemEvent>) -> bool {
-    spawn_on(Connection::system(), Connection::session(), sender)
+    let in_flatpak = std::path::Path::new(crate::services::sandbox::FLATPAK_INFO).exists();
+    spawn_on(Connection::system(), Connection::session(), in_flatpak, sender)
 }
 
-/// [`spawn`] on the given system and session buses.
+/// [`spawn`] on the given system and session buses, as inside the Flatpak or
+/// not.
 pub fn spawn_on(
     system: zbus::Result<Connection>,
     session: zbus::Result<Connection>,
+    in_flatpak: bool,
     sender: Sender<SystemEvent>,
 ) -> bool {
     // Several sources report the same lock; only a change is sent on.
@@ -61,7 +75,11 @@ pub fn spawn_on(
             for (name, path) in SCREENSAVERS {
                 supported |= listen_to_screensaver(&session, name, path, &sender, &locked);
             }
-            listen_to_session_manager(&session, sender.clone());
+            if in_flatpak {
+                listen_to_session_monitor(&session, sender.clone());
+            } else {
+                listen_to_session_manager(&session, sender.clone());
+            }
         }
         Err(err) => log::warn!("no session bus, so no screensaver notices: {err}"),
     }
@@ -237,8 +255,9 @@ fn listen_to_screensaver(
 /// database as a shutdown does (003 FR-039), and the log out waits for the
 /// answer, sent once the close is done (the event's ack). `QueryEndSession` is
 /// let through at once: the log out can still be canceled then. Nothing
-/// happens where no session manager owns the name (another desktop, or inside
-/// the Flatpak, whose bus doesn't show it).
+/// happens where no session manager owns the name (another desktop). Inside
+/// the Flatpak, whose bus doesn't show it, the portal's session monitor is
+/// used instead ([`listen_to_session_monitor`]).
 fn listen_to_session_manager(session: &Connection, sender: Sender<SystemEvent>) {
     let owned = DBusProxy::new(session)
         .and_then(|bus| Ok(bus.name_has_owner(SESSION_MANAGER.try_into()?)?))
@@ -293,6 +312,64 @@ fn listen_to_session_manager(session: &Connection, sender: Sender<SystemEvent>) 
 fn respond_to_end_session(client: &Proxy<'_>) {
     if let Err(err) = client.call_method("EndSessionResponse", &(true, "")) {
         log::warn!("could not answer the session manager: {err}");
+    }
+}
+
+/// The Inhibit portal's session monitor, inside the Flatpak, whose bus doesn't
+/// show GNOME's session manager (#355). Its `StateChanged` with the session
+/// about to end closes the database as a shutdown does (003 FR-039), then
+/// answers `QueryEndResponse` (the event's ack). The portal's backend doesn't
+/// wait for that answer, so this is the last notice before the session's
+/// display goes; a log out another app then cancels still leaves HoploDex
+/// closed, its input kept for the next open.
+fn listen_to_session_monitor(session: &Connection, sender: Sender<SystemEvent>) {
+    let session = session.clone();
+    let spawned = thread::Builder::new().name("session-monitor".into()).spawn(move || {
+        let portal = match Proxy::new(&session, PORTAL, PORTAL_PATH, PORTAL_INHIBIT) {
+            Ok(portal) => portal,
+            Err(err) => return log::warn!("no Inhibit portal, so no log out notice: {err}"),
+        };
+        // Subscribed first, so no state is missed once the monitor exists.
+        let signals = match portal.receive_signal("StateChanged") {
+            Ok(signals) => signals,
+            Err(err) => return log::warn!("could not listen to the Inhibit portal: {err}"),
+        };
+        // xdg-desktop-portal aborts on a monitor with no session token (1.21:
+        // `xdp_session_initable_init`'s assertion), taking every app's
+        // portal requests with it. One monitor per process, so fixed tokens.
+        let options: HashMap<&str, Value<'_>> = HashMap::from([
+            ("handle_token", Value::from(MONITOR_TOKEN)),
+            ("session_handle_token", Value::from(MONITOR_TOKEN)),
+        ]);
+        if let Err(err) = portal.call::<_, _, OwnedObjectPath>("CreateMonitor", &("", options)) {
+            return log::warn!("could not monitor the session through the portal: {err}");
+        }
+        for message in signals {
+            let Ok((handle, state)) =
+                message.body().deserialize::<(OwnedObjectPath, HashMap<String, OwnedValue>)>()
+            else {
+                continue;
+            };
+            let query_end = state
+                .get("session-state")
+                .and_then(|value| u32::try_from(value).ok())
+                .is_some_and(|state| state == QUERY_END);
+            if !query_end {
+                continue;
+            }
+            let portal = portal.clone();
+            let ack = Ack::new(move || {
+                if let Err(err) = portal.call_method("QueryEndResponse", &(handle,)) {
+                    log::warn!("could not answer the Inhibit portal: {err}");
+                }
+            });
+            if sender.send(SystemEvent::WillShutDown { ack }).is_err() {
+                return;
+            }
+        }
+    });
+    if let Err(err) = spawned {
+        log::error!("could not start the session monitor listener: {err}");
     }
 }
 
