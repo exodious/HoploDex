@@ -325,7 +325,7 @@ fn the_cartridges_import_sample_shows_each_part_of_the_report() {
 
     let result = import("import-cartridges.csv");
     assert_eq!(result.imported_count, 3, "{:?}", result.row_errors);
-    assert_eq!(result.row_errors.iter().map(|e| e.row).collect::<Vec<_>>(), [4, 5, 6]);
+    assert_eq!(result.row_errors.iter().map(|e| e.row).collect::<Vec<_>>(), [5, 6, 7]);
     assert_eq!(result.derived_calibers.len(), 2);
     assert_eq!(result.snapped_values.len(), 2, "{:?}", result.snapped_values);
 
@@ -339,7 +339,7 @@ fn the_cartridges_import_sample_shows_each_part_of_the_report() {
 
     let errors = import("import-registration-errors.csv");
     assert_eq!(errors.imported_count, 0, "{:?}", errors.row_errors);
-    assert_eq!(errors.row_errors.iter().map(|e| e.row).collect::<Vec<_>>(), [1, 2, 3, 4, 5]);
+    assert_eq!(errors.row_errors.iter().map(|e| e.row).collect::<Vec<_>>(), [2, 3, 4, 5, 6]);
     // A Suppressor's caliber isn't worked out from its rated cartridge.
     assert_eq!(
         errors.row_errors[4].message,
@@ -418,7 +418,7 @@ fn the_accessory_import_samples_show_each_part_of_the_report() {
     assert_eq!(warnings.imported_count, 7, "{:?}", warnings.row_errors);
     assert_eq!(
         warnings.warnings.iter().map(|w| w.row).collect::<Vec<_>>(),
-        [1, 3, 4, 6, 7],
+        [2, 4, 5, 7, 8],
         "{:?}",
         warnings.warnings
     );
@@ -429,7 +429,7 @@ fn the_accessory_import_samples_show_each_part_of_the_report() {
     assert_eq!(errors.imported_count, 2, "{:?}", errors.row_errors);
     assert_eq!(
         errors.row_errors.iter().map(|e| e.row).collect::<Vec<_>>(),
-        [1, 2, 3, 4, 5, 6, 7, 9, 10]
+        [2, 3, 4, 5, 6, 7, 8, 10, 11]
     );
 
     let db = fresh();
@@ -475,14 +475,14 @@ fn the_policy_import_samples_show_each_part_of_the_report() {
         .collect();
     assert_eq!(
         errors,
-        [("policies".to_owned(), 4), ("firearms".to_owned(), 2)],
+        [("policies".to_owned(), 5), ("firearms".to_owned(), 3)],
         "{:?}",
         result.row_errors
     );
-    assert!(result.row_errors[1].message.contains("(Policies, row 4)"), "{:?}", result.row_errors);
+    assert!(result.row_errors[1].message.contains("(Policies, row 5)"), "{:?}", result.row_errors);
     assert_eq!((result.imported_count, result.imported_policy_count), (3, 2));
     assert_eq!(result.conflicts.len(), 1);
-    assert_eq!(result.conflicts[0].row, 3);
+    assert_eq!(result.conflicts[0].row, 4);
     assert!(!result.conflicts[0].duplicate_allowed);
     let scheduled: Option<String> = db
         .conn

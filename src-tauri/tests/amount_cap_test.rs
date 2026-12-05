@@ -240,20 +240,20 @@ fn an_imported_row_over_the_cap_is_a_row_error_and_one_at_the_cap_imports() {
     let at = |table: &str, row: u64| -> Vec<&String> {
         errors.iter().filter(|(t, r, _)| t == table && *r == row).map(|(_, _, m)| m).collect()
     };
-    assert!(at("firearms", 1).is_empty());
+    assert!(at("firearms", 2).is_empty());
     assert!(
-        at("firearms", 2)[0].contains("estimated_value") && at("firearms", 2)[0].contains(TOO_MUCH)
+        at("firearms", 3)[0].contains("estimated_value") && at("firearms", 3)[0].contains(TOO_MUCH)
     );
     assert!(
-        at("firearms", 3)[0].contains("acquisition_price")
-            && at("firearms", 3)[0].contains(TOO_MUCH)
+        at("firearms", 4)[0].contains("acquisition_price")
+            && at("firearms", 4)[0].contains(TOO_MUCH)
     );
-    assert!(at("firearms", 4)[0].contains("estimated_value"));
-    assert!(at("accessories", 1).is_empty());
-    assert!(at("accessories", 2)[0].contains("scheduled_coverage_amount"));
+    assert!(at("firearms", 5)[0].contains("estimated_value"));
+    assert!(at("accessories", 2).is_empty());
+    assert!(at("accessories", 3)[0].contains("scheduled_coverage_amount"));
     assert!(
-        at("accessories", 3)[0].contains("estimated_value")
-            && at("accessories", 3)[0].contains(TOO_MUCH)
+        at("accessories", 4)[0].contains("estimated_value")
+            && at("accessories", 4)[0].contains(TOO_MUCH)
     );
 
     let listing = firearm_ops::list_firearms(&db.conn, &Default::default()).unwrap();

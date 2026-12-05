@@ -157,7 +157,8 @@ impl ImportTable {
 #[serde(rename_all = "camelCase")]
 pub struct RowError {
     pub table: ImportTable,
-    /// Numbered within its table, from 1.
+    /// The row's number in its sheet, as a spreadsheet tool shows it, the
+    /// header's row counted (issue #360).
     pub row: usize,
     pub message: String,
 }
@@ -3840,7 +3841,7 @@ pub mod ops {
             // find the locations this import made, and notes come with a name only
             // here.
             let mut location_names = HashSet::new();
-            for (index, raw) in location_rows.iter().enumerate() {
+            for raw in &location_rows {
                 if is_canceled() {
                     return Err(batch.stop());
                 }
@@ -3850,7 +3851,7 @@ pub mod ops {
                         other => Ok(other),
                     });
                 let result = result.map_err(|e| batch.end_on(e))?;
-                run.land_location(index + 1, result).map_err(|e| batch.end_on(e))?;
+                run.land_location(raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
                 on_progress(done, total);
@@ -3859,7 +3860,7 @@ pub mod ops {
             // 016 FR-011: the policies first, so the other tables' rows find the
             // policies this import created or matched.
             let mut policies = PolicyNames::new();
-            for (index, raw) in policy_rows.iter().enumerate() {
+            for raw in &policy_rows {
                 if is_canceled() {
                     return Err(batch.stop());
                 }
@@ -3869,37 +3870,36 @@ pub mod ops {
                         Target::Policy(id) => Some(PolicyOutcome::Policy(id)),
                         Target::Record(_) => None,
                     },
-                    Err(Fail::Row(_)) => Some(PolicyOutcome::Failed(index + 1)),
+                    Err(Fail::Row(_)) => Some(PolicyOutcome::Failed(raw.row)),
                     Err(Fail::Fatal(_)) => None,
                 };
                 if let Some(outcome) = outcome {
                     note_policy(&mut policies, raw.name.as_deref(), outcome);
                 }
-                run.land(ImportTable::Policies, index + 1, result).map_err(|e| batch.end_on(e))?;
+                run.land(ImportTable::Policies, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
                 on_progress(done, total);
             }
-            for (index, raw) in firearm_rows.iter().enumerate() {
+            for raw in &firearm_rows {
                 if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result = batch
                     .import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
-                run.land(ImportTable::Firearms, index + 1, result).map_err(|e| batch.end_on(e))?;
+                run.land(ImportTable::Firearms, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
                 on_progress(done, total);
             }
-            for (index, raw) in accessory_rows.iter().enumerate() {
+            for raw in &accessory_rows {
                 if is_canceled() {
                     return Err(batch.stop());
                 }
                 let result = batch.import_row(|| {
                     import_accessory_row(conn, &snapping, &policies, raw, &run.seen)
                 });
-                run.land(ImportTable::Accessories, index + 1, result)
-                    .map_err(|e| batch.end_on(e))?;
+                run.land(ImportTable::Accessories, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
                 on_progress(done, total);
