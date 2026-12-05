@@ -33,8 +33,8 @@ use std::time::{Duration, Instant};
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
-use hoplodex_lib::commands::import_export::ImportFile;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
+use hoplodex_lib::commands::import_export::{ImportFile, ImportSessionStore, RowError};
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::services::import_reader::limits::{ImportLimit, MAX_ROWS};
 use hoplodex_lib::services::import_reader::read_files;
@@ -889,4 +889,85 @@ fn each_helper_that_fails_to_start_is_logged_once_with_its_cause() {
     let helpers: Vec<&str> = failures.iter().map(|(helper, _)| *helper).collect();
     assert_eq!(helpers, ["--render-helper", IMPORT_HELPER], "{stderr}");
     assert!(failures.iter().all(|(_, cause)| !cause.is_empty()), "{stderr}");
+}
+
+// ------------------------------------------------------ the rows' numbers
+
+/// Each table's header, and a row that fails to import under it.
+const FAILING: [(&str, &str, &str); 4] = [
+    ("firearms", "firearm_type", "Nonsense"),
+    ("accessories", "kind", "Nonsense"),
+    ("policies", "policy_number,insurance_company", ",Acme"),
+    ("storagelocations", "storage_location_name,storage_location_notes", ",Hall"),
+];
+
+/// The rows the import reports problems in, by table, in the order reported.
+fn rows_with_problems(tables: Vec<ReadTable>) -> Vec<(String, usize)> {
+    let db = TestDb::new();
+    let result = import_export_ops::import_collection(
+        &db.conn,
+        tables,
+        &ImportSessionStore::new(),
+        &mut |_, _| {},
+    )
+    .unwrap();
+    let table = |e: &RowError| serde_json::to_value(e.table).unwrap().as_str().unwrap().to_owned();
+    result.row_errors.iter().map(|e| (table(e), e.row)).collect()
+}
+
+/// Issue #360: a problem names the row the spreadsheet tool shows it in,
+/// the header's row counted, in a workbook whose header is not its first row
+/// and that has an empty row between its rows.
+#[test]
+fn a_workbooks_problem_is_reported_at_the_row_its_sheet_shows() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("rows.xlsx");
+    let mut workbook = rust_xlsxwriter::Workbook::new();
+    for (name, header, failing) in FAILING {
+        let sheet = workbook.add_worksheet().set_name(name).unwrap();
+        // Rows 1 and 2 are empty; the header is row 3 (index 2).
+        for (row, line) in [(2, header), (3, failing), (5, failing)] {
+            for (column, cell) in line.split(',').enumerate() {
+                if !cell.is_empty() {
+                    sheet.write_string(row, column as u16, cell).unwrap();
+                }
+            }
+        }
+    }
+    workbook.save(&path).unwrap();
+
+    let found = rows_with_problems(read(&[import_file(&path)]).unwrap());
+
+    let mut expected = Vec::new();
+    for table in ["storagelocations", "policies", "firearms", "accessories"] {
+        // Row 5 is empty, and a row with nothing in it is a problem too.
+        expected.extend([4, 5, 6].map(|row| (table.to_owned(), row)));
+    }
+    assert_eq!(found, expected);
+}
+
+/// Issue #360: as in a workbook, in a CSV file whose blank lines a
+/// spreadsheet tool shows as rows, and whose cell holds a line break, with
+/// either line ending.
+#[test]
+fn a_csv_files_problem_is_reported_at_the_row_its_sheet_shows() {
+    let _serial = serial();
+    let dir = TempDir::new().unwrap();
+    for (name, header, failing) in FAILING {
+        // The last cell of the second failing row breaks across two lines.
+        let (before, last) = failing.rsplit_once(',').map_or(("", failing), |(b, l)| (b, l));
+        let comma = if failing.contains(',') { "," } else { "" };
+        let broken = format!("{before}{comma}\"{}\n{}\"", &last[..1], &last[1..]);
+        for end in ["\n", "\r\n"] {
+            let path = dir.path().join(format!("{name}.csv"));
+            let lines = ["", header, failing, "", "", &broken, failing];
+            std::fs::write(&path, lines.join(end) + end).unwrap();
+
+            let found = rows_with_problems(read(&[import_file(&path)]).unwrap());
+
+            let expected: Vec<_> = [3, 6, 7].map(|row| (name.to_owned(), row)).into();
+            assert_eq!(found, expected, "{name}, {end:?}");
+        }
+    }
 }

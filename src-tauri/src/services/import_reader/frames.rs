@@ -56,6 +56,10 @@ pub enum FromHelper {
     /// Up to [`MAX_BATCH_ROWS`] rows, the header row first in a sheet's first
     /// batch.
     Rows(Vec<Vec<String>>),
+    /// Issue #360: this many rows of the sheet before the next row are not
+    /// sent (an XLSX sheet's empty rows above its header, a CSV's blank
+    /// lines), so the parent still numbers each row as the sheet does.
+    Skip(u32),
     /// The file was read to its end within every limit.
     Finished,
     /// The file passed a limit.
@@ -74,6 +78,7 @@ const ROWS: u8 = 0x13;
 const FINISHED: u8 = 0x14;
 const REFUSED: u8 = 0x15;
 const UNREADABLE: u8 = 0x16;
+const SKIP: u8 = 0x17;
 
 fn send(w: &mut impl Write, tag: u8, payload: &[u8]) -> io::Result<()> {
     write_frame(w, tag, payload, MAX_IMPORT_FRAME)
@@ -225,6 +230,7 @@ pub fn write_from_helper(w: &mut impl Write, frame: &FromHelper) -> io::Result<(
             send(w, SHEET, &payload)
         }
         FromHelper::Rows(rows) => write_rows(w, rows),
+        FromHelper::Skip(n) => send(w, SKIP, &n.to_be_bytes()),
         FromHelper::Finished => send(w, FINISHED, &[]),
         FromHelper::Refused { limit, sheet } => {
             let mut payload = vec![limit_code(*limit)];
@@ -276,6 +282,11 @@ pub fn read_from_helper(r: &mut impl Read) -> io::Result<Option<FromHelper>> {
             }
             take.done()?;
             FromHelper::Rows(rows)
+        }
+        SKIP => {
+            let n = take.u32()?;
+            take.done()?;
+            FromHelper::Skip(n as u32)
         }
         FINISHED => {
             take.done()?;
@@ -341,6 +352,7 @@ mod tests {
         from_helper_round_trip(FromHelper::Progress { done: 12, total: u64::MAX });
         from_helper_round_trip(FromHelper::Sheet { name: "Sheet \"3\" \u{1F52B}".into() });
         from_helper_round_trip(FromHelper::Rows(Vec::new()));
+        from_helper_round_trip(FromHelper::Skip(u32::MAX));
         from_helper_round_trip(FromHelper::Rows(vec![
             vec!["a".into(), String::new(), "\u{1F52B}\n,\"".into()],
             Vec::new(),

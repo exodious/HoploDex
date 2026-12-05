@@ -296,7 +296,7 @@ fn a_duplicate_nickname_is_a_row_error() {
 
     assert_eq!(result.imported_count, 1);
     let rows: Vec<_> = result.row_errors.iter().map(|e| e.row).collect();
-    assert_eq!(rows, vec![1, 3]);
+    assert_eq!(rows, vec![2, 4]);
     assert!(result.row_errors[0].message.to_lowercase().contains("nickname"));
 }
 

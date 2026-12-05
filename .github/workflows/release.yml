@@ -152,6 +152,7 @@ jobs:
           persist-credentials: false
       - name: Install Linux packages
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: build
       - uses: ./.github/actions/setup
@@ -183,6 +184,7 @@ jobs:
           persist-credentials: false
       - name: Install Linux packages
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: build e2e
       - uses: ./.github/actions/setup

@@ -325,14 +325,14 @@ fn a_time_or_a_duration_is_no_date_and_a_date_cell_elsewhere_is_its_date_as_text
 
     let result = import(&db, &[&path]).unwrap();
     let not_a_date = "acquisition_date: Acquisition date must be a date in YYYY-MM-DD format.";
-    assert_eq!(messages_for(&result.row_errors, "firearms", 1), [not_a_date]);
     assert_eq!(messages_for(&result.row_errors, "firearms", 2), [not_a_date]);
+    assert_eq!(messages_for(&result.row_errors, "firearms", 3), [not_a_date]);
     assert_eq!(
-        messages_for(&result.row_errors, "firearms", 4),
+        messages_for(&result.row_errors, "firearms", 5),
         ["estimated_value: \"2024-03-01\" is not a whole-dollar amount"]
     );
     assert_eq!(
-        messages_for(&result.row_errors, "firearms", 5),
+        messages_for(&result.row_errors, "firearms", 6),
         ["acquisition_date: Acquisition date can't be in the future."]
     );
     assert_eq!(result.imported_count, 1, "{:?}", result.row_errors);
@@ -637,25 +637,25 @@ fn an_ambiguous_date_or_a_short_year_fails_its_row_in_every_date_column() {
     let firearm_columns = ["acquisition_date", "disposition_date", "registration_approved"];
     for (index, column) in firearm_columns.iter().enumerate() {
         assert_eq!(
-            messages_for(&result.row_errors, "firearms", index as u64 + 1),
+            messages_for(&result.row_errors, "firearms", index as u64 + 2),
             [could_be(column)]
         );
         assert_eq!(
-            messages_for(&result.row_errors, "firearms", index as u64 + 4),
+            messages_for(&result.row_errors, "firearms", index as u64 + 5),
             [two_digit(column)]
         );
     }
     assert_eq!(
-        messages_for(&result.row_errors, "firearms", 9),
+        messages_for(&result.row_errors, "firearms", 10),
         ["acquisition_date: Acquisition date must be a date in YYYY-MM-DD format."]
     );
     for (index, column) in ["acquisition_date", "disposition_date"].iter().enumerate() {
         assert_eq!(
-            messages_for(&result.row_errors, "accessories", index as u64 + 1),
+            messages_for(&result.row_errors, "accessories", index as u64 + 2),
             [could_be(column)]
         );
         assert_eq!(
-            messages_for(&result.row_errors, "accessories", index as u64 + 3),
+            messages_for(&result.row_errors, "accessories", index as u64 + 4),
             [two_digit(column)]
         );
     }
@@ -668,7 +668,7 @@ fn an_ambiguous_date_or_a_short_year_fails_its_row_in_every_date_column() {
     .enumerate()
     {
         assert_eq!(
-            messages_for(&result.row_errors, "accessories", row as u64 + 5),
+            messages_for(&result.row_errors, "accessories", row as u64 + 6),
             [format!(
                 "{column}: {value} has a three-digit year. \
                  Write the year in full, as in 2024-03-01."

@@ -196,6 +196,8 @@ a type byte, a 32-bit big-endian length, the payload).
 | helper → parent | `Refused` | `limit: ImportLimit`, `sheet: Option<String>` |
 | helper → parent | `Unreadable` | none (the reason is never shown; nothing from the file is logged) |
 
+_Amended 2026-12-04: a helper → parent `Skip` frame (`n: u32`) says that many rows of the sheet before the next row are not sent (an XLSX sheet's empty rows above its header, a CSV file's blank lines), so the parent numbers each row as the sheet does ([#360](https://github.com/exodious/HoploDex/issues/360))._
+
 The parent sends one file per helper. An import of two files starts the
 helper twice, one after the other, and refuses the whole import if either
 file is refused (FR-006).

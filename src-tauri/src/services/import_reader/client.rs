@@ -205,6 +205,13 @@ impl Sheets {
                 self.sheets.push((Some(name), TableReader::new()));
                 self.rows = 0;
             }
+            FromHelper::Skip(n) => {
+                if self.sheets.is_empty() {
+                    self.sheets.push((None, TableReader::new()));
+                }
+                let (_, table) = self.sheets.last_mut().expect("a sheet was pushed");
+                table.skip(n as usize);
+            }
             FromHelper::Rows(rows) => {
                 if self.sheets.is_empty() {
                     // A CSV is one sheet with no name.

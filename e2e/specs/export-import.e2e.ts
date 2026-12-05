@@ -183,7 +183,7 @@ describe("001 US5 - Export and Import Records (was us5-export-import)", () => {
     await importFile(preparedPath);
     expect(await tally("added")).toBe(1);
     expect(await tally("failed")).toBe(1);
-    await expect($(".hd-row-errors").$("li*=Firearms, row 1")).toExist();
+    await expect($(".hd-row-errors").$("li*=Firearms, row 2")).toExist();
     await clickButton("Done");
     await search("ImportE2ESig");
     expect(await listedNames()).toContain("ImportE2ESig P226");
@@ -785,8 +785,8 @@ describe("018 US4 - An Ambiguous Written Date Is Never Guessed Silently", () => 
     expect(await tally("added")).toBe(0);
     expect(await tally("failed")).toBe(2);
     expect(await sectionItems("Rows that couldn’t be imported")).toEqual([
-      "Firearms, row 1acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04.",
-      "Firearms, row 2acquisition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01.",
+      "Firearms, row 2acquisition_date: 03/04/2024 could be 3 April 2024 or March 4, 2024. Write it as 2024-04-03 or 2024-03-04.",
+      "Firearms, row 3acquisition_date: 3/1/24 has a two-digit year. Write the year in full, as in 2024-03-01.",
     ]);
     await clickButton("Done");
   });
@@ -856,7 +856,7 @@ async function importFiles(...files: string[]) {
   await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
 }
 
-/** The choices offered on the conflict row at `place` ("Policies, row 1"). */
+/** The choices offered on the conflict row at `place` ("Policies, row 2"). */
 async function choicesFor(place: string): Promise<string[]> {
   return browser.execute((wanted: string) => {
     const row = [...document.querySelectorAll(".hd-conflicts tbody tr")].find(
@@ -868,7 +868,7 @@ async function choicesFor(place: string): Promise<string[]> {
   }, place);
 }
 
-/** The place ("Policies, row 2") of the conflict row naming `name`. */
+/** The place ("Policies, row 3") of the conflict row naming `name`. */
 async function placeOf(name: string): Promise<string> {
   const place = await browser.execute((wanted: string) => {
     const row = [...document.querySelectorAll(".hd-conflicts tbody tr")].find(
@@ -994,13 +994,13 @@ describe("016 US2 - Bring Edited Policies Back", () => {
     await importFiles(edited);
     expect(await tally("added")).toBe(0);
     expect(await tally("need a decision")).toBe(2);
-    for (const place of ["Policies, row 1", "Policies, row 2"]) {
+    for (const place of ["Policies, row 2", "Policies, row 3"]) {
       expect(await choicesFor(place)).toEqual(["Keep existing", "Replace existing"]);
     }
     // Saved only in a run with --screenshots (016 contracts/ui.md §3).
     await shot("016-import-policy-conflicts", { fullPage: true });
     const riderRow = await placeOf("PolE2E Rider");
-    const blanketRow = riderRow === "Policies, row 1" ? "Policies, row 2" : "Policies, row 1";
+    const blanketRow = riderRow === "Policies, row 2" ? "Policies, row 3" : "Policies, row 2";
     await decide(riderRow, "Replace existing");
     await decide(blanketRow, "Keep existing");
     await clickButton("Apply decisions");
@@ -1113,7 +1113,7 @@ describe("016 US4 - Bad Policy Rows Fail Cleanly", () => {
     ).toExist();
     await expect(
       errors.$(
-        "li*=BadE2E Rider wasn't imported (Policies, row 1), so this firearm wasn't either.",
+        "li*=BadE2E Rider wasn't imported (Policies, row 2), so this firearm wasn't either.",
       ),
     ).toExist();
     await clickButton("Done");

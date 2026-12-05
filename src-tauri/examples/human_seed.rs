@@ -1384,15 +1384,16 @@ fn write_date_and_sheet_import_samples(dir: &Path, firearm_row: &RowBuilder) {
 
 /// 016 US1, US2, US4: the policy table. Pick the two files together:
 /// - `import-policies.csv`: every policy column is filled across its rows.
-///   - Row 1: a new blanket policy, dated clear of the seeded blankets.
-///   - Row 2: a new schedule-only policy.
-///   - Row 3: the seeded "Collector Schedule" by name, in other case, with a
+///   Rows by the sheet's numbers, the header being row 1 (issue #360):
+///   - Row 2: a new blanket policy, dated clear of the seeded blankets.
+///   - Row 3: a new schedule-only policy.
+///   - Row 4: the seeded "Collector Schedule" by name, in other case, with a
 ///     new agent contact, which is a decision to keep or replace (two
 ///     choices only).
-///   - Row 4: a policy without its policy number, which fails.
+///   - Row 5: a policy without its policy number, which fails.
 /// - `import-policies-firearms.csv`:
-///   - Row 1: a firearm scheduled under row 2's new policy.
-///   - Row 2: a firearm naming row 4's policy, which fails naming that row.
+///   - Row 2: a firearm scheduled under row 3's new policy.
+///   - Row 3: a firearm naming row 5's policy, which fails naming that row.
 fn write_policy_import_samples(dir: &Path, firearm_row: &RowBuilder) {
     let row = |cells: &[(&str, &str)]| -> Vec<String> {
         for (name, _) in cells {

@@ -15,7 +15,8 @@ It prints each step as it starts and stops at the first one that fails,
 naming it:
 
 1. Installs the GNOME 51 runtime and SDK and the two SDK extensions (Rust and
-   Node) from Flathub, only the ones missing (network).
+   Node) from Flathub, only the ones missing (network; a failed download is
+   tried again, as every Flathub download here is: [CI](ci.md)).
 2. `flatpak-builder --download-only` fetches every source the manifest names
    (network): the checkout, and the crates and npm packages in
    `flatpak/cargo-sources.json` and `flatpak/node-sources.json`.

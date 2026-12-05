@@ -101,7 +101,8 @@ export interface ImportProgress {
   total: number;
 }
 
-/** Which table a report entry's row is in; `row` counts within it. */
+/** Which table a report entry's row is in; `row` is its number in that table's
+ * sheet, as a spreadsheet tool shows it, the header's row counted (issue #360). */
 export type ImportTable = "firearms" | "accessories" | "policies" | "storagelocations";
 
 export interface RowError {

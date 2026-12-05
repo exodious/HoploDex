@@ -167,13 +167,17 @@ impl StorageLocationExportRow {
 /// One raw storage location row, as [`RawPolicyRow`] is one raw policy row.
 #[derive(Debug, Clone, Default)]
 pub struct RawStorageLocationRow {
+    /// Issue #360: the row's number in its sheet, as a spreadsheet tool shows
+    /// it: the header's row and every row above it counted, from 1.
+    pub row: usize,
     pub name: Option<String>,
     pub notes: Option<String>,
 }
 
 impl RawStorageLocationRow {
-    fn from_cells(mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells) -> Self {
         Self {
+            row,
             name: cells.take("storage_location_name"),
             notes: cells.take("storage_location_notes"),
         }
@@ -434,6 +438,9 @@ impl PolicyExportRow {
 /// deliberately omitted: ignored on import per 001 FR-019 and 025 FR-006.
 #[derive(Debug, Clone, Default)]
 pub struct RawImportRow {
+    /// Issue #360: the row's number in its sheet, as a spreadsheet tool shows
+    /// it: the header's row and every row above it counted, from 1.
+    pub row: usize,
     /// 006 FR-022: the identifier cell, as found
     /// (trimmed, `None` when blank or the column is absent).
     pub record_id: Option<String>,
@@ -490,6 +497,9 @@ pub struct RawImportRow {
 /// One raw accessory row, as [`RawImportRow`] is one raw firearm row.
 #[derive(Debug, Clone, Default)]
 pub struct RawAccessoryRow {
+    /// Issue #360: the row's number in its sheet, as a spreadsheet tool shows
+    /// it: the header's row and every row above it counted, from 1.
+    pub row: usize,
     pub record_id: Option<String>,
     pub kind: Option<String>,
     pub make: Option<String>,
@@ -523,6 +533,9 @@ pub struct RawAccessoryRow {
 /// (016 FR-007).
 #[derive(Debug, Clone, Default)]
 pub struct RawPolicyRow {
+    /// Issue #360: the row's number in its sheet, as a spreadsheet tool shows
+    /// it: the header's row and every row above it counted, from 1.
+    pub row: usize,
     pub record_id: Option<String>,
     pub name: Option<String>,
     pub policy_number: Option<String>,
@@ -617,9 +630,10 @@ impl Cells {
 }
 
 impl RawImportRow {
-    fn from_cells(mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawImportRow {
+            row,
             record_id: take("record_id"),
             make: take("make"),
             model: take("model"),
@@ -670,9 +684,10 @@ impl RawImportRow {
 }
 
 impl RawAccessoryRow {
-    fn from_cells(mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawAccessoryRow {
+            row,
             record_id: take("record_id"),
             kind: take("kind"),
             make: take("make"),
@@ -702,9 +717,10 @@ impl RawAccessoryRow {
 }
 
 impl RawPolicyRow {
-    fn from_cells(mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawPolicyRow {
+            row,
             record_id: take("record_id"),
             name: take("name"),
             policy_number: take("policy_number"),
@@ -1335,6 +1351,8 @@ fn start(kind: TableKind, headers: &[String], source: &str) -> Result<Rows, Comm
 pub struct TableReader {
     headers: Vec<String>,
     rows: Rows,
+    /// The sheet's number of the last row given, or skipped (issue #360).
+    row: usize,
 }
 
 impl Default for TableReader {
@@ -1345,11 +1363,19 @@ impl Default for TableReader {
 
 impl TableReader {
     pub fn new() -> Self {
-        Self { headers: Vec::new(), rows: Rows::Waiting }
+        Self { headers: Vec::new(), rows: Rows::Waiting, row: 0 }
+    }
+
+    /// Issue #360: `n` rows of the sheet that hold nothing and aren't given
+    /// come before the next row, which is numbered past them.
+    pub fn skip(&mut self, n: usize) {
+        self.row = self.row.saturating_add(n);
     }
 
     /// The next row of the sheet: its header, the first time.
     pub fn push_row(&mut self, cells: Vec<String>) {
+        self.row = self.row.saturating_add(1);
+        let row = self.row;
         match &mut self.rows {
             Rows::Waiting => {
                 self.rows = if is_blank_header(&cells) {
@@ -1365,13 +1391,17 @@ impl TableReader {
                 self.headers = cells;
             }
             Rows::Blank | Rows::NotATable(_) | Rows::Failed | Rows::Discarded(_) => {}
-            Rows::Firearms(map, rows) => rows.push(RawImportRow::from_cells(map.cells(&cells))),
-            Rows::Accessories(map, rows) => {
-                rows.push(RawAccessoryRow::from_cells(map.cells(&cells)));
+            Rows::Firearms(map, rows) => {
+                rows.push(RawImportRow::from_cells(row, map.cells(&cells)))
             }
-            Rows::Policies(map, rows) => rows.push(RawPolicyRow::from_cells(map.cells(&cells))),
+            Rows::Accessories(map, rows) => {
+                rows.push(RawAccessoryRow::from_cells(row, map.cells(&cells)));
+            }
+            Rows::Policies(map, rows) => {
+                rows.push(RawPolicyRow::from_cells(row, map.cells(&cells)));
+            }
             Rows::StorageLocations(map, rows) => {
-                rows.push(RawStorageLocationRow::from_cells(map.cells(&cells)));
+                rows.push(RawStorageLocationRow::from_cells(row, map.cells(&cells)));
             }
         }
     }
