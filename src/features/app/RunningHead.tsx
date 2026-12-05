@@ -56,13 +56,11 @@ export function RunningHead({ anchor, headingId, title, stamp, actions }: Runnin
  * until it exists, and where IntersectionObserver doesn't. */
 function useScrolledPast(anchor: HTMLElement | null): boolean {
   const [past, setPast] = useState(false);
+  const topbar = useTopbarHeight();
 
   useEffect(() => {
     setPast(false);
     if (!anchor || typeof IntersectionObserver === "undefined") return;
-    const topbar =
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-height")) ||
-      56;
     const observer = new IntersectionObserver(
       ([entry]) => {
         const edge = entry.rootBounds?.top ?? topbar;
@@ -73,7 +71,27 @@ function useScrolledPast(anchor: HTMLElement | null): boolean {
     );
     observer.observe(anchor);
     return () => observer.disconnect();
-  }, [anchor]);
+  }, [anchor, topbar]);
 
   return past;
+}
+
+function readTopbarHeight(): number {
+  return (
+    parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-height")) || 56
+  );
+}
+
+/** --topbar-height, read again on each resize: a zoom step changes the
+ * window's CSS width, and below 50em the bar takes a second row (033 FR-008). */
+function useTopbarHeight(): number {
+  const [height, setHeight] = useState(readTopbarHeight);
+
+  useEffect(() => {
+    const update = () => setHeight(readTopbarHeight());
+    window.addEventListener("resize", update);
+    return () => window.removeEventListener("resize", update);
+  }, []);
+
+  return height;
 }
