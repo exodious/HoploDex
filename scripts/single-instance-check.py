@@ -8,17 +8,18 @@ hand off to the running copy and exit in the plugin's setup, before the app's
 and the running copy must bring its window to the front. The guard is compiled
 out of debug and E2E builds, so only a release build can show it.
 
-The script starts the release binary, waits for its window, plants a file in
-each folder start-up clears (`main-webview`, `preview-webview2` and
-`opened-documents` in the app's cache directory), moves the window out of the
-way (Linux: X focus to the root window; Windows: minimized), and starts the
-binary again. It passes when the second copy exits with 0 within 30 s, the
-first is still running with one window, every planted file is still there,
-and the first window comes forward (Linux: it holds the X input focus;
-Windows: it is restored; whether Windows let it take the foreground isn't
-checked, since that depends on the session's foreground rights). A build
-without the guard fails every one of those: its second copy runs `setup()`,
-which deletes the files, opens a window of its own and keeps running.
+The script starts the release binary, waits for its window and then for
+start-up to finish, plants a file in each folder start-up clears
+(`main-webview`, `preview-webview2` and `opened-documents` in the app's cache
+directory), moves the window out of the way (Linux: X focus to the root
+window; Windows: minimized), and starts the binary again. It passes when the
+second copy exits with 0 within 30 s, the first is still running with one
+window, every planted file is still there, and the first window comes forward
+(Linux: it holds the X input focus; Windows: it is restored; whether Windows
+let it take the foreground isn't checked, since that depends on the session's
+foreground rights). A build without the guard fails every one of those: its
+second copy runs `setup()`, which deletes the files, opens a window of its own
+and keeps running.
 
 Linux, on a virtual display (Xvfb, libX11, dbus-daemon and python3). The app
 gets a private session bus and throwaway HOME and XDG_* folders, never the
@@ -68,6 +69,10 @@ PLANTED = [
     ("opened-documents", "1", "single-instance-check.pdf"),
 ]
 READY_SECONDS = 90
+# Tauri maps the window before it registers it with the app, and a hand-off in
+# between finds no window to bring forward; nothing outside the app shows when
+# start-up is done, so the check gives it this long.
+SETTLE_SECONDS = 5
 HAND_OFF_SECONDS = 30
 FRONT_SECONDS = 10
 
@@ -321,6 +326,7 @@ def check(desktop, command, env, cache, logs):
         if not windows:
             return [f"the first copy's window didn't appear in {READY_SECONDS} s"]
         window = windows[0]
+        time.sleep(SETTLE_SECONDS)
         # Start-up has cleared the folders before it builds the window.
         planted = []
         for parts in PLANTED:
