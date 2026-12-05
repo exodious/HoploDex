@@ -191,3 +191,75 @@ describeLinux("the apt action retries a mirror that fails", () => {
     expect(r.calls).toEqual(["update", "download", "update", "download", "update", "download"]);
   });
 });
+
+// GitHub's stop-commands contract: nothing between `::stop-commands::<T>` and
+// `::<T>::` is acted on. The same script and stand-ins, with an apt that prints
+// workflow-command-looking lines: each must sit inside a stop, the action's
+// own warnings outside one, and commands must be on again however it exits.
+describeLinux("the apt action keeps apt's output from issuing workflow commands (#369)", () => {
+  const script = actionSteps(".github/actions/apt/action.yml")[0].run!;
+  const run = (downloadFails: boolean, installFails: boolean) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
+    const stub = (name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub("sudo", 'exec "$@"');
+    stub("timeout", 'while [[ $1 == -* ]]; do shift; done; shift; exec "$@"');
+    stub("sleep", "true");
+    stub(
+      "apt-get",
+      `echo "::warning::apt says $*"
+       echo "::warning::apt says on stderr $*" >&2
+       if [[ " $* " == *" --download-only "* ]]; then [ ${downloadFails ? 1 : 0} = 0 ] || exit 100
+       elif [ "$1" = install ]; then [ ${installFails ? 1 : 0} = 0 ] || exit 100; fi`,
+    );
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SETS: "packages" },
+      encoding: "utf8",
+    });
+    fs.rmSync(dir, { recursive: true });
+    return { status: r.status, lines: r.stdout.trim().split("\n") };
+  };
+  // Walks the output as the runner reads it; returns the one token used.
+  const check = ({ lines }: { lines: string[] }) => {
+    let stopped: string | undefined;
+    const tokens = new Set<string>();
+    for (const line of lines) {
+      const stop = /^::stop-commands::(.+)$/.exec(line)?.[1];
+      if (stop) {
+        expect(stopped, line).toBeUndefined();
+        stopped = stop;
+        tokens.add(stop);
+      } else if (stopped && line === `::${stopped}::`) {
+        stopped = undefined;
+      } else if (line.startsWith("::warning::apt says")) {
+        expect(stopped, line).toBeDefined();
+      } else if (line.startsWith("::warning::try")) {
+        expect(stopped, line).toBeUndefined();
+      }
+    }
+    expect(stopped, lines.join("\n")).toBeUndefined();
+    expect(tokens.size).toBe(1);
+    return [...tokens][0];
+  };
+
+  it("runs every apt call with commands stopped, and only those", () => {
+    const r = run(false, false);
+    expect(r.status).toBe(0);
+    // Each call's stdout and stderr line, both in the step's one stream.
+    expect(r.lines.filter((l) => l.startsWith("::warning::apt says"))).toHaveLength(6);
+    check(r);
+  });
+
+  it("starts commands again when the download fails, its warnings outside", () => {
+    const r = run(true, false);
+    expect(r.status).toBe(100);
+    expect(r.lines.filter((l) => l.startsWith("::warning::try"))).toHaveLength(3);
+    check(r);
+  });
+
+  it("starts commands again when the install fails, with a fresh token each run", () => {
+    const failed = run(false, true);
+    expect(failed.status).toBe(100);
+    expect(check(failed)).not.toBe(check(run(false, false)));
+  });
+});
