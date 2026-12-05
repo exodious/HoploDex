@@ -806,3 +806,109 @@ fn deleting_a_policy_without_documents_wipes_its_words() {
     assert_no_document_name(&decrypted_export(&db.conn, scratch.path()));
     assert_eq!(freelist_count(&db.conn), 0, "freed pages were left in the file");
 }
+
+// --- Storage locations (029, #366) --------------------------------------------
+//
+// A location has no search index, so what could keep its name and notes is the
+// file's own pages and the rollback journal beside it. Both are encrypted in
+// the app, so these tests run the same commands on a plaintext copy with the
+// pragmas `db::configure` sets, where the raw bytes can be searched.
+
+const LOCATION_NAME: &str = "Qxvzk gun safe";
+const LOCATION_NOTES: &str = "Jwqpf combination behind the drawer";
+
+/// A plaintext copy of `db`, open with the settings every app connection has,
+/// and its path.
+fn plaintext_copy(db: &TestDb, scratch: &Path) -> (Connection, std::path::PathBuf) {
+    let path = scratch.join("plain.hoplodex");
+    let _ = std::fs::remove_file(&path);
+    db.conn.execute("ATTACH DATABASE ?1 AS plain KEY ''", [path.to_str().unwrap()]).unwrap();
+    db.conn.query_row("SELECT sqlcipher_export('plain')", [], |_| Ok(())).unwrap();
+    db.conn.execute("DETACH DATABASE plain", []).unwrap();
+    let conn = Connection::open(&path).unwrap();
+    for (pragma, value) in
+        [("foreign_keys", "ON"), ("secure_delete", "ON"), ("locking_mode", "EXCLUSIVE")]
+    {
+        conn.pragma_update(None, pragma, value).unwrap();
+    }
+    (conn, path)
+}
+
+/// The text's place in the file and, if there is one, the journal.
+fn where_found(path: &Path, text: &str) -> Vec<&'static str> {
+    let mut journal = path.as_os_str().to_owned();
+    journal.push("-journal");
+    let mut found = Vec::new();
+    if contains(&std::fs::read(path).unwrap(), text) {
+        found.push("the database file");
+    }
+    if std::fs::read(&journal).is_ok_and(|bytes| contains(&bytes, text)) {
+        found.push("its journal");
+    }
+    found
+}
+
+fn create_location(conn: &Connection) -> i64 {
+    use hoplodex_lib::commands::storage_locations::ops as location_ops;
+    use hoplodex_lib::models::storage_location::StorageLocationInput;
+    location_ops::create_storage_location(
+        conn,
+        &StorageLocationInput { name: LOCATION_NAME.into(), notes: Some(LOCATION_NOTES.into()) },
+    )
+    .unwrap()
+    .id
+}
+
+/// #366: a deleted location's name and notes are gone from the file and the
+/// journal, as a deleted record's are.
+#[test]
+fn deleting_a_storage_location_wipes_its_name_and_notes() {
+    use hoplodex_lib::commands::storage_locations::ops as location_ops;
+
+    let db = TestDb::new();
+    let scratch = tempfile::TempDir::new().unwrap();
+    let (conn, path) = plaintext_copy(&db, scratch.path());
+    let id = create_location(&conn);
+    let mut kept = firearm("Glock", "19", "W-9");
+    kept.storage_location_id = Some(id);
+    firearm_ops::create_firearm(&conn, &kept, false, None).unwrap();
+    // Guard: the search sees both while they are stored.
+    assert!(!where_found(&path, LOCATION_NAME).is_empty());
+    assert!(!where_found(&path, LOCATION_NOTES).is_empty());
+
+    location_ops::delete_storage_location(&conn, id, None).unwrap();
+
+    for text in [LOCATION_NAME, "Qxvzk", LOCATION_NOTES, "Jwqpf"] {
+        assert_eq!(where_found(&path, text), Vec::<&str>::new(), "{text:?} was left");
+    }
+    assert_eq!(freelist_count(&conn), 0, "freed pages were left in the file");
+}
+
+/// #366: a renamed location's earlier name and notes are gone from the file's
+/// pages (`secure_delete`). The journal still holds the page as it was before
+/// the change until a later write overwrites it, as it does for an edit to a
+/// record, so that is not asserted here.
+#[test]
+fn renaming_a_storage_location_wipes_its_earlier_name_and_notes() {
+    use hoplodex_lib::commands::storage_locations::ops as location_ops;
+    use hoplodex_lib::models::storage_location::StorageLocationInput;
+
+    let db = TestDb::new();
+    let scratch = tempfile::TempDir::new().unwrap();
+    let (conn, path) = plaintext_copy(&db, scratch.path());
+    let id = create_location(&conn);
+    assert!(!where_found(&path, LOCATION_NAME).is_empty());
+
+    location_ops::update_storage_location(
+        &conn,
+        id,
+        &StorageLocationInput { name: "Closet".into(), notes: None },
+    )
+    .unwrap();
+
+    let file = std::fs::read(&path).unwrap();
+    assert!(contains(&file, "Closet"), "the search sees the new name");
+    for text in [LOCATION_NAME, "Qxvzk", LOCATION_NOTES, "Jwqpf"] {
+        assert!(!contains(&file, text), "{text:?} was left in the database file");
+    }
+}
