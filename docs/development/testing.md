@@ -144,11 +144,10 @@ scripts/dev-container.sh xvfb-run -a python3 scripts/single-instance-check.py
 scripts/dev-container.sh --flatpak scripts/flatpak/single-instance-check.sh  # after npm run bundle:flatpak
 ```
 
-On Linux the app gets a private session bus and throwaway `HOME` and `XDG_*`
-folders. On Windows (`python scripts\single-instance-check.py`, in the desktop
-session) a release build uses the account's own folders, which no variable
-moves, so the script refuses to run when HoploDex is running or its settings or
-cache folder exists for the account, and deletes both when it ends.
+On Windows, run `python scripts\single-instance-check.py` in the desktop
+session, as an account that doesn't use HoploDex.
+[Test isolation](test-isolation.md) says how each OS keeps it away from your
+data.
 
 **The performance budgets and the largest import** run only here: the default
 run skips them. The performance budgets (search 500 ms, actions 1 s, suggestions 50 ms at

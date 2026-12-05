@@ -128,6 +128,15 @@ of it:
   as usual. On macOS (`scripts/macos/drop-check.sh`) the app gets a `HOME` of
   its own in the check's scratch folder. Its database and files are in a fresh
   scratch folder on both.
+- The [single-instance check](testing.md#release-only-tests)
+  (`scripts/single-instance-check.py`, #274) runs a release build, which can't
+  move the app's directories either. On Linux, the Flatpak included, it gives
+  the app a private session bus that starts no service and throwaway `HOME` and
+  `XDG_*` folders. On Windows a release build uses the account's own
+  `%APPDATA%` and `%LOCALAPPDATA%` folders, which no variable moves, so the
+  script refuses to run when HoploDex is running or either
+  `io.github.exodious.HoploDex` folder exists for the account, and deletes both
+  when it ends.
 - On macOS, `locking`'s and `passphrase-dialog`'s screen-lock tests post the real
   `com.apple.screenIsLocked`, which reaches every HoploDex of the user and
   locks it, writing its pending changes to its database. They run only with
