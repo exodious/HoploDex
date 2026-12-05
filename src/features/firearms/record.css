@@ -298,6 +298,12 @@
   .hd-record__bar {
     flex-wrap: wrap;
   }
+
+  /* At 400 CSS px (the smallest window at 200%, 033 FR-008) the four
+     buttons don't fit in one row. */
+  .hd-record__actions {
+    flex-wrap: wrap;
+  }
 }
 
 .hd-past-dispositions {

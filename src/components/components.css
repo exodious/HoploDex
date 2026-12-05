@@ -790,6 +790,25 @@
   width: min(820px, calc(100vw - 32px));
 }
 
+/* In a short window (below 480 CSS px, the smallest window from 125% zoom,
+   033 FR-008) a question's title and stacked buttons can be taller than the
+   window: the dialog then scrolls as a whole. One that fits keeps its title
+   and buttons in place, its body scrolling between them. */
+@media (height < 30em) {
+  .hd-dialog__content {
+    overflow-y: auto;
+  }
+
+  /* The body keeps a few lines, scrolling inside, rather than none. */
+  .hd-dialog__body {
+    min-height: 5rem;
+  }
+
+  .hd-dialog__form {
+    min-height: auto;
+  }
+}
+
 .hd-dialog__content--xl {
   width: 90vw;
   height: 90vh;

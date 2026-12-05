@@ -492,6 +492,22 @@
   }
 }
 
+/* Below 800 CSS px (from 110% zoom in the smallest window, where the top bar
+   takes two rows too) the other columns squeeze the coverage pill and, by 400
+   CSS px, the record's name to a letter a line: the list keeps the name and the
+   value, and the record shows the rest (033 FR-008). */
+@media (width < 50em) {
+  .hd-table .hd-col--narrowest-hidden {
+    display: none;
+  }
+
+  /* Room for a nine-figure value; over the column's own width, which is set
+     on its <col> (GroupedTable). */
+  .hd-table col.hd-col--value {
+    width: 30% !important;
+  }
+}
+
 /* The nickname beside a firearm's make and model (001 FR-031): quieter than the
    name itself, so it reads as a label rather than part of the model. */
 .hd-nickname {
