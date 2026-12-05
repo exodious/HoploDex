@@ -9,7 +9,8 @@
 //! - `commands::preview::PreviewEnv { hook_timeout, .. }` and, in
 //!   `commands::preview::ops`: `open_preview(&Arc<Session>, &PreviewEnv,
 //!   document_id) -> Result<PreviewInfo>`, `close_preview(&Session, id)`,
-//!   `set_preview_bounds(&Session, id, SurfaceBounds, visible)`,
+//!   `set_preview_bounds(&Session, id, SurfaceBounds, device_pixel_ratio,
+//!   scale_factor, visible)`,
 //!   `focus_preview(&Session, id)`, `render_preview_page(&Session, id, page,
 //!   width_px) -> Result<Vec<u8>>`, `close_preview_of(&Session, document_id)`
 //!   (what the `delete_document` command calls first) and
@@ -238,6 +239,8 @@ fn close_preview_closes_the_surface_ignores_a_stale_id_and_replaced_ids_are_refu
             world.session.current_id(),
             first,
             bounds,
+            1.0,
+            1.0,
             true
         )),
         "PREVIEW_CLOSED"
@@ -271,6 +274,8 @@ fn close_preview_closes_the_surface_ignores_a_stale_id_and_replaced_ids_are_refu
             world.session.current_id(),
             second,
             bounds,
+            1.0,
+            1.0,
             true
         )),
         "PREVIEW_CLOSED"
@@ -310,6 +315,8 @@ fn bounds_are_validated_and_the_surface_stays_hidden_until_ready() {
                 world.session.current_id(),
                 preview_id,
                 bounds,
+                1.0,
+                1.0,
                 true
             )),
             "VALIDATION_ERROR",
@@ -319,20 +326,78 @@ fn bounds_are_validated_and_the_surface_stays_hidden_until_ready() {
     assert!(surface.bounds_calls().is_empty(), "a refused size never reaches the surface");
 
     // Before preview:pdf-ready it stays hidden, whatever `visible` says.
-    preview::set_preview_bounds(&world.session, world.session.current_id(), preview_id, ok, true)
-        .unwrap();
+    preview::set_preview_bounds(
+        &world.session,
+        world.session.current_id(),
+        preview_id,
+        ok,
+        1.0,
+        1.0,
+        true,
+    )
+    .unwrap();
     assert!(!surface.ever_shown(), "shown before the document was served");
 
     serve_and_hook(&world, &surface);
     assert_eq!(ready_events(&world).len(), 1);
-    preview::set_preview_bounds(&world.session, world.session.current_id(), preview_id, ok, true)
-        .unwrap();
+    preview::set_preview_bounds(
+        &world.session,
+        world.session.current_id(),
+        preview_id,
+        ok,
+        1.0,
+        1.0,
+        true,
+    )
+    .unwrap();
     let (rect, visible) = *surface.bounds_calls().last().unwrap();
     assert!(visible, "shown once ready");
     assert_eq!((rect.x, rect.y, rect.width, rect.height), (10.0, 20.0, 300.0, 400.0));
-    preview::set_preview_bounds(&world.session, world.session.current_id(), preview_id, ok, false)
-        .unwrap();
+    preview::set_preview_bounds(
+        &world.session,
+        world.session.current_id(),
+        preview_id,
+        ok,
+        1.0,
+        1.0,
+        false,
+    )
+    .unwrap();
     assert!(!surface.bounds_calls().last().unwrap().1, "hidden again while something covers it");
+
+    // Under a page zoom (GNOME's Large Text, Windows' Text size) the page's
+    // CSS pixels are scaled to the window's logical ones (#381): here Text
+    // size 150% on a 125% display.
+    preview::set_preview_bounds(
+        &world.session,
+        world.session.current_id(),
+        preview_id,
+        ok,
+        1.875,
+        1.25,
+        true,
+    )
+    .unwrap();
+    let (rect, _) = *surface.bounds_calls().last().unwrap();
+    assert_eq!((rect.x, rect.y, rect.width, rect.height), (15.0, 30.0, 450.0, 600.0));
+    let placed = surface.bounds_calls().len();
+    for (dpr, scale) in [(0.0, 1.0), (-1.0, 1.0), (f64::NAN, 1.0), (f64::INFINITY, 1.0), (1.0, 0.0)]
+    {
+        assert_eq!(
+            code_of(preview::set_preview_bounds(
+                &world.session,
+                world.session.current_id(),
+                preview_id,
+                ok,
+                dpr,
+                scale,
+                true
+            )),
+            "VALIDATION_ERROR",
+            "{dpr} / {scale}"
+        );
+    }
+    assert_eq!(surface.bounds_calls().len(), placed, "a refused ratio never reaches the surface");
 }
 
 // --- The hook, and a download (007 research.md §7, §8) --------------------------
@@ -646,6 +711,8 @@ fn deleting_the_document_shown_closes_its_preview_first() {
             world.session.current_id(),
             preview_id,
             SurfaceBounds { x: 0.0, y: 0.0, width: 10.0, height: 10.0 },
+            1.0,
+            1.0,
             true
         )),
         "PREVIEW_CLOSED"
