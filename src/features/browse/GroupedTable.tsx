@@ -17,7 +17,7 @@ export interface TableColumn<Row> {
   width?: string;
   /** Right-aligned figures (`hd-table__num`). */
   numeric?: boolean;
-  /** Left out below 900px, heading, cells and `<col>` together
+  /** Left out below 56.25em (900px at the default text size), heading, cells and `<col>` together
    * (`hd-col--narrow-hidden`), whatever the grouping. */
   narrowHidden?: boolean;
   /** Extra class for the column's cells. */
@@ -267,8 +267,8 @@ export function GroupedTable<Row>({
                     </h2>
                   </td>
                   {hiddenCount > 0 && (
-                    // Covers the narrow-hidden columns while they show; below
-                    // 900px it goes with them. A title cell spanning them all
+                    // Covers the narrow-hidden columns while they show; in a narrow
+                    // window it goes with them. A title cell spanning them all
                     // would make the table grow a column of its own there.
                     <td colSpan={hiddenCount} className="hd-col--narrow-hidden" aria-hidden />
                   )}

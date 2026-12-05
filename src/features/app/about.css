@@ -126,7 +126,7 @@
   outline-offset: 2px;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25em) {
   .hd-about {
     gap: var(--space-4);
   }

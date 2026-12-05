@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -772,16 +773,35 @@ describe("010 US1 - AboutDialog sends no command but the log's (010 SC-005, 013 
 });
 
 describe("010 US1 - AboutDialog's narrow layout (010 FR-007)", () => {
-  it("keeps one column at the app's 900 px breakpoint", () => {
+  it("keeps one column at the app's narrow breakpoint (56.25em, 900px at the default text size)", () => {
     // jsdom lays nothing out, so the rule is read from the file; screenshot 102
     // is the narrow layout's visual check (010 plan.md, Test Levels).
-    const css = readFileSync("src/features/app/about.css", "utf8");
-    const narrow = css.match(/@media\s*\(max-width:\s*900px\)\s*\{([\s\S]*)\}\s*$/);
-    expect(narrow, "a rule block at max-width: 900px").not.toBeNull();
-    expect(narrow?.[1]).toMatch(/\.hd-about\s*\{[^}]*gap:/);
+    const css = postcss.parse(readFileSync("src/features/app/about.css", "utf8"));
+    const narrowGaps: string[] = [];
+    css.walkAtRules("media", (media) => {
+      if (media.params !== "(max-width: 56.25em)") return;
+      media.walkRules((rule) => {
+        if (rule.selectors.includes(".hd-about"))
+          rule.walkDecls("gap", (decl) => void narrowGaps.push(decl.value));
+      });
+    });
+    expect(narrowGaps, "a .hd-about gap at max-width: 56.25em").toHaveLength(1);
     // The base rule is a single column, and no rule makes it a grid or a row.
-    expect(css).toMatch(/\.hd-about\s*\{[^}]*flex-direction:\s*column/);
-    expect(css).not.toMatch(/grid-template-columns|flex-direction:\s*row/);
+    const directions: string[] = [];
+    const twoDimensional: string[] = [];
+    css.walkRules((rule) => {
+      if (rule.parent?.type === "root" && rule.selectors.includes(".hd-about"))
+        rule.walkDecls("flex-direction", (decl) => void directions.push(decl.value));
+    });
+    css.walkDecls((decl) => {
+      if (
+        decl.prop === "grid-template-columns" ||
+        (decl.prop === "flex-direction" && decl.value === "row")
+      )
+        twoDimensional.push(`${decl.prop}: ${decl.value}`);
+    });
+    expect(directions).toEqual(["column"]);
+    expect(twoDimensional).toEqual([]);
   });
 });
 

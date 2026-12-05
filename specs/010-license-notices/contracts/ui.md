@@ -91,6 +91,8 @@ dialog's own small-window rules), everything is one column,
 the dialog takes the window's width less the gutters, and the text blocks wrap
 (FR-007).
 
+_Amended 2026-12-04 (issue #363): the app's breakpoint is now `max-width: 56.25em` (900px at the default text size), so a larger text size reaches the one-column layout sooner. See `about.css`._
+
 ## §3 Keyboard and focus (FR-007; One Enter rule)
 
 - **On open**: the license disclosure's button is the first control, but it

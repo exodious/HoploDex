@@ -5,6 +5,7 @@ Builds on [017 contracts/ui-document-opening.md](../../017-calmer-document-openi
 ## §1 The policy's page
 
 - **Layout.** The policy card sits in the main column and the Documents section in the side column, with the same grid as a firearm's page (`hd-record__grid`: main and a 340px side column, 40px apart). The grid has no top margin, because the page starts with the card. At 1000px and narrower it's one column, with Documents below the card. (Owner's D1 B.)
+  _Amended 2026-12-04 (issue #363): the one-column breakpoint is now `max-width: 62.5em` in `record.css` (1000px at the default text size)._
 - **The pinned strip.** The `RunningHead` with Edit and Delete is unchanged.
 - **The Documents section.** This is `DocumentList` with `owner = { kind: "policy", id }`: the same heading, count, Attach button, rows, "More actions for {name}" menu, delete confirmation and viewer as a firearm's.
 

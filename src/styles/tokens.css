@@ -76,7 +76,11 @@
   --radius-lg: 10px;
 
   --control-height: 40px;
-  --page-max: 1180px;
+  /* #363: the content's widest. In rem, so a larger text size gets
+     proportionally more room; past it a wider window adds margins. 1600px at
+     the default text size: the lists gain columns' width, and forms and
+     reading text keep their own measures (max-width in ch). */
+  --page-max: 100rem;
   --topbar-height: 56px;
   --ease-out: cubic-bezier(0.2, 0.7, 0.2, 1);
 }

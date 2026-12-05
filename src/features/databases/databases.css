@@ -39,7 +39,7 @@
 }
 
 .hd-chooser__main {
-  flex: 0 1 560px;
+  flex: 0 1 35rem;
   min-width: 0;
   padding: var(--space-10) 0 var(--space-14);
   display: flex;
@@ -59,13 +59,13 @@
 }
 
 /* Too narrow for both: the plate goes, and the list is centered as before. */
-@media (max-width: 960px) {
+@media (max-width: 60em) {
   .hd-chooser__plate {
     display: none;
   }
 
   .hd-chooser__main {
-    flex-basis: 720px;
+    flex-basis: 45rem;
     margin: 0 auto;
   }
 }
@@ -286,7 +286,7 @@
   font-weight: 650;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25em) {
   .hd-chooser__main {
     padding-left: var(--space-5);
     padding-right: var(--space-5);
@@ -383,7 +383,7 @@
   flex: 1;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25em) {
   .hd-db-row__detail {
     padding-left: var(--space-4);
   }
@@ -611,7 +611,7 @@
   color: var(--danger);
 }
 
-@media (max-width: 560px) {
+@media (max-width: 35em) {
   .hd-db-guide__settings dl {
     grid-template-columns: 1fr;
   }

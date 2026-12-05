@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import postcss from "postcss";
 import { describe, expect, it, vi } from "vitest";
 import { screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
@@ -154,14 +155,24 @@ describe("GroupedTable", () => {
   });
 
   it("hides the narrow column in CSS by its class, not by its position", () => {
-    const css = readFileSync("src/features/browse/collection.css", "utf8");
+    const css = postcss.parse(readFileSync("src/features/browse/collection.css", "utf8"));
 
     // The old rule hid the third column, which was a different column for
     // each grouping.
-    expect(css).not.toMatch(/nth-child/);
-    expect(css).toMatch(
-      /@media \(max-width: 900px\)[^@]*\.hd-table \.hd-col--narrow-hidden\s*\{\s*display: none;/,
-    );
+    const positional: string[] = [];
+    css.walkRules((rule) => {
+      if (rule.selector.includes("nth-child")) positional.push(rule.selector);
+    });
+    expect(positional).toEqual([]);
+    const narrowDisplay: string[] = [];
+    css.walkAtRules("media", (media) => {
+      if (media.params !== "(max-width: 56.25em)") return;
+      media.walkRules((rule) => {
+        if (!rule.selectors.includes(".hd-table .hd-col--narrow-hidden")) return;
+        rule.walkDecls("display", (decl) => void narrowDisplay.push(decl.value));
+      });
+    });
+    expect(narrowDisplay).toEqual(["none"]);
   });
 
   it("right-aligns a numeric column and mutes a muted row", () => {

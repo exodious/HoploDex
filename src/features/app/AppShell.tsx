@@ -431,7 +431,7 @@ export function AppShell() {
 
             <div className="hd-topbar__tools">
               <DatabaseMenu />
-              {/* Below 900px the words hide and these are icons, so the bar
+              {/* In a narrow window (below 56.25em) the words hide and these are icons, so the bar
                   stays in one row at the window's minimum width (#108); the
                   title is the tooltip. */}
               <Button

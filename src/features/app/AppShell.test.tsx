@@ -1301,7 +1301,7 @@ describe("A link to a record already on the back trail returns to it (#120)", ()
   });
 });
 
-// #108: below 900px the top bar drops the wordmark and shows Import and
+// #108: below 56.25em (900px at the default text size) the top bar drops the wordmark and shows Import and
 // Export as icons, so it fits the window's 800px minimum. The CSS does the
 // hiding, so what the names rely on must stay in the markup.
 describe("The top bar's narrow form keeps its accessible names (#108)", () => {
