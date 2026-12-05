@@ -82,7 +82,7 @@ const script = (name: string) => path.join(HERE, name);
 describeScripts(
   "011 US5-3, 011 SC-007 - the scripts reach the host guard before any Flatpak tool",
   () => {
-    it.each(["build.sh", "check.sh", "sources.sh"])(
+    it.each(["build.sh", "check.sh", "sources.sh", "single-instance-check.sh"])(
       "%s refuses on a host with nothing set, and calls no stub",
       (name) => {
         const r = run([script(name)]);
@@ -92,7 +92,7 @@ describeScripts(
       },
     );
 
-    it.each(["build.sh", "check.sh", "sources.sh"])(
+    it.each(["build.sh", "check.sh", "sources.sh", "single-instance-check.sh"])(
       "%s refuses on a host with only the flag, and calls no stub",
       (name) => {
         const r = run([script(name), HOST_FLAG]);
