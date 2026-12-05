@@ -625,7 +625,9 @@ fn main() {
                 .general_autofill_enabled(false)
                 .title("HoploDex")
                 .inner_size(1200.0, 800.0)
-                .min_inner_size(800.0, 600.0);
+                .min_inner_size(800.0, 600.0)
+                // Prototype (#379): Ctrl/Cmd + = - 0 zoom the page (Tauri's own hotkeys).
+                .zoom_hotkeys_enabled(true);
             #[cfg(windows)]
             let main = main.with_environment(crash_reports::web_view_environment(
                 &main_data_dir,
