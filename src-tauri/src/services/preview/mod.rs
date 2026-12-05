@@ -37,8 +37,9 @@ pub struct PageSize {
     pub height: f64,
 }
 
-/// The PDF surface's place in the window, as the frontend sends it (logical
-/// pixels from the window's content area).
+/// The PDF surface's place in the window: as the frontend sends it, in the
+/// page's CSS pixels from the window's content area, and once
+/// [`SurfaceBounds::in_window`] has scaled it, in the window's logical pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 pub struct SurfaceBounds {
     pub x: f64,
@@ -55,6 +56,26 @@ impl SurfaceBounds {
             && self.y >= 0.0
             && self.width >= 1.0
             && self.height >= 1.0
+    }
+
+    /// These bounds, sent in the page's CSS pixels, in the window's logical
+    /// pixels, where the surface is placed. One CSS pixel is
+    /// `device_pixel_ratio / scale_factor` logical pixels: 1, except under a
+    /// page zoom, which GNOME's Large Text and Windows' Text size both are
+    /// (#381). `None` unless that ratio is finite and positive and both
+    /// rectangles are valid.
+    pub fn in_window(self, device_pixel_ratio: f64, scale_factor: f64) -> Option<Self> {
+        let zoom = device_pixel_ratio / scale_factor;
+        if !(zoom.is_finite() && zoom > 0.0) || !self.is_valid() {
+            return None;
+        }
+        let placed = Self {
+            x: self.x * zoom,
+            y: self.y * zoom,
+            width: self.width * zoom,
+            height: self.height * zoom,
+        };
+        placed.is_valid().then_some(placed)
     }
 }
 
@@ -180,4 +201,53 @@ pub enum PreviewContent {
     },
     /// Nothing is kept: the decoded text was returned by `open_preview`.
     Text,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SENT: SurfaceBounds = SurfaceBounds { x: 20.0, y: 40.0, width: 600.0, height: 400.0 };
+
+    #[test]
+    fn bounds_are_scaled_by_the_page_zoom_alone() {
+        let at = |dpr, scale| SENT.in_window(dpr, scale).map(|b| (b.x, b.y, b.width, b.height));
+        // No zoom, at any display scale: CSS px are logical px.
+        assert_eq!(at(1.0, 1.0), Some((20.0, 40.0, 600.0, 400.0)));
+        assert_eq!(at(1.25, 1.25), Some((20.0, 40.0, 600.0, 400.0)));
+        assert_eq!(at(2.0, 2.0), Some((20.0, 40.0, 600.0, 400.0)));
+        // GNOME's text scaling 1.5 or Windows' Text size 150%.
+        assert_eq!(at(1.5, 1.0), Some((30.0, 60.0, 900.0, 600.0)));
+        // Text size 150% on a 125% display.
+        assert_eq!(at(1.875, 1.25), Some((30.0, 60.0, 900.0, 600.0)));
+        // A text scaling under 1.
+        assert_eq!(at(0.5, 1.0), Some((10.0, 20.0, 300.0, 200.0)));
+    }
+
+    #[test]
+    fn a_ratio_that_is_not_a_positive_number_is_refused() {
+        for (dpr, scale) in [
+            (0.0, 1.0),
+            (-1.5, 1.0),
+            (1.0, 0.0),
+            (1.0, -1.0),
+            (f64::NAN, 1.0),
+            (f64::INFINITY, 1.0),
+            (1.0, f64::NAN),
+        ] {
+            assert_eq!(SENT.in_window(dpr, scale), None, "{dpr} / {scale}");
+        }
+    }
+
+    #[test]
+    fn bounds_must_be_valid_both_as_sent_and_once_scaled() {
+        let invalid = SurfaceBounds { x: -1.0, ..SENT };
+        assert_eq!(invalid.in_window(1.0, 1.0), None);
+        // A pixel and a half wide, zoomed out to under one.
+        let narrow = SurfaceBounds { width: 1.5, ..SENT };
+        assert_eq!(narrow.in_window(0.5, 1.0), None);
+        // So large that the zoom overflows.
+        let huge = SurfaceBounds { width: f64::MAX, ..SENT };
+        assert_eq!(huge.in_window(2.0, 1.0), None);
+    }
 }

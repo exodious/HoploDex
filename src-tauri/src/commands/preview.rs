@@ -154,9 +154,10 @@ impl<R: Runtime> SurfaceFactory for AppSurfaces<R> {
     }
 }
 
-/// Where the viewer's page area last was, as `set_preview_bounds` sent it: a
-/// new surface is built there, hidden (007 contracts/tauri-commands.md
-/// "open_preview"). There is one main window, so one place.
+/// Where the viewer's page area last was, as `set_preview_bounds` placed it
+/// (in the window's logical pixels, #381): a new surface is built there,
+/// hidden (007 contracts/tauri-commands.md "open_preview"). There is one main
+/// window, so one place.
 static LAST_BOUNDS: Mutex<SurfaceBounds> =
     Mutex::new(SurfaceBounds { x: 0.0, y: 0.0, width: 800.0, height: 600.0 });
 
@@ -454,14 +455,18 @@ pub mod ops {
         Ok(())
     }
 
-    /// Moves and sizes the PDF surface and shows or hides it. Before the
-    /// document has been served (and on Linux hooked) it stays hidden
-    /// whatever `visible` says.
+    /// Moves and sizes the PDF surface and shows or hides it. `bounds` are in
+    /// the page's CSS pixels, scaled to the window's logical pixels by the
+    /// page's `device_pixel_ratio` over the window's `scale_factor` (#381).
+    /// Before the document has been served (and on Linux hooked) it stays
+    /// hidden whatever `visible` says.
     pub fn set_preview_bounds(
         session: &Session,
         session_id: SessionId,
         id: u64,
         bounds: SurfaceBounds,
+        device_pixel_ratio: f64,
+        scale_factor: f64,
         visible: bool,
     ) -> Result<(), CommandError> {
         session.inspect(session_id, |open| {
@@ -469,14 +474,14 @@ pub mod ops {
             let PreviewContent::Pdf { surface, served, hooked, .. } = &preview.content else {
                 return Err(invalid("This preview isn't a PDF."));
             };
-            if !bounds.is_valid() {
+            let Some(placed) = bounds.in_window(device_pixel_ratio, scale_factor) else {
                 return Err(invalid(
                     "The viewer's place must be a size of at least 1 pixel, inside the window.",
                 ));
-            }
-            *LAST_BOUNDS.lock().unwrap_or_else(|e| e.into_inner()) = bounds;
+            };
+            *LAST_BOUNDS.lock().unwrap_or_else(|e| e.into_inner()) = placed;
             let ready = *served && (*hooked || !cfg!(target_os = "linux"));
-            surface.set_bounds(bounds.into(), visible && ready);
+            surface.set_bounds(placed.into(), visible && ready);
             Ok(())
         })
     }
@@ -698,15 +703,28 @@ pub async fn close_preview(preview_id: u64, session: ScopedSession) -> Result<()
 }
 
 /// Moves and sizes the PDF surface over the viewer's page area and shows or
-/// hides it; it stays hidden until `preview:pdf-ready`.
+/// hides it; it stays hidden until `preview:pdf-ready`. The page sends its
+/// `devicePixelRatio` with the bounds, so that a page zoom is allowed for.
 #[tauri::command]
 pub async fn set_preview_bounds(
     preview_id: u64,
     bounds: SurfaceBounds,
+    device_pixel_ratio: f64,
     visible: bool,
+    window: tauri::Window,
     session: ScopedSession,
 ) -> Result<(), CommandError> {
-    ops::set_preview_bounds(&session.session, session.id, preview_id, bounds, visible)
+    let scale_factor =
+        window.scale_factor().map_err(|e| CommandError::new("INTERNAL_ERROR", e.to_string()))?;
+    ops::set_preview_bounds(
+        &session.session,
+        session.id,
+        preview_id,
+        bounds,
+        device_pixel_ratio,
+        scale_factor,
+        visible,
+    )
 }
 
 /// Gives the PDF surface the keyboard focus.

@@ -9,7 +9,8 @@ import { PreviewSurface } from "./PreviewSurface";
 // 007 contracts/ui-document-preview.md §2 ("Page area"), 007 T039. The component is
 // `<PreviewSurface previewId name />`:
 // the placeholder the PDF surface is placed over. It talks to the backend
-// through `set_preview_bounds` ({ previewId, bounds, visible }) and listens for
+// through `set_preview_bounds` ({ previewId, bounds, devicePixelRatio, visible })
+// and listens for
 // `preview:pdf-ready` ({ previewId }); both are pinned here at the IPC
 // boundary (`invoke` and `listen` of tauriClient), so the service's own names
 // are free. It finds out that something is drawn over it (a ConfirmDialog, a
@@ -50,7 +51,15 @@ const resizeObservers: (() => void)[] = [];
 function boundsCalls() {
   return backend.invoke.mock.calls
     .filter(([command]) => command === "set_preview_bounds")
-    .map(([, args]) => args as { previewId: number; bounds: typeof rect; visible: boolean });
+    .map(
+      ([, args]) =>
+        args as {
+          previewId: number;
+          bounds: typeof rect;
+          devicePixelRatio: number;
+          visible: boolean;
+        },
+    );
 }
 const lastBounds = () => boundsCalls().at(-1);
 
@@ -128,7 +137,28 @@ describe("PreviewSurface: bounds (007 contracts/ui-document-preview.md §2, 007 
     expect(lastBounds()).toEqual({
       previewId: PREVIEW_ID,
       bounds: { x: 20, y: 30, width: 640, height: 480 },
+      devicePixelRatio: 1,
       visible: true,
+    });
+  });
+
+  it("sends the page's devicePixelRatio, and sends again when only that changes (#381)", async () => {
+    vi.stubGlobal("devicePixelRatio", 1.5);
+    render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+    await waitFor(() => expect(lastBounds()?.devicePixelRatio).toBe(1.5));
+    const sent = boundsCalls().length;
+
+    // An OS text size changed while the viewer is open: the same CSS
+    // rectangle now covers more of the window.
+    vi.stubGlobal("devicePixelRatio", 1.25);
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    await waitFor(() => expect(boundsCalls().length).toBeGreaterThan(sent));
+    expect(lastBounds()).toMatchObject({
+      bounds: { x: 20, y: 30, width: 640, height: 480 },
+      devicePixelRatio: 1.25,
     });
   });
 

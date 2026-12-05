@@ -113,7 +113,8 @@ reads the unscheduled policy covering a record's location with `blanketAt`.
 `features/media/` holds photos and documents: `DocumentList` (a firearm's,
 an accessory's or, on `PolicyPage` beside the policy card, a policy's
 documents, 019), `DocumentPreview` (the viewer, a dialog over the record), `PreviewSurface` (the page area the
-backend lays the PDF's child web view over, reporting its bounds),
+backend lays the PDF's child web view over, reporting its bounds in CSS
+pixels with the page's `devicePixelRatio`),
 `mediaService.ts` and, for the per-computer "Open documents" setting,
 `documentOpening.ts`.
 
