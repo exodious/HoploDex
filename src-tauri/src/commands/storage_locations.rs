@@ -347,6 +347,9 @@ pub mod ops {
         conn.execute("DELETE FROM storage_locations WHERE id = :id", named_params! { ":id": id })
             .map_err(CommandError::from_db)?;
         tx.commit().map_err(CommandError::from_db)?;
+        // Its name and notes are user text: return the space, leaving none of
+        // it behind, as deleting a record does (#366).
+        crate::db::reclaim_freed_space(conn);
         Ok(DeleteOutput { moved_count })
     }
 
