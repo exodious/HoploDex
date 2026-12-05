@@ -128,6 +128,10 @@ line to put in `/etc/sudoers.d/tart-softnet`, which an admin writes with
 <user> ALL=(root) NOPASSWD: SETENV: /opt/homebrew/bin/softnet, /opt/homebrew/Cellar/softnet/<version>/bin/softnet
 ```
 
+The rule runs softnet as root without a password, so it is safe only while the
+account that runs `tart-vm.sh` can't write to softnet's Homebrew install:
+anyone who can replace that binary gets passwordless root.
+
 The rule names the version, so a Homebrew upgrade of softnet, which moves it
 to a new Cellar path, makes `start` refuse again: check whether softnet's
 version changed and edit the rule to name the new path. (softnet re-runs
