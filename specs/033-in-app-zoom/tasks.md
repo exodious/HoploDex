@@ -29,6 +29,12 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T012 [US3] E2E in `e2e/specs/browser-controls.e2e.ts`, `describe("033 US3 - The Layout Holds at Every Zoom")`: at 200% in an 800×600 window, the chooser, the collection in list and tiles, a record, the add firearm form, a dialog, insurance, storage locations, settings and the slideshow scroll no wider than the window and no control is cut off (FR-008, SC-002); at 1200 wide the page's width cap is 100rem of the zoomed page (US3-2, FR-009)
 - [x] T013 [US3] Fix what T012 and the screenshot walk at 200% find overflowing, in the screens' CSS (research.md §6)
 
+## Phase 4b: The trackpad pinch (FR-011, added 2026-12-05 from the owner's input)
+
+- [x] T021 [US1] Find out, per OS, whether the app can return a pinch to 1×: WebKitGTK in the Linux dev container, WKWebView in the macOS VM, WebView2 in the Windows VM, with real or GTK-level input (research.md §8)
+- [x] T022 [US1] `src-tauri/src/pinch.rs`: keep the pinch on Linux where `webkit_web_view_set_magnification` is found, turn it off otherwise; `install` from `main.rs`'s `setup()`, `reset` from `step_zoom`'s reset; the E2E-only `e2e-pinch` listener
+- [x] T023 [US1] `PreviewSurface.tsx`: place the PDF surface in the visual viewport and follow its changes; `PreviewSurface.test.tsx`, `browser-controls.e2e.ts` and `document-preview.e2e.ts` cover it, and `docs/attack-surface.md` places `pinch.rs`
+
 ## Phase 5: Documents and checks
 
 - [x] T014 [P] `docs/architecture/` (the command, the menu, the key listener, `machine.json`'s `zoom`), `docs/attack-surface.md` (`ipc-commands`: `zoom` in `UNSCOPED_COMMANDS` with its question, `machine.json`'s fields; `webview-config`: the zoom hotkeys stay off, `zoomKeys.ts` in **Code**; **Since** lines)

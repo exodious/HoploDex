@@ -515,6 +515,22 @@ fn main() {
                         .webview("main")
                         .permission("core:event:allow-emit"),
                 )?;
+                // No trackpad under Xvfb: the specs ask for a pinch, which
+                // goes through GTK as a trackpad's does (033 FR-011).
+                #[cfg(target_os = "linux")]
+                {
+                    let handle = app.handle().clone();
+                    app.listen_any("e2e-pinch", move |event| {
+                        let Ok(scale) = serde_json::from_str::<f64>(event.payload()) else {
+                            return;
+                        };
+                        if let Some(main) = handle.get_webview("main") {
+                            let _ = main.with_webview(move |platform| {
+                                hoplodex_lib::pinch::linux::pinch(&platform.inner(), scale);
+                            });
+                        }
+                    });
+                }
                 let session = app.state::<Session>().inner().clone();
                 app.listen_any("tauri://drag-drop", move |event| {
                     #[derive(serde::Deserialize)]
@@ -639,6 +655,10 @@ fn main() {
             let zoom = app.state::<MachineSettings>().zoom();
             if zoom != Zoom::default() {
                 set_main_zoom(app.handle(), zoom);
+            }
+            // A pinch is kept only where the zoom's reset can undo it (033 FR-011).
+            if let Some(main) = app.get_webview("main") {
+                hoplodex_lib::pinch::install(&main);
             }
             #[cfg(windows)]
             main_navigation::refuse_foreign_documents(&_main, filter_origins)?;

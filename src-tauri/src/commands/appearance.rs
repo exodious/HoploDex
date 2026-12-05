@@ -38,7 +38,14 @@ pub fn step_zoom<R: Runtime>(
     machine: &MachineSettings,
     step: ZoomStep,
 ) -> Zoom {
-    machine.step_zoom(step, |zoom| set_main_zoom(app, zoom))
+    let zoom = machine.step_zoom(step, |zoom| set_main_zoom(app, zoom));
+    // The return to 100% returns a pinch to 1× too (033 FR-011).
+    if step == ZoomStep::Reset
+        && let Some(main) = app.get_webview("main")
+    {
+        crate::pinch::reset(&main);
+    }
+    zoom
 }
 
 /// Sets `zoom` on the main web view; a failure is logged, and the page stays

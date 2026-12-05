@@ -31,9 +31,12 @@ import {
 import {
   brokenWords,
   pageZoom,
+  pinch,
+  pinchScale,
   pressZoomKey,
   sidewaysOverflow,
   waitForZoom,
+  webkitGtkResetsPinch,
   zoomTo,
 } from "../support/zoom";
 
@@ -435,6 +438,44 @@ describe("033 US1 - Make Everything in the App Larger", () => {
     await pressZoomKey("0");
     await waitForZoom(base, 100);
     await pressEscape();
+  });
+
+  // 033 FR-011: a pinch is kept only where the return to 100% undoes it.
+  // macOS and Windows keep it off; 033 research.md §8 has their checks.
+  it("returns a trackpad pinch to 1× with the return to 100%, or ignores it where it can't", async function () {
+    const kept = process.platform === "linux" ? webkitGtkResetsPinch() : null;
+    if (kept === null) this.skip();
+    const magnified = async () => {
+      await browser.waitUntil(async () => (await pinchScale()) > 1.5, {
+        timeout: 5000,
+        timeoutMsg: "the pinch never magnified the page",
+      });
+    };
+    await pinch(2);
+    if (!kept) {
+      await browser.pause(1000);
+      expect(await pinchScale()).toBe(1);
+      return;
+    }
+    await magnified();
+    // At 100% already, 0 still returns the pinch to 1×.
+    await pressZoomKey("0");
+    await browser.waitUntil(async () => (await pinchScale()) === 1, {
+      timeout: 5000,
+      timeoutMsg: "0 at 100% left the pinch",
+    });
+    // A zoom step leaves the pinch alone; 0 undoes both.
+    await pinch(2);
+    await magnified();
+    await pressZoomKey("=");
+    await waitForZoom(base, 110);
+    expect(await pinchScale()).toBeGreaterThan(1.5);
+    await pressZoomKey("0");
+    await waitForZoom(base, 100);
+    await browser.waitUntil(async () => (await pinchScale()) === 1, {
+      timeout: 5000,
+      timeoutMsg: "0 left the pinch",
+    });
   });
 
   it("zooms with the real keys", async function () {

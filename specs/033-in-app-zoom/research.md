@@ -60,3 +60,24 @@ The sideways check misses what a box clips inside itself (the list's table, the 
 **Decision**: `main.rs` calls `set_zoom` on the main web view right after building it, when the remembered zoom isn't 100%. A failure is logged and the app starts at 100%.
 
 **Rationale**: the zoom then applies before the page's first paint (SC-003). The web view keeps its zoom across the page's own loads.
+
+## §8 The trackpad pinch
+
+The owner, on the Flatpak prototype: "well, in this browser (firefox), pinch zoom is separate from page zoom however ctrl+0 resets both. for the pinch to be retained it should be reset when the page zoom is reset". So a pinch stays a separate magnifier only where the return to 100% can return it to 1× too; elsewhere it is off (FR-011).
+
+**What each OS's web view does** (checked 2026-12-05 with real input where it could be sent, scripts kept out of the repo):
+
+| | A pinch today | Can the app reset it? | Evidence |
+|---|---|---|---|
+| Linux, WebKitGTK 2.54+ | Magnifies (2× pinch: `visualViewport.scale` 2, layout width unchanged, `devicePixelRatio` 2) | Yes: `webkit_web_view_set_magnification(1.0)` (new in 2.54). `set_zoom_level`, the zoom's own call, leaves it | GTK touchpad pinch events in the Linux dev container (WebKitGTK 2.54.0); the app's E2E |
+| Linux, WebKitGTK before 2.54 | Magnifies | No: nothing in the API sets the magnification | WebKitGTK 2.54's source: the function is new; the gesture (`wk-view-zoom-gesture`) calls `ViewGestureController::setMagnification` |
+| macOS | Nothing: WKWebView's `allowsMagnification` is false unless set, and wry doesn't set it | Yes, if it were turned on: `setMagnification(1, centeredAt:)`. `pageZoom` (the zoom's own call) leaves it | A trackpad magnify gesture posted to the session in the macOS VM (macOS 26.6.2) to a WKWebView: none with `allowsMagnification` false, 2.24× with it true; `setMagnification(1)` returned it to 1× |
+| Windows | Nothing: wry sets WebView2's `IsPinchZoomEnabled` with the zoom keys, which are off (FR-004) | Not through WebView2's API, which has no pinch scale; the DevTools protocol's `Emulation.setPageScaleFactor(1)` did reset it, and a later pinch still worked | A two-finger touch pinch through Windows' touch injection in the Windows VM, to a wry window built as the app's: none as the app has it; 2.31× with pinch on, which a zoom factor of 1.0 left and the protocol call reset |
+
+**Decision** (built): `src-tauri/src/pinch.rs`. On Linux, `install` (from `setup()`) keeps the pinch where `webkit_web_view_set_magnification` is found by name in the loaded libraries, and otherwise sets WebKitGTK's zoom gesture to take no events (trackpad and touchscreen), or, should a WebKitGTK not keep it under that key, stops a trackpad's pinch events at the widget. `step_zoom`'s reset calls `reset`, which sets the magnification to 1× (at 100% as well). macOS and Windows are left as they were: off.
+
+A pinch moves the visual viewport over the page, so `PreviewSurface` places the PDF surface in it (`visualViewport`'s offset and size) and follows its `resize` and `scroll`; WebKit puts the magnification in `devicePixelRatio`, which the backend already scales by (#381).
+
+**Open, for the owner** (decisions item 9): whether macOS (public API) and Windows (the DevTools protocol only) should turn the pinch on, since each can reset it; and what Ctrl + mouse wheel does, left as it was.
+
+**Tests**: `browser-controls.e2e.ts` pinches through GTK (the E2E-only `e2e-pinch` listener, there being no trackpad under Xvfb) and expects the reset, or no magnification where the WebKitGTK the app was built against is older than 2.54; `document-preview.e2e.ts` checks the surface over a pinched page; `PreviewSurface.test.tsx` the visual viewport's place.

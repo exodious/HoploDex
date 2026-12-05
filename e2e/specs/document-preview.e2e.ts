@@ -21,7 +21,7 @@ import {
   waitForEvent,
 } from "../support/documentPreview";
 import { writeLargePdf } from "../support/largePdf";
-import { pressZoomKey, zoomTo } from "../support/zoom";
+import { pinch, pinchScale, pressZoomKey, webkitGtkResetsPinch, zoomTo } from "../support/zoom";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
 import { macWindowShot, resizeWindow } from "../support/screenshots";
 import {
@@ -901,15 +901,17 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     const lies = async (zoom: number) => {
       expect(await browser.execute(() => window.devicePixelRatio)).toBeCloseTo(zoom);
       const screen = await screenWithPdf();
-      // The part of the page area inside the window, where the surface can go.
+      // The part of the page area inside the window, where the surface can go:
+      // in the visual viewport, which a pinch magnifies and moves (033 FR-011).
       const area = await browser.execute(() => {
         const r = document.querySelector(".hd-preview__surface")!.getBoundingClientRect();
+        const v = window.visualViewport!;
         const z = window.devicePixelRatio;
         return {
-          left: Math.max(0, r.left) * z,
-          top: Math.max(0, r.top) * z,
-          right: Math.min(window.innerWidth, r.right) * z,
-          bottom: Math.min(window.innerHeight, r.bottom) * z,
+          left: Math.max(0, r.left - v.offsetLeft) * z,
+          top: Math.max(0, r.top - v.offsetTop) * z,
+          right: Math.min(v.width, r.right - v.offsetLeft) * z,
+          bottom: Math.min(v.height, r.bottom - v.offsetTop) * z,
         };
       });
       expect(magentaPixels(screen, area)).toBeLessThan(100);
@@ -949,6 +951,26 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
       ).toBeLessThan(0);
       await browser.pause(500);
       await lies(2);
+      // 033 FR-011: a pinch magnifies the page apart from the zoom, and the
+      // surface follows the magnified area; 0 returns both.
+      if (webkitGtkResetsPinch()) {
+        await zoomTo(100);
+        await resizeWindow(1200, 800);
+        await pinch(2);
+        await browser.waitUntil(async () => (await pinchScale()) > 1.5, {
+          timeout: 5000,
+          timeoutMsg: "the pinch never magnified the page",
+        });
+        await browser.pause(500);
+        await lies(2);
+        expect(await pressZoomKey("0")).toBe(true);
+        await browser.waitUntil(async () => (await pinchScale()) === 1, {
+          timeout: 5000,
+          timeoutMsg: "0 left the pinch",
+        });
+        await browser.pause(500);
+        await lies(1);
+      }
       await closeViewer();
     } finally {
       await zoomTo(100);

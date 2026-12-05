@@ -84,6 +84,7 @@ At 200% in the smallest window HoploDex allows, every screen is still usable: no
 - Ctrl/⌘ + on a keyboard where + needs Shift, the keypad's + and −, and Ctrl/⌘ Shift + all count as the same key.
 - The zoom keys with Alt, or on macOS with ⌃, are not the zoom's.
 - Focus in the PDF preview on Windows or Linux: the zoom keys go to the PDF viewer, which zooms the document within its frame, as its own controls do; the app's zoom takes the keys again once focus is back in the page. On macOS the menu's keys zoom the app wherever focus is.
+- A trackpad or touchscreen pinch: see FR-011. Ctrl + mouse wheel is not one of the zoom's inputs, as before, pending the owner's decision (research.md §8).
 - Native windows (the passphrase dialog, the OS's file pickers and messages) are drawn by the OS at its own sizes, not at the app's zoom.
 - The window is resized or moved to another screen with a different display scale: the zoom stays as it is.
 - Saving the zoom fails (the settings file can't be written): the zoom still changes for this run; nothing else is affected.
@@ -113,6 +114,10 @@ At 200% in the smallest window HoploDex allows, every screen is still usable: no
 **The document preview**
 
 - **FR-010**: The PDF preview MUST be drawn inside its frame, at its frame's size, at every zoom, and MUST follow its frame when the zoom changes while it is open.
+
+**The trackpad pinch**
+
+- **FR-011**: A pinch on a trackpad or touchscreen MAY magnify the main window's page apart from the zoom only where the return to 100% (Ctrl/⌘ 0, and Actual Size on macOS) also returns the pinch to 1×, at 100% as well; where that can't be done, a pinch MUST do nothing. A zoom step MUST leave a pinch as it is. While the page is pinched, the PDF preview MUST still be drawn over its frame. (Built: Linux keeps the pinch with WebKitGTK 2.54 or later and turns it off before that; macOS and Windows have it off, as before. Whether macOS and Windows should turn it on, since each can reset it, and what Ctrl + mouse wheel does, are open: research.md §8.)
 
 ### Key Entities
 

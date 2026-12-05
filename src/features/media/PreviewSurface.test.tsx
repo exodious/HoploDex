@@ -223,6 +223,42 @@ describe("PreviewSurface: bounds (007 contracts/ui-document-preview.md §2, 007 
     );
   });
 
+  // 033 FR-011: a pinch magnifies the view of the page and moves it.
+  it("sends its place in the pinched view of the page, and again when the view moves", async () => {
+    const view = Object.assign(new EventTarget(), {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 1024,
+      height: 768,
+      scale: 1,
+    });
+    Object.defineProperty(window, "visualViewport", { value: view, configurable: true });
+    try {
+      render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+      await waitFor(() => expect(lastBounds()).toBeDefined());
+
+      rect = { x: 20, y: 100, width: 640, height: 480 };
+      Object.assign(view, { offsetLeft: 100, offsetTop: 50, width: 400, height: 300, scale: 2 });
+      act(() => {
+        view.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() =>
+        expect(lastBounds()?.bounds).toEqual({ x: 0, y: 50, width: 400, height: 250 }),
+      );
+      expect(lastBounds()?.visible).toBe(true);
+
+      Object.assign(view, { offsetLeft: 0, offsetTop: 0 });
+      act(() => {
+        view.dispatchEvent(new Event("scroll"));
+      });
+      await waitFor(() =>
+        expect(lastBounds()?.bounds).toEqual({ x: 20, y: 100, width: 380, height: 200 }),
+      );
+    } finally {
+      Reflect.deleteProperty(window, "visualViewport");
+    }
+  });
+
   it("is hidden while a scroll has taken it out of the window", async () => {
     render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
     await waitFor(() => expect(lastBounds()).toBeDefined());

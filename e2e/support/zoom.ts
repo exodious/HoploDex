@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { browser } from "@wdio/globals";
 import { settle } from "./ui";
 
@@ -25,6 +26,39 @@ export async function zoomTo(percent: number) {
   let now = await step("reset");
   while (now < percent) now = await step("in");
   await settle();
+}
+
+/** Pinches the main web view to `scale` as a trackpad does, through GTK
+ * (Linux E2E builds only: there's no trackpad under Xvfb, 033 FR-011). */
+export async function pinch(scale: number) {
+  await browser.execute((to: number) => {
+    type Invoke = (cmd: string, args: unknown) => Promise<unknown>;
+    const internals = (window as unknown as { __TAURI_INTERNALS__: { invoke: Invoke } })
+      .__TAURI_INTERNALS__;
+    void internals.invoke("plugin:event|emit", { event: "e2e-pinch", payload: to });
+  }, scale);
+}
+
+/** How far a pinch magnifies the page: 1 when it doesn't. */
+export function pinchScale(): Promise<number> {
+  return browser.execute(() => window.visualViewport?.scale ?? 1);
+}
+
+/** Whether the WebKitGTK the app runs on can reset a pinch (2.54 and later),
+ * from the development package it was built against; null where that can't
+ * be read. */
+export function webkitGtkResetsPinch(): boolean | null {
+  try {
+    const [major, minor] = execFileSync("pkg-config", ["--modversion", "webkit2gtk-4.1"], {
+      encoding: "utf8",
+    })
+      .trim()
+      .split(".")
+      .map(Number);
+    return major > 2 || (major === 2 && minor >= 54);
+  } catch {
+    return null;
+  }
 }
 
 /** Presses a zoom key the way WebDriver's keys reach the page: a keydown on

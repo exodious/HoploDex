@@ -95,7 +95,11 @@ color mode, layout and slideshow options come from `machine.json` in an initiali
 scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
 The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
 `Webview::set_zoom` as soon as it is built; the `zoom` command steps it
-(`commands/appearance.rs`). Tauri's own zoom hotkeys stay off.
+(`commands/appearance.rs`). Tauri's own zoom hotkeys stay off. A trackpad
+pinch (033 FR-011) is set up by `pinch::install` after the zoom: on Linux it is
+kept where WebKitGTK has `webkit_web_view_set_magnification` (2.54 and later)
+and turned off otherwise; the zoom's reset calls `pinch::reset`, which returns
+it to 1×. macOS and Windows keep the web views' own default, off.
 
 No database is open at startup: it manages `Session` and `MachineSettings` (with
 the system keyring), sweeps unfinished backups and, on Windows, the AppContainer

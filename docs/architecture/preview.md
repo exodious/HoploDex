@@ -46,6 +46,9 @@ the in-app zoom), to the logical pixels the surface is placed in (#381).
 In a window under 30em tall the viewer scrolls (033 FR-008), which can take
 the page area past the window's edge: `PreviewSurface` sends only the part
 inside the window, again on every scroll, and hides the surface once none of
-it is.
+it is. A pinch (033 FR-011) magnifies the page and moves the visual viewport
+over it, so the area is taken in `visualViewport`'s place and size, sent again
+on its `resize` and `scroll`; WebKit puts the magnification in
+`devicePixelRatio`, which the backend scales by.
 
 Read `specs/007-document-preview/research.md` before changing any of it.
