@@ -27,10 +27,21 @@ export function PreviewSurface({ previewId, name, hidden = false }: PreviewSurfa
   const sendBounds = useCallback(() => {
     const element = region.current;
     if (!element) return;
-    const { x, y, width, height } = element.getBoundingClientRect();
+    const area = element.getBoundingClientRect();
     // The backend refuses a size under 1 px; a collapsed area has nothing to show.
-    if (!(width >= 1) || !(height >= 1)) return;
-    const visible = !hidden && document.querySelector(COVERS) === null;
+    if (!(area.width >= 1) || !(area.height >= 1)) return;
+    // The part inside the window: in a short window the viewer scrolls, which
+    // can take the area past an edge, where the surface can't go (033 FR-008).
+    const x = Math.max(0, area.left);
+    const y = Math.max(0, area.top);
+    const inside = {
+      width: Math.min(area.right, window.innerWidth) - x,
+      height: Math.min(area.bottom, window.innerHeight) - y,
+    };
+    const shown = inside.width >= 1 && inside.height >= 1;
+    // Scrolled out of view, it is hidden, at a place the backend accepts.
+    const { width, height } = shown ? inside : { width: 1, height: 1 };
+    const visible = shown && !hidden && document.querySelector(COVERS) === null;
     // The rectangle is in CSS px; a page zoom (an OS text size) makes those
     // larger than the window's logical px, which the backend works out from this.
     const ratio = window.devicePixelRatio;
@@ -64,12 +75,15 @@ export function PreviewSurface({ previewId, name, hidden = false }: PreviewSurfa
     // The dialog this sits in animates in, moving the area without resizing it.
     document.addEventListener("animationend", sendBounds, true);
     document.addEventListener("transitionend", sendBounds, true);
+    // The viewer, scrolling in a short window, moves the area (033 FR-008).
+    document.addEventListener("scroll", sendBounds, true);
     return () => {
       observer.disconnect();
       covers.disconnect();
       window.removeEventListener("resize", sendBounds);
       document.removeEventListener("animationend", sendBounds, true);
       document.removeEventListener("transitionend", sendBounds, true);
+      document.removeEventListener("scroll", sendBounds, true);
     };
   }, [sendBounds]);
 

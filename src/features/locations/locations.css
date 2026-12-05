@@ -40,3 +40,62 @@
   align-items: center;
   gap: var(--space-2);
 }
+
+/* Below 800 CSS px (from 110% zoom in the smallest window, 033 FR-008) five
+   columns don't fit: each location stacks as a card, its name on top, what is
+   kept there beside its value, then its coverage and its buttons, each value
+   labeled where the heading row is out of sight. */
+@media (width < 50em) {
+  .hd-locations thead {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+
+  .hd-locations tbody {
+    display: block;
+  }
+
+  .hd-locations tr.hd-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: var(--space-1) var(--space-3);
+    padding: var(--space-3) var(--space-4);
+    border-bottom: 1px solid var(--rule);
+  }
+
+  .hd-locations tbody tr.hd-row:last-child {
+    border-bottom: 0;
+  }
+
+  .hd-locations tr.hd-row > :is(th, td) {
+    position: static;
+    display: block;
+    padding: 0;
+    border: 0;
+    text-align: left;
+  }
+
+  .hd-locations .hd-locations__cell-name,
+  .hd-locations .hd-col--coverage,
+  .hd-locations .hd-col--actions {
+    grid-column: 1 / -1;
+  }
+
+  .hd-locations td.hd-col--value {
+    text-align: right;
+  }
+
+  .hd-locations td[data-label]::before {
+    content: attr(data-label) ": " / "";
+    color: var(--ink-2);
+    font-size: var(--text-sm);
+    font-family: var(--font-body);
+  }
+
+  .hd-locations .hd-locations__actions {
+    justify-content: flex-start;
+  }
+}

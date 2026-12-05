@@ -307,6 +307,40 @@
   }
 }
 
+/* Below the minimum window's 800px, which a larger zoom or text size makes
+   400 CSS px at 200% (033 FR-008), the compact bar no longer fits in one row:
+   the tabs move to a second row of their own, without the counts the pages'
+   headings show. The bar is then taller, and so is --topbar-height, which the
+   sticky parts below it read. Only the open database's bar has tabs. */
+@media (width < 50em) {
+  :root:has(.hd-tabs) {
+    --topbar-height: 96px;
+  }
+
+  .hd-topbar__inner:has(.hd-tabs) {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-rows: 56px 40px;
+    column-gap: var(--space-3);
+  }
+
+  .hd-topbar__inner .hd-tabs {
+    grid-row: 2;
+    grid-column: 1 / -1;
+    justify-content: space-between;
+  }
+
+  .hd-topbar__inner:has(.hd-tabs) .hd-topbar__tools {
+    grid-row: 1;
+    grid-column: 2;
+    justify-self: end;
+  }
+
+  .hd-tab__count {
+    display: none;
+  }
+}
+
 /* Panels: the titled blocks that make up record and insurance pages. */
 .hd-panel {
   position: relative;

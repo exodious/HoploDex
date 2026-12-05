@@ -93,6 +93,9 @@ persistent store under `~/Library/WebKit/<identifier>` and its caches under
 color mode, layout and slideshow options come from `machine.json` in an initialization script
 (`window.__HOPLODEX_APPEARANCE__`) and go back through `set_appearance` (code
 scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
+The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
+`Webview::set_zoom` as soon as it is built; the `zoom` command steps it
+(`commands/appearance.rs`). Tauri's own zoom hotkeys stay off.
 
 No database is open at startup: it manages `Session` and `MachineSettings` (with
 the system keyring), sweeps unfinished backups and, on Windows, the AppContainer
@@ -116,9 +119,11 @@ crash (#166, WebKit bug 305909); a SIGKILL of the app itself skips that, as in
 E2E.
 
 On macOS `setup()` sets `app_menu.rs`'s application menu (Tauri's default with
-the predefined About item replaced by one of id `about`), and `on_menu_event`
-emits `app:about-requested` (no payload) for it; Linux and Windows set no menu
-(010).
+the predefined About item replaced by one of id `about`, and Zoom In, Zoom Out
+and Actual Size, ids `zoom-in`, `zoom-out` and `zoom-reset`, at the top of its
+View menu), and `on_menu_event` emits `app:about-requested` (no payload) for
+About and steps the zoom in Rust for the zoom items; Linux and Windows set no
+menu (010, 033).
 
 ## `app_dirs.rs`
 

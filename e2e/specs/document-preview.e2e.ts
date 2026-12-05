@@ -21,8 +21,9 @@ import {
   waitForEvent,
 } from "../support/documentPreview";
 import { writeLargePdf } from "../support/largePdf";
+import { pressZoomKey, zoomTo } from "../support/zoom";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
-import { macWindowShot } from "../support/screenshots";
+import { macWindowShot, resizeWindow } from "../support/screenshots";
 import {
   $,
   $$,
@@ -880,6 +881,79 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
       }
     } finally {
       delete process.env.GDK_DPI_SCALE;
+    }
+  });
+
+  // 033 US1-7, FR-010, SC-004: the in-app zoom is a page zoom too, so the
+  // surface lies over its frame at 150%, and follows it when the zoom changes
+  // while it is open.
+  it("the PDF surface lies over the page area under the in-app zoom, and follows a change (033)", async function () {
+    if (process.platform !== "linux") this.skip();
+    this.timeout(240000);
+    delete process.env.HOPLODEX_E2E_PDF_PREVIEW;
+    // A fresh app, without the last test's GDK_DPI_SCALE.
+    await relaunchApp();
+    await waitForChooser();
+    await chooseMainCollection();
+    await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await recordPreviewEvents();
+    await openRecord(GLOCK);
+    const lies = async (zoom: number) => {
+      expect(await browser.execute(() => window.devicePixelRatio)).toBeCloseTo(zoom);
+      const screen = await screenWithPdf();
+      // The part of the page area inside the window, where the surface can go.
+      const area = await browser.execute(() => {
+        const r = document.querySelector(".hd-preview__surface")!.getBoundingClientRect();
+        const z = window.devicePixelRatio;
+        return {
+          left: Math.max(0, r.left) * z,
+          top: Math.max(0, r.top) * z,
+          right: Math.min(window.innerWidth, r.right) * z,
+          bottom: Math.min(window.innerHeight, r.bottom) * z,
+        };
+      });
+      expect(magentaPixels(screen, area)).toBeLessThan(100);
+      const areaPixels = (area.right - area.left) * (area.bottom - area.top);
+      expect(magentaPixels(screen) - magentaPixels(screen, area)).toBeGreaterThan(0.7 * areaPixels);
+    };
+    try {
+      await zoomTo(150);
+      const name = "Magenta zoomed.pdf";
+      await attach(name, "application/pdf", pdfWith("1 0 1 rg 0 0 612 792 re f"));
+      const mark = await eventMark();
+      await openDocument(name);
+      await waitForEvent("preview:pdf-ready", mark);
+      await dismissToasts();
+      await lies(1.5);
+      // Ctrl/⌘ - from the page, with the preview open.
+      await browser.execute(() => (document.activeElement as HTMLElement | null)?.blur());
+      expect(await pressZoomKey("-")).toBe(true);
+      await browser.waitUntil(
+        async () => Math.abs((await browser.execute(() => window.devicePixelRatio)) - 1.25) < 0.01,
+        { timeout: 5000, timeoutMsg: "the page never went to 125%" },
+      );
+      await lies(1.25);
+      // 033 FR-008: at 200% in the smallest window the viewer scrolls, and the
+      // surface keeps to the part of the page area inside the window.
+      await resizeWindow(800, 600);
+      await zoomTo(200);
+      await browser.execute(() => {
+        const viewer = document.querySelector(".hd-dialog__content--xl")!;
+        const top = document.querySelector(".hd-preview__surface")!.getBoundingClientRect().top;
+        viewer.scrollTop += top + 60;
+      });
+      expect(
+        await browser.execute(
+          () => document.querySelector(".hd-preview__surface")!.getBoundingClientRect().top,
+        ),
+      ).toBeLessThan(0);
+      await browser.pause(500);
+      await lies(2);
+      await closeViewer();
+    } finally {
+      await zoomTo(100);
+      // The window's size at launch (main.rs); WebDriver reads it as 0×0 until a resize.
+      await resizeWindow(1200, 800);
     }
   });
 });

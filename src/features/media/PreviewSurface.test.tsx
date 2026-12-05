@@ -197,6 +197,45 @@ describe("PreviewSurface: bounds (007 contracts/ui-document-preview.md §2, 007 
     await waitFor(() => expect(boundsCalls().length).toBeGreaterThan(sent));
     expect(lastBounds()?.bounds).toEqual({ x: 0, y: 48, width: 900, height: 700 });
   });
+
+  // 033 FR-008: in a short window the viewer scrolls, taking the page area
+  // past the window's top, where the surface can't go (the backend refuses a
+  // place outside the window).
+  it("sends the part inside the window when a scroll takes it past an edge, and again on each scroll", async () => {
+    render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+    await waitFor(() => expect(lastBounds()).toBeDefined());
+
+    rect = { x: 20, y: -100, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() =>
+      expect(lastBounds()?.bounds).toEqual({ x: 20, y: 0, width: 640, height: 380 }),
+    );
+    expect(lastBounds()?.visible).toBe(true);
+
+    rect = { x: 20, y: 600, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() =>
+      expect(lastBounds()?.bounds).toEqual({ x: 20, y: 600, width: 640, height: 168 }),
+    );
+  });
+
+  it("is hidden while a scroll has taken it out of the window", async () => {
+    render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+    await waitFor(() => expect(lastBounds()).toBeDefined());
+
+    rect = { x: 20, y: -600, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+
+    await waitFor(() => expect(lastBounds()?.visible).toBe(false));
+    expect(lastBounds()?.bounds.width).toBeGreaterThanOrEqual(1);
+    expect(lastBounds()?.bounds.height).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("PreviewSurface: hidden while something is drawn over the viewer (007 contracts/ui-document-preview.md §2)", () => {

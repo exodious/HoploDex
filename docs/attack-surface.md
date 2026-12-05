@@ -130,7 +130,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `upgrade_database`, `choose_upgrade_backup_folder`, `cancel_upgrade`, `remove_recent_database`, `locate_database`,
     `get_database_status`, `quit_application`, `quit_listener_ready`, `note_activity`, `set_idle_paused`, `skip_backup`,
     `cancel_import`, `get_document_opening`, `set_document_opening`, `get_troubleshooting_log`,
-    `set_troubleshooting_log`, `show_troubleshooting_log`, `open_project_page`, `set_appearance`, `restore_backup`,
+    `set_troubleshooting_log`, `show_troubleshooting_log`, `open_project_page`, `set_appearance`, `zoom`, `restore_backup`,
     `check_backup`, `drop_backup_check`, `list_backups` and `forget_saved_passphrase`.
     Does `quit_listener_ready` only ever raise the flag that says the page listens for a quit,
     which `request_quit` acts on only while no database is open?
@@ -154,6 +154,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (a color mode and the collection's layout) and the slideshow's two options (030:
     a time of 5, 8, 15 or 30 seconds, and a boolean), write nothing but those to `machine.json`, and touch no database?
     What the page reads back is only what Rust hands it at start (`window.__HOPLODEX_APPEARANCE__`, `main.rs`).
+  - Does `zoom` (033, unscoped) take only `in`, `out` or `reset`, set only the `main` web view's zoom,
+    and only to one of `Zoom::STEPS` (100% to 200%), write nothing but `zoom` to `machine.json`, and touch no database?
   - Does `list_photo_refs` (030, scoped) return only each photo's id and owner, reading no image, name or other column?
   - The troubleshooting log's three commands (unscoped) are `logging`'s.
   - Do `mark_verified` and `restore_verified` (023) refuse an empty list or one over `review::MAX_RECORDS`,
@@ -213,7 +215,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -244,6 +246,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `e2e/specs/browser-controls.e2e.ts` checks a blob download saves nothing.
   - Is WebView2's general autofill off for the main window (`general_autofill_enabled(false)` in `main.rs`),
     and does every text field of the page (`TextField`, `TextArea` and the others) ask for `autocomplete="off"` as well?
+  - Are Tauri's own zoom hotkeys off (no `zoom_hotkeys_enabled` in `main.rs`, which also keeps WebView2's zoom control
+    and pinch zoom off), and does the capability grant no `core:webview:allow-set-webview-zoom`,
+    so the page's only zoom is the `zoom` command's steps (033)?
+    Do `zoomKeys.ts` and the macOS View menu's zoom items (`app_menu.rs`) do nothing but step it?
   - On Windows, the main window's WebView2 environment is HoploDex's own (`crash_reports::web_view_environment`):
     is it the one the main window actually uses, with its own data folder,
     and are its browser arguments (`main_browser_args`) only wry's defaults and the autoplay policy,
@@ -962,7 +968,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and run only inside the runner's transaction, after the backup in the older layout?
   - Can the page put in `machine.json` (recent paths, `backupLocations`, `madeBackups`, `pdfPreviewHold`,
     the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`) only what its commands admit
-    (`set_appearance`'s two enums and the slideshow's two options, a location only from a pick)?
+    (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick)?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,
     rotate no backup and use no folder the user didn't choose?
 - **Accepted** ([009 research.md §19](../specs/009-upgrade-readiness/research.md)): an `fsync`-ignoring filesystem;

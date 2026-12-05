@@ -15,9 +15,15 @@ import { settle } from "./ui";
  * unaffected.
  */
 
+/** The in-app zoom a screenshot run takes its shots at (`--zoom=<percent>`,
+ * 033 FR-008), 100 without it. */
+export const SCREENSHOT_ZOOM = Number(process.env.HOPLODEX_SCREENSHOT_ZOOM ?? 100);
+
 /** Window size every screenshot run uses, so before/after shots line up. It
- * is the default window size in tauri.conf.json. */
-export const SCREENSHOT_WINDOW = { width: 1200, height: 800 };
+ * is the default window size in tauri.conf.json, and the smallest window
+ * (800×600) for a zoomed run. */
+export const SCREENSHOT_WINDOW =
+  SCREENSHOT_ZOOM > 100 ? { width: 800, height: 600 } : { width: 1200, height: 800 };
 
 const outDir = process.env.HOPLODEX_SCREENSHOTS;
 
@@ -135,7 +141,16 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
 
   // The resize relays the page out: wait for it to be painted.
   await settleForShot();
-  await browser.saveScreenshot(path.join(outDir, `${name}.png`));
+  const zoomed = await browser.execute(() => window.devicePixelRatio !== 1);
+  if (zoomed && process.platform === "linux") {
+    // WebDriver's screenshot of a zoomed page is cut from the wrong place; the
+    // X display has the window as drawn, at the display's top-left corner.
+    const { width, height } = await browser.getWindowSize();
+    const file = path.join(outDir, `${name}.png`);
+    execFileSync("import", ["-window", "root", "-crop", `${width}x${height}+0+0`, "+repage", file]);
+  } else {
+    await browser.saveScreenshot(path.join(outDir, `${name}.png`));
+  }
 
   if (resized) {
     await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
