@@ -96,6 +96,49 @@ and catches the clicks. The tart VM and podman's VM together can need more
 memory than a host has; if so, run the dev container's checks on another
 computer.
 
+## The VM's network
+
+The VM runs only on [softnet](https://github.com/cirruslabs/softnet)'s
+isolated network (`tart run --net-softnet`), never tart's default shared
+one. From the guest, the internet is reachable (`setup`'s downloads, the
+builds, `npm run audit`), but the local network is not, over IPv4 or IPv6:
+not the router, other machines, or the Mac's own addresses there and on its
+other networks. The Mac stays reachable only on the VM's private bridge,
+where it is the guest's router and DNS server: softnet allows that address by
+design, so a service of the Mac's that listens on every interface answers
+the guest there, asking for its credentials as on any network. Blocking that
+address too (`--net-softnet-block=@host`) isn't an option: softnet then
+drops the guest's replies to the Mac as well, and every command here runs
+over SSH from the Mac. The Mac reaches the guest, so `sync`, `ssh`, `gui`,
+`fetch` and the rest work as before.
+
+softnet gives the VM a new private subnet at every start, so the guest's
+address changes each time; the script asks tart for it again whenever it
+needs it, since until the new lease comes, `tart ip` answers with the last
+run's.
+
+softnet needs root to start, so the Mac needs, once, a sudoers rule that lets
+the account running the script start it without a password. `start` (and
+`setup`) checks for it and refuses to start the VM without it, printing the
+installed softnet version, its resolved path in Homebrew's Cellar and the
+line to put in `/etc/sudoers.d/tart-softnet`, which an admin writes with
+`sudo visudo -f /etc/sudoers.d/tart-softnet`:
+
+```text
+<user> ALL=(root) NOPASSWD: SETENV: /opt/homebrew/bin/softnet, /opt/homebrew/Cellar/softnet/<version>/bin/softnet
+```
+
+The rule runs softnet as root without a password, so it is safe only while the
+account that runs `tart-vm.sh` can't write to softnet's Homebrew install:
+anyone who can replace that binary gets passwordless root.
+
+The rule names the version, so a Homebrew upgrade of softnet, which moves it
+to a new Cellar path, makes `start` refuse again: check whether softnet's
+version changed and edit the rule to name the new path. (softnet re-runs
+itself through `sudo` with its own path and environment, hence `SETENV` and
+both paths.) A root-owned softnet with the SUID bit, tart's other way, also
+passes the check.
+
 ## A real screen lock and log out, before a release
 
 The E2E suite sends the app the screen lock's notices, and a log out's quit

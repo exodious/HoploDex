@@ -86,6 +86,14 @@
 # login window with it (scripts/macos/vnc-keys.swift, built here with
 # swiftc from Xcode's command line tools).
 #
+# The network: the VM runs only on softnet's (tart's --net-softnet), which
+# lets it reach the internet but not the local network, and of the Mac only
+# its address on the VM's private bridge; start refuses when softnet can't
+# start as root without a password. The Mac then
+# needs, once, a sudoers rule for its account naming softnet's Cellar path
+# (start's refusal prints it), which every Homebrew upgrade of softnet
+# changes; see "The VM's network" in docs/development/macos.md.
+#
 # The test user's password is kept, with the VM's SSH host keys and the logs,
 # in ${XDG_STATE_HOME:-~/.local/state}/hoplodex-tart/<vm>/.
 set -euo pipefail
@@ -151,8 +159,10 @@ admin_ssh() {
 
 wait_for_ssh() { # $1: user_ssh or admin_ssh, $2: login
   local ip i
-  ip="$(vm_ip)"
   for i in $(seq 1 60); do
+    # Asked each time: softnet gives the VM a new subnet at every start, and
+    # until its lease comes tart ip answers with the last run's address.
+    ip="$(vm_ip)"
     if "$1" "$2@$ip" true 2>/dev/null; then return 0; fi
     sleep 5
   done
@@ -167,10 +177,30 @@ vm_mode() {
   if grep -q 'VNC server is running at' "$state/run.log" 2>/dev/null; then echo vnc; else echo window; fi
 }
 
+# softnet, which tart's --net-softnet runs, needs root to start; the setup
+# chosen for it is a sudoers rule naming its Cellar path, which every Homebrew
+# upgrade of softnet changes. Refuse to start rather than run the VM on the
+# shared network, where it can reach the host and the local network.
+need_softnet() {
+  local bin real
+  bin="$(command -v softnet)" || die "softnet isn't installed (brew install cirruslabs/cli/softnet); $vm runs only isolated (--net-softnet)"
+  real="$(realpath "$bin")"
+  # A root-owned SUID binary needs no sudo.
+  [[ -u "$real" && "$(stat -f %u "$real")" == 0 ]] && return 0
+  sudo -n -l "$bin" --help >/dev/null 2>&1 && return 0
+  die "$vm runs only isolated from the local network (tart --net-softnet), and softnet can't start as root without a password.
+  Installed: $(softnet --version 2>/dev/null | head -1) at $real
+  A Homebrew upgrade of softnet changes that path: check whether softnet's version changed
+  and, if so, edit the sudoers file to name the new one. As an admin, run
+    sudo visudo -f /etc/sudoers.d/tart-softnet
+  and make its one line:
+    $(id -un) ALL=(root) NOPASSWD: SETENV: $bin, $real"
+}
+
 # Starts the VM with the screen $1 (default $display), with tart's VNC
-# server instead of its window if $2 is vnc. A running VM with a different
-# screen or way to see it, or one this script didn't record, is shut down
-# first.
+# server instead of its window if $2 is vnc, always on softnet's isolated
+# network. A running VM with a different screen or way to see it, or one this
+# script didn't record, or didn't start isolated, is shut down first.
 start_vm() {
   local want="${1:-$display}" mode="${2:-window}"
   mkdir -p "$state"
@@ -178,21 +208,26 @@ start_vm() {
     missing) die "no VM named $vm; run: $0 setup" ;;
     running)
       [[ "$(cat "$state/display" 2>/dev/null)" == "$want" &&
-        "$(vm_mode)" == "$mode" ]] && return 0
-      say "restarting $vm with a $want screen and its $mode"
-      stop_vm
+        "$(vm_mode)" == "$mode" &&
+        "$(cat "$state/network" 2>/dev/null)" == softnet ]] && return 0
       ;;
   esac
+  need_softnet
+  if [[ "$(vm_state)" == running ]]; then
+    say "restarting $vm with a $want screen, its $mode and softnet"
+    stop_vm
+  fi
   # Refit off, or tart reshapes the screen to its window, whose frame it
   # remembers from earlier runs. In the same call: tart set clears a refit
   # setting it isn't given.
   tart set "$vm" --display "$want" --no-display-refit
   echo "$want" > "$state/display"
+  echo softnet > "$state/network"
   say "starting $vm (log: $state/run.log)"
   if [[ $mode == vnc ]]; then
-    nohup tart run "$vm" --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
+    nohup tart run "$vm" --net-softnet --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
   else
-    nohup tart run "$vm" > "$state/run.log" 2>&1 &
+    nohup tart run "$vm" --net-softnet > "$state/run.log" 2>&1 &
   fi
 }
 
@@ -372,9 +407,9 @@ cmd_setup() {
   start_vm "" "$mode"
   local ip disk_gb
   disk_gb="$(vm_disk)"
-  ip="$(vm_ip)"
-  say "waiting for SSH on $ip"
+  say "waiting for SSH"
   wait_for_ssh admin_ssh admin
+  ip="$(vm_ip)"
 
   say "configuring the VM as admin: user $user, sleep, Setup Assistant, auto-login"
   {
