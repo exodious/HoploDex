@@ -91,6 +91,25 @@ here; [Test](testing.md) says when to run them.
   screen at 1920×1080 (`displayplacer`) for E2E. The release workflow's surface
   checks set the same screen size on both, since the default 1024×768 is shorter
   than their window.
+- **Downloads are retried.** `.github/actions/apt` fetches the package lists
+  up to three times, 5 minutes a try and 20 s apart, while `apt-get update`
+  fails, hangs or reports a list it couldn't fetch (it exits 0 on that), then
+  goes on with the lists it has. It downloads the packages up to three times
+  the same way, fetching the lists once more before each retry, and installs
+  offline. Each step that uses it ends after 20 minutes (a mirror once held
+  two jobs for 43). The Flatpak scripts try each
+  Flathub download (the remote, the runtime, SDK and extensions, the linter
+  and `--fresh-install`'s runtime) up to four times, 30 s apart, the retries
+  with `--no-static-deltas`, since an HTTP 503 on one static delta failed a
+  release's dry run three times (`flathub_retry` in `scripts/flatpak/env.sh`).
+  Each retry is a warning in the run's summary.
+- **A macOS job cancelled before it started**, unless a newer push to its pull
+  request superseded the run, carries GitHub's annotation "The job was not
+  acquired by Runner of type hosted even after multiple attempts": GitHub
+  found no `macos-26` arm64 runner and gave up. From 2026-11-27 to 2026-12-04,
+  67 of the 69 such jobs carried it (the other 2 were rows a rerun copied from
+  an earlier attempt), after 15 to 51 minutes in the queue, never under 15.
+  No workflow sets that limit; rerun the job.
 
 **Timing budgets.** A budget is an upper bound on how fast the code must
 be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,

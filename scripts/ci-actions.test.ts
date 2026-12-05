@@ -3,7 +3,9 @@
 // install (code scanning alert build-ci/cwe-829), and the paths whose pull
 // requests run the Flatpak check (code scanning alert build-ci/cwe-693,
 // 011 FR-021).
+import { spawnSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import yaml from "js-yaml";
 import { describe, expect, it } from "vitest";
@@ -130,5 +132,62 @@ describe("code scanning alert build-ci/cwe-693 - FLATPAK_PATHS covers what the F
       expect(fs.existsSync(path.join(ROOT, p)), p).toBe(true);
       expect(flatpakPaths.test(p.endsWith("/") ? `${p}x.rs` : p), p).toBe(true);
     }
+  });
+});
+
+// The apt action's own script, run as GitHub runs a `shell: bash` step, with
+// stand-ins for sudo, timeout, sleep and apt-get. A refused mirror makes the
+// real apt-get update print "W: Failed to fetch" and exit 0 (ubuntu:24.04).
+const describeLinux = process.platform === "linux" ? describe : describe.skip;
+
+describeLinux("the apt action retries a mirror that fails", () => {
+  const script = actionSteps(".github/actions/apt/action.yml")[0].run!;
+  const run = (updateFails: number, downloadFails: number) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
+    const stub = (name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub("sudo", 'exec "$@"');
+    stub("timeout", 'while [[ $1 == -* ]]; do shift; done; shift; exec "$@"');
+    stub("sleep", "true");
+    stub(
+      "apt-get",
+      `kind=$1; [[ " $* " != *" --download-only "* ]] || kind=download
+       echo "$kind" >> "${dir}/calls"
+       n=$(grep -cx "$kind" "${dir}/calls")
+       if [ "$kind" = update ] && [ "$n" -le ${updateFails} ]; then
+         echo "W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Could not connect"
+         echo "W: Some index files failed to download. They have been ignored, or old ones used instead."
+       elif [ "$kind" = download ] && [ "$n" -le ${downloadFails} ]; then
+         echo "E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/main/r/rpm/rpm.deb"; exit 100
+       fi`,
+    );
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SETS: "packages" },
+      encoding: "utf8",
+    });
+    const calls = fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
+    fs.rmSync(dir, { recursive: true });
+    const warnings = r.stdout.split("\n").filter((l) => l.startsWith("::warning::"));
+    return { status: r.status, calls, warnings };
+  };
+
+  it("fetches the lists again while apt-get update reports one it couldn't fetch", () => {
+    const r = run(2, 0);
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual(["update", "update", "update", "download", "install"]);
+    expect(r.warnings).toHaveLength(2);
+  });
+
+  it("goes on after three tries when a list never comes, failing nothing by itself", () => {
+    const r = run(99, 0);
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual(["update", "update", "update", "download", "install"]);
+    expect(r.warnings).toHaveLength(3);
+  });
+
+  it("fetches the lists again before each retry of the download, and fails with apt's status after three", () => {
+    const r = run(0, 99);
+    expect(r.status).toBe(100);
+    expect(r.calls).toEqual(["update", "download", "update", "download", "update", "download"]);
   });
 });
