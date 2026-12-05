@@ -134,7 +134,8 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
       return most;
     });
     if (extra > 0) {
-      await resizeWindow(SCREENSHOT_WINDOW.width, Math.min(SCREENSHOT_WINDOW.height + extra, 4000));
+      const grow = Math.ceil((extra * SCREENSHOT_ZOOM) / 100);
+      await resizeWindow(SCREENSHOT_WINDOW.width, Math.min(SCREENSHOT_WINDOW.height + grow, 4000));
       resized = true;
     }
   }
