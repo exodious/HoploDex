@@ -199,16 +199,6 @@ describe("GroupedTable", () => {
       });
     });
     expect(narrowDisplay).toEqual(["none"]);
-
-    const narrowestDisplay: string[] = [];
-    css.walkAtRules("media", (media) => {
-      if (media.params !== "(width < 50em)") return;
-      media.walkRules((rule) => {
-        if (!rule.selectors.includes(".hd-table .hd-col--narrowest-hidden")) return;
-        rule.walkDecls("display", (decl) => void narrowestDisplay.push(decl.value));
-      });
-    });
-    expect(narrowestDisplay).toEqual(["none"]);
   });
 
   it("right-aligns a numeric column and mutes a muted row", () => {

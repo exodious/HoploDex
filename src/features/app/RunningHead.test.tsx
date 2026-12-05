@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import {
+  observedMargins,
   observedTargets,
   scrollAnchorTo,
   stubIntersectionObserver,
@@ -58,6 +59,7 @@ describe("RunningHead", () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    document.documentElement.style.removeProperty("--topbar-height");
   });
 
   it("stays out of the way while the page's heading is in view", () => {
@@ -91,5 +93,20 @@ describe("RunningHead", () => {
     await user.click(screen.getByRole("button", { name: /back to top/ }));
     expect(window.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ top: 0 }));
     expect(screen.getByRole("heading", { name: "Colt Python" })).toHaveFocus();
+  });
+
+  // 033 FR-008: a zoom step that takes the window below 50em gives the top bar
+  // its second row, so the edge the heading passes under moves down.
+  it("measures from the top bar's new edge after a zoom step changes its height", () => {
+    renderPage();
+    expect(observedMargins()).toEqual(["-56px 0px 0px 0px"]);
+
+    document.documentElement.style.setProperty("--topbar-height", "96px");
+    act(() => {
+      window.dispatchEvent(new Event("resize"));
+    });
+
+    expect(observedMargins()).toEqual(["-96px 0px 0px 0px"]);
+    expect(observedTargets()[0]?.tagName).toBe("HEADER");
   });
 });
