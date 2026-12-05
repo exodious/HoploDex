@@ -59,7 +59,7 @@ install_missing_refs() {
   done
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "fetching ${missing[*]} from Flathub"
-    flatpak install --user --noninteractive --assumeyes --arch="$arch" flathub "${missing[@]}"
+    flatpak install --user --noninteractive --assumeyes "${flathub_deltas[@]}" --arch="$arch" flathub "${missing[@]}"
   fi
 }
 
@@ -98,7 +98,8 @@ compare_notices() {
 mkdir -p "$state/state" "$repo/flatpak/out"
 
 step "install the runtime, SDK and extensions (network, only if missing)"
-install_missing_refs
+# Each try asks again what is missing, so one that failed partway fetches only the rest.
+flathub_retry install_missing_refs
 
 # The build has no .git, so the commit it shows in About comes from this file (#210).
 step "record the checkout's commit in flatpak/commit.json"
@@ -150,10 +151,10 @@ linter_commit=7b518edee43560cac0f8c1ed1695a1e226eb83a48706a7f3deef222e5e8f446c
 
 step "install Flathub's linter, org.flatpak.Builder, at its pinned commit (network, only if missing or not at it)"
 if ! flatpak info --user org.flatpak.Builder >/dev/null 2>&1; then
-  flatpak install --user --noninteractive --assumeyes flathub org.flatpak.Builder
+  flathub_retry flatpak install --user --noninteractive --assumeyes flathub org.flatpak.Builder
 fi
 if [[ "$(flatpak info --user --show-commit org.flatpak.Builder)" != "$linter_commit" ]]; then
-  flatpak update --user --noninteractive --assumeyes --commit="$linter_commit" org.flatpak.Builder
+  flathub_retry flatpak update --user --noninteractive --assumeyes --commit="$linter_commit" org.flatpak.Builder
 fi
 installed_commit="$(flatpak info --user --show-commit org.flatpak.Builder)"
 if [[ "$installed_commit" != "$linter_commit" ]]; then

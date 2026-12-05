@@ -86,5 +86,40 @@ DBUS_SYSTEM_BUS_ADDRESS="$(printf '%s\n' "$_hd_bus_out" | sed -n 1p)"
 _hd_bus_pid="$(printf '%s\n' "$_hd_bus_out" | sed -n 2p)"
 export DBUS_SYSTEM_BUS_ADDRESS
 
+# Flathub drops a download now and then: in the 0.2.0 release's dry run, an HTTP 503 on
+# one static delta and a failed fetch, three attempts in a row. flathub_retry runs a
+# download ("$@", a command or function) up to flathub_tries times, flathub_pause
+# seconds apart, and says so in the log. From the second try on, a retry fetches plain
+# objects rather than the delta that failed: `flatpak install`/`update` gets
+# --no-static-deltas, and a function finds it in flathub_deltas to pass on.
+flathub_tries=4
+flathub_pause=30
+flathub_deltas=()
+flathub_retry() {
+  local try=1 status=0
+  flathub_deltas=()
+  while :; do
+    if [ "$1" = flatpak ] && { [ "$2" = install ] || [ "$2" = update ]; }; then
+      flatpak "$2" "${flathub_deltas[@]}" "${@:3}" && status=0 || status=$?
+    else
+      "$@" && status=0 || status=$?
+    fi
+    if [ "$status" = 0 ]; then
+      flathub_deltas=()
+      return 0
+    fi
+    if [ "$try" -ge "$flathub_tries" ]; then
+      echo "flathub_retry: try $try of $flathub_tries failed (exit $status), giving up: $*" >&2
+      flathub_deltas=()
+      return "$status"
+    fi
+    echo "flathub_retry: try $try of $flathub_tries failed (exit $status); trying again in ${flathub_pause}s without static deltas: $*" >&2
+    [ "${GITHUB_ACTIONS:-}" != true ] || echo "::warning::Flathub download failed (exit $status), retrying: $*"
+    sleep "$flathub_pause"
+    try=$((try + 1))
+    flathub_deltas=(--no-static-deltas)
+  done
+}
+
 # The remote is added to FLATPAK_USER_DIR's installation, never the system's.
-flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+flathub_retry flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo

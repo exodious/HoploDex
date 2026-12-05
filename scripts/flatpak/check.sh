@@ -278,7 +278,7 @@ fresh_install_check() {
   echo "installation: $fresh_dir (no remotes, nothing installed)"
 
   step "flatpak install --user --bundle (network)"
-  flatpak install --user --noninteractive --assumeyes --bundle "$bundle"
+  flathub_retry flatpak install --user --noninteractive --assumeyes --bundle "$bundle"
   echo
   echo "remotes now: $(flatpak remotes --user --columns=name | tr '\n' ' ')"
   flatpak remotes --user --columns=name | grep -qx flathub || fail "the installation did not gain the flathub remote"

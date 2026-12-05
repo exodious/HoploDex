@@ -45,5 +45,24 @@ runs:
           read -ra listed <<<"${set[$name]}"
           packages+=("${listed[@]}")
         done
-        sudo apt-get update
+        # The network half (the lists, then the packages' download) gets three
+        # tries of at most 5 minutes each, 20 s apart: a mirror that fails or
+        # hangs (two jobs once sat 43 minutes here) is tried again rather than
+        # holding the job. The install itself then needs no network.
+        fetch() {
+          local try status
+          for try in 1 2 3; do
+            # timeout runs as root, so it signals apt-get itself, not sudo.
+            sudo timeout --kill-after=30s 5m "$@" && return 0 || status=$?
+            if [ "$status" = 124 ] || [ "$status" = 137 ]; then
+              echo "::warning::try $try of 3 ran past 5 minutes: $*"
+            else
+              echo "::warning::try $try of 3 failed (exit $status): $*"
+            fi
+            [ "$try" = 3 ] || sleep 20
+          done
+          return "$status"
+        }
+        fetch apt-get update
+        fetch apt-get install -y --download-only --no-install-recommends "${packages[@]}"
         sudo apt-get install -y --no-install-recommends "${packages[@]}"
