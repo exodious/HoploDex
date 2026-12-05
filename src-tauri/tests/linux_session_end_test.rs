@@ -140,11 +140,12 @@ const PORTAL: &str = "org.freedesktop.portal.Desktop";
 const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const MONITOR: &str = "/org/freedesktop/portal/desktop/session/1_1/hoplodex";
 
-/// What the app asked of the stand-in Inhibit portal: monitors created, and the
-/// session handles its `QueryEndResponse`s named.
+/// What the app asked of the stand-in Inhibit portal: the session token each
+/// monitor was created with, and the session handles its `QueryEndResponse`s
+/// named.
 #[derive(Default)]
 struct PortalCalls {
-    monitors: usize,
+    session_tokens: Vec<Option<String>>,
     responses: Vec<String>,
 }
 
@@ -157,9 +158,11 @@ impl Inhibit {
     fn create_monitor(
         &self,
         _window: &str,
-        _options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
+        options: std::collections::HashMap<String, zbus::zvariant::OwnedValue>,
     ) -> OwnedObjectPath {
-        self.0.lock().unwrap().monitors += 1;
+        let token =
+            options.get("session_handle_token").and_then(|v| String::try_from(v.clone()).ok());
+        self.0.lock().unwrap().session_tokens.push(token);
         OwnedObjectPath::try_from("/org/freedesktop/portal/desktop/request/1_1/t").unwrap()
     }
 
@@ -219,7 +222,11 @@ fn responses(calls: &SharedPortal) -> Vec<String> {
 fn flatpak_log_out_closes_at_query_end_then_answers() {
     let (_bus, portal, calls, events) = start_portal(true);
     // The listener subscribes before it creates the monitor, so nothing after is missed.
-    wait_for("the monitor", || calls.lock().unwrap().monitors == 1);
+    wait_for("the monitor", || calls.lock().unwrap().session_tokens.len() == 1);
+    // xdg-desktop-portal aborts on a monitor without one (1.21's assertion in
+    // `xdp_session_initable_init`), as the Linux test VM showed.
+    let token = calls.lock().unwrap().session_tokens[0].clone();
+    assert!(token.is_some_and(|token| !token.is_empty()), "no session_handle_token");
 
     emit_state(&portal, 1);
     no_event(&events);
@@ -246,5 +253,5 @@ fn flatpak_log_out_closes_at_query_end_then_answers() {
 fn no_portal_monitor_outside_the_flatpak() {
     let (_bus, _portal, calls, _events) = start_portal(false);
     std::thread::sleep(Duration::from_millis(500));
-    assert_eq!(calls.lock().unwrap().monitors, 0);
+    assert!(calls.lock().unwrap().session_tokens.is_empty());
 }

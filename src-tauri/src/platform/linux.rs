@@ -41,6 +41,8 @@ const PORTAL_PATH: &str = "/org/freedesktop/portal/desktop";
 const PORTAL_INHIBIT: &str = "org.freedesktop.portal.Inhibit";
 /// The monitor's `session-state` when the session is about to end.
 const QUERY_END: u32 = 2;
+/// The monitor's request and session tokens.
+const MONITOR_TOKEN: &str = "hoplodex_session_monitor";
 
 /// Starts the listeners. Returns whether a screen lock can be reported: the
 /// logind session object or a ScreenSaver interface is reachable now.
@@ -332,7 +334,13 @@ fn listen_to_session_monitor(session: &Connection, sender: Sender<SystemEvent>) 
             Ok(signals) => signals,
             Err(err) => return log::warn!("could not listen to the Inhibit portal: {err}"),
         };
-        let options: HashMap<&str, Value<'_>> = HashMap::new();
+        // xdg-desktop-portal aborts on a monitor with no session token (1.21:
+        // `xdp_session_initable_init`'s assertion), taking every app's
+        // portal requests with it. One monitor per process, so fixed tokens.
+        let options: HashMap<&str, Value<'_>> = HashMap::from([
+            ("handle_token", Value::from(MONITOR_TOKEN)),
+            ("session_handle_token", Value::from(MONITOR_TOKEN)),
+        ]);
         if let Err(err) = portal.call::<_, _, OwnedObjectPath>("CreateMonitor", &("", options)) {
             return log::warn!("could not monitor the session through the portal: {err}");
         }
