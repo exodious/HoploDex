@@ -9,8 +9,9 @@ inputs:
   sets:
     description: >-
       Space-separated set names: build (Tauri and the bundled SQLCipher),
-      tests (nextest), e2e, packages (check-package.mjs), flatpak
-      (bundle:flatpak), flatpak-check (test:flatpak)
+      tests (nextest), e2e, packages (check-package.mjs), single-instance
+      (single-instance-check.py), flatpak (bundle:flatpak), flatpak-check
+      (test:flatpak)
     required: true
 runs:
   using: composite
@@ -31,6 +32,9 @@ runs:
           # dbus-daemon and python3-dbusmock for the locking spec's private
           # buses and stand-ins for the OS's notices (support/osEvents.ts).
           [e2e]="xvfb xauth iproute2 imagemagick python3 dbus python3-dbusmock"
+          # The single-instance check's display, private session bus and script
+          # (scripts/single-instance-check.py, #274).
+          [single-instance]="xvfb xauth dbus python3"
           # rpm -qlp lists the .rpm (scripts/check-package.mjs).
           [packages]="rpm"
           # The build, its validators (desktop-file-validate, appstreamcli),

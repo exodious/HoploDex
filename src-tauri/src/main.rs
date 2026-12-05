@@ -346,9 +346,9 @@ fn main() {
     // in a shipped build: E2E workers, `tauri dev` and human testing each run
     // in a sandbox of their own, beside each other or the user's own HoploDex.
     // Not on macOS, which reuses the running app when it is opened again
-    // (`RunEvent::Reopen` below). Checked by hand: a live two-copy start of a
-    // Linux release build, where the second copy exits and the first window
-    // comes forward; an automated test is tracked in exodious/HoploDex#274.
+    // (`RunEvent::Reopen` below). Only a release build has it, so
+    // `scripts/single-instance-check.py` tests it there: CI runs it on the
+    // Linux, Windows and Flatpak builds (#274).
     #[cfg(not(any(feature = "e2e", debug_assertions, target_os = "macos")))]
     let builder = builder
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));

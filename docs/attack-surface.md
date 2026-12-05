@@ -1053,11 +1053,17 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## single-instance: one running instance
 
-- **Code:** `src-tauri/src/main.rs` (the `tauri_plugin_single_instance` plugin, `show_main_window`, the `RunEvent::Reopen` arm and `setup()`'s start-up sweeps); `src-tauri/Cargo.toml` (`tauri-plugin-single-instance`)
+- **Code:** `src-tauri/src/main.rs` (the `tauri_plugin_single_instance` plugin, `show_main_window`, the `RunEvent::Reopen` arm and `setup()`'s start-up sweeps); `src-tauri/Cargo.toml` (`tauri-plugin-single-instance`); `scripts/single-instance-check.py`; `scripts/flatpak/single-instance-check.sh`
 - **Ask:**
   - Does a second start exit in the plugin's setup,
     before anything at start-up touches a web view's data folder (the main web view folder's `secure_delete_dir`,
     `surface::clear_data_directory`, macOS's earlier WebKit folders) or the opened documents' cache (#231)?
+    Does the single-instance check (`scripts/single-instance-check.py`, run on the Linux,
+    Windows and Flatpak release builds in CI, #274) fail when it doesn't?
+    Can the check reach anything of a real user's:
+    does it give the app on Linux only throwaway folders and a private session bus that starts no service,
+    does it refuse on Windows (where a release build uses the account's own folders) when HoploDex is running or its settings or cache folder exists for the account,
+    and delete only those two, and does its Flatpak wrapper refuse anywhere but the dev container or an opted-in runner?
   - Does the running instance ignore what a second start sends (its arguments and working folder),
     and only ask for the main window to come to the front?
     (A Wayland compositor that blocks focus stealing may show a notice instead,
@@ -1078,7 +1084,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     does it reach anything beyond those folders and its own leftovers (the database,
     a backup the running copy is still writing, a restore source's upgraded copy it has open, a decrypted copy,
     the opened documents' cache, a keyring entry)?
-- **Since:** #231; the start-up sweeps a second macOS copy runs, 031.
+- **Since:** #231; the start-up sweeps a second macOS copy runs, 031; the single-instance check, #274.
 
 ## logging: what the log carries
 
@@ -1219,7 +1225,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## build-ci: what can change what ships, or the repository
 
-- **Code:** `.github/workflows/**`; `.github/actions/**`; `.github/dependabot.yml`; `.github/codeql/**`; `.github/release-notes.md`; `scripts/ai-security-review.mjs`; `scripts/check-package.mjs`; `scripts/check-linux-install.sh`; `scripts/release.mjs`; `src-tauri/tauri.conf.json` (`bundle`: `targets`, `linux`, `macOS`); `src-tauri/tauri.bundle.conf.json`; `src-tauri/tauri.linux-packages.conf.json`; `src-tauri/packaging/hoplodex.desktop`; `src-tauri/build.rs`; `.cargo/config.toml`; `vite.config.ts`; `scripts/licenses/*.mjs` (`vitePlugin.mjs` and what it imports, which run `git` and `cargo` while the page is built and write `notices.json` and its `program` block, the build's commit, read from git or from `notices.mjs`'s `COMMIT_FILE`); `scripts/build-appimage.sh`; `flatpak/**`; `scripts/flatpak/build.sh`; `scripts/flatpak/check.sh`; `scripts/flatpak/checkManifest.mjs`; `scripts/flatpak/guard.mjs`; `scripts/flatpak/env.sh`; what `scripts/flatpak/check.sh` runs in the release Flatpak job: `scripts/flatpak/keyring-daemon.sh`, `scripts/flatpak/openuri_mock.py`, and the E2E files `e2e/support/flatpak.ts` (`buildAndInstallCheck`, `makeBundle`, `exportNewCommit`), `e2e/support/build.ts`, `e2e/run-e2e.mjs`, `e2e/wdio.conf.ts` and `e2e/specs/flatpak.e2e.ts`, and what they import, and the examples they build: `src-tauri/examples/flatpak_keyring_read.rs` (which `buildKeyringReader` builds and the journey runs) and `src-tauri/examples/human_seed.rs` with `src-tauri/examples/support/*.rs` (which `buildApp` builds); `scripts/flatpak/sources.mjs`; `scripts/flatpak/sources.test.ts`; `scripts/ci-actions.test.ts`; `tools/plate-tuner/**`; `package.json` (scripts, `allowScripts`); `audit-ci.jsonc`; `audit-deprecated.json`; `audit-openssl.json`; `scripts/check-openssl-advisories.mjs`; `scripts/check-npm-deprecated.mjs`; `scripts/check-npm-licenses.mjs`; `Dockerfile` (`NODE_VERSION`, `NPM_VERSION`, `FLATPAK_BUILDER_TOOLS_COMMIT`); `scripts/windows/vcpkg/vcpkg.json`; `src-tauri/deny.toml`; `site/**` (what `pages.yml` publishes)
+- **Code:** `.github/workflows/**`; `.github/actions/**`; `.github/dependabot.yml`; `.github/codeql/**`; `.github/release-notes.md`; `scripts/ai-security-review.mjs`; `scripts/check-package.mjs`; `scripts/check-linux-install.sh`; `scripts/release.mjs`; `src-tauri/tauri.conf.json` (`bundle`: `targets`, `linux`, `macOS`); `src-tauri/tauri.bundle.conf.json`; `src-tauri/tauri.linux-packages.conf.json`; `src-tauri/packaging/hoplodex.desktop`; `src-tauri/build.rs`; `.cargo/config.toml`; `vite.config.ts`; `scripts/licenses/*.mjs` (`vitePlugin.mjs` and what it imports, which run `git` and `cargo` while the page is built and write `notices.json` and its `program` block, the build's commit, read from git or from `notices.mjs`'s `COMMIT_FILE`); `scripts/build-appimage.sh`; `flatpak/**`; `scripts/flatpak/build.sh`; `scripts/flatpak/check.sh`; `scripts/flatpak/checkManifest.mjs`; `scripts/flatpak/guard.mjs`; `scripts/flatpak/env.sh`; `scripts/single-instance-check.py` and `scripts/flatpak/single-instance-check.sh` (run in the Linux, Windows and Flatpak package jobs after the build, before the package is kept); what `scripts/flatpak/check.sh` runs in the release Flatpak job: `scripts/flatpak/keyring-daemon.sh`, `scripts/flatpak/openuri_mock.py`, and the E2E files `e2e/support/flatpak.ts` (`buildAndInstallCheck`, `makeBundle`, `exportNewCommit`), `e2e/support/build.ts`, `e2e/run-e2e.mjs`, `e2e/wdio.conf.ts` and `e2e/specs/flatpak.e2e.ts`, and what they import, and the examples they build: `src-tauri/examples/flatpak_keyring_read.rs` (which `buildKeyringReader` builds and the journey runs) and `src-tauri/examples/human_seed.rs` with `src-tauri/examples/support/*.rs` (which `buildApp` builds); `scripts/flatpak/sources.mjs`; `scripts/flatpak/sources.test.ts`; `scripts/ci-actions.test.ts`; `tools/plate-tuner/**`; `package.json` (scripts, `allowScripts`); `audit-ci.jsonc`; `audit-deprecated.json`; `audit-openssl.json`; `scripts/check-openssl-advisories.mjs`; `scripts/check-npm-deprecated.mjs`; `scripts/check-npm-licenses.mjs`; `Dockerfile` (`NODE_VERSION`, `NPM_VERSION`, `FLATPAK_BUILDER_TOOLS_COMMIT`); `scripts/windows/vcpkg/vcpkg.json`; `src-tauri/deny.toml`; `site/**` (what `pages.yml` publishes)
 - **Ask:**
   - Do workflows take least privilege, avoid `pull_request_target`, receive untrusted input only through `env`,
     pin actions (#72), set `persist-credentials: false`, and expose no secrets on pull request events?
@@ -1256,6 +1262,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     reach the uploaded `flatpak/out/HoploDex-*-x86_64.flatpak` or `build.sh`'s repository and build folder?
     Are the variant's repository, its bundles and its remote kept apart (`$state/check`),
     and does the `flatpak-builder` state they share matter?
+  - The single-instance check (#274) runs the release binary, or the installed Flatpak through `flatpak run`,
+    in the Linux, Windows and Flatpak jobs after the build and before their "Keep" steps upload the package,
+    a release run's included.
+    Can it, or the app it starts, write to what those steps upload (the `.deb`, `.rpm`, NSIS installer,
+    `flatpak/out/HoploDex-*-x86_64.flatpak`) or to `build.sh`'s repository and build folder?
+    Does its `single-instance` apt set (`.github/actions/apt`), installed before the build, change what the build links?
   - Is the Flatpak built offline from the committed source lists?
     Does `scripts/flatpak/sources.mjs`
     (run on the committed lists by `npm test` through `scripts/flatpak/sources.test.ts`) still accept only the `inline`,
@@ -1329,7 +1341,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   the release workflow and the package checks #19;
   the exact npm, the source lists' entry shapes and the wider `FLATPAK_PATHS` 2026-11-22;
   the cargo config (`LIBSQLITE3_FLAGS`) 2026-11-23; a release candidate's promotion 2026-11-24;
-  the showcase site's Pages workflow 2026-11-25.
+  the showcase site's Pages workflow 2026-11-25; the single-instance check in the package jobs, #274.
 
 ## not-surface: checked and left out
 
