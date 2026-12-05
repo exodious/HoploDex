@@ -575,8 +575,8 @@ fn probe_first_page(
 }
 
 /// Gives the space a delete freed back to the filesystem by rebuilding the
-/// file (`VACUUM`), so a deleted photo or document leaves neither its bytes
-/// nor an oversized file behind (Constitution V). Call after the `DELETE`
+/// file (`VACUUM`), so a deleted photo, document or storage location (#366)
+/// leaves neither its bytes nor an oversized file behind (Constitution V). Call after the `DELETE`
 /// has committed: `VACUUM` cannot run inside a transaction.
 ///
 /// The delete itself has already succeeded and `secure_delete` has already
