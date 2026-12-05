@@ -17,6 +17,9 @@ src-tauri/fuzz/corpus/
 src-tauri/fuzz/artifacts/
 src-tauri/fuzz/Cargo.lock
 
+# Python's bytecode cache
+__pycache__/
+
 # vcpkg's install folder, if the pinned manifest is installed without --x-install-root
 scripts/windows/vcpkg/vcpkg_installed/
 

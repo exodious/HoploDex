@@ -22,7 +22,10 @@ restores the window if it was minimized. A second copy started with `open -n`
 or by running the binary inside the `.app` is not guarded: it runs `setup()`
 and wipes the running copy's web view data folders. E2E and
 debug builds (`tauri dev`, human testing) leave it out, since each runs in a
-sandbox of its own, beside the others or the user's own HoploDex.
+sandbox of its own, beside the others or the user's own HoploDex. So only a
+release build can test it: `scripts/single-instance-check.py`, which CI runs on
+the Linux, Windows and Flatpak builds (#274,
+[Release-only tests](../development/testing.md#release-only-tests)).
 
 A new command must also go in `commands_list.rs`'s `COMMANDS` (which `build.rs`
 turns into the app's ACL manifest) and `capabilities/default.json` as
