@@ -123,6 +123,32 @@ cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-taur
   --test import_reader_test -- --nocapture
 ```
 
+**The single-instance check** (#274) tests #231's guard, which only a shipped
+Linux or Windows build has (E2E and debug builds leave it out, and macOS has
+none). `scripts/single-instance-check.py` starts the release binary, gives it
+5 s to finish starting (Tauri shows the window before it can bring it forward),
+plants a file in each folder start-up clears (`main-webview`,
+`preview-webview2` and `opened-documents` in the app's cache directory), moves
+the window out of the way and starts the binary again. It fails unless the
+second copy exits with 0 within 30 s, the first is still running with one
+window, every planted file is still there and the first window comes forward:
+on Linux it takes the X input focus, on Windows it is restored from minimized.
+A build without the guard fails every one of those. The Linux and Windows package jobs in CI run it on the
+binary they built, and the Flatpak job on the Flatpak it installed
+([The CI workflow](ci.md#the-ci-workflow)). To run it yourself, after a release
+build (`npm run build`, then `cargo build --release --features custom-protocol
+--manifest-path src-tauri/Cargo.toml`, or any `tauri build`):
+
+```bash
+scripts/dev-container.sh xvfb-run -a python3 scripts/single-instance-check.py
+scripts/dev-container.sh --flatpak scripts/flatpak/single-instance-check.sh  # after npm run bundle:flatpak
+```
+
+On Windows, run `python scripts\single-instance-check.py` in the desktop
+session, as an account that doesn't use HoploDex.
+[Test isolation](test-isolation.md) says how each OS keeps it away from your
+data.
+
 **The performance budgets and the largest import** run only here: the default
 run skips them. The performance budgets (search 500 ms, actions 1 s, suggestions 50 ms at
 10,000 records) are timed only in a release build, so `performance_test.rs`

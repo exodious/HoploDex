@@ -471,7 +471,7 @@ jobs:
         uses: ./.github/actions/apt
         timeout-minutes: 20
         with:
-          sets: build packages
+          sets: build packages single-instance
       - if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/setup
 
@@ -483,6 +483,14 @@ jobs:
       - name: Build the .deb and .rpm
         if: steps.scope.outputs.run == 'true'
         run: npm run bundle:linux -- --bundles deb,rpm
+      # #231's guard, in release builds only: a second start hands off to the
+      # running copy and exits before start-up clears its web views' data
+      # folders, and the running window comes forward (#274). Under Xvfb, with a
+      # private session bus and throwaway folders.
+      - name: Single-instance check
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 5
+        run: xvfb-run -a python3 scripts/single-instance-check.py
       # The notices beside the program, and in the .deb apport's ignore entry
       # at the path it installs the app at (#166). Then each takes its release
       # name, HoploDex-<version>-x86_64.deb and .rpm (#209).
@@ -569,6 +577,12 @@ jobs:
       - name: Check the shipped binary
         if: steps.scope.outputs.run == 'true'
         run: node scripts/check-no-webdriver.mjs src-tauri/target/release/hoplodex.exe
+      # #231's guard, as in the Linux job (#274). A release build uses the
+      # account's own folders, which the runner's are.
+      - name: Single-instance check
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 5
+        run: python scripts/single-instance-check.py
       # 7-Zip is on the runner image. Then it takes its release name,
       # HoploDex-<version>-x86_64-setup.exe (#209).
       - name: Check the installer
@@ -669,7 +683,7 @@ jobs:
         uses: ./.github/actions/apt
         timeout-minutes: 20
         with:
-          sets: flatpak ${{ (inputs.release || steps.scope.outputs.flatpak-check == 'true') && 'flatpak-check' || '' }}
+          sets: flatpak single-instance ${{ (inputs.release || steps.scope.outputs.flatpak-check == 'true') && 'flatpak-check' || '' }}
       - name: Make the Flatpak installation's folders
         if: steps.scope.outputs.run == 'true'
         run: sudo install -d -o "$USER" "$FLATPAK_USER_DIR" "$HOPLODEX_FLATPAK_STATE"
@@ -684,6 +698,11 @@ jobs:
       - name: Build the Flatpak
         if: steps.scope.outputs.run == 'true'
         run: npm run bundle:flatpak
+      # #231's guard in the Flatpak build.sh installed, as in the Linux job (#274).
+      - name: Single-instance check
+        if: steps.scope.outputs.run == 'true'
+        timeout-minutes: 5
+        run: scripts/flatpak/single-instance-check.sh
 
       # Only for a pull request that changes the paths docs/development/flatpak.md lists
       # (011 FR-021), and for a release, after the build, which installed the
