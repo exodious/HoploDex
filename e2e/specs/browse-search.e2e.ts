@@ -397,7 +397,7 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
     await widestTabCounts();
     const overflowing: object[] = [];
     try {
-      for (const target of [800, 901, 1000, 1024, 1060, 1089, 1150, 1199, 1201, 1220, 1280]) {
+      for (const target of [800, 901, 1000, 1024, 1060, 1089, 1150, 1199, 1200, 1201, 1220, 1280]) {
         await resizeWindow(target, original.height);
         const fit = await browser.execute(() => {
           const inner = document.querySelector<HTMLElement>(".hd-topbar__inner")!;
@@ -411,10 +411,14 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
             barClient: inner.clientWidth,
             toggleRight: toggle.right,
             toggleWidth: toggle.width,
+            wordmark: getComputedStyle(document.querySelector(".hd-brand__name--wide")!).display,
           };
         });
         if (
           fit.pageWidth > fit.innerWidth ||
+          // The default window keeps the full bar where it gets 1200 CSS px
+          // (on macOS and Windows the frame leaves it less).
+          (fit.innerWidth >= 1200 && fit.wordmark === "none") ||
           fit.barWidth > fit.barClient ||
           fit.toggleWidth === 0 ||
           fit.toggleRight > fit.innerWidth
