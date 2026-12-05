@@ -92,9 +92,12 @@ here; [Test](testing.md) says when to run them.
   checks set the same screen size on both, since the default 1024×768 is shorter
   than their window.
 - **Downloads are retried.** `.github/actions/apt` fetches the package lists
-  and then the packages up to three times each, 5 minutes a try and 20 s
-  apart, before it installs offline, and each step that uses it ends after 20
-  minutes (a mirror once held two jobs for 43). The Flatpak scripts try each
+  up to three times, 5 minutes a try and 20 s apart, while `apt-get update`
+  fails, hangs or reports a list it couldn't fetch (it exits 0 on that), then
+  goes on with the lists it has. It downloads the packages up to three times
+  the same way, fetching the lists once more before each retry, and installs
+  offline. Each step that uses it ends after 20 minutes (a mirror once held
+  two jobs for 43). The Flatpak scripts try each
   Flathub download (the remote, the runtime, SDK and extensions, the linter
   and `--fresh-install`'s runtime) up to four times, 30 s apart, the retries
   with `--no-static-deltas`, since an HTTP 503 on one static delta failed a
