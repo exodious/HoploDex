@@ -74,7 +74,7 @@ fn scenario_3_reports_a_failing_row_without_discarding_successful_ones() {
 
     assert_eq!(result.imported_count, 1, "the valid row must still import");
     assert_eq!(result.row_errors.len(), 1);
-    assert_eq!(result.row_errors[0].row, 1);
+    assert_eq!(result.row_errors[0].row, 2);
 
     let listing = firearm_ops::list_firearms(&db.conn, &Default::default()).unwrap();
     let all: Vec<_> = listing.groups.iter().flat_map(|g| &g.firearms).collect();
@@ -146,7 +146,7 @@ fn a_future_acquisition_date_is_a_row_error() {
 
     assert_eq!(result.imported_count, 0);
     assert_eq!(result.row_errors.len(), 1);
-    assert_eq!(result.row_errors[0].row, 1);
+    assert_eq!(result.row_errors[0].row, 2);
     assert!(result.row_errors[0].message.to_lowercase().contains("acquisition"));
 }
 
@@ -459,7 +459,7 @@ fn a_bad_amount_fails_only_its_own_row() {
     );
     assert_eq!(result.imported_count, 1);
     assert_eq!(result.row_errors.len(), 1);
-    assert_eq!(result.row_errors[0].row, 1);
+    assert_eq!(result.row_errors[0].row, 2);
 }
 
 #[test]
@@ -1051,7 +1051,7 @@ mod identification_spreadsheet {
         );
         assert_eq!(result.row_errors.len(), 0, "a warning is never a row error");
         assert_eq!(result.warnings.len(), 1);
-        assert_eq!(result.warnings[0].row, 1);
+        assert_eq!(result.warnings[0].row, 2);
         assert!(result.warnings[0].message.contains("Ridgeline Arms"), "{:?}", result.warnings);
     }
 }
@@ -1380,7 +1380,7 @@ mod cartridge_spreadsheet {
         assert_eq!(sig.cartridge.as_deref(), Some("9x19mm Parabellum"));
         assert_eq!(result.derived_calibers.len(), 1);
         let derived = &result.derived_calibers[0];
-        assert_eq!(derived.row, 2);
+        assert_eq!(derived.row, 3);
         assert_eq!(derived.cartridge, "9x19mm Parabellum");
         assert_eq!(derived.caliber, "9mm");
         assert_eq!(derived.source, CaliberSource::Catalog);
@@ -1461,7 +1461,7 @@ mod cartridge_spreadsheet {
         assert_eq!(makes, ["Smith & Wesson", "Smith & Wesson", "S&W"]);
         assert_eq!(result.snapped_values.len(), 1);
         let snapped = &result.snapped_values[0];
-        assert_eq!(snapped.row, 1);
+        assert_eq!(snapped.row, 2);
         assert_eq!(snapped.field, EntryField::Make);
         assert_eq!(snapped.sheet_value, "smith and wesson");
         assert_eq!(snapped.recorded_value, "Smith & Wesson");
@@ -1492,7 +1492,7 @@ mod cartridge_spreadsheet {
 
         let rows: Vec<_> =
             result.snapped_values.iter().map(|s| (s.row, s.sheet_value.as_str())).collect();
-        assert_eq!(rows, [(1, "springfield armory"), (5, "RUGER"), (8, "colt")]);
+        assert_eq!(rows, [(2, "springfield armory"), (6, "RUGER"), (9, "colt")]);
     }
 
     #[test]
@@ -1593,12 +1593,12 @@ mod cartridge_spreadsheet {
         );
         assert_eq!(result.imported_count, 2);
         assert_eq!(result.row_errors.len(), 2);
-        assert_eq!(result.row_errors[0].row, 2);
+        assert_eq!(result.row_errors[0].row, 3);
         assert_eq!(
             result.row_errors[0].message,
             "action_type: unknown action type \"flintlockish\""
         );
-        assert_eq!(result.row_errors[1].row, 3);
+        assert_eq!(result.row_errors[1].row, 4);
         assert_eq!(
             result.row_errors[1].message,
             "action_type: Pump action doesn't apply to a Handgun."
@@ -2057,14 +2057,14 @@ mod registration_spreadsheet {
             errors,
             [
                 (
-                    1,
+                    2,
                     "caliber: Caliber is required; a Suppressor's isn't worked out from its cartridge."
                 ),
-                (3, "caliber: Caliber is required."),
+                (4, "caliber: Caliber is required."),
             ]
         );
         assert_eq!(result.derived_calibers.len(), 1);
-        assert_eq!(result.derived_calibers[0].row, 2);
+        assert_eq!(result.derived_calibers[0].row, 3);
         assert_eq!(result.derived_calibers[0].caliber, ".30");
     }
 
@@ -2256,8 +2256,8 @@ mod policy_names {
         assert_eq!(
             sheets::entries(&result.row_errors),
             [
-                ("firearms".to_owned(), 1, "Unknown insurance policy: Rang rider".to_owned()),
-                ("accessories".to_owned(), 1, "Unknown insurance policy: Rang rider".to_owned()),
+                ("firearms".to_owned(), 2, "Unknown insurance policy: Rang rider".to_owned()),
+                ("accessories".to_owned(), 2, "Unknown insurance policy: Rang rider".to_owned()),
             ]
         );
         assert_eq!(count(&db, "firearms"), 0);

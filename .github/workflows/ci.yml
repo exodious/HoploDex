@@ -82,10 +82,12 @@ jobs:
       - id: scope
         uses: ./.github/actions/scope
 
-      # Every package is named in .github/actions/apt, not left to the image.
+      # Every package is named in .github/actions/apt, not left to the image. The
+      # action retries the downloads; 20 minutes ends a hang (docs/development/ci.md).
       - name: Install Linux packages
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: build tests
       - if: steps.scope.outputs.run == 'true'
@@ -238,6 +240,7 @@ jobs:
       - name: Install Linux packages
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: build e2e
       - if: steps.scope.outputs.run == 'true'
@@ -466,6 +469,7 @@ jobs:
       - name: Install Linux packages
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: build packages
       - if: steps.scope.outputs.run == 'true'
@@ -663,6 +667,7 @@ jobs:
       - name: Install Linux packages
         if: steps.scope.outputs.run == 'true'
         uses: ./.github/actions/apt
+        timeout-minutes: 20
         with:
           sets: flatpak ${{ (inputs.release || steps.scope.outputs.flatpak-check == 'true') && 'flatpak-check' || '' }}
       - name: Make the Flatpak installation's folders

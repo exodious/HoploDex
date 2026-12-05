@@ -238,7 +238,7 @@ fn assert_filled_import(db: &TestDb, result: &ImportResult, uid: &str) {
     assert_eq!(result.imported_accessory_count, 1);
     let errors = sheets::entries(&result.row_errors);
     assert_eq!(errors.len(), 1);
-    assert_eq!((errors[0].0.as_str(), errors[0].1), ("firearms", 2));
+    assert_eq!((errors[0].0.as_str(), errors[0].1), ("firearms", 3));
     assert!(result.warnings.is_empty(), "{:?}", result.warnings);
 
     let (serial, acquired): (String, String) = db

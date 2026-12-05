@@ -859,7 +859,7 @@ fn us2_6_add_as_new_is_never_applied_to_a_policy_row() {
     let refused = resolve_one(&db, &store, &result, &conflict_id, "duplicate");
     let expected = vec![(
         "policies".to_string(),
-        1,
+        2,
         "A policy is kept or replaced, never added as new.".to_string(),
     )];
     assert_eq!(sheets::entries(&refused.unresolved), expected);
@@ -911,7 +911,7 @@ fn a_policy_gone_since_the_file_was_read_is_not_replaced() {
         sheets::entries(&resolved.unresolved),
         [(
             "policies".to_string(),
-            1,
+            2,
             "The record this row matched has changed since the file was read. Import the file \
              again."
                 .to_string()
@@ -1027,7 +1027,7 @@ fn us4_1_each_rule_broken_is_a_row_error_naming_its_column() {
 
         let result = import(&db, &ImportSessionStore::new(), &[&path]);
 
-        let errors = errors_for(&result, "policies", 1);
+        let errors = errors_for(&result, "policies", 2);
         assert_eq!(errors.len(), 1, "{cells:?}: {:?}", result.row_errors);
         assert!(errors[0].starts_with(expected), "{cells:?}: {}", errors[0]);
         assert_eq!(count(&db.conn, "insurance_policies"), 0, "{cells:?}");
@@ -1096,13 +1096,13 @@ fn us4_2_of_two_overlapping_blanket_rows_the_first_lands() {
     assert_eq!(result.imported_policy_count, 1);
     assert!(policy_id(&db.conn, "First").is_some());
     assert_eq!(
-        errors_for(&result, "policies", 2),
+        errors_for(&result, "policies", 3),
         ["effective_start_date: These dates overlap the unscheduled coverage of First \
           (2025-01-01 to 2026-01-01) at every location. Only one policy with unscheduled \
           coverage can be in force at a storage location on any day, though one may start on \
           the day another ends."]
     );
-    assert!(errors_for(&result, "policies", 3)[0].contains("the unscheduled coverage of Old"));
+    assert!(errors_for(&result, "policies", 4)[0].contains("the unscheduled coverage of Old"));
 }
 
 /// 016 US4-3, contracts/spreadsheet-format.md "Record ID": a policy row's
@@ -1152,29 +1152,29 @@ fn us4_3_record_ids_are_checked_across_the_three_tables() {
 
     let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories, &policies]);
 
-    assert_eq!(errors_for(&result, "policies", 1), ["record_id: \"not-an-id\" is not a record ID"]);
-    assert_eq!(
-        errors_for(&result, "policies", 3),
-        [format!("record_id: {shared} is also used by Policies, row 2")]
-    );
+    assert_eq!(errors_for(&result, "policies", 2), ["record_id: \"not-an-id\" is not a record ID"]);
     assert_eq!(
         errors_for(&result, "policies", 4),
-        [format!("record_id: {firearm_uid} belongs to a firearm")]
+        [format!("record_id: {shared} is also used by Policies, row 3")]
     );
     assert_eq!(
         errors_for(&result, "policies", 5),
+        [format!("record_id: {firearm_uid} belongs to a firearm")]
+    );
+    assert_eq!(
+        errors_for(&result, "policies", 6),
         [format!("record_id: {accessory_uid} belongs to an accessory")]
     );
     assert_eq!(
-        errors_for(&result, "firearms", 1),
-        [format!("record_id: {shared} is also used by Policies, row 2")]
+        errors_for(&result, "firearms", 2),
+        [format!("record_id: {shared} is also used by Policies, row 3")]
     );
     assert_eq!(
-        errors_for(&result, "firearms", 2),
+        errors_for(&result, "firearms", 3),
         [format!("record_id: {policy_uid} belongs to an insurance policy")]
     );
     assert_eq!(
-        errors_for(&result, "accessories", 1),
+        errors_for(&result, "accessories", 2),
         [format!("record_id: {policy_uid} belongs to an insurance policy")]
     );
     assert_eq!(result.imported_count, 1, "only the Shared policy lands");
@@ -1214,15 +1214,15 @@ fn us4_4_a_row_naming_a_failed_policy_row_fails_too() {
     let result = import(&db, &ImportSessionStore::new(), &[&policies, &firearms, &accessories]);
 
     assert_eq!(
-        errors_for(&result, "firearms", 1),
+        errors_for(&result, "firearms", 2),
         [
-            "insurance_policy_name: gun show rider wasn't imported (Policies, row 1), so this firearm \
+            "insurance_policy_name: gun show rider wasn't imported (Policies, row 2), so this firearm \
           wasn't either."
         ]
     );
     assert_eq!(
-        errors_for(&result, "accessories", 1),
-        ["insurance_policy_name: Gun Show Rider wasn't imported (Policies, row 1), so this \
+        errors_for(&result, "accessories", 2),
+        ["insurance_policy_name: Gun Show Rider wasn't imported (Policies, row 2), so this \
           accessory wasn't either."]
     );
     assert_eq!(count(&db.conn, "firearms") + count(&db.conn, "accessories"), 0);
@@ -1251,8 +1251,8 @@ fn a_failed_policy_row_followed_by_one_that_lands_schedules_the_rows_naming_it()
 
     let result = import(&db, &ImportSessionStore::new(), &[&policies, &firearms]);
 
-    assert_eq!(errors_for(&result, "policies", 1), ["policy_number: Policy number is required."]);
-    assert!(errors_for(&result, "firearms", 1).is_empty(), "{:?}", result.row_errors);
+    assert_eq!(errors_for(&result, "policies", 2), ["policy_number: Policy number is required."]);
+    assert!(errors_for(&result, "firearms", 2).is_empty(), "{:?}", result.row_errors);
     assert_eq!(policy_of(&db.conn, "firearms", "Glock"), policy_id(&db.conn, "Rider"));
 }
 
@@ -1275,7 +1275,7 @@ fn us4_5_a_policy_in_neither_the_import_nor_the_database_is_unknown() {
 
     let result = import(&db, &ImportSessionStore::new(), &[&policies, &firearms]);
 
-    assert_eq!(errors_for(&result, "firearms", 1), ["Unknown insurance policy: Nowhere"]);
+    assert_eq!(errors_for(&result, "firearms", 2), ["Unknown insurance policy: Nowhere"]);
 }
 
 /// 016 US4-6: a header with `policy_number` and another table's telling
@@ -1432,7 +1432,7 @@ fn a_missing_or_bad_unscheduled_setting_is_a_row_error() {
 
         let result = import(&db, &ImportSessionStore::new(), &[&path]);
 
-        assert_eq!(errors_for(&result, "policies", 1), [expected], "{:?}", result.row_errors);
+        assert_eq!(errors_for(&result, "policies", 2), [expected], "{:?}", result.row_errors);
         assert_eq!(count(&db.conn, "insurance_policies"), 0, "{expected}");
     }
 }

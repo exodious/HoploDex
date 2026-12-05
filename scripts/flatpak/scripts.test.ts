@@ -221,3 +221,50 @@ describeScripts("#25 - env.sh on a GitHub-hosted runner that opted in", () => {
     expect(r.calls).toBe("");
   });
 });
+
+describeScripts("env.sh's flathub_retry", () => {
+  /** Sources env.sh, swaps `flatpak` for a function that fails its first `fails` calls, and retries `cmd`. */
+  const retry = (fails: number, cmd: string) => {
+    const dir = path.join(folder("retry"), "flatpak");
+    return run(
+      [
+        "-c",
+        `source "${script("env.sh")}" ${HOST_FLAG} && flathub_pause=0 && n=0 &&
+         flatpak() { echo "flatpak $*" >> "${calls}"; n=$((n + 1)); [ "$n" -gt ${fails} ]; } &&
+         fetch() { flatpak install \${flathub_deltas[@]+"\${flathub_deltas[@]}"} ref; } &&
+         flathub_retry ${cmd}`,
+      ],
+      { FLATPAK_USER_DIR: dir },
+    );
+  };
+  const tries = (calls: string) =>
+    calls.split("\n").filter((line) => line.startsWith("flatpak install"));
+
+  it("tries again without static deltas, and stops at the first success", () => {
+    const r = retry(2, "flatpak install --user flathub ref");
+    expect(r.status).toBe(0);
+    expect(tries(r.calls)).toEqual([
+      "flatpak install --user flathub ref",
+      "flatpak install --no-static-deltas --user flathub ref",
+      "flatpak install --no-static-deltas --user flathub ref",
+    ]);
+    expect(r.stderr).toContain("try 1 of 4 failed (exit 1); trying again");
+    expect(r.stderr).toContain("try 2 of 4 failed");
+  });
+
+  it("hands a function --no-static-deltas in flathub_deltas", () => {
+    const r = retry(1, "fetch");
+    expect(r.status).toBe(0);
+    expect(tries(r.calls)).toEqual([
+      "flatpak install ref",
+      "flatpak install --no-static-deltas ref",
+    ]);
+  });
+
+  it("gives up after four tries with the last failure's status", () => {
+    const r = retry(99, "flatpak update --user ref");
+    expect(r.status).toBe(1);
+    expect(r.calls.split("\n").filter((line) => line.startsWith("flatpak update"))).toHaveLength(4);
+    expect(r.stderr).toContain("try 4 of 4 failed (exit 1), giving up");
+  });
+});

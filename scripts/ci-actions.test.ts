@@ -135,57 +135,129 @@ describe("code scanning alert build-ci/cwe-693 - FLATPAK_PATHS covers what the F
   });
 });
 
-describe("the apt action keeps apt's output from issuing workflow commands (#369)", () => {
-  // Runs the step as GitHub's `shell: bash` does (bash -eo pipefail) with a
-  // stand-in sudo that prints a workflow-command-looking line. GitHub's
-  // stop-commands contract: nothing between `::stop-commands::<T>` and `::<T>::`
-  // is acted on, so apt's lines must sit between the two, whatever apt exits with.
-  const [step] = actionSteps(".github/actions/apt/action.yml");
-  const run = (failInstall: boolean) => {
-    const bin = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
-    try {
-      fs.writeFileSync(
-        path.join(bin, "sudo"),
-        `#!/bin/sh\necho "::warning::from $1 $2"\n[ "$2" = install ] && [ "$FAIL_INSTALL" = 1 ] && exit 1\nexit 0\n`,
-        { mode: 0o755 },
-      );
-      const result = spawnSync(
-        "bash",
-        ["--noprofile", "--norc", "-eo", "pipefail", "-c", step.run!],
-        {
-          env: {
-            ...process.env,
-            PATH: `${bin}${path.delimiter}${process.env.PATH}`,
-            SETS: "build",
-            FAIL_INSTALL: failInstall ? "1" : "0",
-          },
-          encoding: "utf8",
-        },
-      );
-      return { status: result.status, lines: result.stdout.trim().split("\n") };
-    } finally {
-      fs.rmSync(bin, { recursive: true, force: true });
-    }
-  };
-  const bracketing = ({ lines }: { lines: string[] }) => {
-    const token = /^::stop-commands::(.+)$/.exec(lines[0])?.[1];
-    expect(token, lines.join("\n")).toBeTruthy();
-    expect(lines.at(-1)).toBe(`::${token}::`);
-    expect(lines.slice(1, -1)).toEqual([
-      "::warning::from apt-get update",
-      "::warning::from apt-get install",
-    ]);
-    return token!;
+// The apt action's own script, run as GitHub runs a `shell: bash` step, with
+// stand-ins for sudo, timeout, sleep and apt-get. A refused mirror makes the
+// real apt-get update print "W: Failed to fetch" and exit 0 (ubuntu:24.04).
+const describeLinux = process.platform === "linux" ? describe : describe.skip;
+
+describeLinux("the apt action retries a mirror that fails", () => {
+  const script = actionSteps(".github/actions/apt/action.yml")[0].run!;
+  const run = (updateFails: number, downloadFails: number) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
+    const stub = (name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub("sudo", 'exec "$@"');
+    stub("timeout", 'while [[ $1 == -* ]]; do shift; done; shift; exec "$@"');
+    stub("sleep", "true");
+    stub(
+      "apt-get",
+      `kind=$1; [[ " $* " != *" --download-only "* ]] || kind=download
+       echo "$kind" >> "${dir}/calls"
+       n=$(grep -cx "$kind" "${dir}/calls")
+       if [ "$kind" = update ] && [ "$n" -le ${updateFails} ]; then
+         echo "W: Failed to fetch http://archive.ubuntu.com/ubuntu/dists/noble/InRelease  Could not connect"
+         echo "W: Some index files failed to download. They have been ignored, or old ones used instead."
+       elif [ "$kind" = download ] && [ "$n" -le ${downloadFails} ]; then
+         echo "E: Failed to fetch http://archive.ubuntu.com/ubuntu/pool/main/r/rpm/rpm.deb"; exit 100
+       fi`,
+    );
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SETS: "packages" },
+      encoding: "utf8",
+    });
+    const calls = fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
+    fs.rmSync(dir, { recursive: true });
+    const warnings = r.stdout.split("\n").filter((l) => l.startsWith("::warning::"));
+    return { status: r.status, calls, warnings };
   };
 
-  it.skipIf(process.platform !== "linux")(
-    "stops workflow commands around apt's output with a fresh token, on success and on failure",
-    () => {
-      const ok = run(false);
-      expect(ok.status).toBe(0);
-      const failed = run(true);
-      expect(failed.status).not.toBe(0);
-      expect(bracketing(ok)).not.toBe(bracketing(failed));
-    },
-  );
+  it("fetches the lists again while apt-get update reports one it couldn't fetch", () => {
+    const r = run(2, 0);
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual(["update", "update", "update", "download", "install"]);
+    expect(r.warnings).toHaveLength(2);
+  });
+
+  it("goes on after three tries when a list never comes, failing nothing by itself", () => {
+    const r = run(99, 0);
+    expect(r.status).toBe(0);
+    expect(r.calls).toEqual(["update", "update", "update", "download", "install"]);
+    expect(r.warnings).toHaveLength(3);
+  });
+
+  it("fetches the lists again before each retry of the download, and fails with apt's status after three", () => {
+    const r = run(0, 99);
+    expect(r.status).toBe(100);
+    expect(r.calls).toEqual(["update", "download", "update", "download", "update", "download"]);
+  });
+});
+
+// GitHub's stop-commands contract: nothing between `::stop-commands::<T>` and
+// `::<T>::` is acted on. The same script and stand-ins, with an apt that prints
+// workflow-command-looking lines: each must sit inside a stop, the action's
+// own warnings outside one, and commands must be on again however it exits.
+describeLinux("the apt action keeps apt's output from issuing workflow commands (#369)", () => {
+  const script = actionSteps(".github/actions/apt/action.yml")[0].run!;
+  const run = (downloadFails: boolean, installFails: boolean) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "apt-action-"));
+    const stub = (name: string, body: string) =>
+      fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+    stub("sudo", 'exec "$@"');
+    stub("timeout", 'while [[ $1 == -* ]]; do shift; done; shift; exec "$@"');
+    stub("sleep", "true");
+    stub(
+      "apt-get",
+      `echo "::warning::apt says $*"
+       if [[ " $* " == *" --download-only "* ]]; then [ ${downloadFails ? 1 : 0} = 0 ] || exit 100
+       elif [ "$1" = install ]; then [ ${installFails ? 1 : 0} = 0 ] || exit 100; fi`,
+    );
+    const r = spawnSync("bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", script], {
+      env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, SETS: "packages" },
+      encoding: "utf8",
+    });
+    fs.rmSync(dir, { recursive: true });
+    return { status: r.status, lines: r.stdout.trim().split("\n") };
+  };
+  // Walks the output as the runner reads it; returns the one token used.
+  const check = ({ lines }: { lines: string[] }) => {
+    let stopped: string | undefined;
+    const tokens = new Set<string>();
+    for (const line of lines) {
+      const stop = /^::stop-commands::(.+)$/.exec(line)?.[1];
+      if (stop) {
+        expect(stopped, line).toBeUndefined();
+        stopped = stop;
+        tokens.add(stop);
+      } else if (stopped && line === `::${stopped}::`) {
+        stopped = undefined;
+      } else if (line.startsWith("::warning::apt says")) {
+        expect(stopped, line).toBeDefined();
+      } else if (line.startsWith("::warning::try")) {
+        expect(stopped, line).toBeUndefined();
+      }
+    }
+    expect(stopped, lines.join("\n")).toBeUndefined();
+    expect(tokens.size).toBe(1);
+    return [...tokens][0];
+  };
+
+  it("runs every apt call with commands stopped, and only those", () => {
+    const r = run(false, false);
+    expect(r.status).toBe(0);
+    expect(r.lines.filter((l) => l.startsWith("::warning::apt says"))).toHaveLength(3);
+    check(r);
+  });
+
+  it("starts commands again when the download fails, its warnings outside", () => {
+    const r = run(true, false);
+    expect(r.status).toBe(100);
+    expect(r.lines.filter((l) => l.startsWith("::warning::try"))).toHaveLength(3);
+    check(r);
+  });
+
+  it("starts commands again when the install fails, with a fresh token each run", () => {
+    const failed = run(false, true);
+    expect(failed.status).toBe(100);
+    expect(check(failed)).not.toBe(check(run(false, false)));
+  });
 });

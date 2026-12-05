@@ -357,7 +357,8 @@ fn an_imported_cell_over_its_maximum_is_a_row_error_and_one_at_it_imports() {
     for (table, expected) in [("firearms", &expected_firearm), ("accessories", &expected_accessory)]
     {
         for (row, column, label, max, accepted) in expected {
-            let found = at(table, *row);
+            // The header is the sheet's row 1 (issue #360).
+            let found = at(table, *row + 1);
             if *accepted {
                 assert!(found.is_empty(), "{table} row {row} {column} at {max}: {found:?}");
             } else {

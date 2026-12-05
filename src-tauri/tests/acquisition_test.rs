@@ -403,7 +403,7 @@ fn import_reads_how_acquired_in_any_case_and_refuses_another_value() {
     assert_eq!(result.imported_count, 4);
     assert_eq!(result.row_errors.len(), 1, "{:?}", result.row_errors);
     assert_eq!(
-        sheets::messages_for(&result.row_errors, "firearms", 2),
+        sheets::messages_for(&result.row_errors, "firearms", 3),
         ["acquisition_type must be bought, traded, gifted, inherited, built or other, not \
           \"borrowed\"."]
     );
@@ -437,7 +437,7 @@ fn import_snaps_acquired_from_and_reports_each_change() {
     );
 
     assert_eq!(
-        sheets::messages_for(&result.row_errors, "firearms", 3),
+        sheets::messages_for(&result.row_errors, "firearms", 4),
         ["acquisition_source: Acquired from can't contain control characters."]
     );
     let changes: Vec<serde_json::Value> =
@@ -445,9 +445,9 @@ fn import_snaps_acquired_from_and_reports_each_change() {
     assert_eq!(
         changes,
         [
-            json!({ "table": "firearms", "row": 1, "field": "acquisitionSource",
-                    "sheetValue": "ridgeline  arms", "recordedValue": "Ridgeline Arms" }),
             json!({ "table": "firearms", "row": 2, "field": "acquisitionSource",
+                    "sheetValue": "ridgeline  arms", "recordedValue": "Ridgeline Arms" }),
+            json!({ "table": "firearms", "row": 3, "field": "acquisitionSource",
                     "sheetValue": "gun show", "recordedValue": "Gun Show" }),
         ]
     );

@@ -404,6 +404,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): e
     gain `table: "firearms" | "accessories"`. `row` is numbered within its
     table. `ResolveResult.unresolved` and `warnings` are `RowError`s, so
     they carry it too.
+
+    _Amended 2026-12-04: `row` is the row's number in its table's sheet, as a spreadsheet tool shows it, the header's row counted, not its place among the table's rows ([#360](https://github.com/exodious/HoploDex/issues/360))._
   - `ImportConflict` gains `table` and
     `existingRecord: RecordRef`, replacing `existingFirearmId`. For an
     accessory conflict, `duplicateAllowed` is always `true`, and
