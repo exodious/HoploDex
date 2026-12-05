@@ -77,7 +77,7 @@ which older specs and commits still cite.
 | Check a real shutdown, sign-out, sleep and screen lock on the Windows and Linux test VMs before a release | [proxmox-vms.md](docs/development/proxmox-vms.md) | |
 | Build, clear `target`, make an AppImage | [build.md](docs/development/build.md) | "Install dependencies", "Build", "Linux AppImage" |
 | Build or check the Flatpak, update its source lists | [flatpak.md](docs/development/flatpak.md) | "Flatpak", "Where it runs", "Without podman", "What the Flatpak reaches", "The source lists", "The Flatpak check", "On a GitHub-hosted runner" |
-| Run the tests, or one file or test; add a Rust test; run the release-only tests; the OS keyring test and the real-keychain journey | [testing.md](docs/development/testing.md) | "Test", "The OS keyring", "The real-keychain journey" |
+| Run the tests, or one file or test; add a Rust test; run the release-only tests; fuzz the document type readers; the OS keyring test and the real-keychain journey | [testing.md](docs/development/testing.md) | "Test", "Fuzz the document type readers", "The OS keyring", "The real-keychain journey" |
 | Write or debug an E2E spec, choose its file | [e2e.md](docs/development/e2e.md) | "Test" (its E2E part), "E2E files" |
 | Keep tooling away from the real data | [test-isolation.md](docs/development/test-isolation.md) | "Test isolation" |
 | Reproduce a bug WebDriver's input can't | [real-input.md](docs/development/real-input.md) | "Real keyboard and mouse input" |

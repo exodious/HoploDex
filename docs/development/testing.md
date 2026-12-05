@@ -210,6 +210,54 @@ it with `cargo nextest run --release --run-ignored all`, `src-tauri/.config/next
 puts `performance_test` in a one-at-a-time group that also holds every CPU
 slot, so no other test runs beside it.
 
+## Fuzz the document type readers
+
+`src-tauri/fuzz/` is a [cargo-fuzz](https://github.com/rust-fuzz/cargo-fuzz)
+crate with one target, `classify`: it feeds
+`services::document_types::classify` and `classify_header`, and the signature
+checks under them (the PDF, TIFF, text and RTF checks, the compound file
+bounds and `cfb`, the ZIP bounds and `zip`, the relationship parts and
+`quick-xml`), an arbitrary file name and content. An input is the name, a NUL,
+then the bytes. These checks judge every attached document in the app's own
+process, so the fuzzing looks for a panic, a slow input and a large allocation.
+The crate is its own workspace, outside the app's dependency tree and its
+audits, and builds on stable Rust with `--sanitizer none`: the address
+sanitizer would need nightly, and what it looks for needs none. libFuzzer's
+own `-malloc_limit_mb` does need a sanitizer's malloc hooks, so the target's
+allocator enforces the limit instead: a single allocation over 128 MiB aborts,
+and libFuzzer records the input as a crash. Its
+`Cargo.lock` is a copy of the app's, made before each build, so it fuzzes the
+versions the app ships; `corpus/`, `artifacts/` and that copy are ignored.
+CI doesn't run it.
+
+Run it in the dev container. The first command installs cargo-fuzz into the
+`/home/dev` volume once; the seed test writes every document fixture, every
+hostile document the tests generate and each type's bare signature into the
+corpus; then it fuzzes for an hour on eight processes:
+
+```bash
+scripts/dev-container.sh bash -c '
+  set -e
+  cargo install cargo-fuzz --version 0.13.2 --locked
+  cp src-tauri/Cargo.lock src-tauri/fuzz/Cargo.lock
+  HOPLODEX_FUZZ_CORPUS=$PWD/src-tauri/fuzz/corpus/classify cargo test \
+    --manifest-path src-tauri/Cargo.toml --features test-kdf --test integration \
+    document_types_test::writes_the_fuzz_seeds -- --ignored
+  cd src-tauri && cargo fuzz run --sanitizer none --target-dir target/fuzz classify -- \
+    -fork=8 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=3600 \
+    -max_len=131072 -timeout=5 -rss_limit_mb=1024 -print_final_stats=1'
+```
+
+`-timeout=5` reports an input that takes over 5 seconds, and
+`-rss_limit_mb=1024` one whose process grows past 1 GiB resident, for inputs
+of at most 128 KiB (`-max_len`). The `-ignore_*` flags keep the run going past
+a finding, so it collects them all in `src-tauri/fuzz/artifacts/classify/`.
+To replay one: `cargo fuzz run --sanitizer none --target-dir target/fuzz
+classify fuzz/artifacts/classify/<file>` from `src-tauri`. A crash, hang or
+allocation it finds in an attached document's checks is a security matter:
+handle it as `SECURITY.md` says, and keep the input out of public issues and
+pull requests until it is fixed.
+
 ## The OS keyring
 
 Every other test of saved passphrases, apart from the

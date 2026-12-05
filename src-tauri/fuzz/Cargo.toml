@@ -1,0 +1,27 @@
+# The document type readers' fuzz targets (docs/development/testing.md):
+# a crate of its own, outside the app's dependency tree and its Cargo.lock,
+# run with `cargo fuzz` on stable Rust.
+[package]
+name = "hoplodex-fuzz"
+version = "0.0.0"
+publish = false
+edition = "2024"
+license = "GPL-3.0-only"
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+hoplodex = { path = ".." }
+
+# Not a member of a workspace above it.
+[workspace]
+members = ["."]
+
+[[bin]]
+name = "classify"
+path = "fuzz_targets/classify.rs"
+test = false
+doc = false
+bench = false
