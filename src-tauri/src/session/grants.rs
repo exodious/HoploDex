@@ -236,7 +236,8 @@ fn read_mounts_by_name() -> std::io::Result<Vec<MapByName>> {
 /// The FUSE file systems that mount, or ask a server, by the name looked up
 /// (`/mnt/afuse/<host>`, smbnetfs's `/<host>/<share>`), told by their FUSE
 /// subtype (Linux's `fuse.<name>`) or, on macOS, by their default source, the
-/// program's name. Every other FUSE mount (the document portal, sshfs, rclone,
+/// program's name, alone or followed by `@` and the device (`afuse@macfuse0`).
+/// Every other FUSE mount (the document portal, sshfs, rclone,
 /// gocryptfs, Cryptomator) is a fixed place.
 const FUSE_BY_NAME: &[&[u8]] = &[b"afuse", b"smbnetfs"];
 
@@ -249,7 +250,12 @@ const FUSE_BY_NAME: &[&[u8]] = &[b"afuse", b"smbnetfs"];
 fn by_name_on_macos(kind: &[u8], from: &[u8]) -> bool {
     (kind == b"autofs" && from != b"map -static")
         || kind == b"afs"
-        || ([&b"macfuse"[..], b"osxfuse"].contains(&kind) && FUSE_BY_NAME.contains(&from))
+        || ([&b"macfuse"[..], b"osxfuse"].contains(&kind) && {
+            let mut parts = from.splitn(2, |b| *b == b'@');
+            let program = parts.next().unwrap_or_default();
+            let device = parts.next().unwrap_or_default();
+            FUSE_BY_NAME.contains(&program) && !device.iter().any(|b| b":/".contains(b))
+        })
 }
 
 /// Linux: the mounts in `table` (`/proc/self/mountinfo`) that mount by name:
@@ -842,7 +848,16 @@ mod tests {
         for kind in [&b"macfuse"[..], b"osxfuse"] {
             assert!(by_name_on_macos(kind, b"afuse"));
             assert!(by_name_on_macos(kind, b"smbnetfs"));
-            for from in [&b"user@host:/data"[..], b"rclone", b"gocryptfs", b"Cryptomator"] {
+            assert!(by_name_on_macos(kind, b"afuse@macfuse0"));
+            assert!(by_name_on_macos(kind, b"smbnetfs@osxfuse1"));
+            for from in [
+                &b"user@host:/data"[..],
+                b"afuse@host:/data",
+                b"rclone",
+                b"rclone@macfuse0",
+                b"gocryptfs",
+                b"Cryptomator",
+            ] {
                 assert!(!by_name_on_macos(kind, from));
             }
         }
