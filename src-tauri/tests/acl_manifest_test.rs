@@ -115,7 +115,8 @@ fn every_capability_is_for_the_main_web_view_alone() {
 
 /// The page's only uses of Tauri's own commands: listening for events (the
 /// backend's, and Tauri's file drops), setting the window's title, and the
-/// slideshow's full screen (030 research.md §3). No
+/// slideshow's full screen (030 research.md §3), and the zoom the prototype
+/// (379) adds for its hotkeys. No
 /// `core:default` or `dialog:default`, which grant far more; an E2E build adds
 /// `core:event:allow-emit` at run time for its specs (main.rs).
 #[test]
@@ -129,6 +130,7 @@ fn the_page_gets_only_the_plugin_permissions_it_uses() {
         "core:event:allow-unlisten",
         "core:window:allow-is-fullscreen",
         "core:window:allow-set-fullscreen",
+        "core:webview:allow-set-webview-zoom",
         "core:window:allow-set-title",
     ]
     .map(String::from)
