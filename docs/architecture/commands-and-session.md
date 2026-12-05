@@ -110,7 +110,8 @@ rows (`details.importedCount`), which uses them up; `open_database` and `locate_
 `choose_database_file` pick by its path (`take_pick_at`) for a path that names a
 server or a device (`grants::is_server_or_device`: Windows' network and device
 spellings, and on macOS and Linux a path that reaches an automounted folder,
-or one under an automount map that mounts by name, which the mount table names;
+or one under an automount map, AFS mount or FUSE automounter that mounts by
+name, which the mount table names;
 its doc comments in `session/grants.rs` give each form), which a page-named path may
 otherwise be only when `open_database` finds it on the recent list
 (`databases::ops::known_location`). It has a mutex
