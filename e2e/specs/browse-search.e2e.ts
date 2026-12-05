@@ -300,8 +300,8 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
   });
 
   // #108: the window's minimum width is 800px (main.rs); the top bar used to
-  // run past it, so the page scrolled sideways. Last in the file because it
-  // rewrites the tab counts in place to the widest ones a person could see.
+  // run past it, so the page scrolled sideways. At the end of the file because
+  // it rewrites the tab counts in place to the widest ones a person could see.
   it("keeps the top bar and the page inside the window at its minimum width (#108, #363)", async () => {
     // getWindowSize reports no height without screenshots' window manager
     // setup, so the size to restore is the page's own.
@@ -309,17 +309,8 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
     const original = { width, height };
     await resizeWindow(800, original.height);
     try {
+      await widestTabCounts();
       const fit = await browser.execute(() => {
-        for (const count of document.querySelectorAll(".hd-tab__count")) count.textContent = "9999";
-        const insurance = [...document.querySelectorAll(".hd-tab")].find((tab) =>
-          tab.textContent?.startsWith("Insurance"),
-        )!;
-        if (!insurance.querySelector(".hd-tab__alert")) {
-          const alert = document.createElement("span");
-          alert.className = "hd-tab__alert hd-num";
-          alert.textContent = "9999";
-          insurance.append(alert);
-        }
         // The widest Coverage pill, in the first row: the table used to cut
         // it off at its right edge.
         const coverage = document.querySelector(".hd-table td.hd-col--coverage");
@@ -393,7 +384,63 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
       await resizeWindow(original.width, original.height);
     }
   });
+
+  // #382: the top bar's full form (wordmark, labelled tabs, Import and Export
+  // in words) needs more room than the 900px where it used to start, so a
+  // window from there to about 1090px scrolled sideways with the color-mode
+  // switch off-screen. Larger text puts ordinary windows in that band: a
+  // 1280px window at 125% text size is 1012-1024 CSS px, and 1600px at 150%
+  // about 1060. After the #108 test, since it too keeps the widest counts.
+  it("keeps the top bar and the page inside the window from 800px up (#382)", async () => {
+    const [width, height] = await browser.execute(() => [window.innerWidth, window.innerHeight]);
+    const original = { width, height };
+    await widestTabCounts();
+    const overflowing: object[] = [];
+    try {
+      for (const target of [800, 901, 1000, 1024, 1060, 1089, 1150, 1199, 1201, 1220, 1280]) {
+        await resizeWindow(target, original.height);
+        const fit = await browser.execute(() => {
+          const inner = document.querySelector<HTMLElement>(".hd-topbar__inner")!;
+          const toggle = document
+            .querySelector(".hd-topbar__tools .hd-segmented")!
+            .getBoundingClientRect();
+          return {
+            innerWidth: window.innerWidth,
+            pageWidth: document.documentElement.scrollWidth,
+            barWidth: inner.scrollWidth,
+            barClient: inner.clientWidth,
+            toggleRight: toggle.right,
+            toggleWidth: toggle.width,
+          };
+        });
+        if (
+          fit.pageWidth > fit.innerWidth ||
+          fit.barWidth > fit.barClient ||
+          fit.toggleWidth === 0 ||
+          fit.toggleRight > fit.innerWidth
+        )
+          overflowing.push(fit);
+      }
+      expect(overflowing).toEqual([]);
+    } finally {
+      await resizeWindow(original.width, original.height);
+    }
+  });
 });
+
+/** Rewrites the top bar's tab counts in place to the widest a person could
+ * see: four digits on each count and on Insurance's attention badge. */
+const widestTabCounts = () =>
+  browser.execute(() => {
+    for (const count of document.querySelectorAll(".hd-tab__count")) count.textContent = "9999";
+    const insurance = [...document.querySelectorAll(".hd-tab")].find((tab) =>
+      tab.textContent?.startsWith("Insurance"),
+    )!;
+    const alert = insurance.querySelector(".hd-tab__alert") ?? document.createElement("span");
+    alert.className = "hd-tab__alert hd-num";
+    alert.textContent = "9999";
+    insurance.append(alert);
+  });
 
 /** The quiet lines under each listed record's serial, or on each tile (022
  * contracts/ui-sort.md §4), in order. */
