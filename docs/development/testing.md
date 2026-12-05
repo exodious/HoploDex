@@ -222,7 +222,10 @@ then the bytes. These checks judge every attached document in the app's own
 process, so the fuzzing looks for a panic, a slow input and a large allocation.
 The crate is its own workspace, outside the app's dependency tree and its
 audits, and builds on stable Rust with `--sanitizer none`: the address
-sanitizer would need nightly, and what it looks for needs none. Its
+sanitizer would need nightly, and what it looks for needs none. libFuzzer's
+own `-malloc_limit_mb` does need a sanitizer's malloc hooks, so the target's
+allocator enforces the limit instead: a single allocation over 128 MiB aborts,
+and libFuzzer records the input as a crash. Its
 `Cargo.lock` is a copy of the app's, made before each build, so it fuzzes the
 versions the app ships; `corpus/`, `artifacts/` and that copy are ignored.
 CI doesn't run it.
@@ -242,12 +245,12 @@ scripts/dev-container.sh bash -c '
     document_types_test::writes_the_fuzz_seeds -- --ignored
   cd src-tauri && cargo fuzz run --sanitizer none --target-dir target/fuzz classify -- \
     -fork=8 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1 -max_total_time=3600 \
-    -max_len=131072 -timeout=5 -rss_limit_mb=1024 -malloc_limit_mb=128 -print_final_stats=1'
+    -max_len=131072 -timeout=5 -rss_limit_mb=1024 -print_final_stats=1'
 ```
 
 `-timeout=5` reports an input that takes over 5 seconds, and
-`-malloc_limit_mb=128` one that allocates over 128 MB at once, for inputs of
-at most 128 KiB (`-max_len`). The `-ignore_*` flags keep the run going past
+`-rss_limit_mb=1024` one whose process grows past 1 GiB resident, for inputs
+of at most 128 KiB (`-max_len`). The `-ignore_*` flags keep the run going past
 a finding, so it collects them all in `src-tauri/fuzz/artifacts/classify/`.
 To replay one: `cargo fuzz run --sanitizer none --target-dir target/fuzz
 classify artifacts/classify/<file>` from `src-tauri`. A crash, hang or

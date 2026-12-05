@@ -11,6 +11,11 @@ dist-tuner/
 # Rust / Tauri
 src-tauri/target/
 src-tauri/gen/
+# The fuzz crate's build, corpus and findings, and its copy of src-tauri/Cargo.lock (docs/development/testing.md)
+src-tauri/fuzz/target/
+src-tauri/fuzz/corpus/
+src-tauri/fuzz/artifacts/
+src-tauri/fuzz/Cargo.lock
 
 # vcpkg's install folder, if the pinned manifest is installed without --x-install-root
 scripts/windows/vcpkg/vcpkg_installed/
