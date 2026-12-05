@@ -465,9 +465,10 @@ fn list_document_types_gives_the_list_in_the_contracts_shape() {
 #[test]
 #[ignore = "run by hand to seed the fuzz corpus"]
 fn writes_the_fuzz_seeds() {
-    let dir = std::path::PathBuf::from(
-        std::env::var_os("HOPLODEX_FUZZ_CORPUS").expect("HOPLODEX_FUZZ_CORPUS names a folder"),
-    );
+    let Some(dir) = std::env::var_os("HOPLODEX_FUZZ_CORPUS").map(std::path::PathBuf::from) else {
+        eprintln!("not run: this test writes the fuzz seeds only into HOPLODEX_FUZZ_CORPUS");
+        return;
+    };
     std::fs::create_dir_all(&dir).unwrap();
     let mut seeds: Vec<(String, Vec<u8>)> = Vec::new();
     let fixtures =
@@ -493,7 +494,7 @@ fn writes_the_fuzz_seeds() {
             hostile::doc_with_a_free_fat_sector(true),
             hostile::doc_with_storages(64),
             hostile::doc_with_nested_storages("Nested", 33),
-            hostile::docx_with_many_end_records(128 << 10, 20),
+            hostile::docx_with_many_end_records(96 << 10, 20),
             hostile::docx_with_end_records_in_its_comment(16),
             hostile::docx_in_zip64_form(2, 0xFFFF, 44 + 1024),
             hostile::docx_in_zip64_form_with_a_stray_record(),
