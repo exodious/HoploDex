@@ -169,8 +169,15 @@ that name has an owner on the session bus. Its `EndSession` and `Stop` arrive
 as `WillShutDown`, and `EndSessionResponse` answers `EndSession` once the close
 is done (the event's ack), which the log out waits for; `QueryEndSession` is
 answered at once. Inside the Flatpak the session bus doesn't show the name, so
-there is no registration, and the Flatpak doesn't keep unsaved input at a GNOME
-log out yet (#355).
+`linux.rs` (where `/.flatpak-info` exists) creates the Inhibit portal's session
+monitor instead (`org.freedesktop.portal.Inhibit.CreateMonitor`, #355), which
+needs no permission beyond the portals every Flatpak app can call. Its
+`StateChanged` with `session-state` 2 (query end) arrives as `WillShutDown`, and
+`QueryEndResponse` answers it once the close is done; other states are ignored.
+The portal's backend doesn't wait for that answer, so the app closes at the log
+out's confirmation point: a log out another app then cancels still leaves
+HoploDex closed, with the unsaved input kept as pending changes for the next
+open.
 
 ## `window_controls/`
 

@@ -311,6 +311,11 @@ the newest on the day), cloned into `/opt/flatpak-builder-tools` by the
     reports screen-lock and the session ending, but offers no delay
     before sleep (spec, Assumptions), so logind is needed anyway. It is a
     second code path for the same notices.
+    _Amended 2026-12-04 (#355): the app now also creates this monitor inside
+    the Flatpak, for a GNOME log out only, since `org.gnome.SessionManager`
+    (#354) isn't on the Flatpak's bus; logind and the ScreenSaver names stay
+    for the rest, and no finish-arg was added
+    ([startup and platform](../../docs/architecture/startup-and-platform.md))._
   - **The Secret portal**: see §7.
 
 ## §5 What is within reach, and refusing what isn't (FR-003, FR-004, FR-007, FR-010)
@@ -501,6 +506,13 @@ journey's first test asserts that list. No code change was needed._
     session's processes, the Flatpak's included, with SIGTERM; the app
     receives it directly and closes at once, keeping pending changes, as
     on a `.deb` (§12).
+    _Amended 2026-12-04 (#354, #355): at a GNOME log out on the Linux test
+    VM (GNOME 50) systemd sent the Flatpak app's scope SIGTERM about 75 ms
+    before gnome-shell stopped. That order is timing-dependent and not to be
+    relied on, since the session's display can end first, so inside the
+    Flatpak the app closes at the Inhibit portal's session monitor's query
+    end instead
+    ([startup and platform](../../docs/architecture/startup-and-platform.md))._
 - **Rationale**: same code, same behavior, one fewer guess about PIDs.
 - **Alternatives considered**: `GetSessionByPID` with the host PID, read
   from `/proc/self/status`'s `NSpid` (the namespace hides it); the Inhibit
