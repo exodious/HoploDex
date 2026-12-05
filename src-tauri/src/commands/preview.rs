@@ -154,9 +154,10 @@ impl<R: Runtime> SurfaceFactory for AppSurfaces<R> {
     }
 }
 
-/// Where the viewer's page area last was, as `set_preview_bounds` sent it: a
-/// new surface is built there, hidden (007 contracts/tauri-commands.md
-/// "open_preview"). There is one main window, so one place.
+/// Where the viewer's page area last was, as `set_preview_bounds` placed it
+/// (in the window's logical pixels, #381): a new surface is built there,
+/// hidden (007 contracts/tauri-commands.md "open_preview"). There is one main
+/// window, so one place.
 static LAST_BOUNDS: Mutex<SurfaceBounds> =
     Mutex::new(SurfaceBounds { x: 0.0, y: 0.0, width: 800.0, height: 600.0 });
 
