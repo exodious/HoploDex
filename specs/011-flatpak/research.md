@@ -506,9 +506,12 @@ journey's first test asserts that list. No code change was needed._
     session's processes, the Flatpak's included, with SIGTERM; the app
     receives it directly and closes at once, keeping pending changes, as
     on a `.deb` (§12).
-    _Amended 2026-12-04 (#354, #355): a GNOME log out ends the session's
-    display before any signal, so inside the Flatpak the app closes at the
-    Inhibit portal's session monitor's query end instead
+    _Amended 2026-12-04 (#354, #355): at a GNOME log out on the Linux test
+    VM (GNOME 50) systemd sent the Flatpak app's scope SIGTERM about 75 ms
+    before gnome-shell stopped. That order is timing-dependent and not to be
+    relied on, since the session's display can end first, so inside the
+    Flatpak the app closes at the Inhibit portal's session monitor's query
+    end instead
     ([startup and platform](../../docs/architecture/startup-and-platform.md))._
 - **Rationale**: same code, same behavior, one fewer guess about PIDs.
 - **Alternatives considered**: `GetSessionByPID` with the host PID, read
