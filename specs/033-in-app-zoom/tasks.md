@@ -32,7 +32,7 @@ Tests are written first and fail before their implementation (constitution II). 
 ## Phase 5: Documents and checks
 
 - [x] T014 [P] `docs/architecture/` (the command, the menu, the key listener, `machine.json`'s `zoom`), `docs/attack-surface.md` (`ipc-commands`: `zoom` in `UNSCOPED_COMMANDS` with its question, `machine.json`'s fields; `webview-config`: the zoom hotkeys stay off, `zoomKeys.ts` in **Code**; **Since** lines)
-- [ ] T015 Format, lint, tests, E2E, dependency and license audit in the Linux dev container
+- [x] T015 Format, lint, tests, E2E, dependency and license audit in the Linux dev container
 - [ ] T016 `npm run screenshots -- --zoom=<percent>` (`e2e/run-e2e.mjs`, `e2e/support/screenshots.ts`, `e2e/wdio.conf.ts`, `docs/development/screenshots.md`), and shots at 100% and 200% for the pull request's before/after, in the Linux dev container
 - [ ] T017 [P] On macOS, tests and E2E through the pull request's CI, and quickstart.md M1 by hand where a macOS session is available
 - [ ] T018 [P] On Windows, tests and E2E through the pull request's CI
