@@ -253,7 +253,7 @@ scripts/dev-container.sh bash -c '
 of at most 128 KiB (`-max_len`). The `-ignore_*` flags keep the run going past
 a finding, so it collects them all in `src-tauri/fuzz/artifacts/classify/`.
 To replay one: `cargo fuzz run --sanitizer none --target-dir target/fuzz
-classify artifacts/classify/<file>` from `src-tauri`. A crash, hang or
+classify fuzz/artifacts/classify/<file>` from `src-tauri`. A crash, hang or
 allocation it finds in an attached document's checks is a security matter:
 handle it as `SECURITY.md` says, and keep the input out of public issues and
 pull requests until it is fixed.
