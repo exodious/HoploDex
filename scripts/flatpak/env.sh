@@ -92,6 +92,7 @@ export DBUS_SYSTEM_BUS_ADDRESS
 # seconds apart, and says so in the log. From the second try on, a retry fetches plain
 # objects rather than the delta that failed: `flatpak install`/`update` gets
 # --no-static-deltas, and a function finds it in flathub_deltas to pass on.
+# (`${flathub_deltas[@]+...}`: macOS's bash 3.2 calls an empty array unbound under set -u.)
 flathub_tries=4
 flathub_pause=30
 flathub_deltas=()
@@ -100,7 +101,7 @@ flathub_retry() {
   flathub_deltas=()
   while :; do
     if [ "$1" = flatpak ] && { [ "$2" = install ] || [ "$2" = update ]; }; then
-      flatpak "$2" "${flathub_deltas[@]}" "${@:3}" && status=0 || status=$?
+      flatpak "$2" ${flathub_deltas[@]+"${flathub_deltas[@]}"} "${@:3}" && status=0 || status=$?
     else
       "$@" && status=0 || status=$?
     fi

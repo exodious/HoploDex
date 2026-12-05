@@ -231,7 +231,7 @@ describeScripts("env.sh's flathub_retry", () => {
         "-c",
         `source "${script("env.sh")}" ${HOST_FLAG} && flathub_pause=0 && n=0 &&
          flatpak() { echo "flatpak $*" >> "${calls}"; n=$((n + 1)); [ "$n" -gt ${fails} ]; } &&
-         fetch() { flatpak install "\${flathub_deltas[@]}" ref; } &&
+         fetch() { flatpak install \${flathub_deltas[@]+"\${flathub_deltas[@]}"} ref; } &&
          flathub_retry ${cmd}`,
       ],
       { FLATPAK_USER_DIR: dir },

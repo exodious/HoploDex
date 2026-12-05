@@ -59,7 +59,7 @@ install_missing_refs() {
   done
   if [ "${#missing[@]}" -gt 0 ]; then
     echo "fetching ${missing[*]} from Flathub"
-    flatpak install --user --noninteractive --assumeyes "${flathub_deltas[@]}" --arch="$arch" flathub "${missing[@]}"
+    flatpak install --user --noninteractive --assumeyes ${flathub_deltas[@]+"${flathub_deltas[@]}"} --arch="$arch" flathub "${missing[@]}"
   fi
 }
 
