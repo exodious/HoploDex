@@ -346,7 +346,8 @@ jobs:
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   macos-e2e:
-    name: E2E (macOS, optional)
+    # A gate in a release, so only a pull request's or push's run says optional (#369).
+    name: E2E (macOS${{ !inputs.release && ', optional' || '' }})
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -378,9 +379,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: npm run build
       # One worker, wdio.conf.ts's default on macOS: the 3-CPU, 7 GB runner
-      # would run out of memory with two. Optional (#25): a failure or a hang
-      # (the step timeouts, well inside the job's) doesn't fail the job, and
-      # the last step records it. A release's run counts it.
+      # would run out of memory with two. Optional on a pull request or push
+      # (#25): a failure or a hang (the step timeouts, well inside the job's)
+      # doesn't fail the job, and the last step records it. A release's run
+      # counts it (#369), retrying a failed spec file once first.
       - name: E2E
         id: e2e
         if: steps.scope.outputs.run == 'true'
@@ -388,6 +390,7 @@ jobs:
         timeout-minutes: 40
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
+          HOPLODEX_E2E_SPEC_RETRIES: ${{ inputs.release && '1' || '0' }}
           # The screen lock's real notices, which lock every HoploDex of the
           # user: a runner has no other (e2e/support/systemNotices.ts).
           HOPLODEX_E2E_SYSTEM_NOTICES: "1"
@@ -421,24 +424,25 @@ jobs:
           E2E: ${{ steps.e2e.outcome }}
           QUIT: ${{ steps.quit.outcome }}
           REFUSAL: ${{ steps.refusal.outcome }}
+          TITLE: ${{ inputs.release && 'macOS E2E (release gate)' || 'macOS E2E (optional)' }}
         shell: bash
         run: |
           specs=$(perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \
             | grep -oE 'FAILED in .*e2e/specs/[^ ]+\.e2e\.ts' | grep -oE 'e2e/specs/[^ ]+\.e2e\.ts' | sort -u || true)
           {
-            echo "## macOS E2E failed (optional, #25)"
+            echo "## $TITLE failed"
             echo
-            echo "E2E: $E2E. Quit cleanup: $QUIT. Import refusal budgets: $REFUSAL. Record each failure in an issue, so it is tracked."
+            echo "E2E: $E2E. Quit cleanup: $QUIT. Import refusal budgets: $REFUSAL. Record each failure in an issue, so it is tracked; in a release, rerun the failed job (RELEASING.md)."
             if [ -n "$specs" ]; then
               echo
               echo "Failed spec files:"
               sed 's/^/- `/; s/$/`/' <<<"$specs"
             fi
           } >> "$GITHUB_STEP_SUMMARY"
-          for spec in $specs; do echo "::warning title=macOS E2E (optional)::$spec failed"; done
-          [ "$QUIT" != failure ] || echo "::warning title=macOS E2E (optional)::quit-cleanup.py failed"
-          [ "$REFUSAL" != failure ] || echo "::warning title=macOS E2E (optional)::the import refusal budgets failed; see that step's log"
-          [ -n "$specs" ] || [ "$E2E" != failure ] || echo "::warning title=macOS E2E (optional)::the E2E run failed; see its log"
+          for spec in $specs; do echo "::warning title=$TITLE::$spec failed"; done
+          [ "$QUIT" != failure ] || echo "::warning title=$TITLE::quit-cleanup.py failed"
+          [ "$REFUSAL" != failure ] || echo "::warning title=$TITLE::the import refusal budgets failed; see that step's log"
+          [ -n "$specs" ] || [ "$E2E" != failure ] || echo "::warning title=$TITLE::the E2E run failed; see its log"
 
   # Built on the oldest supported Ubuntu, which sets the .deb's and .rpm's
   # glibc floor (README.md, "Supported platforms"; #19).

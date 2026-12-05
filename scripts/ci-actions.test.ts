@@ -132,3 +132,18 @@ describe("code scanning alert build-ci/cwe-693 - FLATPAK_PATHS covers what the F
     }
   });
 });
+
+describe("the apt action keeps apt's output from issuing workflow commands (#369)", () => {
+  it("stops workflow commands before apt runs and starts them again on every exit", () => {
+    const [step] = actionSteps(".github/actions/apt/action.yml");
+    const script = step.run!.split("\n").map((line) => line.trim());
+    const at = (pattern: RegExp) => script.findIndex((line) => pattern.test(line));
+    const stop = at(/^echo "::stop-commands::\$token"$/);
+    const resume = at(/^trap 'echo "::\$token::"' EXIT$/);
+    expect(at(/^token=\$\(tr -d - <\/proc\/sys\/kernel\/random\/uuid\)$/)).toBeGreaterThan(-1);
+    expect(stop).toBeGreaterThan(-1);
+    expect(resume).toBeGreaterThan(stop);
+    expect(at(/apt-get update/)).toBeGreaterThan(resume);
+    expect(at(/apt-get install/)).toBeGreaterThan(resume);
+  });
+});

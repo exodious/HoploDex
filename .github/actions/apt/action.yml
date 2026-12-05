@@ -45,5 +45,10 @@ runs:
           read -ra listed <<<"${set[$name]}"
           packages+=("${listed[@]}")
         done
+        # apt's output can't be read as workflow commands: stop them for a token
+        # made here, and start them again however the step ends (#369).
+        token=$(tr -d - </proc/sys/kernel/random/uuid)
+        echo "::stop-commands::$token"
+        trap 'echo "::$token::"' EXIT
         sudo apt-get update
         sudo apt-get install -y --no-install-recommends "${packages[@]}"
