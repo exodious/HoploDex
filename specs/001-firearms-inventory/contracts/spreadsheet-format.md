@@ -117,6 +117,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/spreadsheet-format.md
 - Each row is validated independently; a failing row is recorded in
   `rowErrors` with a 1-based row number and human-readable reason, and
   does **not** block other rows from importing (FR-020).
+
+  _Amended 2026-12-04: the row number is the row's number in its sheet, as a spreadsheet tool shows it, the header's row and any blank rows counted, so the first data row under a header in row 1 is row 2 ([#360](https://github.com/exodious/HoploDex/issues/360))._
 - Matching key for update-vs-create: `(make, model, serial_number)` when
   `no_serial_attested = FALSE`. Rows with `no_serial_attested = TRUE` are
   always inserted as new records (FR-030) — they can never match an

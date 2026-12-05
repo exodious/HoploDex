@@ -1112,7 +1112,7 @@ fn a_record_chosen_with_it_that_fails_its_own_checks_leaves_the_conflict_open_an
         sheets::entries(&resolved.unresolved),
         vec![(
             "firearms".to_owned(),
-            1,
+            2,
             "Leupold VX-5HD · Optic: Disposition date can't be earlier than the acquisition date."
                 .to_owned()
         )]
@@ -1146,7 +1146,7 @@ fn a_record_chosen_that_is_no_longer_below_the_host_leaves_the_conflict_open() {
         sheets::entries(&resolved.unresolved),
         vec![(
             "firearms".to_owned(),
-            1,
+            2,
             "What is mounted has changed. Close the dialog and try again.".to_owned()
         )]
     );
@@ -1200,19 +1200,19 @@ fn a_mount_that_cannot_be_made_warns_with_the_row_and_the_reason_and_the_record_
         [
             (
                 "accessories".to_owned(),
-                1,
+                2,
                 format!(
                     "Mounted on {unknown}: no firearm or accessory has this record ID. Imported unmounted."
                 )
             ),
             (
                 "accessories".to_owned(),
-                2,
+                3,
                 format!("Mounted on {disposed_uid}: that firearm is disposed. Imported unmounted.")
             ),
             (
                 "accessories".to_owned(),
-                3,
+                4,
                 "Mounted on not-a-uid: not a record ID. Imported unmounted.".to_owned()
             ),
         ]
@@ -1250,7 +1250,7 @@ fn a_disposed_row_with_a_mount_imports_unmounted_with_a_warning() {
     let result = import(&db, &ImportSessionStore::new(), &[&path]);
 
     assert_eq!(result.imported_count, 1, "{:?}", result.row_errors);
-    let warnings = sheets::messages_for(&result.warnings, "accessories", 1);
+    let warnings = sheets::messages_for(&result.warnings, "accessories", 2);
     assert_eq!(warnings.len(), 1, "{warnings:?}");
     assert!(warnings[0].starts_with(&format!("Mounted on {host_uid}: ")), "{warnings:?}");
     assert!(warnings[0].ends_with("Imported unmounted."), "{warnings:?}");
@@ -1299,7 +1299,7 @@ fn of_two_rows_mounted_on_each_other_the_later_in_file_order_is_left_unmounted()
         assert_eq!(mount_of(&db.conn, accessory), None, "the later row is unmounted");
         let warnings = sheets::entries(&result.warnings);
         assert_eq!(warnings.len(), 1, "{warnings:?}");
-        assert_eq!((warnings[0].0.as_str(), warnings[0].1), ("accessories", 1));
+        assert_eq!((warnings[0].0.as_str(), warnings[0].1), ("accessories", 2));
         assert!(
             warnings[0].2.starts_with(&format!(
                 "Mounted on {firearm_id}: it would be mounted on itself through "
@@ -1400,7 +1400,7 @@ fn resolving_a_conflict_as_overwrite_or_duplicate_reports_a_mount_that_cannot_be
             sheets::entries(&resolved.warnings),
             [(
                 "accessories".to_owned(),
-                1,
+                2,
                 format!(
                     "Mounted on {unknown}: no firearm or accessory has this record ID. Imported unmounted."
                 )
@@ -1444,8 +1444,8 @@ fn skip_leaves_the_record_and_its_mount_and_warns_of_nothing() {
 fn an_imported_chain_mounts_16_levels_deep_and_the_row_past_that_imports_unmounted() {
     let db = TestDb::new();
     let ids: Vec<String> = (0..20).map(|_| fresh_uid()).collect();
-    // Each row on the one before it: row 1 is the top, row 17 is 16 levels
-    // below it, and row 18 would be 17.
+    // Each row on the one before it: row 2 (under the header) is the top,
+    // row 18 is 16 levels below it, and row 19 would be 17.
     let rows: Vec<Vec<String>> = ids
         .iter()
         .enumerate()
@@ -1464,7 +1464,7 @@ fn an_imported_chain_mounts_16_levels_deep_and_the_row_past_that_imports_unmount
         sheets::entries(&result.warnings),
         [(
             "accessories".to_owned(),
-            18,
+            19,
             format!(
                 "Mounted on {}: Mounts can't stack more than 16 levels deep. Imported unmounted.",
                 ids[16]
@@ -1804,12 +1804,12 @@ fn accessory_rows_with_a_blank_or_unknown_kind_make_or_model_a_bad_amount_or_a_b
     assert_eq!(
         rows,
         [
-            ("accessories", 1),
             ("accessories", 2),
             ("accessories", 3),
             ("accessories", 4),
             ("accessories", 5),
-            ("accessories", 6)
+            ("accessories", 6),
+            ("accessories", 7)
         ]
     );
     assert!(errors[0].2.contains("kind"), "{errors:?}");
@@ -1872,11 +1872,11 @@ fn record_id_errors_are_row_errors_and_the_other_rows_import() {
     assert_eq!(
         sheets::entries(&result.row_errors),
         [
-            ("accessories".to_owned(), 1, "record_id: \"xyz\" is not a record ID".to_owned()),
+            ("accessories".to_owned(), 2, "record_id: \"xyz\" is not a record ID".to_owned()),
             (
                 "accessories".to_owned(),
-                3,
-                format!("record_id: {repeated} is also used by Accessories, row 2")
+                4,
+                format!("record_id: {repeated} is also used by Accessories, row 3")
             ),
         ]
     );
@@ -1903,8 +1903,8 @@ fn a_record_id_repeated_across_the_two_tables_is_a_row_error_on_the_later_row() 
     assert_eq!(result.imported_count, 1);
     let errors = sheets::entries(&result.row_errors);
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert_eq!((errors[0].0.as_str(), errors[0].1), ("accessories", 1));
-    assert_eq!(errors[0].2, format!("record_id: {shared} is also used by Firearms, row 1"));
+    assert_eq!((errors[0].0.as_str(), errors[0].1), ("accessories", 2));
+    assert_eq!(errors[0].2, format!("record_id: {shared} is also used by Firearms, row 2"));
 }
 
 #[test]
@@ -1932,8 +1932,8 @@ fn an_identifier_that_belongs_to_the_other_kind_of_record_is_a_row_error() {
     assert_eq!(
         sheets::entries(&result.row_errors),
         [
-            ("firearms".to_owned(), 1, format!("record_id: {optic_uid} belongs to an accessory")),
-            ("accessories".to_owned(), 1, format!("record_id: {firearm_uid} belongs to a firearm")),
+            ("firearms".to_owned(), 2, format!("record_id: {optic_uid} belongs to an accessory")),
+            ("accessories".to_owned(), 2, format!("record_id: {firearm_uid} belongs to a firearm")),
         ]
     );
 }
@@ -1985,7 +1985,7 @@ fn accessory_text_is_snapped_to_spellings_on_record_in_both_tables_and_listed() 
             firearm_row["sheetValue"].clone(),
             firearm_row["recordedValue"].clone()
         ),
-        (json!(1), json!("make"), json!("zeta optics"), json!("Zeta Optics"))
+        (json!(2), json!("make"), json!("zeta optics"), json!("Zeta Optics"))
     );
     let accessory_row = in_table("accessories");
     assert_eq!(
@@ -1995,7 +1995,7 @@ fn accessory_text_is_snapped_to_spellings_on_record_in_both_tables_and_listed() 
             accessory_row["sheetValue"].clone(),
             accessory_row["recordedValue"].clone()
         ),
-        (json!(1), json!("make"), json!("FROBNITZ ARMS"), json!("Frobnitz Arms"))
+        (json!(2), json!("make"), json!("FROBNITZ ARMS"), json!("Frobnitz Arms"))
     );
 }
 
@@ -2044,7 +2044,7 @@ fn a_blank_caliber_of_an_accessory_is_derived_from_its_cartridge_and_the_table_i
     assert_eq!(caliber, "9mm");
     let derived = serde_json::to_value(&result.derived_calibers).unwrap();
     assert_eq!(derived[0]["table"], "accessories");
-    assert_eq!(derived[0]["row"], 1);
+    assert_eq!(derived[0]["row"], 2);
     assert_eq!(derived[0]["caliber"], "9mm");
 }
 
@@ -2074,12 +2074,12 @@ fn every_report_entry_names_the_table_it_came_from() {
     let errors = sheets::entries(&result.row_errors);
     assert_eq!(
         errors.iter().map(|(t, r, _)| (t.as_str(), *r)).collect::<Vec<_>>(),
-        [("firearms", 1), ("accessories", 1)]
+        [("firearms", 2), ("accessories", 2)]
     );
     let warnings = sheets::entries(&result.warnings);
     assert_eq!(
         warnings.iter().map(|(t, r, _)| (t.as_str(), *r)).collect::<Vec<_>>(),
-        [("firearms", 2), ("accessories", 2)]
+        [("firearms", 3), ("accessories", 3)]
     );
     assert_eq!(result.imported_count, 2);
     assert_eq!(result.imported_accessory_count, 1);

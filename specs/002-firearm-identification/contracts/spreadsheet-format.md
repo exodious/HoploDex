@@ -83,3 +83,5 @@ original-marks column blank imports normally (spec Edge Cases).
   conflicts. Rows earlier in the same file count.
 - **Row errors** are as in 001 (1-based row number, human-readable reason,
   other rows unaffected).
+
+  _Amended 2026-12-04: the row number is the row's number in its sheet, the header's row counted ([#360](https://github.com/exodious/HoploDex/issues/360))._

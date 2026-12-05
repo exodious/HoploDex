@@ -237,6 +237,18 @@ impl<'a, W: Write> Sink<'a, W> {
         Ok(())
     }
 
+    /// Issue #360: `n` rows of the sheet that hold nothing come before the
+    /// next row and are not sent; the parent numbers the next row past them.
+    fn skip(&mut self, n: u64) -> Result<(), Stop> {
+        if n == 0 {
+            return Ok(());
+        }
+        self.flush()?;
+        let n = u32::try_from(n).unwrap_or(u32::MAX);
+        write_from_helper(self.out, &FromHelper::Skip(n))?;
+        Ok(())
+    }
+
     fn flush(&mut self) -> Result<(), Stop> {
         if !self.batch.is_empty() {
             write_rows(self.out, &self.batch)?;
@@ -288,6 +300,13 @@ fn read_csv<R: Read, W: Write>(
     let mut chunk: Vec<u8> = Vec::new();
     let mut at = 0;
     let mut ended = false;
+    // Issue #360: the parser passes over blank lines, which a spreadsheet tool
+    // shows as rows. Its newlines read so far, and those inside cells, place
+    // each record on its row.
+    let mut newlines: u64 = 0;
+    let mut cell_newlines: u64 = 0;
+    let mut last_byte = 0u8;
+    let mut last_row: u64 = 0;
     loop {
         // An empty chunk is not the end: an empty input is, to the parser.
         while at == chunk.len() && !ended {
@@ -322,6 +341,11 @@ fn read_csv<R: Read, W: Write>(
             }
         }
         let (result, read, written) = parser.read_field(&chunk[at..], &mut field[field_len..]);
+        let consumed = &chunk[at..at + read];
+        newlines += consumed.iter().filter(|&&b| b == b'\n').count() as u64;
+        if let Some(&b) = consumed.last() {
+            last_byte = b;
+        }
         at += read;
         field_len += written;
         match result {
@@ -337,6 +361,18 @@ fn read_csv<R: Read, W: Write>(
                 let text =
                     std::str::from_utf8(&field[..field_len]).map_err(|_| Stop::Unreadable)?;
                 sink.check_cell(text, row.len())?;
+                cell_newlines += text.bytes().filter(|&b| b == b'\n').count() as u64;
+                if row.is_empty() {
+                    // A record's first cell: the newlines before it that are
+                    // in no cell end a record or a blank line, less this
+                    // record's own end when it has been read already.
+                    let own_end = u64::from(record_end && last_byte == b'\n');
+                    // shortcut: a file whose lines end in a lone CR counts no blank lines, as the parser counts only LF.
+                    let at_row =
+                        (1 + newlines).saturating_sub(cell_newlines + own_end).max(last_row + 1);
+                    sink.skip(at_row - last_row - 1)?;
+                    last_row = at_row;
+                }
                 row.push(text.to_owned());
                 field_len = 0;
                 if record_end {
@@ -667,6 +703,8 @@ fn read_sheet<'a, RS: Read + Seek, W: Write>(
     sink: &mut Sink<'_, W>,
 ) -> Result<(), Stop> {
     let mut first: Option<u32> = None;
+    // calamine numbers rows from 0, so the header's number is how many are above it.
+    let mut skipped = 0;
     // The row being built, and its number in the file.
     let mut current: Option<(u32, Vec<String>)> = None;
     while let Some(cell) = cells.next_cell().map_err(|_| Stop::Unreadable)? {
@@ -692,7 +730,12 @@ fn read_sheet<'a, RS: Read + Seek, W: Write>(
         // The column first: a cell in the sheet's far corner is a column
         // that is too far out, whatever row it is in.
         sink.check_cell(&text, column)?;
-        let first_row = *first.get_or_insert(row_number);
+        let first_row = *first.get_or_insert_with(|| {
+            skipped = u64::from(row_number);
+            row_number
+        });
+        // The empty rows above the header, before the header is sent.
+        sink.skip(std::mem::take(&mut skipped))?;
         if row_number < first_row {
             return Err(Stop::Unreadable);
         }

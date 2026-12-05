@@ -262,7 +262,7 @@ fn a_duplicate_of_an_active_record_is_not_offered_and_is_refused_and_reported() 
 
     assert_eq!(resolved.resolved_count, 0);
     assert_eq!(resolved.unresolved.len(), 1);
-    assert_eq!(resolved.unresolved[0].row, 1);
+    assert_eq!(resolved.unresolved[0].row, 2);
     assert_eq!(active_count(&db), 1, "nothing was inserted");
 
     // Left unresolved, not lost: it can still be skipped or overwritten.
@@ -308,7 +308,7 @@ fn apply_to_remaining_duplicate_skips_only_the_conflicts_it_may_not_apply_to() {
 
     assert_eq!(resolved.resolved_count, 1, "only the reacquisition was duplicated");
     assert_eq!(resolved.unresolved.len(), 1);
-    assert_eq!(resolved.unresolved[0].row, 1);
+    assert_eq!(resolved.unresolved[0].row, 2);
     assert_eq!(active_count(&db), 2);
     assert!(firearm_ops::get_firearm(&db.conn, active.id).is_ok());
 }
@@ -393,7 +393,7 @@ fn a_row_with_both_a_serial_number_and_the_attestation_is_rejected() {
     assert_eq!(result.imported_count, 0);
     assert!(result.conflicts.is_empty(), "an exempt row is never matched (001 FR-030)");
     assert_eq!(result.row_errors.len(), 1);
-    assert_eq!(result.row_errors[0].row, 1);
+    assert_eq!(result.row_errors[0].row, 2);
     assert!(result.row_errors[0].message.contains("no serial number"));
     assert_eq!(active_count(&db), 1);
 }
@@ -412,7 +412,7 @@ fn a_row_repeating_an_earlier_row_of_the_same_file_conflicts_with_the_record_it_
     assert_eq!(result.imported_count, 1);
     assert!(result.row_errors.is_empty());
     assert_eq!(result.conflicts.len(), 1);
-    assert_eq!(result.conflicts[0].row, 2);
+    assert_eq!(result.conflicts[0].row, 3);
     assert!(!result.conflicts[0].duplicate_allowed);
 }
 
