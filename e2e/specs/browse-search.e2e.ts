@@ -277,6 +277,28 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
     await groupBy("None");
   });
 
+  // #363: the page used to stop at 1180px, so a wider window only added
+  // empty margins either side of the list.
+  it("widens the page with a wider window (#363)", async () => {
+    const [width, height] = await browser.execute(() => [window.innerWidth, window.innerHeight]);
+    const original = { width, height };
+    await resizeWindow(1700, original.height);
+    try {
+      const page = await browser.execute(() => {
+        const main = document.querySelector<HTMLElement>(".hd-main")!;
+        return {
+          main: main.getBoundingClientRect().width,
+          room: main.parentElement!.clientWidth,
+          rem: parseFloat(getComputedStyle(document.documentElement).fontSize),
+        };
+      });
+      expect(page.main).toBeGreaterThan(1180);
+      expect(Math.abs(page.main - Math.min(page.room, 100 * page.rem))).toBeLessThanOrEqual(1);
+    } finally {
+      await resizeWindow(original.width, original.height);
+    }
+  });
+
   // #108: the window's minimum width is 800px (main.rs); the top bar used to
   // run past it, so the page scrolled sideways. Last in the file because it
   // rewrites the tab counts in place to the widest ones a person could see.
