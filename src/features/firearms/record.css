@@ -271,7 +271,7 @@
   font-size: var(--text-sm);
 }
 
-@media (max-width: 1000px) {
+@media (max-width: 62.5em) {
   .hd-record__grid {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -281,7 +281,7 @@
   }
 }
 
-@media (max-width: 760px) {
+@media (max-width: 47.5em) {
   .hd-plate__top {
     grid-template-columns: minmax(0, 1fr);
   }

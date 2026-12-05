@@ -772,12 +772,12 @@ describe("010 US1 - AboutDialog sends no command but the log's (010 SC-005, 013 
 });
 
 describe("010 US1 - AboutDialog's narrow layout (010 FR-007)", () => {
-  it("keeps one column at the app's 900 px breakpoint", () => {
+  it("keeps one column at the app's narrow breakpoint (56.25em, 900px at the default text size)", () => {
     // jsdom lays nothing out, so the rule is read from the file; screenshot 102
     // is the narrow layout's visual check (010 plan.md, Test Levels).
     const css = readFileSync("src/features/app/about.css", "utf8");
-    const narrow = css.match(/@media\s*\(max-width:\s*900px\)\s*\{([\s\S]*)\}\s*$/);
-    expect(narrow, "a rule block at max-width: 900px").not.toBeNull();
+    const narrow = css.match(/@media\s*\(max-width:\s*56\.25em\)\s*\{([\s\S]*)\}\s*$/);
+    expect(narrow, "a rule block at max-width: 56.25em").not.toBeNull();
     expect(narrow?.[1]).toMatch(/\.hd-about\s*\{[^}]*gap:/);
     // The base rule is a single column, and no rule makes it a grid or a row.
     expect(css).toMatch(/\.hd-about\s*\{[^}]*flex-direction:\s*column/);

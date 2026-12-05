@@ -178,6 +178,9 @@
   padding: 10px var(--space-4);
   border-bottom: 1px solid var(--rule);
   vertical-align: middle;
+  /* #363: a cell's text wraps in a narrow column, a word too long for it
+     breaks, and nothing in a cell is cut off at a larger text size. */
+  overflow-wrap: anywhere;
 }
 
 .hd-table tbody:last-child tr:last-child td {
@@ -215,16 +218,6 @@
    focused from the keyboard. */
 .hd-table .hd-row :is(a, button) {
   scroll-margin-top: calc(var(--hd-sticky-top) + var(--hd-thead-height) + 4.5rem);
-}
-
-/* 004 FR-027: a long cartridge is cut short
-   with an ellipsis; the whole text stays in the row's name and the title. */
-.hd-cell-truncate {
-  display: block;
-  max-width: 18rem;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .hd-table__num {
@@ -464,7 +457,19 @@
   color: var(--ink-2);
 }
 
-@media (max-width: 900px) {
+/* A Coverage pill that doesn't fit its cell (the window's 800px minimum,
+   #108; a larger text size, #363) wraps at its hyphen rather than running out
+   of the table. */
+.hd-table .hd-badge {
+  height: auto;
+  min-height: 22px;
+  padding-top: 2px;
+  padding-bottom: 2px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+@media (max-width: 56.25em) {
   .hd-toolbar__end {
     margin-left: 0;
   }
@@ -478,22 +483,12 @@
   /* The columns keep their percentages (`table-layout: fixed`), so at the
      window's 800px minimum the Coverage cell is narrower than its pill, and
      `contain: paint` cut the pill off at the table's edge (#108). Tighter
-     cell padding gives it room, and a pill that still doesn't fit wraps at
-     its hyphen rather than running out of the table. */
+     cell padding gives it room. */
   .hd-table th,
   .hd-table td,
   .hd-table .hd-group-row td {
     padding-left: var(--space-3);
     padding-right: var(--space-3);
-  }
-
-  .hd-table .hd-badge {
-    height: auto;
-    min-height: 22px;
-    padding-top: 2px;
-    padding-bottom: 2px;
-    line-height: 1.25;
-    white-space: normal;
   }
 }
 

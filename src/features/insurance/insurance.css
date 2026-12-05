@@ -406,7 +406,7 @@
   font-size: var(--text-sm);
 }
 
-@media (max-width: 900px) {
+@media (max-width: 56.25em) {
   .hd-policies {
     grid-template-columns: minmax(0, 1fr);
   }

@@ -69,12 +69,14 @@ describe("BrowseList cartridge and caliber", () => {
     expect(within(hawken).queryByText(/\(/)).not.toBeInTheDocument();
   });
 
-  it("truncates a long cartridge in its cell but keeps the full text in the row's name", () => {
+  // #363: the cell holds the whole text, not an ellipsis; the e2e check at the
+  // window's minimum width (browse-search.e2e.ts) shows it isn't clipped.
+  it("shows a long cartridge whole in its cell and in the row's name", () => {
     renderList(undefined);
 
-    const cell = screen.getByText(`${LONG_CARTRIDGE} (.30)`);
-    expect(cell).toHaveClass("hd-cell-truncate");
-    expect(cell).toHaveAttribute("title", `${LONG_CARTRIDGE} (.30)`);
+    const cell = screen.getByRole("cell", { name: `${LONG_CARTRIDGE} (.30)` });
+    expect(cell).toHaveClass("hd-col--caliber");
+    expect(cell).toHaveTextContent(`${LONG_CARTRIDGE} (.30)`);
     expect(
       screen.getByRole("row", { name: new RegExp(`${LONG_CARTRIDGE} \\(\\.30\\)`) }),
     ).toBeInTheDocument();

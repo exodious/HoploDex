@@ -239,7 +239,7 @@
   color: var(--blaze-ink);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 43.75em) {
   .hd-form-grid--2,
   .hd-form-grid--3,
   .hd-form-grid--registration,

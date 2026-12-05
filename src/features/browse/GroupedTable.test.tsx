@@ -160,7 +160,7 @@ describe("GroupedTable", () => {
     // each grouping.
     expect(css).not.toMatch(/nth-child/);
     expect(css).toMatch(
-      /@media \(max-width: 900px\)[^@]*\.hd-table \.hd-col--narrow-hidden\s*\{\s*display: none;/,
+      /@media \(max-width: 56\.25em\)[^@]*\.hd-table \.hd-col--narrow-hidden\s*\{\s*display: none;/,
     );
   });
 

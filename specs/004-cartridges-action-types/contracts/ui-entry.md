@@ -176,6 +176,8 @@ half width (`hd-field--half`, as Nickname).
 - A long cartridge is truncated with an ellipsis in the cell, the full text in
   the row's accessible name.
 
+  _Amended 2026-12-04 (issue #363): the cell shows the whole text, wrapping in a narrow column, rather than an ellipsis. See `features/browse/BrowseList.tsx` and `collection.css`._
+
 ## 7. Record page (FR-027)
 
 In the title block beside **Caliber** (`TitleCell`s): **Cartridge** before

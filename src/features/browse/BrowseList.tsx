@@ -114,13 +114,8 @@ function firearmColumns(
         id: "caliber",
         header: "Caliber",
         width: "15%",
-        cellClassName: "hd-table__caliber",
-        cell: (firearm) => (
-          // Truncated to fit; the full text stays in the row's name.
-          <span className="hd-cell-truncate" title={caliberText(firearm)}>
-            {caliberText(firearm)}
-          </span>
-        ),
+        // #363: shown whole, wrapping in a narrow column rather than cut short.
+        cell: (firearm) => caliberText(firearm),
       },
     groupBy !== "type" && {
       id: "type",
