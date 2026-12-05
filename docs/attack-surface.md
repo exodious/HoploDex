@@ -115,6 +115,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Of Tauri's own permissions, does the capability grant only `core:event:allow-listen` and `core:event:allow-unlisten`
     (any event the backend or Tauri sends, file drops included),
     `core:window:allow-set-title` (a compromised page can set the main window's title to anything),
+    `core:webview:allow-set-webview-zoom` (379 prototype: does it reach only the `main` web view, never the PDF surface?),
     and `core:window:allow-set-fullscreen` and `core:window:allow-is-fullscreen` (030, the slideshow's full screen:
     a compromised page can put the main window into full screen, and keep putting it back,
     covering the rest of the screen with what it draws), with no plugin's default set,
@@ -218,7 +219,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   database and upgrade choosers 2026-11-21; Tauri's permissions narrowed 2026-11-21; `set_appearance` 2026-11-23;
   `open_project_page` #256; a policy as a document's owner 019; the review dates' commands 023;
   `list_photo_refs` and the full screen permissions 030; the restore commands 031; the storage location commands 029;
-  the import commands 032.
+  the import commands 032; the zoom permission 379 (prototype).
 
 ## webview-config: CSP, navigation and browser controls
 
@@ -243,6 +244,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     elsewhere through the same launcher as an opened document, or `tauri-plugin-opener`'s `open_url` on Windows.
   - In release builds, are dev tools, reload, history, print, save, find and view-source off,
     and is only the context-menu allowlist left?
+  - Are the zoom hotkeys (`zoom_hotkeys_enabled(true)` in `main.rs`, 379 prototype) the only key handling the main window gains,
+    and does a page's zoom through `core:webview:allow-set-webview-zoom` reach nothing else?
   - Does `src/` have no HTML sink (`dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`) outside tests?
     Is everything the page shows from a database (what the page, an import or an attachment stored),
     an attached file's name or `notices.json` (its `program` block, the build's commit, included) rendered as text?
@@ -266,7 +269,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Linux's `Custom` spelling items are unverified.
 - **Rerun:** the window controls check on each OS.
 - **Since:** 001; CSP and navigation fixes #87; browser controls 008; asset sources dropped 2026-11-21;
-  downloads refused 2026-11-23; About's links to the project's pages #256.
+  downloads refused 2026-11-23; About's links to the project's pages #256; zoom hotkeys 379 (prototype).
 
 ## paths: filesystem locations from the web view
 
