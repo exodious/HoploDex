@@ -11,7 +11,6 @@ Each entry says what to review for one surface:
 - **Accepted:** residual risks the project has accepted, which the review reassesses,
   each linked to where it was accepted.
 - **Rerun:** checks the review can't make by reading, run again before a release.
-- **Since:** what added the surface.
 
 Rules for the list:
 
@@ -156,10 +155,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     a time of 5, 8, 15 or 30 seconds, and a boolean), write nothing but those to `machine.json`, and touch no database?
     What the page reads back is only what Rust hands it at start (`window.__HOPLODEX_APPEARANCE__`, `main.rs`).
   - Does `list_photo_refs` (030, scoped) return only each photo's id and owner, reading no image, name or other column?
-  - Do the troubleshooting log's three commands (unscoped) touch no database,
-    return a state and a path but never the file's contents,
-    and leave `show_troubleshooting_log` no choice of what it shows?
-    The file itself is `logging`'s.
+  - The troubleshooting log's three commands (unscoped) are `logging`'s.
   - Do `mark_verified` and `restore_verified` (023) refuse an empty list or one over `review::MAX_RECORDS`,
     check every record is in the open session's database before changing any, change only `verified_on`,
     and check each day `restore_verified` puts back as a form's date is (no future day, `YYYY-MM-DD`),
@@ -214,11 +210,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (`LOCATION_OUT_OF_REACH` must never be overridable.)
   - Do errors forward only `CommandError` codes and never a raw database error (`CommandError::from_db`)?
   - Regression: #64 (import conflicts bound to the database that made them).
-- **Since:** 001; ACL manifest 007; scoping 008; three unscoped commands 009; choosers 2026-11-19;
-  database and upgrade choosers 2026-11-21; Tauri's permissions narrowed 2026-11-21; `set_appearance` 2026-11-23;
-  `open_project_page` #256; a policy as a document's owner 019; the review dates' commands 023;
-  `list_photo_refs` and the full screen permissions 030; the restore commands 031; the storage location commands 029;
-  the import commands 032.
 
 ## webview-config: CSP, navigation and browser controls
 
@@ -265,8 +256,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - On Linux and Windows, only the page's guard stops the mouse's side buttons.
   - Linux's `Custom` spelling items are unverified.
 - **Rerun:** the window controls check on each OS.
-- **Since:** 001; CSP and navigation fixes #87; browser controls 008; asset sources dropped 2026-11-21;
-  downloads refused 2026-11-23; About's links to the project's pages #256.
 
 ## paths: filesystem locations from the web view
 
@@ -440,17 +429,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   Linux has no such mark.
 - **Rerun:** the drop check on each OS (`docs/development/surface-checks.md`, "Drop check"),
   and again after any web view engine update.
-- **Since:** 001, 003; Flatpak reach 011; drops and choosers held in Rust 2026-11-19;
-  drops recorded from the main web view, and drags from the app refused, 2026-11-20;
-  Explorer's drags taken again on Windows, #207;
-  the databases' and backups' folders held in Rust, server and device paths only from what Rust holds,
-  and the network export's confirmation, 2026-11-21;
-  a stored backup location used only once chosen on this computer, 2026-11-23;
-  the blank import spreadsheet's folder, 015; the export's documents folder, 025;
-  the network export held to the records its confirmation counted, 2026-12-01;
-  a backup picked to restore records from, 031; importing from another database 032;
-  automount maps that mount by name, read from the mount table, refused for a page-named path, 2026-12-03;
-  AFS and FUSE automounters among them, 2026-12-04.
 
 ## import-export: spreadsheet import and export
 
@@ -516,8 +494,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Regression: #64 (the page, against another session's conflicts),
     #67 and #68 (values the page or an attachment stored), #66 and #74 (integrity).
 - **Rerun:** `import_largest_test` in release (`docs/development/testing.md`).
-- **Since:** 001; helper and limits 008; identifiers 009; the blank import spreadsheet 015; policies 016;
-  documents in the export 025; storage locations, the fourth table, 029.
 
 ## key-passphrase: the database key, the passphrase and saved passphrases
 
@@ -560,8 +536,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     store, keep or log a passphrase?
   - Does a screen lock, a sleep or the close of the database a dialog is for take the dialog down (`Prompts`)?
     Does the idle lock wait while one is up?
-  - Is the E2E stand-in (`passphrase_dialog/e2e.rs`,
-    which reads a queue file and logs what it shows) built only with `e2e`?
+  - Whether the E2E stand-in (`passphrase_dialog/e2e.rs`) is built only with `e2e` is `shipped-build`'s.
   - Does a saved passphrase open only a database this computer has opened at that recent entry's path?
     An entry the page re-located (`locate_database`,
     `located`) gets the native dialog instead (`open_database_requested`),
@@ -571,7 +546,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - The macOS `.app` is signed ad-hoc with the hardened runtime on and no entitlements (`signingIdentity: "-"`,
     `hardenedRuntime: true`, #19), and its designated requirement is its cdhash.
     Can a same-user process still run code inside the genuine HoploDex and so read a saved passphrase from the keychain without a prompt?
-  - Can `test-kdf` (1,000 iterations) never reach a shipped or E2E build (the `compile_error!` in `db/cipher.rs`)?
+  - Whether `test-kdf` can reach a shipped or E2E build is `shipped-build`'s.
 - **Accepted:**
   - [011 research.md §20](../specs/011-flatpak/research.md):
     a compromised Flatpak process can read HoploDex's own saved passphrases.
@@ -591,9 +566,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     the owner's decision): on macOS,
     reading `stringValue()` of the field being edited makes AppKit commit the typed text into the cell as new `NSString`s,
     which AppKit frees without wiping; only AppKit could wipe them.
-- **Since:** 001, 003; Flatpak store 011; `test-kdf` #105;
-  strength worker #106, gone with the native dialog (2026-11-04); wipe-on-free allocator;
-  importing from another database 032.
 
 ## plaintext-lifetime: secure deletion, locking and what outlives a session
 
@@ -727,11 +699,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     a delete with vacuum 1,161 ms (budget 1 s), and a suggestion 74 ms (budget 50 ms).
     Its locking also has gaps: freeing one block unlocks the whole pages it shares with live blocks,
     and past the locked-memory limit (8 MiB is a common Linux default) nothing more is locked.
-- **Since:** 001, 003; scope 008; wipe-on-free allocator; incognito main window 2026-11-23;
-  macOS's earlier WebKit store and caches deleted at start 2026-11-23; SQLCipher memory security 2026-11-23;
-  a policy's documents deleted with it 019; the search indexes' update triggers narrowed 023;
-  importing from another database 032; GNOME log out #354; the Flatpak's GNOME log out #355; Windows session end #349;
-  storage locations' deletion 029; macOS log out #107; a storage location's delete returns the space #366.
 
 ## document-copies: decrypted copies for another app (001 FR-035)
 
@@ -776,7 +743,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     content checks are signature-level (XLM sheets, embedded objects, field codes, chart workbooks).
   - [011 research.md §20](../specs/011-flatpak/research.md):
     the Documents portal remembers a copy's path and name after it is deleted.
-- **Since:** 001; hardening 007; portal 011.
 
 ## document-preview: the PDF surface, TIFF and text preview
 
@@ -813,7 +779,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - [011 research.md §9, §20](../specs/011-flatpak/research.md):
     inside Flatpak the sandbox is a layer, not a wall (the portal answers in the sub-sandbox).
 - **Rerun:** the PDF surface check on each OS, and again after any web view engine update.
-- **Since:** 007.
 
 ## helpers: the confined child processes
 
@@ -824,8 +789,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     heap and snapshot off (`quiet_error_reporting`)?
     On Windows, does a child that hits its job's memory cap end without Windows Error Reporting (`allocator.rs`)?
   - Does the confinement below still hold on each OS?
-    It is the main limit on what a hostile attachment can do through a parser bug in a helper,
-    so a change that weakens it is a medium finding (Threat model).
     Linux: confining refuses to run beside another thread (counted in `/proc/self/task`),
     so Landlock holds for every thread of the helper;
     inherited descriptors closed from 3 up (`close_range`, or before Linux 5.9 the open ones listed in `/proc/self/fd`,
@@ -891,7 +854,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is the mode harmless if one does?
 - **Accepted:**
   - [008 research.md §22](../specs/008-hardening-batch/research.md): the macOS helper has no enforced memory cap.
-- **Since:** 007; shared with import 008; AppContainer #190.
 
 ## untrusted-images: photos
 
@@ -935,8 +897,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and anything but JPEG or PNG refused before it is decoded?
   - Does `get_restore_thumbnail` (031) send only a stored thumbnail a backup holds, as binary IPC,
     and does the page show it only as an image (`src/features/restore/Comparison.tsx`)?
-- **Since:** 001 (in the baseline review's scope, but on no list until this one);
-  a policy's documents under the same caps, 019; restore and import copies 031, 032.
 
 ## database-files: opening, upgrading and restoring database files
 
@@ -1002,14 +962,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (`set_appearance`'s two enums and the slideshow's two options, a location only from a pick)?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,
     rotate no backup and use no folder the user didn't choose?
-    A `machine.json`, config folder or scratch folder someone else wrote or altered is out of scope (Threat model:
-    it needs a compromised machine).
 - **Accepted** ([009 research.md §19](../specs/009-upgrade-readiness/research.md)): an `fsync`-ignoring filesystem;
   the lock held while the upgrade question is open; the restored-from backup rotating out; case folding only for A to Z;
   a backup opened directly becoming its own database.
   These are integrity limits; reassess whether any is a security issue.
-- **Since:** 003; upgrade 009; rotation of only the backups this computer made, 2026-11-23;
-  the first table rebuild, 019; restore sources 031; importing from another database 032.
 
 ## flatpak: the Flatpak sandbox and its portals
 
@@ -1027,7 +983,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     which sees only the sandbox and makes no Documents-portal grant,
     so no grant is made where `Reach` can only refuse the path,
     leaving the portal to those two and the web view's file input for an attached photo or document?
-  - Is the Secret portal used, and never the Secret Service?
+  - Whether the keyring uses the Secret portal, never the Secret Service, is `key-passphrase`'s.
   - Is the Inhibit portal reached only by `listen_to_session_monitor` (`platform/linux.rs`, #355):
     one `CreateMonitor` with fixed tokens and no window, then `QueryEndResponse` for that monitor's session,
     with no inhibition taken and no permission beyond 011 research.md §4's table?
@@ -1049,7 +1005,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - The runtime ends with GNOME 51 (#129).
   - The `.flatpak` file is unsigned (#19).
 - **Rerun:** the Flatpak check (`docs/development/flatpak.md`, "The Flatpak check").
-- **Since:** 011; OpenURI for About's project pages #256; the Inhibit portal's session monitor #355.
 
 ## single-instance: one running instance
 
@@ -1084,7 +1039,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     does it reach anything beyond those folders and its own leftovers (the database,
     a backup the running copy is still writing, a restore source's upgraded copy it has open, a decrypted copy,
     the opened documents' cache, a keyring entry)?
-- **Since:** #231; the start-up sweeps a second macOS copy runs, 031; the single-instance check, #274.
 
 ## logging: what the log carries
 
@@ -1121,7 +1075,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     deleted 14 days after it was made, deleted when turned off and at a start with the log off?
     Is it created exclusively and never followed through a planted link?
     Is it created only readable by this user on Unix?
-  - Can the page read the file's contents, or choose what `show_troubleshooting_log` shows?
+  - Do the troubleshooting log's three commands (unscoped) touch no database,
+    return a state and a path but never the file's contents,
+    and leave `show_troubleshooting_log` no choice of what it shows?
     It takes no argument, and the only path is Rust's.
   - Is the file out of every backup and export?
   - Outside a Flatpak, does Show log file reach only `tauri_plugin_opener::reveal_item_in_dir`
@@ -1149,7 +1105,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Where the file system doesn't record when a file was made, each start's new lines reset its age.
     The notice's and store listing's "up to 14 days" doesn't say so;
     the README says only that an old file goes at the next start.
-- **Since:** 011; the file 013; importing from another database 032.
 
 ## shipped-build: what only test and E2E builds may contain
 
@@ -1162,7 +1117,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is every published package built by a job that runs one of these checks?
   - Should the markers in `check-no-webdriver.mjs` cover every E2E-only `HOPLODEX_E2E_*` name in the backend
     (`app_dirs.rs`'s `HOPLODEX_E2E_CONFIG_HOME`, `_CACHE_HOME`, `_DOCUMENTS` and `_HOME` among them)?
-  - Are `E2eConsent` (which answers every consent without the native dialog), `E2eOpener`, `E2eDialog`,
+  - Are `E2eConsent` (which answers every consent without the native dialog), `E2eOpener`, `E2eDialog`
+    (`passphrase_dialog/e2e.rs`, which reads a queue file and logs what it shows),
     `phase_wait`'s and `e2e_hold`'s holds and every `HOPLODEX_E2E_*` read built only with `e2e` (or, for `E2eOpener`,
     only where `build.rs` leaves out `app_opener`)?
   - Are the E2E chooser (`E2eChooser`, which answers every chooser Rust opens from a queue file),
@@ -1173,15 +1129,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Does `mock-keyring` alone still refuse Tauri's `custom-protocol` at compile time
     (the `compile_error!` in `services/keyring.rs`), so its in-memory keyring reaches a packaged build only with `e2e`,
     which the checks above refuse?
-  - Do `test-kdf` and `upgrade-test-steps` still refuse `custom-protocol` and `e2e` at compile time?
+  - Do `test-kdf` (1,000 iterations; the `compile_error!` in `db/cipher.rs`) and `upgrade-test-steps` still refuse `custom-protocol` and `e2e` at compile time?
     `tauri build` turns on Tauri's `custom-protocol` alone, not the app's,
     so the guards test `not(dev)` (tauri-build's cfg for it):
     does every packaged build still fail to compile with either feature?
     `tests/feature_guards_test.rs` checks the library with all three and Tauri's `custom-protocol`, on Linux,
     and fails unless each guard stops it.
-- **Since:** #29, #76; seams 007, #76, 009; `test-kdf` #105; chooser and drop seams 2026-11-19;
-  network share seam 2026-11-21; copy hold #36; guards test `not(dev)` 2026-11-21;
-  `mock-keyring` guard and keyring marker 2026-11-21; `keychain-check` #36.
 
 ## unsafe-ffi: unsafe Rust and platform FFI
 
@@ -1217,11 +1170,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and is the first value the `st_dev` of files on that mount,
     as its `SAFETY` comment says and `on_map_by_name` relies on?
   - Is `set_var` called only before any thread starts?
-- **Since:** grew from 4 files at the baseline review to 32 (007, 008, 011, #166, the allocator,
-  the native passphrase dialog, `sqlite3_key_v2`, WebView2's autofill clear, the drag refusal 2026-11-20,
-  the network folder check 2026-11-21, the Flatpak's in-sandbox chooser 2026-11-23,
-  the mount table read for automount maps 2026-12-03, the session end kept from tao's loop #349;
-  WebView2's autofill clear went with the incognito main window 2026-11-23).
 
 ## build-ci: what can change what ships, or the repository
 
@@ -1336,12 +1284,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and does every download link lead to this repository's releases?
   - Regression: #70, #72; code scanning alerts 95, 96 and 97 (an npm taken by range,
     list entries the generators don't write, and paths missing from `FLATPAK_PATHS`).
-- **Since:** the baseline review (#70, #72); CodeQL #82; audit #85; pr-body #134;
-  code scanning uploads and the release gate, #21's review skill; the per-pull-request CI and its pinned OpenSSL #25;
-  the release workflow and the package checks #19;
-  the exact npm, the source lists' entry shapes and the wider `FLATPAK_PATHS` 2026-11-22;
-  the cargo config (`LIBSQLITE3_FLAGS`) 2026-11-23; a release candidate's promotion 2026-11-24;
-  the showcase site's Pages workflow 2026-11-25; the single-instance check in the package jobs, #274.
 
 ## not-surface: checked and left out
 
@@ -1360,23 +1302,3 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   and connects only to tart's VNC server on that host's loopback.
   The pre-release session check on the Proxmox test VMs (`scripts/proxmox-vm.sh`) holds a Proxmox API token,
   limited to powering, reading and typing at those VMs, only on the host that runs it.
-
-## The constitution's seven areas
-
-Until 1.5.0 the constitution listed seven areas inline.
-Each is an entry here:
-
-- the commands exposed to the frontend: `ipc-commands`
-- the Tauri capabilities and content security policy: `ipc-commands` and `webview-config`
-- filesystem path handling: `paths`
-- spreadsheet import parsing and export (including formula injection): `import-export`
-- handling of the database key and passphrase: `key-passphrase`
-- secure deletion: `plaintext-lifetime`
-- decrypted document copies: `document-copies`
-
-Since 2026-11-23 an imported spreadsheet is the user's own (Threat model):
-`import-export` reviews import for integrity and export against a compromised web view.
-
-The other ten entries are what the seven missed:
-`document-preview`, `helpers`, `untrusted-images`, `database-files`, `flatpak`, `single-instance`, `logging`,
-`shipped-build`, `unsafe-ffi` and `build-ci`.
