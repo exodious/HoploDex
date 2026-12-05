@@ -506,6 +506,10 @@ journey's first test asserts that list. No code change was needed._
     session's processes, the Flatpak's included, with SIGTERM; the app
     receives it directly and closes at once, keeping pending changes, as
     on a `.deb` (§12).
+    _Amended 2026-12-04 (#354, #355): a GNOME log out ends the session's
+    display before any signal, so inside the Flatpak the app closes at the
+    Inhibit portal's session monitor's query end instead
+    ([startup and platform](../../docs/architecture/startup-and-platform.md))._
 - **Rationale**: same code, same behavior, one fewer guess about PIDs.
 - **Alternatives considered**: `GetSessionByPID` with the host PID, read
   from `/proc/self/status`'s `NSpid` (the namespace hides it); the Inhibit
