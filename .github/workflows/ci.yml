@@ -5,10 +5,11 @@
 # how to reproduce a job locally are in docs/development/ci.md.
 #
 # The release workflow (release.yml, #19) calls this one on a `v*` tag with
-# `release` set: E2E runs against the shipping profile, macOS E2E counts, the
-# Flatpak job runs both Flatpak checks, and the package jobs keep what they
-# built as the run's artifacts. Every other step is the same as on a pull
-# request, so each one tests the release's builds.
+# `release` set: E2E runs against the shipping profile, macOS E2E counts
+# (retrying a failed spec file once), the Flatpak job runs both Flatpak
+# checks, and the package jobs keep what they built as the run's artifacts.
+# Every other step is the same as on a pull request, so each one tests the
+# release's builds.
 #
 # The jobs run natively on pinned runner images, not in the dev container,
 # whose image would have to be built every run. The timing budgets are
