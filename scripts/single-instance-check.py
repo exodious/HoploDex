@@ -369,7 +369,6 @@ def main():
     parser = argparse.ArgumentParser(description="The single-instance check (#274).")
     parser.add_argument("binary", nargs="?", help="the release binary (default: target/release's)")
     parser.add_argument("--flatpak", action="store_true", help="check the installed Flatpak (Linux)")
-    parser.add_argument("--logs", help="keep the two copies' output in this folder")
     args = parser.parse_args()
     if not (LINUX or WINDOWS):
         refuse("Linux and Windows only: macOS builds have no single-instance guard")
@@ -387,8 +386,8 @@ def main():
         command = [os.path.abspath(binary)]
 
     scratch = tempfile.mkdtemp(prefix="hoplodex-single-instance-")
-    logs = os.path.abspath(args.logs) if args.logs else os.path.join(scratch, "logs")
-    os.makedirs(logs, exist_ok=True)
+    logs = os.path.join(scratch, "logs")
+    os.mkdir(logs)
     bus = None
     made = []
     failures = []
@@ -417,7 +416,7 @@ def main():
             bus.wait()
         for path in made:
             remove(path)
-        if failures and not args.logs:
+        if failures:
             for name in ("first.log", "second.log"):
                 with open(os.path.join(logs, name), errors="replace") as f:
                     print(f"--- {name}\n{f.read()}", end="", flush=True)
