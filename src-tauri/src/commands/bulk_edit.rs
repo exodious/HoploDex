@@ -327,7 +327,10 @@ pub mod ops {
                     )
                     .map_err(CommandError::from_db)?;
                 if !known {
-                    return Err(CommandError::new("VALIDATION_ERROR", "Choose a type from the list."));
+                    return Err(CommandError::new(
+                        "VALIDATION_ERROR",
+                        "Choose a type from the list.",
+                    ));
                 }
             }
         }
@@ -348,8 +351,9 @@ pub mod ops {
             if ids.is_empty() {
                 continue;
             }
-            let json = serde_json::to_string(&ids)
-                .map_err(|_| CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."))?;
+            let json = serde_json::to_string(&ids).map_err(|_| {
+                CommandError::new("INTERNAL_ERROR", "An unexpected error occurred.")
+            })?;
             let mut stmt = conn
                 .prepare(&format!(
                     "SELECT * FROM {table} WHERE id IN (SELECT value FROM json_each(:ids))"
@@ -377,10 +381,7 @@ pub mod ops {
             .into_iter()
             .map(|record| {
                 found.remove(&record).ok_or_else(|| {
-                    CommandError::not_found(format!(
-                        "No {} was found with that id.",
-                        record.noun()
-                    ))
+                    CommandError::not_found(format!("No {} was found with that id.", record.noun()))
                 })
             })
             .collect()
@@ -454,7 +455,9 @@ pub mod ops {
                 cleared.push(FieldChange::ActionTypeId(None));
             }
         }
-        if !barrel_applies && next.barrel_length_hundredths.is_some() && !sets("barrelLengthHundredths")
+        if !barrel_applies
+            && next.barrel_length_hundredths.is_some()
+            && !sets("barrelLengthHundredths")
         {
             cleared.push(FieldChange::BarrelLengthHundredths(None));
         }
@@ -476,7 +479,8 @@ pub mod ops {
         if !row.active() {
             return Ok((Outcome::Disposed, Vec::new()));
         }
-        let applicable: Vec<&FieldChange> = fields.iter().filter(|f| f.applies_to(record)).collect();
+        let applicable: Vec<&FieldChange> =
+            fields.iter().filter(|f| f.applies_to(record)).collect();
         if applicable.is_empty() {
             return Ok((Outcome::LacksFields, lacks));
         }
@@ -488,25 +492,26 @@ pub mod ops {
                     set_on_firearm(&mut next, change);
                 }
                 // A changed type clears what it doesn't use (035 FR-011).
-                let extras = if applicable.iter().any(|c| matches!(c, FieldChange::FirearmTypeId(_)))
-                    && next.firearm_type_id != stored.firearm_type_id
-                {
-                    cleared_by_type(conn, &next, &applicable)?
-                } else {
-                    Vec::new()
-                };
+                let extras =
+                    if applicable.iter().any(|c| matches!(c, FieldChange::FirearmTypeId(_)))
+                        && next.firearm_type_id != stored.firearm_type_id
+                    {
+                        cleared_by_type(conn, &next, &applicable)?
+                    } else {
+                        Vec::new()
+                    };
                 for change in &extras {
                     set_on_firearm(&mut next, change);
                 }
                 let all: Vec<&FieldChange> =
                     applicable.iter().copied().chain(extras.iter()).collect();
                 let (before, next) = (stored.normalized(), next.normalized());
-                let verdict = if all.iter().any(|c| firearm_value(&before, c) != firearm_value(&next, c))
-                {
-                    firearm_ops::check_firearm_save(conn, f.id, &next, Some(f), true)
-                } else {
-                    Ok(())
-                };
+                let verdict =
+                    if all.iter().any(|c| firearm_value(&before, c) != firearm_value(&next, c)) {
+                        firearm_ops::check_firearm_save(conn, f.id, &next, Some(f), true)
+                    } else {
+                        Ok(())
+                    };
                 let get = |input: &FirearmInput| -> Vec<FieldChange> {
                     all.iter().map(|c| firearm_value(input, c)).collect()
                 };
@@ -519,9 +524,10 @@ pub mod ops {
                     set_on_accessory(&mut next, change);
                 }
                 let (before, next) = (stored.normalized(), next.normalized());
-                let verdict = if applicable.iter().any(|c| {
-                    accessory_value(&before, c) != accessory_value(&next, c)
-                }) {
+                let verdict = if applicable
+                    .iter()
+                    .any(|c| accessory_value(&before, c) != accessory_value(&next, c))
+                {
                     accessory_ops::check_accessory_save(conn, &next, Some(a))
                 } else {
                     Ok(())
@@ -552,7 +558,11 @@ pub mod ops {
     }
 
     /// Sets `values` on the record, and nothing else but when it changed.
-    fn write(conn: &Connection, record: RecordRef, values: &[FieldChange]) -> Result<(), CommandError> {
+    fn write(
+        conn: &Connection,
+        record: RecordRef,
+        values: &[FieldChange],
+    ) -> Result<(), CommandError> {
         if values.is_empty() {
             return Ok(());
         }
@@ -560,15 +570,14 @@ pub mod ops {
         let mut params: Vec<Value> = values.iter().map(FieldChange::sql_value).collect();
         params.push(Value::Integer(record.id()));
         // `table()` is one of two literals and each column a literal above.
+        // Cached: the same statement runs once per record.
         let updated = conn
-            .execute(
-                &format!(
-                    "UPDATE {} SET {}, updated_at = datetime('now') WHERE id = ?",
-                    record.table(),
-                    sets.join(", ")
-                ),
-                rusqlite::params_from_iter(params),
-            )
+            .prepare_cached(&format!(
+                "UPDATE {} SET {}, updated_at = datetime('now') WHERE id = ?",
+                record.table(),
+                sets.join(", ")
+            ))
+            .and_then(|mut stmt| stmt.execute(rusqlite::params_from_iter(params)))
             .map_err(CommandError::from_db)?;
         if updated == 0 {
             return Err(CommandError::not_found(format!(
@@ -593,11 +602,12 @@ pub mod ops {
         let done = (|| {
             let mut unchanged = 0;
             let mut left_out: Vec<(LeftOutKind, Option<String>, usize)> = Vec::new();
-            let mut leave_out = |kind: LeftOutKind, reason: Option<String>| {
-                match left_out.iter_mut().find(|(k, r, _)| *k == kind && *r == reason) {
-                    Some(entry) => entry.2 += 1,
-                    None => left_out.push((kind, reason, 1)),
-                }
+            let mut leave_out = |kind: LeftOutKind, reason: Option<String>| match left_out
+                .iter_mut()
+                .find(|(k, r, _)| *k == kind && *r == reason)
+            {
+                Some(entry) => entry.2 += 1,
+                None => left_out.push((kind, reason, 1)),
             };
             let mut lacking: HashMap<&'static str, usize> = HashMap::new();
             let mut clearing: HashMap<&'static str, usize> = HashMap::new();
@@ -625,13 +635,16 @@ pub mod ops {
             // The request's fields in its order, then any the edit cleared
             // beside them (a type's dependents).
             let by_request = |counts: HashMap<&'static str, usize>| -> Vec<FieldCount> {
-                let mut keys: Vec<&'static str> = input.fields.iter().map(FieldChange::key).collect();
+                let mut keys: Vec<&'static str> =
+                    input.fields.iter().map(FieldChange::key).collect();
                 let mut extra: Vec<&'static str> =
                     counts.keys().copied().filter(|k| !keys.contains(k)).collect();
                 extra.sort_unstable();
                 keys.extend(extra);
                 keys.into_iter()
-                    .filter_map(|key| counts.get(key).map(|&count| FieldCount { field: key, count }))
+                    .filter_map(|key| {
+                        counts.get(key).map(|&count| FieldCount { field: key, count })
+                    })
                     .collect()
             };
             Ok(BulkEditOutput {
@@ -711,9 +724,7 @@ pub async fn preview_bulk_edit(
     session: ScopedSession,
 ) -> Result<BulkEditCounts, CommandError> {
     // A trial run: it writes and rolls back, so the file may be touched.
-    session
-        .session
-        .trial_open(session.id, |open| ops::preview_bulk_edit(&open.conn, &input))
+    session.session.trial_open(session.id, |open| ops::preview_bulk_edit(&open.conn, &input))
 }
 
 #[tauri::command]

@@ -115,7 +115,8 @@ fn sets_the_ticked_fields_on_every_record_and_nothing_else() {
     }
     let after = row(&db, a);
     for (name, value) in before.as_object().unwrap() {
-        if !["condition", "acquisition_source", "acquisition_type", "updated_at"].contains(&name.as_str())
+        if !["condition", "acquisition_source", "acquisition_type", "updated_at"]
+            .contains(&name.as_str())
         {
             assert_eq!(&after[name], value, "{name} changed");
         }
@@ -155,12 +156,16 @@ fn undo_puts_back_set_and_cleared_values() {
 fn a_clear_of_a_required_field_is_refused_by_the_form_s_rule() {
     let db = TestDb::new();
     let a = add(&db, "A1", |_| {});
-    let err = ops::apply_bulk_edit(&db.conn, &edit(&[a], json!([{ "field": "caliber", "value": null }])))
-        .unwrap_err();
+    let err =
+        ops::apply_bulk_edit(&db.conn, &edit(&[a], json!([{ "field": "caliber", "value": null }])))
+            .unwrap_err();
     assert_eq!(err.code, "VALIDATION_ERROR");
     assert_eq!(column(&db, a, "caliber"), "9mm");
     // Make and Model take a string only.
-    assert!(serde_json::from_value::<Vec<FieldChange>>(json!([{ "field": "make", "value": null }])).is_err());
+    assert!(
+        serde_json::from_value::<Vec<FieldChange>>(json!([{ "field": "make", "value": null }]))
+            .is_err()
+    );
 }
 
 #[test]
@@ -178,7 +183,8 @@ fn disposed_unchanged_and_lacking_records_are_counted_not_changed() {
     let counts = ops::preview_bulk_edit(&db.conn, &input).unwrap();
 
     assert_eq!((counts.changing, counts.unchanged), (1, 1));
-    let kinds: Vec<_> = counts.left_out.iter().map(|l| (format!("{:?}", l.kind), l.count)).collect();
+    let kinds: Vec<_> =
+        counts.left_out.iter().map(|l| (format!("{:?}", l.kind), l.count)).collect();
     assert_eq!(kinds, [("Disposed".to_string(), 1), ("LacksFields".to_string(), 1)]);
     assert_eq!(counts.not_applicable.len(), 1);
     assert_eq!((counts.not_applicable[0].field, counts.not_applicable[0].count), ("condition", 1));
@@ -259,8 +265,11 @@ fn a_type_change_to_one_that_allows_the_action_keeps_it() {
         f.firearm_type_id = HANDGUN;
         f.action_type_id = Some(SEMI_AUTO);
     });
-    ops::apply_bulk_edit(&db.conn, &edit(&[gun], json!([{ "field": "firearmTypeId", "value": RIFLE }])))
-        .unwrap();
+    ops::apply_bulk_edit(
+        &db.conn,
+        &edit(&[gun], json!([{ "field": "firearmTypeId", "value": RIFLE }])),
+    )
+    .unwrap();
     assert_eq!(column(&db, gun, "action_type_id"), SEMI_AUTO);
 }
 
@@ -275,9 +284,13 @@ fn a_value_the_type_cannot_take_leaves_the_record_out_with_the_form_s_message() 
     let counts = ops::preview_bulk_edit(&db.conn, &pump).unwrap();
     assert_eq!(counts.changing, 1);
     assert_eq!(counts.left_out.len(), 1);
-    assert_eq!(counts.left_out[0].reason.as_deref(), Some("Pump action doesn't apply to a Handgun."));
+    assert_eq!(
+        counts.left_out[0].reason.as_deref(),
+        Some("Pump action doesn't apply to a Handgun.")
+    );
 
-    let barrel = edit(&[rifle, suppressor], json!([{ "field": "barrelLengthHundredths", "value": 1600 }]));
+    let barrel =
+        edit(&[rifle, suppressor], json!([{ "field": "barrelLengthHundredths", "value": 1600 }]));
     let counts = ops::preview_bulk_edit(&db.conn, &barrel).unwrap();
     assert_eq!(counts.changing, 1);
     assert_eq!(
@@ -321,8 +334,11 @@ fn a_failed_write_changes_no_record() {
         ))
         .unwrap();
 
-    let err = ops::apply_bulk_edit(&db.conn, &edit(&[a, b], json!([{ "field": "finish", "value": "Blued" }])))
-        .unwrap_err();
+    let err = ops::apply_bulk_edit(
+        &db.conn,
+        &edit(&[a, b], json!([{ "field": "finish", "value": "Blued" }])),
+    )
+    .unwrap_err();
     assert_ne!(err.code, "VALIDATION_ERROR");
     assert_eq!(column(&db, a, "finish"), Value::Null);
 }
@@ -335,25 +351,49 @@ fn the_request_is_checked_before_anything_changes() {
     let one = json!([{ "field": "finish", "value": "Blued" }]);
 
     let code = |err: CommandError| err.code;
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&[], one.clone())).unwrap_err()), "VALIDATION_ERROR");
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&[a], json!([]))).unwrap_err()), "VALIDATION_ERROR");
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&[], one.clone())).unwrap_err()),
+        "VALIDATION_ERROR"
+    );
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&[a], json!([]))).unwrap_err()),
+        "VALIDATION_ERROR"
+    );
     let twice = json!([{ "field": "finish", "value": "A" }, { "field": "finish", "value": "B" }]);
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&[a], twice)).unwrap_err()), "VALIDATION_ERROR");
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&[a], twice)).unwrap_err()),
+        "VALIDATION_ERROR"
+    );
     let unknown_type = json!([{ "field": "firearmTypeId", "value": 99 }]);
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&[a], unknown_type)).unwrap_err()), "VALIDATION_ERROR");
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&[a, gone], one.clone())).unwrap_err()), "NOT_FOUND");
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&[a], unknown_type)).unwrap_err()),
+        "VALIDATION_ERROR"
+    );
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&[a, gone], one.clone())).unwrap_err()),
+        "NOT_FOUND"
+    );
     let many = vec![a; 50_001];
-    assert_eq!(code(ops::apply_bulk_edit(&db.conn, &edit(&many, one)).unwrap_err()), "VALIDATION_ERROR");
+    assert_eq!(
+        code(ops::apply_bulk_edit(&db.conn, &edit(&many, one)).unwrap_err()),
+        "VALIDATION_ERROR"
+    );
     assert_eq!(column(&db, a, "finish"), Value::Null);
-    assert!(serde_json::from_value::<Vec<FieldChange>>(json!([{ "field": "notes", "value": "x" }])).is_err());
+    assert!(
+        serde_json::from_value::<Vec<FieldChange>>(json!([{ "field": "notes", "value": "x" }]))
+            .is_err()
+    );
 }
 
 #[test]
 fn an_edit_that_changes_nothing_is_refused() {
     let db = TestDb::new();
     let a = add(&db, "A1", |f| f.finish = Some("Blued".into()));
-    let err = ops::apply_bulk_edit(&db.conn, &edit(&[a], json!([{ "field": "finish", "value": "Blued" }])))
-        .unwrap_err();
+    let err = ops::apply_bulk_edit(
+        &db.conn,
+        &edit(&[a], json!([{ "field": "finish", "value": "Blued" }])),
+    )
+    .unwrap_err();
     assert_eq!(err.code, "VALIDATION_ERROR");
 }
 
@@ -362,7 +402,10 @@ fn undo_refuses_a_missing_record_and_changes_none() {
     let db = TestDb::new();
     let a = add(&db, "A1", |f| f.finish = Some("Blued".into()));
     let changes = vec![
-        BulkChange { record: a, previous: fields(json!([{ "field": "finish", "value": "Matte" }])) },
+        BulkChange {
+            record: a,
+            previous: fields(json!([{ "field": "finish", "value": "Matte" }])),
+        },
         BulkChange { record: RecordRef::Firearm(9999), previous: fields(json!([])) },
     ];
     assert_eq!(ops::restore_bulk_edit(&db.conn, &changes).unwrap_err().code, "NOT_FOUND");
@@ -404,7 +447,8 @@ fn every_result_is_the_edit_form_s() {
         let change_value = fields(json!([change.clone()]));
 
         // The form's path: the same input with the field set, as the form sends it.
-        let mut input = FirearmInput::from(&firearm_ops::get_firearm(&db.conn, by_form.id()).unwrap());
+        let mut input =
+            FirearmInput::from(&firearm_ops::get_firearm(&db.conn, by_form.id()).unwrap());
         let key = change["field"].as_str().unwrap();
         let value = change["value"].clone();
         match key {
@@ -439,14 +483,7 @@ fn every_result_is_the_edit_form_s() {
         );
 
         assert_eq!(bulk.is_ok(), form.is_ok(), "{change}: form {form:?}, bulk {bulk:?}");
-        if form.is_ok() {
-            let (a, b) = (row(&db, by_bulk), row(&db, by_form));
-            for name in a.as_object().unwrap().keys() {
-                if !["id", "uid", "serial_number", "updated_at", "created_at"].contains(&name.as_str()) {
-                    assert_eq!(a[name], b[name], "{change}: {name}");
-                }
-            }
-        } else {
+        if let Err(refused) = form {
             let counts = ops::preview_bulk_edit(
                 &db.conn,
                 &BulkEditInput { records: vec![by_bulk], fields: fields(json!([change.clone()])) },
@@ -454,8 +491,16 @@ fn every_result_is_the_edit_form_s() {
             .unwrap();
             assert_eq!(counts.changing, 0, "{change}");
             let reason = counts.left_out.iter().find_map(|l| l.reason.clone());
-            let message = form.unwrap_err().message;
-            assert_eq!(reason.as_deref(), Some(message.as_str()), "{change}");
+            assert_eq!(reason.as_deref(), Some(refused.message.as_str()), "{change}");
+        } else {
+            let (a, b) = (row(&db, by_bulk), row(&db, by_form));
+            for name in a.as_object().unwrap().keys() {
+                if !["id", "uid", "serial_number", "updated_at", "created_at"]
+                    .contains(&name.as_str())
+                {
+                    assert_eq!(a[name], b[name], "{change}: {name}");
+                }
+            }
         }
     }
 }
