@@ -182,6 +182,11 @@ impl PhotoFilter {
     }
 }
 
+/// Which records a list keeps by whether a document is attached to their own
+/// record (034 FR-002): the same three choices as the photo filter, so it is
+/// that type under another name (034 research.md §2).
+pub type DocumentFilter = PhotoFilter;
+
 /// Input for the `list_firearms` command (001 US2), per
 /// 001 contracts/tauri-commands.md.
 #[derive(Debug, Clone, Deserialize, Default)]
@@ -194,6 +199,9 @@ pub struct ListFirearmsInput {
     /// 021 FR-001: by the firearm's own photos; `Any` when left out.
     #[serde(default)]
     pub photos: PhotoFilter,
+    /// 034 FR-001: by the firearm's own documents; `Any` when left out.
+    #[serde(default)]
+    pub documents: DocumentFilter,
     /// 023 FR-014: values not updated within the value period; `Any` when left out.
     #[serde(default)]
     pub value_updated: ReviewFilter,
@@ -296,6 +304,11 @@ pub mod ops {
     /// name is stored after its file, so reading the row would read the whole
     /// file first.
     pub const OWN_DOCUMENT_NAME_LIKE_SQL: &str = "EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id AND d.original_filename LIKE :like ESCAPE '\\')";
+
+    /// 034 research.md §1: whether a firearm has documents of its own. One
+    /// probe of `idx_document_attachments_firearm` (`query_plan_test`).
+    pub const HAS_DOCUMENTS_SQL: &str =
+        "EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id)";
 
     use super::*;
 
@@ -1191,6 +1204,10 @@ pub mod ops {
                    -- designates one of them.
                    AND (:photos = 'any'
                         OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.firearm_id = f.id))
+                   -- 034 research.md §1: the firearm's own documents, through
+                   -- idx_document_attachments_firearm, never a mounted record's.
+                   AND (:documents = 'any'
+                        OR (:documents = 'with') = {has_documents})
                    -- 023 FR-014 (023 research.md §6): stored days are YYYY-MM-DD,
                    -- so text order is day order; none counts as out of date, and
                    -- a record with no value has no value date to be out of.
@@ -1232,6 +1249,7 @@ pub mod ops {
                             OR (CASE WHEN f.origin = 'reimported' THEN 'United States' ELSE f.country_of_manufacture END) LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
                 own_documents = OWN_DOCUMENT_NAME_LIKE_SQL,
+                has_documents = HAS_DOCUMENTS_SQL,
                 sort_value = input.sort.sorted_value("f"),
                 order_by = input.sort.order_by("f", "f.make, f.model, f.id"),
                 location_filter = storage_locations::filter_sql("f"),
@@ -1242,6 +1260,7 @@ pub mod ops {
                 named_params! {
                     ":include_disposed": input.include_disposed,
                     ":photos": input.photos.as_sql(),
+                    ":documents": input.documents.as_sql(),
                     ":value_over": input.value_updated.is_over(),
                     ":value_cutoff": value_cutoff,
                     ":verify_over": input.last_verified.is_over(),

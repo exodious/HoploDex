@@ -29,6 +29,7 @@ const browse = {
   groupBy: undefined,
   includeDisposed: false,
   photos: "any",
+  documents: "any",
   valueUpdated: "any",
   lastVerified: "any",
   storageLocation: "any",
@@ -657,6 +658,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         query: "glock",
         includeDisposed: false,
         photos: "any",
+        documents: "any",
         groupBy: "type",
         sort,
         valueUpdated: "any",
@@ -691,6 +693,7 @@ describe("ExportDialog exporting the current results (001 US5, filtered export)"
         query: "glock",
         includeDisposed: false,
         photos: "any",
+        documents: "any",
         sort: DEFAULT_SORT,
         valueUpdated: "any",
         lastVerified: "any",
@@ -817,6 +820,18 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
     return option.closest("label")?.textContent ?? "";
   };
 
+  it("offers the current results for a documents filter alone and sends it (034 US3-8, FR-010)", async () => {
+    await renderDialog({ ...browse, documents: "without" });
+    expect(await description()).toContain("Active firearms without documents.");
+    expect(importExportService.getExportScope).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        scope: "filtered",
+        filter: expect.objectContaining({ documents: "without", photos: "any" }),
+      }),
+    );
+  });
+
   it("offers the current results for a photo filter alone and sends it", async () => {
     await renderDialog({ ...browse, photos: "without" });
     expect(await description()).toContain("Active firearms without photos.");
@@ -826,6 +841,7 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
         query: undefined,
         includeDisposed: false,
         photos: "without",
+        documents: "any",
         sort: DEFAULT_SORT,
         valueUpdated: "any",
         lastVerified: "any",
@@ -836,6 +852,17 @@ describe("ExportDialog with the photo filter (021 US3-9)", () => {
 
   it.each([
     [{ photos: "with" as const }, "Active firearms with photos."],
+    // 034 FR-010: after the photos words, before the dates'.
+    [{ documents: "with" as const }, "Active firearms with documents."],
+    [{ documents: "without" as const }, "Active firearms without documents."],
+    [
+      { photos: "with" as const, documents: "without" as const },
+      "Active firearms with photos without documents.",
+    ],
+    [
+      { query: "colt", documents: "with" as const },
+      "Firearms matching “colt” with documents, not counting disposed ones.",
+    ],
     [{ photos: "with" as const, includeDisposed: true }, "Firearms with photos."],
     [{ query: "colt" }, "Firearms matching “colt”, not counting disposed ones."],
     [

@@ -197,6 +197,11 @@ pub mod ops {
         Ok(policies)
     }
 
+    /// The policies a document is attached to, through
+    /// `idx_document_attachments_policy` (034 research.md §1, `query_plan_test`).
+    pub const POLICY_IDS_WITH_DOCUMENTS_SQL: &str =
+        "SELECT DISTINCT policy_id FROM document_attachments WHERE policy_id IS NOT NULL";
+
     /// The ids a policy search matches. Its short-search lookup of a policy's
     /// document names reads only `idx_document_attachments_policy`
     /// (`query_plan_test`): a row's name is stored after its file, so reading
@@ -241,17 +246,42 @@ pub mod ops {
         conn: &Connection,
         query: Option<&str>,
     ) -> Result<Vec<InsurancePolicyView>, CommandError> {
+        list_policy_views_with(conn, query, firearms::DocumentFilter::Any)
+    }
+
+    /// [`list_policy_views`] that also keeps only the policies with, or
+    /// without, a document attached to them (034 FR-014, research.md §5).
+    pub fn list_policy_views_with(
+        conn: &Connection,
+        query: Option<&str>,
+        documents: firearms::DocumentFilter,
+    ) -> Result<Vec<InsurancePolicyView>, CommandError> {
         let terms = SearchTerms::new(query);
         let matching = terms.has_query.then(|| matching_policy_ids(conn, &terms)).transpose()?;
+        let with_documents = match documents {
+            firearms::DocumentFilter::Any => None,
+            _ => Some(policy_ids_with_documents(conn)?),
+        };
+        let wanted = documents == firearms::DocumentFilter::With;
         let context = load_context(conn)?;
         Ok(list_policies(conn)?
             .into_iter()
             .filter(|policy| matching.as_ref().is_none_or(|ids| ids.contains(&policy.id)))
+            .filter(|policy| {
+                with_documents.as_ref().is_none_or(|ids| ids.contains(&policy.id) == wanted)
+            })
             .filter_map(|policy| {
                 let status = context.policies.get(&policy.id)?.clone();
                 Some(InsurancePolicyView { policy, status })
             })
             .collect())
+    }
+
+    fn policy_ids_with_documents(conn: &Connection) -> Result<HashSet<i64>, CommandError> {
+        let mut stmt =
+            conn.prepare(POLICY_IDS_WITH_DOCUMENTS_SQL).map_err(CommandError::from_db)?;
+        let ids = stmt.query_map([], |row| row.get(0)).map_err(CommandError::from_db)?;
+        ids.collect::<Result<HashSet<_>, _>>().map_err(CommandError::from_db)
     }
 
     /// One policy with its derived status as of today.
@@ -766,9 +796,13 @@ pub mod ops {
 #[tauri::command]
 pub async fn list_insurance_policies(
     query: Option<String>,
+    // 034 FR-014: `Any` when left out.
+    documents: Option<firearms::DocumentFilter>,
     session: ScopedSession,
 ) -> Result<Vec<InsurancePolicyView>, CommandError> {
-    session.read(|conn| ops::list_policy_views(conn, query.as_deref()))
+    session.read(|conn| {
+        ops::list_policy_views_with(conn, query.as_deref(), documents.unwrap_or_default())
+    })
 }
 
 #[tauri::command]
