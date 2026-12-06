@@ -221,6 +221,53 @@
   overflow: hidden;
 }
 
+/* A short window (below 480 CSS px, which the 800×600 window is from 125%
+   zoom, 033 FR-008) leaves the page area no room beside the dialog's title,
+   toolbar and buttons: the viewer fills the window, its chrome tightens, and
+   it scrolls, with the page area nearly as tall as the window. The PDF
+   surface follows the scroll, inside the window (PreviewSurface). */
+@media (height < 30em) {
+  .hd-dialog__content--xl {
+    width: 100vw;
+    height: 100vh;
+    max-height: 100vh;
+    border-radius: 0;
+    overflow-y: auto;
+  }
+
+  .hd-dialog__content--xl > .hd-dialog__body,
+  .hd-dialog__content--xl .hd-preview {
+    flex: none;
+  }
+
+  .hd-dialog__content--xl :is(.hd-preview__pages, .hd-preview__text, .hd-preview__surface) {
+    flex: none;
+    height: calc(100vh - 2 * var(--space-4));
+  }
+
+  .hd-dialog__content--xl .hd-dialog__header {
+    padding: var(--space-3) var(--space-4) var(--space-2);
+  }
+
+  .hd-dialog__content--xl .hd-dialog__title {
+    font-size: 1.25rem;
+  }
+
+  .hd-dialog__content--xl .hd-dialog__description {
+    margin-top: var(--space-1);
+  }
+
+  .hd-dialog__content--xl > .hd-dialog__body {
+    overflow: visible;
+    padding: 0 var(--space-4) var(--space-2);
+  }
+
+  .hd-dialog__content--xl .hd-dialog__footer {
+    gap: var(--space-2);
+    padding: var(--space-2) var(--space-4);
+  }
+}
+
 .hd-preview {
   flex: 1;
   min-height: 0;

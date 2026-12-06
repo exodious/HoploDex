@@ -20,6 +20,10 @@ export interface TableColumn<Row> {
   /** Left out below 56.25em (900px at the default text size), heading, cells and `<col>` together
    * (`hd-col--narrow-hidden`), whatever the grouping. */
   narrowHidden?: boolean;
+  /** Left out below 50em (`hd-col--narrowest-hidden`), as `narrowHidden` is
+   * below 56.25em: below 800 CSS px the list keeps the record's name and its
+   * value (033 FR-008). */
+  narrowestHidden?: boolean;
   /** Extra class for the column's cells. */
   cellClassName?: string;
   cell: (row: Row) => ReactNode;
@@ -66,7 +70,12 @@ export interface RowSelection<Row> {
 
 /** A column's class names, for its heading, cells and `<col>`. */
 function cls<Row>(column: TableColumn<Row>, ...more: (string | false | undefined)[]): string {
-  return [`hd-col--${column.id}`, column.narrowHidden && "hd-col--narrow-hidden", ...more]
+  return [
+    `hd-col--${column.id}`,
+    column.narrowHidden && "hd-col--narrow-hidden",
+    !column.narrowHidden && column.narrowestHidden && "hd-col--narrowest-hidden",
+    ...more,
+  ]
     .filter(Boolean)
     .join(" ");
 }
@@ -209,8 +218,11 @@ export function GroupedTable<Row>({
     locate,
   );
   const hiddenCount = columns.filter((column) => column.narrowHidden).length;
+  const narrowestCount = columns.filter(
+    (column) => !column.narrowHidden && column.narrowestHidden,
+  ).length;
   const selectable = selection !== undefined;
-  const colSpan = columns.length - hiddenCount + (selectable ? 1 : 0);
+  const colSpan = columns.length - hiddenCount - narrowestCount + (selectable ? 1 : 0);
   // The heading row is row 1; a group's title row, when there are titles, and
   // its rows follow the rows and titles of the groups before it.
   const rowCount = 1 + (grouped ? groups.length : 0) + flow.total;
@@ -272,6 +284,9 @@ export function GroupedTable<Row>({
                     // would make the table grow a column of its own there.
                     <td colSpan={hiddenCount} className="hd-col--narrow-hidden" aria-hidden />
                   )}
+                  {narrowestCount > 0 && (
+                    <td colSpan={narrowestCount} className="hd-col--narrowest-hidden" aria-hidden />
+                  )}
                 </tr>
               )}
               {segmentsOf(group.rows.length, rangesIn(flow, index, win, pin)).flatMap((segment) =>
@@ -300,6 +315,9 @@ export function GroupedTable<Row>({
                         />
                         {hiddenCount > 0 && (
                           <td colSpan={hiddenCount} className="hd-col--narrow-hidden" />
+                        )}
+                        {narrowestCount > 0 && (
+                          <td colSpan={narrowestCount} className="hd-col--narrowest-hidden" />
                         )}
                       </tr>,
                     ],

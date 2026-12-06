@@ -176,10 +176,12 @@
   overflow-wrap: anywhere;
 }
 
+/* Whole, wrapping where it must: a long folder ran out of the row, and past
+   the window at 400 CSS px (200% zoom in the smallest window, 033 FR-008). */
 .hd-db-row__folder {
   font-size: var(--text-sm);
   color: var(--ink-2);
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .hd-db-row__unlock {

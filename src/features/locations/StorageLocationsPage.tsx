@@ -105,35 +105,37 @@ export function StorageLocationsPage() {
         </Button>
       </header>
 
-      <table className="hd-table hd-locations">
+      {/* The roles are spelled out: below 50em the rows stack as cards
+          (033 FR-008), and a table laid out otherwise can lose them. */}
+      <table className="hd-table hd-locations" role="table">
         <caption className="hd-sr-only">Storage locations</caption>
-        <thead>
-          <tr>
-            <th scope="col" className="hd-col--name">
+        <thead role="rowgroup">
+          <tr role="row">
+            <th scope="col" role="columnheader" className="hd-col--name">
               Location
             </th>
-            <th scope="col" className="hd-col--kept">
+            <th scope="col" role="columnheader" className="hd-col--kept">
               Kept here
             </th>
-            <th scope="col" className="hd-table__num hd-col--value">
+            <th scope="col" role="columnheader" className="hd-table__num hd-col--value">
               Value
             </th>
-            <th scope="col" className="hd-col--coverage">
+            <th scope="col" role="columnheader" className="hd-col--coverage">
               Unscheduled coverage
             </th>
-            <th scope="col" className="hd-col--actions">
+            <th scope="col" role="columnheader" className="hd-col--actions">
               <span className="hd-sr-only">Actions</span>
             </th>
           </tr>
         </thead>
-        <tbody>
+        <tbody role="rowgroup">
           {locations.map((location) => (
-            <tr key={location.id} className="hd-row">
-              <th scope="row" className="hd-locations__cell-name">
+            <tr key={location.id} className="hd-row" role="row">
+              <th scope="row" role="rowheader" className="hd-locations__cell-name">
                 <span className="hd-locations__name">{location.name}</span>
                 {location.notes && <span className="hd-locations__notes">{location.notes}</span>}
               </th>
-              <td>
+              <td role="cell" className="hd-col--kept">
                 {keptText({
                   firearms: location.firearmCount,
                   accessories: location.accessoryCount,
@@ -144,13 +146,15 @@ export function StorageLocationsPage() {
                   </span>
                 )}
               </td>
-              <td className="hd-table__num hd-num">{formatDollars(location.value)}</td>
-              <td>
+              <td role="cell" className="hd-table__num hd-num hd-col--value" data-label="Value">
+                {formatDollars(location.value)}
+              </td>
+              <td role="cell" className="hd-col--coverage" data-label="Unscheduled coverage">
                 <div className="hd-locations__coverage">
                   <CoveringPolicy location={location.id} />
                 </div>
               </td>
-              <td>
+              <td role="cell" className="hd-col--actions">
                 <div className="hd-locations__actions">
                   <Button size="sm" variant="secondary" onClick={() => setFilling(location)}>
                     Add firearms and accessories…
@@ -176,23 +180,25 @@ export function StorageLocationsPage() {
             </tr>
           ))}
           {hasUnassigned && (
-            <tr className="hd-row hd-row--disposed">
-              <th scope="row" className="hd-locations__cell-name">
+            <tr className="hd-row hd-row--disposed" role="row">
+              <th scope="row" role="rowheader" className="hd-locations__cell-name">
                 <span className="hd-locations__name">{NO_STORAGE_LOCATION}</span>
               </th>
-              <td>
+              <td role="cell" className="hd-col--kept">
                 {describeCounts({
                   firearms: unassigned.firearmCount,
                   accessories: unassigned.accessoryCount,
                 })}
               </td>
-              <td className="hd-table__num hd-num">{formatDollars(unassigned.value)}</td>
-              <td>
+              <td role="cell" className="hd-table__num hd-num hd-col--value" data-label="Value">
+                {formatDollars(unassigned.value)}
+              </td>
+              <td role="cell" className="hd-col--coverage" data-label="Unscheduled coverage">
                 <div className="hd-locations__coverage">
                   <CoveringPolicy location={null} />
                 </div>
               </td>
-              <td />
+              <td role="cell" className="hd-col--actions" />
             </tr>
           )}
         </tbody>

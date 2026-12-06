@@ -769,7 +769,8 @@ for (const theme of ["Light", "Dark"] as const) {
             else window.scrollBy(0, window.innerHeight * 0.8);
             return Boolean(tile);
           }),
-        { timeout: 15000, interval: 200, timeoutMsg: "no Sparrow 22 tile" },
+        // At 200% zoom (`--zoom=200`) a tile is a row of its own, the tiles a long way down.
+        { timeout: 60000, interval: 200, timeoutMsg: "no Sparrow 22 tile" },
       );
       await settle();
       await shot(`47-suppressor-tiles-${suffix}`);

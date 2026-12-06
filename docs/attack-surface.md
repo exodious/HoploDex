@@ -130,7 +130,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `upgrade_database`, `choose_upgrade_backup_folder`, `cancel_upgrade`, `remove_recent_database`, `locate_database`,
     `get_database_status`, `quit_application`, `quit_listener_ready`, `note_activity`, `set_idle_paused`, `skip_backup`,
     `cancel_import`, `get_document_opening`, `set_document_opening`, `get_troubleshooting_log`,
-    `set_troubleshooting_log`, `show_troubleshooting_log`, `open_project_page`, `set_appearance`, `restore_backup`,
+    `set_troubleshooting_log`, `show_troubleshooting_log`, `open_project_page`, `set_appearance`, `zoom`, `restore_backup`,
     `check_backup`, `drop_backup_check`, `list_backups` and `forget_saved_passphrase`.
     Does `quit_listener_ready` only ever raise the flag that says the page listens for a quit,
     which `request_quit` acts on only while no database is open?
@@ -154,6 +154,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (a color mode and the collection's layout) and the slideshow's two options (030:
     a time of 5, 8, 15 or 30 seconds, and a boolean), write nothing but those to `machine.json`, and touch no database?
     What the page reads back is only what Rust hands it at start (`window.__HOPLODEX_APPEARANCE__`, `main.rs`).
+  - Does `zoom` (033, unscoped) take only `in`, `out` or `reset`, set only the `main` web view's zoom,
+    and only to one of `Zoom::STEPS` (100% to 200%), write nothing but `zoom` to `machine.json`, and touch no database?
   - Does `list_photo_refs` (030, scoped) return only each photo's id and owner, reading no image, name or other column?
   - The troubleshooting log's three commands (unscoped) are `logging`'s.
   - Do `mark_verified` and `restore_verified` (023) refuse an empty list or one over `review::MAX_RECORDS`,
@@ -221,7 +223,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -252,6 +254,20 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `e2e/specs/browser-controls.e2e.ts` checks a blob download saves nothing.
   - Is WebView2's general autofill off for the main window (`general_autofill_enabled(false)` in `main.rs`),
     and does every text field of the page (`TextField`, `TextArea` and the others) ask for `autocomplete="off"` as well?
+  - Are Tauri's own zoom hotkeys off (no `zoom_hotkeys_enabled` in `main.rs`, which also keeps WebView2's zoom control
+    and pinch zoom off), and does the capability grant no `core:webview:allow-set-webview-zoom`,
+    so the page's only zoom is the `zoom` command's steps (033)?
+    Do `zoomKeys.ts` and the macOS View menu's zoom items (`app_menu.rs`) do nothing but step it?
+  - Is a trackpad pinch kept only where the zoom's reset returns it to 1× (`pinch.rs`, 033 FR-011):
+    on Linux only with WebKitGTK's `webkit_web_view_set_magnification`, found by name, and otherwise off;
+    on macOS `allowsMagnification` on and `magnification` set to 1;
+    on Windows WebView2's `IsPinchZoomEnabled` on and the DevTools protocol's `Emulation.setPageScaleFactor`
+    called with a fixed method name and a scale of 1 (reset) or, in E2E builds only, the scale a spec asks for?
+    Is `step_zoom`'s reset the only caller of `pinch::reset`, and does the page have no way to call the protocol
+    (the capability grants no `core:webview` permission, and `CallDevToolsProtocolMethod` takes no page text)?
+    The page can't magnify or reset anything itself; the `e2e-pinch` listener that pinches is E2E-only.
+  - Does the wheel zoom (`zoomKeys.ts`, 033 FR-012) only send the `zoom` command's three directions,
+    taking a wheel only while Ctrl (⌘ on macOS) is really held?
   - On Windows, the main window's WebView2 environment is HoploDex's own (`crash_reports::web_view_environment`):
     is it the one the main window actually uses, with its own data folder,
     and are its browser arguments (`main_browser_args`) only wry's defaults and the autoplay policy,
@@ -970,7 +986,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and run only inside the runner's transaction, after the backup in the older layout?
   - Can the page put in `machine.json` (recent paths, `backupLocations`, `madeBackups`, `pdfPreviewHold`,
     the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`) only what its commands admit
-    (`set_appearance`'s two enums and the slideshow's two options, a location only from a pick)?
+    (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick)?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,
     rotate no backup and use no folder the user didn't choose?
 - **Accepted** ([009 research.md §19](../specs/009-upgrade-readiness/research.md)): an `fsync`-ignoring filesystem;
@@ -1119,7 +1135,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## shipped-build: what only test and E2E builds may contain
 
-- **Code:** `src-tauri/Cargo.toml` (`[features]`, `[patch.crates-io]`); `src-tauri/build.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/chooser.rs` (`E2eChooser`); `src-tauri/src/services/disk_space.rs` (`HOPLODEX_E2E_NETWORK_FOLDER`); `src-tauri/src/services/consent.rs` (`E2eConsent`); `src-tauri/src/commands/documents.rs` (`E2eOpener`, and the `app_opener` cfg `build.rs` sets); `src-tauri/src/services/passphrase_dialog/e2e.rs` (`E2eDialog`); `src-tauri/src/services/preview/availability.rs` (`HOPLODEX_E2E_PDF_PREVIEW`); `src-tauri/src/session/upgrade.rs` (`phase_wait`); `src-tauri/src/services/backups.rs` (`e2e_hold`, `HOPLODEX_E2E_COPY_DELAY_MS`); `src-tauri/src/main.rs` (the `e2e`-only `tauri://drag-drop` listener, which hands the specs' drops to `drops::record`, the `e2e`-only `e2e-emit` capability, which grants the page `core:event:allow-emit`, and the `cfg` that picks `E2eChooser` or `native_chooser`'s `SandboxChooser` or `NativeChooser`); `src-tauri/vendor/**`; `scripts/check-no-webdriver.mjs`; `scripts/check-package.mjs`; `scripts/build-appimage.sh`
+- **Code:** `src-tauri/Cargo.toml` (`[features]`, `[patch.crates-io]`); `src-tauri/build.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/chooser.rs` (`E2eChooser`); `src-tauri/src/services/disk_space.rs` (`HOPLODEX_E2E_NETWORK_FOLDER`); `src-tauri/src/services/consent.rs` (`E2eConsent`); `src-tauri/src/commands/documents.rs` (`E2eOpener`, and the `app_opener` cfg `build.rs` sets); `src-tauri/src/services/passphrase_dialog/e2e.rs` (`E2eDialog`); `src-tauri/src/services/preview/availability.rs` (`HOPLODEX_E2E_PDF_PREVIEW`); `src-tauri/src/session/upgrade.rs` (`phase_wait`); `src-tauri/src/services/backups.rs` (`e2e_hold`, `HOPLODEX_E2E_COPY_DELAY_MS`); `src-tauri/src/main.rs` (the `e2e`-only `tauri://drag-drop` listener, which hands the specs' drops to `drops::record`, the `e2e`-only `e2e-emit` capability, which grants the page `core:event:allow-emit`, the `e2e`-only `e2e-pinch` listener, which pinches the main web view on every OS through `pinch::pinch`, and the `cfg` that picks `E2eChooser` or `native_chooser`'s `SandboxChooser` or `NativeChooser`); `src-tauri/vendor/**`; `scripts/check-no-webdriver.mjs`; `scripts/check-package.mjs`; `scripts/build-appimage.sh`
 - **Ask:**
   - Is `e2e` still the only thing that brings `tauri-plugin-wdio-webdriver` (`cargo tree`)?
     `flatpak-check` and `keychain-check` (the E2E build with the OS keyring, for the real-keychain journey) imply it.
@@ -1135,7 +1151,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Are the E2E chooser (`E2eChooser`, which answers every chooser Rust opens from a queue file),
     the stand-in share (`HOPLODEX_E2E_NETWORK_FOLDER`,
     which only makes an export there ask) and the listener that hands the page's own `tauri://drag-drop` events to `drops::record` as drops
-    (`main.rs`) built only with `e2e`?
+    (`main.rs`) and the `e2e-pinch` listener with `pinch::pinch` (`main.rs`, `pinch.rs`) built only with `e2e`?
     Either in a shipped build would let the page choose what the backend reads or writes.
   - Does `mock-keyring` alone still refuse Tauri's `custom-protocol` at compile time
     (the `compile_error!` in `services/keyring.rs`), so its in-memory keyring reaches a packaged build only with `e2e`,
@@ -1149,7 +1165,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## unsafe-ffi: unsafe Rust and platform FFI
 
-- **Code:** (every backend file with `unsafe`) `src-tauri/src/allocator.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/raw_file.rs`; `src-tauri/src/drops/linux.rs`; `src-tauri/src/drops/macos.rs`; `src-tauri/src/drops/windows.rs`; `src-tauri/src/platform/core_dumps.rs`; `src-tauri/src/platform/macos.rs`; `src-tauri/src/platform/windows.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/disk_space.rs`; `src-tauri/src/services/helper/confine.rs`; `src-tauri/src/services/helper/job.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/preview/availability.rs`; `src-tauri/src/services/preview/helper.rs`; `src-tauri/src/services/preview/sandbox_probe.rs`; `src-tauri/src/services/preview/surface/linux.rs`; `src-tauri/src/services/preview/surface/macos.rs`; `src-tauri/src/services/preview/surface/windows.rs`; `src-tauri/src/services/passphrase_dialog/native/gtk.rs`; `src-tauri/src/services/passphrase_dialog/native/appkit.rs`; `src-tauri/src/services/passphrase_dialog/native/win32.rs`; `src-tauri/src/services/sandbox.rs`; `src-tauri/src/services/scratch.rs`; `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/session/grants.rs`; `src-tauri/src/window_controls/macos.rs`; `src-tauri/src/window_controls/windows.rs`
+- **Code:** (every backend file with `unsafe`) `src-tauri/src/allocator.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/raw_file.rs`; `src-tauri/src/drops/linux.rs`; `src-tauri/src/drops/macos.rs`; `src-tauri/src/drops/windows.rs`; `src-tauri/src/pinch.rs`; `src-tauri/src/platform/core_dumps.rs`; `src-tauri/src/platform/macos.rs`; `src-tauri/src/platform/windows.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/disk_space.rs`; `src-tauri/src/services/helper/confine.rs`; `src-tauri/src/services/helper/job.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/preview/availability.rs`; `src-tauri/src/services/preview/helper.rs`; `src-tauri/src/services/preview/sandbox_probe.rs`; `src-tauri/src/services/preview/surface/linux.rs`; `src-tauri/src/services/preview/surface/macos.rs`; `src-tauri/src/services/preview/surface/windows.rs`; `src-tauri/src/services/passphrase_dialog/native/gtk.rs`; `src-tauri/src/services/passphrase_dialog/native/appkit.rs`; `src-tauri/src/services/passphrase_dialog/native/win32.rs`; `src-tauri/src/services/sandbox.rs`; `src-tauri/src/services/scratch.rs`; `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/session/grants.rs`; `src-tauri/src/window_controls/macos.rs`; `src-tauri/src/window_controls/windows.rs`
 - **Ask:**
   - Does each `unsafe` block's `SAFETY` comment hold?
     Does the global allocator (`allocator.rs`) only pass `System` the caller's layout,
