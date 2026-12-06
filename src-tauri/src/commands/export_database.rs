@@ -73,6 +73,7 @@ pub mod ops {
     use crate::services::machine_settings::MachineSettings;
     use crate::services::passphrase::new_passphrase_problem;
     use crate::services::passphrase_dialog::{self, Asked, Field, Request, Retry, Shape, Step};
+    use crate::services::secure_delete;
     use crate::session::{Session, SessionId};
 
     /// The new file while it is being made: removed, with anything SQLite
@@ -92,7 +93,12 @@ pub mod ops {
             for suffix in ["", "-wal", "-shm", "-journal"] {
                 let mut name = self.path.clone().into_os_string();
                 name.push(suffix);
-                let _ = fs::remove_file(name);
+                let name = PathBuf::from(name);
+                // Overwritten first, as a deleted database is (037 FR-013); a
+                // file another program holds open is unlinked instead.
+                if secure_delete::secure_delete_file(&name).is_err() {
+                    let _ = fs::remove_file(&name);
+                }
             }
         }
     }
@@ -196,10 +202,23 @@ pub mod ops {
         // pauses meanwhile (037 FR-013, FR-015).
         let operation = session.operations().begin(OperationKind::Export, None)?;
         let today = crate::services::review_dates::day(crate::services::review_dates::today());
-        let copied = session.read(id, |source| {
-            export_db::copy(source, target, &records, &today, progress, &|| operation.is_canceled())
-        })?;
-        finish(machine, target, &path)?;
+        let copied = session
+            .read(id, |source| {
+                export_db::copy(source, target, &records, &today, progress, &|| {
+                    operation.is_canceled()
+                })
+            })
+            .and_then(|copied| finish(machine, target, &path).map(|()| copied));
+        let copied = match copied {
+            Ok(copied) => copied,
+            Err(err) => {
+                // The half-made file goes before the operation ends, so a lock
+                // waiting on it never runs ahead of the removal.
+                drop(new_file);
+                drop(operation);
+                return Err(err);
+            }
+        };
         new_file.keep = true;
         Ok(ExportDatabaseResult {
             path: path.to_string_lossy().into_owned(),
