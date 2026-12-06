@@ -146,6 +146,32 @@ describe("GroupedTable", () => {
     }
   });
 
+  // 033 FR-008: below 800 CSS px (from 110% zoom in the smallest window) the
+  // list keeps fewer columns still; those it drops below 50em go as the narrow
+  // ones do.
+  it("marks a narrowest-hidden column, and gives it a title row cell of its own", () => {
+    const columns: TableColumn<Item>[] = [
+      ...COLUMNS,
+      { id: "note", header: "Note", narrowestHidden: true, cell: (item) => item.name },
+    ];
+    const { container } = renderTable({ columns });
+
+    const marked = [...container.querySelectorAll(".hd-col--narrowest-hidden")].filter(
+      (el) => !el.closest(".hd-group-row"),
+    );
+    expect(marked.map((el) => el.tagName).sort()).toEqual(["COL", "TD", "TD", "TD", "TD", "TH"]);
+    expect(marked.every((el) => el.classList.contains("hd-col--note"))).toBe(true);
+    for (const row of container.querySelectorAll(".hd-group-row")) {
+      const [title, narrow, narrowest, ...rest] = row.querySelectorAll("td");
+      expect(rest).toHaveLength(0);
+      expect(title).toHaveAttribute("colspan", "2");
+      expect(narrow).toHaveClass("hd-col--narrow-hidden");
+      expect(narrowest).toHaveAttribute("colspan", "1");
+      expect(narrowest).toHaveClass("hd-col--narrowest-hidden");
+      expect(narrowest).toHaveAttribute("aria-hidden", "true");
+    }
+  });
+
   it("gives a title row one cell when no column hides", () => {
     const { container } = renderTable({ columns: COLUMNS.filter((c) => !c.narrowHidden) });
 

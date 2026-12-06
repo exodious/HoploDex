@@ -197,6 +197,116 @@ describe("PreviewSurface: bounds (007 contracts/ui-document-preview.md §2, 007 
     await waitFor(() => expect(boundsCalls().length).toBeGreaterThan(sent));
     expect(lastBounds()?.bounds).toEqual({ x: 0, y: 48, width: 900, height: 700 });
   });
+
+  // 033 FR-008: in a short window the viewer scrolls, taking the page area
+  // past the window's top, where the surface can't go (the backend refuses a
+  // place outside the window).
+  it("sends the part inside the window when a scroll takes it past an edge, and again on each scroll", async () => {
+    render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+    await waitFor(() => expect(lastBounds()).toBeDefined());
+
+    rect = { x: 20, y: -100, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() =>
+      expect(lastBounds()?.bounds).toEqual({ x: 20, y: 0, width: 640, height: 380 }),
+    );
+    expect(lastBounds()?.visible).toBe(true);
+
+    rect = { x: 20, y: 600, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+    await waitFor(() =>
+      expect(lastBounds()?.bounds).toEqual({ x: 20, y: 600, width: 640, height: 168 }),
+    );
+  });
+
+  // 033 FR-011: a pinch magnifies the view of the page and moves it.
+  it("sends its place in the pinched view of the page, and again when the view moves", async () => {
+    const view = Object.assign(new EventTarget(), {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 1024,
+      height: 768,
+      scale: 1,
+    });
+    Object.defineProperty(window, "visualViewport", { value: view, configurable: true });
+    try {
+      render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+      await waitFor(() => expect(lastBounds()).toBeDefined());
+
+      rect = { x: 20, y: 100, width: 640, height: 480 };
+      Object.assign(view, { offsetLeft: 100, offsetTop: 50, width: 400, height: 300, scale: 2 });
+      act(() => {
+        view.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() =>
+        expect(lastBounds()?.bounds).toEqual({ x: 0, y: 50, width: 400, height: 250 }),
+      );
+      expect(lastBounds()?.visible).toBe(true);
+
+      Object.assign(view, { offsetLeft: 0, offsetTop: 0 });
+      act(() => {
+        view.dispatchEvent(new Event("scroll"));
+      });
+      await waitFor(() =>
+        expect(lastBounds()?.bounds).toEqual({ x: 20, y: 100, width: 380, height: 200 }),
+      );
+    } finally {
+      Reflect.deleteProperty(window, "visualViewport");
+    }
+  });
+
+  // 033 FR-011: WebView2 keeps a pinch's magnification out of devicePixelRatio,
+  // in the visual viewport's scale, with the window's width as it was; WebKitGTK
+  // and WKWebView put it in the ratio and shrink the window's width.
+  it("allows for a pinch the pixel ratio doesn't hold, and not for one it does", async () => {
+    const view = Object.assign(new EventTarget(), {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 512,
+      height: 384,
+      scale: 2,
+    });
+    Object.defineProperty(window, "visualViewport", { value: view, configurable: true });
+    const inner = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const client = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
+    // The layout is 1008 wide (a scrollbar's 16 px off 1024) either way.
+    Object.defineProperty(Element.prototype, "clientWidth", { value: 1008, configurable: true });
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    try {
+      render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+      await waitFor(() => expect(lastBounds()).toBeDefined());
+      // Window 1024 wide, as before the pinch: the ratio is apart.
+      expect(lastBounds()?.devicePixelRatio).toBe(2);
+      // The window's width is half, and the ratio holds the pinch.
+      Object.defineProperty(window, "innerWidth", { value: 512, configurable: true });
+      act(() => {
+        view.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => expect(lastBounds()?.devicePixelRatio).toBe(1));
+    } finally {
+      Reflect.deleteProperty(window, "visualViewport");
+      if (inner) Object.defineProperty(window, "innerWidth", inner);
+      if (client) Object.defineProperty(Element.prototype, "clientWidth", client);
+    }
+  });
+
+  it("is hidden while a scroll has taken it out of the window", async () => {
+    render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+    await waitFor(() => expect(lastBounds()).toBeDefined());
+
+    rect = { x: 20, y: -600, width: 640, height: 480 };
+    act(() => {
+      document.body.dispatchEvent(new Event("scroll"));
+    });
+
+    await waitFor(() => expect(lastBounds()?.visible).toBe(false));
+    expect(lastBounds()?.bounds.width).toBeGreaterThanOrEqual(1);
+    expect(lastBounds()?.bounds.height).toBeGreaterThanOrEqual(1);
+  });
 });
 
 describe("PreviewSurface: hidden while something is drawn over the viewer (007 contracts/ui-document-preview.md §2)", () => {

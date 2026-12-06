@@ -2,12 +2,13 @@ import { act } from "@testing-library/react";
 import { vi } from "vitest";
 
 type Callback = (entries: Partial<IntersectionObserverEntry>[]) => void;
-let observed: { callback: Callback; target: Element | null }[] = [];
+type Observed = { callback: Callback; target: Element | null; rootMargin?: string };
+let observed: Observed[] = [];
 
 class FakeIntersectionObserver {
-  private entry: { callback: Callback; target: Element | null };
-  constructor(callback: Callback) {
-    this.entry = { callback, target: null };
+  private entry: Observed;
+  constructor(callback: Callback, options?: IntersectionObserverInit) {
+    this.entry = { callback, target: null, rootMargin: options?.rootMargin };
     observed.push(this.entry);
   }
   observe(target: Element) {
@@ -28,6 +29,11 @@ export function stubIntersectionObserver() {
 /** The elements currently observed, oldest first. */
 export function observedTargets(): (Element | null)[] {
   return observed.map((o) => o.target);
+}
+
+/** The current observers' root margins, oldest first. */
+export function observedMargins(): (string | undefined)[] {
+  return observed.map((o) => o.rootMargin);
 }
 
 /** Reports every observed element at `bottom` px from the top of the

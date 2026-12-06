@@ -76,7 +76,15 @@ if (fixedShots) {
 }
 
 let screenshotDir;
+// --zoom=<percent> takes the shots at that in-app zoom, in the smallest window
+// (033 FR-008): `--zoom=200` lays the page out 400 CSS px wide.
+let screenshotZoom;
 const extraArgs = (fixedShots ? ["--screenshots=" + fixedShots.staging] : argv).filter((arg) => {
+  const zoom = /^--zoom=(\d+)$/.exec(arg);
+  if (zoom) {
+    screenshotZoom = zoom[1];
+    return false;
+  }
   const match = /^--screenshots(?:=(.+))?$/.exec(arg);
   if (!match) return true;
   screenshotDir = path.resolve(match[1] ?? path.join(repoRoot, "e2e/screenshots-out"));
@@ -107,6 +115,7 @@ if (screenshotDir && !extraArgs.some((arg) => arg === "--spec" || arg.startsWith
 const env = { ...process.env, GDK_BACKEND: "x11" };
 delete env.WAYLAND_DISPLAY;
 if (screenshotDir) env.HOPLODEX_SCREENSHOTS = screenshotDir;
+if (screenshotZoom) env.HOPLODEX_SCREENSHOT_ZOOM = screenshotZoom;
 
 const result = spawnSync(process.execPath, [wdioBin, "run", "e2e/wdio.conf.ts", ...extraArgs], {
   stdio: "inherit",

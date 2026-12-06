@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { browser } from "@wdio/globals";
 import { SevereServiceError } from "webdriverio";
-import { SCREENSHOT_WINDOW, screenshotsEnabled } from "./support/screenshots";
+import { SCREENSHOT_WINDOW, SCREENSHOT_ZOOM, screenshotsEnabled } from "./support/screenshots";
 import { application, assignWorkerPort, failOnCrashes, killApp, launchApp } from "./support/app";
 import { readStoreShots } from "./screenshots/storeShots";
 import { buildApp } from "./support/build";
@@ -24,6 +24,7 @@ import {
   stopKeychain,
 } from "./support/keychain";
 import { startOsEvents, stopOsEvents } from "./support/osEvents";
+import { zoomTo } from "./support/zoom";
 import {
   applySessionSettings,
   isolateAppData,
@@ -325,6 +326,7 @@ export const config: WebdriverIO.Config = {
     if (screenshotsEnabled()) {
       await browser.setWindowSize(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
       await browser.pause(300);
+      if (SCREENSHOT_ZOOM !== 100) await zoomTo(SCREENSHOT_ZOOM);
     }
   },
 };

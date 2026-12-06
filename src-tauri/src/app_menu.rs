@@ -1,8 +1,11 @@
 //! The macOS application menu: Tauri's default menu with the predefined About
 //! item replaced by one that opens HoploDex's own About screen (010
-//! research.md §11, contracts/tauri-commands.md). Linux and Windows set no
+//! research.md §11, contracts/tauri-commands.md), and the View menu's zoom
+//! items (033 FR-003, contracts/tauri-commands.md). Linux and Windows set no
 //! application menu; the id and event names and the mapping between them are
 //! plain data, so they compile and are tested on every OS.
+
+use hoplodex_lib::models::appearance::ZoomStep;
 
 /// The id of the application menu's "About HoploDex" item (010 FR-001).
 pub const ABOUT_MENU_ID: &str = "about";
@@ -16,6 +19,24 @@ pub const ABOUT_REQUESTED: &str = "app:about-requested";
 /// the app doesn't handle itself (the predefined ones act on their own).
 pub fn requested_event(menu_id: &str) -> Option<&'static str> {
     (menu_id == ABOUT_MENU_ID).then_some(ABOUT_REQUESTED)
+}
+
+/// The View menu's zoom items: id, text and key (033 contracts/tauri-commands.md).
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+pub const ZOOM_ITEMS: [(&str, &str, &str); 3] = [
+    ("zoom-in", "Zoom In", "CmdOrCtrl+="),
+    ("zoom-out", "Zoom Out", "CmdOrCtrl+-"),
+    ("zoom-reset", "Actual Size", "CmdOrCtrl+0"),
+];
+
+/// The step a chosen zoom item asks for, or none for any other item.
+pub fn zoom_step(menu_id: &str) -> Option<ZoomStep> {
+    match menu_id {
+        "zoom-in" => Some(ZoomStep::In),
+        "zoom-out" => Some(ZoomStep::Out),
+        "zoom-reset" => Some(ZoomStep::Reset),
+        _ => None,
+    }
 }
 
 /// Whether `text` is what muda gives the predefined About item in Tauri's
@@ -66,7 +87,38 @@ pub fn build<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> tauri::Result<taur
     let about = MenuItem::with_id(app, ABOUT_MENU_ID, text, true, None::<&str>)?;
     application.remove_at(ABOUT_POSITION)?;
     application.insert(&about, ABOUT_POSITION)?;
+    add_zoom_items(app, &menu)?;
     Ok(menu)
+}
+
+/// Puts [`ZOOM_ITEMS`] at the top of the default menu's View submenu, with a
+/// separator before its Enter Full Screen (033 research.md §4). Without a View
+/// submenu, a warning is logged and the keys still zoom through the page.
+#[cfg(target_os = "macos")]
+fn add_zoom_items<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    menu: &tauri::menu::Menu<R>,
+) -> tauri::Result<()> {
+    use tauri::menu::{MenuItem, PredefinedMenuItem};
+
+    let mut view = None;
+    for kind in menu.items()? {
+        if let Some(submenu) = kind.as_submenu()
+            && submenu.text()? == "View"
+        {
+            view = Some(submenu.clone());
+            break;
+        }
+    }
+    let Some(view) = view else {
+        log::warn!("the default menu has no View submenu; no zoom items");
+        return Ok(());
+    };
+    for (position, (id, text, key)) in ZOOM_ITEMS.into_iter().enumerate() {
+        view.insert(&MenuItem::with_id(app, id, text, true, Some(key))?, position)?;
+    }
+    view.insert(&PredefinedMenuItem::separator(app)?, ZOOM_ITEMS.len())?;
+    Ok(())
 }
 
 #[cfg(test)]
@@ -99,6 +151,22 @@ mod tests {
         assert_eq!(requested_event("quit"), None);
         assert_eq!(requested_event(""), None);
         assert_eq!(requested_event("About"), None);
+    }
+
+    // 033 US1-5, FR-003: each zoom item does what its key does, and no other
+    // item zooms; About still raises its event.
+    #[test]
+    fn the_zoom_items_map_to_their_steps() {
+        let steps: Vec<_> = ZOOM_ITEMS.iter().map(|(id, _, _)| zoom_step(id)).collect();
+        assert_eq!(steps, [Some(ZoomStep::In), Some(ZoomStep::Out), Some(ZoomStep::Reset)]);
+        let texts: Vec<_> = ZOOM_ITEMS.iter().map(|(_, text, _)| *text).collect();
+        assert_eq!(texts, ["Zoom In", "Zoom Out", "Actual Size"]);
+        for id in [ABOUT_MENU_ID, "quit", "", "zoom", "Zoom In"] {
+            assert_eq!(zoom_step(id), None, "{id}");
+        }
+        for (id, _, _) in ZOOM_ITEMS {
+            assert_eq!(requested_event(id), None);
+        }
     }
 
     // 010 US1-7: the frontend listens for the same event name, so the two

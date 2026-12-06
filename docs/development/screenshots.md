@@ -9,7 +9,12 @@ For pull requests that change the UI, take screenshots of the real app
 npm run build
 npm run screenshots                            # -> e2e/screenshots-out/ (git-ignored)
 npm run screenshots -- --screenshots=/tmp/pr   # somewhere else
+npm run screenshots -- --zoom=200              # at the in-app zoom's 200%, in an 800×600 window
 ```
+
+`--zoom=<percent>` (one of the in-app zoom's steps: 110, 125, 150, 175 or 200)
+takes every shot at that zoom in the smallest window, 800×600, where 200% lays
+the page out 400 CSS px wide (033 FR-008).
 
 This runs `e2e/screenshots/screens.e2e.ts` through the E2E harness, under Xvfb
 at a fixed 1200×800 window (for Windows, see [Windows](windows.md)). It starts

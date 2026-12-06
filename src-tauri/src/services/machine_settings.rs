@@ -13,7 +13,7 @@ use std::sync::{Mutex, MutexGuard};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{now_utc, random_hex};
-use crate::models::appearance::Appearance;
+use crate::models::appearance::{Appearance, Zoom, ZoomStep};
 use crate::models::database::ChooserNotice;
 use crate::models::document_opening::DocumentOpening;
 use crate::models::troubleshooting_log::LogChoice;
@@ -192,6 +192,10 @@ struct MachineFile {
     /// this version can't read reads as the defaults (009 research.md §15).
     #[serde(default, deserialize_with = "crate::models::appearance::lenient")]
     appearance: Appearance,
+    /// The main window's zoom (033 FR-006), which only the `zoom` command
+    /// writes. A value that isn't a step reads as 100% (033 FR-007).
+    #[serde(default, deserialize_with = "crate::models::appearance::lenient")]
+    zoom: Zoom,
 }
 
 /// Reads `notices` one entry at a time (009 research.md §15): a file that a
@@ -276,6 +280,7 @@ impl MachineFile {
             troubleshooting_log: None,
             troubleshooting_log_notice_shown: false,
             appearance: Appearance::default(),
+            zoom: Zoom::default(),
         })
     }
 
@@ -612,6 +617,26 @@ impl MachineSettings {
         }
     }
 
+    pub fn zoom(&self) -> Zoom {
+        self.lock().zoom
+    }
+
+    /// Moves the zoom one `step`, hands the new zoom to `apply` while the file
+    /// is held, so presses in quick succession reach the web view in order, and
+    /// writes it if it changed (033 FR-002, FR-006).
+    pub fn step_zoom(&self, step: ZoomStep, apply: impl FnOnce(Zoom)) -> Zoom {
+        let mut file = self.lock();
+        let zoom = file.zoom.step(step);
+        apply(zoom);
+        if zoom != file.zoom {
+            file.zoom = zoom;
+            if let Err(err) = write_atomically(&self.path, &file) {
+                log::error!("could not write {}: {err}", crate::logging::place(&self.path));
+            }
+        }
+        zoom
+    }
+
     /// The user's choice about the troubleshooting log, if they made one
     /// (013 FR-002).
     pub fn troubleshooting_log(&self) -> Option<LogChoice> {
@@ -879,6 +904,61 @@ mod tests {
         };
         settings.set_appearance(chosen);
         assert_eq!(MachineSettings::load(config.path()).unwrap().appearance(), chosen);
+    }
+
+    /// 033 US2-1, US2-2, FR-006: the zoom outlives the run in `machine.json`,
+    /// beside the appearance and apart from it; a step at an end writes nothing.
+    #[test]
+    fn the_zoom_is_kept_across_loads() {
+        let config = tempfile::TempDir::new().unwrap();
+        let settings = MachineSettings::load(config.path()).unwrap();
+        assert_eq!(settings.zoom(), Zoom::default());
+        let mut applied = Vec::new();
+        for _ in 0..3 {
+            settings.step_zoom(ZoomStep::In, |zoom| applied.push(u16::from(zoom)));
+        }
+        assert_eq!(applied, [110, 125, 150]);
+        let loaded = MachineSettings::load(config.path()).unwrap();
+        assert_eq!(u16::from(loaded.zoom()), 150);
+        assert_eq!(loaded.appearance(), Appearance::default());
+
+        let file = config.path().join(FILE_NAME);
+        settings.step_zoom(ZoomStep::Reset, |_| {});
+        let written = fs::metadata(&file).unwrap().modified().unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        assert_eq!(settings.step_zoom(ZoomStep::Out, |_| {}), Zoom::default());
+        assert_eq!(fs::metadata(&file).unwrap().modified().unwrap(), written);
+    }
+
+    /// 033 US2-3, FR-007: a zoom that isn't a step, or isn't a number, reads as
+    /// 100% and costs nothing else in the file.
+    #[test]
+    fn a_zoom_that_isnt_a_step_reads_as_100_and_keeps_the_appearance() {
+        for bad in [
+            serde_json::json!(120),
+            serde_json::json!(1000),
+            serde_json::json!(-5),
+            serde_json::json!(1.5),
+            serde_json::json!("150"),
+            serde_json::Value::Null,
+        ] {
+            let config = tempfile::TempDir::new().unwrap();
+            let file = serde_json::json!({
+                "version": VERSION,
+                "machineId": "0123456789abcdef0123456789abcdef",
+                "recentDatabases": [],
+                "appearance": { "theme": "dark" },
+                "zoom": bad,
+            });
+            fs::write(config.path().join(FILE_NAME), file.to_string()).unwrap();
+            let settings = MachineSettings::load(config.path()).unwrap();
+            assert_eq!(settings.zoom(), Zoom::default(), "{bad}");
+            assert_eq!(
+                settings.appearance().theme,
+                crate::models::appearance::Theme::Dark,
+                "{bad}"
+            );
+        }
     }
 
     /// Setting the troubleshooting log to the choice already saved leaves

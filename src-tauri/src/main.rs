@@ -8,6 +8,7 @@ use std::sync::{Arc, mpsc};
 use std::thread;
 use std::time::Duration;
 
+use hoplodex_lib::commands::appearance::{set_main_zoom, step_zoom};
 use hoplodex_lib::commands::databases::PAGE_LISTENS;
 #[cfg(not(app_opener))]
 use hoplodex_lib::commands::documents::E2eOpener;
@@ -19,6 +20,7 @@ use hoplodex_lib::commands::documents::{
 use hoplodex_lib::commands::preview::{AppSurfaces, PreviewEnv};
 use hoplodex_lib::db;
 use hoplodex_lib::drops;
+use hoplodex_lib::models::appearance::Zoom;
 #[cfg(unix)]
 use hoplodex_lib::platform::core_dumps;
 use hoplodex_lib::platform::{self, SystemEvent};
@@ -513,6 +515,20 @@ fn main() {
                         .webview("main")
                         .permission("core:event:allow-emit"),
                 )?;
+                // No trackpad or touchscreen in the E2E runs: the specs ask
+                // for a pinch, which the web view takes as a real one's
+                // (033 FR-011).
+                {
+                    let handle = app.handle().clone();
+                    app.listen_any("e2e-pinch", move |event| {
+                        let Ok(scale) = serde_json::from_str::<f64>(event.payload()) else {
+                            return;
+                        };
+                        if let Some(main) = handle.get_webview("main") {
+                            hoplodex_lib::pinch::pinch(&main, scale);
+                        }
+                    });
+                }
                 let session = app.state::<Session>().inner().clone();
                 app.listen_any("tauri://drag-drop", move |event| {
                     #[derive(serde::Deserialize)]
@@ -632,6 +648,16 @@ fn main() {
                 &crash_reports::main_browser_args(),
             )?);
             let _main = main.data_directory(main_data_dir).build()?;
+            // The zoom this computer remembers, before the page's first paint
+            // (033 FR-006, research.md §7).
+            let zoom = app.state::<MachineSettings>().zoom();
+            if zoom != Zoom::default() {
+                set_main_zoom(app.handle(), zoom);
+            }
+            // A pinch is kept only where the zoom's reset can undo it (033 FR-011).
+            if let Some(main) = app.get_webview("main") {
+                hoplodex_lib::pinch::install(&main);
+            }
             #[cfg(windows)]
             main_navigation::refuse_foreign_documents(&_main, filter_origins)?;
             // A drag that starts in the app is not a drop of the user's files
@@ -662,9 +688,13 @@ fn main() {
             Ok(())
         }))
         .on_menu_event(|app, event| {
-            // Only the About item is the app's own; the predefined items act
-            // by themselves (010 contracts/tauri-commands.md).
-            if let Some(name) = app_menu::requested_event(event.id().as_ref())
+            // About and the zoom items are the app's own; the predefined items
+            // act by themselves (010 contracts/tauri-commands.md, 033
+            // contracts/tauri-commands.md).
+            let id = event.id().as_ref();
+            if let Some(step) = app_menu::zoom_step(id) {
+                step_zoom(app, &app.state::<MachineSettings>(), step);
+            } else if let Some(name) = app_menu::requested_event(id)
                 && let Err(err) = app.emit_to(MAIN_WINDOW, name, ())
             {
                 log::warn!("could not emit {name}: {err}");
@@ -703,6 +733,7 @@ fn main() {
             hoplodex_lib::commands::troubleshooting_log::show_troubleshooting_log,
             hoplodex_lib::commands::project_pages::open_project_page,
             hoplodex_lib::commands::appearance::set_appearance,
+            hoplodex_lib::commands::appearance::zoom,
             hoplodex_lib::commands::databases::stage_pending_changes,
             hoplodex_lib::commands::databases::resolve_pending_changes,
             hoplodex_lib::commands::databases::note_activity,

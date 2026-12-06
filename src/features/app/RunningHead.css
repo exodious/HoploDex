@@ -117,6 +117,15 @@
   margin-left: auto;
 }
 
+/* Below 800 CSS px (from 110% zoom in the smallest window, 033 FR-008) the
+   buttons left no room for the name: the strip keeps the way back and the
+   name, and the record's own buttons are one press on the name away. */
+@media (width < 50em) {
+  .hd-runhead__actions {
+    display: none;
+  }
+}
+
 @media (max-width: 56.25em) {
   .hd-runhead__inner {
     padding: 0 var(--space-5);
