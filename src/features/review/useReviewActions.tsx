@@ -102,7 +102,7 @@ export function useReviewActions({
       );
       refocus.current = verifiedRevert;
       setVerified({ previous: mine?.previous ?? null, changes: out.changes });
-      step?.noteMarked(record, out.changes);
+      step?.noteMarked(record, out.changes, out.verifiedOn);
       await onChanged();
       notify(markedOneText(name, out.mountedCount));
     }, `${name} couldn't be marked verified.`);

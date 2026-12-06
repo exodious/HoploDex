@@ -12,8 +12,8 @@ No table, column or migration changes. The only stored values this feature chang
 | `outcome` | per step: `"marked"`, `"skipped"`, `"passed"` or none yet |
 | `position` | index of the step on screen |
 | `finished` | the summary is showing |
-| `undo` | `null`, or `{ record, name, changes: VerifiedChange[] }` for the last mark (the bar's one Undo) |
-| `marks` | per marked record, the `VerifiedChange[]` its marks replaced, kept from the first one (Undo, and the summary's mounted note) |
+| `undo` | `null`, or `{ record, changes: VerifiedChange[], verifiedOn }` for the last mark (the one Undo of the bar and the summary), offered while every record in `changes` still has `verifiedOn` |
+| `marks` | per marked record, its mark, shaped as `undo` (unmarking, and the summary's mounted note) |
 
 `passed` is set at the start for `passedAtStart`, and later for a record verified with another one marked in this run.
 
@@ -22,11 +22,11 @@ No table, column or migration changes. The only stored values this feature chang
 | Event | Effect |
 |---|---|
 | start | `outcome[r] = "passed"` for `passedAtStart`; `position` = first step not passed; `finished` if none |
-| Mark verified & next | `outcome[record] = "marked"`; each other `changes` record that isn't marked becomes `"passed"`; `marks[record]` keeps its earlier dates and adds any new record; `undo` = those; then `next` |
+| Mark verified & next | `outcome[record] = "marked"`; each other `changes` record that isn't marked becomes `"passed"`; `marks[record]` = the new `changes` and date, but a record that still had the date the earlier mark set keeps the date that one replaced; `undo` = it; then `next` |
 | page's own Mark verified (same record, or a step's record) | as above without the move |
 | Next | `outcome[record] = "skipped"` unless marked or passed; `position` moves to the next step not passed and still active; `finished` when none |
 | Previous | `position` moves to the nearest earlier step not passed and still active; none: no move |
-| Undo / revert | `unmark`: `outcome[record]` none; each other `changes` record `"passed"` → none unless in `passedAtStart`; `marks[record]` removed; `undo` cleared; Undo also moves `position` to that record's step. A revert of a second mark, which only goes back to the first one's date, changes nothing |
+| Undo / revert | `unmark`: `outcome[record]` none; each other `changes` record `"passed"` → none unless in `passedAtStart` or in another mark; `marks[record]` removed; `undo` cleared; Undo also moves `position` to that record's step. A revert of a second mark, which only goes back to the first one's date, changes nothing |
 | Start over | a new run from the list as it is now replaces it |
 | the step's record deleted | as Next |
 | close, another page, a record opened | no change |

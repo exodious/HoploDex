@@ -16,6 +16,8 @@ export type Outcome = "marked" | "skipped" | "passed";
 export interface AuditUndo {
   record: RecordRef;
   changes: VerifiedChange[];
+  /** The date the mark set. */
+  verifiedOn: string;
 }
 
 export interface AuditRun {
@@ -29,8 +31,8 @@ export interface AuditRun {
   /** The summary is showing. */
   finished: boolean;
   undo: AuditUndo | null;
-  /** Each marked record with every date its marks replaced, from the first one. */
-  marks: ReadonlyMap<string, VerifiedChange[]>;
+  /** Each marked record's mark, with the dates its Undo puts back. */
+  marks: ReadonlyMap<string, AuditUndo>;
 }
 
 /** A row of the list a run starts from. */
@@ -122,42 +124,58 @@ export function goTo(run: AuditRun, record: RecordRef): AuditRun {
 
 /** 036 FR-009: what `mark_verified` returned for `record`. The record is
  * marked and every other record it marked, which is mounted below it, is passed
- * over unless the user marked it. A record marked again keeps the dates its
- * first mark replaced, so Undo still puts those back. */
-export function markedWith(run: AuditRun, record: RecordRef, changes: VerifiedChange[]): AuditRun {
+ * over unless the user marked it. A record marked again that still had the date
+ * the earlier mark set keeps the date that one replaced, so Undo puts it back;
+ * a date changed in between is the one Undo restores. */
+export function markedWith(
+  run: AuditRun,
+  record: RecordRef,
+  changes: VerifiedChange[],
+  verifiedOn: string,
+): AuditRun {
   const key = recordKey(record);
-  const first = run.marks.get(key) ?? [];
-  const had = new Set(first.map((c) => recordKey(c.record)));
-  const kept = [...first, ...changes.filter((c) => !had.has(recordKey(c.record)))];
+  const first = run.marks.get(key);
+  const kept = changes.map((change) => {
+    const earlier = first?.changes.find((c) => recordKey(c.record) === recordKey(change.record));
+    return earlier && change.previous === first?.verifiedOn ? earlier : change;
+  });
   const outcome = new Map(run.outcome).set(key, "marked");
   for (const change of kept) {
     const otherKey = recordKey(change.record);
     if (outcome.get(otherKey) !== "marked") outcome.set(otherKey, "passed");
   }
-  const marks = new Map(run.marks).set(key, kept);
-  return { ...run, outcome, marks, undo: { record, changes: kept } };
+  const mark = { record, changes: kept, verifiedOn };
+  return { ...run, outcome, marks: new Map(run.marks).set(key, mark), undo: mark };
 }
 
 /** 036 FR-010, FR-015: a mark put back, by the bar's Undo or a record page's
  * revert. The record is not marked; each record marked with it is no longer
- * passed over, unless it was verified today before the run began. Reverting a
- * second mark only goes back to the first one's date, so the record stays marked. */
+ * passed over, unless another mark covers it or it was verified today before
+ * the run began. Reverting a second mark only goes back to the first one's
+ * date, so the record stays marked. */
 export function unmark(run: AuditRun, record: RecordRef, changes: VerifiedChange[]): AuditRun {
   const key = recordKey(record);
-  const kept = run.marks.get(key);
-  if (!kept) return { ...run, undo: null };
+  const mark = run.marks.get(key);
+  if (!mark) return { ...run, undo: null };
   const own = (list: VerifiedChange[]) => list.find((c) => recordKey(c.record) === key)?.previous;
-  if (own(changes) !== own(kept)) return run;
+  if (own(changes) !== own(mark.changes)) return run;
+  const marks = new Map(run.marks);
+  marks.delete(key);
+  const covered = new Set(
+    [...marks.values()].flatMap((m) => m.changes.map((c) => recordKey(c.record))),
+  );
   const outcome = new Map(run.outcome);
   outcome.delete(key);
-  for (const change of kept) {
+  for (const change of mark.changes) {
     const otherKey = recordKey(change.record);
-    if (outcome.get(otherKey) === "passed" && !run.passedAtStart.has(otherKey)) {
+    if (
+      outcome.get(otherKey) === "passed" &&
+      !run.passedAtStart.has(otherKey) &&
+      !covered.has(otherKey)
+    ) {
       outcome.delete(otherKey);
     }
   }
-  const marks = new Map(run.marks);
-  marks.delete(key);
   return { ...run, outcome, marks, undo: null };
 }
 

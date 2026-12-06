@@ -99,9 +99,9 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
   const step = useMemo<AuditStep>(
     () => ({
       undos,
-      noteMarked: (record, changes) => {
+      noteMarked: (record, changes, verifiedOn) => {
         setMessage(null);
-        update(kind, (r) => markedWith(r, record, changes));
+        update(kind, (r) => markedWith(r, record, changes, verifiedOn));
       },
       noteUndone: (record, changes) => update(kind, (r) => unmark(r, record, changes)),
     }),
@@ -127,7 +127,7 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
     try {
       const out = await markVerified(scope, [current]);
       setMessage(null);
-      update(kind, (r) => next(markedWith(r, current, out.changes), live));
+      update(kind, (r) => next(markedWith(r, current, out.changes, out.verifiedOn), live));
       await refresh();
     } catch (e) {
       notify(
@@ -164,12 +164,24 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
     audit.update(kind, () => startRun(kind, candidates)!);
   }
 
+  // The last mark, and its Undo while every date it would put back is still
+  // the one the mark set (036 FR-010, spec.md Edge Cases).
+  const last = run.undo && summaryOf(run.undo.record) ? run.undo : null;
+  const marked = last
+    ? markedOneText(nameOf(last.record), Math.max(0, last.changes.length - 1))
+    : null;
+  const lastUndo = last?.changes.every((c) => summaryOf(c.record)?.verifiedOn === last.verifiedOn)
+    ? { name: nameOf(last.record), onUndo: () => void undo(last.record, last.changes) }
+    : null;
+
   if (run.finished) {
     return (
       <AuditStepContext.Provider value={step}>
         <div ref={page} tabIndex={-1} className="hd-audit__page">
           <AuditSummary
             run={run}
+            undo={lastUndo && marked ? { ...lastUndo, result: marked } : null}
+            busy={busy}
             skipped={skippedRecords(run, live).map((record) => ({ record, name: nameOf(record) }))}
             onOpenRecord={(record) =>
               open({
@@ -193,12 +205,6 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
   const current = currentStep(run);
   const summary = summaryOf(current);
   const mounted = summary ? summary.mountedCounts.firearms + summary.mountedCounts.accessories : 0;
-  const undoable = run.undo && summaryOf(run.undo.record) ? run.undo : null;
-  const result =
-    message ??
-    (undoable
-      ? markedOneText(nameOf(undoable.record), Math.max(0, undoable.changes.length - 1))
-      : null);
 
   return (
     <AuditStepContext.Provider value={step}>
@@ -212,9 +218,10 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
           last={isLast(run, live)}
           markUnavailable={live(current) ? null : "A disposed record can't be marked verified"}
           busy={busy}
-          result={result}
+          result={message ?? marked}
+          name={nameOf(current)}
           note={mounted > 0 ? mountedNote(mounted) : null}
-          onUndo={undoable ? () => void undo(undoable.record, undoable.changes) : null}
+          undo={lastUndo}
           onPrevious={onPrevious}
           onNext={onNext}
           onMark={() => void markAndNext(current)}

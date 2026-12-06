@@ -245,7 +245,7 @@ describe("in an audit step (036 FR-012, FR-015)", () => {
     renderHarness({}, step);
     await user.click(markButton()!);
     await user.click(await screen.findByRole("button", { name: /^Revert Last verified/ }));
-    expect(step.noteMarked).toHaveBeenCalledWith(RECORD, CHANGES);
+    expect(step.noteMarked).toHaveBeenCalledWith(RECORD, CHANGES, "2026-12-06");
     await waitFor(() => expect(step.noteUndone).toHaveBeenCalledWith(RECORD, CHANGES));
   });
 

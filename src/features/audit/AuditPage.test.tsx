@@ -29,7 +29,13 @@ vi.mock("../firearms/FirearmRecordPage", async () => {
       return (
         <>
           <p>Firearm page {id}</p>
-          <button onClick={() => step?.noteMarked(record, [{ record, previous: null }])}>
+          <input aria-label="Page field" />
+          <button
+            onClick={async () => {
+              const out = await service.markVerified([record]);
+              step?.noteMarked(record, out.changes, out.verifiedOn);
+            }}
+          >
             Page mark
           </button>
         </>
@@ -49,12 +55,20 @@ function changesFor(...ids: number[]): VerifiedChange[] {
   return ids.map((id) => ({ record: { kind: "firearm", id }, previous: null }));
 }
 
+// The collection store's rows, which the mocked commands date as the real ones do.
+let listed = [F1, F2, F3];
+function date(id: number, day: string | null) {
+  const row = listed.find((f) => f.id === id);
+  if (row) row.verifiedOn = day;
+}
+
 function renderAudit(
   firearms = [F1, F2, F3],
   opts: { refresh?: () => Promise<void> } = {},
   accessories = [accessorySummary(7)],
 ) {
   const navigation = navigationFor({ page: "audit", kind: "firearm" });
+  listed = firearms;
   const view = renderInAudit(<AuditPage kind="firearm" />, {
     candidates: candidatesOf(...firearms),
     collection: collectionOf(firearms, accessories, opts.refresh),
@@ -66,14 +80,25 @@ function renderAudit(
 beforeEach(() => {
   service.markVerified.mockReset();
   service.restoreVerified.mockReset();
-  service.markVerified.mockImplementation(async (records: { kind: "firearm"; id: number }[]) => ({
-    verifiedOn: "2026-12-06",
-    changes: changesFor(...records.map((r) => r.id)),
-    markedCount: records.length,
-    mountedCount: 0,
-    disposedLeftOut: 0,
-  }));
-  service.restoreVerified.mockResolvedValue({ restoredCount: 1 });
+  [F1, F2, F3].forEach((f) => (f.verifiedOn = null));
+  service.markVerified.mockImplementation(async (records: { kind: "firearm"; id: number }[]) => {
+    const changes = records.map(({ id }) => ({
+      record: { kind: "firearm" as const, id },
+      previous: listed.find((f) => f.id === id)?.verifiedOn ?? null,
+    }));
+    records.forEach(({ id }) => date(id, "2026-12-06"));
+    return {
+      verifiedOn: "2026-12-06",
+      changes,
+      markedCount: records.length,
+      mountedCount: 0,
+      disposedLeftOut: 0,
+    };
+  });
+  service.restoreVerified.mockImplementation(async (changes: VerifiedChange[]) => {
+    changes.forEach((c) => date(c.record.id, c.previous));
+    return { restoredCount: changes.length };
+  });
 });
 
 describe("a step (036 US1-2, FR-006)", () => {
@@ -100,6 +125,10 @@ describe("a step (036 US1-2, FR-006)", () => {
     const user = userEvent.setup();
     renderAudit();
     await screen.findByText("Firearm page 1");
+    await user.click(screen.getByLabelText("Page field"));
+    await user.keyboard("{ArrowRight}");
+    expect(screen.getByText("Firearm page 1")).toBeInTheDocument();
+    await user.click(document.body);
     await user.keyboard("{ArrowRight}");
     expect(await screen.findByText("Firearm page 2")).toBeInTheDocument();
     await user.keyboard("{ArrowLeft}");
@@ -127,11 +156,14 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     const user = userEvent.setup();
     const refresh = vi.fn().mockResolvedValue(undefined);
     renderAudit([F1, F2, F3], { refresh });
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
 
     expect(service.markVerified).toHaveBeenCalledWith([{ kind: "firearm", id: 1 }]);
     expect(await screen.findByText("Firearm page 2")).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Undo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo, Colt Alpha" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Mark verified & next, Colt Bravo" }),
+    ).toBeInTheDocument();
     expect(screen.getByText("Marked Colt Alpha verified.")).toBeInTheDocument();
     expect(refresh).toHaveBeenCalled();
   });
@@ -139,31 +171,57 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
   it("Undo puts the dates back and shows that record again (036 FR-010)", async () => {
     const user = userEvent.setup();
     renderAudit();
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
-    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    await user.click(await screen.findByRole("button", { name: /^Undo, / }));
 
     expect(service.restoreVerified).toHaveBeenCalledWith(changesFor(1));
     expect(await screen.findByText("Firearm page 1")).toBeInTheDocument();
     expect(screen.getByText("Undone.")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo, / })).toBeNull();
   });
 
   // 036 FR-010: the bar says what happened last.
   it("drops “Undone.” once the page marks, and on Previous", async () => {
     const user = userEvent.setup();
     renderAudit();
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
-    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    await user.click(await screen.findByRole("button", { name: /^Undo, / }));
     await user.click(screen.getByRole("button", { name: "Page mark" }));
     expect(screen.queryByText("Undone.")).toBeNull();
     expect(screen.getByText("Marked Colt Alpha verified.")).toBeInTheDocument();
 
-    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: /^Undo, / }));
     await user.click(screen.getByRole("button", { name: "Next" }));
-    await user.click(screen.getByRole("button", { name: "Mark verified & next" }));
-    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: /^Mark verified & next, / }));
+    await user.click(await screen.findByRole("button", { name: /^Undo, / }));
     await user.click(screen.getByRole("button", { name: "Previous" }));
     expect(screen.queryByText("Undone.")).toBeNull();
+  });
+
+  // 036 spec.md Edge Cases: Undo never writes over a date changed since the mark.
+  it.each([
+    ["the record", 1],
+    ["a record mounted on it", 3],
+  ])("stops offering Undo once %s has another date", async (_what, edited) => {
+    service.markVerified.mockImplementation(async () => {
+      [1, 3].forEach((id) => date(id, "2026-12-06"));
+      return {
+        verifiedOn: "2026-12-06",
+        changes: changesFor(1, 3),
+        markedCount: 1,
+        mountedCount: 1,
+        disposedLeftOut: 0,
+      };
+    });
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    expect(await screen.findByRole("button", { name: "Undo, Colt Alpha" })).toBeInTheDocument();
+
+    date(edited, "2026-01-01");
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(await screen.findByText("Firearm page 1")).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /^Undo, / })).toBeNull();
   });
 
   // 036 spec.md Edge Cases: a deleted record's step gives way to the next.
@@ -182,10 +240,10 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     );
     const user = userEvent.setup();
     renderAudit();
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
     expect(await screen.findByText("The database refused.")).toBeInTheDocument();
     expect(screen.getByText("Firearm page 1")).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Undo, / })).toBeNull();
   });
 
   it("passes over a record verified with its host (036 US1-5, FR-009)", async () => {
@@ -201,19 +259,32 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     expect(
       await screen.findByText("Marking it verified also marks 1 record mounted on it."),
     ).toBeInTheDocument();
-    await user.click(screen.getByRole("button", { name: "Mark verified & next" }));
+    await user.click(screen.getByRole("button", { name: /^Mark verified & next, / }));
     expect(await screen.findByText("Firearm page 3")).toBeInTheDocument();
     expect(screen.getByText("3 of 3")).toBeInTheDocument();
   });
 });
 
 describe("the summary (036 US3, FR-016)", () => {
+  // 036 FR-010: the last step's mark can still be undone.
+  it("offers the last mark's Undo, which shows that record's step again", async () => {
+    const user = userEvent.setup();
+    renderAudit([F1]);
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    expect(await screen.findByRole("heading", { name: "Audit finished" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Undo, Colt Alpha" }));
+
+    expect(service.restoreVerified).toHaveBeenCalledWith(changesFor(1));
+    expect(await screen.findByText("Firearm page 1")).toBeInTheDocument();
+    expect(screen.getByText("Undone.")).toBeInTheDocument();
+  });
+
   it("counts verified and skipped, lists the skipped as links, and offers the way on", async () => {
     const user = userEvent.setup();
     const { navigation } = renderAudit([F1, F2]);
     await user.click(await screen.findByRole("button", { name: "Next" }));
     await waitFor(() => expect(screen.getByText("Firearm page 2")).toBeInTheDocument());
-    await user.click(screen.getByRole("button", { name: "Mark verified & next" }));
+    await user.click(screen.getByRole("button", { name: /^Mark verified & next, / }));
 
     expect(await screen.findByRole("heading", { name: "Audit finished" })).toBeInTheDocument();
     expect(screen.getByText(/verified ·/).textContent).toBe(
@@ -231,8 +302,8 @@ describe("the summary (036 US3, FR-016)", () => {
     const user = userEvent.setup();
     renderAudit([F1, F2, F3]);
     await user.click(await screen.findByRole("button", { name: "Next" }));
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
-    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
     await user.click(await screen.findByRole("button", { name: "Audit the skipped" }));
     expect(await screen.findByText("Firearm page 1")).toBeInTheDocument();
     expect(screen.getByText("1 of 1")).toBeInTheDocument();

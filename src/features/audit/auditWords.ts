@@ -33,11 +33,12 @@ export function mountedNote(mountedCount: number): string {
 /** The summary's note when records were verified with those marked (036 FR-016). */
 export function mountedSummary(run: AuditRun): string | null {
   const withMounted = [...run.marks]
-    .map(([key, changes]) => changes.map((c) => c.record).filter((r) => recordKey(r) !== key))
+    .map(([key, mark]) => mark.changes.map((c) => c.record).filter((r) => recordKey(r) !== key))
     .filter((others) => others.length > 0);
   const marked = withMounted.length;
   if (marked === 0) return null;
-  const mounted = countKinds(withMounted.flat());
+  const once = new Map(withMounted.flat().map((r) => [recordKey(r), r]));
+  const mounted = countKinds([...once.values()]);
   const hosts = run.kind === "firearm" ? "firearms" : "accessories";
   return `Verifying ${marked} of the ${hosts} also verified the ${describeCounts(mounted)} mounted on them.`;
 }

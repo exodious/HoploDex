@@ -8,6 +8,12 @@ import { Button, Icon, ProgressBar } from "../../components";
 import type { RecordKind } from "../mounts/types";
 import { auditName } from "./auditWords";
 
+/** The bar's and the summary's Undo, with the record it puts back. */
+export interface AuditUndoAction {
+  name: string;
+  onUndo: () => void;
+}
+
 export interface AuditBarProps {
   kind: RecordKind;
   position: string;
@@ -21,9 +27,11 @@ export interface AuditBarProps {
   busy: boolean;
   /** The last result, in a polite region ("Marked … verified.", "Undone."). */
   result: string | null;
+  /** The step's record, for the names of the buttons that act on it. */
+  name: string;
   /** What marking this record will also mark. */
   note: string | null;
-  onUndo: (() => void) | null;
+  undo: AuditUndoAction | null;
   onPrevious: () => void;
   onNext: () => void;
   onMark: () => void;
@@ -80,6 +88,7 @@ export function AuditBar(props: AuditBarProps) {
             icon="check"
             pending={props.busy}
             unavailable={props.markUnavailable ?? undefined}
+            aria-label={`Mark verified & next, ${props.name}`}
             onClick={props.onMark}
           >
             Mark verified &amp; next
@@ -93,8 +102,14 @@ export function AuditBar(props: AuditBarProps) {
         <p className="hd-audit-bar__result" role="status" aria-live="polite">
           {props.result}
         </p>
-        {props.onUndo && (
-          <Button size="sm" icon="revert" disabled={props.busy} onClick={props.onUndo}>
+        {props.undo && (
+          <Button
+            size="sm"
+            icon="revert"
+            disabled={props.busy}
+            aria-label={`Undo, ${props.undo.name}`}
+            onClick={props.undo.onUndo}
+          >
             Undo
           </Button>
         )}

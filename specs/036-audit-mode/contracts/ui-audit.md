@@ -22,7 +22,7 @@ Under the top bar, in the main area:
    - **Close** (ghost, small).
    - Below, a line in a polite `role="status"` region:
      - before a press, for a record with mounted records: "Marking it verified also marks 2 records mounted on it."
-     - after one: "Marked <name> verified." or "Marked <name> verified, with 2 records mounted on it." with **Undo** (secondary, small, `revert`); then "Undone."
+     - after one: "Marked <name> verified." or "Marked <name> verified, with 2 records mounted on it." with **Undo** (secondary, small, `revert`; named "Undo, <name>", and absent once a date it would put back has changed); then "Undone." **Mark verified & next** is named "Mark verified & next, <step's name>". The summary shows the same text and **Undo**
 2. The record page for the step, exactly as opened from the list, its back link labelled "Collection" or "Accessories" and acting as **Close**.
 
 Keys: ← **Previous**, → **Next**, Esc **Close**; none while a dialog, menu, text field or the photo viewer has the keyboard, or with Ctrl, ⌘, Alt held. A move puts focus on the page's wrapper.

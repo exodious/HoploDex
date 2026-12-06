@@ -22,7 +22,7 @@ function finished(kind: RecordKind, marked: number, skipped: number, passed: num
     TODAY,
   )!;
   for (let id = 1; id <= marked; id += 1) {
-    run = markedWith(run, { kind, id }, [{ record: { kind, id }, previous: null }]);
+    run = markedWith(run, { kind, id }, [{ record: { kind, id }, previous: null }], TODAY);
   }
   return { ...run, finished: true };
 }
@@ -34,7 +34,7 @@ function renderSummary(run: AuditRun, skipped: { record: RecordRef; name: string
     onAuditAccessories: vi.fn(),
     onBack: vi.fn(),
   };
-  render(<AuditSummary run={run} skipped={skipped} {...handlers} />);
+  render(<AuditSummary run={run} skipped={skipped} undo={null} busy={false} {...handlers} />);
   return handlers;
 }
 
@@ -66,10 +66,11 @@ describe("the audit's summary", () => {
       "Verifying 1 of the accessories also verified the 1 accessory mounted on them.",
     ],
   ] as const)("notes what was verified with the %s records", (kind, mounted, words) => {
-    const run = markedWith(finished(kind, 0, 1, 0), { kind, id: 1 }, [
+    const changes = [
       { record: { kind, id: 1 }, previous: null },
       { record: { kind: mounted, id: 90 }, previous: null },
-    ]);
+    ];
+    const run = markedWith(finished(kind, 0, 1, 0), { kind, id: 1 }, changes, TODAY);
     renderSummary(run);
     expect(screen.getByText(words)).toBeInTheDocument();
   });

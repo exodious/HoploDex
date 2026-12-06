@@ -3,6 +3,7 @@
 
 import { Button } from "../../components";
 import type { RecordRef } from "../mounts/types";
+import type { AuditUndoAction } from "./AuditBar";
 import { counts, type AuditRun } from "./auditRun";
 import { listName, mountedSummary } from "./auditWords";
 
@@ -10,6 +11,9 @@ export interface AuditSummaryProps {
   run: AuditRun;
   /** The skipped records, with their names, in the run's order. */
   skipped: { record: RecordRef; name: string }[];
+  /** The last mark and its Undo, as the bar offers it (036 FR-010). */
+  undo: (AuditUndoAction & { result: string }) | null;
+  busy: boolean;
   onOpenRecord: (record: RecordRef) => void;
   onAuditSkipped: () => void;
   onAuditAccessories: () => void;
@@ -19,6 +23,8 @@ export interface AuditSummaryProps {
 export function AuditSummary({
   run,
   skipped,
+  undo,
+  busy,
   onOpenRecord,
   onAuditSkipped,
   onAuditAccessories,
@@ -37,6 +43,20 @@ export function AuditSummary({
         <strong className="hd-num">{alreadyVerified}</strong> already verified today
       </p>
       {mounted && <p className="hd-page-sub">{mounted}</p>}
+      {undo && (
+        <p className="hd-page-sub">
+          {undo.result}{" "}
+          <Button
+            size="sm"
+            icon="revert"
+            disabled={busy}
+            aria-label={`Undo, ${undo.name}`}
+            onClick={undo.onUndo}
+          >
+            Undo
+          </Button>
+        </p>
+      )}
       {skipped.length > 0 && (
         <>
           <h2 className="hd-panel__title">Skipped</h2>
