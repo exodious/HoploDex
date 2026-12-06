@@ -90,6 +90,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
         photos: browse.photos,
+        documents: browse.documents,
         sort: browse.sort,
         valueUpdated: browse.valueUpdated,
         lastVerified: browse.lastVerified,
@@ -103,6 +104,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           narrowed: narrows(query, {
             includeDisposed: browse.includeDisposed,
             photos: browse.photos,
+            documents: browse.documents,
             valueUpdated: browse.valueUpdated,
             lastVerified: browse.lastVerified,
             storageLocation: browse.storageLocation,
@@ -128,6 +130,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     browse.groupBy,
     browse.includeDisposed,
     browse.photos,
+    browse.documents,
     browse.sort,
     browse.valueUpdated,
     browse.lastVerified,
@@ -171,6 +174,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
   const filters: Filters = {
     includeDisposed: browse.includeDisposed,
     photos: browse.photos,
+    documents: browse.documents,
     valueUpdated: browse.valueUpdated,
     lastVerified: browse.lastVerified,
     storageLocation: browse.storageLocation,

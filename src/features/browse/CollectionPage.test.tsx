@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { CollectionContext } from "../app/collectionStore";
@@ -93,6 +93,7 @@ function renderPage(
     groupBy,
     includeDisposed: false,
     photos: "any",
+    documents: "any",
     valueUpdated: "any",
     lastVerified: "any",
     view: "list",
@@ -309,6 +310,7 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            documents: "any",
             valueUpdated: "any",
             lastVerified: "any",
             view,
@@ -404,6 +406,7 @@ describe("with thousands of firearms", () => {
         groupBy: undefined,
         includeDisposed: false,
         photos: "any",
+        documents: "any",
         sort: DEFAULT_SORT,
         valueUpdated: "any",
         lastVerified: "any",
@@ -501,6 +504,7 @@ function renderFiltered(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -595,6 +599,7 @@ describe("Reset all (021 FR-007, US3-5, US3-6)", () => {
       groupBy: "make",
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -711,6 +716,7 @@ describe("CollectionPage row selection (023 US3-2, US3-7, US3-8)", () => {
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       sort: DEFAULT_SORT,
@@ -797,5 +803,115 @@ describe("CollectionPage date filters (023 US2-1, US2-4)", () => {
     }));
     expect(await screen.findByText("Never verified")).toBeInTheDocument();
     expect(screen.queryByText(/^Value updated/)).not.toBeInTheDocument();
+  });
+});
+
+// ------------------------------------------------------------- 034 documents
+
+/** Answers as the backend would when only M1911A1 (id 2) has documents. */
+function documentsBackend(input: {
+  query?: string;
+  documents?: string;
+  includeDisposed?: boolean;
+}) {
+  const firearms = ([summary, photographed, sold] as FirearmSummary[]).filter(
+    (f) =>
+      (input.includeDisposed || f.status === "active") &&
+      (!input.documents ||
+        input.documents === "any" ||
+        (input.documents === "with") === (f.id === 2)),
+  );
+  const shownValue = firearms
+    .filter((f) => f.status === "active")
+    .reduce((n, f) => n + (f.estimatedValue ?? 0), 0);
+  return { groups: firearms.length ? [{ key: "All", firearms }] : [], shownValue };
+}
+
+describe("the Documents filter (034 FR-001, FR-006 to FR-009)", () => {
+  // 034 US1-1, US1-2
+  it("asks for the firearms without documents and shows them in list and tile views", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({}, documentsBackend);
+    await user.click(await screen.findByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Without documents" }));
+
+    expect(changes.at(-1)?.documents).toBe("without");
+    await waitFor(() =>
+      expect(listFirearms).toHaveBeenLastCalledWith(
+        expect.objectContaining({ documents: "without" }),
+      ),
+    );
+    expect(await screen.findByRole("button", { name: "Filter, 1 on" })).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText("Colt M1911A1")).not.toBeInTheDocument());
+    expect(screen.getByText("Colt Python")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("radio", { name: "Tiles" }));
+    expect(await screen.findByText("Colt Python")).toBeInTheDocument();
+    expect(screen.queryByText("Colt M1911A1")).not.toBeInTheDocument();
+  });
+
+  // 034 US3-4
+  it("is put back to Any by Reset all with the other filters, leaving the grouping, sort and view", async () => {
+    const user = userEvent.setup();
+    const sort = { by: "estimated_value", direction: "desc" } as const;
+    const changes = renderFiltered(
+      {
+        documents: "with",
+        photos: "with",
+        includeDisposed: true,
+        groupBy: "make",
+        view: "tile",
+        sort,
+      },
+      documentsBackend,
+    );
+    await user.click(await screen.findByRole("button", { name: "Reset all" }));
+
+    expect(changes.at(-1)).toEqual({
+      query: "",
+      groupBy: "make",
+      includeDisposed: false,
+      photos: "any",
+      documents: "any",
+      valueUpdated: "any",
+      lastVerified: "any",
+      storageLocation: "any",
+      view: "tile",
+      sort,
+    });
+  });
+
+  // 034 US3-5
+  it("stays on when only the search is cleared", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ query: "colt", documents: "with" }, documentsBackend);
+    await user.click(await screen.findByRole("button", { name: "Clear search" }));
+    expect(changes.at(-1)).toMatchObject({ query: "", documents: "with" });
+  });
+
+  // 034 US3-6
+  it("says no firearms match the filters and offers Reset filters", async () => {
+    const user = userEvent.setup();
+    const changes = renderFiltered({ documents: "with" }, () => ({ groups: [], shownValue: 0 }));
+
+    expect(await screen.findByText("No firearms match the filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(changes.at(-1)).toMatchObject({ documents: "any" });
+  });
+
+  // 034 US4-1, US4-2
+  it("narrows the heading to the shown count and value, and leaves it as today at Any", async () => {
+    renderFiltered({ documents: "with" }, documentsBackend);
+    await waitFor(() =>
+      expect(heading()).toBe(
+        "1 of 2 firearms · $2,400 of $16,735 estimated replacement value · 1 disposed",
+      ),
+    );
+    cleanup();
+
+    renderFiltered({}, documentsBackend);
+    await waitFor(() =>
+      expect(heading()).toBe("2 firearms · $16,735 estimated replacement value · 1 disposed"),
+    );
   });
 });

@@ -5,6 +5,7 @@ import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
 import { useCollection } from "../app/collectionStore";
 import { useNavigation } from "../app/navigation";
+import { PolicyFilterMenu, ResetAllButton } from "../browse/FilterMenu";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { blanketOf, coverageShortfall } from "./coverage";
@@ -12,6 +13,7 @@ import * as insuranceService from "./insuranceService";
 import { PolicyCard, RecordLinkList } from "./PolicyCard";
 import { usePolicyEditors } from "./PolicyEditors";
 import { staleValuesText } from "../browse/reviewWords";
+import type { DocumentFilter } from "../browse/types";
 import { countKinds, describeCounts, type RecordCounts } from "../mounts/recordCounts";
 import { useSessionScope } from "../session/sessionScope";
 import { accessoryRecord, firearmRecord, type InsuranceRecord } from "./records";
@@ -27,15 +29,21 @@ const kinds = (records: InsuranceRecord[]) =>
  * policy with its blanket usage and the firearms and accessories scheduled
  * on it (001 FR-015, FR-017, 006 FR-009), expiry warnings (001 FR-028), and whatever
  * isn't covered. Policies can be added, edited, and deleted here (001 FR-027),
- * and searched, which filters only the policy cards (024 FR-006). */
+ * and searched, which filters only the policy cards (024 FR-006), as does
+ * the documents filter (034 FR-014 to FR-017). */
 export function InsurancePage({
   search,
   onSearchChange,
+  documents,
+  onDocumentsChange,
 }: {
   /** What is typed in the search box, held by the app shell so it lasts while
    * the database is open (024 FR-009). */
   search: string;
   onSearchChange: (search: string) => void;
+  /** The documents filter, held there too (034 FR-011). */
+  documents: DocumentFilter;
+  onDocumentsChange: (documents: DocumentFilter) => void;
 }) {
   const { firearms, accessories, summary, policies, revision, reviewPeriods } = useCollection();
   const { back, open } = useNavigation();
@@ -71,7 +79,7 @@ export function InsurancePage({
   const { add, edit, remove, dialogs } = usePolicyEditors();
   const searchRef = useRef<HTMLInputElement>(null);
   useSearchShortcut(searchRef);
-  const { query, match, fetching, error, pending } = usePolicySearch(search, revision);
+  const { query, match, fetching, error, pending } = usePolicySearch(search, documents, revision);
   // The cards stay the store's, so an edit or a delete shows at once.
   const shown = match ? policies.filter((p) => match.ids.has(p.id)) : pending ? [] : policies;
   const firearmsOn = (policy: InsurancePolicy) =>
@@ -149,15 +157,23 @@ export function InsurancePage({
               label="Search policies"
               placeholder="Search policies…"
             />
+            <PolicyFilterMenu documents={documents} onChange={onDocumentsChange} />
+            <ResetAllButton
+              visible={search.trim() !== "" || documents !== "any"}
+              onReset={() => {
+                onSearchChange("");
+                onDocumentsChange("any");
+              }}
+            />
           </div>
         )}
-        {error && query && (
+        {error && (query || documents !== "any") && (
           <p className="hd-banner hd-banner--error" role="alert">
             <Icon name="alert" />
             <span className="hd-banner__text">{error}</span>
           </p>
         )}
-        {match && policies.length > 0 && (
+        {match?.query && policies.length > 0 && (
           <p className="hd-results-note" aria-live="polite">
             {shown.length === 0
               ? "No policies match"
@@ -171,9 +187,15 @@ export function InsurancePage({
         {match && policies.length > 0 && shown.length === 0 && (
           <div className="hd-empty hd-empty--compact">
             <p className="hd-empty__text">
-              Search looks through every policy detail and the names of its documents. Try a shorter
-              or different term.
+              {match.query
+                ? "Search looks through every policy detail and the names of its documents. Try a shorter or different term."
+                : "No policies match the filter."}
             </p>
+            {documents !== "any" && (
+              <button type="button" className="hd-link" onClick={() => onDocumentsChange("any")}>
+                Reset filters
+              </button>
+            )}
           </div>
         )}
         {policies.length === 0 ? (
@@ -248,21 +270,23 @@ export function InsurancePage({
   );
 }
 
-/** The policies matching what is typed (024 FR-003, FR-005, FR-008), asked
- * again whenever the collection changes. `match` carries the search it answers,
- * so the count and the results line describe the cards shown (024 FR-006). */
-function usePolicySearch(search: string, revision: number) {
+/** The policies matching what is typed (024 FR-003, FR-005, FR-008) and the
+ * documents choice (034 FR-014), asked again whenever the collection changes.
+ * `match` carries the search it answers, so the count and the results line
+ * describe the cards shown (024 FR-006). */
+function usePolicySearch(search: string, documents: DocumentFilter, revision: number) {
   const scope = useSessionScope();
   const query = useDebounced(search.trim(), SEARCH_DEBOUNCE_MS);
-  // The search the page was opened with: until its matches arrive, no card is
+  const narrowed = query !== "" || documents !== "any";
+  // What the page was opened with: until its matches arrive, no card is
   // listed, so the whole list doesn't flash (024 research.md §5).
-  const [openedWith] = useState(query);
+  const [openedWith] = useState(`${query}\n${documents}`);
   const [answer, setAnswer] = useState<{ query: string; ids: Set<number> } | null>(null);
   const [fetching, setFetching] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!query) {
+    if (!narrowed) {
       setAnswer(null);
       setFetching(false);
       return;
@@ -270,7 +294,7 @@ function usePolicySearch(search: string, revision: number) {
     let canceled = false;
     setFetching(true);
     insuranceService
-      .listInsurancePolicies(scope, query)
+      .listInsurancePolicies(scope, query || undefined, documents)
       .then((found) => {
         if (canceled) return;
         setAnswer({ query, ids: new Set(found.map((policy) => policy.id)) });
@@ -287,10 +311,10 @@ function usePolicySearch(search: string, revision: number) {
     return () => {
       canceled = true;
     };
-  }, [scope, query, revision]);
+  }, [scope, query, narrowed, documents, revision]);
 
-  const match = query ? answer : null;
-  const pending = !match && query !== "" && query === openedWith;
+  const match = narrowed ? answer : null;
+  const pending = !match && narrowed && `${query}\n${documents}` === openedWith;
   return { query, match, fetching, error, pending };
 }
 

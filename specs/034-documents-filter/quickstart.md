@@ -7,12 +7,12 @@ Automated checks first; the manual ones are best effort before a release.
 From the repository root (through `scripts/dev-container.sh` on a host with podman):
 
 ```bash
-cargo nextest run --manifest-path src-tauri/Cargo.toml --test list_firearms_test --test list_accessories_test --test policy_search_test --test export_test --test query_plan_test
+cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf -E 'test(/^(list_firearms_test|list_accessories_test|policy_search_test|export_test|query_plan_test)::/)'
 npx vitest run src/features/browse src/features/accessories src/features/insurance src/features/import-export
 npm run build && npm run test:e2e -- --spec e2e/specs/photos-documents.e2e.ts
 ```
 
-Release-only timings (spec SC-002): `cargo nextest run --release --test performance_test` (the documents rows).
+Release-only timings (spec SC-002): `cargo nextest run --release --manifest-path src-tauri/Cargo.toml --features test-kdf --run-ignored only -E 'test(the_documents_filter_lists_within_budget) | test(the_policy_search_completes_within_budget)'` (the documents rows).
 
 ## Manual M1: filter the collection by documents (Linux, macOS, Windows)
 

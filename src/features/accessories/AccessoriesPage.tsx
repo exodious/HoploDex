@@ -19,7 +19,13 @@ import { useSelection } from "../browse/selection";
 import type { GroupByOption } from "../browse/GroupByMenu";
 import { filtersOn } from "../browse/types";
 import { DEFAULT_PERIODS, NO_FILTERS, narrows, reviewLinesFor } from "../browse/types";
-import type { Filters, PhotoFilter, ReviewFilter, ReviewLineFlags } from "../browse/types";
+import type {
+  DocumentFilter,
+  Filters,
+  PhotoFilter,
+  ReviewFilter,
+  ReviewLineFlags,
+} from "../browse/types";
 import { SearchBar } from "../browse/SearchBar";
 import { SEARCH_DEBOUNCE_MS, useDebounced, useSearchShortcut } from "../browse/searchHooks";
 import { SortMenu } from "../browse/SortMenu";
@@ -44,6 +50,7 @@ export interface AccessoryBrowseState {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   photos: PhotoFilter;
+  documents: DocumentFilter;
   /** 023 FR-014. */
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
@@ -123,6 +130,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
         groupBy: browse.groupBy,
         includeDisposed: browse.includeDisposed,
         photos: browse.photos,
+        documents: browse.documents,
         sort: browse.sort,
         valueUpdated: browse.valueUpdated,
         lastVerified: browse.lastVerified,
@@ -135,6 +143,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           narrowed: narrows(query, {
             includeDisposed: browse.includeDisposed,
             photos: browse.photos,
+            documents: browse.documents,
             valueUpdated: browse.valueUpdated,
             lastVerified: browse.lastVerified,
             storageLocation: browse.storageLocation,
@@ -160,6 +169,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     browse.groupBy,
     browse.includeDisposed,
     browse.photos,
+    browse.documents,
     browse.sort,
     browse.valueUpdated,
     browse.lastVerified,
@@ -175,6 +185,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
   const filters: Filters = {
     includeDisposed: browse.includeDisposed,
     photos: browse.photos,
+    documents: browse.documents,
     valueUpdated: browse.valueUpdated,
     lastVerified: browse.lastVerified,
     storageLocation: browse.storageLocation,

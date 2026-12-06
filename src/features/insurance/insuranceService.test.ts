@@ -48,6 +48,18 @@ describe("insuranceService IPC arguments", () => {
 
     // 024 contracts/tauri-commands.md
     await insuranceService.listInsurancePolicies(scope, "rider");
-    expect(invoke).toHaveBeenLastCalledWith("list_insurance_policies", { query: "rider" }, SESSION);
+    expect(invoke).toHaveBeenLastCalledWith(
+      "list_insurance_policies",
+      { query: "rider", documents: undefined },
+      SESSION,
+    );
+
+    // 034 contracts/tauri-commands.md: the documents choice rides beside the query.
+    await insuranceService.listInsurancePolicies(scope, undefined, "without");
+    expect(invoke).toHaveBeenLastCalledWith(
+      "list_insurance_policies",
+      { query: undefined, documents: "without" },
+      SESSION,
+    );
   });
 });

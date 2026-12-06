@@ -76,6 +76,7 @@ function exportFilter(browse: BrowseState, firearms: { status: string }[]) {
     query: query || undefined,
     includeDisposed: browse.includeDisposed,
     photos: browse.photos,
+    documents: browse.documents,
     groupBy: browse.groupBy,
     sort: browse.sort,
     valueUpdated: browse.valueUpdated,
@@ -92,12 +93,14 @@ function currentResults({
   query,
   includeDisposed,
   photos,
+  documents,
   valueUpdated,
   lastVerified,
 }: {
   query: string;
   includeDisposed: boolean;
   photos: BrowseState["photos"];
+  documents?: BrowseState["documents"];
   valueUpdated?: BrowseState["valueUpdated"];
   lastVerified?: BrowseState["lastVerified"];
 }): string {
@@ -109,6 +112,12 @@ function currentResults({
   ].filter(Boolean);
   const withPhotos =
     (photos === "with" ? " with photos" : photos === "without" ? " without photos" : "") +
+    // 034 FR-010: said after the photos, before the dates.
+    (documents === "with"
+      ? " with documents"
+      : documents === "without"
+        ? " without documents"
+        : "") +
     (dated.length > 0 ? ` ${dated.join(" and ")}` : "");
   const notDisposed = includeDisposed ? "" : ", not counting disposed ones";
   if (query) return `Firearms matching “${query}”${withPhotos}${notDisposed}.`;
@@ -158,7 +167,15 @@ export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) 
       current = false;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [sessionScope, open, filterActive, query, browse.includeDisposed, browse.photos]);
+  }, [
+    sessionScope,
+    open,
+    filterActive,
+    query,
+    browse.includeDisposed,
+    browse.photos,
+    browse.documents,
+  ]);
 
   const shown = useShownOnceLoaded(
     open,
