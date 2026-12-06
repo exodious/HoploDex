@@ -13,7 +13,7 @@ No table, column or migration changes. The only stored values this feature chang
 | `position` | index of the step on screen |
 | `finished` | the summary is showing |
 | `undo` | `null`, or `{ record, name, changes: VerifiedChange[] }` for the last mark (the bar's one Undo) |
-| `withMounted` | `{ marked: number; mounted: number }`: records marked that had records marked with them, and how many those were (the summary's note) |
+| `marks` | per marked record, the `VerifiedChange[]` its marks replaced, kept from the first one (Undo, and the summary's mounted note) |
 
 `passed` is set at the start for `passedAtStart`, and later for a record verified with another one marked in this run.
 
@@ -22,12 +22,13 @@ No table, column or migration changes. The only stored values this feature chang
 | Event | Effect |
 |---|---|
 | start | `outcome[r] = "passed"` for `passedAtStart`; `position` = first step not passed; `finished` if none |
-| Mark verified & next | `outcome[record] = "marked"`; each other `changes` record that isn't marked becomes `"passed"`; `undo` set; `withMounted` updated; then `next` |
+| Mark verified & next | `outcome[record] = "marked"`; each other `changes` record that isn't marked becomes `"passed"`; `marks[record]` keeps its earlier dates and adds any new record; `undo` = those; then `next` |
 | page's own Mark verified (same record, or a step's record) | as above without the move |
 | Next | `outcome[record] = "skipped"` unless marked or passed; `position` moves to the next step not passed and still active; `finished` when none |
 | Previous | `position` moves to the nearest earlier step not passed and still active; none: no move |
-| Undo / revert | `unmark`: `outcome[record]` none; each other `changes` record `"passed"` → none unless in `passedAtStart`; `withMounted` reduced; `undo` cleared; `position` = that record's step |
+| Undo / revert | `unmark`: `outcome[record]` none; each other `changes` record `"passed"` → none unless in `passedAtStart`; `marks[record]` removed; `undo` cleared; Undo also moves `position` to that record's step. A revert of a second mark, which only goes back to the first one's date, changes nothing |
 | Start over | a new run from the list as it is now replaces it |
+| the step's record deleted | as Next |
 | close, another page, a record opened | no change |
 | lock, database closed | the shell is gone; so is the run |
 
@@ -45,4 +46,4 @@ No table, column or migration changes. The only stored values this feature chang
 | `verified` | `null`, or `{ previous: string \| null; changes: VerifiedChange[] }` after Mark verified |
 | `value` | `null`, or `{ previous: string \| null }` after Still current |
 
-Cleared when the page unmounts, when **Edit** opens, or when its own revert completes.
+Cleared when the page unmounts, when **Edit** opens, when the record is disposed or restored from a backup, or when its own revert completes; the audit bar's **Undo** clears `verified`.

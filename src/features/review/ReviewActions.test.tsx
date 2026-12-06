@@ -146,6 +146,21 @@ describe("Mark verified's revert (036 US4-1 to US4-3, FR-013)", () => {
   });
 });
 
+describe("focus follows the button that replaces the pressed one (036 FR-018)", () => {
+  it("goes to each action's revert", async () => {
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(markButton()!);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Revert Last verified/ })).toHaveFocus(),
+    );
+    await user.click(stillButton()!);
+    await waitFor(() =>
+      expect(screen.getByRole("button", { name: /^Revert Value updated/ })).toHaveFocus(),
+    );
+  });
+});
+
 describe("Still current's revert (036 US4-4, FR-013)", () => {
   it("reverts to the date it replaced", async () => {
     const user = userEvent.setup();
@@ -225,13 +240,33 @@ describe("when the markers go (036 US4-5, US4-7, FR-014)", () => {
 
 describe("in an audit step (036 FR-012, FR-015)", () => {
   it("tells the run about the mark and the revert", async () => {
-    const step: AuditStep = { noteMarked: vi.fn(), noteUndone: vi.fn() };
+    const step: AuditStep = { undos: 0, noteMarked: vi.fn(), noteUndone: vi.fn() };
     const user = userEvent.setup();
     renderHarness({}, step);
     await user.click(markButton()!);
     await user.click(await screen.findByRole("button", { name: /^Revert Last verified/ }));
     expect(step.noteMarked).toHaveBeenCalledWith(RECORD, CHANGES);
     await waitFor(() => expect(step.noteUndone).toHaveBeenCalledWith(RECORD, CHANGES));
+  });
+
+  // 036 FR-014: the bar's Undo ends the page's revert of the verification only.
+  it("drops the verified marker when the bar's Undo has run", async () => {
+    const step: AuditStep = { undos: 0, noteMarked: vi.fn(), noteUndone: vi.fn() };
+    const user = userEvent.setup();
+    const view = renderHarness({}, step);
+    await user.click(markButton()!);
+    await user.click(stillButton()!);
+    await screen.findByRole("button", { name: /^Revert Value updated/ });
+    view.rerender(
+      <ToastProvider>
+        <AuditStepContext.Provider value={{ ...step, undos: 1 }}>
+          <Harness />
+        </AuditStepContext.Provider>
+      </ToastProvider>,
+    );
+    expect(screen.queryByRole("button", { name: /^Revert Last verified/ })).toBeNull();
+    expect(markButton()).not.toBeNull();
+    expect(screen.getByRole("button", { name: /^Revert Value updated/ })).toBeInTheDocument();
   });
 
   it("works with no audit around it", async () => {

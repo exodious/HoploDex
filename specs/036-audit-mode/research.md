@@ -36,7 +36,7 @@ Each section is a decision, its reason and the alternatives left. The product ch
 
 **Decision**: `AuditPage` renders the bar and then `FirearmRecordPage` or `AccessoryRecordPage` with `key={id}`, as the shell does for a record, so each step loads and unmounts like opening one. The record pages are unchanged apart from §6; the bar is `position: sticky` under the top bar. A wrapper with `tabIndex={-1}` takes focus after each move (`placeFocus`), and a polite live region says "Step 12 of 49" and the results. `useAuditKeys` handles ← and → on `window` with the shell's own guards for Escape (modifiers, a dialog or popover open, a text field) plus the photo viewer, whose element is checked by role; Esc is already the shell's `back.go()`, which for the audit route is the list. Enter needs no code: **Mark verified & next** is the form's default focus target and a normal button.
 
-**Why**: the guards exist, reused as written; the photo viewer is a dialog in this app, so the same `[role="dialog"]` check covers it (confirmed when building; the plan's task checks it). The next step's `getFirearm` is requested after each move so its page is warm: the record pages read through `scope.invoke`, so a warm-up call is only a call.
+**Why**: the guards exist, reused as written; the photo viewer is a dialog in this app, so the same `[role="dialog"]` check covers it (confirmed when building; the plan's task checks it).
 
 ## §6 Undo on a record page
 

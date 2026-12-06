@@ -199,7 +199,7 @@ At the end of a run, the collector sees how many records were verified, skipped,
 
 - **FR-017**: The bar, the summary and the markers MUST use the shared components, terms and layout classes, and the same pattern in the firearm and the accessory pages (constitution III). The bar and the summary are in the screenshot walk (`e2e/screenshots/screens.e2e.ts`).
 - **FR-018**: Every control MUST be reachable and operable by keyboard with a visible focus, have an accessible name (the audit's buttons name the record where they act on it), and the bar's position and result texts MUST be announced politely. Moving to a step MUST put focus at the top of the record page, not on the page's previous focus. Nothing depends on colour alone, and the bar MUST wrap at 900 px.
-- **FR-019**: Starting a run over 10,000 records and moving between steps MUST each take under 1 second (constitution IV). A step shows the record as soon as it is loaded, and the next step's record is loaded before it is due.
+- **FR-019**: Starting a run over 10,000 records and moving between steps MUST each take under 1 second (constitution IV). A step shows the record as soon as it is loaded.
 - **FR-020**: A log line MUST hold no record's value or name, no count of the user's records, and no list names (013 FR-016, `logging.rs`). Nothing in this feature adds a limit, a file, a network call or a place where data is written, apart from the dates (FR-005).
 
 ### Key Entities

@@ -4,7 +4,6 @@
 // new run, so a held run is never half changed.
 
 import { todayIso } from "../../lib/dates";
-import { countKinds, type RecordCounts } from "../mounts/recordCounts";
 import { recordKey } from "../mounts/recordKey";
 import type { RecordKind, RecordRef } from "../mounts/types";
 import type { VerifiedChange } from "../review/types";
@@ -30,8 +29,8 @@ export interface AuditRun {
   /** The summary is showing. */
   finished: boolean;
   undo: AuditUndo | null;
-  /** Records marked that had records marked with them, and those (036 FR-016). */
-  withMounted: { marked: number; mounted: RecordCounts };
+  /** Each marked record with every date its marks replaced, from the first one. */
+  marks: ReadonlyMap<string, VerifiedChange[]>;
 }
 
 /** A row of the list a run starts from. */
@@ -67,7 +66,7 @@ export function startRun(
     position: Math.max(position, 0),
     finished: position < 0,
     undo: null,
-    withMounted: { marked: 0, mounted: { firearms: 0, accessories: 0 } },
+    marks: new Map(),
   };
 }
 
@@ -97,23 +96,13 @@ export function isLast(run: AuditRun, live: IsLive): boolean {
   return find(run, run.position + 1, 1, live) < 0;
 }
 
-function withOutcome(
-  run: AuditRun,
-  record: RecordRef,
-  outcome: Outcome | null,
-): Map<string, Outcome> {
-  const next = new Map(run.outcome);
-  if (outcome === null) next.delete(recordKey(record));
-  else next.set(recordKey(record), outcome);
-  return next;
-}
-
 /** 036 FR-009: Next leaves the step unchanged unless it was already marked,
  * and shows the next step not passed over, or the summary. */
 export function next(run: AuditRun, live: IsLive): AuditRun {
   const here = currentStep(run);
   const was = run.outcome.get(recordKey(here));
-  const outcome = was === undefined ? withOutcome(run, here, "skipped") : run.outcome;
+  const outcome =
+    was === undefined ? new Map(run.outcome).set(recordKey(here), "skipped" as const) : run.outcome;
   const to = find(run, run.position + 1, 1, live);
   return to < 0 ? { ...run, outcome, finished: true } : { ...run, outcome, position: to };
 }
@@ -133,75 +122,55 @@ export function goTo(run: AuditRun, record: RecordRef): AuditRun {
 
 /** 036 FR-009: what `mark_verified` returned for `record`. The record is
  * marked and every other record it marked, which is mounted below it, is passed
- * over unless the user marked it. */
+ * over unless the user marked it. A record marked again keeps the dates its
+ * first mark replaced, so Undo still puts those back. */
 export function markedWith(run: AuditRun, record: RecordRef, changes: VerifiedChange[]): AuditRun {
-  const outcome = new Map(run.outcome);
   const key = recordKey(record);
-  outcome.set(key, "marked");
-  const others = changes.map((c) => c.record).filter((r) => recordKey(r) !== key);
-  for (const other of others) {
-    const otherKey = recordKey(other);
+  const first = run.marks.get(key) ?? [];
+  const had = new Set(first.map((c) => recordKey(c.record)));
+  const kept = [...first, ...changes.filter((c) => !had.has(recordKey(c.record)))];
+  const outcome = new Map(run.outcome).set(key, "marked");
+  for (const change of kept) {
+    const otherKey = recordKey(change.record);
     if (outcome.get(otherKey) !== "marked") outcome.set(otherKey, "passed");
   }
-  const mounted = countKinds(others);
-  const withMounted =
-    others.length === 0
-      ? run.withMounted
-      : {
-          marked: run.withMounted.marked + 1,
-          mounted: {
-            firearms: run.withMounted.mounted.firearms + mounted.firearms,
-            accessories: run.withMounted.mounted.accessories + mounted.accessories,
-          },
-        };
-  return { ...run, outcome, withMounted, undo: { record, changes } };
+  const marks = new Map(run.marks).set(key, kept);
+  return { ...run, outcome, marks, undo: { record, changes: kept } };
 }
 
 /** 036 FR-010, FR-015: a mark put back, by the bar's Undo or a record page's
  * revert. The record is not marked; each record marked with it is no longer
- * passed over, unless it was verified today before the run began. */
+ * passed over, unless it was verified today before the run began. Reverting a
+ * second mark only goes back to the first one's date, so the record stays marked. */
 export function unmark(run: AuditRun, record: RecordRef, changes: VerifiedChange[]): AuditRun {
   const key = recordKey(record);
-  if (run.outcome.get(key) !== "marked") return { ...run, undo: null };
+  const kept = run.marks.get(key);
+  if (!kept) return { ...run, undo: null };
+  const own = (list: VerifiedChange[]) => list.find((c) => recordKey(c.record) === key)?.previous;
+  if (own(changes) !== own(kept)) return run;
   const outcome = new Map(run.outcome);
   outcome.delete(key);
-  const others = changes.map((c) => c.record).filter((r) => recordKey(r) !== key);
-  for (const other of others) {
-    const otherKey = recordKey(other);
+  for (const change of kept) {
+    const otherKey = recordKey(change.record);
     if (outcome.get(otherKey) === "passed" && !run.passedAtStart.has(otherKey)) {
       outcome.delete(otherKey);
     }
   }
-  const mounted = countKinds(others);
-  const withMounted =
-    others.length === 0
-      ? run.withMounted
-      : {
-          marked: Math.max(0, run.withMounted.marked - 1),
-          mounted: {
-            firearms: Math.max(0, run.withMounted.mounted.firearms - mounted.firearms),
-            accessories: Math.max(0, run.withMounted.mounted.accessories - mounted.accessories),
-          },
-        };
-  return { ...run, outcome, withMounted, undo: null };
+  const marks = new Map(run.marks);
+  marks.delete(key);
+  return { ...run, outcome, marks, undo: null };
 }
 
-/** The summary's numbers (036 FR-016): a step with no outcome at the end counts as skipped. */
-export function counts(run: AuditRun): {
-  verified: number;
-  skipped: number;
-  alreadyVerified: number;
-} {
+/** The summary's numbers of verified and passed steps (036 FR-016). */
+export function counts(run: AuditRun): { verified: number; alreadyVerified: number } {
   let verified = 0;
-  let skipped = 0;
   let alreadyVerified = 0;
   for (const record of run.steps) {
     const outcome = run.outcome.get(recordKey(record));
     if (outcome === "marked") verified += 1;
     else if (outcome === "passed") alreadyVerified += 1;
-    else skipped += 1;
   }
-  return { verified, skipped, alreadyVerified };
+  return { verified, alreadyVerified };
 }
 
 /** The records the summary lists as skipped, in the run's order; a deleted or

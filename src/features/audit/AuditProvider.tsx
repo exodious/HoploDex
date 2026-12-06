@@ -19,14 +19,11 @@ export function AuditProvider({ children }: { children: ReactNode }) {
 
   const start = useCallback((kind: RecordKind, candidates: readonly AuditCandidate[]) => {
     const run = startRun(kind, candidates);
-    setRuns((held) => ({ ...held, [kind]: run }));
+    if (run) setRuns((held) => ({ ...held, [kind]: run }));
     return run !== null;
   }, []);
   const update = useCallback((kind: RecordKind, change: (run: AuditRun) => AuditRun) => {
     setRuns((held) => (held[kind] ? { ...held, [kind]: change(held[kind]) } : held));
-  }, []);
-  const drop = useCallback((kind: RecordKind) => {
-    setRuns((held) => (held[kind] ? { ...held, [kind]: null } : held));
   }, []);
   const requestStart = useCallback((kind: RecordKind) => setPendingStart(kind), []);
   const clearPendingStart = useCallback(() => setPendingStart(null), []);
@@ -36,12 +33,11 @@ export function AuditProvider({ children }: { children: ReactNode }) {
       run: (kind) => runs[kind],
       start,
       update,
-      drop,
       pendingStart,
       requestStart,
       clearPendingStart,
     }),
-    [runs, start, update, drop, pendingStart, requestStart, clearPendingStart],
+    [runs, start, update, pendingStart, requestStart, clearPendingStart],
   );
   return <AuditContext.Provider value={value}>{children}</AuditContext.Provider>;
 }

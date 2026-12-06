@@ -27,7 +27,7 @@ No schema change, no migration, no new limit, no new file or network use. The ow
 
 **Project Type**: desktop app (Tauri 2: Rust backend, React frontend)
 
-**Performance Goals**: starting a run and moving between steps under 1 second at 10,000 records (constitution IV, spec FR-019). Starting builds the step list from the list the page already holds; moving loads one record page, as opening a record does, with the next one's data fetched ahead ([research.md §7](research.md)).
+**Performance Goals**: starting a run and moving between steps under 1 second at 10,000 records (constitution IV, spec FR-019). Starting builds the step list from the list the page already holds; moving loads one record page, as opening a record does ([research.md §7](research.md)).
 
 **Constraints**: no limit is added or changed: the run has as many steps as the list has records, and `restore_value_date` names one record.
 

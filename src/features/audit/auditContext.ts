@@ -11,8 +11,6 @@ export interface Audit {
   start: (kind: RecordKind, candidates: readonly AuditCandidate[]) => boolean;
   /** Changes the held run; a run that is not there stays not there. */
   update: (kind: RecordKind, change: (run: AuditRun) => AuditRun) => void;
-  /** Lets go of a run. */
-  drop: (kind: RecordKind) => void;
   /** The summary's "Audit accessories": the Accessories page starts its run once
    * it has its list (036 research.md §8). */
   pendingStart: RecordKind | null;
@@ -24,7 +22,6 @@ const NONE: Audit = {
   run: () => null,
   start: () => false,
   update: () => {},
-  drop: () => {},
   pendingStart: null,
   requestStart: () => {},
   clearPendingStart: () => {},

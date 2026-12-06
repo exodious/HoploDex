@@ -20,9 +20,23 @@ vi.mock("../review/reviewService", () => ({
   restoreVerified: (_scope: unknown, changes: unknown) => service.restoreVerified(changes),
 }));
 // The step's page is the record page; its own tests cover it.
-vi.mock("../firearms/FirearmRecordPage", () => ({
-  FirearmRecordPage: ({ id }: { id: number }) => <p>Firearm page {id}</p>,
-}));
+vi.mock("../firearms/FirearmRecordPage", async () => {
+  const { useAuditStep } = await import("./AuditStepContext");
+  return {
+    FirearmRecordPage: ({ id }: { id: number }) => {
+      const step = useAuditStep();
+      const record = { kind: "firearm" as const, id };
+      return (
+        <>
+          <p>Firearm page {id}</p>
+          <button onClick={() => step?.noteMarked(record, [{ record, previous: null }])}>
+            Page mark
+          </button>
+        </>
+      );
+    },
+  };
+});
 vi.mock("../accessories/AccessoryRecordPage", () => ({
   AccessoryRecordPage: ({ id }: { id: number }) => <p>Accessory page {id}</p>,
 }));
@@ -132,6 +146,34 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     expect(await screen.findByText("Firearm page 1")).toBeInTheDocument();
     expect(screen.getByText("Undone.")).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
+  });
+
+  // 036 FR-010: the bar says what happened last.
+  it("drops “Undone.” once the page marks, and on Previous", async () => {
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByRole("button", { name: "Mark verified & next" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Page mark" }));
+    expect(screen.queryByText("Undone.")).toBeNull();
+    expect(screen.getByText("Marked Colt Alpha verified.")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await user.click(screen.getByRole("button", { name: "Mark verified & next" }));
+    await user.click(await screen.findByRole("button", { name: "Undo" }));
+    await user.click(screen.getByRole("button", { name: "Previous" }));
+    expect(screen.queryByText("Undone.")).toBeNull();
+  });
+
+  // 036 spec.md Edge Cases: a deleted record's step gives way to the next.
+  it("shows the next step when the current record is no longer there", async () => {
+    renderInAudit(<AuditPage kind="firearm" />, {
+      candidates: candidatesOf(F1, F2),
+      collection: collectionOf([F2]),
+    });
+    expect(await screen.findByText("Firearm page 2")).toBeInTheDocument();
+    expect(screen.queryByText("Firearm page 1")).toBeNull();
   });
 
   it("stays on the step and says why when the mark fails", async () => {

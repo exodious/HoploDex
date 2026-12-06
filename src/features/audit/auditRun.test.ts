@@ -15,6 +15,7 @@ import {
   unmark,
   type AuditCandidate,
 } from "./auditRun";
+import { mountedSummary } from "./auditWords";
 
 const TODAY = "2026-12-06";
 const f = (id: number): RecordRef => ({ kind: "firearm", id });
@@ -52,7 +53,7 @@ describe("startRun (036 US2-1, US2-2, US2-4, US2-5, FR-002, FR-003)", () => {
       candidate(f(3)),
     ]);
     expect(currentStep(started)).toEqual(f(2));
-    expect(counts(started)).toEqual({ verified: 0, skipped: 2, alreadyVerified: 1 });
+    expect(counts(started)).toEqual({ verified: 0, alreadyVerified: 1 });
   });
 
   it("finishes at once when every step was verified today, and has no run without an active record", () => {
@@ -73,7 +74,8 @@ describe("moving (036 US1-3 to US1-5, FR-007, Edge Cases)", () => {
     expect(isLast(r, allLive)).toBe(true);
     r = next(r, allLive);
     expect(r.finished).toBe(true);
-    expect(counts(r)).toEqual({ verified: 0, skipped: 2, alreadyVerified: 0 });
+    expect(counts(r)).toEqual({ verified: 0, alreadyVerified: 0 });
+    expect(skippedRecords(r, allLive)).toEqual([f(1), f(2)]);
   });
 
   it("Next keeps a mark, and Previous goes back and is unavailable on the first step", () => {
@@ -107,10 +109,12 @@ describe("marking with mounted records (036 US1-6, FR-009, FR-010, research.md Â
     r = markedWith(r, f(1), [change(f(1)), change(a(10), "2025-01-01")]);
     expect(r.outcome.get("firearm:1")).toBe("marked");
     expect(r.outcome.get("accessory:10")).toBe("passed");
-    expect(r.withMounted).toEqual({ marked: 1, mounted: { firearms: 0, accessories: 1 } });
+    expect(mountedSummary(r)).toBe(
+      "Verifying 1 of the firearms also verified the 1 accessory mounted on them.",
+    );
     r = next(r, allLive);
     expect(currentStep(r)).toEqual(f(2));
-    expect(counts(r)).toEqual({ verified: 1, skipped: 1, alreadyVerified: 1 });
+    expect(counts(r)).toEqual({ verified: 1, alreadyVerified: 1 });
   });
 
   it("keeps a mounted record the user marked as marked", () => {
@@ -128,7 +132,7 @@ describe("marking with mounted records (036 US1-6, FR-009, FR-010, research.md Â
     expect(r.outcome.has("firearm:1")).toBe(false);
     expect(r.outcome.has("accessory:10")).toBe(false);
     expect(r.outcome.get("accessory:11")).toBe("passed");
-    expect(r.withMounted).toEqual({ marked: 0, mounted: { firearms: 0, accessories: 0 } });
+    expect(mountedSummary(r)).toBeNull();
     expect(r.undo).toBeNull();
   });
 
@@ -136,6 +140,22 @@ describe("marking with mounted records (036 US1-6, FR-009, FR-010, research.md Â
     const r = run(candidates);
     const same = unmark(r, f(1), [change(f(1)), change(a(10))]);
     expect(same.outcome).toEqual(r.outcome);
+  });
+
+  // 036 FR-010, FR-016: one record is one verification, however often it is pressed.
+  it("a second mark counts once and Undo still puts back the first dates", () => {
+    const first = [change(f(1), "2025-01-01"), change(a(10), "2025-02-02")];
+    const again = [change(f(1), TODAY), change(a(10), TODAY)];
+    let r = markedWith(run(candidates), f(1), first);
+    r = markedWith(r, f(1), again);
+    expect(counts(r)).toEqual({ verified: 1, alreadyVerified: 1 });
+    expect(mountedSummary(r)).toBe(
+      "Verifying 1 of the firearms also verified the 1 accessory mounted on them.",
+    );
+    expect(r.undo?.changes).toEqual(first);
+    // The page's revert of the second mark leaves the record verified today.
+    expect(unmark(r, f(1), again)).toBe(r);
+    expect(counts(unmark(r, f(1), first))).toEqual({ verified: 0, alreadyVerified: 0 });
   });
 
   it("goTo shows a step again, even from the summary", () => {

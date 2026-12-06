@@ -8,6 +8,8 @@ import type { RecordRef } from "../mounts/types";
 import type { VerifiedChange } from "../review/types";
 
 export interface AuditStep {
+  /** How many times the bar's Undo has put dates back, which ends the page's revert. */
+  undos: number;
   noteMarked: (record: RecordRef, changes: VerifiedChange[]) => void;
   noteUndone: (record: RecordRef, changes: VerifiedChange[]) => void;
 }

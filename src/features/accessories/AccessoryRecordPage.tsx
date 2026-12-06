@@ -4,6 +4,7 @@ import { formatDate } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
+import { useAuditStep } from "../audit/AuditStepContext";
 import { useAccessoryKinds, useCollection, useStorageLocations } from "../app/collectionStore";
 import { useLocationName } from "../locations/useHostLocation";
 import { useNavigation } from "../app/navigation";
@@ -73,6 +74,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const { kinds } = useAccessoryKinds();
   const { open, back } = useNavigation();
   const notify = useToast();
+  const auditStep = useAuditStep();
   const [accessory, setAccessory] = useState<AccessoryDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<RecordDialog | null>(null);
@@ -215,6 +217,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
 
   async function handleDispose(input: DisposeInput) {
     const updated = await accessoriesService.disposeAccessory(scope, id, input);
+    review.clear();
     await afterChange(
       updated,
       `Marked ${name} as ${dispositionLabel(updated.dispositionType).toLowerCase()}.`,
@@ -243,7 +246,8 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
       await accessoriesService.deleteAccessory(scope, id, true);
       await refresh();
       notify(`Deleted ${name}.`);
-      back?.go();
+      // Under the audit bar the run moves on to its next step instead.
+      if (!auditStep) back?.go();
     } catch (e) {
       notify(failureMessage(e, `${name} couldn't be deleted.`), "error");
     }
@@ -553,7 +557,10 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
           open
           onOpenChange={(isOpen) => !isOpen && setDialog(null)}
           subject={{ kind: "accessory", id, name }}
-          onRestored={() => void handleMediaChanged()}
+          onRestored={() => {
+            review.clear();
+            void handleMediaChanged();
+          }}
         />
       )}
 

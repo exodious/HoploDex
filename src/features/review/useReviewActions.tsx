@@ -3,7 +3,7 @@
 // accessory page so both say and do the same, and the revert each leaves
 // behind while the page is showing (036 FR-013, FR-014; 036 contracts/ui-audit.md §4).
 
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type RefObject } from "react";
 import { ChangedMark, useToast } from "../../components";
 import { placeFocus } from "../../components/placeFocus";
 import { formatDate } from "../../lib/dates";
@@ -35,7 +35,7 @@ export interface ReviewActions {
   /** The Changed tag and revert beside each cell's label; null when there is nothing to revert. */
   valueMark: ReactNode;
   verifiedMark: ReactNode;
-  /** Drops both markers: the new dates stand (036 FR-014, when Edit opens). */
+  /** Drops both markers: the dates as they now are stand (036 FR-014). */
   clear: () => void;
 }
 
@@ -65,15 +65,22 @@ export function useReviewActions({
   const [value, setValue] = useState<{ previous: string | null } | null>(null);
   const markButton = useRef<HTMLButtonElement>(null);
   const stillButton = useRef<HTMLButtonElement>(null);
-  const refocus = useRef<"mark" | "still" | null>(null);
+  const verifiedRevert = useRef<HTMLButtonElement>(null);
+  const valueRevert = useRef<HTMLButtonElement>(null);
+  const refocus = useRef<RefObject<HTMLButtonElement | null> | null>(null);
 
-  // After a revert the action's button is back; focus goes to it (036 FR-013).
+  // An action's button and its revert replace each other; focus follows to the
+  // one now showing (036 FR-013).
   useEffect(() => {
-    if (refocus.current === "mark" && !verified) placeFocus(markButton.current);
-    else if (refocus.current === "still" && !value) placeFocus(stillButton.current);
-    else return;
+    const target = refocus.current?.current;
+    if (!target) return;
     refocus.current = null;
+    placeFocus(target);
   }, [verified, value]);
+
+  // The audit bar's Undo already put the verification dates back (036 FR-014).
+  const undos = step?.undos;
+  useEffect(() => setVerified(null), [undos]);
 
   async function run(work: () => Promise<void>, fallback: string) {
     if (busy.current) return;
@@ -93,6 +100,7 @@ export function useReviewActions({
       const mine = out.changes.find(
         (c) => c.record.kind === record.kind && c.record.id === record.id,
       );
+      refocus.current = verifiedRevert;
       setVerified({ previous: mine?.previous ?? null, changes: out.changes });
       step?.noteMarked(record, out.changes);
       await onChanged();
@@ -104,7 +112,7 @@ export function useReviewActions({
       if (!verified) return;
       await restoreVerified(scope, verified.changes);
       step?.noteUndone(record, verified.changes);
-      refocus.current = "mark";
+      refocus.current = markButton;
       setVerified(null);
       await onChanged();
       notify(`Put back Last verified for ${name}.`);
@@ -112,10 +120,12 @@ export function useReviewActions({
 
   const confirm = () =>
     run(async () => {
+      refocus.current = valueRevert;
       setValue({ previous: valueUpdatedOn });
       try {
         await confirmValue(scope, record);
       } catch (e) {
+        refocus.current = stillButton;
         setValue(null);
         throw e;
       }
@@ -127,7 +137,7 @@ export function useReviewActions({
     run(async () => {
       if (!value) return;
       await restoreValueDate(scope, record, value.previous);
-      refocus.current = "still";
+      refocus.current = stillButton;
       setValue(null);
       await onChanged();
       notify(`Put back Value updated for ${name}.`);
@@ -162,6 +172,7 @@ export function useReviewActions({
       <ChangedMark
         label="Last verified"
         id={markId}
+        revertRef={verifiedRevert}
         change={{ saved: verifiedValue(verified.previous), onRevert: () => void revertVerified() }}
         focusTarget={() => null}
       />
@@ -170,6 +181,7 @@ export function useReviewActions({
       <ChangedMark
         label="Value updated"
         id={valueId}
+        revertRef={valueRevert}
         change={{
           saved: value.previous ? formatDate(value.previous) : "Date not recorded",
           onRevert: () => void revertValue(),

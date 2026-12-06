@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { AuditButton } from "./AuditButton";
@@ -60,6 +60,20 @@ describe("the Audit button", () => {
     expect(navigation.open).toHaveBeenCalledWith({ page: "audit", kind: "firearm" });
   });
 
+  // 036 FR-004: Start over with nothing to start from lets nothing go.
+  it("keeps the held run when the list has nothing to start over from", async () => {
+    const navigation = navigationFor({ page: "collection" });
+    const user = userEvent.setup();
+    renderInAudit(<AuditButton kind="firearm" candidates={[]} />, {
+      candidates: candidatesOf(F1),
+      collection: collectionOf([F1]),
+      navigation,
+    });
+    await user.click(await screen.findByRole("button", { name: "Start over" }));
+    expect(screen.getByRole("button", { name: "Resume audit" })).toBeInTheDocument();
+    expect(navigation.open).not.toHaveBeenCalled();
+  });
+
   it("starts the run another page asked for once it has its list", async () => {
     const navigation = navigationFor({ page: "collection" });
     const user = userEvent.setup();
@@ -72,6 +86,5 @@ describe("the Audit button", () => {
     );
     await user.click(screen.getByRole("button", { name: "ask" }));
     expect(navigation.open).toHaveBeenCalledWith({ page: "audit", kind: "firearm" });
-    expect(vi.isMockFunction(navigation.open)).toBe(true);
   });
 });

@@ -46,6 +46,7 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
   const { back, navigate, open } = useNavigation();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [undos, setUndos] = useState(0);
   const page = useRef<HTMLDivElement>(null);
 
   const summaryOf = useCallback(
@@ -73,9 +74,18 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
     if (!run) navigate({ page: kind === "firearm" ? "collection" : "accessories" });
   }, [run, kind, navigate]);
 
+  // A step whose record was deleted shows the next one (036 spec.md Edge Cases).
+  const shown = run ? (run.finished ? "summary" : recordKey(currentStep(run))) : null;
+  const gone = run && !run.finished && !summaryOf(currentStep(run)) ? shown : null;
+  const update = audit.update;
+  useEffect(() => {
+    if (!gone) return;
+    setMessage(null);
+    update(kind, (r) => (recordKey(currentStep(r)) === gone ? next(r, live) : r));
+  }, [gone, update, kind, live]);
+
   // A new step starts at the top with focus on its page (036 FR-018). Not on
   // the first showing, so coming back from a record keeps the scroll it had.
-  const shown = run ? (run.finished ? "summary" : recordKey(currentStep(run))) : null;
   const first = useRef(true);
   useEffect(() => {
     if (first.current) {
@@ -84,15 +94,18 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
     }
     window.scrollTo(0, 0);
     placeFocus(page.current);
-  }, [shown]);
+  }, [shown, undos]);
 
-  const update = audit.update;
   const step = useMemo<AuditStep>(
     () => ({
-      noteMarked: (record, changes) => update(kind, (r) => markedWith(r, record, changes)),
+      undos,
+      noteMarked: (record, changes) => {
+        setMessage(null);
+        update(kind, (r) => markedWith(r, record, changes));
+      },
       noteUndone: (record, changes) => update(kind, (r) => unmark(r, record, changes)),
     }),
-    [update, kind],
+    [undos, update, kind],
   );
 
   const onNext = useCallback(() => {
@@ -100,6 +113,7 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
     update(kind, (r) => next(r, live));
   }, [update, kind, live]);
   const onPrevious = useCallback(() => {
+    setMessage(null);
     update(kind, (r) => previous(r, live));
   }, [update, kind, live]);
   useAuditKeys(onPrevious, onNext, !!run && !run.finished && !busy);
@@ -131,6 +145,7 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
       await restoreVerified(scope, changes);
       update(kind, (r) => goTo(unmark(r, record, changes), record));
       setMessage("Undone.");
+      setUndos((n) => n + 1);
       await refresh();
     } catch (e) {
       notify(e instanceof CommandFailure ? e.message : "The dates couldn't be put back.", "error");
@@ -152,7 +167,7 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
   if (run.finished) {
     return (
       <AuditStepContext.Provider value={step}>
-        <div className="hd-audit">
+        <div ref={page} tabIndex={-1} className="hd-audit__page">
           <AuditSummary
             run={run}
             skipped={skippedRecords(run, live).map((record) => ({ record, name: nameOf(record) }))}
@@ -178,12 +193,12 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
   const current = currentStep(run);
   const summary = summaryOf(current);
   const mounted = summary ? summary.mountedCounts.firearms + summary.mountedCounts.accessories : 0;
+  const undoable = run.undo && summaryOf(run.undo.record) ? run.undo : null;
   const result =
     message ??
-    (run.undo
-      ? markedOneText(nameOf(run.undo.record), Math.max(0, run.undo.changes.length - 1))
+    (undoable
+      ? markedOneText(nameOf(undoable.record), Math.max(0, undoable.changes.length - 1))
       : null);
-  const undoable = run.undo;
 
   return (
     <AuditStepContext.Provider value={step}>

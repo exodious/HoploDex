@@ -6,6 +6,7 @@ import { formatInches, formatWeight } from "../../lib/measure";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
+import { useAuditStep } from "../audit/AuditStepContext";
 import { firearmName, useCollection, useStorageLocations } from "../app/collectionStore";
 import { useLocationName } from "../locations/useHostLocation";
 import { FirearmName } from "../app/FirearmName";
@@ -83,6 +84,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   } = useCollection();
   const { open, back } = useNavigation();
   const notify = useToast();
+  const auditStep = useAuditStep();
   const [firearm, setFirearm] = useState<FirearmDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<RecordDialog | null>(null);
@@ -226,6 +228,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
 
   async function handleDispose(input: DisposeInput) {
     const updated = await firearmsService.disposeFirearm(scope, id, input);
+    review.clear();
     await afterChange(
       updated,
       `Marked ${firearmName(updated)} as ${dispositionLabel(updated.dispositionType).toLowerCase()}.`,
@@ -247,7 +250,8 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
       await firearmsService.deleteFirearm(scope, id, true);
       await refresh();
       notify(`Deleted ${name}.`);
-      back?.go();
+      // Under the audit bar the run moves on to its next step instead.
+      if (!auditStep) back?.go();
     } catch (e) {
       notify(failureMessage(e, `${name} couldn't be deleted.`), "error");
     }
@@ -627,7 +631,10 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
           open
           onOpenChange={(open) => !open && setDialog(null)}
           subject={{ kind: "firearm", id, name }}
-          onRestored={() => void handleMediaChanged()}
+          onRestored={() => {
+            review.clear();
+            void handleMediaChanged();
+          }}
         />
       )}
 
