@@ -3,8 +3,8 @@
 //! rest are left out and counted (035 FR-007, FR-008). The checks are the edit
 //! form's own (`check_firearm_save`, `check_accessory_save`), so a bulk edit
 //! can't do what the form refuses (035 research.md §1); only the write differs:
-//! it sets the ticked columns and nothing else, so it never touches a record's
-//! mounts, location or other fields (035 FR-006).
+//! it sets the ticked columns and what a Type change clears (035 FR-011), so it
+//! never touches a record's mounts, location or other fields (035 FR-006).
 //!
 //! The records are checked and written one at a time in the order sent, as
 //! editing them one after another would be, so a later record is checked
@@ -259,7 +259,7 @@ pub struct BulkEditCounts {
     pub left_out: Vec<LeftOut>,
     /// Active records that lack a ticked field, per field.
     pub not_applicable: Vec<FieldCount>,
-    /// Changing records that have a value a ticked clear removes, per field.
+    /// Changing records that have a value a clear removes, per field.
     pub clearing: Vec<FieldCount>,
 }
 
