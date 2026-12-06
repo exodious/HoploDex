@@ -38,7 +38,7 @@ No table, column or migration changes. The only stored values this feature chang
 - **verified**: steps with outcome `marked`
 - **already verified today**: steps with outcome `passed`
 - **skipped**: steps with outcome `skipped`, or none at the end
-- a deleted or disposed record is in none
+- only **skipped** leaves out a deleted or disposed record; one marked or passed before is still counted
 
 ## Review marker (memory, per record page)
 

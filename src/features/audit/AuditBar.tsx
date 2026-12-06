@@ -3,7 +3,7 @@
 // result with its Undo. Its height is told to the record page's pinned strip,
 // which sits under it.
 
-import { useLayoutEffect, useRef } from "react";
+import { useId, useLayoutEffect, useRef } from "react";
 import { Button, Icon, ProgressBar } from "../../components";
 import type { RecordKind } from "../mounts/types";
 import { auditName } from "./auditWords";
@@ -40,6 +40,7 @@ export interface AuditBarProps {
 
 export function AuditBar(props: AuditBarProps) {
   const bar = useRef<HTMLElement>(null);
+  const noteId = useId();
 
   // The pinned strip of a long record page waits under this bar (036 research.md §5).
   useLayoutEffect(() => {
@@ -89,6 +90,7 @@ export function AuditBar(props: AuditBarProps) {
             pending={props.busy}
             unavailable={props.markUnavailable ?? undefined}
             aria-label={`Mark verified & next, ${props.name}`}
+            aria-describedby={props.note ? noteId : undefined}
             onClick={props.onMark}
           >
             Mark verified &amp; next
@@ -113,7 +115,11 @@ export function AuditBar(props: AuditBarProps) {
             Undo
           </Button>
         )}
-        {props.note && <p className="hd-audit-bar__note">{props.note}</p>}
+        {props.note && (
+          <p id={noteId} className="hd-audit-bar__note">
+            {props.note}
+          </p>
+        )}
       </div>
     </section>
   );

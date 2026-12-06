@@ -19,6 +19,8 @@ export function AuditButton({ kind, candidates }: AuditButtonProps) {
   const { open } = useNavigation();
   const held = audit.run(kind);
   const resumable = held !== null && !held.finished;
+  const none = candidates !== null && !candidates.some((c) => c.active);
+  const unavailable = none ? "No active records to audit" : undefined;
 
   function startOver() {
     if (candidates && audit.start(kind, candidates)) open({ page: "audit", kind });
@@ -30,20 +32,14 @@ export function AuditButton({ kind, candidates }: AuditButtonProps) {
         <Button size="sm" icon="check" onClick={() => open({ page: "audit", kind })}>
           Resume audit
         </Button>
-        <Button size="sm" variant="ghost" onClick={startOver}>
+        <Button size="sm" variant="ghost" unavailable={unavailable} onClick={startOver}>
           Start over
         </Button>
       </>
     );
   }
-  const none = candidates !== null && !candidates.some((c) => c.active);
   return (
-    <Button
-      size="sm"
-      icon="check"
-      unavailable={none ? "No active records to audit" : undefined}
-      onClick={startOver}
-    >
+    <Button size="sm" icon="check" unavailable={unavailable} onClick={startOver}>
       Audit
     </Button>
   );

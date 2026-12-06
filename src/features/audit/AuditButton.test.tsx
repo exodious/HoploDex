@@ -69,7 +69,10 @@ describe("the Audit button", () => {
       collection: collectionOf([F1]),
       navigation,
     });
-    await user.click(await screen.findByRole("button", { name: "Start over" }));
+    const startOver = await screen.findByRole("button", { name: "Start over" });
+    expect(startOver).toHaveAttribute("aria-disabled", "true");
+    expect(startOver).toHaveAccessibleDescription("No active records to audit");
+    await user.click(startOver);
     expect(screen.getByRole("button", { name: "Resume audit" })).toBeInTheDocument();
     expect(navigation.open).not.toHaveBeenCalled();
   });

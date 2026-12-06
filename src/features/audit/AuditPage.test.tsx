@@ -259,6 +259,9 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     expect(
       await screen.findByText("Marking it verified also marks 1 record mounted on it."),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: /^Mark verified & next, / }),
+    ).toHaveAccessibleDescription("Marking it verified also marks 1 record mounted on it.");
     await user.click(screen.getByRole("button", { name: /^Mark verified & next, / }));
     expect(await screen.findByText("Firearm page 3")).toBeInTheDocument();
     expect(screen.getByText("3 of 3")).toBeInTheDocument();

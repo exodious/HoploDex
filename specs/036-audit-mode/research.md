@@ -28,7 +28,7 @@ Each section is a decision, its reason and the alternatives left. The product ch
 
 ## §4 Moving between steps
 
-**Decision**: `next` and `previous` scan from the position for the nearest step that is not passed and whose record is still active in the collection store (`firearmsById`/`accessoriesById` after `refresh`); a deleted or disposed record is skipped silently and not counted. With none left, `next` finishes (`finished = true`) and `previous` is unavailable. A step after Undo is shown again at once.
+**Decision**: `next` and `previous` scan from the position for the nearest step that is not passed and whose record is still active in the collection store (`firearmsById`/`accessoriesById` after `refresh`); a deleted or disposed record is passed over silently and is not counted as skipped. With none left, `next` finishes (`finished = true`) and `previous` is unavailable. A step after Undo is shown again at once.
 
 **Why**: the store is already refreshed after every change, so it is the current truth about status and existence; a record deleted from a step (the page's Delete) is gone from it, and the run moves on.
 

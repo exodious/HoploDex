@@ -6,7 +6,7 @@ Wording follows 023 contracts/ui-review-dates.md §1 and §2. "Today's" dates ar
 
 - **Collection** and **Accessories** toolbars: a `Button` (size sm, icon `check`) **Audit**, before **Slideshow** on the Collection's and before the view control on Accessories', in `hd-toolbar__end`.
 - With a held run for the page: **Resume audit**, and a ghost **Start over** beside it.
-- With no active record in the list: `unavailable="No active records to audit"` (the button looks disabled, stays in the tab order, the reason is its title and description, activating does nothing).
+- With no active record in the list: `unavailable="No active records to audit"` on **Audit**, or on **Start over** while a run is held (the button looks disabled, stays in the tab order, the reason is its title and description, activating does nothing).
 - Below 900 px the toolbar wraps as it does for the other buttons.
 
 ## §2 The audit page (route `audit`)
@@ -20,9 +20,9 @@ Under the top bar, in the main area:
    - **Next** (secondary, small, `chevronRight` after the text), **Finish** on the last step;
    - **Mark verified & next** (primary, small, `check`), unavailable with the title "A disposed record can't be marked verified" when the record is disposed;
    - **Close** (ghost, small).
-   - Below, a line in a polite `role="status"` region:
-     - before a press, for a record with mounted records: "Marking it verified also marks 2 records mounted on it."
-     - after one: "Marked <name> verified." or "Marked <name> verified, with 2 records mounted on it." with **Undo** (secondary, small, `revert`; named "Undo, <name>", and absent once a date it would put back has changed); then "Undone." **Mark verified & next** is named "Mark verified & next, <step's name>". The summary shows the same text and **Undo**
+   - Below, a status line:
+     - before a press, for a record with mounted records: "Marking it verified also marks 2 records mounted on it." (the description of **Mark verified & next**);
+     - after one, in a polite `role="status"` region: "Marked <name> verified." or "Marked <name> verified, with 2 records mounted on it." with **Undo** (secondary, small, `revert`; named "Undo, <name>", and absent once a date it would put back has changed); then "Undone." **Mark verified & next** is named "Mark verified & next, <step's name>". The summary shows the same text and **Undo**
 2. The record page for the step, exactly as opened from the list, its back link labelled "Collection" or "Accessories" and acting as **Close**.
 
 Keys: ← **Previous**, → **Next**, Esc **Close**; none while a dialog, menu, text field or the photo viewer has the keyboard, or with Ctrl, ⌘, Alt held. A move puts focus on the page's wrapper.
