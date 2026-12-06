@@ -347,4 +347,24 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     await check("type");
     expect(box("Action")).toHaveTextContent("Choose an action…");
   });
+
+  it("shows nothing in an unchecked Caliber, then the derived one once checked (035 FR-012)", async () => {
+    const { dialog, box, check, enter } = await openTicked("cartridge");
+    await enter("Cartridge", "9mm Luger");
+    await within(dialog).findByRole("button", { name: "Apply to 2 firearms" });
+    expect(box("Caliber")).toHaveValue("");
+    expect(box("Caliber")).toHaveAttribute("placeholder", "Unchanged");
+    expect(dialog).not.toHaveTextContent("From the cartridge.");
+    await check("caliber");
+    expect(box("Caliber")).toHaveValue("9mm");
+    expect(dialog).toHaveTextContent("From the cartridge.");
+  });
+
+  it("offers only Not recorded for a Type with no action (035 US3-1, 005 FR-003)", async () => {
+    const { user, box, choose } = await openTicked("type", "action");
+    await choose("Type", "Suppressor");
+    await user.click(box("Action"));
+    const options = await screen.findAllByRole("option");
+    expect(options.map((o) => o.textContent)).toEqual(["Not recorded"]);
+  });
 });

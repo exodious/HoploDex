@@ -193,17 +193,19 @@ function EditForm({
     set("caliber", next.caliber);
   }
 
+  const actionsOf = (type: string) =>
+    firearmTypeOption(types.types, Number(type)).actionTypeApplies
+      ? actionsForType(actionTypes, type)
+      : [];
+
   /** The type being set is now `type`: as on the form, Caliber follows it, and
    * an action it doesn't allow is cleared (004 FR-019). */
   function changeType(type: string) {
     derives.current = derivesFor(type);
     runCaliber({ type: "typeChanged" });
     const action = latest.current.actionTypeId;
-    if (type === "" || action === "" || action === NOT_RECORDED) return;
-    const allowed =
-      firearmTypeOption(types.types, Number(type)).actionTypeApplies &&
-      actionsForType(actionTypes, type).some((a) => String(a.id) === action);
-    if (!allowed) set("actionTypeId", "");
+    if (action === "" || action === NOT_RECORDED) return;
+    if (!actionsOf(type).some((a) => String(a.id) === action)) set("actionTypeId", "");
   }
 
   function tick(field: FieldKey, on: boolean) {
@@ -458,24 +460,25 @@ function EditForm({
     const entry = ENTRY_FIELDS[field];
     if (entry) {
       const isCaliber = field === "caliber";
+      const hidden = isCaliber && off(field);
       const input = (
         <EntryField
           id={isCaliber ? "be-caliber" : undefined}
           field={entry}
           label={FIELD_LABELS[field]}
           disabled={off(field)}
-          value={values[field]}
+          value={hidden ? "" : values[field]}
           onValueChange={(text) => editEntry(field, text)}
           onPick={(value) => {
             editEntry(field, value);
             void settle(field, value);
           }}
           onLeave={() => leaveEntry(field)}
-          note={notes[field]}
+          note={hidden ? undefined : notes[field]}
           error={shownError(field)}
-          hint={isCaliber ? caliberHint(caliber) : undefined}
+          hint={isCaliber && !hidden ? caliberHint(caliber) : undefined}
           trailing={
-            isCaliber && !off(field) && caliberGuessed(caliber) && <GuessTag fieldId="be-caliber" />
+            isCaliber && !hidden && caliberGuessed(caliber) && <GuessTag fieldId="be-caliber" />
           }
           make={field === "model" && ticked.has("make") ? values.make : undefined}
           placeholder={ticked.has(field) ? undefined : "Unchanged"}
@@ -485,7 +488,7 @@ function EditForm({
       return (
         <div className="hd-form-stack">
           {input}
-          {!off(field) && caliber.suggestion && (
+          {!hidden && caliber.suggestion && (
             <CaliberSuggestion
               suggestion={caliber.suggestion}
               onUse={() => runCaliber({ type: "suggestionUsed" })}
@@ -520,7 +523,7 @@ function EditForm({
             onValueChange={(v) => set("actionTypeId", v)}
             options={[
               { value: NOT_RECORDED, label: "Not recorded" },
-              ...actionsForType(actionTypes, typeValue).map((a) => ({
+              ...actionsOf(typeValue).map((a) => ({
                 value: String(a.id),
                 label: a.name,
               })),
