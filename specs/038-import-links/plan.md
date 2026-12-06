@@ -84,6 +84,7 @@ src-tauri/
 └── tests/
     ├── accessory_spreadsheet_test.rs # 038 US1 to US3
     └── human_seed_coverage_test.rs   # the label header is known and filled
+src/features/import-export/           # ImportDialog.tsx and types.ts (replacedWarnings); importExport.css (.hd-tally)
 e2e/specs/export-import.e2e.ts        # 038 US1 journey
 specs/006-accessory-links/            # _Amended by_ notes (contracts, research §18)
 specs/015-blank-import-spreadsheet/   # _Amended by_ notes (spec, contract)
