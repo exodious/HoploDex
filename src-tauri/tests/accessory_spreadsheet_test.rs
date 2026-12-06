@@ -2781,6 +2781,7 @@ fn a_duplicate_takes_a_record_the_existing_one_could_not_host() {
     let resolved = resolve(&db, &store, &result, "duplicate");
 
     assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    assert_eq!(sheets::entries(&resolved.replaced_warnings), sheets::entries(&result.warnings));
     let scope = by_model(&db.conn, "accessories", "Scope");
     let added = uid_of(&db.conn, newest_firearm(&db.conn));
     assert_eq!(mount_of(&db.conn, scope), Some(added));
@@ -2869,6 +2870,52 @@ fn a_duplicate_does_not_repeat_a_warning_the_import_gave() {
 
     assert!(resolved.unresolved.is_empty(), "{:?}", resolved.unresolved);
     assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    assert!(resolved.replaced_warnings.is_empty(), "{:?}", resolved.replaced_warnings);
+}
+
+#[test]
+fn a_duplicates_own_mount_is_made_before_records_move_onto_it() {
+    // 038 US2-7
+    let db = TestDb::new();
+    let existing = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+    let existing_uid = uid_of(&db.conn, existing);
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(
+            firearm_cells(
+                "Glock",
+                "19",
+                "",
+                &[("record_id", &existing_uid), ("mounted_on", "case")],
+            ),
+            "pistol",
+        )],
+        &[
+            (
+                accessory_cells("Optic", &[("model", "Case"), ("storage_location", "Safe A")]),
+                "case",
+            ),
+            (
+                accessory_cells(
+                    "Optic",
+                    &[("model", "Scope"), ("mounted_on", "pistol"), ("storage_location", "Safe A")],
+                ),
+                "",
+            ),
+        ],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+    // The existing pistol is nowhere, so the scope's cell doesn't apply yet.
+    assert_eq!(result.warnings.len(), 1, "{:?}", result.warnings);
+
+    let resolved = resolve(&db, &store, &result, "duplicate");
+
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    assert_eq!(sheets::entries(&resolved.replaced_warnings), sheets::entries(&result.warnings));
+    let scope = by_model(&db.conn, "accessories", "Scope");
+    assert_eq!(location_of(&db.conn, scope).as_deref(), Some("Safe A"));
 }
 
 #[test]

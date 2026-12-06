@@ -1,6 +1,6 @@
 # Contract: Import links (commands)
 
-No command, input or result shape changes, and no new error code. The new mount warnings arrive in `ImportResult.warnings` and `ResolveResult.warnings` as 006's do ([006 tauri-commands.md](../../006-accessory-links/contracts/tauri-commands.md), "Mount warnings"), each naming its row (table and number).
+No command or input changes, and no new error code. `resolve_import_conflicts`' result gains `replacedWarnings: RowError[]`: earlier warnings, each exactly as it was reported, that a mount made again for a duplicate no longer gives. The caller drops them before adding `warnings`. It is empty otherwise. The new mount warnings arrive in `ImportResult.warnings` and `ResolveResult.warnings` as 006's do ([006 tauri-commands.md](../../006-accessory-links/contracts/tauri-commands.md), "Mount warnings"), each naming its row (table and number).
 
 | Case | Message |
 |------|---------|

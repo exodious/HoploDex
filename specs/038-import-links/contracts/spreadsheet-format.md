@@ -18,7 +18,7 @@ Amends [006's spreadsheet contract](../../006-accessory-links/contracts/spreadsh
   - no row, one row that failed, or more than one row: the record is saved unmounted with a warning.
 - The rows are looked at once all are settled, so a host row may come before or after the row that names it.
 - Overwrite and a conflict resolved later take the row's mount by the same rules; a blank cell unmounts, as before.
-- When a labelled row is added as a duplicate, the mounts already made by its label are made again on the new record (the storage location following the host), for each record still where the import left it. One the new record can't host is left unmounted with a warning. A warning the mount already gave isn't given again. Skip, overwrite and a conflict never resolved leave them as the import made them. A cell holding a record ID always means the existing record.
+- When a labelled row is added as a duplicate, the mounts already made by its label are made again on the new record (the storage location following the host), for each record still where the import left it. One the new record can't host is left unmounted with a warning. The new outcome replaces the mount's earlier warning (tauri-commands.md, `replacedWarnings`). Skip, overwrite and a conflict never resolved leave them as the import made them. A cell holding a record ID always means the existing record.
 
 ## Warnings (spec FR-007, FR-008)
 

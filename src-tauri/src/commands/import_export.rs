@@ -295,6 +295,8 @@ pub struct ResolveResult {
     /// for rows saved by an `overwrite` or `duplicate` resolution, and the
     /// mounts those could not make (006 FR-023).
     pub warnings: Vec<RowError>,
+    /// 038 FR-010: earlier warnings that a mount made again no longer gives.
+    pub replaced_warnings: Vec<RowError>,
 }
 
 /// One file of an import: a CSV file or a workbook (006 FR-022).
@@ -2940,7 +2942,7 @@ pub mod ops {
         uid: String,
         left_on: Option<RecordRef>,
         was_named: RecordRef,
-        /// The warning the mount already gave, not to be given again.
+        /// The warning the mount already gave.
         warning: Option<String>,
     }
 
@@ -3053,6 +3055,7 @@ pub mod ops {
         requests: &[MountRequest],
         outcomes: &mut Outcomes,
         warnings: &mut Vec<RowError>,
+        replaced: &mut Vec<RowError>,
         before_each: &mut dyn FnMut() -> Result<(), CommandError>,
     ) -> Result<usize, CommandError> {
         if requests.is_empty() {
@@ -3166,9 +3169,13 @@ pub mod ops {
                 });
             }
             let given = request.remount.as_ref().and_then(|remount| remount.warning.as_ref());
-            if let Some(message) = warning.filter(|message| Some(message) != given) {
-                unmounted += usize::from(failure.is_some());
-                warnings.push(RowError { table: request.table, row: request.row, message });
+            if warning.as_ref() != given {
+                let entry = |message| RowError { table: request.table, row: request.row, message };
+                replaced.extend(given.cloned().map(entry));
+                if let Some(message) = warning {
+                    unmounted += usize::from(failure.is_some());
+                    warnings.push(entry(message));
+                }
             }
             if failure.is_none() {
                 continue;
@@ -3397,8 +3404,14 @@ pub mod ops {
             requests.retain(|request| request.saved_at <= self.committed);
             let mut unmounted = Vec::new();
             let conn = self.conn;
-            let made =
-                resolve_mounts(conn, requests, outcomes, &mut unmounted, &mut || self.next_mount());
+            let made = resolve_mounts(
+                conn,
+                requests,
+                outcomes,
+                &mut unmounted,
+                &mut Vec::new(),
+                &mut || self.next_mount(),
+            );
             let committed = self.commit();
             if let Err(e) = made.and(committed) {
                 log::error!(
@@ -4121,6 +4134,7 @@ pub mod ops {
             &run.mount_requests,
             &mut run.outcomes,
             &mut run.warnings,
+            &mut Vec::new(),
             &mut before_mount,
         )
         .map_err(|e| batch.end_on(e))?;
@@ -4410,17 +4424,22 @@ pub mod ops {
         // An overwritten record's mount is now its conflict row's.
         outcomes.label_mounts.retain(|mount| !overwritten.contains(&mount.record));
         duplicated.retain(|_, (_, saved_at)| *saved_at <= batch.committed);
-        let mut requests = rename_labels(&mut outcomes, &duplicated);
-        requests.append(&mut mount_requests);
+        mount_requests.extend(rename_labels(&mut outcomes, &duplicated));
         if let Err(error) = saved {
-            return Err(batch.mount_saved_rows(&mut requests, &mut outcomes, error));
+            return Err(batch.mount_saved_rows(&mut mount_requests, &mut outcomes, error));
         }
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
-        let unmounted = resolve_mounts(conn, &requests, &mut outcomes, &mut warnings, &mut || {
-            batch.next_mount()
-        })
+        let mut replaced_warnings = Vec::new();
+        let unmounted = resolve_mounts(
+            conn,
+            &mount_requests,
+            &mut outcomes,
+            &mut warnings,
+            &mut replaced_warnings,
+            &mut || batch.next_mount(),
+        )
         .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {
@@ -4437,7 +4456,7 @@ pub mod ops {
             store.keep(session_id, ImportSession { pending: still_open, outcomes });
         }
 
-        Ok(ResolveResult { resolved_count, unresolved, warnings })
+        Ok(ResolveResult { resolved_count, unresolved, warnings, replaced_warnings })
     }
 
     #[cfg(test)]
