@@ -1,6 +1,7 @@
 pub mod accessories;
 pub mod appearance;
 pub mod backups;
+pub mod bulk_edit;
 pub mod databases;
 pub mod documents;
 pub mod entries;

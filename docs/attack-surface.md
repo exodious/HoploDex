@@ -174,6 +174,14 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `delete_storage_location` refuse while a policy lists the location alone,
     and otherwise delete only after every record there has moved, in one transaction?
     Is no location name or note ever put in a log line?
+  - Do the bulk edit commands (035: `preview_bulk_edit`, `apply_bulk_edit`, `restore_bulk_edit`, all scoped) check every argument in Rust:
+    a list of 1 to `review::MAX_RECORDS` records, each checked to exist before any is changed,
+    and a list of fields of a closed set of 14, each named at most once, with an unknown field or a value of the wrong type refused when the request is read?
+    Does each value get the edit form's checks (`check_firearm_save`, `check_accessory_save`: lengths, dates, the type's fields, the action list, identity),
+    does a write set only the ticked columns and `updated_at`,
+    and does `restore_bulk_edit` write only columns of that closed set back, to records it has checked exist and that are named once, after the same form checks on the values the page sends, so that a compromised page can do no more with it than with the forms?
+    Does `preview_bulk_edit` write nothing, since it runs the same pass in a savepoint it rolls back?
+    Is no value, name or count ever put in a log line?
   - Are the restore commands of 031 (`choose_restore_backup_file`, `open_restore_source`, `close_restore_sources`,
     `list_restore_deleted`, `compare_restore`, `get_restore_thumbnail`, `apply_restore`) all scoped,
     none in `UNSCOPED_COMMANDS`, each acting only in the session the request names?
