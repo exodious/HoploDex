@@ -96,10 +96,12 @@ export function countLine(counts: BulkEditCounts, selected: number): string[] {
   const left = leftOutText(counts.leftOut);
   lines.push([first, unchanged.trim(), left].filter(Boolean).join(" "));
   for (const item of counts.notApplicable) {
+    const has = fieldApplies(item.field, "firearm") ? "firearms" : "accessories";
+    const lacking = has === "firearms" ? ["accessory", "accessories"] : ["firearm", "firearms"];
     lines.push(
-      `${FIELD_LABELS[item.field]} doesn't apply to ${plural(item.count, "selected record", "selected records")}, which keep${
-        item.count === 1 ? "s" : ""
-      } it as it is.`,
+      `${FIELD_LABELS[item.field]} applies to ${has} only; ${plural(item.count, lacking[0], lacking[1])} ${
+        item.count === 1 ? "is" : "are"
+      } left out.`,
     );
   }
   for (const item of counts.clearing) {

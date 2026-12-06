@@ -4,7 +4,7 @@
 
 **Input**: [spec.md](spec.md) (GitHub issue #362)
 
-**Open with the owner**: FR-011 (what a Type change does to a recorded Action, Barrel length and Capacity), FR-012 (Caliber and Cartridge in one dialog) and FR-013 (Make and Model on accessories). Everything else is built meanwhile; each of the three has an interim behavior in [research.md](research.md) §6 to §8 that the answer confirms or changes in one place.
+**Answered by the owner**: FR-011 (what a Type change does to a recorded Action, Barrel length and Capacity), FR-012 (Caliber and Cartridge in one dialog) and FR-013 (Make and Model on accessories) were answered as choices 13 to 15 ("1 recommended"), and choice 16 (speed of an edit of a searchable field) as "2 recommended"; [research.md](research.md) §6 to §9 record how each is built.
 
 ## Summary
 
@@ -35,7 +35,7 @@ Add **Edit…** to the selection bar. It opens one dialog whose fields are each 
 - **I. Code quality**: no new dependency or layer. The form's checks are extracted, not copied, so the form and the bulk edit share them. Pass.
 - **II. Testing**: each scenario has a test on real persistence (Test Levels). Pass.
 - **III. UI consistency**: the shared dialog, form grid, checkbox, select and entry fields; the one Enter rule; the dialog is the confirmation as Move to location's is, with a count line and Undo. Pass.
-- **IV. Performance**: counts and apply are measured at 10,000 records (SC-004). The work is one pass over the records with the form's own queries; if it exceeds the budget the plan batches the per-record queries (research §9) before the PR. Pass, pending the measurement.
+- **IV. Performance**: counts and apply are measured at 10,000 records (SC-004). The work is one pass over the records with the form's own queries; if it exceeds the budget the plan batches the per-record queries (research §9) before the PR. Pass: measured at 10,000 records (research.md §9), with the owner's choice 16 A for fields the search index holds.
 - **V. Privacy and data handling**: nothing leaves the device and nothing new is stored; log lines hold no values or counts (FR-016). Pass.
 
 Re-checked after design: unchanged.
@@ -70,7 +70,7 @@ src-tauri/src/
 ├── commands/bulk_edit.rs                         (new: preview, apply, restore)
 ├── commands/{firearms,accessories}.rs            (the form's checks split out of update_*_excusing)
 ├── commands/mod.rs, commands_list.rs, main.rs    (registration)
-src-tauri/tests/bulk_edit_test.rs, integration.rs, budget_test.rs
+src-tauri/tests/bulk_edit_test.rs, integration.rs, performance_test.rs
 src/features/bulkEdit/                            (new: dialog, service, types, words)
 src/features/browse/SelectionBar.tsx              (Edit… and its result)
 e2e/{specs/browse-search.e2e.ts, screenshots/screens.e2e.ts}

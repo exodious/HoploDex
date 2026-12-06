@@ -30,11 +30,17 @@ describe("bulk edit words (035 FR-007, FR-008)", () => {
     const counts: BulkEditCounts = {
       ...none,
       changing: 1,
-      notApplicable: [{ field: "condition", count: 1 }],
+      notApplicable: [
+        { field: "condition", count: 1 },
+        { field: "accessoryKindId", count: 2 },
+        { field: "condition", count: 2 },
+      ],
       clearing: [{ field: "finish", count: 1 }],
     };
     expect(countLine(counts, 2).slice(1)).toEqual([
-      "Condition doesn't apply to 1 selected record, which keeps it as it is.",
+      "Condition applies to firearms only; 1 accessory is left out.",
+      "Kind applies to accessories only; 2 firearms are left out.",
+      "Condition applies to firearms only; 2 accessories are left out.",
       "Clears Finish on 1 record that has one.",
     ]);
   });
