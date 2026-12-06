@@ -74,6 +74,12 @@ function writtenCounts(
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
+/** The bar sits at the end of a body that scrolls, so it is brought into view
+ * when it appears (037 FR-015). */
+function reveal(node: HTMLElement | null) {
+  node?.scrollIntoView?.({ block: "nearest" });
+}
+
 /** Where an export goes: spreadsheet files, or a new HoploDex database (037 FR-001). */
 type Destination = "spreadsheet" | "database";
 
@@ -625,11 +631,13 @@ function ExportForm({
         )}
 
         {exporting && (
-          <ProgressBar
-            eventName={toDatabase ? "export_database:progress" : "export_collection:progress"}
-            label="Export progress"
-            unit={toDatabase ? "records" : "rows"}
-          />
+          <div ref={reveal}>
+            <ProgressBar
+              eventName={toDatabase ? "export_database:progress" : "export_collection:progress"}
+              label="Export progress"
+              unit={toDatabase ? "records" : "rows"}
+            />
+          </div>
         )}
         {error && (
           <p className="hd-banner hd-banner--error" role="alert">

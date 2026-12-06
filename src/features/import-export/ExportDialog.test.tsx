@@ -1048,3 +1048,32 @@ describe("ExportDialog to a new database (037)", () => {
     ).toBeInTheDocument();
   });
 });
+
+describe("ExportDialog progress in view (037 FR-015)", () => {
+  it.each(["Spreadsheet files", "A new HoploDex database"])(
+    "scrolls the progress bar into view when an export to %s starts",
+    async (destination) => {
+      const user = userEvent.setup();
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+      const running = new Promise<never>(() => {});
+      vi.mocked(importExportService.exportCollection).mockReturnValue(running);
+      vi.mocked(importExportService.exportToNewDatabase).mockReturnValue(running);
+      await renderDialog();
+      await user.click(screen.getByRole("radio", { name: destination }));
+      if (destination === "A new HoploDex database") {
+        await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+        await chooseDatabaseFolder(user, "/tmp/a");
+      } else {
+        await chooseFolder(user, "/tmp/a");
+      }
+      scrolled.mockClear();
+
+      await user.click(screen.getByRole("button", { name: "Export" }));
+
+      const bar = screen.getByRole("progressbar", { name: "Export progress" });
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      expect(scrolled.mock.contexts[0]).toContainElement(bar);
+      scrolled.mockRestore();
+    },
+  );
+});
