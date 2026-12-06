@@ -470,7 +470,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     the mounts (`mounts::MAX_MOUNT_DEPTH` keeps each chain walk to 16 steps),
     the conflicts' mounted lists (each record's made once), the sheet pass's spelling vote (`SheetSpellings`, linear),
     each loop asking `is_canceled`, except a stopped resolution's mounts,
-    which are made for the rows saved so far (issue #249) and bounded by them?
+    which are made for the rows saved so far (issue #249),
+    with the mounts by label those rows move (038, `rename_labels`), and bounded by the import's rows?
   - Are amounts and dates, imported or sent by the page, bounded so the collection's totals can't overflow (#67,
     `saturating_total`)?
     Are 023's `value_updated` and `last_verified` cells read and checked as the other date columns are,
@@ -479,6 +480,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     make an import overwrite a record it doesn't match, or bind a mount to the wrong record?
     Can a row of one table take or overwrite a record of another kind through its `record_id`,
     a policy's included (`import_matching::find_by_record_id`, 016)?
+  - (integrity) Can a `label` (038) bind a mount to anything but the one row of this import that carries it:
+    a label two rows share, a failed row's, or text that is a record ID?
+    When a resolution adds a labelled row as a duplicate and the mounts by its label are made again,
+    does only a record still where the import left it move (the same `uid` and host),
+    and never one a conflict row overwrote?
   - (integrity) Can a policy row (016) get past a rule the policy form enforces:
     the text and amount bounds, an end date after the start, a name no other policy has,
     at most one blanket policy in force on any day?
