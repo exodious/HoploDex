@@ -72,9 +72,9 @@
 
 **Independent test**: mark some, leave, return and Resume; lock, unlock and start again.
 
-- [X] T021 [P] [US3] Write the Vitest in `src/features/audit/AuditPage.test.tsx`, `CollectionPage.test.tsx` and `AppShell.test.tsx` (036 US3-1 to US3-3, US3-5, US3-6, FR-004, FR-008), failing first: after **Close** or another page the button reads **Resume audit** with **Start over**; Resume shows the same step with the same marks; Start over replaces the run from the current list; a record opened from a step and returned from shows the same step; the record page's own back link and Esc return to the list with its scroll; records verified today are passed over on a new run
+- [X] T021 [P] [US3] Write the Vitest (036 US3-1 to US3-3, US3-5, US3-6, FR-004, FR-008), failing first: in `src/features/audit/AuditButton.test.tsx`, a held run makes the button read **Resume audit** with **Start over**, and **Start over** with nothing to start from keeps the run; in `src/features/app/AppShell.test.tsx`, Esc returns to the list, **Resume audit** shows the same step, and a page opened from a step returns to it; in `auditRun.test.ts`, records verified today are passed over on a new run
 - [X] T022 [US3] Implement the button's held state in `CollectionPage.tsx` and `AccessoriesPage.tsx` (**Resume audit** and ghost **Start over**, contracts/ui-audit.md §1) and make the shell's `open` keep the audit route's trail entry so back from a record lands on the step; check `Close`, Esc and the back link share `back.go`
-- [X] T023 [US3] E2E: in `e2e/specs/locking.e2e.ts` add one test under a `describe("036 US3 - Leave part way and come back")`: start an audit, mark two, lock and unlock, and see **Audit** (not **Resume audit**) with the two marked firearms passed over on a new run (036 US3-4, FR-004)
+- [X] T023 [US3] E2E: in `e2e/specs/locking.e2e.ts` add one test, `036 US3-4`, to the `003 US6` describe, whose setup it shares: start an audit over three firearms, mark two, lock and unlock, and see **Audit** (not **Resume audit**) with the new run standing at the third (036 US3-4, FR-004)
 
 **Checkpoint**: an audit survives leaving a page and is forgotten on a lock.
 

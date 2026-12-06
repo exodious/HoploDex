@@ -1515,7 +1515,11 @@ describe("the audit in the shell", () => {
 
   it("drops a record page's revert once a backup has been restored over it", async () => {
     const user = userEvent.setup();
-    renderShell();
+    const marked = { ...summary, verifiedOn: "2026-12-06" };
+    renderShell({
+      ...collection,
+      firearmsById: new Map([...collection.firearmsById, [marked.id, marked]]),
+    });
     await openColt(user);
     await user.click(screen.getByRole("button", { name: "Mark Colt Python verified" }));
     await screen.findByRole("button", { name: /^Revert Last verified/ });
