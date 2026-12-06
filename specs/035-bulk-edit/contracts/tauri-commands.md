@@ -51,4 +51,4 @@ interface BulkEditOutput extends BulkEditPreview {
 
 ## `restore_bulk_edit(input: { changes: {record, previous}[] }) -> { restoredCount: number }`
 
-Writes each change's `previous` values, for exactly those records, in one step. The records must be within 1 to `MAX_RECORDS`; each record is checked to exist before any is changed (`NOT_FOUND`). A value for a field the record's kind lacks is ignored. No form rule is re-checked.
+Writes each change's `previous` values, for exactly those records, in one step. The records must be within 1 to `MAX_RECORDS`; each record is checked to exist before any is changed (`NOT_FOUND`). A value for a field the record's kind lacks is ignored. Each record is checked as the form would save it with those values put back (its own stored values excused), a record or a field named twice is a `VALIDATION_ERROR`, and any refusal changes nothing.

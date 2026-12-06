@@ -30,9 +30,9 @@
 
 ## 5. Undo
 
-**Decision**: apply returns, for each record it changed, `previous`: a list of `FieldChange` holding the value each ticked field (and each dependent a Type change cleared) had. `restore_bulk_edit` writes exactly those columns back, for exactly those records, in one atomic step, checking that each record exists first, as `restore_storage_locations` does. No form check is re-run: the values are ones the record held.
+**Decision**: apply returns, for each record it changed, `previous`: a list of `FieldChange` holding the value each ticked field (and each dependent a Type change cleared) had. `restore_bulk_edit` checks that each record exists and is named once, then checks each record as the form would save it with those values put back (the record's own stored values are excused, as in an edit), writes exactly those columns, and does so in one atomic step: a value the form would refuse, or a field named twice, refuses the whole Undo and changes nothing.
 
-**Rationale**: the pattern of 023 and 029; Undo must not be refused because a rule changed.
+**Rationale**: the pattern of 023 and 029. Unlike them, the values come from the page, which a compromised page could set to anything, so Undo writes no more than an edit would (a finding of the pull request's security review). A rule that changed since the edit, or another record that now clashes, can still refuse an Undo, with the form's message.
 
 ## 6. Type change and its dependents (FR-011, owner's 13 A)
 

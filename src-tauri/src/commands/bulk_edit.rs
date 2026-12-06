@@ -694,23 +694,56 @@ pub mod ops {
         Ok(out)
     }
 
-    /// 035 FR-010's Undo: each change's previous values, set again.
+    /// 035 FR-010's Undo: each change's previous values, set again. A page
+    /// names them, so each record is checked as the form would save it with
+    /// those values (a stored value the record already holds is excused, as in
+    /// an edit), and one that fails refuses the whole Undo.
     pub fn restore_bulk_edit(
         conn: &Connection,
         changes: &[BulkChange],
     ) -> Result<RestoreBulkEditOutput, CommandError> {
         check_count(changes.len())?;
+        let mut named = std::collections::HashSet::new();
+        if changes.iter().any(|c| !named.insert(c.record)) {
+            return Err(CommandError::new(
+                "VALIDATION_ERROR",
+                "A record is named twice.".to_string(),
+            ));
+        }
         let records: Vec<RecordRef> = changes.iter().map(|c| c.record).collect();
-        load(conn, &records)?;
+        let rows = load(conn, &records)?;
         crate::services::mounts::atomically(conn, || {
-            for change in changes {
-                let values: Vec<FieldChange> = change
-                    .previous
-                    .iter()
-                    .filter(|v| v.applies_to(change.record))
-                    .cloned()
-                    .collect();
-                write(conn, change.record, &values)?;
+            for (change, row) in changes.iter().zip(&rows) {
+                let mut keys = std::collections::HashSet::new();
+                if change.previous.iter().any(|v| !keys.insert(v.key())) {
+                    return Err(CommandError::new(
+                        "VALIDATION_ERROR",
+                        "A field is named twice.".to_string(),
+                    ));
+                }
+                let values: Vec<&FieldChange> =
+                    change.previous.iter().filter(|v| v.applies_to(change.record)).collect();
+                let settled: Vec<FieldChange> = match row {
+                    Row::Firearm(f) => {
+                        let mut next = FirearmInput::from(f.as_ref());
+                        for value in &values {
+                            set_on_firearm(&mut next, value);
+                        }
+                        let next = next.normalized();
+                        firearm_ops::check_firearm_save(conn, f.id, &next, Some(f), true)?;
+                        values.iter().map(|v| firearm_value(&next, v)).collect()
+                    }
+                    Row::Accessory(a) => {
+                        let mut next = AccessoryInput::from(a.as_ref());
+                        for value in &values {
+                            set_on_accessory(&mut next, value);
+                        }
+                        let next = next.normalized();
+                        accessory_ops::check_accessory_save(conn, &next, Some(a))?;
+                        values.iter().map(|v| accessory_value(&next, v)).collect()
+                    }
+                };
+                write(conn, change.record, &settled)?;
             }
             Ok(())
         })?;

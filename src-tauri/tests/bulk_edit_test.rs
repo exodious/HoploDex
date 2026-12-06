@@ -504,3 +504,30 @@ fn every_result_is_the_edit_form_s() {
         }
     }
 }
+
+/// What a page sends to Undo is checked as the form would check it (035 FR-010).
+#[test]
+fn undo_refuses_values_the_form_would_refuse_and_changes_nothing() {
+    let db = TestDb::new();
+    let (a, b) = (add(&db, "A1", |_| {}), add(&db, "B1", |_| {}));
+    let ok = BulkChange {
+        record: a,
+        previous: fields(json!([{ "field": "finish", "value": "Matte" }])),
+    };
+    let refused = [
+        json!([{ "field": "make", "value": "M".repeat(101) }]),
+        json!([{ "field": "acquisitionDate", "value": "not-a-date" }]),
+        json!([{ "field": "finish", "value": "x".repeat(201) }]),
+        json!([{ "field": "caliber", "value": null }]),
+        json!([{ "field": "finish", "value": "A" }, { "field": "finish", "value": "B" }]),
+    ];
+    for previous in refused {
+        let bad = BulkChange { record: b, previous: fields(previous.clone()) };
+        let err = ops::restore_bulk_edit(&db.conn, &[ok.clone(), bad]).unwrap_err();
+        assert_eq!(err.code, "VALIDATION_ERROR", "{previous}");
+        // The valid change before it was rolled back with it.
+        assert_eq!(column(&db, a, "finish"), Value::Null, "{previous}");
+    }
+    let twice = [ok.clone(), ok];
+    assert_eq!(ops::restore_bulk_edit(&db.conn, &twice).unwrap_err().code, "VALIDATION_ERROR");
+}
