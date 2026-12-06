@@ -1436,6 +1436,34 @@ describe("Screenshots: the import report with mount warnings", () => {
   });
 });
 
+// specs/038-import-links: rows linked by a label, and the three label
+// warnings, in a report long enough to scroll.
+describe("Screenshots: the import report with label warnings", () => {
+  it("keeps the counts readable above the warnings", async () => {
+    await goTo("Collection");
+    await chooseTheme("Light");
+    const samples = path.join(
+      path.dirname(process.env.HOPLODEX_E2E_CONFIG_HOME!),
+      "import-samples",
+    );
+    await clickButton("Import");
+    await chooseImportFiles(
+      path.join(samples, "import-label-firearms.csv"),
+      path.join(samples, "import-label-accessories.csv"),
+    );
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    await settle();
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`134-import-report-labels-${theme.toLowerCase()}`);
+      await shot(`135-import-report-labels-whole-${theme.toLowerCase()}`, { fullPage: true });
+    }
+    await closeDialog();
+    await chooseTheme("Light");
+  });
+});
+
 // specs/018-import-dates-and-sheets: the import report naming a sheet it
 // skipped and a row whose written date could be read two ways, in both
 // themes, with the report left open.

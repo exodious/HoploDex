@@ -553,10 +553,9 @@ describe("038 US1 - Mount a new accessory on a new firearm with a word", () => {
         label: "pistol1",
       })}\n`,
     );
-    for (const [model, mountedOn] of [
-      ["O1", "pistol1"],
-      ["O2", "pistl1"],
-    ]) {
+    // Enough misspelled labels to make the report longer than the dialog.
+    const misspelled = Array.from({ length: 12 }, (_, i) => [`O${i + 2}`, "pistl1"]);
+    for (const [model, mountedOn] of [["O1", "pistol1"], ...misspelled]) {
       fs.appendFileSync(
         accessories,
         `${templateLine(accessoryHeader, {
@@ -572,8 +571,15 @@ describe("038 US1 - Mount a new accessory on a new firearm with a word", () => {
     await chooseImportFiles(firearms, accessories);
     await clickButton("Import");
     await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
-    expect(await tally("added")).toBe(3);
+    expect(await tally("added")).toBe(14);
     expect(await tally("failed")).toBe(0);
+    // The long report scrolls; it doesn't squeeze the counts.
+    expect(
+      await browser.execute(() => {
+        const box = document.querySelector(".hd-tally")!;
+        return box.scrollHeight - box.clientHeight;
+      }),
+    ).toBeLessThanOrEqual(1);
     expect(await $("body").getText()).toContain(
       "Mounted on pistl1: it isn't a record ID, and no row of this import has this label.",
     );

@@ -9,12 +9,12 @@
 A firearm or accessory table of an import may have an optional `label` column. An accessory's (or a firearm's) `mounted_on` that isn't a record ID is looked up among the labels of this import's rows, and the record is mounted on the one row that has it; no row, a failed row, or several rows is a warning and the record is saved unmounted. The blank spreadsheet gets the column, last, in both tables, and its `record_id` and `mounted_on` notes describe linking by label. Export, the schema and every limit are unchanged.
 
 - **Backend.** `spreadsheet.rs` reads `label` into `RawImportRow` and `RawAccessoryRow` (`IMPORT_ONLY_COLUMNS`, research.md §5). `import_export.rs` records each firearm and accessory row's label beside `land` (`Run::note_label`), keeps the labels with `outcomes` in one `Outcomes` struct that `resolve_mounts` and the stored `ImportSession` take, and `resolve_mounts` looks a non-ID `mounted_on` up there (research.md §2, §4, §6). `import_template.rs` adds the column and the notes.
-- **Frontend.** None: the warnings are text in the report the import dialog already shows.
+- **Frontend.** `ResolveResult.replacedWarnings` (`types.ts`) names the warnings a mount made again replaces, and `ImportDialog.tsx` drops them before it appends the new ones (FR-010). The label warnings themselves are text in the report the dialog already shows. `.hd-tally` stops shrinking so a long report doesn't squeeze the counts (`importExport.css`).
 - **Docs.** 006's and 015's contracts and 015's spec get `_Amended by_` notes; `docs/architecture` is checked for the import description.
 
 ## Technical Context
 
-**Language/Version**: Rust (stable, edition per `src-tauri/Cargo.toml`); no TypeScript change beyond the E2E and screenshots
+**Language/Version**: Rust (stable, edition per `src-tauri/Cargo.toml`); TypeScript only for `replacedWarnings` in the import dialog (see Frontend)
 
 **Primary Dependencies**: none new (`std::collections::HashMap`)
 

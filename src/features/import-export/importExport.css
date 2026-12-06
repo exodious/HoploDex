@@ -53,6 +53,8 @@
   border: 1px solid var(--rule);
   border-radius: var(--radius-md);
   overflow: hidden;
+  /* A long report must not squeeze the counts to a line (038). */
+  flex-shrink: 0;
 }
 
 .hd-tally__item {
