@@ -27,6 +27,19 @@ vi.mock("../locations/storageLocationService", () => ({
   updateStorageLocation: vi.fn(),
 }));
 
+const previewBulkEdit = vi.fn();
+const applyBulkEdit = vi.fn();
+const restoreBulkEdit = vi.fn();
+vi.mock("../bulkEdit/bulkEditService", () => ({
+  previewBulkEdit: (_scope: unknown, input: unknown) => previewBulkEdit(input),
+  applyBulkEdit: (_scope: unknown, input: unknown) => applyBulkEdit(input),
+  restoreBulkEdit: (_scope: unknown, changes: unknown) => restoreBulkEdit(changes),
+}));
+vi.mock("../firearms/firearmsService", () => ({
+  settleEntry: vi.fn(),
+  suggestEntries: vi.fn(async () => []),
+}));
+
 const rifle: RecordRef = { kind: "firearm", id: 1 };
 const pistol: RecordRef = { kind: "firearm", id: 2 };
 const sold: RecordRef = { kind: "firearm", id: 3 };
@@ -335,5 +348,78 @@ describe("SelectionBar Move to location (029 FR-005)", () => {
   it("is disabled when only disposed records are selected", () => {
     setupMove([sold]);
     expect(screen.getByRole("button", { name: "Move to location…" })).toBeDisabled();
+  });
+});
+
+// 035 FR-001, FR-009, FR-010: "Edit…", its result and its Undo.
+describe("SelectionBar Edit (035 FR-001, FR-009, FR-010)", () => {
+  const counts = { changing: 2, unchanged: 0, leftOut: [], notApplicable: [], clearing: [] };
+  const collection = {
+    firearmsById: new Map(),
+    accessoriesById: new Map(),
+    firearmTypes: { types: [] },
+    actionTypes: { actions: [], allowedByFirearmType: {} },
+    accessoryKinds: { kinds: [] },
+    refresh: vi.fn(),
+  } as unknown as CollectionState;
+
+  beforeEach(() => {
+    previewBulkEdit.mockReset().mockResolvedValue(counts);
+    applyBulkEdit.mockReset().mockResolvedValue({
+      ...counts,
+      changes: [{ record: rifle, previous: [{ field: "finish", value: null }] }],
+    });
+    restoreBulkEdit.mockReset().mockResolvedValue({ restoredCount: 2 });
+  });
+
+  function Live({ disposed = false }: { disposed?: boolean }) {
+    const selection = useSelection(listed);
+    useEffect(() => {
+      selection.toggle(rifle, true);
+      selection.toggle(pistol, true);
+    }, []); // eslint-disable-line react-hooks/exhaustive-deps
+    return (
+      <CollectionContext.Provider value={collection}>
+        <ToastProvider>
+          <SelectionBar
+            selection={selection}
+            listed={listed}
+            isDisposed={() => disposed}
+            onChanged={vi.fn()}
+          />
+        </ToastProvider>
+      </CollectionContext.Provider>
+    );
+  }
+
+  it("edits the chosen records, reports the result, hands focus to Undo and puts the values back", async () => {
+    const user = userEvent.setup();
+    render(<Live />);
+    await user.click(await screen.findByRole("button", { name: "Edit…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Change finish" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Finish" }), "Blued");
+    await user.click(await within(dialog).findByRole("button", { name: "Apply to 2 firearms" }));
+
+    expect(applyBulkEdit).toHaveBeenCalledWith({
+      records: [rifle, pistol],
+      fields: [{ field: "finish", value: "Blued" }],
+    });
+    const undo = await screen.findByRole("button", { name: "Undo" });
+    await waitFor(() => expect(undo).toHaveFocus());
+    expect(screen.getByRole("region", { name: "Selection" })).toHaveTextContent(
+      "Changed Finish on 2 records.",
+    );
+
+    await user.click(undo);
+    expect(restoreBulkEdit).toHaveBeenCalledWith([
+      { record: rifle, previous: [{ field: "finish", value: null }] },
+    ]);
+    expect(await screen.findByText("Undone.")).toBeInTheDocument();
+  });
+
+  it("is disabled when only disposed records are selected", async () => {
+    render(<Live disposed />);
+    expect(await screen.findByRole("button", { name: "Edit…" })).toBeDisabled();
   });
 });

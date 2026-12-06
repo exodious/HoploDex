@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, useToast } from "../../components";
 import { placeFocus } from "../../components/placeFocus";
 import { CommandFailure } from "../../services/tauriClient";
+import type { BulkEditOutput, FieldKey } from "../bulkEdit/types";
 import type { RecordRef } from "../mounts/types";
 import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
 import {
@@ -12,6 +13,9 @@ import { movedText } from "../locations/words";
 import { useStorageLocations } from "../app/collectionStore";
 import { markVerified, restoreVerified } from "../review/reviewService";
 import { useSessionScope } from "../session/sessionScope";
+import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
+import { restoreBulkEdit } from "../bulkEdit/bulkEditService";
+import { changedText } from "../bulkEdit/words";
 import { markedText } from "./reviewWords";
 import { selectedRecords, type Selection } from "./selection";
 
@@ -48,6 +52,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
   const { locations } = useStorageLocations();
   const [confirming, setConfirming] = useState<number | null>(null);
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const undoRef = useRef<HTMLButtonElement>(null);
@@ -104,6 +109,18 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     } finally {
       setBusy(false);
     }
+  }
+
+  /** 035 FR-009: the dialog applied the edit; it closes once Undo is enabled (#315). */
+  async function edited(out: BulkEditOutput, fields: FieldKey[]) {
+    selection.clear();
+    setResult({
+      text: changedText(fields, out),
+      undo: () => restoreBulkEdit(scope, out.changes),
+      undoFailure: "The records couldn't be put back.",
+    });
+    await onChanged();
+    setEditing(false);
   }
 
   async function undo(result: Result) {
@@ -167,6 +184,16 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
           >
             Move to location…
           </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="pencil"
+            disabled={busy || active.length === 0}
+            title={active.length === 0 ? "Only disposed records are selected" : undefined}
+            onClick={() => setEditing(true)}
+          >
+            Edit…
+          </Button>
           {count < listed.length && (
             <Button size="sm" variant="secondary" onClick={selection.selectAll}>
               Select all {listed.length}
@@ -195,6 +222,13 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
         onOpenChange={(open) => !open && setMoving(false)}
         chosen={chosen}
         onMove={move}
+        returnFocusTo={toUndo}
+      />
+      <BulkEditDialog
+        open={editing}
+        onOpenChange={(open) => !open && setEditing(false)}
+        chosen={chosen}
+        onApplied={edited}
         returnFocusTo={toUndo}
       />
       {shown && (

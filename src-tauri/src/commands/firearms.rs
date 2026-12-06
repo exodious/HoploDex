@@ -820,6 +820,26 @@ pub mod ops {
         update_firearm_excusing(conn, id, input, confirmed_warnings, None)
     }
 
+    /// Every check a save of firearm `id` as `input` (already normalized) goes
+    /// through before it writes, against `stored` (the stored record, or the
+    /// one a restore excuses). The edit form's update and 035's bulk edit both
+    /// run it, so a bulk edit can't accept what the form refuses (035 research.md §1).
+    pub fn check_firearm_save(
+        conn: &Connection,
+        id: i64,
+        input: &FirearmInput,
+        stored: Option<&Firearm>,
+        confirmed_warnings: bool,
+    ) -> Result<(), CommandError> {
+        validate_firearm_input(input, stored)?;
+        check_fields_apply(conn, input)?;
+        check_registration_class(conn, input)?;
+        check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
+        check_uniqueness(conn, Some(id), input)?;
+        check_original_marks_warning(conn, Some(id), input, confirmed_warnings)?;
+        storage_locations::check_input(conn, input.storage_location_id)
+    }
+
     /// [`update_firearm`] where `excuse`, when given, is the record whose
     /// entry-text values the save is excused from the entry rules for, as the
     /// stored record's are: a restore passes the stored record with the
@@ -843,13 +863,7 @@ pub mod ops {
             )
             .optional()
             .map_err(CommandError::from_db)?;
-        validate_firearm_input(input, excuse.or(stored.as_ref()))?;
-        check_fields_apply(conn, input)?;
-        check_registration_class(conn, input)?;
-        check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
-        check_uniqueness(conn, Some(id), input)?;
-        check_original_marks_warning(conn, Some(id), input, confirmed_warnings)?;
-        storage_locations::check_input(conn, input.storage_location_id)?;
+        check_firearm_save(conn, id, input, excuse.or(stored.as_ref()), confirmed_warnings)?;
         // The row and its mount stand or fall together (006 research.md §8).
         mounts::atomically(conn, || {
             // A disposed record is in no mount (006 FR-014), and the status

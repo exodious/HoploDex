@@ -1,0 +1,15 @@
+/* 035 contracts/ui.md: one row per field, its checkbox then its control. */
+.hd-bulk-row {
+  display: grid;
+  grid-template-columns: 1.5rem minmax(0, 1fr);
+  gap: var(--hd-space-3, 0.75rem);
+  align-items: start;
+}
+.hd-bulk-summary {
+  border-top: 1px solid var(--hd-border, currentColor);
+  padding-top: var(--hd-space-3, 0.75rem);
+  min-height: 3rem;
+}
+.hd-bulk-summary__error {
+  color: var(--hd-danger, inherit);
+}
