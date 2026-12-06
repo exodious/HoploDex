@@ -47,7 +47,6 @@ pub struct ExportDatabaseResult {
     pub storage_locations: u64,
     pub photos: u64,
     pub documents: u64,
-    pub mounts: u64,
     pub unmounted: Vec<String>,
 }
 
@@ -74,6 +73,7 @@ pub mod ops {
     use crate::services::passphrase::new_passphrase_problem;
     use crate::services::passphrase_dialog::{self, Asked, Field, Request, Retry, Shape, Step};
     use crate::services::secure_delete;
+    use crate::session::operations::OperationGuard;
     use crate::session::{Session, SessionId};
 
     /// The new file while it is being made: removed, with anything SQLite
@@ -180,45 +180,49 @@ pub mod ops {
                     message: problem.to_owned(),
                 });
             }
-            // Only the new, empty database is made while the dialog is up; the
-            // copy runs once it has closed, so its progress can be seen.
-            created = Some(db::create_database(&path, &answer.passphrase, &machine.identity()));
+            // Registered before there is a file, so a lock, close or sleep
+            // stops it and the idle clock pauses meanwhile (037 FR-013,
+            // FR-015). Only the empty database is made while the dialog is up;
+            // the copy runs once it has closed, so its progress can be seen.
+            created = Some(session.operations().begin(OperationKind::Export, None).and_then(
+                |operation| {
+                    operation.set_stops_with_session();
+                    match db::create_database(&path, &answer.passphrase, &machine.identity()) {
+                        Ok(conn) => Ok((operation, conn)),
+                        Err(db::DbError::Io(err))
+                            if err.kind() == std::io::ErrorKind::PermissionDenied =>
+                        {
+                            Err(folder_error(path.parent().unwrap_or(&path), &err))
+                        }
+                        Err(err) => Err(CommandError::from(err).located_at(&path)),
+                    }
+                },
+            ));
             Step::Done
         });
-        let conn = match (asked, created) {
-            (Asked::Done, Some(Ok(conn))) => conn,
-            (Asked::Done, Some(Err(db::DbError::Io(err))))
-                if err.kind() == std::io::ErrorKind::PermissionDenied =>
-            {
-                return Err(folder_error(path.parent().unwrap_or(&path), &err));
-            }
-            (Asked::Done, Some(Err(err))) => return Err(CommandError::from(err).located_at(&path)),
+        let (operation, conn) = match (asked, created) {
+            (Asked::Done, Some(made)) => made?,
             _ => return Err(CommandError::passphrase_canceled()),
         };
+        // Declared after `operation`, so a half-made file goes before the
+        // operation ends and a close waiting on it never runs ahead.
         let mut new_file = NewFile { path: path.clone(), conn: Some(conn), keep: false };
         let target = new_file.conn.as_ref().expect("just made");
+        let open_path = session.open_path().unwrap_or_default();
 
-        // Registered, so a lock, close or sleep stops it and the idle clock
-        // pauses meanwhile (037 FR-013, FR-015).
-        let operation = session.operations().begin(OperationKind::Export, None)?;
         let today = crate::services::review_dates::day(crate::services::review_dates::today());
+        // The copy's errors are the new file's, so they pass through the read
+        // as its value: the open database is not blamed for them (037 FR-010).
         let copied = session
             .read(id, |source| {
-                export_db::copy(source, target, &records, &today, progress, &|| {
+                Ok(export_db::copy(source, target, &records, &today, progress, &|| {
                     operation.is_canceled()
-                })
+                }))
+            })?
+            .and_then(|copied| {
+                finish(machine, target, &path, &open_path, &operation).map(|()| copied)
             })
-            .and_then(|copied| finish(machine, target, &path).map(|()| copied));
-        let copied = match copied {
-            Ok(copied) => copied,
-            Err(err) => {
-                // The half-made file goes before the operation ends, so a lock
-                // waiting on it never runs ahead of the removal.
-                drop(new_file);
-                drop(operation);
-                return Err(err);
-            }
-        };
+            .map_err(|err| err.located_at(&path))?;
         new_file.keep = true;
         Ok(ExportDatabaseResult {
             path: path.to_string_lossy().into_owned(),
@@ -229,18 +233,20 @@ pub mod ops {
             storage_locations: copied.storage_locations,
             photos: copied.photos,
             documents: copied.documents,
-            mounts: copied.mounts,
             unmounted: copied.unmounted,
         })
     }
 
     /// Marks the new database not open on any computer, as a close does, and
-    /// lists it among the databases this computer has opened, with no passphrase
-    /// saved for it (037 FR-012).
+    /// lists it among the databases this computer has opened, below the open
+    /// one since it was never opened, with no passphrase saved for it
+    /// (037 FR-012). A stop that came by now leaves it unlisted.
     fn finish(
         machine: &MachineSettings,
         conn: &Connection,
         path: &Path,
+        open_path: &Path,
+        operation: &OperationGuard<'_>,
     ) -> Result<(), CommandError> {
         db::clear_open_marker(conn).map_err(CommandError::from_db)?;
         let (database_id, location): (String, String) = conn
@@ -251,6 +257,9 @@ pub mod ops {
                 |row| Ok((row.get(0)?, row.get(1)?)),
             )
             .map_err(CommandError::from_db)?;
+        if operation.is_canceled() {
+            return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
+        }
         let location = machine.backup_location(&database_id, &location);
         machine.touch_recent(
             path,
@@ -258,6 +267,7 @@ pub mod ops {
             &database_id,
             &backups::resolve_folder(path, location),
         );
+        machine.list_below(path, open_path);
         Ok(())
     }
 }

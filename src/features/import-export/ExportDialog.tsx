@@ -51,44 +51,31 @@ function scopeCounts(scope: ExportScope): string {
 }
 
 /** "49 firearms, 24 accessories, 5 insurance policies, 61 photos and 5
- * documents": policies only when the export wrote any (016 contracts/ui.md §1),
- * documents after the photos (025 FR-008). */
-function exportedCounts(result: ExportResult): string {
+ * documents": policies and storage locations only when the export wrote any
+ * (016 contracts/ui.md §1), documents after the photos (025 FR-008). */
+function writtenCounts(
+  firearms: number,
+  accessories: number,
+  policies: number,
+  storageLocations: number,
+  photos: number,
+  documents: number,
+): string {
   const parts = [
-    counted(result.exportedFirearmCount, "firearm", "firearms"),
-    counted(result.exportedAccessoryCount, "accessory", "accessories"),
-    ...(result.exportedPolicyCount > 0
-      ? [counted(result.exportedPolicyCount, "insurance policy", "insurance policies")]
+    counted(firearms, "firearm", "firearms"),
+    counted(accessories, "accessory", "accessories"),
+    ...(policies > 0 ? [counted(policies, "insurance policy", "insurance policies")] : []),
+    ...(storageLocations > 0
+      ? [counted(storageLocations, "storage location", "storage locations")]
       : []),
-    ...(result.exportedStorageLocationCount > 0
-      ? [counted(result.exportedStorageLocationCount, "storage location", "storage locations")]
-      : []),
-    counted(result.exportedPhotoCount, "photo", "photos"),
-    counted(result.exportedDocumentCount, "document", "documents"),
+    counted(photos, "photo", "photos"),
+    counted(documents, "document", "documents"),
   ];
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
 
 /** Where an export goes: spreadsheet files, or a new HoploDex database (037 FR-001). */
 type Destination = "spreadsheet" | "database";
-
-/** "49 firearms, 24 accessories, 5 insurance policies, 2 storage locations, 61
- * photos and 5 documents", as `exportedCounts` words a spreadsheet export's (037 FR-012). */
-function databaseCounts(result: ExportDatabaseResult): string {
-  const parts = [
-    counted(result.firearms, "firearm", "firearms"),
-    counted(result.accessories, "accessory", "accessories"),
-    ...(result.policies > 0
-      ? [counted(result.policies, "insurance policy", "insurance policies")]
-      : []),
-    ...(result.storageLocations > 0
-      ? [counted(result.storageLocations, "storage location", "storage locations")]
-      : []),
-    counted(result.photos, "photo", "photos"),
-    counted(result.documents, "document", "documents"),
-  ];
-  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
-}
 
 /** A scope's counts and disclosure once read, `unknown` when reading them
  * failed (the note then names everything rather than leave it out), and
@@ -383,7 +370,16 @@ function ExportForm({
           <div className="hd-outcome" role="status">
             <Icon name="check" size={22} />
             <p className="hd-outcome__headline">
-              Exported {databaseCounts(databaseResult)} to “{databaseResult.name}”.
+              Exported{" "}
+              {writtenCounts(
+                databaseResult.firearms,
+                databaseResult.accessories,
+                databaseResult.policies,
+                databaseResult.storageLocations,
+                databaseResult.photos,
+                databaseResult.documents,
+              )}{" "}
+              to “{databaseResult.name}”.
             </p>
           </div>
           <dl className="hd-paths">
@@ -425,7 +421,18 @@ function ExportForm({
         <div className="hd-dialog__body">
           <div className="hd-outcome" role="status">
             <Icon name="check" size={22} />
-            <p className="hd-outcome__headline">Exported {exportedCounts(result)}.</p>
+            <p className="hd-outcome__headline">
+              Exported{" "}
+              {writtenCounts(
+                result.exportedFirearmCount,
+                result.exportedAccessoryCount,
+                result.exportedPolicyCount,
+                result.exportedStorageLocationCount,
+                result.exportedPhotoCount,
+                result.exportedDocumentCount,
+              )}
+              .
+            </p>
           </div>
           <dl className="hd-paths">
             <div>

@@ -329,7 +329,8 @@ impl Run<'_> {
             if self.mode.snaps() {
                 snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
             }
-            if plan.public.nickname_taken {
+            // An export's clash is a disposed firearm's name, which it keeps.
+            if plan.public.nickname_taken && !matches!(self.mode, RunMode::Export) {
                 answers.nickname = Some(String::new());
                 notes.push(format!(
                     "{}: its nickname is used by another firearm here, so it arrives without one.",
@@ -505,7 +506,15 @@ impl Run<'_> {
     fn unmounted(&mut self, public: &RestoreComparison, label: &str) {
         for note in &public.notes {
             if note.starts_with("It was mounted on ") {
-                self.check.unmounted.push(format!("{label}: {note} It arrives unmounted."));
+                let why = if matches!(self.mode, RunMode::Export) {
+                    note.replace(
+                        "is no longer in the collection.",
+                        "was not among the records exported. It is unmounted in the new database.",
+                    )
+                } else {
+                    format!("{note} It arrives unmounted.")
+                };
+                self.check.unmounted.push(format!("{label}: {why}"));
             }
         }
     }

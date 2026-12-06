@@ -427,6 +427,18 @@ impl MachineSettings {
         });
     }
 
+    /// Moves the entry of `path` to just below that of `above`, for a database
+    /// listed without having been opened (037 FR-012).
+    pub fn list_below(&self, path: &Path, above: &Path) {
+        self.update(|file| {
+            let recent = &mut file.recent_databases;
+            let Some(at) = recent.iter().position(|entry| entry.path == path) else { return };
+            let entry = recent.remove(at);
+            let below = recent.iter().position(|entry| entry.path == above);
+            recent.insert(below.map_or(recent.len(), |above| above + 1), entry);
+        });
+    }
+
     /// Records where the backups of the database at `path` now go, after
     /// its backup location was saved (003 research.md §8, §11). Nothing happens
     /// when `path` isn't in the list.

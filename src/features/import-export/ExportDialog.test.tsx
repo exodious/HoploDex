@@ -930,7 +930,6 @@ describe("ExportDialog to a new database (037)", () => {
     storageLocations: 0,
     photos: 4,
     documents: 1,
-    mounts: 1,
     unmounted: [],
   };
 

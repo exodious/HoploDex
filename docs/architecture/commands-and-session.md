@@ -193,13 +193,17 @@ is scoped. `export_to_new_database` takes the folder pick (`PickKind::DatabaseFo
 held under the session, used up by an export that finishes), checks the name and folder
 as Create does, works out the records with `export_records` (the spreadsheet export's
 scope), checks the room, and asks for the new passphrase in the native dialog, bound
-to the open database. Inside the dialog it only makes the empty database
-(`db::create_database`), so the copy's progress shows once it has closed. The copy is
+to the open database. Inside the dialog it only registers the operation `Export` and
+makes the empty database (`db::create_database`), so the copy's progress shows once it
+has closed. The copy is
 `services/export_db.rs`: the scope's storage locations are made with their identifiers,
 then 032's `apply::run` runs the other way round (the open database read, the new one
-saved) in `RunMode::Export`, which saves like an apply and snaps no spelling. It runs in
-`Session::read` as the operation `Export`, so a lock waits for it and a sleep stops it.
-The new database never becomes the open one: its open marker is cleared, it is listed in
-the recent databases with no passphrase saved, and the connection is dropped. Any
-failure removes the file and what SQLite keeps beside it. See
+saved) in `RunMode::Export`, which saves like an apply, snaps no spelling and keeps
+every nickname. It runs in `Session::read`, and the operation is marked
+`set_stops_with_session`, so a lock, close, switch, quit or sleep stops it rather than
+waiting for the copy. Lifecycle paths signal that before anything that waits for the
+session. The copy's errors name the new file and never mark the open database's storage
+lost. The new database never becomes the open one: its open marker is cleared, it is
+listed in the recent databases below the open one with no passphrase saved, and the
+connection is dropped. Any stop or failure removes the file and what SQLite keeps beside it. See
 [specs/037-export-database/research.md](../../specs/037-export-database/research.md).

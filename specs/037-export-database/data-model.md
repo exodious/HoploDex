@@ -13,7 +13,7 @@ No table, column or migration changes. The shapes are the wire's and the backend
 
 ## ExportDatabaseResult (backend to page)
 
-`path`, `name`, `firearms`, `accessories`, `policies`, `storageLocations`, `photos`, `documents`, `mounts` (counts of what was written) and `unmounted`, one line per item that arrived unmounted, with why. No record's content, only labels the page already shows.
+`path`, `name`, `firearms`, `accessories`, `policies`, `storageLocations`, `photos`, `documents` (counts of what was written) and `unmounted`, one line per item that arrived unmounted, with why. No record's content, only labels the page already shows.
 
 ## What the new database holds
 

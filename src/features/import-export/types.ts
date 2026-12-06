@@ -42,7 +42,6 @@ export interface ExportDatabaseResult {
   storageLocations: number;
   photos: number;
   documents: number;
-  mounts: number;
   /** Each item that arrived unmounted, with why (037 FR-009). */
   unmounted: string[];
 }

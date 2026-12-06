@@ -25,7 +25,6 @@ pub struct Copied {
     pub storage_locations: u64,
     pub photos: u64,
     pub documents: u64,
-    pub mounts: u64,
     /// Each item that arrived unmounted, with why (037 FR-009).
     pub unmounted: Vec<String>,
 }
@@ -93,12 +92,12 @@ pub fn copy(
     let total = choices.len();
     let storage_locations = copy_locations(source, target, &records.storage_location_ids)?;
     // shortcut: `run` asks `cancel` twice per record (before it plans and before it saves), so
-    // that halved count is the records done; upgrade to a progress argument if it ever asks differently.
+    // the asks before this one, halved, are the records done; upgrade to a progress argument if it ever asks differently.
     let asked = Cell::new(0usize);
     let ran =
         run(target, source, &choices, &ImportAnswers::default(), RunMode::Export, today, &|| {
             asked.set(asked.get() + 1);
-            progress((asked.get() / 2).min(total), total);
+            progress((asked.get() - 1) / 2, total);
             cancel()
         })
         .map_err(|err| {
@@ -108,7 +107,9 @@ pub fn copy(
                 err
             }
         })?;
-    let (created, result) = (ran.result.created, ran.result);
+    progress(total, total);
+    let result = ran.result;
+    let created = result.created;
     Ok(Copied {
         firearms: created.firearms,
         accessories: created.accessories,
@@ -116,7 +117,6 @@ pub fn copy(
         storage_locations,
         photos: result.photos,
         documents: result.documents,
-        mounts: result.mounts,
         unmounted: ran.check.unmounted,
     })
 }

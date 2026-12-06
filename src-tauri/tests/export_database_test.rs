@@ -6,9 +6,12 @@ use crate::import_db_sources_test::{open_import, seed};
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::restore_sources_test::World;
 
+use std::cell::RefCell;
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::export_database::{
@@ -16,10 +19,13 @@ use hoplodex_lib::commands::export_database::{
 };
 use hoplodex_lib::commands::firearms::ListFirearmsInput;
 use hoplodex_lib::commands::storage_locations::ops as locations;
+use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
+use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::session::grants::PickKind;
+use hoplodex_lib::session::{Session, lifecycle};
 
 const NEW_PASSPHRASE: &str = "a brand new passphrase";
 
@@ -129,7 +135,6 @@ fn the_entire_collection_arrives_whole_and_byte_for_byte() {
 
     assert_eq!((result.firearms, result.accessories, result.policies), (2, 1, 1));
     assert_eq!((result.storage_locations, result.photos, result.documents), (1, 2, 1));
-    assert_eq!(result.mounts, 1);
     assert!(result.unmounted.is_empty());
     let (colt_uid, colt_created, doc_bytes) = world
         .session
@@ -195,6 +200,8 @@ fn the_open_database_is_untouched_and_the_new_one_is_listed_and_closed() {
     assert_eq!(here(&world, "SELECT CAST(changes_waiting AS TEXT) FROM app_state"), changes);
     let listed = world.machine.recent_entry(&path).expect("listed among recent databases");
     assert!(!listed.passphrase_saved);
+    let order: Vec<PathBuf> = world.machine.recent().into_iter().map(|e| e.path).collect();
+    assert_eq!(order, [world.path(), path.clone()], "below the open one");
     let own_id = world.database_id();
     in_new(&world, &path, |c| {
         assert_ne!(scalar(c, "SELECT database_id FROM app_state"), own_id);
@@ -257,6 +264,12 @@ fn an_item_whose_host_is_not_exported_arrives_unmounted() {
 
     assert_eq!(result.firearms, 1);
     assert_eq!(result.unmounted.len(), 1, "{:?}", result.unmounted);
+    assert!(
+        result.unmounted[0]
+            .ends_with("was not among the records exported. It is unmounted in the new database."),
+        "{:?}",
+        result.unmounted
+    );
     in_new(&world, &folder.join("Part.hoplodex"), |c| assert_eq!(count(c, "mounts"), 0));
 }
 
@@ -370,5 +383,135 @@ fn spellings_are_not_snapped() {
 
     in_new(&world, &path, |c| {
         assert_eq!(scalar(c, "SELECT make FROM firearms WHERE model = 'Anaconda'"), "COLT");
+    });
+}
+
+// 037 US4-3, FR-013, FR-015: each way of ending the session stops the copy,
+// which holds the session, instead of waiting for it, and no file is left.
+#[test]
+fn a_lock_close_quit_or_sleep_stops_the_copy_and_leaves_no_file() {
+    type End = fn(&Session, &MachineSettings);
+    let ends: [(&str, End); 5] = [
+        ("lock now", |s, m| {
+            lifecycle::lock(s, s.current_id(), m, CloseReason::LockedByUser, None).unwrap();
+        }),
+        ("screen lock", |s, m| lifecycle::screen_locked(s, m)),
+        ("close", |s, m| {
+            lifecycle::close_normal(s, s.current_id(), m, CloseReason::Closed).unwrap();
+        }),
+        ("quit", |s, m| lifecycle::quit(s, m)),
+        ("sleep", |s, m| lifecycle::will_sleep(s, m)),
+    ];
+    for (what, end) in ends {
+        let world = World::new();
+        collection(&world);
+        let mut settings = world.session.idle().settings().unwrap();
+        settings.on_screen_lock = true;
+        settings.idle_enabled = false;
+        world.session.idle().start(settings, world.session.clock().now().timestamp());
+        let folder = world.dir.path().join("Exports");
+        let wanted = input(&world, &folder, "Stopped", "all");
+        let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+        let ending = RefCell::new(None);
+
+        let err = export(&world, &wanted, &script, &|_, _| {
+            if ending.borrow().is_some() {
+                return;
+            }
+            let (session, machine) = (world.session.clone(), Arc::clone(&world.machine));
+            *ending.borrow_mut() = Some(thread::spawn(move || end(&session, &machine)));
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !world.session.operations().is_canceled() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+        })
+        .unwrap_err();
+        ending.take().expect("the copy ran").join().unwrap();
+
+        assert!(
+            matches!(err.code.as_str(), "OPERATION_STOPPED" | "DATABASE_CLOSED"),
+            "{what}: {}",
+            err.code
+        );
+        assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "{what}");
+    }
+}
+
+// 037 FR-013: a stop that comes once every record is copied still leaves no
+// file, and lists none.
+#[test]
+fn a_stop_after_the_last_record_leaves_no_file() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let wanted = input(&world, &folder, "Late", "all");
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+
+    let err = export(&world, &wanted, &script, &|done, total| {
+        if done == total {
+            world.session.operations().stop_running();
+        }
+    })
+    .unwrap_err();
+
+    assert_eq!(err.code, "OPERATION_STOPPED");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    assert!(world.machine.recent_entry(&folder.join("Late.hoplodex")).is_none());
+}
+
+// 037 FR-007, SC-001: a value never dated stays undated, and a disposed
+// firearm keeps a nickname an active one now has.
+#[test]
+fn an_undated_value_and_a_disposed_firearms_nickname_arrive_as_they_were() {
+    let world = World::new();
+    world
+        .session
+        .write(world.id(), |conn| {
+            let kept = seed::firearm(conn, "Colt", "Python", "1");
+            let sold = seed::firearm(conn, "Ruger", "Mk IV", "2");
+            let scope = seed::accessory(conn, "Leupold", "VX-3");
+            conn.execute(
+                "UPDATE firearms SET nickname = 'Betsy', estimated_value = 900,
+                     value_updated_on = NULL WHERE id = ?1",
+                [kept],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE firearms SET nickname = 'Betsy', status = 'disposed',
+                     disposition_type = 'sold', disposition_recipient = 'A friend',
+                     disposition_date = '2024-01-01' WHERE id = ?1",
+                [sold],
+            )
+            .unwrap();
+            conn.execute(
+                "UPDATE accessories SET estimated_value = 300, value_updated_on = NULL
+                 WHERE id = ?1",
+                [scope],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+
+    let (_, path) = export_ok(&world, "Copy", "all");
+
+    in_new(&world, &path, |c| {
+        assert_eq!(
+            scalar(
+                c,
+                "SELECT group_concat(nickname, ',') FROM firearms WHERE nickname IS NOT NULL"
+            ),
+            "Betsy,Betsy"
+        );
+        assert_eq!(
+            scalar(
+                c,
+                "SELECT CAST((SELECT count(*) FROM firearms WHERE value_updated_on IS NOT NULL
+                          AND estimated_value = 900)
+                     + (SELECT count(*) FROM accessories WHERE value_updated_on IS NOT NULL)
+                     AS TEXT)"
+            ),
+            "0"
+        );
     });
 }
