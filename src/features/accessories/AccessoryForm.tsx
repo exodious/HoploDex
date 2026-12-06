@@ -20,7 +20,8 @@ import { CommandFailure } from "../../services/tauriClient";
 import { useAccessoryKinds, useStorageLocations } from "../app/collectionStore";
 import { LocationSelect } from "../locations/LocationSelect";
 import { useHostLocation, useLocationName } from "../locations/useHostLocation";
-import { caliberHint, caliberReducer } from "../firearms/caliberDerivation";
+import { caliberGuessed, caliberHint, caliberReducer } from "../firearms/caliberDerivation";
+import { CaliberSuggestion, GuessTag } from "../firearms/CaliberMarks";
 import type { CaliberAction, CaliberMode, CaliberState } from "../firearms/caliberDerivation";
 import { EntryField } from "../firearms/EntryField";
 import { controlCharacterError, entryTextError, snapNote } from "../firearms/entryText";
@@ -529,7 +530,6 @@ export function AccessoryForm({
     prompt: form.caliberPrompt || null,
     derivedFrom: null,
   };
-  const caliberGuessed = form.caliberMode === "derived" && form.caliberSource === "guess";
 
   // 006 FR-002: the offered kinds in list order, plus the record's own when it
   // is no longer offered.
@@ -793,27 +793,13 @@ export function AccessoryForm({
                 change={changeFor("caliber")}
                 hint={caliberHint(caliberState)}
                 placeholder="e.g. 5.56mm"
-                trailing={
-                  caliberGuessed && (
-                    // specs/004 FR-005: marked as a guess in words, not by
-                    // color alone.
-                    <span className="hd-guess-tag" aria-describedby="af-caliber-hint">
-                      Guess
-                    </span>
-                  )
-                }
+                trailing={caliberGuessed(caliberState) && <GuessTag fieldId="af-caliber" />}
               />
               {form.caliberSuggestion && (
-                <p className="hd-caliber-suggestion">
-                  <span>The cartridge suggests “{form.caliberSuggestion}”.</span>
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => applyCaliber({ type: "suggestionUsed" })}
-                  >
-                    Use {form.caliberSuggestion}
-                  </Button>
-                </p>
+                <CaliberSuggestion
+                  suggestion={form.caliberSuggestion}
+                  onUse={() => applyCaliber({ type: "suggestionUsed" })}
+                />
               )}
             </div>
           </div>

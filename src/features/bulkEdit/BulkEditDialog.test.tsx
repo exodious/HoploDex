@@ -15,11 +15,17 @@ vi.mock("./bulkEditService", () => ({
   applyBulkEdit: (_scope: unknown, input: unknown) => applyBulkEdit(input),
   restoreBulkEdit: vi.fn(),
 }));
+// What the catalog derives from each round (004 FR-004, FR-005).
+const DERIVED: Record<string, { caliber: string; source: "catalog" | "guess" }> = {
+  "9mm Luger": { caliber: "9mm", source: "catalog" },
+  ".45 ACP": { caliber: ".45", source: "catalog" },
+  "7.7 Wildcat": { caliber: "7.7mm", source: "guess" },
+};
 vi.mock("../firearms/firearmsService", () => ({
-  settleEntry: vi.fn(async (_scope: unknown, _field: string, text: string) => ({
+  settleEntry: vi.fn(async (_scope: unknown, field: string, text: string) => ({
     value: text.trim(),
     changedBy: null,
-    derivedCaliber: null,
+    derivedCaliber: field === "cartridge" ? (DERIVED[text.trim()] ?? null) : null,
   })),
   suggestEntries: vi.fn(async () => []),
 }));
@@ -42,9 +48,24 @@ const collection = {
         capacityApplies: true,
         caliberFromCartridge: true,
       },
+      {
+        id: 2,
+        name: "Suppressor",
+        genericThumbnailKey: "suppressor",
+        actionTypeApplies: false,
+        barrelLengthApplies: false,
+        capacityApplies: false,
+        caliberFromCartridge: false,
+      },
     ],
   },
-  actionTypes: { actions: [{ id: 1, name: "Semi-automatic" }], allowedByFirearmType: {} },
+  actionTypes: {
+    actions: [
+      { id: 1, name: "Semi-automatic" },
+      { id: 2, name: "Pump action" },
+    ],
+    allowedByFirearmType: { 1: [1] },
+  },
   accessoryKinds: { kinds: [{ id: 1, name: "Optic", offered: true }] },
   refresh: vi.fn(),
 } as unknown as CollectionState;
@@ -214,5 +235,116 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     await user.click(await within(dialog).findByRole("button", { name: /^Apply to/ }));
     expect(await within(dialog).findByText(/Nothing was changed/)).toBeInTheDocument();
     expect(onApplied).not.toHaveBeenCalled();
+  });
+
+  async function openTicked(...fields: string[]) {
+    const user = userEvent.setup();
+    open([rifle, pistol]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    const check = (field: string) =>
+      user.click(within(dialog).getByRole("checkbox", { name: `Change ${field}` }));
+    for (const field of fields) await check(field);
+    const box = (name: string) => within(dialog).getByRole("combobox", { name });
+    const enter = async (name: string, text: string) => {
+      await user.clear(box(name));
+      await user.type(box(name), text);
+      await user.tab();
+    };
+    const choose = async (name: string, option: string) => {
+      await user.click(box(name));
+      await user.click(await screen.findByRole("option", { name: option }));
+    };
+    return { user, dialog, check, box, enter, choose };
+  }
+
+  it("fills Caliber from the cartridge and marks a guess (035 US3-4)", async () => {
+    const { dialog, box, enter } = await openTicked("cartridge", "caliber");
+    await enter("Cartridge", "9mm Luger");
+    await waitFor(() => expect(box("Caliber")).toHaveValue("9mm"));
+    expect(dialog).toHaveTextContent("From the cartridge.");
+    expect(within(dialog).queryByText("Guess")).toBeNull();
+    await enter("Cartridge", "7.7 Wildcat");
+    await waitFor(() => expect(box("Caliber")).toHaveValue("7.7mm"));
+    expect(within(dialog).getByText("Guess")).toBeInTheDocument();
+  });
+
+  it("suggests the cartridge's caliber beside a typed one (035 US3-4)", async () => {
+    const { user, dialog, box, enter } = await openTicked("cartridge", "caliber");
+    await enter("Caliber", ".40");
+    await enter("Cartridge", "9mm Luger");
+    const use = await within(dialog).findByRole("button", { name: "Use 9mm" });
+    expect(box("Caliber")).toHaveValue(".40");
+    await user.click(use);
+    expect(box("Caliber")).toHaveValue("9mm");
+    expect(within(dialog).queryByRole("button", { name: "Use 9mm" })).toBeNull();
+  });
+
+  it("follows a Type chosen after the cartridge (035 US3-4, 005 FR-002)", async () => {
+    const { dialog, box, enter, choose } = await openTicked("type", "cartridge", "caliber");
+    await enter("Cartridge", "9mm Luger");
+    await waitFor(() => expect(dialog).toHaveTextContent("From the cartridge."));
+    await choose("Type", "Suppressor");
+    expect(box("Caliber")).toHaveValue("9mm");
+    expect(dialog).not.toHaveTextContent("From the cartridge.");
+  });
+
+  it("derives from the remembered cartridge once the Type does (035 US3-4, 005 FR-002)", async () => {
+    const { box, enter, choose } = await openTicked("type", "cartridge", "caliber");
+    await choose("Type", "Suppressor");
+    await enter("Cartridge", "9mm Luger");
+    expect(box("Caliber")).toHaveValue("");
+    await choose("Type", "Handgun");
+    expect(box("Caliber")).toHaveValue("9mm");
+  });
+
+  it("doesn't apply a caliber derived from the previous cartridge (035 FR-012)", async () => {
+    const { user, dialog, box, enter } = await openTicked("cartridge", "caliber");
+    await enter("Cartridge", "9mm Luger");
+    await waitFor(() => expect(box("Caliber")).toHaveValue("9mm"));
+    await user.clear(box("Cartridge"));
+    await user.type(box("Cartridge"), ".45 ACP");
+    await within(dialog).findByRole("button", { name: "Apply to 2 firearms" });
+    await waitFor(() =>
+      expect(previewBulkEdit).toHaveBeenLastCalledWith({
+        records: [rifle, pistol],
+        fields: [
+          { field: "caliber", value: "9mm" },
+          { field: "cartridge", value: ".45 ACP" },
+        ],
+      }),
+    );
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: /^Apply to/ })).toBeEnabled(),
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() => expect(box("Caliber")).toHaveValue(".45"));
+    expect(applyBulkEdit).not.toHaveBeenCalled();
+
+    await waitFor(() =>
+      expect(within(dialog).getByRole("button", { name: /^Apply to/ })).toBeEnabled(),
+    );
+    await user.keyboard("{Enter}");
+    await waitFor(() =>
+      expect(applyBulkEdit).toHaveBeenCalledWith({
+        records: [rifle, pistol],
+        fields: [
+          { field: "caliber", value: ".45" },
+          { field: "cartridge", value: ".45 ACP" },
+        ],
+      }),
+    );
+  });
+
+  it("clears an Action the chosen Type doesn't allow (035 US3-1, 004 FR-019)", async () => {
+    const { box, check, choose } = await openTicked("action", "type");
+    await choose("Action", "Pump action");
+    await choose("Type", "Handgun");
+    expect(box("Action")).toHaveTextContent("Choose an action…");
+
+    // The same when the Type comes back into effect by checking it again.
+    await check("type");
+    await choose("Action", "Pump action");
+    await check("type");
+    expect(box("Action")).toHaveTextContent("Choose an action…");
   });
 });

@@ -19,12 +19,23 @@ import {
   useActionTypes,
   useFirearmTypes,
 } from "../app/collectionStore";
-import { caliberHint, caliberReducer, initialCaliberState } from "../firearms/caliberDerivation";
+import {
+  caliberGuessed,
+  caliberHint,
+  caliberReducer,
+  initialCaliberState,
+} from "../firearms/caliberDerivation";
 import type { CaliberAction, CaliberState } from "../firearms/caliberDerivation";
+import { CaliberSuggestion, GuessTag } from "../firearms/CaliberMarks";
 import { EntryField } from "../firearms/EntryField";
 import { controlCharacterError, entryTextError, snapNote } from "../firearms/entryText";
 import { settleEntry } from "../firearms/firearmsService";
-import { ACQUISITION_TYPE_OPTIONS, CONDITION_OPTIONS, firearmTypeOption } from "../firearms/types";
+import {
+  ACQUISITION_TYPE_OPTIONS,
+  CONDITION_OPTIONS,
+  actionsForType,
+  firearmTypeOption,
+} from "../firearms/types";
 import type { EntryFieldName } from "../firearms/types";
 import type { RecordRef } from "../mounts/types";
 import { useSessionScope } from "../session/sessionScope";
@@ -143,21 +154,16 @@ function EditForm({
   const [notes, setNotes] = useState<Partial<Record<FieldKey, string>>>({});
   const [caliber, setCaliber] = useState<CaliberState>(() => initialCaliberState());
   const caliberNow = useRef(caliber);
-  const derivedFrom = useRef<CaliberState["derivedFrom"]>(null);
   const [counts, setCounts] = useState<BulkEditCounts | null>(null);
   const [counting, setCounting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const latest = useRef(values);
-  latest.current = values;
 
   // Whether Caliber follows the Cartridge: not for a Suppressor, whose caliber
   // is its bore (005 FR-002), so not when every selected firearm is one or the
   // type being set is one (035 FR-012).
-  const derives = useMemo(() => {
-    if (ticked.has("firearmTypeId") && values.firearmTypeId !== "") {
-      return firearmTypeOption(types.types, Number(values.firearmTypeId)).caliberFromCartridge;
-    }
+  const recordsDerive = useMemo(() => {
     const names = chosen
       .filter((r) => r.kind === "firearm")
       .map((r) => collection.firearmsById.get(r.id)?.firearmTypeName)
@@ -167,21 +173,37 @@ function EditForm({
       const type = types.types.find((t) => t.name === name);
       return type ? type.caliberFromCartridge : true;
     });
-  }, [chosen, collection.firearmsById, ticked, types.types, values.firearmTypeId]);
-
-  function runCaliber(action: CaliberAction) {
-    const next = caliberReducer(
-      { ...caliberNow.current, derivedFrom: derivedFrom.current },
-      action,
-      derives,
-    );
-    caliberNow.current = next;
-    setCaliber(next);
-    setValues((v) => ({ ...v, caliber: next.caliber }));
-  }
+  }, [chosen, collection.firearmsById, types.types]);
+  const derivesFor = (type: string) =>
+    type === "" ? recordsDerive : firearmTypeOption(types.types, Number(type)).caliberFromCartridge;
+  // "" while no type is being set.
+  const typeValue = ticked.has("firearmTypeId") ? values.firearmTypeId : "";
+  const derives = useRef(true);
+  derives.current = derivesFor(typeValue);
 
   function set(field: FieldKey, value: string) {
-    setValues((v) => ({ ...v, [field]: value }));
+    latest.current = { ...latest.current, [field]: value };
+    setValues(latest.current);
+  }
+
+  function runCaliber(action: CaliberAction) {
+    const next = caliberReducer(caliberNow.current, action, derives.current);
+    caliberNow.current = next;
+    setCaliber(next);
+    set("caliber", next.caliber);
+  }
+
+  /** The type being set is now `type`: as on the form, Caliber follows it, and
+   * an action it doesn't allow is cleared (004 FR-019). */
+  function changeType(type: string) {
+    derives.current = derivesFor(type);
+    runCaliber({ type: "typeChanged" });
+    const action = latest.current.actionTypeId;
+    if (type === "" || action === "" || action === NOT_RECORDED) return;
+    const allowed =
+      firearmTypeOption(types.types, Number(type)).actionTypeApplies &&
+      actionsForType(actionTypes, type).some((a) => String(a.id) === action);
+    if (!allowed) set("actionTypeId", "");
   }
 
   function tick(field: FieldKey, on: boolean) {
@@ -191,6 +213,9 @@ function EditForm({
       else next.delete(field);
       return next;
     });
+    if (field === "firearmTypeId" && latest.current.firearmTypeId !== "") {
+      changeType(on ? latest.current.firearmTypeId : "");
+    }
   }
 
   function touch(field: FieldKey) {
@@ -198,38 +223,33 @@ function EditForm({
   }
 
   /** The text of a field as the form settles it: snapped to the spelling the
-   * collection or the catalog already has (004 FR-009). Resolves the value
-   * to send, and puts it in the field with its note. */
-  async function settle(field: FieldKey, text: string): Promise<string> {
+   * collection or the catalog already has (004 FR-009), with its note. An
+   * answer for text the field no longer holds is dropped. */
+  async function settle(field: FieldKey, text: string): Promise<void> {
     const entry = ENTRY_FIELDS[field];
     const trimmed = text.trim();
-    if (!entry) return trimmed;
+    if (!entry) return;
     if (trimmed === "") {
-      if (field === "cartridge") {
-        derivedFrom.current = null;
-        runCaliber({ type: "cartridgeCleared" });
-      }
-      return "";
+      if (field === "cartridge") runCaliber({ type: "cartridgeCleared" });
+      return;
     }
     try {
       const settled = await settleEntry(scope, entry, trimmed);
+      if (latest.current[field].trim() !== trimmed) return;
       if (field === "cartridge") {
-        derivedFrom.current = { cartridge: settled.value, derived: settled.derivedCaliber };
         runCaliber({
           type: "cartridgeSettled",
           cartridge: settled.value,
           derived: settled.derivedCaliber,
         });
       }
-      if (settled.changedBy !== null && latest.current[field].trim() === trimmed) {
+      if (settled.changedBy !== null) {
         setNotes((n) => ({ ...n, [field]: snapNote(settled.changedBy!, settled.value) }));
         if (field === "caliber") runCaliber({ type: "caliberTyped", caliber: settled.value });
         else set(field, settled.value);
       }
-      return settled.value;
     } catch {
       // Only guidance: the backend still checks the value.
-      return trimmed;
     }
   }
 
@@ -388,13 +408,14 @@ function EditForm({
     setBusy(true);
     try {
       // Settle what was typed last, so the edit carries the spelling the form would.
-      const settled: Values = { ...latest.current };
       for (const field of offered) {
-        if (ticked.has(field) && ENTRY_FIELDS[field]) {
-          settled[field] = await settle(field, settled[field]);
-        }
+        if (ticked.has(field) && ENTRY_FIELDS[field]) await settle(field, latest.current[field]);
       }
-      const fields = changesOf(settled);
+      const fields = changesOf(latest.current);
+      if (JSON.stringify(fields) !== requestKey) {
+        setBusy(false);
+        return;
+      }
       const output = await applyBulkEdit(scope, { records: [...chosen], fields });
       await onApplied(
         output,
@@ -433,20 +454,13 @@ function EditForm({
   }
 
   const off = (field: FieldKey) => !ticked.has(field);
-  const typeValue = ticked.has("firearmTypeId") ? values.firearmTypeId : "";
-  const allowedActions = (() => {
-    const mapped =
-      typeValue === "" ? undefined : actionTypes.allowedByFirearmType[Number(typeValue)];
-    return !mapped || mapped.length === 0
-      ? actionTypes.actions
-      : actionTypes.actions.filter((a) => mapped.includes(a.id));
-  })();
-
   function control(field: FieldKey): React.ReactNode {
     const entry = ENTRY_FIELDS[field];
     if (entry) {
-      return (
+      const isCaliber = field === "caliber";
+      const input = (
         <EntryField
+          id={isCaliber ? "be-caliber" : undefined}
           field={entry}
           label={FIELD_LABELS[field]}
           disabled={off(field)}
@@ -459,10 +473,25 @@ function EditForm({
           onLeave={() => leaveEntry(field)}
           note={notes[field]}
           error={shownError(field)}
-          hint={field === "caliber" ? caliberHint(caliber) : undefined}
+          hint={isCaliber ? caliberHint(caliber) : undefined}
+          trailing={
+            isCaliber && !off(field) && caliberGuessed(caliber) && <GuessTag fieldId="be-caliber" />
+          }
           make={field === "model" && ticked.has("make") ? values.make : undefined}
           placeholder={ticked.has(field) ? undefined : "Unchanged"}
         />
+      );
+      if (!isCaliber) return input;
+      return (
+        <div className="hd-form-stack">
+          {input}
+          {!off(field) && caliber.suggestion && (
+            <CaliberSuggestion
+              suggestion={caliber.suggestion}
+              onUse={() => runCaliber({ type: "suggestionUsed" })}
+            />
+          )}
+        </div>
       );
     }
     switch (field) {
@@ -474,6 +503,7 @@ function EditForm({
             value={values.firearmTypeId || undefined}
             onValueChange={(v) => {
               set("firearmTypeId", v);
+              changeType(v);
               touch(field);
             }}
             options={types.types.map((t) => ({ value: String(t.id), label: t.name }))}
@@ -486,11 +516,14 @@ function EditForm({
           <Select
             label={FIELD_LABELS[field]}
             disabled={off(field)}
-            value={values.actionTypeId || undefined}
+            value={values.actionTypeId}
             onValueChange={(v) => set("actionTypeId", v)}
             options={[
               { value: NOT_RECORDED, label: "Not recorded" },
-              ...allowedActions.map((a) => ({ value: String(a.id), label: a.name })),
+              ...actionsForType(actionTypes, typeValue).map((a) => ({
+                value: String(a.id),
+                label: a.name,
+              })),
             ]}
             placeholder={off(field) ? "Unchanged" : "Choose an action…"}
           />
