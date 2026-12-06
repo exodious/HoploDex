@@ -104,6 +104,12 @@ text), `MountChooser` (the "Mounted on" combobox),
 `MountedList`/`MountedSection` (the flat depth-first Mounted list and its Mount
 menu), `MountedOnChain` and `DeleteMountedNote`.
 
+`features/bulkEdit/` (035) holds `BulkEditDialog`, the selection bar's Edit…: one
+row per field (a checkbox, then the edit form's own control, with Caliber and
+Cartridge sharing `caliberDerivation`), a count line from `preview_bulk_edit`
+that the Apply button waits on, `words.ts` (the labels, which fields a kind has,
+the count line and the bar's result, in one place) and the service.
+
 `features/locations/` (029) holds the Storage locations page (the Locations tab),
 the add, edit, delete, "Add firearms and accessories…" and "Move to location…"
 dialogs, `LocationSelect` (one location, or none, with "New storage location…") and
@@ -210,10 +216,11 @@ renders only its own row) and draws a first column of
 `Checkbox`es (`hideLabel`: the row names each box); the tiles draw the same box
 in a corner. `SelectionBar` sits between the toolbar and the list while anything
 is selected and holds the bulk actions, Mark verified today, behind a
-`ConfirmDialog` (a bulk edit, constitution III), with Undo. A later bulk action
-is a button there. Marking or moving clears the selection, which unmounts the
-button that opened the dialog, so the bar passes `Dialog`, `ConfirmDialog` and
-`MoveToLocationDialog` a `returnFocusTo` that sends focus to Undo on close
+`ConfirmDialog` (a bulk edit, constitution III), Move to location… and Edit…, each
+with Undo. A later bulk action is a button there. Marking, moving or editing
+clears the selection, which unmounts the button that opened the dialog, so the bar
+passes `Dialog`, `ConfirmDialog`, `MoveToLocationDialog` and `BulkEditDialog` a
+`returnFocusTo` that sends focus to Undo on close
 (otherwise it goes back to the opener), and after Undo focus moves to the
 bar's status text (#315). `reviewWords.ts` words 023's dates and periods for the
 record pages, the lists, the bar and the Insurance page alike, and
