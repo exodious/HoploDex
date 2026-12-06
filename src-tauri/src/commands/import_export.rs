@@ -412,6 +412,7 @@ struct LabelMount {
     cell: String,
     location_cell: Option<String>,
     left_on: Option<RecordRef>,
+    warning: Option<String>,
 }
 
 /// A label as rows are matched by it: surrounding spaces and A to Z letter case
@@ -2939,6 +2940,8 @@ pub mod ops {
         uid: String,
         left_on: Option<RecordRef>,
         was_named: RecordRef,
+        /// The warning the mount already gave, not to be given again.
+        warning: Option<String>,
     }
 
     /// 038 FR-006: a label whose one row was added as a duplicate names the new
@@ -2974,6 +2977,7 @@ pub mod ops {
                         uid: mount.uid.clone(),
                         left_on: mount.left_on,
                         was_named,
+                        warning: mount.warning.clone(),
                     }),
                 })
             })
@@ -3042,21 +3046,23 @@ pub mod ops {
     /// unmounted and a warning names the row and the reason. The graph is
     /// loaded once and kept current, so each mount is checked against the
     /// ones before it. `before_each` is called before each mount, and its
-    /// error (a stop) ends the mounting.
+    /// error (a stop) ends the mounting. Returns how many of the warnings
+    /// left a record unmounted.
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
         outcomes: &mut Outcomes,
         warnings: &mut Vec<RowError>,
         before_each: &mut dyn FnMut() -> Result<(), CommandError>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<usize, CommandError> {
         if requests.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
         let mut graph = MountGraph::load(conn)?;
         let (by_uid, active) = record_index(conn)?;
         let uid_of: HashMap<RecordRef, &String> =
             by_uid.iter().map(|(uid, record)| (*record, uid)).collect();
+        let mut unmounted = 0;
         for request in requests {
             before_each()?;
             if let Some(remount) = &request.remount {
@@ -3072,6 +3078,7 @@ pub mod ops {
                 }
             }
             let host_cell = &request.cell;
+            let mut location_note = None;
             let failure: Option<String> = 'attempt: {
                 // An ID first, as before (038 FR-005); any other text is a label.
                 let host_name;
@@ -3125,13 +3132,11 @@ pub mod ops {
                                 None => String::new(),
                             };
                             if !cell.trim().eq_ignore_ascii_case(host_place.trim()) {
-                                warnings.push(RowError {
-                                    table: request.table,
-                                    row: request.row,
-                                    message: "storage_location: this record is mounted, so it \
-                                              is where its host is."
+                                location_note = Some(
+                                    "storage_location: this record is mounted, so it is where \
+                                     its host is."
                                         .to_owned(),
-                                });
+                                );
                             }
                         }
                         None
@@ -3142,6 +3147,10 @@ pub mod ops {
                     Err(e) => return Err(e),
                 }
             };
+            let warning = failure
+                .as_ref()
+                .map(|message| format!("{message} Imported unmounted."))
+                .or(location_note);
             if record_id::parse(host_cell).is_none()
                 && let Some(uid) = uid_of.get(&request.record)
             {
@@ -3153,14 +3162,17 @@ pub mod ops {
                     cell: host_cell.clone(),
                     location_cell: request.location_cell.clone(),
                     left_on: graph.host_of(request.record),
+                    warning: warning.clone(),
                 });
             }
-            let Some(message) = failure else { continue };
-            warnings.push(RowError {
-                table: request.table,
-                row: request.row,
-                message: format!("{message} Imported unmounted."),
-            });
+            let given = request.remount.as_ref().and_then(|remount| remount.warning.as_ref());
+            if let Some(message) = warning.filter(|message| Some(message) != given) {
+                unmounted += usize::from(failure.is_some());
+                warnings.push(RowError { table: request.table, row: request.row, message });
+            }
+            if failure.is_none() {
+                continue;
+            }
             // 029 FR-012: left unmounted, the record is where its own cell says
             // (unless it is still mounted on a host it had), so the location is made now.
             if let Some(name) = request.location_cell.as_deref().map(str::trim)
@@ -3172,7 +3184,7 @@ pub mod ops {
                 storage_locations::spread(conn, request.record)?;
             }
         }
-        Ok(())
+        Ok(unmounted)
     }
 
     /// Issue #56: fills in `mounted` for each conflict whose row would
@@ -4406,16 +4418,17 @@ pub mod ops {
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
-        let before_mounts = warnings.len();
-        resolve_mounts(conn, &requests, &mut outcomes, &mut warnings, &mut || batch.next_mount())
-            .map_err(|e| batch.end_on(e))?;
+        let unmounted = resolve_mounts(conn, &requests, &mut outcomes, &mut warnings, &mut || {
+            batch.next_mount()
+        })
+        .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {
             // The import is closed: its files are imported again to decide them.
             let mut err = batch.stop();
             if let Some(details) = err.details.as_mut() {
                 details["undecidedCount"] = (unreached + unresolved.len()).into();
-                details["unmountedCount"] = (warnings.len() - before_mounts).into();
+                details["unmountedCount"] = unmounted.into();
             }
             return Err(err);
         }

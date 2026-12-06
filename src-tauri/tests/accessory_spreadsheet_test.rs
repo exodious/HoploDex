@@ -2828,6 +2828,98 @@ fn a_duplicate_that_cannot_host_leaves_the_record_unmounted_with_a_warning() {
 }
 
 #[test]
+fn a_duplicate_does_not_repeat_a_warning_the_import_gave() {
+    // 038 US2-7
+    let db = TestDb::new();
+    let existing = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+    let existing_uid = uid_of(&db.conn, existing);
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Glock", "19", "", &[("record_id", &existing_uid)]), "pistol")],
+        &[
+            (
+                accessory_cells(
+                    "Optic",
+                    &[("mounted_on", "pistol"), ("storage_location", "Safe A")],
+                ),
+                "",
+            ),
+            (
+                accessory_cells(
+                    "Optic",
+                    &[
+                        ("mounted_on", "pistol"),
+                        ("status", "disposed"),
+                        ("disposition_type", "sold"),
+                        ("disposition_recipient", "Jane"),
+                        ("disposition_date", "2025-06-15"),
+                        ("disposition_price", "300"),
+                    ],
+                ),
+                "",
+            ),
+        ],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+    assert_eq!(result.warnings.len(), 2, "{:?}", result.warnings);
+
+    let resolved = resolve(&db, &store, &result, "duplicate");
+
+    assert!(resolved.unresolved.is_empty(), "{:?}", resolved.unresolved);
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+}
+
+#[test]
+fn a_stop_after_a_duplicate_counts_no_record_it_mounted_as_unmounted() {
+    // Issue #249: a storage location warning is not a record left unmounted.
+    let db = TestDb::new();
+    disposed_firearm(&db);
+    let optic = new_accessory(&db, &accessory_with(OPTIC, json!({})));
+    let optic_uid = uid_of(&db.conn, optic);
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Sig", "P226", "S1", &[]), "pistol")],
+        &[
+            (
+                accessory_cells(
+                    "Optic",
+                    &[("model", "Scope"), ("mounted_on", "pistol"), ("storage_location", "Safe A")],
+                ),
+                "",
+            ),
+            (accessory_cells("Optic", &[("record_id", &optic_uid)]), ""),
+        ],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+    assert_eq!(result.conflicts.len(), 2, "{:?}", result.row_errors);
+
+    // The firearm is added; the optic's conflict is stopped.
+    let asked = std::cell::Cell::new(0);
+    let err = import_export_ops::resolve_import_conflicts_stoppable(
+        &db.conn,
+        &store,
+        &result.session_id,
+        &[],
+        Some("duplicate"),
+        &|| {
+            asked.set(asked.get() + 1);
+            asked.get() > 1
+        },
+        &|_| {},
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, "OPERATION_STOPPED", "{err:?}");
+    assert_eq!(err.details.as_ref().unwrap()["unmountedCount"], 0);
+    let added = uid_of(&db.conn, newest_firearm(&db.conn));
+    assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "Scope")), Some(added));
+}
+
+#[test]
 fn a_duplicate_leaves_a_record_moved_since_the_import_where_it_is() {
     // 038 US2-8
     let db = TestDb::new();
