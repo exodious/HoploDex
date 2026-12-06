@@ -80,6 +80,17 @@
     0 0 6px var(--caption-edge);
 }
 
+/* Below 800 CSS px (from 110% zoom in the smallest window, 033 FR-008) there
+   is no room beside the bottom buttons: the caption goes the width of the
+   photo, above them. */
+@media (width < 50em) {
+  .hd-show__caption {
+    right: var(--space-5);
+    bottom: calc(var(--space-4) + 3.5rem);
+    max-width: none;
+  }
+}
+
 .hd-show__caption::before {
   content: "";
   position: absolute;

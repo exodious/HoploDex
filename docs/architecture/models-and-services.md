@@ -80,7 +80,8 @@ attachment storage, secure delete,
 - `machine_settings` (`machine.json`, which also keeps the troubleshooting log's
   saved choice and that its notice was queued: 013 data-model.md, the page's
   color mode, layout and slideshow options, `appearance`, since the incognito
-  main web view keeps no storage, and `backupLocations`, every backup location
+  main web view keeps no storage, the main window's zoom, `zoom`, apart from
+  `appearance` so only the `zoom` command's steps can set it (033), and `backupLocations`, every backup location
   the user chose here for each database id: `backup_location` gives a database's stored location
   as this computer uses it, `default` unless it is one recorded, so a
   location a file arrives with is never used until it is chosen here, while

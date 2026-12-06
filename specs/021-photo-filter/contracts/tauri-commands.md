@@ -17,3 +17,5 @@ Changes to existing commands only; no new command. Session gating, error codes a
 ## `get_export_scope` and `export_collection` (001, amended)
 
 - No shape change: `filter` is a `ListFirearmsInput`, so it carries `photos`, and `"filtered"` counts and exports exactly the firearms `list_firearms` lists for it, with what is mounted on them (spec FR-012).
+
+_Amended by [spec 034](../../034-documents-filter/contracts/tauri-commands.md): `list_firearms` and `list_accessories` also take `documents?: "any" | "with" | "without"`, by the record's own documents, as `photos` is by its photos._

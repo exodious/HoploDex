@@ -757,3 +757,56 @@ fn the_accessory_photo_choice_combines_with_search_and_disposed_accessories() {
     let found = list(&db, json!({ "query": "Tr", "photos": "with", "includeDisposed": true }));
     assert_eq!(ids(&all(&found)), [gone]);
 }
+
+// --- 034: the documents filter (034 FR-001) -----------------------------------------------
+
+fn attach_document(db: &TestDb, record: RecordRef) {
+    hoplodex_lib::commands::documents::ops::add_document(
+        &db.conn,
+        record,
+        b"%PDF-1.4\n%%EOF\n",
+        "receipt.pdf",
+    )
+    .unwrap();
+}
+
+#[test]
+fn the_documents_choice_keeps_the_accessories_with_or_without_documents_of_their_own() {
+    // 034 US5-1, US5-2, FR-002
+    let db = TestDb::new();
+    let with = create(&db, &accessory(OPTIC, "Aimpoint", "CompM4"));
+    attach_document(&db, RecordRef::Accessory(with));
+    let without = create(&db, &accessory(SLING, "Magpul", "MS1"));
+    // Mounted on a firearm with documents, without one of its own.
+    let on_documented = create(&db, &accessory(MAGAZINE, "Magpul", "PMAG"));
+    let host = firearm_ops::create_firearm(&db.conn, &firearm("Colt", "M4", "PH-1"), false, None)
+        .unwrap()
+        .id;
+    attach_document(&db, RecordRef::Firearm(host));
+    mount(&db, RecordRef::Accessory(on_documented), RecordRef::Firearm(host));
+
+    let mut listed = ids(&all(&list(&db, json!({ "documents": "with" }))));
+    listed.sort();
+    assert_eq!(listed, [with]);
+    let mut listed = ids(&all(&list(&db, json!({ "documents": "without" }))));
+    listed.sort();
+    assert_eq!(listed, [without, on_documented]);
+    assert_eq!(all(&list(&db, json!({ "documents": "any" }))).len(), 3);
+}
+
+#[test]
+fn the_accessory_documents_choice_combines_with_search_and_the_photo_choice() {
+    // 034 FR-003
+    let db = TestDb::new();
+    let documented = create(&db, &accessory(OPTIC, "Trijicon", "ACOG"));
+    attach_document(&db, RecordRef::Accessory(documented));
+    create(&db, &accessory(OPTIC, "Trijicon", "RMR"));
+    create(&db, &accessory(SLING, "Magpul", "MS1"));
+
+    let found = list(&db, json!({ "query": "Trijicon", "documents": "without" }));
+    assert_eq!(all(&found).len(), 1);
+    let found = list(&db, json!({ "query": "Tr", "documents": "with" }));
+    assert_eq!(all(&found).len(), 1);
+    let found = list(&db, json!({ "documents": "with", "photos": "with" }));
+    assert!(groups(&found).is_empty(), "the documented accessory has no photo: {found}");
+}

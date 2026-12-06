@@ -143,6 +143,7 @@ type Browse = {
   groupBy: AccessoryGroupBy | undefined;
   includeDisposed: boolean;
   photos: "any" | "with" | "without";
+  documents: "any" | "with" | "without";
   valueUpdated: "any" | "over";
   lastVerified: "any" | "over";
   storageLocation: StorageLocationFilter;
@@ -178,6 +179,7 @@ function renderPage(
       groupBy: undefined,
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -363,6 +365,7 @@ describe("AccessoriesPage Sort by menu (022 FR-013)", () => {
             groupBy: undefined,
             includeDisposed: false,
             photos: "any",
+            documents: "any",
             valueUpdated: "any",
             lastVerified: "any",
             view,
@@ -1150,6 +1153,7 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
       groupBy: "kind",
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -1164,5 +1168,58 @@ describe("AccessoriesPage filters (021 FR-013, contracts/ui-filters.md)", () => 
     expect(await screen.findByText("No accessories match the filters.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(changes.at(-1)).toMatchObject({ includeDisposed: false, photos: "any" });
+  });
+});
+
+// ------------------------------------------------------------- 034 documents
+
+describe("AccessoriesPage Documents filter (034 FR-001, FR-008)", () => {
+  // Only the optic has documents.
+  const answer = (input: ListAccessoriesInput) =>
+    groupOf(
+      [optic, magazine, sling, disposedLight].filter(
+        (a) =>
+          (input.includeDisposed || a.status === "active") &&
+          (!input.documents ||
+            input.documents === "any" ||
+            (input.documents === "with") === (a.id === optic.id)),
+      ),
+    );
+  const heading = () =>
+    (document.querySelector(".hd-page-sub")?.textContent ?? "").replace(/\s+/g, " ").trim();
+
+  // 034 US5-1
+  it("asks for the accessories with documents and counts them in the heading", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage({}, { respond: answer });
+    await screen.findByText(NAMES.optic);
+    expect(heading()).toBe("3 accessories");
+
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    const documents = await screen.findByRole("group", { name: "Documents" });
+    await user.click(within(documents).getByRole("menuitemradio", { name: "With documents" }));
+
+    expect(changes.at(-1)?.documents).toBe("with");
+    expect(listAccessories).toHaveBeenLastCalledWith(
+      expect.objectContaining({ documents: "with" }),
+    );
+    await waitFor(() => expect(heading()).toBe("1 of 3 accessories"));
+    expect(screen.getByText(NAMES.optic)).toBeInTheDocument();
+    expect(screen.queryByText(NAMES.magazine)).not.toBeInTheDocument();
+  });
+
+  it("is put back to Any by Reset all, with the search and the other filters", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage({ documents: "without", photos: "with" }, { respond: answer });
+    await user.click(await screen.findByRole("button", { name: "Reset all" }));
+    expect(changes.at(-1)).toMatchObject({ query: "", documents: "any", photos: "any" });
+  });
+
+  it("says no accessories match the filters, with Reset filters", async () => {
+    const user = userEvent.setup();
+    const changes = renderPage({ documents: "with" }, { respond: () => groupOf([]) });
+    expect(await screen.findByText("No accessories match the filters.")).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+    expect(changes.at(-1)).toMatchObject({ documents: "any" });
   });
 });

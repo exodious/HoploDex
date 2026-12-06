@@ -38,6 +38,10 @@ the session.
 `features/app/browserControls.ts` cancels the page's reload, history, print,
 save, find, view-source and developer-tools keys and its own context menu
 outside editable text and selections, in production builds only (`main.tsx`);
+`features/app/zoomKeys.ts` turns Ctrl/⌘ with +, =, - and 0, and Ctrl (⌘ on
+macOS) with the wheel (a step for each 20 CSS px; on Windows only after a real
+Ctrl keydown, since Chromium sends a pinch as a Ctrl wheel), into the `zoom`
+command's `in`, `out` and `reset`, in every build (033 FR-002, FR-012);
 `src/lib/textLimits.ts` and `TextArea`'s `limit` show the free-text maximums
 with the backend as the authority; `src/lib/formFocus.ts` moves focus to the
 first field a failed save refused (the form's own check or the backend's
@@ -147,14 +151,16 @@ Changed tag and revert each leaves while the page shows.
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
 line a row and a tile show for the value they are sorted by; each page passes
-its own `SortOption`s), `FilterMenu` (the Filter menu's disposed, photo and
-date choices, and `ResetAllButton`, which clears the search and the filters;
-021, 023), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
+its own `SortOption`s), `FilterMenu` (the Filter menu's disposed, photo,
+documents and date choices, `PolicyFilterMenu`, the Insurance page's
+documents-only version, and `ResetAllButton`, which clears the search and the
+filters; 021, 023, 034), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
 Insurance page's search uses too, 024),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
 row stick under the top bar; a column the narrow window drops is named
-(`narrowHidden`), not counted. Its rows are memoized, so a page keeps its
+(`narrowHidden`, below 56.25em, and `narrowestHidden`, below 50em, where the
+list keeps the name and the value, 033 FR-008), not counted. Its rows are memoized, so a page keeps its
 `columns` and `onRowClick` stable (`useMemo`/`useCallback`) and its `groups`
 and row objects the same between renders; otherwise every row drawn renders
 again, and the flow below is built again.

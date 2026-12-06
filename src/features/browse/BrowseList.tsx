@@ -114,6 +114,7 @@ function firearmColumns(
         id: "caliber",
         header: "Caliber",
         width: "15%",
+        narrowestHidden: true,
         // #363: shown whole, wrapping in a narrow column rather than cut short.
         cell: (firearm) => caliberText(firearm),
       },
@@ -128,6 +129,7 @@ function firearmColumns(
       id: "action",
       header: "Action",
       width: "13%",
+      narrowestHidden: true,
       cell: (firearm) => firearm.actionTypeName,
     },
     {
@@ -141,6 +143,7 @@ function firearmColumns(
       id: "coverage",
       header: "Coverage",
       width: "14%",
+      narrowestHidden: true,
       cell: (firearm) => <CoverageCell firearm={firearm} />,
     },
   ];

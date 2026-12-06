@@ -150,12 +150,16 @@
 
 .hd-policy__head {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: flex-start;
   gap: var(--space-4);
 }
 
+/* The name keeps room for a few words; in a narrow page (400 CSS px at 200%
+   zoom, 033 FR-008) the buttons go under it rather than squeeze it. */
 .hd-policy__title {
+  flex: 1 1 12rem;
   min-width: 0;
 }
 

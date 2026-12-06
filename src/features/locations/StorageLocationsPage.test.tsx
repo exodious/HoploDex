@@ -92,6 +92,26 @@ describe("StorageLocationsPage (029 FR-002)", () => {
     expect(within(table).getByRole("row", { name: /Home/ })).toHaveTextContent("Nothing kept here");
   });
 
+  // 033 FR-008: below 50em the rows stack as cards, which can cost a table its
+  // roles in WebKit, so they are spelled out; the stacked values carry labels.
+  it("spells out its table roles, and labels the value and coverage for a stacked row", () => {
+    renderPage();
+    const table = screen.getByRole("table", { name: "Storage locations" });
+    expect(table).toHaveAttribute("role", "table");
+    for (const row of table.querySelectorAll("tr")) {
+      expect(row).toHaveAttribute("role", "row");
+      for (const cell of row.querySelectorAll("th, td")) {
+        expect(["columnheader", "rowheader", "cell"]).toContain(cell.getAttribute("role"));
+      }
+    }
+    const cabin = within(table).getByRole("row", { name: /Cabin/ });
+    expect(cabin.querySelector(".hd-col--value")).toHaveAttribute("data-label", "Value");
+    expect(cabin.querySelector(".hd-col--coverage")).toHaveAttribute(
+      "data-label",
+      "Unscheduled coverage",
+    );
+  });
+
   it("shows records with no location as a row without actions", () => {
     renderPage();
     const row = screen.getByRole("row", { name: /No storage location/ });

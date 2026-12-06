@@ -7,12 +7,18 @@ import {
   realClick,
   realKey,
   realMouseButton,
+  realWheel,
   skipWithoutRealInput,
 } from "../support/realInput";
+import { relaunchApp } from "../support/app";
+import { addLocation } from "../support/locations";
+import { resizeWindow, shot } from "../support/screenshots";
 import {
   $,
   addFirearm,
   browser,
+  choose,
+  chooseMenuItem,
   clickButton,
   createDatabase,
   expect,
@@ -23,6 +29,17 @@ import {
   settle,
   waitForChooser,
 } from "../support/ui";
+import {
+  brokenWords,
+  keepsPinch,
+  pageZoom,
+  pinch,
+  pinchScale,
+  pressZoomKey,
+  sidewaysOverflow,
+  waitForZoom,
+  zoomTo,
+} from "../support/zoom";
 
 /**
  * End-to-end coverage of 008 US3 (browser controls, #40; 008 spec.md FR-010 to
@@ -356,5 +373,265 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     ); // SessionProvider's own listener took it
     await waitForChooser();
     expect(await $('nav[aria-label="Sections"]').isExisting()).toBe(false);
+  });
+});
+
+/** The layout viewport's width at 100% in the current window. */
+async function widthAt100(): Promise<number> {
+  await zoomTo(100);
+  return browser.execute(() => document.documentElement.clientWidth);
+}
+
+describe("033 US1 - Make Everything in the App Larger", () => {
+  let base: number;
+  before(async () => {
+    // The last 008 test locked the database: the chooser is up.
+    await waitForChooser();
+    base = await widthAt100();
+  });
+  after(() => zoomTo(100));
+
+  // 033 US1-1 to US1-4, FR-001, FR-002.
+  it("steps up to 200% and stops, down to 100% and stops, and returns to 100% on 0", async () => {
+    const ratio = await browser.execute(() => window.devicePixelRatio);
+    const presses: ["=" | "+" | "-" | "0", number][] = [
+      ["=", 110],
+      ["+", 125],
+      ["=", 150],
+      ["=", 175],
+      ["=", 200],
+      ["=", 200],
+    ];
+    for (const [key, percent] of presses) {
+      is(await pressZoomKey(key), true, `${MOD}+${key} canceled`);
+      await waitForZoom(base, percent);
+    }
+    // The whole page is drawn larger, and the PDF surface's placement follows
+    // the ratio (#381).
+    expect(await browser.execute(() => window.devicePixelRatio)).toBeCloseTo(2 * ratio, 1);
+    for (const percent of [175, 150, 125, 110, 100, 100]) {
+      await pressZoomKey("-");
+      await waitForZoom(base, percent);
+    }
+    for (const percent of [110, 125, 150]) {
+      await pressZoomKey("=");
+      await waitForZoom(base, percent);
+    }
+    await pressZoomKey("0");
+    await waitForZoom(base, 100);
+  });
+
+  // 033 US1-6: in a dialog's text field the key zooms and types nothing.
+  it("zooms from a text field in a dialog without typing into it", async () => {
+    await clickButton("Create a new database…");
+    await $('[role="dialog"]').waitForExist();
+    const field = '[role="dialog"] input';
+    const value = () =>
+      browser.execute((css: string) => document.querySelector<HTMLInputElement>(css)!.value, field);
+    await browser.execute(
+      (css: string) => document.querySelector<HTMLInputElement>(css)!.focus(),
+      field,
+    );
+    const typed = await value();
+    is(await pressZoomKey("+"), true, "the key in the field was canceled");
+    await waitForZoom(base, 110);
+    expect(await value()).toBe(typed);
+    await pressZoomKey("0");
+    await waitForZoom(base, 100);
+    await pressEscape();
+  });
+
+  // 033 FR-011: a pinch is kept only where the return to 100% undoes it: on
+  // every OS but a Linux whose WebKitGTK is older than 2.54. Windows resets it
+  // through an experimental DevTools protocol method (033 research.md §8), so
+  // this is the check that fails if a WebView2 runtime stops taking it.
+  it("returns a trackpad pinch to 1× with the return to 100%, or ignores it where it can't", async function () {
+    const kept = keepsPinch();
+    if (kept === null) this.skip();
+    const magnified = async () => {
+      await browser.waitUntil(async () => (await pinchScale()) > 1.5, {
+        timeout: 5000,
+        timeoutMsg: "the pinch never magnified the page",
+      });
+    };
+    await pinch(2);
+    if (!kept) {
+      await browser.pause(1000);
+      expect(await pinchScale()).toBe(1);
+      return;
+    }
+    await magnified();
+    // At 100% already, 0 still returns the pinch to 1×.
+    await pressZoomKey("0");
+    await browser.waitUntil(async () => (await pinchScale()) === 1, {
+      timeout: 5000,
+      timeoutMsg: "0 at 100% left the pinch",
+    });
+    // A zoom step leaves the pinch alone; 0 undoes both.
+    await pinch(2);
+    await magnified();
+    await pressZoomKey("=");
+    await waitForZoom(base, 110);
+    expect(await pinchScale()).toBeGreaterThan(1.5);
+    await pressZoomKey("0");
+    await waitForZoom(base, 100);
+    await browser.waitUntil(async () => (await pinchScale()) === 1, {
+      timeout: 5000,
+      timeoutMsg: "0 left the pinch",
+    });
+  });
+
+  it("zooms with the real keys", async function () {
+    skipWithoutRealInput(this);
+    await realKey("Control_L+equal");
+    await waitForZoom(base, 110);
+    await realKey("Control_L+Shift_L+equal");
+    await waitForZoom(base, 125);
+    await realKey("Control_L+minus");
+    await waitForZoom(base, 110);
+    await realKey("Control_L+0");
+    await waitForZoom(base, 100);
+  });
+
+  // 033 FR-012: Ctrl + the mouse wheel steps the zoom as the keys do, through
+  // the same steps and range, and the return to 100% returns it like any other.
+  it("zooms with the real mouse wheel while Ctrl is held, and not without it", async function () {
+    skipWithoutRealInput(this);
+    await realKey("Control_L+0");
+    await waitForZoom(base, 100);
+    await realWheel("down", "Control_L");
+    await browser.pause(300);
+    await waitForZoom(base, 100); // not below 100%
+    await realWheel("up", "Control_L");
+    await waitForZoom(base, 110);
+    await realWheel("up", "Control_L");
+    await waitForZoom(base, 125);
+    await realWheel("down", "Control_L");
+    await waitForZoom(base, 110);
+    await realWheel("up"); // a wheel with no key held is the page's
+    await browser.pause(300);
+    await waitForZoom(base, 110);
+    // A pinch and the wheel don't fight: each does its own, and 0 undoes both.
+    if (keepsPinch()) {
+      await pinch(2);
+      await browser.waitUntil(async () => (await pinchScale()) > 1.5, { timeout: 5000 });
+      await realWheel("up", "Control_L");
+      await waitForZoom(base, 125);
+      expect(await pinchScale()).toBeGreaterThan(1.5);
+    }
+    await realKey("Control_L+0");
+    await waitForZoom(base, 100);
+    expect(await pinchScale()).toBe(1);
+    for (let i = 0; i < 7; i++) await realWheel("up", "Control_L");
+    await waitForZoom(base, 200); // not above 200%
+    await zoomTo(100);
+  });
+});
+
+describe("033 US2 - The App Remembers the Zoom on This Computer", () => {
+  // 033 US2-1, FR-006: the zoom is in effect from the first screen.
+  it("starts at the zoom it was left at", async function () {
+    this.timeout(120000);
+    const base = await widthAt100();
+    for (let i = 0; i < 3; i++) await pressZoomKey("=");
+    await waitForZoom(base, 150);
+    await relaunchApp();
+    await waitForChooser();
+    expect(await pageZoom(base)).toBe(150);
+    await zoomTo(100);
+    expect(await pageZoom(base)).toBe(100);
+  });
+});
+
+describe("033 US3 - The Layout Holds at Every Zoom", () => {
+  /** Each screen's overflow, by screen; empty when every screen holds. */
+  const found: Record<string, string[]> = {};
+  async function check(screen: string) {
+    await settle();
+    await shot(`033-${screen.replaceAll(" ", "-")}`);
+    const overflow = [...(await sidewaysOverflow()), ...(await brokenWords())];
+    if (overflow.length > 0) found[screen] = overflow;
+  }
+
+  before(async () => {
+    await waitForChooser();
+    await resizeWindow(800, 600);
+    await zoomTo(200);
+  });
+  after(async () => {
+    await zoomTo(100);
+    await resizeWindow(1200, 800);
+  });
+
+  // 033 US3-1, FR-008, SC-002: 400 CSS px wide, nothing scrolls sideways or
+  // is cut off at the right edge.
+  it("scrolls no screen sideways at 200% in the smallest window", async function () {
+    this.timeout(180000);
+    expect(await browser.execute(() => document.documentElement.clientWidth)).toBeLessThanOrEqual(
+      400,
+    );
+    await check("chooser");
+    await clickButton("Create a new database…");
+    await $('[role="dialog"]').waitForExist();
+    await check("create database");
+    await pressEscape();
+
+    // A database of its own: the 008 tests leave pending changes in theirs.
+    await createDatabase({ folder, name: "Zoomed" });
+    await check("collection empty");
+    await addFirearm(firearm);
+    // Adding it opens its record.
+    await check("record");
+    // Scrolled, so the pinned strip shows.
+    await browser.execute(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await $(".hd-runhead").waitForExist();
+    await check("record scrolled");
+    await browser.execute(() => window.scrollTo(0, 0));
+    await clickButton("Edit");
+    await $('[role="dialog"]').waitForExist();
+    await check("edit firearm");
+    await pressEscape();
+    await goTo("Collection");
+    await check("collection");
+    await browser.execute(() => document.querySelector(".hd-table")?.scrollIntoView());
+    await check("collection table");
+    await browser.execute(() => window.scrollTo(0, 0));
+    await choose("Tiles");
+    await check("collection tiles");
+    await choose("List");
+    await clickButton("Add firearm");
+    await $('[role="dialog"]').waitForExist();
+    await check("add firearm");
+    await pressEscape();
+    await goTo("Accessories");
+    await check("accessories");
+    await goTo("Locations");
+    await addLocation("Cabin locked cabinet", "The road is closed in winter.");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    await check("storage locations");
+    await goTo("Insurance");
+    await check("insurance");
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    await check("database settings");
+    await pressEscape();
+    await chooseMenuItem("button.hd-db-menu", "About HoploDex");
+    await $('[role="dialog"] .hd-about__list').waitForExist({ timeout: 10000 });
+    await check("about");
+    await pressEscape();
+    await goTo("Collection");
+    await clickButton("Slideshow");
+    await check("slideshow");
+    await pressEscape();
+
+    expect(found).toEqual({});
+  });
+
+  // 033 US3-2, FR-009: the cap is still 100rem of the zoomed page.
+  it("keeps the page's width cap at 100rem", async () => {
+    const cap = await browser.execute(
+      () => getComputedStyle(document.querySelector(".hd-main")!).maxWidth,
+    );
+    expect(cap).toBe("1600px");
   });
 });

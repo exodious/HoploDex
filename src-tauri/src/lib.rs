@@ -55,6 +55,7 @@ pub mod db;
 pub mod drops;
 pub mod logging;
 pub mod models;
+pub mod pinch;
 pub mod platform;
 pub mod services;
 pub mod session;
