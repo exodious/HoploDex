@@ -515,9 +515,9 @@ fn main() {
                         .webview("main")
                         .permission("core:event:allow-emit"),
                 )?;
-                // No trackpad under Xvfb: the specs ask for a pinch, which
-                // goes through GTK as a trackpad's does (033 FR-011).
-                #[cfg(target_os = "linux")]
+                // No trackpad or touchscreen in the E2E runs: the specs ask
+                // for a pinch, which the web view takes as a real one's
+                // (033 FR-011).
                 {
                     let handle = app.handle().clone();
                     app.listen_any("e2e-pinch", move |event| {
@@ -525,9 +525,7 @@ fn main() {
                             return;
                         };
                         if let Some(main) = handle.get_webview("main") {
-                            let _ = main.with_webview(move |platform| {
-                                hoplodex_lib::pinch::linux::pinch(&platform.inner(), scale);
-                            });
+                            hoplodex_lib::pinch::pinch(&main, scale);
                         }
                     });
                 }

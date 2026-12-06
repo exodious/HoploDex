@@ -251,9 +251,15 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     so the page's only zoom is the `zoom` command's steps (033)?
     Do `zoomKeys.ts` and the macOS View menu's zoom items (`app_menu.rs`) do nothing but step it?
   - Is a trackpad pinch kept only where the zoom's reset returns it to 1× (`pinch.rs`, 033 FR-011):
-    on Linux only with WebKitGTK's `webkit_web_view_set_magnification`, found by name, and otherwise off,
-    and is `step_zoom`'s reset the only caller of `pinch::reset`?
+    on Linux only with WebKitGTK's `webkit_web_view_set_magnification`, found by name, and otherwise off;
+    on macOS `allowsMagnification` on and `magnification` set to 1;
+    on Windows WebView2's `IsPinchZoomEnabled` on and the DevTools protocol's `Emulation.setPageScaleFactor`
+    called with two fixed strings, a scale of 1 (reset) and, in E2E builds only, the scale a spec asks for?
+    Is `step_zoom`'s reset the only caller of `pinch::reset`, and does the page have no way to call the protocol
+    (the capability grants no `core:webview` permission, and `CallDevToolsProtocolMethod` takes no page text)?
     The page can't magnify or reset anything itself; the `e2e-pinch` listener that pinches is E2E-only.
+  - Does the wheel zoom (`zoomKeys.ts`, 033 FR-012) only send the `zoom` command's three directions,
+    taking a wheel only while Ctrl (⌘ on macOS) is really held?
   - On Windows, the main window's WebView2 environment is HoploDex's own (`crash_reports::web_view_environment`):
     is it the one the main window actually uses, with its own data folder,
     and are its browser arguments (`main_browser_args`) only wry's defaults and the autoplay policy,

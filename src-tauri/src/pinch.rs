@@ -7,34 +7,153 @@
 //!   `webkit_web_view_set_magnification`, so the pinch is kept and reset;
 //!   before that nothing resets it, so `install` turns it off.
 //! - macOS: WKWebView's `allowsMagnification` is false unless set, and wry
-//!   leaves it so: a pinch does nothing.
+//!   leaves it so. `install` sets it, and `reset` sets the magnification to 1.
 //! - Windows: wry turns WebView2's pinch off with its zoom keys, which stay
-//!   off (033 FR-004).
+//!   off (033 FR-004). `install` turns the pinch back on, and `reset` sets
+//!   the page scale factor to 1 through the DevTools protocol, which is
+//!   WebView2's only way to (033 research.md §8).
 
 use tauri::{Runtime, Webview};
 
 /// Sets the main web view's pinch up, from `setup()`.
 pub fn install<R: Runtime>(main: &Webview<R>) {
-    #[cfg(target_os = "linux")]
     if let Err(err) = main.with_webview(|platform| {
-        if !linux::install(&platform.inner()) {
-            log::info!("WebKitGTK can't reset a pinch, so the pinch is off");
+        if !install_on(&platform) {
+            log::info!("this web view can't reset a pinch, so the pinch is off");
         }
     }) {
         log::warn!("the main web view's pinch could not be set up: {err}");
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = main;
 }
 
 /// Returns a kept pinch to 1×, with the zoom's return to 100%.
 pub fn reset<R: Runtime>(main: &Webview<R>) {
-    #[cfg(target_os = "linux")]
-    if let Err(err) = main.with_webview(|platform| linux::reset(&platform.inner())) {
+    if let Err(err) = main.with_webview(|platform| reset_on(&platform)) {
         log::warn!("the main web view's pinch could not be reset: {err}");
     }
-    #[cfg(not(target_os = "linux"))]
-    let _ = main;
+}
+
+/// A pinch to `scale`, as the platform's web view does one, for the E2E suite,
+/// which has no trackpad or touchscreen (a real one is tried by hand,
+/// 033 research.md §8).
+#[cfg(feature = "e2e")]
+pub fn pinch<R: Runtime>(main: &Webview<R>, scale: f64) {
+    let _ = main.with_webview(move |platform| pinch_on(&platform, scale));
+}
+
+#[cfg(target_os = "linux")]
+fn install_on(platform: &tauri::webview::PlatformWebview) -> bool {
+    linux::install(&platform.inner())
+}
+#[cfg(target_os = "linux")]
+fn reset_on(platform: &tauri::webview::PlatformWebview) {
+    linux::reset(&platform.inner());
+}
+#[cfg(all(target_os = "linux", feature = "e2e"))]
+fn pinch_on(platform: &tauri::webview::PlatformWebview, scale: f64) {
+    linux::pinch(&platform.inner(), scale);
+}
+
+#[cfg(target_os = "macos")]
+fn install_on(platform: &tauri::webview::PlatformWebview) -> bool {
+    macos::install(platform.inner())
+}
+#[cfg(target_os = "macos")]
+fn reset_on(platform: &tauri::webview::PlatformWebview) {
+    macos::magnify(platform.inner(), 1.0);
+}
+#[cfg(all(target_os = "macos", feature = "e2e"))]
+fn pinch_on(platform: &tauri::webview::PlatformWebview, scale: f64) {
+    macos::magnify(platform.inner(), scale);
+}
+
+#[cfg(windows)]
+fn install_on(platform: &tauri::webview::PlatformWebview) -> bool {
+    windows::install(platform)
+}
+#[cfg(windows)]
+fn reset_on(platform: &tauri::webview::PlatformWebview) {
+    windows::scale_page(platform, 1.0);
+}
+#[cfg(all(windows, feature = "e2e"))]
+fn pinch_on(platform: &tauri::webview::PlatformWebview, scale: f64) {
+    windows::scale_page(platform, scale);
+}
+
+#[cfg(target_os = "macos")]
+pub mod macos {
+    use std::ffi::c_void;
+
+    use objc2_web_kit::WKWebView;
+
+    /// The web view `inner` is, wry's WryWebView, which is a WKWebView.
+    fn web_view<'a>(inner: *mut c_void) -> Option<&'a WKWebView> {
+        // SAFETY: `PlatformWebview::inner` is a live WKWebView, and this runs
+        // on the main thread, which `with_webview` does.
+        unsafe { inner.cast::<WKWebView>().as_ref() }
+    }
+
+    /// Lets the trackpad's pinch magnify the page, as Safari's does.
+    pub fn install(inner: *mut c_void) -> bool {
+        let Some(view) = web_view(inner) else { return false };
+        // SAFETY: a plain property setter on the main thread.
+        unsafe { view.setAllowsMagnification(true) };
+        true
+    }
+
+    /// Sets the pinch's magnification, `1.0` being none.
+    pub fn magnify(inner: *mut c_void, scale: f64) {
+        if let Some(view) = web_view(inner) {
+            // SAFETY: a plain property setter on the main thread.
+            unsafe { view.setMagnification(scale) };
+        }
+    }
+}
+
+#[cfg(windows)]
+pub mod windows {
+    use ::windows::core::{HSTRING, Interface, w};
+    use tauri::webview::PlatformWebview;
+    use webview2_com::{
+        CallDevToolsProtocolMethodCompletedHandler, Microsoft::Web::WebView2::Win32::*,
+    };
+
+    /// Turns WebView2's pinch on, which wry turned off with its zoom keys.
+    /// False, leaving it off, when the runtime has no setting for it.
+    pub fn install(platform: &PlatformWebview) -> bool {
+        // SAFETY: COM calls on the web view's own objects, on the thread that
+        // owns them (`with_webview`'s, the main one).
+        unsafe {
+            let Ok(core) = platform.controller().CoreWebView2() else { return false };
+            let Ok(settings) = core.Settings() else { return false };
+            let Ok(settings5) = settings.cast::<ICoreWebView2Settings5>() else { return false };
+            settings5.SetIsPinchZoomEnabled(true).is_ok()
+        }
+    }
+
+    /// Sets the page's scale factor, the pinch's, to `scale`. WebView2 has no
+    /// call for it: this is the DevTools protocol's `Emulation.setPageScaleFactor`,
+    /// which Microsoft marks experimental, so a runtime may change or drop it
+    /// (033 research.md §8; the E2E suite fails when it does).
+    pub fn scale_page(platform: &PlatformWebview, scale: f64) {
+        let params = HSTRING::from(format!("{{\"pageScaleFactor\":{scale}}}"));
+        let done = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(|result, _| {
+            if let Err(err) = result {
+                log::warn!("the page's pinch could not be reset: {err}");
+            }
+            Ok(())
+        }));
+        // SAFETY: a COM call on the web view's own object, on its thread;
+        // the strings outlive the call, which copies them.
+        let called = unsafe {
+            platform.controller().CoreWebView2().and_then(|core| {
+                core.CallDevToolsProtocolMethod(w!("Emulation.setPageScaleFactor"), &params, &done)
+            })
+        };
+        if let Err(err) = called {
+            log::warn!("the page's pinch could not be reset: {err}");
+        }
+    }
 }
 
 #[cfg(target_os = "linux")]

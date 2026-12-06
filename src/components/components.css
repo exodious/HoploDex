@@ -132,6 +132,8 @@
   margin: 0;
   font-size: var(--text-sm);
   color: var(--ink-2);
+  /* "Saved as <path>": a path has no break to take (033 FR-008). */
+  overflow-wrap: anywhere;
 }
 
 .hd-field__error {

@@ -96,10 +96,16 @@ scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
 The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
 `Webview::set_zoom` as soon as it is built; the `zoom` command steps it
 (`commands/appearance.rs`). Tauri's own zoom hotkeys stay off. A trackpad
-pinch (033 FR-011) is set up by `pinch::install` after the zoom: on Linux it is
-kept where WebKitGTK has `webkit_web_view_set_magnification` (2.54 and later)
-and turned off otherwise; the zoom's reset calls `pinch::reset`, which returns
-it to 1×. macOS and Windows keep the web views' own default, off.
+pinch (033 FR-011) is set up by `pinch::install` after the zoom, where the
+zoom's reset can return it to 1×: on Linux it is kept where WebKitGTK has
+`webkit_web_view_set_magnification` (2.54 and later) and turned off otherwise;
+on macOS it is turned on (`allowsMagnification`, which wry leaves off); on
+Windows it is turned back on (`IsPinchZoomEnabled`, which wry ties to its
+zoom hotkeys). The zoom's reset calls `pinch::reset`, which returns it to 1×:
+WebKitGTK's `set_magnification`, WKWebView's `setMagnification`, and on
+Windows the DevTools protocol's `Emulation.setPageScaleFactor`, since
+WebView2 has no call for it (an experimental method; the E2E suite checks
+it). The page's keys and wheel (`zoomKeys.ts`) send only the `zoom` command.
 
 No database is open at startup: it manages `Session` and `MachineSettings` (with
 the system keyring), sweeps unfinished backups and, on Windows, the AppContainer

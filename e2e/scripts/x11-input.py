@@ -18,6 +18,7 @@ one per worker, so no Python starts for each key.
     x11-input.py move X Y        # pointer to screen coordinates
     x11-input.py click           # left button, pressed and released
     x11-input.py button N        # button N (8 back, 9 forward), pressed and released
+    x11-input.py wheel up Control_L  # a wheel notch (up or down), with a key held
     x11-input.py key Tab         # X keysym names; + for a chord
     x11-input.py key Shift_L+Tab
     x11-input.py serve           # commands from stdin, one a line
@@ -60,6 +61,28 @@ def perform(display: int, args: list[str], serving: bool = False) -> None:
         x11.XFlush(display)
         time.sleep(0.05)
         xtst.XTestFakeButtonEvent(display, button, False, 0)
+    elif command == "wheel" and len(args) in (2, 3):
+        # A notch is button 4 (up) or 5 (down); the key, if any, is down first
+        # and up after, as a hand holds it.
+        if args[1] not in ("up", "down"):
+            raise Usage(__doc__)
+        button = 4 if args[1] == "up" else 5
+        code = 0
+        if len(args) == 3:
+            code = x11.XKeysymToKeycode(display, x11.XStringToKeysym(args[2].encode()))
+            if code == 0:
+                raise Usage(f"x11-input: unknown key {args[2]!r}")
+            xtst.XTestFakeKeyEvent(display, code, True, 0)
+            x11.XFlush(display)
+            time.sleep(0.05)
+        xtst.XTestFakeButtonEvent(display, button, True, 0)
+        x11.XFlush(display)
+        time.sleep(0.02)
+        xtst.XTestFakeButtonEvent(display, button, False, 0)
+        x11.XFlush(display)
+        if code:
+            time.sleep(0.05)
+            xtst.XTestFakeKeyEvent(display, code, False, 0)
     elif command == "key" and len(args) == 2:
         codes = [x11.XKeysymToKeycode(display, x11.XStringToKeysym(name.encode())) for name in args[1].split("+")]
         if 0 in codes:

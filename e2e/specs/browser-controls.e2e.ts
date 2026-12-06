@@ -7,6 +7,7 @@ import {
   realClick,
   realKey,
   realMouseButton,
+  realWheel,
   skipWithoutRealInput,
 } from "../support/realInput";
 import { relaunchApp } from "../support/app";
@@ -30,13 +31,13 @@ import {
 } from "../support/ui";
 import {
   brokenWords,
+  keepsPinch,
   pageZoom,
   pinch,
   pinchScale,
   pressZoomKey,
   sidewaysOverflow,
   waitForZoom,
-  webkitGtkResetsPinch,
   zoomTo,
 } from "../support/zoom";
 
@@ -440,10 +441,12 @@ describe("033 US1 - Make Everything in the App Larger", () => {
     await pressEscape();
   });
 
-  // 033 FR-011: a pinch is kept only where the return to 100% undoes it.
-  // macOS and Windows keep it off; 033 research.md §8 has their checks.
+  // 033 FR-011: a pinch is kept only where the return to 100% undoes it: on
+  // every OS but a Linux whose WebKitGTK is older than 2.54. Windows resets it
+  // through an experimental DevTools protocol method (033 research.md §8), so
+  // this is the check that fails if a WebView2 runtime stops taking it.
   it("returns a trackpad pinch to 1× with the return to 100%, or ignores it where it can't", async function () {
-    const kept = process.platform === "linux" ? webkitGtkResetsPinch() : null;
+    const kept = keepsPinch();
     if (kept === null) this.skip();
     const magnified = async () => {
       await browser.waitUntil(async () => (await pinchScale()) > 1.5, {
@@ -488,6 +491,40 @@ describe("033 US1 - Make Everything in the App Larger", () => {
     await waitForZoom(base, 110);
     await realKey("Control_L+0");
     await waitForZoom(base, 100);
+  });
+
+  // 033 FR-012: Ctrl + the mouse wheel steps the zoom as the keys do, through
+  // the same steps and range, and the return to 100% returns it like any other.
+  it("zooms with the real mouse wheel while Ctrl is held, and not without it", async function () {
+    skipWithoutRealInput(this);
+    await realKey("Control_L+0");
+    await waitForZoom(base, 100);
+    await realWheel("down", "Control_L");
+    await browser.pause(300);
+    await waitForZoom(base, 100); // not below 100%
+    await realWheel("up", "Control_L");
+    await waitForZoom(base, 110);
+    await realWheel("up", "Control_L");
+    await waitForZoom(base, 125);
+    await realWheel("down", "Control_L");
+    await waitForZoom(base, 110);
+    await realWheel("up"); // a wheel with no key held is the page's
+    await browser.pause(300);
+    await waitForZoom(base, 110);
+    // A pinch and the wheel don't fight: each does its own, and 0 undoes both.
+    if (keepsPinch()) {
+      await pinch(2);
+      await browser.waitUntil(async () => (await pinchScale()) > 1.5, { timeout: 5000 });
+      await realWheel("up", "Control_L");
+      await waitForZoom(base, 125);
+      expect(await pinchScale()).toBeGreaterThan(1.5);
+    }
+    await realKey("Control_L+0");
+    await waitForZoom(base, 100);
+    expect(await pinchScale()).toBe(1);
+    for (let i = 0; i < 7; i++) await realWheel("up", "Control_L");
+    await waitForZoom(base, 200); // not above 200%
+    await zoomTo(100);
   });
 });
 

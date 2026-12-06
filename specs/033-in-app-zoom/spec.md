@@ -4,7 +4,7 @@
 
 **Created**: 2026-12-05
 
-**Status**: Draft
+**Status**: Draft (the owner's choices of 2026-12-06 built; the pull request is held)
 
 **Input**: GitHub issue #379, "Larger text in the app: text size, zoom and scaling on each OS (follow-up to #363)", with the owner's decisions of 2026-12-05: keep each OS's own text size settings working and add an in-app zoom, from 100% to 200%, on Ctrl/⌘ + (and =), Ctrl/⌘ − and Ctrl/⌘ 0 and, on macOS, View › Zoom In, Zoom Out and Actual Size, remembered on each computer; the layout holds down to 400 CSS px wide; the page's width cap stays and scales with the zoom. The issue and the owner's words are reproduced under [Source Request](#source-request) so this spec stands on its own.
 
@@ -19,6 +19,15 @@ The issue's three questions were put to the owner after each OS was checked, and
 - Q2: Does the content scale up with the window past some width? → **No.** The page widens to its cap and no further, as now.
 - Q3: Does the width cap stay? → **Yes**, at 100rem (1600px at 100%). It is measured in the page's own units, so it grows with the zoom.
 - The minimum window stays 800×600, so at 200% the page is laid out in 400 CSS px of width, and it MUST hold there.
+
+### Session 2026-12-06
+
+The open choices went to the owner (the layout's eight, the pinch and the mouse wheel), who answered: "1-8 recommended, 9 enable pinch zoom on all available platforms, reset it with the page reset. Enable mouse zoom on all available platforms, also reset with the page reset. Can close the prototype".
+
+- Q (the layout's eight choices: the narrow top bar's tabs, the zoom steps, the ends of the range, no zoom indicator, the document viewer in a short window, the narrow lists, the record's pinned strip, the storage locations table) → **As built**: each is the recommended option (research.md §1 to §7 and the decisions recorded with them).
+- Q: Should a trackpad or touchscreen pinch magnify the page? → **Yes, on every OS where it is available, and the page's reset returns it too** (FR-011): Linux with WebKitGTK 2.54 or later, macOS and Windows. Where it can't be reset (WebKitGTK before 2.54) it is off, by the owner's own rule (the 2026-12-05 input in research.md §8).
+- Q: Should Ctrl + the mouse wheel zoom? → **Yes, on every OS where it is available, and the page's reset returns it** (FR-012).
+- PR #387, the prototype, can be closed.
 
 ## Terms
 
@@ -46,6 +55,9 @@ A collector who finds the app's text too small presses Ctrl/⌘ + until it reads
 6. **Given** focus in a text field, an open dialog, the start screen or the lock screen, **When** the collector presses a zoom key, **Then** the zoom changes there too, and no character is typed into the field.
 7. **Given** the app at 150%, **When** the collector opens a PDF in the document preview, **Then** the PDF is drawn inside its frame, filling it, not offset or a different size; and **When** the zoom changes with the preview open, **Then** the PDF follows its frame.
 8. **Given** a zoom other than 100% and an OS text size or display scale, **When** the collector zooms, **Then** the two multiply: neither is lost.
+9. **Given** the app at 100%, **When** the collector turns the mouse wheel up with Ctrl (⌘ on macOS) held, **Then** the page is at 110%; each further notch steps as Ctrl/⌘ + does, a wheel down steps as Ctrl/⌘ − does, and nothing goes past 100% or 200%.
+10. **Given** a pinch on a trackpad or touchscreen has magnified the page, **When** the collector presses Ctrl/⌘ 0 (or, on macOS, chooses View › Actual Size) at any zoom, **Then** the zoom is 100% and the pinch is back at 1×; at 100% the key still returns the pinch.
+11. **Given** a page the collector has pinched, **When** the zoom steps (keys, menu or wheel), **Then** the pinch stays as it is; and **When** the collector pinches on a trackpad, **Then** the zoom does not step.
 
 ---
 
@@ -84,7 +96,9 @@ At 200% in the smallest window HoploDex allows, every screen is still usable: no
 - Ctrl/⌘ + on a keyboard where + needs Shift, the keypad's + and −, and Ctrl/⌘ Shift + all count as the same key.
 - The zoom keys with Alt, or on macOS with ⌃, are not the zoom's.
 - Focus in the PDF preview on Windows or Linux: the zoom keys go to the PDF viewer, which zooms the document within its frame, as its own controls do; the app's zoom takes the keys again once focus is back in the page. On macOS the menu's keys zoom the app wherever focus is.
-- A trackpad or touchscreen pinch: see FR-011. Ctrl + mouse wheel is not one of the zoom's inputs, as before, pending the owner's decision (research.md §8).
+- A trackpad or touchscreen pinch: see FR-011. Chromium sends a trackpad's pinch to the page as a wheel event with Ctrl set though no key is held; that is the pinch's, so on Windows the wheel zoom of FR-012 takes a wheel only once the key has been seen down.
+- Ctrl + the wheel in the PDF preview on Windows or Linux, and ⌘ + the wheel on macOS: as for the keys, the PDF viewer takes it and zooms the document within its frame; the app's zoom takes the wheel again over the page.
+- A wheel that moves a little at a time (a trackpad's two-finger scroll with the key held): one step for each 20 CSS px of movement, started again after a pause of a quarter of a second or a turn the other way. That is how much wheel makes a step, not a limit on the zoom.
 - Native windows (the passphrase dialog, the OS's file pickers and messages) are drawn by the OS at its own sizes, not at the app's zoom.
 - The window is resized or moved to another screen with a different display scale: the zoom stays as it is.
 - Saving the zoom fails (the settings file can't be written): the zoom still changes for this run; nothing else is affected.
@@ -117,7 +131,11 @@ At 200% in the smallest window HoploDex allows, every screen is still usable: no
 
 **The trackpad pinch**
 
-- **FR-011**: A pinch on a trackpad or touchscreen MAY magnify the main window's page apart from the zoom only where the return to 100% (Ctrl/⌘ 0, and Actual Size on macOS) also returns the pinch to 1×, at 100% as well; where that can't be done, a pinch MUST do nothing. A zoom step MUST leave a pinch as it is. While the page is pinched, the PDF preview MUST still be drawn over its frame. (Built: Linux keeps the pinch with WebKitGTK 2.54 or later and turns it off before that; macOS and Windows have it off, as before. Whether macOS and Windows should turn it on, since each can reset it, and what Ctrl + mouse wheel does, are open: research.md §8.)
+- **FR-011**: A pinch on a trackpad or touchscreen MUST magnify the main window's page apart from the zoom on every OS where the return to 100% (Ctrl/⌘ 0, and Actual Size on macOS) can also return the pinch to 1×, which it MUST do, at 100% as well. Where that can't be done, a pinch MUST do nothing. A zoom step MUST leave a pinch as it is. While the page is pinched, the PDF preview MUST still be drawn over its frame. (Built: Linux with WebKitGTK 2.54 or later, macOS and Windows keep the pinch; Linux before WebKitGTK 2.54 turns it off. Windows resets it through the DevTools protocol's `Emulation.setPageScaleFactor`, a method Microsoft marks experimental, and the E2E suite fails if a WebView2 runtime stops taking it: research.md §8.)
+
+**The mouse wheel**
+
+- **FR-012**: Turning the mouse wheel with Ctrl (⌘ on macOS, where browsers keep Ctrl + wheel for the system's own zoom) held MUST step the zoom: up in, down out, through the same steps and within the same 100% to 200% as the keys, so that nothing sets the zoom below 100% or above 200%, and the return to 100% returns it like any other. The wheel MUST NOT also scroll the page, and MUST NOT fight a pinch: a pinch MUST NOT step the zoom, and the wheel MUST NOT move a pinch. The wheel adds no limit of its own to the keys'.
 
 ### Key Entities
 

@@ -259,6 +259,41 @@ describe("PreviewSurface: bounds (007 contracts/ui-document-preview.md §2, 007 
     }
   });
 
+  // 033 FR-011: WebView2 keeps a pinch's magnification out of devicePixelRatio,
+  // in the visual viewport's scale, with the window's width as it was; WebKitGTK
+  // and WKWebView put it in the ratio and shrink the window's width.
+  it("allows for a pinch the pixel ratio doesn't hold, and not for one it does", async () => {
+    const view = Object.assign(new EventTarget(), {
+      offsetLeft: 0,
+      offsetTop: 0,
+      width: 512,
+      height: 384,
+      scale: 2,
+    });
+    Object.defineProperty(window, "visualViewport", { value: view, configurable: true });
+    const inner = Object.getOwnPropertyDescriptor(window, "innerWidth");
+    const client = Object.getOwnPropertyDescriptor(Element.prototype, "clientWidth");
+    // The layout is 1008 wide (a scrollbar's 16 px off 1024) either way.
+    Object.defineProperty(Element.prototype, "clientWidth", { value: 1008, configurable: true });
+    Object.defineProperty(window, "innerWidth", { value: 1024, configurable: true });
+    try {
+      render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
+      await waitFor(() => expect(lastBounds()).toBeDefined());
+      // Window 1024 wide, as before the pinch: the ratio is apart.
+      expect(lastBounds()?.devicePixelRatio).toBe(2);
+      // The window's width is half, and the ratio holds the pinch.
+      Object.defineProperty(window, "innerWidth", { value: 512, configurable: true });
+      act(() => {
+        view.dispatchEvent(new Event("resize"));
+      });
+      await waitFor(() => expect(lastBounds()?.devicePixelRatio).toBe(1));
+    } finally {
+      Reflect.deleteProperty(window, "visualViewport");
+      if (inner) Object.defineProperty(window, "innerWidth", inner);
+      if (client) Object.defineProperty(Element.prototype, "clientWidth", client);
+    }
+  });
+
   it("is hidden while a scroll has taken it out of the window", async () => {
     render(<PreviewSurface previewId={PREVIEW_ID} name={NAME} />);
     await waitFor(() => expect(lastBounds()).toBeDefined());

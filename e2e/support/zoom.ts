@@ -28,8 +28,11 @@ export async function zoomTo(percent: number) {
   await settle();
 }
 
-/** Pinches the main web view to `scale` as a trackpad does, through GTK
- * (Linux E2E builds only: there's no trackpad under Xvfb, 033 FR-011). */
+/** Pinches the main web view to `scale` the way the platform's web view takes
+ * a pinch (E2E builds only: there's no trackpad or touchscreen, 033 FR-011): a
+ * trackpad's events through GTK on Linux, the WKWebView's magnification on
+ * macOS, WebView2's page scale factor on Windows. A real one is tried by hand
+ * (033 research.md §8). */
 export async function pinch(scale: number) {
   await browser.execute((to: number) => {
     type Invoke = (cmd: string, args: unknown) => Promise<unknown>;
@@ -59,6 +62,27 @@ export function webkitGtkResetsPinch(): boolean | null {
   } catch {
     return null;
   }
+}
+
+/** Whether the app keeps a pinch on this computer (033 FR-011): everywhere
+ * but a Linux whose WebKitGTK is older than 2.54; null where that can't be
+ * read. */
+export function keepsPinch(): boolean | null {
+  return process.platform === "linux" ? webkitGtkResetsPinch() : true;
+}
+
+/** How many window pixels one CSS px is drawn as, in the page: the page zoom,
+ * the OS's scale and a pinch. WebKitGTK and WKWebView put the pinch in
+ * `devicePixelRatio`; WebView2 keeps it in `visualViewport.scale` (the same
+ * rule as `PreviewSurface`'s). */
+export function drawnRatio(): Promise<number> {
+  return browser.execute(() => {
+    const scale = window.visualViewport?.scale ?? 1;
+    const layout = document.documentElement.clientWidth;
+    const inRatio =
+      Math.abs(window.innerWidth * scale - layout) < Math.abs(window.innerWidth - layout);
+    return window.devicePixelRatio * (scale > 1 && !inRatio ? scale : 1);
+  });
 }
 
 /** Presses a zoom key the way WebDriver's keys reach the page: a keydown on
@@ -170,7 +194,11 @@ export function brokenWords(): Promise<string[]> {
           const start = chunk.index + word.index;
           range.setStart(node, start);
           range.setEnd(node, start + word[0].length);
-          const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top)));
+          // A zero-width box is where a line breaks after a hyphen ("BSD-3-" over
+          // "Clause"), not part of the word.
+          const lines = new Set(
+            [...range.getClientRects()].filter((r) => r.width > 1).map((r) => Math.round(r.top)),
+          );
           if (lines.size > 1) {
             found.push(
               `"${word[0]}" across ${lines.size} lines in ${parent.tagName.toLowerCase()}.${[

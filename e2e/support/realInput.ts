@@ -253,6 +253,16 @@ export async function realKey(keys: string) {
   if (seen === "seen") await settleAfterInput();
 }
 
+/** Turns the real mouse wheel one notch, `up` or down, with `key` (an X keysym
+ * name, "Control_L") held. The pointer must be over the window, as it is after
+ * {@link realClick}; the page's own counters can't see a wheel, so this returns
+ * once the X server has processed it and the app has settled. */
+export async function realWheel(direction: "up" | "down", key?: string) {
+  if (!offset) await calibrate();
+  await send("wheel", direction, ...(key ? [key] : []));
+  await settleAfterInput();
+}
+
 /** Presses real keys that go to a window the page can't see: the native
  * passphrase dialog, which has the input focus while it is up (amended
  * 2026-11-04 to 003 FR-007). Returns once the X server has processed them;

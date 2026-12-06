@@ -35,6 +35,18 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T022 [US1] `src-tauri/src/pinch.rs`: keep the pinch on Linux where `webkit_web_view_set_magnification` is found, turn it off otherwise; `install` from `main.rs`'s `setup()`, `reset` from `step_zoom`'s reset; the E2E-only `e2e-pinch` listener
 - [x] T023 [US1] `PreviewSurface.tsx`: place the PDF surface in the visual viewport and follow its changes; `PreviewSurface.test.tsx`, `browser-controls.e2e.ts` and `document-preview.e2e.ts` cover it, and `docs/attack-surface.md` places `pinch.rs`
 
+## Phase 4c: The owner's answers of 2026-12-06 (FR-011, FR-012)
+
+The owner took the layout's choices as recommended, and asked for the pinch on every OS where it can be reset and for Ctrl + the mouse wheel on every OS (spec Clarifications, research.md §8).
+
+- [x] T024 [US1] `src-tauri/src/pinch.rs`, macOS: `allowsMagnification` on at start and `magnification` 1 on the reset; the E2E-only `e2e-pinch` listener on every OS (research.md §8)
+- [x] T025 [US1] `src-tauri/src/pinch.rs`, Windows: `IsPinchZoomEnabled` on at start and `Emulation.setPageScaleFactor(1)` on the reset, with the E2E check that fails if a WebView2 runtime stops taking it (research.md §8)
+- [x] T026 [US1] `PreviewSurface.tsx`: allow for a pinch that is not in `devicePixelRatio` (WebView2, WKWebView); `PreviewSurface.test.tsx`, `document-preview.e2e.ts`
+- [x] T027 [US1] `zoomKeys.ts` `installZoomWheel` from `main.tsx`, with `zoomKeys.test.ts` (FR-012)
+- [x] T028 [US1] `e2e/scripts/x11-input.py` `wheel`, `realInput.ts` `realWheel`, and `browser-controls.e2e.ts`'s real wheel test on Linux
+- [ ] T029 [P] On macOS, the pinch E2E, the preview under a pinch and a real magnify gesture and ⌘ + wheel, in the macOS VM (research.md §8)
+- [ ] T030 [P] On Windows, the pinch E2E, the preview under a pinch, a real touch pinch and Ctrl + wheel, in the Windows VM (research.md §8)
+
 ## Phase 5: Documents and checks
 
 - [x] T014 [P] `docs/architecture/` (the command, the menu, the key listener, `machine.json`'s `zoom`), `docs/attack-surface.md` (`ipc-commands`: `zoom` in `UNSCOPED_COMMANDS` with its question, `machine.json`'s fields; `webview-config`: the zoom hotkeys stay off, `zoomKeys.ts` in **Code**; **Since** lines)

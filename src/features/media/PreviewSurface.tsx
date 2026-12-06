@@ -31,8 +31,7 @@ export function PreviewSurface({ previewId, name, hidden = false }: PreviewSurfa
     // The backend refuses a size under 1 px; a collapsed area has nothing to show.
     if (!(area.width >= 1) || !(area.height >= 1)) return;
     // Where it is in the window's view of the page, which a pinch magnifies
-    // and moves over the page (033 FR-011); the magnification is in
-    // devicePixelRatio, where WebKit puts it, the one web view that pinches.
+    // and moves over the page (033 FR-011).
     const view = window.visualViewport;
     const left = area.left - (view?.offsetLeft ?? 0);
     const top = area.top - (view?.offsetTop ?? 0);
@@ -50,7 +49,16 @@ export function PreviewSurface({ previewId, name, hidden = false }: PreviewSurfa
     const visible = shown && !hidden && document.querySelector(COVERS) === null;
     // The rectangle is in CSS px; a page zoom (an OS text size) makes those
     // larger than the window's logical px, which the backend works out from this.
-    const ratio = window.devicePixelRatio;
+    // A pinch makes them larger still. WebKitGTK and WKWebView put it in the
+    // ratio, and the window's width (`innerWidth`) shrinks with the view while
+    // the layout viewport's (`clientWidth`) stays; WebView2 keeps it apart, in
+    // `visualViewport.scale`, with the window's width as it was, so it is
+    // multiplied in.
+    const scale = view?.scale ?? 1;
+    const layout = document.documentElement.clientWidth;
+    const inRatio =
+      Math.abs(window.innerWidth * scale - layout) < Math.abs(window.innerWidth - layout);
+    const ratio = window.devicePixelRatio * (scale > 1 && !inRatio ? scale : 1);
     const key = `${previewId}|${x}|${y}|${width}|${height}|${ratio}|${visible}`;
     if (key === sent.current) return;
     sent.current = key;
