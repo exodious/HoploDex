@@ -81,12 +81,13 @@ const counts = (extra: Partial<BulkEditCounts> = {}): BulkEditCounts => ({
 });
 
 function open(chosen: RecordRef[], onApplied = vi.fn().mockResolvedValue(undefined)) {
+  const onOpenChange = vi.fn();
   render(
     <CollectionContext.Provider value={collection}>
-      <BulkEditDialog open onOpenChange={vi.fn()} chosen={chosen} onApplied={onApplied} />
+      <BulkEditDialog open onOpenChange={onOpenChange} chosen={chosen} onApplied={onApplied} />
     </CollectionContext.Provider>,
   );
-  return { onApplied };
+  return { onApplied, onOpenChange };
 }
 
 // 035 US1, US2: the dialog, its fields and its count line.
@@ -414,5 +415,28 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     await choose("Type", "Suppressor");
     await check("caliber");
     expect(box("Caliber")).toHaveValue("");
+  });
+
+  it("can't be closed while applying, and can after a failure (035 FR-009)", async () => {
+    let fail!: (error: Error) => void;
+    applyBulkEdit.mockReturnValue(new Promise((_resolve, reject) => (fail = reject)));
+    const user = userEvent.setup();
+    const { onOpenChange } = open([rifle]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 1 firearm" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Change finish" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Finish" }), "Blued");
+    await user.click(await within(dialog).findByRole("button", { name: /^Apply to/ }));
+
+    const cancel = within(dialog).getByRole("button", { name: "Cancel" });
+    expect(cancel).toBeDisabled();
+    expect(within(dialog).queryByRole("button", { name: "Close" })).toBeNull();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).not.toHaveBeenCalled();
+
+    fail(new Error("boom"));
+    await waitFor(() => expect(cancel).toBeEnabled());
+    expect(within(dialog).getByRole("button", { name: "Close" })).toBeInTheDocument();
+    await user.keyboard("{Escape}");
+    expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 });

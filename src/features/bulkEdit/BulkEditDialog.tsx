@@ -113,6 +113,7 @@ export function BulkEditDialog({
 }: BulkEditDialogProps) {
   const firearms = chosen.filter((r) => r.kind === "firearm").length;
   const accessories = chosen.length - firearms;
+  const [busy, setBusy] = useState(false);
   return (
     <Dialog
       open={open}
@@ -122,8 +123,15 @@ export function BulkEditDialog({
       bare
       size="lg"
       returnFocusTo={returnFocusTo}
+      dismissible={!busy}
     >
-      <EditForm chosen={chosen} onApplied={onApplied} onCancel={() => onOpenChange(false)} />
+      <EditForm
+        chosen={chosen}
+        onApplied={onApplied}
+        onCancel={() => onOpenChange(false)}
+        busy={busy}
+        setBusy={setBusy}
+      />
     </Dialog>
   );
 }
@@ -132,8 +140,12 @@ function EditForm({
   chosen,
   onApplied,
   onCancel,
+  busy,
+  setBusy,
 }: Pick<BulkEditDialogProps, "chosen" | "onApplied"> & {
   onCancel: () => void;
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
 }) {
   const scope = useSessionScope();
   const collection = useCollection();
@@ -157,7 +169,6 @@ function EditForm({
   const [counts, setCounts] = useState<BulkEditCounts | null>(null);
   const [counting, setCounting] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
   const latest = useRef(values);
 
   // Whether Caliber follows the Cartridge: not for a Suppressor, whose caliber
@@ -417,10 +428,7 @@ function EditForm({
         if (ticked.has(field) && ENTRY_FIELDS[field]) await settle(field, latest.current[field]);
       }
       const fields = changesOf(latest.current);
-      if (JSON.stringify(fields) !== requestKey) {
-        setBusy(false);
-        return;
-      }
+      if (JSON.stringify(fields) !== requestKey) return;
       const output = await applyBulkEdit(scope, { records: [...chosen], fields });
       await onApplied(
         output,
@@ -429,6 +437,7 @@ function EditForm({
     } catch (e) {
       const why = e instanceof CommandFailure ? e.message : "The records couldn't be edited.";
       setFailure(`${why} Nothing was changed.`);
+    } finally {
       setBusy(false);
     }
   }
@@ -669,7 +678,7 @@ function EditForm({
             <p className="hd-form-note">{`${records(selected)} selected. Check a field to see what changes.`}</p>
           )}
         </div>
-        <Button variant="secondary" onClick={onCancel}>
+        <Button variant="secondary" onClick={onCancel} disabled={busy}>
           Cancel
         </Button>
         <Button variant="primary" type="submit" disabled={!canApply} pending={busy}>
