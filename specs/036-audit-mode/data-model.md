@@ -44,7 +44,7 @@ No table, column or migration changes. The only stored values this feature chang
 
 | Field | Meaning |
 |---|---|
-| `verified` | `null`, or `{ previous: string \| null; changes: VerifiedChange[] }` after Mark verified |
-| `value` | `null`, or `{ previous: string \| null }` after Still current |
+| `verified` | `null`, or `{ previous: string \| null; changes: VerifiedChange[]; verifiedOn: string }` after Mark verified |
+| `value` | `null`, or `{ previous: string \| null; updatedOn: string }` after Still current |
 
-Cleared when the page unmounts, when **Edit** opens, when the record is disposed or restored from a backup, or when its own revert completes; the audit bar's **Undo** clears `verified`.
+Cleared when the page unmounts, when **Edit** opens, when the record is disposed or restored from a backup, or when its own revert completes; the audit bar's **Undo** clears `verified`. A marker shows only while the date its action set still stands: `verifiedOn` on every record in `changes` (the collection's summaries), `updatedOn` on the page's Value updated, so a date changed another way (an Import) ends it.

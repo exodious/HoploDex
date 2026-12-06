@@ -8,6 +8,7 @@ import { ChangedMark, useToast } from "../../components";
 import { placeFocus } from "../../components/placeFocus";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
+import { useCollection } from "../app/collectionStore";
 import { useAuditStep } from "../audit/AuditStepContext";
 import { markedOneText, verifiedValue } from "../browse/reviewWords";
 import type { RecordRef } from "../mounts/types";
@@ -55,14 +56,24 @@ export function useReviewActions({
   const scope = useSessionScope();
   const notify = useToast();
   const step = useAuditStep();
+  const { firearmsById, accessoriesById } = useCollection();
   const markId = useId();
   const valueId = useId();
   const busy = useRef(false);
   const [verified, setVerified] = useState<{
     previous: string | null;
     changes: VerifiedChange[];
+    verifiedOn: string;
   } | null>(null);
-  const [value, setValue] = useState<{ previous: string | null } | null>(null);
+  const [value, setValue] = useState<{ previous: string | null; updatedOn: string } | null>(null);
+  const shownVerified = verified?.changes.every(
+    ({ record: r }) =>
+      (r.kind === "firearm" ? firearmsById : accessoriesById).get(r.id)?.verifiedOn ===
+      verified.verifiedOn,
+  )
+    ? verified
+    : null;
+  const shownValue = value?.updatedOn === valueUpdatedOn ? value : null;
   const markButton = useRef<HTMLButtonElement>(null);
   const stillButton = useRef<HTMLButtonElement>(null);
   const verifiedRevert = useRef<HTMLButtonElement>(null);
@@ -76,7 +87,7 @@ export function useReviewActions({
     if (!target) return;
     refocus.current = null;
     placeFocus(target);
-  }, [verified, value]);
+  }, [shownVerified, shownValue]);
 
   // The audit bar's Undo already put the verification dates back (036 FR-014).
   const undos = step?.undos;
@@ -101,7 +112,11 @@ export function useReviewActions({
         (c) => c.record.kind === record.kind && c.record.id === record.id,
       );
       refocus.current = verifiedRevert;
-      setVerified({ previous: mine?.previous ?? null, changes: out.changes });
+      setVerified({
+        previous: mine?.previous ?? null,
+        changes: out.changes,
+        verifiedOn: out.verifiedOn,
+      });
       step?.noteMarked(record, out.changes, out.verifiedOn);
       await onChanged();
       notify(markedOneText(name, out.mountedCount));
@@ -120,15 +135,9 @@ export function useReviewActions({
 
   const confirm = () =>
     run(async () => {
+      const out = await confirmValue(scope, record);
       refocus.current = valueRevert;
-      setValue({ previous: valueUpdatedOn });
-      try {
-        await confirmValue(scope, record);
-      } catch (e) {
-        refocus.current = stillButton;
-        setValue(null);
-        throw e;
-      }
+      setValue({ previous: valueUpdatedOn, updatedOn: out.valueUpdatedOn });
       await onChanged();
       notify(`Marked the value of ${name} as still current.`);
     }, `The value of ${name} couldn't be marked as current.`);
@@ -145,7 +154,7 @@ export function useReviewActions({
 
   return {
     stillCurrent:
-      active && !value ? (
+      active && !shownValue ? (
         <button
           ref={stillButton}
           type="button"
@@ -157,7 +166,7 @@ export function useReviewActions({
         </button>
       ) : null,
     markVerified:
-      active && !verified ? (
+      active && !shownVerified ? (
         <button
           ref={markButton}
           type="button"
@@ -168,22 +177,25 @@ export function useReviewActions({
           Mark verified
         </button>
       ) : null,
-    verifiedMark: verified ? (
+    verifiedMark: shownVerified ? (
       <ChangedMark
         label="Last verified"
         id={markId}
         revertRef={verifiedRevert}
-        change={{ saved: verifiedValue(verified.previous), onRevert: () => void revertVerified() }}
+        change={{
+          saved: verifiedValue(shownVerified.previous),
+          onRevert: () => void revertVerified(),
+        }}
         focusTarget={() => null}
       />
     ) : null,
-    valueMark: value ? (
+    valueMark: shownValue ? (
       <ChangedMark
         label="Value updated"
         id={valueId}
         revertRef={valueRevert}
         change={{
-          saved: value.previous ? formatDate(value.previous) : "Date not recorded",
+          saved: shownValue.previous ? formatDate(shownValue.previous) : "Date not recorded",
           onRevert: () => void revertValue(),
         }}
         focusTarget={() => null}

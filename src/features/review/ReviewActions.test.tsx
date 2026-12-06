@@ -1,9 +1,11 @@
+import { useReducer } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ToastProvider } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import { render } from "../../test/sessionScope";
+import { CollectionContext, type CollectionState } from "../app/collectionStore";
 import { AuditStepContext, type AuditStep } from "../audit/AuditStepContext";
 import type { RecordRef } from "../mounts/types";
 import { useReviewActions } from "./useReviewActions";
@@ -32,20 +34,27 @@ const CHANGES: VerifiedChange[] = [
   { record: MOUNTED, previous: null },
 ];
 
-function Harness({
-  active = true,
-  valueUpdatedOn = "2026-08-31",
-  onChanged = async () => {},
-}: {
+// The stored dates, which the mocked commands set as the real ones do.
+let db: { verified: string | null; mounted: string | null; value: string | null };
+
+interface HarnessProps {
   active?: boolean;
-  valueUpdatedOn?: string | null;
   onChanged?: () => Promise<void>;
-}) {
+}
+
+function Page({
+  active = true,
+  onChanged = async () => {},
+  reload,
+}: HarnessProps & { reload: () => void }) {
   const review = useReviewActions({
     record: RECORD,
     name: "Colt Python",
-    onChanged,
-    valueUpdatedOn,
+    onChanged: async () => {
+      reload();
+      await onChanged();
+    },
+    valueUpdatedOn: db.value,
     active,
   });
   return (
@@ -57,7 +66,23 @@ function Harness({
       <button type="button" onClick={review.clear}>
         Edit
       </button>
+      <button type="button" onClick={reload}>
+        Reload
+      </button>
     </div>
+  );
+}
+
+function Harness(props: HarnessProps) {
+  const [, reload] = useReducer((n: number) => n + 1, 0);
+  const collection = {
+    firearmsById: new Map([[RECORD.id, { verifiedOn: db.verified }]]),
+    accessoriesById: new Map([[MOUNTED.id, { verifiedOn: db.mounted }]]),
+  } as unknown as CollectionState;
+  return (
+    <CollectionContext.Provider value={collection}>
+      <Page {...props} reload={reload} />
+    </CollectionContext.Provider>
   );
 }
 
@@ -77,14 +102,25 @@ const stillButton = () =>
 
 beforeEach(() => {
   Object.values(service).forEach((fn) => fn.mockReset());
-  service.markVerified.mockResolvedValue({
-    verifiedOn: "2026-12-06",
-    changes: CHANGES,
-    markedCount: 1,
-    mountedCount: 1,
-    disposedLeftOut: 0,
+  db = { verified: "2026-10-14", mounted: null, value: "2026-08-31" };
+  service.markVerified.mockImplementation(async () => {
+    const changes = [
+      { record: RECORD, previous: db.verified },
+      { record: MOUNTED, previous: db.mounted },
+    ];
+    db.verified = db.mounted = "2026-12-06";
+    return {
+      verifiedOn: "2026-12-06",
+      changes,
+      markedCount: 1,
+      mountedCount: 1,
+      disposedLeftOut: 0,
+    };
   });
-  service.confirmValue.mockResolvedValue({ valueUpdatedOn: "2026-12-06" });
+  service.confirmValue.mockImplementation(async () => {
+    db.value = "2026-12-06";
+    return { valueUpdatedOn: db.value };
+  });
   service.restoreVerified.mockResolvedValue({ restoredCount: 2 });
   service.restoreValueDate.mockResolvedValue({ valueUpdatedOn: "2026-08-31" });
 });
@@ -103,13 +139,7 @@ describe("Mark verified's revert (036 US4-1 to US4-3, FR-013)", () => {
   });
 
   it("names a record that had never been verified “Never”", async () => {
-    service.markVerified.mockResolvedValue({
-      verifiedOn: "2026-12-06",
-      changes: [{ record: RECORD, previous: null }],
-      markedCount: 1,
-      mountedCount: 0,
-      disposedLeftOut: 0,
-    });
+    db.verified = null;
     const user = userEvent.setup();
     renderHarness();
     await user.click(markButton()!);
@@ -177,7 +207,8 @@ describe("Still current's revert (036 US4-4, FR-013)", () => {
 
   it("names an undated value “Date not recorded” and puts back none", async () => {
     const user = userEvent.setup();
-    renderHarness({ valueUpdatedOn: null });
+    db.value = null;
+    renderHarness();
     await user.click(stillButton()!);
     await user.click(
       await screen.findByRole("button", { name: "Revert Value updated to “Date not recorded”" }),
@@ -219,6 +250,26 @@ describe("when the markers go (036 US4-5, US4-7, FR-014)", () => {
     await user.click(screen.getByRole("button", { name: "Edit" }));
     expect(screen.queryByText("Changed")).toBeNull();
     expect(markButton()).not.toBeNull();
+  });
+
+  // An Import that overwrites the record reloads the page without leaving it.
+  it.each([
+    ["the record's Last verified", "verified", /^Revert Last verified/, markButton],
+    ["a mounted record's Last verified", "mounted", /^Revert Last verified/, markButton],
+    ["Value updated", "value", /^Revert Value updated/, stillButton],
+  ] as const)("a marker goes when %s is changed another way", async (_, field, revert, action) => {
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(markButton()!);
+    await user.click(stillButton()!);
+    await screen.findByRole("button", { name: revert });
+
+    db[field] = "2026-11-01";
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+
+    expect(screen.queryByRole("button", { name: revert })).toBeNull();
+    expect(action()).not.toBeNull();
+    expect(screen.getAllByText("Changed")).toHaveLength(1);
   });
 
   it("a page shown again starts with none", async () => {
