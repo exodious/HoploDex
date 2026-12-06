@@ -156,6 +156,10 @@ pub struct ListAccessoriesOutput {
 /// Pure, `Connection`-based business logic, mirroring
 /// `commands::firearms::ops`.
 pub mod ops {
+    /// As the firearms' (`firearms::ops::HAS_DOCUMENTS_SQL`), for an accessory.
+    pub const HAS_DOCUMENTS_SQL: &str =
+        "EXISTS (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id)";
+
     /// As the firearms' (`firearms::ops::OWN_DOCUMENT_NAME_LIKE_SQL`), for
     /// `idx_document_attachments_accessory`.
     pub const OWN_DOCUMENT_NAME_LIKE_SQL: &str = "EXISTS (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id AND d.original_filename LIKE :like ESCAPE '\\')";
@@ -604,7 +608,7 @@ pub mod ops {
                         OR (:photos = 'with') = EXISTS (SELECT 1 FROM photos p WHERE p.accessory_id = a.id))
                    -- 034 research.md §1, as list_firearms.
                    AND (:documents = 'any'
-                        OR (:documents = 'with') = EXISTS (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id))
+                        OR (:documents = 'with') = {has_documents})
                    -- 023 FR-014, as list_firearms'.
                    AND (:value_over = 0 OR (a.estimated_value IS NOT NULL
                         AND (a.value_updated_on IS NULL OR a.value_updated_on < :value_cutoff)))
@@ -631,6 +635,7 @@ pub mod ops {
                             OR a.notes LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
                 own_documents = OWN_DOCUMENT_NAME_LIKE_SQL,
+                has_documents = HAS_DOCUMENTS_SQL,
                 sort_value = input.sort.sorted_value("a"),
                 order_by = input.sort.order_by("a", "a.make, a.model, k.sort_order, a.id"),
                 location_filter = storage_locations::filter_sql("a"),

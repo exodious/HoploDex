@@ -219,21 +219,25 @@ fn the_documents_filter_probes_each_owners_index() {
     let db = TestDb::new();
     for (sql, index) in [
         (
-            "SELECT f.id FROM firearms f WHERE EXISTS \
-             (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id)",
+            format!(
+                "SELECT f.id FROM firearms f WHERE {}",
+                hoplodex_lib::commands::firearms::ops::HAS_DOCUMENTS_SQL
+            ),
             "idx_document_attachments_firearm",
         ),
         (
-            "SELECT a.id FROM accessories a WHERE EXISTS \
-             (SELECT 1 FROM document_attachments d WHERE d.accessory_id = a.id)",
+            format!(
+                "SELECT a.id FROM accessories a WHERE {}",
+                hoplodex_lib::commands::accessories::ops::HAS_DOCUMENTS_SQL
+            ),
             "idx_document_attachments_accessory",
         ),
         (
-            "SELECT DISTINCT policy_id FROM document_attachments WHERE policy_id IS NOT NULL",
+            insurance_ops::POLICY_IDS_WITH_DOCUMENTS_SQL.to_string(),
             "idx_document_attachments_policy",
         ),
     ] {
-        let plan = plan(&db.conn, sql);
+        let plan = plan(&db.conn, &sql);
         assert!(
             plan.iter().any(|s| s.contains(index)),
             "`{sql}` should use `{index}`, the plan was {plan:#?}"

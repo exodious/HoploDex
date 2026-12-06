@@ -197,6 +197,11 @@ pub mod ops {
         Ok(policies)
     }
 
+    /// The policies a document is attached to, through
+    /// `idx_document_attachments_policy` (034 research.md §1, `query_plan_test`).
+    pub const POLICY_IDS_WITH_DOCUMENTS_SQL: &str =
+        "SELECT DISTINCT policy_id FROM document_attachments WHERE policy_id IS NOT NULL";
+
     /// The ids a policy search matches. Its short-search lookup of a policy's
     /// document names reads only `idx_document_attachments_policy`
     /// (`query_plan_test`): a row's name is stored after its file, so reading
@@ -272,14 +277,9 @@ pub mod ops {
             .collect())
     }
 
-    /// The policies a document is attached to, through
-    /// `idx_document_attachments_policy` (034 research.md §1).
     fn policy_ids_with_documents(conn: &Connection) -> Result<HashSet<i64>, CommandError> {
-        let mut stmt = conn
-            .prepare(
-                "SELECT DISTINCT policy_id FROM document_attachments WHERE policy_id IS NOT NULL",
-            )
-            .map_err(CommandError::from_db)?;
+        let mut stmt =
+            conn.prepare(POLICY_IDS_WITH_DOCUMENTS_SQL).map_err(CommandError::from_db)?;
         let ids = stmt.query_map([], |row| row.get(0)).map_err(CommandError::from_db)?;
         ids.collect::<Result<HashSet<_>, _>>().map_err(CommandError::from_db)
     }

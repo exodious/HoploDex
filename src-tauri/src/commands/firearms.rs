@@ -305,6 +305,11 @@ pub mod ops {
     /// file first.
     pub const OWN_DOCUMENT_NAME_LIKE_SQL: &str = "EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id AND d.original_filename LIKE :like ESCAPE '\\')";
 
+    /// 034 research.md §1: whether a firearm has documents of its own. One
+    /// probe of `idx_document_attachments_firearm` (`query_plan_test`).
+    pub const HAS_DOCUMENTS_SQL: &str =
+        "EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id)";
+
     use super::*;
 
     pub fn get_firearm(conn: &Connection, id: i64) -> Result<Firearm, CommandError> {
@@ -1202,7 +1207,7 @@ pub mod ops {
                    -- 034 research.md §1: the firearm's own documents, through
                    -- idx_document_attachments_firearm, never a mounted record's.
                    AND (:documents = 'any'
-                        OR (:documents = 'with') = EXISTS (SELECT 1 FROM document_attachments d WHERE d.firearm_id = f.id))
+                        OR (:documents = 'with') = {has_documents})
                    -- 023 FR-014 (023 research.md §6): stored days are YYYY-MM-DD,
                    -- so text order is day order; none counts as out of date, and
                    -- a record with no value has no value date to be out of.
@@ -1244,6 +1249,7 @@ pub mod ops {
                             OR (CASE WHEN f.origin = 'reimported' THEN 'United States' ELSE f.country_of_manufacture END) LIKE :like ESCAPE '\\')))
                  ORDER BY {order_by}",
                 own_documents = OWN_DOCUMENT_NAME_LIKE_SQL,
+                has_documents = HAS_DOCUMENTS_SQL,
                 sort_value = input.sort.sorted_value("f"),
                 order_by = input.sort.order_by("f", "f.make, f.model, f.id"),
                 location_filter = storage_locations::filter_sql("f"),
