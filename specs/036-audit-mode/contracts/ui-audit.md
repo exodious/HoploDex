@@ -32,7 +32,7 @@ Keys: ← **Previous**, → **Next**, Esc **Close**; none while a dialog, menu, 
 Heading "Audit finished" (`hd-page-title`), then:
 
 - the line "44 verified · 3 skipped · 2 already verified today" (numbers in `hd-num`);
-- when records were verified with those marked: "Verifying 9 of the firearms also verified the 6 accessories mounted on them." (an accessory run: "records mounted on them");
+- when records were verified with those marked: "Verifying 9 of the firearms also verified the 6 accessories mounted on them." (worded from what was mounted by `describeCounts`, as the lists' counts are);
 - when there are skipped records, a heading "Skipped" and a list of links, each the record's name, opening its page (back returns to the summary);
 - buttons **Audit the skipped** (primary, when any), **Audit accessories** (secondary, after a firearm run), and **Back to Collection** / **Back to Accessories** (ghost).
 

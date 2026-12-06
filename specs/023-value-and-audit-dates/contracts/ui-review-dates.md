@@ -31,6 +31,8 @@ The title block (`TitleCell`) gains an optional `note`: one quiet line under the
 
 "Still current" sits under the date, as Mark verified sits under the Last verified date, so no separator is left hanging where a narrow cell wraps the note. It is an `hd-link` button with the accessible name "Mark the value of <record name> as still current". It calls `confirm_value`, then the toast "Marked the value of <record name> as still current."
 
+_Amended by [spec 036](../../036-audit-mode/contracts/ui-audit.md): each action leaves a Changed tag with a revert beside the cell's label, and its button is hidden while the tag shows._
+
 **Last verified**, a new cell after Coverage:
 
 | State | Value | Note |

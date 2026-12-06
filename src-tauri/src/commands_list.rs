@@ -62,6 +62,7 @@ pub const COMMANDS: &[&str] = &[
     "confirm_value",
     "mark_verified",
     "restore_verified",
+    "restore_value_date",
     "list_storage_locations",
     "create_storage_location",
     "update_storage_location",

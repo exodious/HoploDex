@@ -514,6 +514,33 @@ for (const theme of ["Light", "Dark"] as const) {
       await $$(".hd-row__name")[0].waitForExist();
     });
 
+    it("the audit: a step under its bar, a marked step with its marker, and the summary (036)", async () => {
+      await clickButton("Audit");
+      await $(".hd-audit-bar").waitForExist();
+      await settle();
+      await shot(`129-audit-step-${suffix}`, { fullPage: true });
+
+      // 036 FR-010, FR-013: the page's own Mark verified leaves its Changed
+      // tag; the bar's marks, moves on and offers Undo.
+      await clickButton("Mark verified");
+      await $(".hd-titleblock__cell .hd-changed").waitForExist();
+      await shot(`130-audit-step-marked-${suffix}`);
+      await clickButton("Mark verified & next");
+      await $(".hd-audit-bar__status .hd-button").waitForExist();
+      await shot(`131-audit-step-undo-${suffix}`);
+
+      for (let i = 0; i < 60 && !(await $(".hd-audit-summary").isExisting()); i += 1) {
+        const finish = await $("button*=Finish");
+        const button = (await finish.isExisting()) ? finish : await $("button*=Next");
+        await button.click();
+        await settle();
+      }
+      await $(".hd-audit-summary").waitForExist();
+      await shot(`132-audit-summary-${suffix}`, { fullPage: true });
+      await clickButton("Back to Collection");
+      await $$(".hd-row__name")[0].waitForExist();
+    });
+
     it("firearm record and its dialogs", async () => {
       await openRecord(RECORD);
       await shot(`04-record-${suffix}`, { fullPage: true });

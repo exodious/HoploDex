@@ -27,7 +27,8 @@ import { MountedSection } from "../mounts/MountedSection";
 import type { MountChange } from "../mounts/mountsService";
 import { NewAccessoryDialog } from "../mounts/NewAccessoryDialog";
 import type { RecordLabel } from "../mounts/types";
-import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
+import { ValueDateNote } from "../review/ReviewActions";
+import { useReviewActions } from "../review/useReviewActions";
 import { useSessionScope } from "../session/sessionScope";
 import { DispositionHistoryList } from "./DispositionHistoryList";
 import { DisposeDialog } from "./DisposeDialog";
@@ -122,6 +123,20 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
     if (!loadError || resumed?.kind !== "firearm" || resumed.targetId !== id) return;
     void scope.resumeFailed(loadError);
   }, [scope, id, loadError]);
+
+  // 023 FR-003, FR-006 and their reverts (036 FR-013, FR-014); the markers go
+  // when Edit opens, the new dates standing.
+  const review = useReviewActions({
+    record: { kind: "firearm", id },
+    name: firearm ? firearmName(firearm) : "",
+    onChanged: handleMediaChanged,
+    valueUpdatedOn: firearm?.valueUpdatedOn ?? null,
+    active: firearm?.status === "active",
+  });
+  const clearReview = review.clear;
+  useEffect(() => {
+    if (dialog === "edit") clearReview();
+  }, [dialog, clearReview]);
 
   if (loadError) {
     return (
@@ -336,14 +351,12 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
           </TitleCell>
           <TitleCell
             label="Replacement value"
+            mark={review.valueMark}
             note={
               firearm.estimatedValue != null && (
                 <ValueDateNote
-                  record={{ kind: "firearm", id: firearm.id }}
-                  name={name}
                   valueUpdatedOn={firearm.valueUpdatedOn}
-                  active={!disposed}
-                  onChanged={handleMediaChanged}
+                  stillCurrent={review.stillCurrent}
                 />
               )
             }
@@ -355,18 +368,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
             <Badge tone={coverage.tone}>{coverage.label}</Badge>
           </TitleCell>
           {/* 023 FR-011: when it was last seen in person. */}
-          <TitleCell
-            label="Last verified"
-            note={
-              !disposed && (
-                <MarkVerifiedButton
-                  record={{ kind: "firearm", id: firearm.id }}
-                  name={name}
-                  onChanged={handleMediaChanged}
-                />
-              )
-            }
-          >
+          <TitleCell label="Last verified" mark={review.verifiedMark} note={review.markVerified}>
             {verifiedValue(firearm.verifiedOn)}
           </TitleCell>
         </dl>
@@ -747,15 +749,21 @@ function hasPhysicalDetails(firearm: Firearm): boolean {
 export function TitleCell({
   label,
   note,
+  mark,
   children,
 }: {
   label: string;
   note?: ReactNode;
+  /** The Changed tag and revert of a one-click action (036 FR-013), after the label. */
+  mark?: ReactNode;
   children: ReactNode;
 }) {
   return (
     <div className="hd-titleblock__cell">
-      <dt>{label}</dt>
+      <dt>
+        {label}
+        {mark ? <> {mark}</> : null}
+      </dt>
       <dd>{children}</dd>
       {note ? <dd className="hd-titleblock__note">{note}</dd> : null}
     </div>

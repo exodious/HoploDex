@@ -60,9 +60,11 @@ function useScrolledPast(anchor: HTMLElement | null): boolean {
   useEffect(() => {
     setPast(false);
     if (!anchor || typeof IntersectionObserver === "undefined") return;
+    const style = getComputedStyle(document.documentElement);
+    // An audit bar under the top bar moves the edge down (036 research.md §5).
     const topbar =
-      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-height")) ||
-      56;
+      (parseFloat(style.getPropertyValue("--topbar-height")) || 56) +
+      (parseFloat(style.getPropertyValue("--hd-audit-offset")) || 0);
     const observer = new IntersectionObserver(
       ([entry]) => {
         const edge = entry.rootBounds?.top ?? topbar;

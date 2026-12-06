@@ -693,7 +693,9 @@ export async function rowThumbnail(name: string): Promise<"photo" | "drawing" | 
 export async function titleBlock(label: string): Promise<string> {
   return browser.execute((wanted: string) => {
     const cell = [...document.querySelectorAll(".hd-titleblock__cell")].find(
-      (c) => c.querySelector("dt")?.textContent?.trim().toLowerCase() === wanted.toLowerCase(),
+      (c) =>
+        c.querySelector("dt")?.firstChild?.textContent?.trim().toLowerCase() ===
+        wanted.toLowerCase(),
     );
     return cell?.querySelector("dd")?.textContent?.trim() ?? "";
   }, label);

@@ -15,6 +15,7 @@ import {
   startScreenSavers,
   stopScreenSavers,
 } from "../support/osEvents";
+import { auditBar } from "../support/review";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
 import { sandboxPath, seedCollection } from "../support/sandbox";
 import { sendSystemNotice, skipWithoutSystemNotices } from "../support/systemNotices";
@@ -274,6 +275,54 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await browser.waitUntil(async () => !(await windowIsFullScreen()), {
       timeoutMsg: "the window stayed in full screen after the lock",
     });
+  });
+
+  // 036 US3-4, FR-004: a run is held only while the database is open. After a
+  // lock the button reads Audit, and what was marked is passed over.
+  it("036 US3-4: a lock lets go of the audit, and a new run passes over what was marked", async () => {
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    await invokeCommand("update_lock_settings", {
+      idleEnabled: true,
+      idleMinutes: 240,
+      onScreenLock: false,
+    });
+    for (const model of ["Two", "Three"]) {
+      await goTo("Collection");
+      await addFirearm({ ...firearm, model, serial: `LK-${model}` });
+    }
+    await goTo("Collection");
+    await clickButton("Audit");
+    await $(".hd-audit-bar").waitForExist();
+    expect((await auditBar()).position).toBe("1 of 3");
+    await clickButton("Mark verified & next");
+    await browser.waitUntil(async () => (await auditBar()).position === "2 of 3");
+    await clickButton("Mark verified & next");
+    await browser.waitUntil(async () => (await auditBar()).position === "3 of 3");
+    await clickButton("Close");
+
+    await pressLockShortcut();
+    await waitForChooser();
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    await goTo("Collection");
+
+    await expect($("button*=Resume audit")).not.toExist();
+    await clickButton("Audit");
+    await $(".hd-audit-bar").waitForExist();
+    // The two marked are steps, passed over, so the walk stands at the third.
+    expect((await auditBar()).position).toBe("3 of 3");
+    await clickButton("Close");
+
+    // Leave what the next tests expect, as the slideshow's test did: the idle
+    // lock at one minute, and the chooser showing.
+    await invokeCommand("update_lock_settings", {
+      idleEnabled: true,
+      idleMinutes: 1,
+      onScreenLock: false,
+    });
+    await pressLockShortcut();
+    await waitForChooser();
   });
 
   // 003 FR-039, #107: on macOS a log out, restart or shut down asks every

@@ -12,7 +12,8 @@ import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
 import { DisposeDialog } from "../firearms/DisposeDialog";
 import { verifiedValue } from "../browse/reviewWords";
 import { Fact, PlateFigure, TextBlock, TitleCell } from "../firearms/FirearmRecordPage";
-import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
+import { ValueDateNote } from "../review/ReviewActions";
+import { useReviewActions } from "../review/useReviewActions";
 import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { RestoreDialog } from "../firearms/RestoreDialog";
 import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
@@ -112,6 +113,26 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
     if (!loadError || resumed?.kind !== "accessory" || resumed.targetId !== id) return;
     void scope.resumeFailed(loadError);
   }, [scope, id, loadError]);
+
+  // 023 FR-003, FR-006 and their reverts (036 FR-013, FR-014), as a firearm's
+  // record has them.
+  const review = useReviewActions({
+    record: { kind: "accessory", id },
+    name: accessory
+      ? accessoryNameText(
+          accessory.make,
+          accessory.model,
+          kinds.find((k) => k.id === accessory.accessoryKindId)?.name ?? "Accessory",
+        )
+      : "",
+    onChanged: handleMediaChanged,
+    valueUpdatedOn: accessory?.valueUpdatedOn ?? null,
+    active: accessory?.status === "active",
+  });
+  const clearReview = review.clear;
+  useEffect(() => {
+    if (dialog === "edit") clearReview();
+  }, [dialog, clearReview]);
 
   if (loadError) {
     return (
@@ -320,14 +341,12 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
           </TitleCell>
           <TitleCell
             label="Replacement value"
+            mark={review.valueMark}
             note={
               accessory.estimatedValue != null && (
                 <ValueDateNote
-                  record={{ kind: "accessory", id: accessory.id }}
-                  name={name}
                   valueUpdatedOn={accessory.valueUpdatedOn}
-                  active={!disposed}
-                  onChanged={handleMediaChanged}
+                  stillCurrent={review.stillCurrent}
                 />
               )
             }
@@ -339,18 +358,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
             <Badge tone={coverage.tone}>{coverage.label}</Badge>
           </TitleCell>
           {/* 023 FR-011, as on a firearm's record. */}
-          <TitleCell
-            label="Last verified"
-            note={
-              !disposed && (
-                <MarkVerifiedButton
-                  record={{ kind: "accessory", id: accessory.id }}
-                  name={name}
-                  onChanged={handleMediaChanged}
-                />
-              )
-            }
-          >
+          <TitleCell label="Last verified" mark={review.verifiedMark} note={review.markVerified}>
             {verifiedValue(accessory.verifiedOn)}
           </TitleCell>
         </dl>
