@@ -606,7 +606,9 @@ function EditForm({
     <form className="hd-dialog__form" onSubmit={handleSubmit} noValidate>
       <div className="hd-dialog__body hd-form-section">
         {offered.map((field) => row(field, control(field)))}
-        <div className="hd-bulk-summary" role="status" aria-live="polite">
+      </div>
+      <footer className="hd-dialog__footer">
+        <div className="hd-dialog__footer-note hd-bulk-summary" role="status" aria-live="polite">
           {failure ? (
             <p className="hd-form-note hd-bulk-summary__error">{failure}</p>
           ) : counting ? (
@@ -621,8 +623,6 @@ function EditForm({
             <p className="hd-form-note">{`${records(selected)} selected. Tick a field to see what changes.`}</p>
           )}
         </div>
-      </div>
-      <footer className="hd-dialog__footer">
         <Button variant="secondary" onClick={onCancel}>
           Cancel
         </Button>

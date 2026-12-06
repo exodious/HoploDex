@@ -2,14 +2,21 @@
 .hd-bulk-row {
   display: grid;
   grid-template-columns: 1.5rem minmax(0, 1fr);
-  gap: var(--hd-space-3, 0.75rem);
+  gap: var(--space-3);
   align-items: start;
 }
+
+/* The count line sits in the footer, so it stays in view beside Apply. */
 .hd-bulk-summary {
-  border-top: 1px solid var(--hd-border, currentColor);
-  padding-top: var(--hd-space-3, 0.75rem);
-  min-height: 3rem;
+  flex: 1 1 14rem;
+  display: grid;
+  gap: var(--space-1);
 }
+
+.hd-bulk-summary .hd-form-note {
+  margin: 0;
+}
+
 .hd-bulk-summary__error {
-  color: var(--hd-danger, inherit);
+  color: var(--danger);
 }
