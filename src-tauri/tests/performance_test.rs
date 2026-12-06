@@ -2676,6 +2676,46 @@ fn mark_verified_and_its_undo_complete_within_budget_at_10k_records() {
     });
 }
 
+// --- Feature 035: Bulk edit and its Undo ----------------------------------------
+
+/// 035 SC-004: the counts for, the edit of and the Undo of 10,000 firearms and
+/// 10,000 accessories each within the 1s action budget (035 research.md §9),
+/// with Make and Model ticked, which brings the identity check into every record.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn bulk_edit_and_its_undo_complete_within_budget_at_10k_records() {
+    use hoplodex_lib::commands::bulk_edit::{BulkEditInput, ops as bulk};
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let records: Vec<RecordRef> = (0..RECORD_COUNT)
+        .map(|i| scale.firearm(i))
+        .chain((0..ACCESSORY_COUNT).map(|i| scale.accessory(i)))
+        .collect();
+    let input = BulkEditInput {
+        records,
+        fields: serde_json::from_value(json!([
+            { "field": "make", "value": "Bulk" },
+            { "field": "model", "value": "Edited" },
+            { "field": "finish", "value": "Cerakote" },
+        ]))
+        .unwrap(),
+    };
+
+    let counts = within("035: preview_bulk_edit over 20,000 records", 1_000, || {
+        bulk::preview_bulk_edit(&scale.db.conn, &input).unwrap()
+    });
+    assert_eq!(counts.changing, RECORD_COUNT + ACCESSORY_COUNT);
+
+    let applied = within("035: apply_bulk_edit over 20,000 records", 1_000, || {
+        bulk::apply_bulk_edit(&scale.db.conn, &input).unwrap()
+    });
+    assert_eq!(applied.changes.len(), RECORD_COUNT + ACCESSORY_COUNT);
+
+    within("035: restore_bulk_edit over 20,000 records", 1_000, || {
+        bulk::restore_bulk_edit(&scale.db.conn, &applied.changes).unwrap()
+    });
+}
+
 // --- Feature 030: the slideshow's list of photos --------------------------------
 
 /// 030 SC-001: the slideshow lists 30,000 photos of 10,000 firearms within the

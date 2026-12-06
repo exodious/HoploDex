@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,4 +31,4 @@
 
 ## Notes
 
-- Three [NEEDS CLARIFICATION] markers remain on purpose (FR-011, FR-012, FR-013): the owner asked that points the edit form's rules don't settle go back to them as a decision before that part is built. They were sent as choices 13 to 15 of the decisions file. The spec is final when they are answered and the markers replaced with the answers.
+- FR-011, FR-012 and FR-013 were put to the owner as choices 13 to 15; their answers replaced the markers.

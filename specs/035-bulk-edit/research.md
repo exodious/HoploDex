@@ -2,11 +2,11 @@
 
 ## 1. Reuse the form's checks, don't copy them
 
-**Decision**: split the checks out of `update_firearm_excusing` and `update_accessory_excusing` into `check_firearm_save` / `check_accessory_save` (validation of the input against the stored record, the type-applies check, the action check, the identity-uniqueness check and the storage-location check), which each update function calls first, as now. The bulk edit calls the same function for its counts and then the same update function to write.
+**Decision**: split the checks out of `update_firearm_excusing` and `update_accessory_excusing` into `check_firearm_save` / `check_accessory_save` (validation of the input against the stored record, the type-applies check, the action check, the identity-uniqueness check and the storage-location check), which each update function calls first, as now. The bulk edit calls the same function for its counts and for each record it will write, then sets only the ticked columns (and `updated_at`): `update_firearm` also reconciles mounts, the storage location and the value date, none of which a bulk edit touches.
 
 **Rationale**: SC-001 says a bulk edit gives the form's result. Sharing the function makes that true by construction, and a later change to a form rule reaches the bulk edit with no edit here. The original-marks warning (`check_original_marks_warning`) is about fields a bulk edit never sets, and a record that already trips it must not stop an unrelated edit, so the bulk edit passes `confirmed_warnings: true`.
 
-**Alternatives**: rewrite the rules for the 14 fields in the bulk edit (two copies to keep in step); call the update and roll back for the preview (takes the write lock for a count, and the fingerprint refresh treats it as a write).
+**Alternatives**: rewrite the rules for the 14 fields in the bulk edit (two copies to keep in step); call `update_*` to write (its side effects on mounts, location and value date).
 
 ## 2. One classification, three outputs
 
@@ -22,31 +22,29 @@
 
 **Alternatives**: a struct of options (can't express clear); a map of strings (open set).
 
-## 4. Atomic apply
+## 4. Atomic apply and the preview
 
-**Decision**: apply runs inside `mounts::atomically`. A record the checks refuse is left out and counted; any other error (a database error, a record that has gone) rolls the whole edit back and is returned.
+**Decision**: one pass, `ops::run`, judges each record in the order sent and writes the changing ones inside a savepoint, so a later record is judged against the earlier writes (two records can't both become the same make, model and serial). The preview runs the same pass on a trial open and rolls it back, so its counts are the apply's by construction. A record the checks refuse is left out and counted; any other error (a database error, a record that has gone) rolls the whole edit back and is returned.
 
-**Rationale**: FR-009 and the owner's choice 10.
+**Rationale**: FR-008, FR-009 and the owner's choice 10.
 
 ## 5. Undo
 
-**Decision**: apply returns, for each record it changed, a `previous` object holding the value each ticked field had, and the list of fields it changed. `restore_bulk_edit` writes exactly those columns back, for exactly those records, in one atomic step, checking that each record exists first, as `restore_storage_locations` does. No form check is re-run: the values are ones the record held.
+**Decision**: apply returns, for each record it changed, `previous`: a list of `FieldChange` holding the value each ticked field (and each dependent a Type change cleared) had. `restore_bulk_edit` writes exactly those columns back, for exactly those records, in one atomic step, checking that each record exists first, as `restore_storage_locations` does. No form check is re-run: the values are ones the record held.
 
 **Rationale**: the pattern of 023 and 029; Undo must not be refused because a rule changed.
 
-## 6. Type change and its dependents (open: FR-011)
+## 6. Type change and its dependents (FR-011, owner's 13 A)
 
-**Interim**: a Type change is checked as the form saves it, so a record whose recorded Action, Barrel length or Capacity the new type doesn't use is refused by the type-applies check and left out, with the form's message. That is the owner's option B and needs no code beyond §1.
+**Decision**: a Type change clears, per record, an Action the new type omits or doesn't allow and a Barrel length or Capacity it omits, unless the same edit sets that field to a value. The cleared values are part of `previous` and counted under `clearing`.
 
-**If the owner chooses clear (A)**: apply clears the dependents the new type omits (and an Action it doesn't allow) before the checks; `fields` then names them too, so Undo restores them, and the counts gain "clears Action on N records". If they choose C: a boolean on the input selects between the two.
+## 7. Caliber and Cartridge (FR-012, owner's 14 A)
 
-## 7. Caliber and Cartridge (open: FR-012)
+**Decision**: the dialog's Caliber and Cartridge are the form's entry fields with suggestions and snapping and `caliberReducer`, so choosing a round fills or suggests the Caliber exactly as the form's field does. The backend sets the values it is given: Cartridge alone never changes a caliber.
 
-**Interim**: the dialog's Caliber and Cartridge are the form's entry fields with suggestions and snapping; the dialog reuses `caliberReducer` as the form does, so ticking Cartridge and choosing a round fills or suggests the Caliber exactly as the form's field does (option A, the form's behavior, which the owner asked for). The backend sets the values it is given. If the owner prefers per-record derivation (B), a mode is added to the input and the backend derives per record; nothing else changes.
+## 8. Make and Model on accessories (FR-013, owner's 15 A)
 
-## 8. Make and Model on accessories (open: FR-013)
-
-**Interim**: offered for both kinds (the recommended option); the field list is one table keyed by kind, so firearms-only is a one-line change.
+**Decision**: offered for both kinds; the field list is one table keyed by kind.
 
 ## 9. Performance
 

@@ -14,7 +14,7 @@ type FieldChange =
   | { field: "acquisitionType"; value: AcquisitionType | null };
 
 interface BulkEditInput {
-  records: RecordRef[];        // 1 to review::MAX_RECORDS; repeats counted once
+  records: RecordRef[];        // 1 to review::MAX_RECORDS; a record named twice counts once
   fields: FieldChange[];       // 1 or more; each field at most once
 }
 ```
@@ -43,13 +43,12 @@ Classifies as the preview does and writes every changing record, all or none. An
 
 ```ts
 interface BulkEditOutput extends BulkEditPreview {
-  fields: string[];            // the fields written (what Undo restores)
-  changes: { record: RecordRef; previous: BulkValues }[];
+  changes: { record: RecordRef; previous: FieldChange[] }[];
 }
 ```
 
-`BulkValues` is an object with the prior value of each field in `fields`, under the field's name (null for none). `changing` is 0 → `VALIDATION_ERROR` "None of the selected records can be changed." (nothing is written).
+`previous` holds each field the edit set on the record, and each dependent a Type change cleared (FR-011), with the value the record had (`null` for none). `changing` is 0 → `VALIDATION_ERROR` "None of the selected records can be changed." (nothing is written).
 
-## `restore_bulk_edit(input: { fields: string[]; changes: {record, previous}[] }) -> { restoredCount: number }`
+## `restore_bulk_edit(input: { changes: {record, previous}[] }) -> { restoredCount: number }`
 
-Writes each change's `previous` values for the named fields, for exactly those records, in one step. The fields must be known and the records within 1 to `MAX_RECORDS`; each record is checked to exist before any is changed (`NOT_FOUND`). A field a record's kind lacks is ignored. No form rule is re-checked.
+Writes each change's `previous` values, for exactly those records, in one step. The records must be within 1 to `MAX_RECORDS`; each record is checked to exist before any is changed (`NOT_FOUND`). A value for a field the record's kind lacks is ignored. No form rule is re-checked.

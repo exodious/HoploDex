@@ -963,3 +963,53 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await search("");
   });
 });
+
+describe("035 US1 - Set the Same Details on Many Records at Once", () => {
+  async function finishes(query: string): Promise<(string | null)[]> {
+    const listed = (await invokeCommand("list_firearms", { input: { query } })) as {
+      groups: { firearms: { id: number }[] }[];
+    };
+    const found: (string | null)[] = [];
+    for (const { id } of listed.groups.flatMap((g) => g.firearms)) {
+      const firearm = (await invokeCommand("get_firearm", { id })) as { finish: string | null };
+      found.push(firearm.finish);
+    }
+    return found;
+  }
+
+  it("edits ticked fields on the selected records, counts them, says what it did, and undoes it (035 US1-2 to US1-5, US2-1)", async () => {
+    await goTo("Collection");
+    await search("");
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    await (await selectionBox("BrowseMossberg 500-Browse")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Edit 2 firearms");
+    // Nothing is ticked, so nothing can be applied.
+    expect(await $('[role="dialog"]').$("button=Apply").getAttribute("disabled")).not.toBeNull();
+
+    await toggle("Change finish");
+    await fill("Finish", "BulkE2E Cerakote");
+    await toggle("Change condition");
+    await selectOption("Condition", "Good");
+    await browser.waitUntil(
+      async () =>
+        (await $('[role="dialog"]').getText()).includes("2 of the 2 selected records change."),
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () =>
+        (await selectionStatus()).startsWith("Changed Finish and 1 other field on 2 records."),
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    expect(await finishes("BrowseRuger")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseMossberg")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseSig")).not.toContain("BulkE2E Cerakote");
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    expect(await finishes("BrowseRuger")).toEqual([null]);
+    expect(await finishes("BrowseMossberg")).toEqual([null]);
+  });
+});
