@@ -29,6 +29,7 @@ mod backup_due_tracking_test;
 mod backup_location_change_test;
 mod backup_test;
 mod budget_test;
+mod bulk_edit_test;
 mod caliber_guess_test;
 mod cartridge_catalog_test;
 mod cartridge_test;

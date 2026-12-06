@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, ConfirmDialog, useToast } from "../../components";
 import { placeFocus } from "../../components/placeFocus";
 import { CommandFailure } from "../../services/tauriClient";
+import type { BulkEditOutput, FieldKey } from "../bulkEdit/types";
 import type { RecordRef } from "../mounts/types";
 import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
 import {
@@ -12,6 +13,9 @@ import { movedText } from "../locations/words";
 import { useStorageLocations } from "../app/collectionStore";
 import { markVerified, restoreVerified } from "../review/reviewService";
 import { useSessionScope } from "../session/sessionScope";
+import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
+import { restoreBulkEdit } from "../bulkEdit/bulkEditService";
+import { changedText } from "../bulkEdit/words";
 import { markedText } from "./reviewWords";
 import { selectedRecords, type Selection } from "./selection";
 
@@ -48,8 +52,11 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
   const { locations } = useStorageLocations();
   const [confirming, setConfirming] = useState<number | null>(null);
   const [moving, setMoving] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
+  // What a dialog works on, held while it is open: applying clears the selection before the list reloads.
+  const [held, setHeld] = useState<RecordRef[]>([]);
   const undoRef = useRef<HTMLButtonElement>(null);
   const statusRef = useRef<HTMLParagraphElement>(null);
   const count = selection.selected.size;
@@ -61,6 +68,15 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     if (count > 0) setResult(null);
   }, [count]);
 
+  /** The action is done by now; a failed reload mustn't say it wasn't. */
+  async function reload() {
+    try {
+      await onChanged();
+    } catch {
+      notify("The list couldn't be refreshed. Reopen this page to see the changes.", "error");
+    }
+  }
+
   async function mark() {
     setBusy(true);
     try {
@@ -71,7 +87,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
         undo: () => restoreVerified(scope, out.changes),
         undoFailure: "The dates couldn't be put back.",
       });
-      await onChanged();
+      await reload();
     } catch (e) {
       notify(
         e instanceof CommandFailure ? e.message : "The records couldn't be marked verified.",
@@ -95,7 +111,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
         undo: () => restoreStorageLocations(scope, out.changes),
         undoFailure: "The records couldn't be put back.",
       });
-      await onChanged();
+      await reload();
       // Close only once Undo is enabled, so the dialog can hand focus to it (#315).
       setBusy(false);
       setMoving(false);
@@ -106,12 +122,24 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
     }
   }
 
+  /** 035 FR-009: the dialog applied the edit; it closes once Undo is enabled (#315). */
+  async function edited(out: BulkEditOutput, fields: FieldKey[]) {
+    selection.clear();
+    setResult({
+      text: changedText(fields, out),
+      undo: () => restoreBulkEdit(scope, out.changes),
+      undoFailure: "The records couldn't be put back.",
+    });
+    await reload();
+    setEditing(false);
+  }
+
   async function undo(result: Result) {
     setBusy(true);
     try {
       await result.undo?.();
       setResult({ text: "Undone.", undo: null, undoFailure: "" });
-      await onChanged();
+      await reload();
       // Undo is gone now; the result text stays on the page (#315).
       placeFocus(statusRef.current);
     } catch (e) {
@@ -163,9 +191,25 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
             icon="folder"
             disabled={busy || active.length === 0}
             title={active.length === 0 ? "Only disposed records are selected" : undefined}
-            onClick={() => setMoving(true)}
+            onClick={() => {
+              setHeld(chosen);
+              setMoving(true);
+            }}
           >
             Move to location…
+          </Button>
+          <Button
+            size="sm"
+            variant="secondary"
+            icon="pencil"
+            disabled={busy || active.length === 0}
+            title={active.length === 0 ? "Only disposed records are selected" : undefined}
+            onClick={() => {
+              setHeld(chosen);
+              setEditing(true);
+            }}
+          >
+            Edit…
           </Button>
           {count < listed.length && (
             <Button size="sm" variant="secondary" onClick={selection.selectAll}>
@@ -193,8 +237,15 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
       <MoveToLocationDialog
         open={moving}
         onOpenChange={(open) => !open && setMoving(false)}
-        chosen={chosen}
+        chosen={held}
         onMove={move}
+        returnFocusTo={toUndo}
+      />
+      <BulkEditDialog
+        open={editing}
+        onOpenChange={(open) => !open && setEditing(false)}
+        chosen={held}
+        onApplied={edited}
         returnFocusTo={toUndo}
       />
       {shown && (
