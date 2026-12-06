@@ -13,7 +13,7 @@ import { accessoryNameText } from "../mounts/recordNames";
 import { captureAnchor, clearPendingAnchor, restoreAnchor } from "../browse/scrollAnchor";
 import type { ScrollAnchor } from "../browse/scrollAnchor";
 import { DEFAULT_SORT } from "../browse/types";
-import type { BrowseState } from "../browse/types";
+import type { BrowseState, DocumentFilter } from "../browse/types";
 import { FirearmForm } from "../firearms/FirearmForm";
 import { FirearmRecordPage } from "../firearms/FirearmRecordPage";
 import * as firearmsService from "../firearms/firearmsService";
@@ -45,6 +45,7 @@ function initialBrowseState(): BrowseState {
     groupBy: undefined,
     includeDisposed: false,
     photos: "any",
+    documents: "any",
     valueUpdated: "any",
     lastVerified: "any",
     storageLocation: "any",
@@ -60,6 +61,7 @@ function initialAccessoryBrowseState(): AccessoryBrowseState {
     groupBy: undefined,
     includeDisposed: false,
     photos: "any",
+    documents: "any",
     valueUpdated: "any",
     lastVerified: "any",
     storageLocation: "any",
@@ -128,6 +130,8 @@ export function AppShell() {
   );
   // 024 FR-009: the Insurance page's search, kept as the lists' are.
   const [policySearch, setPolicySearch] = useState("");
+  // 034 FR-011, FR-014: kept like the search, back to Any with each open.
+  const [policyDocuments, setPolicyDocuments] = useState<DocumentFilter>("any");
   // 030 research.md §7: kept here, so a record opened from the slideshow
   // goes back into it. "Disposed" lasts as long as the database is open.
   const slideshow = useRef(newSlideshow());
@@ -475,7 +479,12 @@ export function AppShell() {
           )}
           {route.page === "locations" && <StorageLocationsPage />}
           {route.page === "insurance" && (
-            <InsurancePage search={policySearch} onSearchChange={setPolicySearch} />
+            <InsurancePage
+              search={policySearch}
+              onSearchChange={setPolicySearch}
+              documents={policyDocuments}
+              onDocumentsChange={setPolicyDocuments}
+            />
           )}
           {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
           {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}

@@ -208,3 +208,43 @@ fn the_document_list_reads_the_index_alone() {
         );
     }
 }
+
+// ---- 034: the documents filter ----
+
+/// "Has documents" is one probe of the owner's index per record, never a scan
+/// of `document_attachments` (034 research.md §1, §8). The statements are the
+/// terms `list_firearms`, `list_accessories` and `list_insurance_policies` use.
+#[test]
+fn the_documents_filter_probes_each_owners_index() {
+    let db = TestDb::new();
+    for (sql, index) in [
+        (
+            format!(
+                "SELECT f.id FROM firearms f WHERE {}",
+                hoplodex_lib::commands::firearms::ops::HAS_DOCUMENTS_SQL
+            ),
+            "idx_document_attachments_firearm",
+        ),
+        (
+            format!(
+                "SELECT a.id FROM accessories a WHERE {}",
+                hoplodex_lib::commands::accessories::ops::HAS_DOCUMENTS_SQL
+            ),
+            "idx_document_attachments_accessory",
+        ),
+        (
+            insurance_ops::POLICY_IDS_WITH_DOCUMENTS_SQL.to_string(),
+            "idx_document_attachments_policy",
+        ),
+    ] {
+        let plan = plan(&db.conn, &sql);
+        assert!(
+            plan.iter().any(|s| s.contains(index)),
+            "`{sql}` should use `{index}`, the plan was {plan:#?}"
+        );
+        assert!(
+            !plan.iter().any(|s| s.contains("SCAN d") || s.contains("SCAN document_attachments")),
+            "`{sql}` scans the documents table: {plan:#?}"
+        );
+    }
+}

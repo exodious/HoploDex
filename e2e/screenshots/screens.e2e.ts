@@ -438,6 +438,19 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`109-accessories-filtered-${suffix}`);
       await clickButton("Reset all");
       await goTo("Collection");
+      // 034: the Documents group, and a list it narrows, here and on the
+      // Accessories page.
+      await openMenu('button[aria-haspopup="menu"][aria-label^="Filter"]');
+      await shot(`129-collection-documents-filter-menu-${suffix}`);
+      await pressEscape();
+      await filter("Without documents");
+      await shot(`130-collection-documents-filtered-${suffix}`);
+      await clickButton("Reset all");
+      await goTo("Accessories");
+      await filter("With documents");
+      await shot(`131-accessories-documents-filtered-${suffix}`);
+      await clickButton("Reset all");
+      await goTo("Collection");
       // 022 contracts/ui-sort.md §3, §4: the open menu, then the list sorted
       // by Date acquired, its date under each serial.
       await openMenu('button[aria-haspopup="menu"][aria-label^="Sort by"]');
@@ -944,6 +957,14 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`09c-insurance-search-none-${suffix}`);
       await search("");
       await $(".hd-results-note").waitForExist({ reverse: true });
+
+      // 034: the Insurance page's Filter menu, and the policies it narrows.
+      await openMenu('button[aria-haspopup="menu"][aria-label^="Filter"]');
+      await shot(`132-insurance-documents-filter-menu-${suffix}`);
+      await pressEscape();
+      await filter("With documents");
+      await shot(`133-insurance-documents-filtered-${suffix}`);
+      await clickButton("Reset all");
 
       await clickEl("button.hd-policy__open=Collector Schedule");
       await $(".hd-backlink").waitForExist();

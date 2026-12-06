@@ -190,6 +190,8 @@ also matches both._
 
 _Amended by [spec 024](../../024-insurance-search/contracts/tauri-commands.md): the input gains an optional `query`, which lists only the policies it matches._
 
+_Amended by [spec 034](../../034-documents-filter/contracts/tauri-commands.md): the input also gains an optional `documents` (`"any" | "with" | "without"`), keeping the policies with or without a document attached._
+
 - **Input**: `{}`.
 - **Output**: `InsurancePolicy[]`, ordered by name, each with its derived
   status as of today: `isInForce`, `isExpired`, `isExpiringSoon` (facts about

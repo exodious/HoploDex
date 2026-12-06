@@ -1716,3 +1716,30 @@ fn the_filtered_export_follows_the_photo_filter_with_what_is_mounted() {
     assert_eq!(records.firearm_ids, [photographed.id()]);
     assert!(records.accessory_ids.is_empty());
 }
+
+// 034 US3-8, FR-010: the documents choice narrows the filtered export too.
+#[test]
+fn a_filtered_export_follows_the_documents_choice() {
+    let db = TestDb::new();
+    let documented = new_firearm(&db, &firearm_with_photo("Ruger"));
+    document_ops::add_document(&db.conn, documented, b"%PDF-1.4\n%%EOF\n", "receipt.pdf").unwrap();
+    new_accessory(&db, &accessory(LIGHT_OR_LASER, "Streamlight", "Mounted"));
+    new_firearm(&db, &firearm_with_photo("Glock"));
+    let filter: ListFirearmsInput = serde_json::from_value(json!({ "documents": "with" })).unwrap();
+
+    let records = import_export_ops::export_records(&db.conn, "filtered", Some(&filter)).unwrap();
+    let dest = TempDir::new().unwrap();
+    let result = import_export_ops::export_collection(
+        &db.conn,
+        dest.path(),
+        "filtered",
+        SpreadsheetFormat::Csv,
+        &records,
+        &mut |_, _| {},
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    let (firearms, _) = filtered_makes(&result);
+    assert_eq!(firearms, ["Ruger"], "only the firearm with a document");
+}

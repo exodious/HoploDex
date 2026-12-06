@@ -1572,6 +1572,20 @@ fn the_policy_search_completes_within_budget_at_10k_plus_10k_records() {
         });
         assert_eq!(found.len(), expected, "{query}");
     }
+
+    // 034 FR-013: the documents choice, alone and with a search.
+    use hoplodex_lib::commands::firearms::DocumentFilter;
+    for (documents, query, expected) in [
+        (DocumentFilter::With, None, 100),
+        (DocumentFilter::Without, None, 0),
+        (DocumentFilter::With, Some("Ac"), 100),
+        (DocumentFilter::Without, Some("Ac"), 0),
+    ] {
+        let found = within(&format!("034 policy documents {documents:?} {query:?}"), 500, || {
+            insurance_ops::list_policy_views_with(conn, query, documents).unwrap()
+        });
+        assert_eq!(found.len(), expected, "{documents:?} {query:?}");
+    }
 }
 
 /// 007 FR-015 (007 research.md §19): the collection and Accessories searches
@@ -2501,6 +2515,74 @@ fn the_photo_filter_lists_within_budget_at_10k_plus_10k_records() {
             let input: ListAccessoriesInput = serde_json::from_value(filter(extra)).unwrap();
             let listed = within(
                 &format!("021 SC-002: list_accessories {photos} photos {what}"),
+                BUDGET_MS,
+                || accessory_ops::list_accessories(conn, &input).unwrap(),
+            );
+            if what == "alone" {
+                assert_eq!(count(&listed), ACCESSORY_COUNT / 2);
+            }
+        }
+    }
+}
+
+/// One small document on every other record of `column` (034 SC-002: half of
+/// 10,000 records with documents).
+fn document_every_other(conn: &Connection, column: &str, ids: &[i64]) {
+    let tx = conn.unchecked_transaction().unwrap();
+    {
+        let mut stmt = tx
+            .prepare(&format!(
+                "INSERT INTO document_attachments
+                    ({column}, uid, file_bytes, original_filename, mime_type, created_at)
+                 VALUES (?1, ?2, x'00', 'receipt.pdf', 'application/pdf', datetime('now'))"
+            ))
+            .unwrap();
+        for id in ids.iter().step_by(2) {
+            stmt.execute(params![id, support::uid()]).unwrap();
+        }
+    }
+    tx.commit().unwrap();
+}
+
+/// 034 FR-013, SC-002: each documents choice, alone, with a search and
+/// grouped, within the 500ms budget at 10,000 firearms and 10,000 accessories,
+/// half of each with a document.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn the_documents_filter_lists_within_budget_at_10k_plus_10k_records() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let conn = &scale.db.conn;
+    document_every_other(conn, "firearm_id", &scale.firearms);
+    document_every_other(conn, "accessory_id", &scale.accessories);
+
+    for documents in ["with", "without"] {
+        let filter = |extra: serde_json::Value| {
+            let mut input = json!({ "documents": documents });
+            input.as_object_mut().unwrap().extend(extra.as_object().unwrap().clone());
+            input
+        };
+        for (what, extra) in [
+            ("alone", json!({})),
+            ("with a search", json!({ "query": "Glock" })),
+            ("with a two-character search", json!({ "query": "Gl" })),
+            ("grouped by type", json!({ "groupBy": "type" })),
+        ] {
+            let input: ListFirearmsInput = serde_json::from_value(filter(extra.clone())).unwrap();
+            let listed = within(
+                &format!("034 SC-002: list_firearms {documents} documents {what}"),
+                BUDGET_MS,
+                || firearm_ops::list_firearms(conn, &input).unwrap(),
+            );
+            if what == "alone" {
+                let total: usize = listed.groups.iter().map(|g| g.firearms.len()).sum();
+                assert_eq!(total, RECORD_COUNT / 2);
+            }
+            let extra =
+                if extra.get("groupBy").is_some() { json!({ "groupBy": "kind" }) } else { extra };
+            let input: ListAccessoriesInput = serde_json::from_value(filter(extra)).unwrap();
+            let listed = within(
+                &format!("034 SC-002: list_accessories {documents} documents {what}"),
                 BUDGET_MS,
                 || accessory_ops::list_accessories(conn, &input).unwrap(),
             );

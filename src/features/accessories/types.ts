@@ -1,7 +1,13 @@
 // Mirrors "Accessories (new)" in specs/006-accessory-links/contracts/tauri-commands.md
 // (camelCase over IPC); screens: 006 contracts/ui-accessories.md.
 
-import type { InsuranceWarning, ListSort, PhotoFilter, ReviewFilter } from "../browse/types";
+import type {
+  DocumentFilter,
+  InsuranceWarning,
+  ListSort,
+  PhotoFilter,
+  ReviewFilter,
+} from "../browse/types";
 import type { StorageLocationFilter } from "../locations/types";
 import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
@@ -86,6 +92,8 @@ export type ListAccessoriesInput = {
   includeDisposed?: boolean;
   /** 021 FR-013: default "any". */
   photos?: PhotoFilter;
+  /** 034 FR-001: default "any". */
+  documents?: DocumentFilter;
   /** 022 FR-013: no year of manufacture. */
   sort?: ListSort;
   /** 023 FR-014. */

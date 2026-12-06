@@ -1,4 +1,5 @@
 import type { SessionScope } from "../session/sessionScope";
+import type { DocumentFilter } from "../browse/types";
 import type { Firearm } from "../firearms/types";
 import type {
   AssignCoverageInput,
@@ -11,14 +12,16 @@ import type {
 } from "./types";
 
 /** Every policy, or with `query` those it matches by a text field or a
- * document's name (024 FR-002, FR-005). */
+ * document's name (024 FR-002, FR-005), and with `documents` those with or
+ * without a document attached (034 FR-014). */
 export function listInsurancePolicies(
   scope: SessionScope,
   query?: string,
+  documents?: DocumentFilter,
 ): Promise<InsurancePolicy[]> {
   return scope.invoke<InsurancePolicy[]>(
     "list_insurance_policies",
-    query === undefined ? undefined : { query },
+    query === undefined && documents === undefined ? undefined : { query, documents },
   );
 }
 

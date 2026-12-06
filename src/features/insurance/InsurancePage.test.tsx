@@ -4,7 +4,7 @@ import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { ACCESSORY_KINDS, FIREARM_TYPES } from "../../test/collectionFixtures";
 import type { AccessorySummary } from "../accessories/types";
-import type { FirearmSummary } from "../browse/types";
+import type { DocumentFilter, FirearmSummary } from "../browse/types";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { NavigationContext } from "../app/navigation";
@@ -218,7 +218,15 @@ const open = vi.fn();
 /** The page with its search held as the app shell holds it. */
 function Page({ initialSearch }: { initialSearch: string }) {
   const [search, setSearch] = useState(initialSearch);
-  return <InsurancePage search={search} onSearchChange={setSearch} />;
+  const [documents, setDocuments] = useState<DocumentFilter>("any");
+  return (
+    <InsurancePage
+      search={search}
+      onSearchChange={setSearch}
+      documents={documents}
+      onDocumentsChange={setDocuments}
+    />
+  );
 }
 
 function renderPage(collection: CollectionState, initialSearch = "") {
@@ -655,6 +663,7 @@ describe("The Insurance page's search (024)", () => {
     expect(insuranceService.listInsurancePolicies).toHaveBeenLastCalledWith(
       expect.anything(),
       "optics",
+      "any",
     );
     expect(cards()).toEqual(["Optics rider"]);
     expect(heading()).toHaveTextContent("1 of 2");
@@ -794,5 +803,84 @@ describe("InsurancePage values not updated within the period (023 US2-3)", () =>
   it("leaves out disposed records, and shows nothing when no value is out of date", () => {
     renderWith([dated(1, { status: "disposed", valueOverdue: true }), dated(2)], []);
     expect(line()).toBeNull();
+  });
+});
+
+describe("The Insurance page's documents filter (034)", () => {
+  const cards = () =>
+    [...document.querySelectorAll(".hd-policy__name")].map((name) => name.textContent);
+  const heading = () => screen.getByRole("heading", { name: /^Policies/ });
+  const matching = (...policies: InsurancePolicy[]) =>
+    vi.mocked(insuranceService.listInsurancePolicies).mockResolvedValue(policies);
+  const choose = async (user: ReturnType<typeof userEvent.setup>, name: string) => {
+    await user.click(screen.getByRole("button", { name: /^Filter,/ }));
+    await user.click(await screen.findByRole("menuitemradio", { name }));
+  };
+
+  beforeEach(() => {
+    vi.mocked(insuranceService.listInsurancePolicies).mockReset();
+    matching(rider);
+  });
+
+  it("has a Filter button beside the search, only while there are policies (034 FR-014)", () => {
+    renderPage(collectionWith(summaryWith()));
+    expect(screen.getByRole("button", { name: "Filter, None" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
+    cleanup();
+
+    renderPage({ ...collectionWith(summaryWith()), policies: [], policiesById: new Map() });
+    expect(screen.queryByRole("button", { name: /^Filter/ })).not.toBeInTheDocument();
+  });
+
+  it("narrows the cards, counts them and offers Reset all (034 US6-1, FR-015, FR-016)", async () => {
+    const user = userEvent.setup();
+    renderPage(collectionWith(summaryWith()));
+    const overview = () =>
+      screen.getByRole("region", { name: "Coverage of the collection's value" }).textContent;
+    const before = overview();
+
+    await choose(user, "With documents");
+
+    expect(await screen.findByRole("button", { name: "Filter, 1 on" })).toBeInTheDocument();
+    expect(insuranceService.listInsurancePolicies).toHaveBeenLastCalledWith(
+      expect.anything(),
+      undefined,
+      "with",
+    );
+    expect(cards()).toEqual(["Optics rider"]);
+    expect(heading()).toHaveTextContent("1 of 2");
+    expect(screen.getByRole("button", { name: "Reset all" })).toBeInTheDocument();
+    expect(overview()).toBe(before);
+  });
+
+  it("says when no policy meets the filter and resets it (034 US6-3, US6-4, FR-016)", async () => {
+    const user = userEvent.setup();
+    matching();
+    renderPage(collectionWith(summaryWith()));
+
+    await choose(user, "Without documents");
+
+    expect(await screen.findByText("No policies match the filter.")).toBeInTheDocument();
+    expect(cards()).toEqual([]);
+    await user.click(screen.getByRole("button", { name: "Reset filters" }));
+
+    expect(await screen.findByRole("button", { name: "Filter, None" })).toBeInTheDocument();
+    expect(cards()).toHaveLength(2);
+    expect(heading()).toHaveTextContent("Policies2");
+  });
+
+  it("clears the search and the filter together with Reset all (034 US6-4, FR-015)", async () => {
+    const user = userEvent.setup();
+    renderPage(collectionWith(summaryWith()));
+    await choose(user, "With documents");
+    await user.type(screen.getByRole("searchbox", { name: "Search policies" }), "optics");
+    await screen.findByText(/1 policy matches “optics”\./);
+
+    await user.click(screen.getByRole("button", { name: "Reset all" }));
+
+    expect(screen.getByRole("searchbox", { name: "Search policies" })).toHaveValue("");
+    expect(await screen.findByRole("button", { name: "Filter, None" })).toBeInTheDocument();
+    await vi.waitFor(() => expect(cards()).toHaveLength(2));
+    expect(screen.queryByRole("button", { name: "Reset all" })).not.toBeInTheDocument();
   });
 });

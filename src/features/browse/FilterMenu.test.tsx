@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { FilterMenu, ResetAllButton } from "./FilterMenu";
+import { FilterMenu, PolicyFilterMenu, ResetAllButton } from "./FilterMenu";
 import { filtersOn } from "./types";
 import type { Filters } from "./types";
 
@@ -19,6 +19,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
     renderMenu({
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -32,6 +33,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       filtersOn({
         includeDisposed: false,
         photos: "any",
+        documents: "any",
         valueUpdated: "any",
         lastVerified: "any",
         storageLocation: "any",
@@ -41,6 +43,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       filtersOn({
         includeDisposed: false,
         photos: "without",
+        documents: "any",
         valueUpdated: "any",
         lastVerified: "any",
         storageLocation: "any",
@@ -50,6 +53,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       filtersOn({
         includeDisposed: true,
         photos: "any",
+        documents: "any",
         valueUpdated: "any",
         lastVerified: "any",
         storageLocation: "any",
@@ -59,6 +63,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       filtersOn({
         includeDisposed: true,
         photos: "with",
+        documents: "any",
         valueUpdated: "any",
         lastVerified: "any",
         storageLocation: "any",
@@ -67,6 +72,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
     renderMenu({
       includeDisposed: true,
       photos: "with",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -81,6 +87,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
       {
         includeDisposed: false,
         photos: "without",
+        documents: "any",
         valueUpdated: "any",
         lastVerified: "any",
         storageLocation: "any",
@@ -112,6 +119,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
     const onChange = renderMenu({
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -132,6 +140,7 @@ describe("FilterMenu (021 contracts/ui-filters.md §2)", () => {
     const onChange = renderMenu({
       includeDisposed: false,
       photos: "any",
+      documents: "any",
       valueUpdated: "any",
       lastVerified: "any",
       storageLocation: "any",
@@ -147,6 +156,7 @@ describe("FilterMenu's date choices (023 US2-1, US4-2)", () => {
   const none = {
     includeDisposed: false,
     photos: "any",
+    documents: "any",
     valueUpdated: "any",
     lastVerified: "any",
     storageLocation: "any",
@@ -201,6 +211,7 @@ describe("FilterMenu's storage location group (029 FR-006)", () => {
   const none = {
     includeDisposed: false,
     photos: "any",
+    documents: "any",
     valueUpdated: "any",
     lastVerified: "any",
     storageLocation: "any",
@@ -263,5 +274,76 @@ describe("FilterMenu's storage location group (029 FR-006)", () => {
     await user.click(screen.getByRole("button", { name: "Filter, None" }));
     await screen.findByRole("group", { name: "Photos" });
     expect(screen.queryByRole("group", { name: "Storage location" })).not.toBeInTheDocument();
+  });
+});
+
+// 034 FR-001, FR-006: the Documents group follows Photos and counts as a filter.
+describe("FilterMenu's Documents group (034)", () => {
+  const filters = {
+    includeDisposed: false,
+    photos: "any" as const,
+    documents: "any" as const,
+    valueUpdated: "any" as const,
+    lastVerified: "any" as const,
+    storageLocation: "any" as const,
+  };
+
+  it("holds Any, With documents and Without documents after Photos, the current one checked", async () => {
+    const user = userEvent.setup();
+    renderMenu({ ...filters, documents: "with" });
+    await user.click(screen.getByRole("button", { name: "Filter, 1 on" }));
+
+    const group = await screen.findByRole("group", { name: "Documents" });
+    expect(
+      within(group)
+        .getAllByRole("menuitemradio")
+        .map((item) => [item.textContent, item.getAttribute("aria-checked")]),
+    ).toEqual([
+      ["Any", "false"],
+      ["With documents", "true"],
+      ["Without documents", "false"],
+    ]);
+    const groups = screen.getAllByRole("group").map((g) => g.getAttribute("aria-labelledby"));
+    const headings = groups.map((id) => document.getElementById(id!)?.textContent);
+    expect(headings.indexOf("Documents")).toBe(headings.indexOf("Photos") + 1);
+  });
+
+  it("reports the choice, by pointer and by keyboard", async () => {
+    const user = userEvent.setup();
+    const onChange = renderMenu(filters);
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "Without documents" }));
+    expect(onChange).toHaveBeenLastCalledWith({ documents: "without" });
+
+    await user.click(screen.getByRole("button", { name: "Filter, None" }));
+    await user.click(await screen.findByRole("menuitemradio", { name: "With documents" }));
+    expect(onChange).toHaveBeenLastCalledWith({ documents: "with" });
+  });
+
+  it("counts it with the other filters", () => {
+    expect(filtersOn({ ...filters, documents: "without" })).toBe(1);
+    expect(filtersOn({ ...filters, documents: "with", photos: "with" })).toBe(2);
+    renderMenu({ ...filters, documents: "with", photos: "without" });
+    expect(screen.getByRole("button", { name: "Filter, 2 on" })).toBeInTheDocument();
+  });
+});
+
+describe("PolicyFilterMenu (034 FR-014)", () => {
+  it("is the Filter button with only a Documents group", async () => {
+    const user = userEvent.setup();
+    const onChange = vi.fn();
+    render(<PolicyFilterMenu documents="any" onChange={onChange} />);
+    const button = screen.getByRole("button", { name: "Filter, None" });
+    expect(button).toHaveTextContent("FilterNone");
+
+    await user.click(button);
+    expect(await screen.findAllByRole("group")).toHaveLength(1);
+    await user.click(screen.getByRole("menuitemradio", { name: "Without documents" }));
+    expect(onChange).toHaveBeenCalledWith("without");
+  });
+
+  it("says how many filters are on", () => {
+    render(<PolicyFilterMenu documents="with" onChange={() => {}} />);
+    expect(screen.getByRole("button", { name: "Filter, 1 on" })).toHaveTextContent("Filter1 on");
   });
 });

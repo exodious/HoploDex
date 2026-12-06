@@ -226,3 +226,44 @@ fn a_policy_finds_nothing_in_the_other_searches() {
         assert!(accessories.groups.iter().all(|g| g.accessories.is_empty()), "{query}");
     }
 }
+
+/// 034 FR-014: the documents choice keeps the policies with, or without, a
+/// document attached to them, with or without a search.
+#[test]
+fn the_documents_choice_keeps_the_policies_with_or_without_documents() {
+    // 034 US6-1, US6-2
+    use hoplodex_lib::commands::firearms::DocumentFilter;
+    let db = TestDb::new();
+    let ids: Vec<i64> = ["Alpha", "Bravo", "Charlie", "Delta"].map(|n| add(&db, plain(n))).to_vec();
+    attach(&db, ids[0], "declarations.pdf");
+    attach(&db, ids[0], "rider.pdf");
+    attach(&db, ids[2], "declarations.pdf");
+    let names = |query: Option<&str>, documents| -> Vec<String> {
+        insurance_ops::list_policy_views_with(&db.conn, query, documents)
+            .unwrap()
+            .into_iter()
+            .map(|view| view.policy.name)
+            .collect()
+    };
+
+    assert_eq!(names(None, DocumentFilter::Any), ["Alpha", "Bravo", "Charlie", "Delta"]);
+    assert_eq!(names(None, DocumentFilter::With), ["Alpha", "Charlie"], "listed once each");
+    assert_eq!(names(None, DocumentFilter::Without), ["Bravo", "Delta"]);
+    assert_eq!(names(Some("Charlie"), DocumentFilter::With), ["Charlie"]);
+    assert!(names(Some("Bravo"), DocumentFilter::With).is_empty());
+    assert_eq!(insurance_ops::list_policy_views(&db.conn, None).unwrap().len(), 4);
+}
+
+#[test]
+fn a_deleted_last_policy_document_moves_the_policy_to_without_documents() {
+    // 034 US6-6, FR-005
+    use hoplodex_lib::commands::firearms::DocumentFilter;
+    let db = TestDb::new();
+    let id = add(&db, plain("Alpha"));
+    let document = attach(&db, id, "declarations.pdf");
+    let with = || insurance_ops::list_policy_views_with(&db.conn, None, DocumentFilter::With);
+    assert_eq!(with().unwrap().len(), 1);
+
+    document_ops::delete_document(&db.conn, document, true).unwrap();
+    assert!(with().unwrap().is_empty());
+}

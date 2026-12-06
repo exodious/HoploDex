@@ -719,6 +719,203 @@ describe("021 US5 - Filter the Accessories Page the Same Way", () => {
   });
 });
 
+/** A receipt on the record page that is open (034). */
+async function addDocumentHere() {
+  await attachFile('input[aria-label="Attach documents"]', {
+    name: "receipt.pdf",
+    type: "application/pdf",
+    base64: SAMPLE_PDF_BASE64,
+  });
+  await $(".hd-doc__name=receipt.pdf").waitForExist({ timeout: 8000 });
+}
+
+describe("034 US1 - See Which Firearms Still Need Their Papers", () => {
+  before(async () => {
+    await switchDatabase();
+    await createDatabase({ name: "Documents filter" });
+    await addFirearm({
+      make: "E2EDocFilter",
+      model: "Receipt",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "DF-1",
+      valueDollars: "1000",
+    });
+    await addDocumentHere();
+    await back();
+    for (const [model, serial] of [
+      ["Bare", "DF-2"],
+      ["Plain", "DF-3"],
+    ]) {
+      await addFirearm({
+        make: "E2EDocFilter",
+        model,
+        caliber: "9mm",
+        type: "Handgun",
+        serial,
+        valueDollars: "500",
+      });
+      await back();
+    }
+  });
+
+  it("lists only the firearms without documents, and one leaves the list once it has one (034 US1-1, US1-3, FR-011)", async () => {
+    await search("E2EDocFilter");
+    await filter("Without documents");
+    await waitForListed(
+      "E2EDocFilter",
+      ["E2EDocFilter Bare", "E2EDocFilter Plain"],
+      "Without documents",
+    );
+    expect(await filterButton()).toBe("Filter, 1 on");
+
+    // The filter is the page's for the session: a trip away keeps it.
+    await goTo("Accessories");
+    await goTo("Collection");
+    await waitForListed(
+      "E2EDocFilter",
+      ["E2EDocFilter Bare", "E2EDocFilter Plain"],
+      "after a trip to Accessories",
+    );
+    expect(await filterButton()).toBe("Filter, 1 on");
+
+    await openFirearm("E2EDocFilter Bare");
+    await addDocumentHere();
+    await back();
+    await waitForListed("E2EDocFilter", ["E2EDocFilter Plain"], "after Bare got a document");
+  });
+});
+
+describe("034 US2 - Find Firearms That Have Documents", () => {
+  it("lists only the firearms with documents (034 US2-1)", async () => {
+    await filter("With documents");
+    await waitForListed(
+      "E2EDocFilter",
+      ["E2EDocFilter Bare", "E2EDocFilter Receipt"],
+      "With documents",
+    );
+  });
+});
+
+describe("034 US4 - See the Count and Value of What Is Shown", () => {
+  it("counts the shown firearms and their value in the heading (034 US4-1)", async () => {
+    await browser.waitUntil(async () => (await heading()).startsWith("2 of "), {
+      timeout: 8000,
+      timeoutMsg: "the heading never counted the two shown",
+    });
+    expect(await heading()).toBe("2 of 3 firearms · $1,500 of $2,000 estimated replacement value");
+  });
+});
+
+describe("034 US3 - Combine It with the Other Filters and Reset in One Click", () => {
+  it("clears the search and the filter with Reset all (034 US3-4)", async () => {
+    await clickButton("Reset all");
+    await browser.waitUntil(async () => (await filterButton()) === "Filter, None", {
+      timeout: 5000,
+      timeoutMsg: "the filters were never reset",
+    });
+    expect(await $('input[type="search"]').getValue()).toBe("");
+    await waitForListed(
+      "E2EDocFilter",
+      ["E2EDocFilter Bare", "E2EDocFilter Plain", "E2EDocFilter Receipt"],
+      "after Reset all",
+    );
+    expect(await heading()).not.toContain(" of ");
+    await expect($("button=Reset all")).not.toExist();
+  });
+});
+
+describe("034 US5 - Filter the Accessories Page the Same Way", () => {
+  it("lists only the accessories with documents, counted in the heading, and resets (034 US5-1)", async () => {
+    await createAccessory({ kind: "Sling", make: "E2EDocFilter", model: "Sling" });
+    await goTo("Accessories");
+    await clickButton("Add accessory");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("Kind", "Optic");
+    await fill("Make", "E2EDocFilter");
+    await fill("Model", "Optic");
+    await clickButton("Save");
+    await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
+      timeout: 8000,
+      timeoutMsg: "the Add accessory dialog never closed",
+    });
+    await $("#record-name").waitForExist({ timeout: 8000 });
+    await addDocumentHere();
+    await back();
+
+    await search("E2EDocFilter");
+    await filter("With documents");
+    await waitForListed("E2EDocFilter", ["E2EDocFilter Optic · Optic"], "With documents");
+    await browser.waitUntil(async () => (await heading()) === "1 of 2 accessories", {
+      timeout: 8000,
+      timeoutMsg: "the Accessories heading never counted the one shown",
+    });
+
+    await clickButton("Reset all");
+    await browser.waitUntil(async () => (await filterButton()) === "Filter, None", {
+      timeout: 5000,
+      timeoutMsg: "the Accessories filters were never reset",
+    });
+    await waitForListed(
+      "E2EDocFilter",
+      ["E2EDocFilter Optic · Optic", "E2EDocFilter Sling · Sling"],
+      "after Reset all",
+    );
+  });
+});
+
+describe("034 US6 - Find the Policies Missing Their Documents", () => {
+  const policyNames = () =>
+    browser.execute(() =>
+      [...document.querySelectorAll(".hd-policy__name")].map((el) => el.textContent?.trim() ?? ""),
+    );
+  async function waitForPolicies(expected: string[], what: string) {
+    await browser.waitUntil(
+      async () => JSON.stringify((await policyNames()).sort()) === JSON.stringify(expected),
+      { timeout: 8000, timeoutMsg: `${what}: shown ${JSON.stringify(await policyNames())}` },
+    );
+  }
+
+  before(async () => {
+    await goTo("Insurance");
+    for (const [name, number] of [
+      ["E2E Filed Policy", "DF-P1"],
+      ["E2E Bare Policy", "DF-P2"],
+    ]) {
+      await clickButton("Add policy");
+      await fill("Policy name", name);
+      await fill("Policy number", number);
+      await fill("Insurance company", "Acme Insurance");
+      await fill("Coverage starts", "2020-01-01");
+      await fill("Coverage ends", "2099-01-01");
+      await clickButton("Add policy");
+      await $(`article.hd-policy*=${name}`).waitForExist();
+    }
+    await clickButton("E2E Filed Policy");
+    await $(".hd-policy-page__grid .hd-record__side .hd-panel").waitForExist();
+    await addDocumentHere();
+    await back();
+  });
+
+  it("lists only the policies without documents, counted in the heading, and resets (034 US6-1, US6-4)", async () => {
+    await filter("Without documents");
+    await waitForPolicies(["E2E Bare Policy"], "Without documents");
+    expect(await filterButton()).toBe("Filter, 1 on");
+    await expect($("#policies-title .hd-section-title__count")).toHaveText("1 of 2");
+
+    await filter("With documents");
+    await waitForPolicies(["E2E Filed Policy"], "With documents");
+
+    await clickButton("Reset all");
+    await browser.waitUntil(async () => (await filterButton()) === "Filter, None", {
+      timeout: 5000,
+      timeoutMsg: "the Insurance filter was never reset",
+    });
+    await waitForPolicies(["E2E Bare Policy", "E2E Filed Policy"], "after Reset all");
+    await expect($("button=Reset all")).not.toExist();
+  });
+});
+
 // Feature 030's journeys, one per story (030 plan.md Test Levels). The describes
 // share their records and one slideshow, in order. The order itself, the
 // controls' fading and the caption's color are Vitest.

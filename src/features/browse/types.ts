@@ -26,6 +26,10 @@ export type InsuranceWarning =
 /** Which records a list keeps by their own photos (021 FR-001, FR-013). */
 export type PhotoFilter = "any" | "with" | "without";
 
+/** Which records a list keeps by whether a document is attached to their own
+ * record (034 FR-001, FR-002): the photo filter's three choices. */
+export type DocumentFilter = PhotoFilter;
+
 /** 023 FR-014: every record, or those whose date is older than the
  * database's period (or none). */
 export type ReviewFilter = "any" | "over";
@@ -35,6 +39,7 @@ export type ReviewFilter = "any" | "over";
 export interface Filters {
   includeDisposed: boolean;
   photos: PhotoFilter;
+  documents: DocumentFilter;
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
   /** 029 FR-006: by where the record is kept. */
@@ -48,6 +53,7 @@ export const DEFAULT_PERIODS = { valueMonths: 12, verificationMonths: 12 };
 export const NO_FILTERS: Filters = {
   includeDisposed: false,
   photos: "any",
+  documents: "any",
   valueUpdated: "any",
   lastVerified: "any",
   storageLocation: "any",
@@ -57,6 +63,7 @@ export const NO_FILTERS: Filters = {
 export function filtersOn({
   includeDisposed,
   photos,
+  documents,
   valueUpdated,
   lastVerified,
   storageLocation,
@@ -64,6 +71,7 @@ export function filtersOn({
   return [
     includeDisposed,
     photos !== "any",
+    documents !== "any",
     valueUpdated !== "any",
     lastVerified !== "any",
     storageLocation !== "any",
@@ -76,6 +84,7 @@ export function narrows(query: string, filters: Filters): boolean {
   return (
     query !== "" ||
     filters.photos !== "any" ||
+    filters.documents !== "any" ||
     filters.valueUpdated !== "any" ||
     filters.lastVerified !== "any" ||
     filters.storageLocation !== "any"
@@ -126,6 +135,7 @@ export interface ListFirearmsInput {
   groupBy?: GroupBy;
   includeDisposed?: boolean;
   photos?: PhotoFilter;
+  documents?: DocumentFilter;
   valueUpdated?: ReviewFilter;
   lastVerified?: ReviewFilter;
   storageLocation?: StorageLocationFilter;
@@ -261,6 +271,7 @@ export interface BrowseState {
   groupBy: GroupBy | undefined;
   includeDisposed: boolean;
   photos: PhotoFilter;
+  documents: DocumentFilter;
   /** 023 FR-014. */
   valueUpdated: ReviewFilter;
   lastVerified: ReviewFilter;
