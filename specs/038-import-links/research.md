@@ -18,6 +18,8 @@ The key is the cell trimmed and lowercased with `to_ascii_lowercase`, as 016's `
 
 `outcomes` (identifier to the existing record a conflict matched) and `labels` travel together in one `Outcomes` struct, to `resolve_mounts`, to `mount_saved_rows` and into `ImportSession`, so the later `resolve_import_conflicts` reads the same labels. A row that matched an existing record is a `LabelRow` of that record, and so is one whose conflict is skipped, as `outcomes` does for identifiers (spec FR-006).
 
+A duplicate is the exception (owner, 2026-12-06): `rename_labels` points its `LabelRow` at the new record once the conflicts are saved. `Outcomes.label_mounts` holds each mount made by label with the host it was left on; those of a renamed label go back through `resolve_mounts`, which skips a record that is no longer on that host (or no longer the same record). One mounted on the record the label used to name is taken off it first, so a new host that refuses it leaves it unmounted. An overwritten record's held mount is dropped, since its conflict row's own cell replaces it.
+
 The cost is a hash insert per labelled row and a hash lookup per `mounted_on` cell that isn't an ID: no query, no new statement. At the largest import (28's 25,000 rows a table) the map holds at most 50,000 short strings, dropped when the import ends or its conflicts are resolved. 028's limits are untouched (spec FR-014, SC-004).
 
 ## 5. The column's place and name

@@ -13,11 +13,12 @@ Amends [006's spreadsheet contract](../../006-accessory-links/contracts/spreadsh
 
 - A cell that is a version 4 record ID (006) is an ID: this import's rows are searched first, then the collection, as before.
 - Any other non-blank cell is a label, matched with surrounding spaces and A to Z letter case ignored. It names the rows of this import (both tables) that have it:
-  - a row that created a record names that record; a row that matched an existing record names that record, whatever the conflict choice;
+  - a row that created a record names that record; a row that matched an existing record names that record, until it is added as a duplicate, when its label names the new record;
   - exactly one such row: the mount is made (and checked) as for an ID;
   - no row, one row that failed, or more than one row: the record is saved unmounted with a warning.
 - The rows are looked at once all are settled, so a host row may come before or after the row that names it.
 - Overwrite and a conflict resolved later take the row's mount by the same rules; a blank cell unmounts, as before.
+- When a labelled row is added as a duplicate, the mounts already made by its label are made again on the new record (the storage location following the host), for each record still where the import left it. One the new record can't host is left unmounted with a warning. Skip, overwrite and a conflict never resolved leave them as the import made them. A cell holding a record ID always means the existing record.
 
 ## Warnings (spec FR-007, FR-008)
 

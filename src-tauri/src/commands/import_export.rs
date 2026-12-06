@@ -390,6 +390,9 @@ struct Outcomes {
     /// 038 FR-001, FR-002: every labelled firearm and accessory row, by its
     /// label as `label_key` makes it, in the order the rows were settled.
     labels: HashMap<String, Vec<LabelRow>>,
+    /// 038 FR-006: the mounts made by label, to make again if the label comes
+    /// to name a duplicate.
+    label_mounts: Vec<LabelMount>,
 }
 
 /// A row of an import with a `label` (038 research.md §4).
@@ -398,6 +401,17 @@ struct LabelRow {
     row: usize,
     /// The record the row created or matched; `None` when the row failed.
     record: Option<RecordRef>,
+}
+
+/// A mount by label as the import left it (038 research.md §4).
+struct LabelMount {
+    table: ImportTable,
+    row: usize,
+    record: RecordRef,
+    uid: String,
+    cell: String,
+    location_cell: Option<String>,
+    left_on: Option<RecordRef>,
 }
 
 /// A label as rows are matched by it: surrounding spaces and A to Z letter case
@@ -2916,6 +2930,54 @@ pub mod ops {
         /// How many records the run had saved with this row's: the mount is
         /// for a row that stayed saved only when this many are committed.
         saved_at: u64,
+        remount: Option<Remount>,
+    }
+
+    /// 038 FR-006: a mount by label made again, now the label names a
+    /// duplicate.
+    struct Remount {
+        uid: String,
+        left_on: Option<RecordRef>,
+        was_named: RecordRef,
+    }
+
+    /// 038 FR-006: a label whose one row was added as a duplicate names the new
+    /// record. Returns the mounts already made by those labels, to make again.
+    /// `duplicated` holds each such row's new record and its `saved_at`.
+    fn rename_labels(
+        outcomes: &mut Outcomes,
+        duplicated: &HashMap<(ImportTable, usize), (RecordRef, u64)>,
+    ) -> Vec<MountRequest> {
+        let mut renamed = HashMap::new();
+        for (label, rows) in &mut outcomes.labels {
+            // A label two rows share names neither.
+            if let [row] = rows.as_mut_slice()
+                && let Some(&(new, saved_at)) = duplicated.get(&(row.table, row.row))
+                && let Some(was_named) = row.record.replace(new)
+            {
+                renamed.insert(label.as_str(), (was_named, saved_at));
+            }
+        }
+        outcomes
+            .label_mounts
+            .iter()
+            .filter_map(|mount| {
+                let &(was_named, saved_at) = renamed.get(label_key(&mount.cell).as_str())?;
+                Some(MountRequest {
+                    table: mount.table,
+                    row: mount.row,
+                    record: mount.record,
+                    cell: mount.cell.clone(),
+                    location_cell: mount.location_cell.clone(),
+                    saved_at,
+                    remount: Some(Remount {
+                        uid: mount.uid.clone(),
+                        left_on: mount.left_on,
+                        was_named,
+                    }),
+                })
+            })
+            .collect()
     }
 
     /// The name a warning gives a record: its make and model.
@@ -2984,7 +3046,7 @@ pub mod ops {
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
-        outcomes: &Outcomes,
+        outcomes: &mut Outcomes,
         warnings: &mut Vec<RowError>,
         before_each: &mut dyn FnMut() -> Result<(), CommandError>,
     ) -> Result<(), CommandError> {
@@ -2993,8 +3055,22 @@ pub mod ops {
         }
         let mut graph = MountGraph::load(conn)?;
         let (by_uid, active) = record_index(conn)?;
+        let uid_of: HashMap<RecordRef, &String> =
+            by_uid.iter().map(|(uid, record)| (*record, uid)).collect();
         for request in requests {
             before_each()?;
+            if let Some(remount) = &request.remount {
+                // Only a record still where the import left it moves.
+                if uid_of.get(&request.record) != Some(&&remount.uid)
+                    || graph.host_of(request.record) != remount.left_on
+                {
+                    continue;
+                }
+                if remount.left_on == Some(remount.was_named) {
+                    mounts::set_mount(conn, &graph, request.record, None, "mountedOn")?;
+                    graph.place(request.record, None);
+                }
+            }
             let host_cell = &request.cell;
             let failure: Option<String> = 'attempt: {
                 // An ID first, as before (038 FR-005); any other text is a label.
@@ -3066,6 +3142,19 @@ pub mod ops {
                     Err(e) => return Err(e),
                 }
             };
+            if record_id::parse(host_cell).is_none()
+                && let Some(uid) = uid_of.get(&request.record)
+            {
+                outcomes.label_mounts.push(LabelMount {
+                    table: request.table,
+                    row: request.row,
+                    record: request.record,
+                    uid: (*uid).clone(),
+                    cell: host_cell.clone(),
+                    location_cell: request.location_cell.clone(),
+                    left_on: graph.host_of(request.record),
+                });
+            }
             let Some(message) = failure else { continue };
             warnings.push(RowError {
                 table: request.table,
@@ -3280,7 +3369,7 @@ pub mod ops {
         fn mount_saved_rows(
             &mut self,
             requests: &mut Vec<MountRequest>,
-            outcomes: &Outcomes,
+            outcomes: &mut Outcomes,
             error: CommandError,
         ) -> CommandError {
             if error.code == CommandError::DATABASE_UNAVAILABLE {
@@ -3445,6 +3534,7 @@ pub mod ops {
                             cell,
                             location_cell,
                             saved_at: self.imported_count as u64,
+                            remount: None,
                         });
                     }
                 }
@@ -3996,7 +4086,7 @@ pub mod ops {
             return Err(if error.code == "OPERATION_STOPPED" {
                 error
             } else {
-                batch.mount_saved_rows(&mut run.mount_requests, &run.outcomes, error)
+                batch.mount_saved_rows(&mut run.mount_requests, &mut run.outcomes, error)
             });
         }
         let imported = run.imported_count as u64;
@@ -4017,7 +4107,7 @@ pub mod ops {
         resolve_mounts(
             conn,
             &run.mount_requests,
-            &run.outcomes,
+            &mut run.outcomes,
             &mut run.warnings,
             &mut before_mount,
         )
@@ -4136,7 +4226,7 @@ pub mod ops {
         // An import this store doesn't hold is gone, whatever the reason: it
         // was resolved, dropped for a newer one, or belongs to an open that
         // has closed (issue #64).
-        let Some(ImportSession { pending, outcomes }) = store.take(session_id) else {
+        let Some(ImportSession { pending, mut outcomes }) = store.take(session_id) else {
             return Err(CommandError::not_found("That import is no longer open."));
         };
 
@@ -4148,6 +4238,8 @@ pub mod ops {
         let mut still_open = Vec::new();
         let mut warnings = Vec::new();
         let mut mount_requests = Vec::new();
+        let mut duplicated = HashMap::new();
+        let mut overwritten = HashSet::new();
         let mut saved_count = 0;
         let mut batch = Batch::new(conn, record_saved);
         // The matching rows a stop leaves undecided (issue #249).
@@ -4268,6 +4360,14 @@ pub mod ops {
                                 message,
                             });
                         }
+                        if let Some(record) = saved {
+                            if overwrite {
+                                overwritten.insert(record);
+                            } else {
+                                duplicated
+                                    .insert((conflict.table, conflict.row), (record, saved_count));
+                            }
+                        }
                         if let (Some(cell), Some(record)) = (&conflict.mounted_on, saved) {
                             mount_requests.push(MountRequest {
                                 table: conflict.table,
@@ -4276,6 +4376,7 @@ pub mod ops {
                                 cell: cell.clone(),
                                 location_cell: conflict.locations.first().cloned(),
                                 saved_at: saved_count,
+                                remount: None,
                             });
                         }
                         batch.end_row(saved_count)?;
@@ -4294,14 +4395,19 @@ pub mod ops {
             batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
             Ok(())
         })();
+        // An overwritten record's mount is now its conflict row's.
+        outcomes.label_mounts.retain(|mount| !overwritten.contains(&mount.record));
+        duplicated.retain(|_, (_, saved_at)| *saved_at <= batch.committed);
+        let mut requests = rename_labels(&mut outcomes, &duplicated);
+        requests.append(&mut mount_requests);
         if let Err(error) = saved {
-            return Err(batch.mount_saved_rows(&mut mount_requests, &outcomes, error));
+            return Err(batch.mount_saved_rows(&mut requests, &mut outcomes, error));
         }
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
         let before_mounts = warnings.len();
-        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &mut || batch.next_mount())
+        resolve_mounts(conn, &requests, &mut outcomes, &mut warnings, &mut || batch.next_mount())
             .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {

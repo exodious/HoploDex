@@ -50,7 +50,7 @@ A firearm or accessory table of an import may have an optional `label` column. A
 | Story | E2E journey | Scenarios tested in Rust |
 |-------|-------------|--------------------------|
 | US1 | `export-import.e2e.ts`: a blank CSV template filled with a firearm labelled and an accessory naming it, no `record_id`, imports 2 added and the accessory shows mounted | US1-1 to US1-7 → `accessory_spreadsheet_test.rs` (both orders, letter case and spaces, a firearm on an accessory, three accessories on one, a workbook and CSV pair, the label not stored or exported) |
-| US2 | — | US2-1 to US2-6 → `accessory_spreadsheet_test.rs` (no row, a failed row, two rows, disposed host and loop with a label, a matched conflict row skipped, overwritten and duplicated, a conflict row's own label) |
+| US2 | — | US2-1 to US2-8 → `accessory_spreadsheet_test.rs` (no row, a failed row, two rows, disposed host and loop with a label, a matched conflict row skipped, overwritten and duplicated, a conflict row's own label, a host only the duplicate can or can't be, a record moved since) |
 | US3 | the existing 015 US2 journey, which uses an ID, passes unchanged | US3-1 to US3-4 → the 006 tests in `accessory_spreadsheet_test.rs` (the "not a record ID" case changes wording), an ID-shaped label, a sheet without the column, and the round trip |
 | US4 | — | US4-1 → `import_template.rs` unit tests (the columns, order, no change to the other tables); US4-2, US4-3 → its note tests (the three notes name the label and none asks for a made-up ID); US4-4 → its "import reads every column" test, with `label` |
 

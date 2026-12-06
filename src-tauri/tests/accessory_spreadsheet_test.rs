@@ -40,6 +40,7 @@ use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{DispositionType, FirearmInput, FirearmStatus};
 use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::services::mounts::{self, MountGraph};
 use hoplodex_lib::services::record_id;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
@@ -2677,30 +2678,186 @@ fn a_chain_of_labels_stops_at_16_levels_like_a_chain_of_identifiers() {
     assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "M17")), None);
 }
 
+/// The name of the storage location the record is in.
+fn location_of(conn: &Connection, record: RecordRef) -> Option<String> {
+    let table = match record {
+        RecordRef::Firearm(_) => "firearms",
+        RecordRef::Accessory(_) => "accessories",
+    };
+    conn.query_row(
+        &format!(
+            "SELECT l.name FROM {table} r
+             JOIN storage_locations l ON l.id = r.storage_location_id WHERE r.id = ?1"
+        ),
+        [record.id()],
+        |row| row.get(0),
+    )
+    .ok()
+}
+
+/// The newest firearm: the one a duplicate added.
+fn newest_firearm(conn: &Connection) -> RecordRef {
+    RecordRef::Firearm(
+        conn.query_row("SELECT max(id) FROM firearms", [], |row| row.get(0)).unwrap(),
+    )
+}
+
 #[test]
-fn a_labelled_row_that_matched_an_existing_record_counts_as_that_record_whatever_is_chosen() {
-    // 038 US2-5
+fn a_labelled_row_that_matched_names_the_existing_record_unless_added_as_a_duplicate() {
+    // 038 US2-5, FR-006
     for action in ["skip", "overwrite", "duplicate"] {
         let db = TestDb::new();
         let existing = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+        let existing_uid = uid_of(&db.conn, existing);
+        let optic = new_accessory(&db, &accessory_with(OPTIC, json!({ "make": "Leupold" })));
+        let optic_uid = uid_of(&db.conn, optic);
         let dir = TempDir::new().unwrap();
         let (firearms, accessories) = labelled_files(
             dir.path(),
-            &[(firearm_cells("Glock", "19", "G1", &[]), "pistol")],
-            &[(accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "pistol")]), "")],
+            &[(
+                firearm_cells(
+                    "Glock",
+                    "19",
+                    "",
+                    &[("record_id", &existing_uid), ("storage_location", "Safe B")],
+                ),
+                "pistol",
+            )],
+            &[
+                (accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "pistol")]), ""),
+                (accessory_cells("Optic", &[("model", "ById"), ("mounted_on", &existing_uid)]), ""),
+                // A conflict row, resolved with the labelled one.
+                (
+                    accessory_cells(
+                        "Optic",
+                        &[("record_id", &optic_uid), ("model", "VX"), ("mounted_on", "pistol")],
+                    ),
+                    "",
+                ),
+            ],
         );
         let store = ImportSessionStore::new();
 
         let result = import(&db, &store, &[&firearms, &accessories]);
 
-        assert_eq!(result.conflicts.len(), 1, "{action}: {:?}", result.row_errors);
+        assert_eq!(result.conflicts.len(), 2, "{action}: {:?}", result.row_errors);
         assert!(result.warnings.is_empty(), "{action}: {:?}", result.warnings);
         let scope = by_model(&db.conn, "accessories", "Scope");
-        assert_eq!(mount_of(&db.conn, scope), Some(uid_of(&db.conn, existing)), "{action}");
+        let by_id = by_model(&db.conn, "accessories", "ById");
+        assert_eq!(mount_of(&db.conn, scope), Some(existing_uid.clone()), "{action}");
+
         let resolved = resolve(&db, &store, &result, action);
+
+        assert!(resolved.unresolved.is_empty(), "{action}: {:?}", resolved.unresolved);
         assert!(resolved.warnings.is_empty(), "{action}: {:?}", resolved.warnings);
-        assert_eq!(mount_of(&db.conn, scope), Some(uid_of(&db.conn, existing)), "{action}");
+        let host = if action == "duplicate" { newest_firearm(&db.conn) } else { existing };
+        assert_eq!(host == existing, action != "duplicate");
+        let host_uid = Some(uid_of(&db.conn, host));
+        assert_eq!(mount_of(&db.conn, scope), host_uid, "{action}");
+        assert_eq!(mount_of(&db.conn, by_id), Some(existing_uid), "{action}");
+        if action != "skip" {
+            let conflicted = by_model(&db.conn, "accessories", "VX");
+            assert_eq!(mount_of(&db.conn, conflicted), host_uid, "{action}");
+        }
+        assert_eq!(location_of(&db.conn, scope), location_of(&db.conn, host), "{action}");
     }
+}
+
+#[test]
+fn a_duplicate_takes_a_record_the_existing_one_could_not_host() {
+    // 038 US2-7
+    let db = TestDb::new();
+    disposed_firearm(&db);
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Sig", "P226", "S1", &[]), "pistol")],
+        &[(accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "pistol")]), "")],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+    assert_eq!(result.warnings.len(), 1, "{:?}", result.warnings);
+
+    let resolved = resolve(&db, &store, &result, "duplicate");
+
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    let scope = by_model(&db.conn, "accessories", "Scope");
+    let added = uid_of(&db.conn, newest_firearm(&db.conn));
+    assert_eq!(mount_of(&db.conn, scope), Some(added));
+}
+
+#[test]
+fn a_duplicate_that_cannot_host_leaves_the_record_unmounted_with_a_warning() {
+    // 038 US2-7
+    let db = TestDb::new();
+    new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(
+            firearm_cells(
+                "Glock",
+                "19",
+                "G1",
+                &[
+                    ("status", "disposed"),
+                    ("disposition_type", "sold"),
+                    ("disposition_recipient", "Jane"),
+                    ("disposition_date", "2025-06-15"),
+                    ("disposition_price", "300"),
+                ],
+            ),
+            "pistol",
+        )],
+        &[(accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "pistol")]), "")],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+
+    let resolved = resolve(&db, &store, &result, "duplicate");
+
+    assert_eq!(
+        sheets::entries(&resolved.warnings),
+        [(
+            "accessories".to_owned(),
+            2,
+            "Mounted on pistol: that firearm is disposed. Imported unmounted.".to_owned()
+        )]
+    );
+    assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "Scope")), None);
+}
+
+#[test]
+fn a_duplicate_leaves_a_record_moved_since_the_import_where_it_is() {
+    // 038 US2-8
+    let db = TestDb::new();
+    let existing = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+    let existing_uid = uid_of(&db.conn, existing);
+    let other = new_firearm(&db, &support::firearm("Ruger", "10/22", "R1"));
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Glock", "19", "", &[("record_id", &existing_uid)]), "pistol")],
+        &[
+            (accessory_cells("Optic", &[("model", "Moved"), ("mounted_on", "pistol")]), ""),
+            (accessory_cells("Optic", &[("model", "Off"), ("mounted_on", "pistol")]), ""),
+        ],
+    );
+    let store = ImportSessionStore::new();
+    let result = import(&db, &store, &[&firearms, &accessories]);
+    let moved = by_model(&db.conn, "accessories", "Moved");
+    let off = by_model(&db.conn, "accessories", "Off");
+    for (item, host) in [(moved, Some(other)), (off, None)] {
+        let graph = MountGraph::load(&db.conn).unwrap();
+        mounts::set_mount(&db.conn, &graph, item, host, "host").unwrap();
+    }
+
+    let resolved = resolve(&db, &store, &result, "duplicate");
+
+    assert!(resolved.unresolved.is_empty(), "{:?}", resolved.unresolved);
+    assert!(resolved.warnings.is_empty(), "{:?}", resolved.warnings);
+    assert_eq!(mount_of(&db.conn, moved), Some(uid_of(&db.conn, other)));
+    assert_eq!(mount_of(&db.conn, off), None);
 }
 
 #[test]
