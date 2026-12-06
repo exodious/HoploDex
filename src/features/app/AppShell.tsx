@@ -484,30 +484,30 @@ export function AppShell() {
             {/* The database's notes head each of the three list pages and no
               record page (#59); a dismissal is kept in the session's status,
               so it hides them on all three. */}
-          {(route.page === "collection" ||
-            route.page === "accessories" ||
-            route.page === "locations" ||
-            route.page === "insurance") && <DatabaseNotes />}
-          {route.page === "collection" && (
-            <CollectionPage browse={browse} onBrowseChange={setBrowse} />
-          )}
-          {route.page === "accessories" && (
-            <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
-          )}
-          {route.page === "locations" && <StorageLocationsPage />}
-          {route.page === "insurance" && (
-            <InsurancePage
-              search={policySearch}
-              onSearchChange={setPolicySearch}
-              documents={policyDocuments}
-              onDocumentsChange={setPolicyDocuments}
-            />
-          )}
-          {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
-          {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}
-          {route.page === "accessory" && <AccessoryRecordPage key={route.id} id={route.id} />}
-          {route.page === "audit" && <AuditPage kind={route.kind} />}
-        </main>
+            {(route.page === "collection" ||
+              route.page === "accessories" ||
+              route.page === "locations" ||
+              route.page === "insurance") && <DatabaseNotes />}
+            {route.page === "collection" && (
+              <CollectionPage browse={browse} onBrowseChange={setBrowse} />
+            )}
+            {route.page === "accessories" && (
+              <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
+            )}
+            {route.page === "locations" && <StorageLocationsPage />}
+            {route.page === "insurance" && (
+              <InsurancePage
+                search={policySearch}
+                onSearchChange={setPolicySearch}
+                documents={policyDocuments}
+                onDocumentsChange={setPolicyDocuments}
+              />
+            )}
+            {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
+            {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}
+            {route.page === "accessory" && <AccessoryRecordPage key={route.id} id={route.id} />}
+            {route.page === "audit" && <AuditPage kind={route.kind} />}
+          </main>
 
           <Dialog
             open={dialog === "addFirearm"}
