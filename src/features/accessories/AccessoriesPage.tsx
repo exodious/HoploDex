@@ -577,6 +577,7 @@ function accessoryColumns(
       id: "mounted-on",
       header: "Mounted on",
       width: "28%",
+      narrowestHidden: true,
       cell: (accessory) =>
         // 006 FR-013: the direct host only.
         accessory.mountedOn ? (

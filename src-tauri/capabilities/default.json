@@ -32,6 +32,7 @@
     "allow-show-troubleshooting-log",
     "allow-open-project-page",
     "allow-set-appearance",
+    "allow-zoom",
     "allow-set-document-opening",
     "allow-stage-pending-changes",
     "allow-resolve-pending-changes",

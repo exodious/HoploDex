@@ -18,6 +18,7 @@ await realClick("button.hd-db-menu"); // a real pointer click
 await realClick('[role="menuitem"]*=Restore from a backup'); // WebdriverIO's text match
 await realKey("Tab"); // X keysym names
 await realKey("Shift_L+Tab"); // + for a chord
+await realWheel("up", "Control_L"); // a wheel notch, with a key held
 ```
 
 It needs `libX11`, `libXtst` and `python3` (all in the dev container) and
