@@ -21,7 +21,7 @@ Tests are required (constitution II): write each story's tests first and see the
 - [x] T005 [P] [US1] Add `src/features/bulkEdit/{types.ts,bulkEditService.ts,words.ts}` (the three commands through `scope.invoke`, the result and count wording of contracts/ui.md) with `bulkEditService.test.ts`.
 - [x] T006 [US1] Add `src/features/bulkEdit/BulkEditDialog.tsx` per contracts/ui.md with its field table (one row per field, keyed by kind; the form's controls, lists and snapping), the debounced preview of research.md §10, and `BulkEditDialog.test.tsx` for US1-1, US1-2 and US1-6: starts unticked, ticking enables a control, Apply names the count and stays disabled until valid, Enter applies, a required field has no "Not recorded".
 - [x] T007 [US1] Add **Edit…**, its result line and Undo to `src/features/browse/SelectionBar.tsx` (focus to Undo after, #315) with the additions to `SelectionBar.test.tsx` and `CollectionPage.test.tsx` for US1-3 to US1-5 on both pages.
-- [ ] T008 [US1] Add `describe("035 US1 - Set the Same Details on Many Records at Once")` to `e2e/specs/browse-search.e2e.ts` per plan.md's Test Levels.
+- [x] T008 [US1] Add `describe("035 US1 - Set the Same Details on Many Records at Once")` to `e2e/specs/browse-search.e2e.ts` per plan.md's Test Levels.
 
 ## Phase 4: US2 - Know what an edit will do before it does it (P1)
 
@@ -47,8 +47,8 @@ Tests are required (constitution II): write each story's tests first and see the
 
 ## Phase 7: Polish and release
 
-- [ ] T015 [P] Add the performance test to `src-tauri/tests/performance_test.rs`: with 10,000 firearms and 10,000 accessories, preview and apply of 10,000 records each within 1 s (SC-004); apply research.md §9 if not.
-- [ ] T016 [P] Update `docs/attack-surface.md` (the three commands, scoped, argument checks, column-only writes, no log), `docs/architecture/` (the IPC command list and `models-and-services.md` where commands are described), `src-tauri/src/commands_list.rs` if it carries a doc, and `specs/023-value-and-audit-dates/` with `_Amended by [spec 035](../035-bulk-edit/spec.md): …_` beside FR-007.
+- [x] T015 [P] Add the performance test to `src-tauri/tests/performance_test.rs`: with 10,000 firearms and 10,000 accessories, preview and apply of 10,000 records each within 1 s (SC-004); apply research.md §9 if not.
+- [x] T016 [P] Update `docs/attack-surface.md` (the three commands, scoped, argument checks, column-only writes, no log), `docs/architecture/` (the IPC command list and `models-and-services.md` where commands are described), `src-tauri/src/commands_list.rs` if it carries a doc, and `specs/023-value-and-audit-dates/` with `_Amended by [spec 035](../035-bulk-edit/spec.md): …_` beside FR-007.
 - [ ] T017 [P] Add the Edit… dialog (empty, ticked, with left-out counts) and the bar's result line to the walk in `e2e/screenshots/screens.e2e.ts`, and take before and after screenshots for the PR on an evidence branch.
 - [ ] T018 Run lint, the full tests, E2E and the dependency and license audit in the Linux dev container; the macOS and Windows VMs for the E2E journeys and the screenshot walk; and rely on the PR's CI runs for both.
 - [ ] T019 Run the manual checks of quickstart.md best effort.
