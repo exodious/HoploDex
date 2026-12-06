@@ -424,11 +424,8 @@ function EditForm({
         fields.map((f) => f.field),
       );
     } catch (e) {
-      setFailure(
-        e instanceof CommandFailure
-          ? e.message
-          : "The records couldn't be edited. Nothing was changed.",
-      );
+      const why = e instanceof CommandFailure ? e.message : "The records couldn't be edited.";
+      setFailure(`${why} Nothing was changed.`);
       setBusy(false);
     }
   }
@@ -580,6 +577,7 @@ function EditForm({
         return (
           <DecimalField
             label={FIELD_LABELS[field]}
+            fieldClassName="hd-field--third"
             disabled={off(field)}
             value={values.barrelLengthHundredths}
             onValueChange={(text) => set("barrelLengthHundredths", text)}
@@ -591,6 +589,7 @@ function EditForm({
         return (
           <TextField
             label={FIELD_LABELS[field]}
+            fieldClassName="hd-field--third"
             disabled={off(field)}
             inputMode="numeric"
             autoComplete="off"
@@ -615,6 +614,7 @@ function EditForm({
         return (
           <DateField
             label={FIELD_LABELS[field]}
+            fieldClassName="hd-field--third"
             disabled={off(field)}
             value={values.acquisitionDate}
             max={todayIso()}

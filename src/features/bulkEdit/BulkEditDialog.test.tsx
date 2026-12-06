@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
+import { CommandFailure } from "../../services/tauriClient";
 import { render } from "../../test/sessionScope";
 import type { RecordRef } from "../mounts/types";
 import { BulkEditDialog } from "./BulkEditDialog";
@@ -225,15 +226,22 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     ).toBeEnabled();
   });
 
-  it("says why when the edit can't be applied and keeps the dialog open", async () => {
-    applyBulkEdit.mockRejectedValue(new Error("boom"));
+  it.each([
+    ["a plain error", new Error("boom"), "The records couldn't be edited."],
+    [
+      "a command failure",
+      new CommandFailure({ code: "INTERNAL_ERROR", message: "An unexpected error occurred." }),
+      "An unexpected error occurred.",
+    ],
+  ])("says nothing was changed after %s (035 FR-009, US2-5)", async (_kind, error, why) => {
+    applyBulkEdit.mockRejectedValue(error);
     const user = userEvent.setup();
     const { onApplied } = open([rifle]);
     const dialog = await screen.findByRole("dialog", { name: "Edit 1 firearm" });
     await user.click(within(dialog).getByRole("checkbox", { name: "Change finish" }));
     await user.type(within(dialog).getByRole("textbox", { name: "Finish" }), "Blued");
     await user.click(await within(dialog).findByRole("button", { name: /^Apply to/ }));
-    expect(await within(dialog).findByText(/Nothing was changed/)).toBeInTheDocument();
+    expect(await within(dialog).findByText(`${why} Nothing was changed.`)).toBeInTheDocument();
     expect(onApplied).not.toHaveBeenCalled();
   });
 
@@ -366,5 +374,14 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     await user.click(box("Action"));
     const options = await screen.findAllByRole("option");
     expect(options.map((o) => o.textContent)).toEqual(["Not recorded"]);
+  });
+
+  it("sizes Barrel length, Capacity and Date acquired as short fields (035 FR-015)", async () => {
+    open([rifle]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 1 firearm" });
+    for (const name of ["Barrel length", "Capacity", "Date acquired"]) {
+      const input = within(dialog).getByRole("textbox", { name });
+      expect(input.closest(".hd-field")).toHaveClass("hd-field--third");
+    }
   });
 });

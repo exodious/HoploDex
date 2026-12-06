@@ -19,7 +19,7 @@ interface BulkEditInput {
 }
 ```
 
-A `null` value clears a clearable field; a required field (`make`, `model`, `firearmTypeId`, `accessoryKindId`, and `caliber` on a firearm) with `null` is a `VALIDATION_ERROR` for the edit, as is an unknown or repeated field, an empty list, or a list of records outside 1 to `MAX_RECORDS`. Values are checked as the form checks them (limits, dates, lists).
+A `null` value clears a clearable field. An unknown field, or `null` for `make`, `model`, `firearmTypeId` or `accessoryKindId`, is rejected when the request is read. A repeated field, an empty list, or a list of records outside 1 to `MAX_RECORDS` is a `VALIDATION_ERROR` for the edit. A `null` `caliber` refuses only the firearms it would leave without one (`leftOut` kind `refused`). Values are checked as the form checks them (limits, dates, lists).
 
 ## `preview_bulk_edit(input: BulkEditInput) -> BulkEditPreview`
 

@@ -35,4 +35,4 @@ A record that lacks some ticked fields and has others is changing (or unchanged)
 
 ## What the page holds for Undo
 
-The apply's `changes`: for each changing record, its reference and `previous`, an object with the prior value of each field in the output's `fields`. Held in the page's state until a new selection or leaving the page (023 FR-007); never stored.
+The apply's `changes`: for each changing record, its reference and `previous`, a list of `FieldChange` holding the prior value of each field the edit set on it, a Type change's cleared fields included. Held in the page's state until a new selection or leaving the page (023 FR-007); never stored.
