@@ -1024,19 +1024,24 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`123-move-to-location-${suffix}`);
       await closeDialog();
 
-      // 035 FR-001 to FR-008: Edit… with a field ticked and its count line,
+      // 035 FR-001 to FR-008: Edit… with fields checked and its count line,
       // then the bar's result and Undo.
       await clickButton("Edit…");
       await $('[role="dialog"]').waitForExist();
       await settle();
       await shot(`129-bulk-edit-${suffix}`);
-      await toggle("Change finish");
-      await fill("Finish", "Cerakote");
+      // Two checked fields near the top, so the shot shows them: a text field
+      // and a list, with the line that counts what they change.
+      await toggle("Change make");
+      await fill("Make", "Colt");
+      await toggle("Change type");
+      await selectOption("Type", "Shotgun");
       await $('[role="dialog"] .hd-bulk-summary').waitForExist();
       await browser.waitUntil(async () =>
         (await $('[role="dialog"]').getText()).includes("of the 1 selected record"),
       );
-      await shot(`130-bulk-edit-ticked-${suffix}`);
+      await settle();
+      await shot(`130-bulk-edit-checked-${suffix}`);
       await clickButton("Apply to 1 firearm");
       await $('[role="dialog"]').waitForExist({ reverse: true });
       await settle();

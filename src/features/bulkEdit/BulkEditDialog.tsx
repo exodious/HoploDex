@@ -57,21 +57,25 @@ const ENTRY_FIELDS: Partial<Record<FieldKey, EntryFieldName>> = {
 /** Make, Model and Type, and a firearm's Caliber, can't be cleared (035 FR-004). */
 const REQUIRED: FieldKey[] = ["make", "model", "firearmTypeId", "accessoryKindId"];
 
+/** Lists that can clear the field ("Not recorded"), so a value has to be chosen
+ * before Apply: checking the row alone never clears it (035 FR-004, US1-6). */
+const CHOOSE: FieldKey[] = ["actionTypeId", "condition", "acquisitionType"];
+
 type Values = Record<FieldKey, string>;
 
 const EMPTY: Values = {
   make: "",
   model: "",
   firearmTypeId: "",
-  actionTypeId: NOT_RECORDED,
+  actionTypeId: "",
   accessoryKindId: "",
   caliber: "",
   cartridge: "",
   barrelLengthHundredths: "",
   capacity: "",
   finish: "",
-  condition: NOT_RECORDED,
-  acquisitionType: NOT_RECORDED,
+  condition: "",
+  acquisitionType: "",
   acquisitionSource: "",
   acquisitionDate: "",
 };
@@ -87,7 +91,7 @@ export interface BulkEditDialogProps {
   returnFocusTo?: () => HTMLElement | null | undefined;
 }
 
-/** "Edit…" from the selection bar (035 FR-001 to FR-010): each field is ticked
+/** "Edit…" from the selection bar (035 FR-001 to FR-010): each field is checked
  * to change, and a line under them counts what the edit would do. */
 export function BulkEditDialog({
   open,
@@ -103,7 +107,7 @@ export function BulkEditDialog({
       open={open}
       onOpenChange={onOpenChange}
       title={dialogTitle(firearms, accessories)}
-      description="Tick each field to change, then choose its new value. Unticked fields stay as they are. You can undo this right after."
+      description="Check each field to change, then choose its new value. Unchecked fields stay as they are. You can undo this right after."
       bare
       size="lg"
       returnFocusTo={returnFocusTo}
@@ -330,7 +334,10 @@ function EditForm({
     return map;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ticked, values, hasFirearms, hasAccessories]);
-  const valid = ticked.size > 0 && Object.keys(errors).length === 0;
+  const unchosen = CHOOSE.some(
+    (field) => ticked.has(field) && offered.includes(field) && values[field] === "",
+  );
+  const valid = ticked.size > 0 && Object.keys(errors).length === 0 && !unchosen;
   const request = useMemo(
     () => (valid ? changesOf(values) : []),
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -479,13 +486,13 @@ function EditForm({
           <Select
             label={FIELD_LABELS[field]}
             disabled={off(field)}
-            value={values.actionTypeId}
+            value={values.actionTypeId || undefined}
             onValueChange={(v) => set("actionTypeId", v)}
             options={[
               { value: NOT_RECORDED, label: "Not recorded" },
               ...allowedActions.map((a) => ({ value: String(a.id), label: a.name })),
             ]}
-            placeholder="Unchanged"
+            placeholder={off(field) ? "Unchanged" : "Choose an action…"}
           />
         );
       case "accessoryKindId":
@@ -510,13 +517,13 @@ function EditForm({
           <Select
             label={FIELD_LABELS[field]}
             disabled={off(field)}
-            value={values.condition}
+            value={values.condition || undefined}
             onValueChange={(v) => set("condition", v)}
             options={[
               { value: NOT_RECORDED, label: "Not recorded" },
               ...CONDITION_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
             ]}
-            placeholder="Unchanged"
+            placeholder={off(field) ? "Unchanged" : "Choose a condition…"}
           />
         );
       case "acquisitionType":
@@ -524,13 +531,13 @@ function EditForm({
           <Select
             label={FIELD_LABELS[field]}
             disabled={off(field)}
-            value={values.acquisitionType}
+            value={values.acquisitionType || undefined}
             onValueChange={(v) => set("acquisitionType", v)}
             options={[
               { value: NOT_RECORDED, label: "Not recorded" },
               ...ACQUISITION_TYPE_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
             ]}
-            placeholder="Unchanged"
+            placeholder={off(field) ? "Unchanged" : "Choose how it was acquired…"}
           />
         );
       case "barrelLengthHundredths":
@@ -620,7 +627,7 @@ function EditForm({
               </p>
             ))
           ) : (
-            <p className="hd-form-note">{`${records(selected)} selected. Tick a field to see what changes.`}</p>
+            <p className="hd-form-note">{`${records(selected)} selected. Check a field to see what changes.`}</p>
           )}
         </div>
         <Button variant="secondary" onClick={onCancel}>

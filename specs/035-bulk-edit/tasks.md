@@ -49,7 +49,7 @@ Tests are required (constitution II): write each story's tests first and see the
 
 - [x] T015 [P] Add the performance test to `src-tauri/tests/performance_test.rs`: with 10,000 firearms and 10,000 accessories, preview and apply of 10,000 records each within 1 s (SC-004); apply research.md §9 if not.
 - [x] T016 [P] Update `docs/attack-surface.md` (the three commands, scoped, argument checks, column-only writes, no log), `docs/architecture/` (the IPC command list and `models-and-services.md` where commands are described), `src-tauri/src/commands_list.rs` if it carries a doc, and `specs/023-value-and-audit-dates/` with `_Amended by [spec 035](../035-bulk-edit/spec.md): …_` beside FR-007.
-- [ ] T017 [P] Add the Edit… dialog (empty, ticked, with left-out counts) and the bar's result line to the walk in `e2e/screenshots/screens.e2e.ts`, and take before and after screenshots for the PR on an evidence branch.
+- [x] T017 [P] Add the Edit… dialog (empty, checked, with left-out counts) and the bar's result line to the walk in `e2e/screenshots/screens.e2e.ts`, and take before and after screenshots for the PR on an evidence branch.
 - [ ] T018 Run lint, the full tests, E2E and the dependency and license audit in the Linux dev container; the macOS and Windows VMs for the E2E journeys and the screenshot walk; and rely on the PR's CI runs for both.
 - [ ] T019 Run the manual checks of quickstart.md best effort.
 - [ ] T020 When the spec is final, swap #362's `needs spec` label for `has spec`; run `/ai-security-review pr`; write the PR title and description with `Closes #362` and a `## Screenshots` section.

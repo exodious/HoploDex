@@ -74,7 +74,7 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     applyBulkEdit.mockReset().mockResolvedValue({ ...counts(), changes: [] });
   });
 
-  it("starts with every field unticked and nothing to apply (035 US1-1)", async () => {
+  it("starts with every field unchecked and nothing to apply (035 US1-1)", async () => {
     open([rifle, pistol]);
     const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
     expect(within(dialog).getByRole("checkbox", { name: "Change finish" })).not.toBeChecked();
@@ -91,7 +91,7 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     expect(within(dialog).queryByRole("checkbox", { name: "Change capacity" })).toBeNull();
   });
 
-  it("counts what the ticked fields do and applies to that many (035 US1-2, US2-1)", async () => {
+  it("counts what the checked fields do and applies to that many (035 US1-2, US2-1)", async () => {
     const user = userEvent.setup();
     const { onApplied } = open([rifle, pistol]);
     const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
@@ -158,17 +158,50 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
     expect(await screen.findByRole("option", { name: "Not recorded" })).toBeInTheDocument();
   });
 
-  it("sets a cleared choice as null (035 FR-004)", async () => {
+  it("reads Unchanged in every list while unchecked, as Type does (035 FR-002)", async () => {
+    open([rifle, pistol]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    for (const name of ["Type", "Action", "Condition", "How acquired"]) {
+      expect(within(dialog).getByRole("combobox", { name })).toHaveTextContent("Unchanged");
+    }
+  });
+
+  it("starts Action, Condition and How acquired with no choice, so checking one can't clear it (035 FR-004, US1-6)", async () => {
+    const user = userEvent.setup();
+    open([rifle, pistol]);
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    const placeholders: [string, string][] = [
+      ["Action", "Choose an action…"],
+      ["Condition", "Choose a condition…"],
+      ["How acquired", "Choose how it was acquired…"],
+    ];
+    for (const [name, placeholder] of placeholders) {
+      await user.click(
+        within(dialog).getByRole("checkbox", { name: `Change ${name.toLowerCase()}` }),
+      );
+      expect(within(dialog).getByRole("combobox", { name })).toHaveTextContent(placeholder);
+    }
+    expect(within(dialog).getByRole("button", { name: "Apply" })).toBeDisabled();
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(previewBulkEdit).not.toHaveBeenCalled();
+  });
+
+  it("clears a list only when Not recorded is chosen (035 FR-004, US1-6)", async () => {
     const user = userEvent.setup();
     open([rifle]);
     const dialog = await screen.findByRole("dialog", { name: "Edit 1 firearm" });
     await user.click(within(dialog).getByRole("checkbox", { name: "Change condition" }));
+    await user.click(within(dialog).getByRole("combobox", { name: "Condition" }));
+    await user.click(await screen.findByRole("option", { name: "Not recorded" }));
     await waitFor(() =>
       expect(previewBulkEdit).toHaveBeenCalledWith({
         records: [rifle],
         fields: [{ field: "condition", value: null }],
       }),
     );
+    expect(
+      await within(dialog).findByRole("button", { name: "Apply to 2 firearms" }),
+    ).toBeEnabled();
   });
 
   it("says why when the edit can't be applied and keeps the dialog open", async () => {
