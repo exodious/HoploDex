@@ -54,7 +54,7 @@ A firearm or accessory table of an import may have an optional `label` column. A
 | US3 | the existing 015 US2 journey, which uses an ID, passes unchanged | US3-1 to US3-4 → the 006 tests in `accessory_spreadsheet_test.rs` (the "not a record ID" case changes wording), an ID-shaped label, a sheet without the column, and the round trip |
 | US4 | — | US4-1 → `import_template.rs` unit tests (the columns, order, no change to the other tables); US4-2, US4-3 → its note tests (the three notes name the label and none asks for a made-up ID); US4-4 → its "import reads every column" test, with `label` |
 
-`human_seed_coverage_test.rs` takes `label` as a known header and requires an import sample that fills it (spec FR-017). The screenshot walk is unchanged: no screen changes.
+`human_seed_coverage_test.rs` takes `label` as a known header and requires an import sample that fills it (spec FR-017). No screen is added; the screenshot walk gains the import report with the label warnings (shots 134 and 135), long enough to show the counts keeping their height.
 
 ## Project Structure
 
