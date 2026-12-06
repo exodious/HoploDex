@@ -50,7 +50,7 @@
 
 **Measured** (release build, 10,000 firearms and 10,000 accessories, Condition and Date acquired ticked): the counts 0.94 s, the apply 0.92 s and the Undo 0.76 s for all 20,000 records, so 10,000 records take about half. Getting there took caching the statements of the form's checks and of the write (the checks fell from about 45 µs to under 10 µs a record).
 
-**Searchable fields**: a field the search index holds (Make, Model, Caliber, Cartridge, Finish, Type, Action, How acquired, Acquired from, an accessory's Kind) has its search row rewritten for each record by the existing triggers, about 0.2 ms a record: 10,000 firearms take 1.8 s (Finish) to 2.6 s (Make). The edit can't skip that. The dialog shows it is working while the counts are computed, and the Apply button shows pending while the apply runs (constitution IV); whether more is wanted was put to the owner as choice 16 of the decisions file.
+**Searchable fields**: a field the search index holds (Make, Model, Caliber, Cartridge, Finish, Type, Action, How acquired, Acquired from, an accessory's Kind) has its search row rewritten for each record by the existing triggers, about 0.2 ms a record: 10,000 firearms take 1.8 s (Finish) to 2.6 s (Make). The edit can't skip that. The dialog shows it is working while the counts are computed, and the Apply button shows pending while the apply runs (constitution IV); the owner chose to keep it as is (16 A): asynchronous with the working indicator, no new limit.
 
 ## 10. The dialog's counts while the user edits
 

@@ -25,6 +25,7 @@ The owner was given twelve numbered choices, each with options, what it means in
 - Q: Undo? (9) → A: "Yes, like Mark verified and Move to location," putting back the previous values of the fields the edit changed, in one step, until the user selects again or leaves the page.
 - Q: A record the edit can't apply to? (10) → A: "Skip and report. The dialog counts the records that will change and those left out and why, and Apply changes the ones that can; the result line repeats the counts. If something unexpected fails while writing, nothing is changed at all and the bar says so."
 - Q: Disposed records? (11) → A: "Left out and counted," as in the other bulk actions.
+- Q: Speed of an edit of a searchable field? (16) → A: "2 recommended", given against a list where item 2 was this choice: keep as is. Measured at 10,000 firearms, the edit takes 0.4 to 0.6 s when only fields outside the search index are ticked (Condition, Date acquired), and about 1.8 s (Finish) to 2.6 s (Make) when a searchable one is ticked, because each record's search row is rewritten. It runs asynchronously with the Apply button showing it is working, with no new limit on the number of records (SC-004).
 - Q: Clearing a value? (12) → A: "Allowed," by choosing "Not recorded" (blank for text), counted in the dialog, and restored by Undo.
 
 ## User Scenarios & Testing *(mandatory)*
@@ -146,7 +147,7 @@ The collector imported a spreadsheet in which twelve rifles came in as "Other", 
 - **SC-001**: For every field in FR-003 and every combination of ticked fields, the result of a bulk edit on a record is the same as editing that field on the form and saving: the same stored values, and a left-out record exactly where the form would show an error.
 - **SC-002**: No record changes unless the dialog's counts counted it as changing, and no value of an unticked field changes, on any run.
 - **SC-003**: After Undo, every changed record's ticked fields hold what they held before the edit, including fields that were empty.
-- **SC-004**: With 10,000 firearms and 10,000 accessories, applying an edit to 10,000 selected records, and the dialog's counts for them, each complete within 1 second (the constitution's action budget), with the dialog showing it is working.
+- **SC-004**: With 10,000 firearms and 10,000 accessories, applying an edit of fields the search index doesn't hold (Condition, Date acquired) to 10,000 selected records, and the dialog's counts for them, each complete within 1 second (the constitution's action budget), with the dialog showing it is working. An edit of a field the index holds takes about 2 to 3 seconds at that size, with the same working indicator (owner's choice 16 A).
 - **SC-005**: From ticking rows to seeing the result, an edit of several fields takes one dialog and one button press, with no per-record step.
 
 ## Assumptions
