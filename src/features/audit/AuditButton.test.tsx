@@ -10,7 +10,7 @@ import {
   navigationFor,
   renderInAudit,
 } from "./auditTestSupport";
-import type { AuditCandidate } from "./auditRun";
+import { next, type AuditCandidate } from "./auditRun";
 import { usePendingAuditStart } from "./usePendingAuditStart";
 
 // 036 US1-1, US1-4, FR-001 to FR-004, FR-005: the toolbar's Audit button.
@@ -72,6 +72,33 @@ describe("the Audit button", () => {
     await user.click(await screen.findByRole("button", { name: "Start over" }));
     expect(screen.getByRole("button", { name: "Resume audit" })).toBeInTheDocument();
     expect(navigation.open).not.toHaveBeenCalled();
+  });
+
+  // 036 FR-004, FR-016: only Start over replaces a held, unfinished run.
+  it("resumes a held run another page asks for, where it was left", async () => {
+    function Held() {
+      const audit = useAudit();
+      const run = audit.run("firearm")!;
+      return (
+        <>
+          <button onClick={() => audit.update("firearm", (r) => next(r, () => true))}>skip</button>
+          <output>{`${run.steps.map((s) => s.id).join(",")} at ${run.position}`}</output>
+        </>
+      );
+    }
+    const navigation = navigationFor({ page: "collection" });
+    const user = userEvent.setup();
+    renderInAudit(
+      <>
+        <Pending candidates={candidatesOf(firearmSummary(3))} />
+        <Held />
+      </>,
+      { candidates: candidatesOf(F1, F2), collection: collectionOf([F1, F2]), navigation },
+    );
+    await user.click(await screen.findByRole("button", { name: "skip" }));
+    await user.click(screen.getByRole("button", { name: "ask" }));
+    expect(navigation.open).toHaveBeenCalledWith({ page: "audit", kind: "firearm" });
+    expect(screen.getByText("1,2 at 1")).toBeInTheDocument();
   });
 
   it("starts the run another page asked for once it has its list", async () => {

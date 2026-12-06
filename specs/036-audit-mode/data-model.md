@@ -29,6 +29,7 @@ No table, column or migration changes. The only stored values this feature chang
 | Undo / revert | `unmark`: `outcome[record]` none; each other `changes` record `"passed"` → none unless in `passedAtStart` or in another mark; `marks[record]` removed; `undo` cleared; Undo also moves `position` to that record's step. A revert of a second mark, which only goes back to the first one's date, changes nothing |
 | Start over | a new run from the list as it is now replaces it |
 | the step's record deleted | as Next |
+| the summary's Audit accessories | the accessory run: shown as it is while unfinished, else a start |
 | close, another page, a record opened | no change |
 | lock, database closed | the shell is gone; so is the run |
 

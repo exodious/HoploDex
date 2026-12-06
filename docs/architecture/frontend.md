@@ -233,8 +233,8 @@ button that opened the dialog, so the bar passes `Dialog`, `ConfirmDialog` and
 bar's status text (#315). `reviewWords.ts` words 023's dates and periods for the
 record pages, the lists, the bar and the Insurance page alike, and
 `features/review/` holds the record pages' Still current and Mark verified
-(`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
-three commands' wrappers.
+(`useReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
+four commands' wrappers.
 
 The Filter menu's two date groups (023 FR-014) are part of `Filters` in
 `browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and

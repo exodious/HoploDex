@@ -31,7 +31,7 @@ No schema change, no migration, no new limit, no new file or network use. The ow
 
 **Constraints**: no limit is added or changed: the run has as many steps as the list has records, and `restore_value_date` names one record.
 
-**Scale/Scope**: one new frontend folder (about seven files), one new command, edits to the two record pages, `ReviewActions.tsx`, the two list pages and the shell.
+**Scale/Scope**: one new frontend folder (about seven files), one new command, edits to the two record pages, `useReviewActions.tsx`, the two list pages and the shell.
 
 ## Constitution Check
 
@@ -54,7 +54,7 @@ Placed at the cheapest level that can show each scenario (the template's default
 | Story | E2E journey | Other E2E (error mechanism, real app, security) | Scenarios tested in Rust or Vitest |
 |-------|-------------|-------------------------------------------------|------------------------------------|
 | US1 audit one at a time | `describe("036 US1 - Audit the inventory one item at a time")` in `browse-search.e2e.ts` (joins 023 US3's setup: a seeded collection with dates): start, mark & next, Next, Previous, finish | one test in `large-collection.e2e.ts`: start and one move within 1 second over the large collection (SC-005, FR-019: the budget at the real list's size) | US1-1 to US1-6 → `auditRun.test.ts` (steps, order, passing over, mounted note) and `AuditPage.test.tsx` (bar, Finish label, keys) |
-| US2 list's own filters | none (the filter and sort wiring are 021 to 023's, proved there); one step in US1's journey starts from a filtered list | none | US2-1 to US2-5 → `auditRun.test.ts` (`stepsOf`: active only, list order, disposed out, empty), `CollectionPage.test.tsx` and `AccessoriesPage.test.tsx` (Audit button, unavailable reason, which list) |
+| US2 list's own filters | none (the filter and sort wiring are 021 to 023's, proved there); one step in US1's journey starts from a filtered list | none | US2-1 to US2-5 → `auditRun.test.ts` (`startRun`: active only, list order, disposed out, empty), `CollectionPage.test.tsx` and `AccessoriesPage.test.tsx` (Audit button, unavailable reason, which list) |
 | US3 leave and come back | none | one test in `locking.e2e.ts`: a held run is forgotten after a lock and unlock (the shell's state across a real lock) | US3-1 to US3-3, US3-5, US3-6 → `auditRun.test.ts`, `AuditPage.test.tsx` (Resume, Start over, back from a record); US3-4 → the E2E test |
 | US4 take back a mark | `describe("036 US4 - Take back a mistaken mark")` in `browse-search.e2e.ts`: record page mark, revert, mark, Edit; audit mark and Undo | none | US4-1 to US4-5, US4-7 → `ReviewActions.test.tsx` and the record pages' tests; US4-6 → `AuditPage.test.tsx`; `restore_value_date` → `review_dates_test.rs` |
 | US5 summary | none (reached in US1's journey) | the screenshot walk gains the bar and the summary (`e2e/screenshots/screens.e2e.ts`) | US5-1 to US5-5 → `AuditSummary.test.tsx`, `auditRun.test.ts` (counts) |
@@ -104,7 +104,7 @@ src/features/
 │   ├── useAuditKeys.ts
 │   └── audit.css
 ├── review/
-│   ├── ReviewActions.tsx           # markers: one hook for both actions and their reverts
+│   ├── useReviewActions.tsx        # markers: one hook for both actions and their reverts
 │   ├── ReviewActions.test.tsx      # new
 │   ├── reviewService.ts            # + restoreValueDate
 │   └── reviewService.test.ts

@@ -142,7 +142,7 @@ At the end of a run, the collector sees how many records were verified, skipped,
 1. **Given** a finished run, **When** the summary appears, **Then** it says "<n> verified · <n> skipped · <n> already verified today", and, when mounted records were verified with the records marked, how many.
 2. **Given** skipped records, **When** the summary appears, **Then** each is a link that opens its page, and going back returns to the summary.
 3. **Given** the summary, **When** the user chooses **Audit the skipped**, **Then** a new run starts over exactly those records.
-4. **Given** a firearm run, **When** the summary appears, **Then** **Audit accessories** is offered and starts the Accessories page's audit; it is not offered after an accessory run.
+4. **Given** a firearm run, **When** the summary appears, **Then** **Audit accessories** is offered and starts the Accessories page's audit, or resumes its unfinished one; it is not offered after an accessory run.
 5. **Given** the summary, **When** the user chooses **Back to Collection** (or **Back to Accessories**), **Then** the list returns where it was and its button reads **Audit** again.
 
 ---
@@ -151,7 +151,7 @@ At the end of a run, the collector sees how many records were verified, skipped,
 
 - A record in the run is **deleted** while it is the step: the next step is shown. One deleted or **disposed** before its turn is passed over; if the current step's record is disposed, **Mark verified & next** is unavailable and says why, and **Next** goes on.
 - A record's **edit** from a step (the form opens over it) leaves the step in place; saving updates the page.
-- A record **verified through a mounted host** during the run is passed over when reached; going **Previous** to one shows it with its normal actions.
+- A record **verified through a mounted host** during the run is passed over when reached; **Previous** passes over it too.
 - A run with **one record**: **Previous** is unavailable, and **Next** reads **Finish**.
 - **Mark verified & next** fails (the database refuses): the step stays, an error is shown, and nothing moves.
 - **Undo** fails: the error is shown and the state is as it was. Once the date the mark set has changed since, on the record or on one marked with it (an edit, a restore from a backup, a deletion), **Undo** is no longer offered, so the later date stands.
@@ -193,7 +193,7 @@ At the end of a run, the collector sees how many records were verified, skipped,
 
 **End of a run**
 
-- **FR-016**: When the last step is passed, or every step is passed over, a **summary** MUST replace the step under a heading "Audit finished" and say "<n> verified · <n> skipped · <n> already verified today". "Verified" counts records marked by the user (the audit's or the page's Mark verified, not undone); "already verified today" counts records passed over; when records were verified with those marked, it adds "Verifying <n> of the firearms also verified the <n> accessories mounted on them." (worded from what was mounted, as the lists' counts are: "the 6 accessories", "the 2 firearms and 4 accessories"). Skipped records are listed as links that open their pages, and going back returns to the summary. It offers **Audit the skipped** (a new run over exactly those, held like any), **Audit accessories** (a firearm run only: it starts the Accessories page's run as FR-001 does), and **Back to Collection** or **Back to Accessories**, which returns to the list. A finished run is not held; there is no "Not found" mark, no audit history and no stored audit (nothing is written but the dates).
+- **FR-016**: When the last step is passed, or every step is passed over, a **summary** MUST replace the step under a heading "Audit finished" and say "<n> verified · <n> skipped · <n> already verified today". "Verified" counts records marked by the user (the audit's or the page's Mark verified, not undone); "already verified today" counts records passed over; when records were verified with those marked, it adds "Verifying <n> of the firearms also verified the <n> accessories mounted on them." (worded from what was mounted, as the lists' counts are: "the 6 accessories", "the 2 firearms and 4 accessories"). Skipped records are listed as links that open their pages, and going back returns to the summary. It offers **Audit the skipped** (a new run over exactly those, held like any), **Audit accessories** (a firearm run only: it starts the Accessories page's run as FR-001 does, or, while that page holds an unfinished run, resumes it where it was left, FR-004), and **Back to Collection** or **Back to Accessories**, which returns to the list. A finished run is not held; there is no "Not found" mark, no audit history and no stored audit (nothing is written but the dates).
 
 **Consistency, accessibility, performance**
 
