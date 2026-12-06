@@ -26,7 +26,7 @@ Wording is in [tauri-commands.md](tauri-commands.md). The ID-form warnings are u
 
 ## The blank spreadsheet (spec FR-015, FR-016)
 
-- `label` is the last column of the Firearms and Accessories tables, in the workbook and in the CSV files. each table has one more column than 015 FR-003 counted: export's columns without the export-only ones, and then the import-only ones.
+- `label` is the last column of the Firearms and Accessories tables, in the workbook and in the CSV files. Each table has one more column than 015 FR-003 counted: export's columns without the export-only ones, and then the import-only ones.
 - Notes (the workbook; no author prefix):
 
 | Column | Note |
