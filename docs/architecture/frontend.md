@@ -144,9 +144,7 @@ record's own page under the sticky `AuditBar`, or `AuditSummary` at the end. The
 bar reports its height in `--hd-audit-offset`, which the record page's pinned
 strip (`RunningHead`) adds to its top. `AuditStepContext` is provided only by
 `AuditPage`, so the record pages tell the run what the one-click actions marked
-and a record page outside an audit touches no run. `features/review/` has
-`useReviewActions`, the record pages' Still current and Mark verified with the
-Changed tag and revert each leaves while the page shows.
+and a record page outside an audit touches no run.
 
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
@@ -233,8 +231,9 @@ button that opened the dialog, so the bar passes `Dialog`, `ConfirmDialog` and
 bar's status text (#315). `reviewWords.ts` words 023's dates and periods for the
 record pages, the lists, the bar and the Insurance page alike, and
 `features/review/` holds the record pages' Still current and Mark verified
-(`useReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
-four commands' wrappers.
+(`useReviewActions.tsx`, with the Changed tag and revert each leaves while the
+page shows, 036), the forms' Value updated rule (`valueDate.ts`) and the four
+commands' wrappers.
 
 The Filter menu's two date groups (023 FR-014) are part of `Filters` in
 `browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and

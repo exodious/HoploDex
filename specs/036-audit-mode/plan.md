@@ -31,7 +31,7 @@ No schema change, no migration, no new limit, no new file or network use. The ow
 
 **Constraints**: no limit is added or changed: the run has as many steps as the list has records, and `restore_value_date` names one record.
 
-**Scale/Scope**: one new frontend folder (about seven files), one new command, edits to the two record pages, `useReviewActions.tsx`, the two list pages and the shell.
+**Scale/Scope**: one new frontend folder, one new command, edits to the two record pages, `useReviewActions.tsx`, the two list pages and the shell.
 
 ## Constitution Check
 
@@ -94,7 +94,14 @@ src/features/
 ├── audit/                          # new
 │   ├── auditRun.ts                 # pure: the run, steps, moves, marking, undo, counts
 │   ├── auditRun.test.ts
-│   ├── AuditContext.tsx            # the shell's runs and a pending start, for the list pages; AuditStepContext for the record page in a step
+│   ├── auditContext.ts             # the context of the shell's runs and a pending start
+│   ├── AuditProvider.tsx           # holds them, for the list pages
+│   ├── AuditStepContext.tsx        # what the record page in a step tells the run
+│   ├── AuditButton.tsx             # Audit, or Resume audit and Start over
+│   ├── AuditButton.test.tsx
+│   ├── usePendingAuditStart.ts     # the summary's Audit accessories
+│   ├── AuditStarter.tsx            # test support: begins a run
+│   ├── auditTestSupport.tsx        # test support
 │   ├── AuditPage.tsx               # the route: bar + the record page (or the summary)
 │   ├── AuditPage.test.tsx
 │   ├── AuditBar.tsx
@@ -112,12 +119,13 @@ src/features/
 │   ├── AppShell.tsx                # the audit route, the held runs, the back target, the section
 │   ├── navigation.ts               # Route gains { page: "audit"; kind }
 │   └── AppShell.test.tsx
-├── browse/CollectionPage.tsx       # the Audit / Resume audit button
+├── browse/CollectionPage.tsx       # places AuditButton, with the list's records
 ├── accessories/AccessoriesPage.tsx # the same
 ├── firearms/FirearmRecordPage.tsx  # TitleCell's `mark`, the review hook, clearing on Edit
 └── accessories/AccessoryRecordPage.tsx
 
-e2e/specs/browse-search.e2e.ts      # + 036 US1, US4
+e2e/specs/browse-search.e2e.ts      # + 036 US1, US4, US5
+e2e/specs/large-collection.e2e.ts   # + the 1 second check
 e2e/specs/locking.e2e.ts            # + 036 US3-4
 e2e/screenshots/screens.e2e.ts      # + the bar and the summary
 docs/architecture/frontend.md       # + features/audit/
