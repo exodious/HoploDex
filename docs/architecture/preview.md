@@ -49,6 +49,7 @@ inside the window, again on every scroll, and hides the surface once none of
 it is. A pinch (033 FR-011) magnifies the page and moves the visual viewport
 over it, so the area is taken in `visualViewport`'s place and size, sent again
 on its `resize` and `scroll`; WebKit puts the magnification in
-`devicePixelRatio`, which the backend scales by.
+`devicePixelRatio`, while WebView2 keeps it in `visualViewport.scale`, which
+the page multiplies in, so the backend scales by one ratio either way.
 
 Read `specs/007-document-preview/research.md` before changing any of it.
