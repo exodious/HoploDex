@@ -70,7 +70,8 @@ fn copy_locations(
 
 /// Copies `records` of `source` into the empty `target`, all or nothing.
 /// `progress(done, total)` is told as each record is saved; `cancel` is asked
-/// before each, and a stop is the `Export` operation's (037 FR-013).
+/// before each and before each of its photos and documents, and a stop is the
+/// `Export` operation's (037 FR-013).
 pub fn copy(
     source: &Connection,
     target: &Connection,
@@ -94,19 +95,26 @@ pub fn copy(
     // shortcut: `run` asks `cancel` twice per record (before it plans and before it saves), so
     // the asks before this one, halved, are the records done; upgrade to a progress argument if it ever asks differently.
     let asked = Cell::new(0usize);
-    let ran =
-        run(target, source, &choices, &ImportAnswers::default(), RunMode::Export, today, &|| {
+    let ran = run(
+        target,
+        source,
+        &choices,
+        &ImportAnswers::default(),
+        RunMode::Export(cancel),
+        today,
+        &|| {
             asked.set(asked.get() + 1);
             progress((asked.get() - 1) / 2, total);
             cancel()
-        })
-        .map_err(|err| {
-            if err.code == "OPERATION_STOPPED" {
-                CommandError::operation_stopped(OperationKind::Export, None, None)
-            } else {
-                err
-            }
-        })?;
+        },
+    )
+    .map_err(|err| {
+        if err.code == "OPERATION_STOPPED" {
+            CommandError::operation_stopped(OperationKind::Export, None, None)
+        } else {
+            err
+        }
+    })?;
     progress(total, total);
     let result = ran.result;
     let created = result.created;

@@ -5,8 +5,9 @@
 use crate::import_db_sources_test::{open_import, seed};
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::restore_sources_test::World;
+use crate::support::TestDb;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -18,10 +19,12 @@ use hoplodex_lib::commands::export_database::{
     ExportDatabaseInput, ExportDatabaseResult, ops as export_db,
 };
 use hoplodex_lib::commands::firearms::ListFirearmsInput;
+use hoplodex_lib::commands::import_export::ops as import_export;
 use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
+use hoplodex_lib::services::export_db::copy;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::session::grants::PickKind;
@@ -514,4 +517,42 @@ fn an_undated_value_and_a_disposed_firearms_nickname_arrive_as_they_were() {
             "0"
         );
     });
+}
+
+// 037 US4-3, FR-013: a stop is honored between one record's photos and
+// documents, not only once the whole record is written, and nothing is saved.
+#[test]
+fn a_stop_is_honored_between_a_records_attachments() {
+    let world = World::new();
+    world
+        .session
+        .write(world.id(), |conn| {
+            let colt = RecordRef::Firearm(seed::firearm(conn, "Colt", "Python", "1"));
+            seed::photo(conn, colt, "front.png");
+            seed::document(conn, colt, "receipt.txt");
+            seed::document(conn, colt, "manual.txt");
+            Ok(())
+        })
+        .unwrap();
+    let target = TestDb::new();
+    // Before the record, before its save, then before each of its three
+    // attachments: the fourth ask has one of them written.
+    let asks = Cell::new(0);
+
+    let err = world
+        .session
+        .read(world.id(), |source| {
+            let records = import_export::export_records(source, "all", None)?;
+            copy(source, &target.conn, &records, "2026-12-06", &|_, _| {}, &|| {
+                asks.set(asks.get() + 1);
+                asks.get() >= 4
+            })
+        })
+        .unwrap_err();
+
+    assert_eq!(err.code, "OPERATION_STOPPED");
+    assert_eq!(asks.get(), 4, "nothing more is copied");
+    for table in ["firearms", "photos", "document_attachments"] {
+        assert_eq!(count(&target.conn, table), 0, "{table}");
+    }
 }

@@ -18,7 +18,12 @@ Writing a second copier would repeat all of it.
 **Why a mode and not a flag on `Apply`**: an import snaps a value that differs from a spelling already
 there only in case or spacing (004 FR-026). An export into an empty database would snap each record to
 whichever spelling came first, which changes values the user did not change (spec 037 FR-007). The
-snap is skipped for `Export`, and nothing else differs.
+snap is skipped for `Export`.
+
+`Export` differs from `Apply` in three more ways. It keeps a nickname that another firearm there already
+has, since in a copy of one database that can only be a disposed firearm's (FR-007). Its line for an item
+that arrives unmounted says the host was not among the records exported (FR-009). And it carries the stop
+asked before each of a record's photos and documents, so a lock doesn't wait for a large record (FR-013).
 
 **Alternatives**: a second connection to a copy of the open database file (a raw file copy, then rewriting
 it): rejected, it copies everything including what is out of scope and the settings (spec Q3).
@@ -58,7 +63,8 @@ locations the scope uses.
 ## 5. Progress from the stop check
 
 **Decision**: `run` asks its `cancel` closure twice per record (before planning it, and before saving it). The export's
-closure counts those and reports half as the records done.
+closure counts those and reports half as the records done. The stop asked between a record's photos and
+documents is the one `RunMode::Export` carries, which counts nothing.
 
 **Why**: no signature of `run` changes, so 032's callers and tests don't. Noted in the code as a `shortcut:`; a
 progress argument is the upgrade if the call pattern changes.
