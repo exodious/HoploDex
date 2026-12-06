@@ -384,4 +384,35 @@ describe("BulkEditDialog (035 FR-002 to FR-009)", () => {
       expect(input.closest(".hd-field")).toHaveClass("hd-field--third");
     }
   });
+
+  it("lets a later cartridge replace an unchecked Caliber after Type is chosen (035 FR-012)", async () => {
+    const { dialog, box, check, enter, choose } = await openTicked("type", "cartridge");
+    await enter("Cartridge", "9mm Luger");
+    await choose("Type", "Handgun");
+    await enter("Cartridge", ".45 ACP");
+    await check("caliber");
+    expect(box("Caliber")).toHaveValue(".45");
+    expect(within(dialog).queryByRole("button", { name: "Use .45" })).toBeNull();
+  });
+
+  it("does the same after Type is checked and unchecked (035 FR-012)", async () => {
+    const { dialog, box, check, enter, choose } = await openTicked("type", "cartridge");
+    await choose("Type", "Handgun");
+    await check("type");
+    await enter("Cartridge", "9mm Luger");
+    await check("type");
+    await check("type");
+    await enter("Cartridge", ".45 ACP");
+    await check("caliber");
+    expect(box("Caliber")).toHaveValue(".45");
+    expect(within(dialog).queryByRole("button", { name: "Use .45" })).toBeNull();
+  });
+
+  it("derives nothing into an unchecked Caliber for a Suppressor (035 FR-012, 005 FR-002)", async () => {
+    const { box, check, enter, choose } = await openTicked("type", "cartridge");
+    await enter("Cartridge", "9mm Luger");
+    await choose("Type", "Suppressor");
+    await check("caliber");
+    expect(box("Caliber")).toHaveValue("");
+  });
 });

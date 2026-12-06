@@ -202,6 +202,9 @@ function EditForm({
    * an action it doesn't allow is cleared (004 FR-019). */
   function changeType(type: string) {
     derives.current = derivesFor(type);
+    if (!ticked.has("caliber") && caliberNow.current.mode === "derived") {
+      caliberNow.current = { ...caliberNow.current, caliber: "" };
+    }
     runCaliber({ type: "typeChanged" });
     const action = latest.current.actionTypeId;
     if (action === "" || action === NOT_RECORDED) return;
