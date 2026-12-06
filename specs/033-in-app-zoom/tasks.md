@@ -44,14 +44,14 @@ The owner took the layout's choices as recommended, and asked for the pinch on e
 - [x] T026 [US1] `PreviewSurface.tsx`: allow for a pinch that is not in `devicePixelRatio` (WebView2, WKWebView); `PreviewSurface.test.tsx`, `document-preview.e2e.ts`
 - [x] T027 [US1] `zoomKeys.ts` `installZoomWheel` from `main.tsx`, with `zoomKeys.test.ts` (FR-012)
 - [x] T028 [US1] `e2e/scripts/x11-input.py` `wheel`, `realInput.ts` `realWheel`, and `browser-controls.e2e.ts`'s real wheel test on Linux
-- [ ] T029 [P] On macOS, the pinch E2E, the preview under a pinch and a real magnify gesture and ⌘ + wheel, in the macOS VM (research.md §8)
-- [ ] T030 [P] On Windows, the pinch E2E, the preview under a pinch, a real touch pinch and Ctrl + wheel, in the Windows VM (research.md §8)
+- [x] T029 [P] On macOS, the pinch E2E, the preview under a pinch and a real magnify gesture and ⌘ + wheel, in the macOS VM (research.md §8)
+- [x] T030 [P] On Windows, the pinch E2E, the preview under a pinch, a real touch pinch and Ctrl + wheel, in the Windows VM (research.md §8)
 
 ## Phase 5: Documents and checks
 
 - [x] T014 [P] `docs/architecture/` (the command, the menu, the key listener, `machine.json`'s `zoom`), `docs/attack-surface.md` (`ipc-commands`: `zoom` in `UNSCOPED_COMMANDS` with its question, `machine.json`'s fields; `webview-config`: the zoom hotkeys stay off, `zoomKeys.ts` in **Code**; **Since** lines)
 - [x] T015 Format, lint, tests, E2E, dependency and license audit in the Linux dev container
-- [ ] T016 `npm run screenshots -- --zoom=<percent>` (`e2e/run-e2e.mjs`, `e2e/support/screenshots.ts`, `e2e/wdio.conf.ts`, `docs/development/screenshots.md`), and shots at 100% and 200% for the pull request's before/after, in the Linux dev container
+- [x] T016 `npm run screenshots -- --zoom=<percent>` (`e2e/run-e2e.mjs`, `e2e/support/screenshots.ts`, `e2e/wdio.conf.ts`, `docs/development/screenshots.md`), and the pull request's before (main at 100%) and after (200% in the 800×600 window) shots, in the Linux dev container
 - [ ] T017 [P] On macOS, tests and E2E through the pull request's CI, and quickstart.md M1 by hand where a macOS session is available
 - [ ] T018 [P] On Windows, tests and E2E through the pull request's CI
 - [ ] T019 Security review of the pull request's diff; description with `Closes #379`, security and performance notes, screenshots
