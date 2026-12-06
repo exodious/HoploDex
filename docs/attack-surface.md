@@ -254,7 +254,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     on Linux only with WebKitGTK's `webkit_web_view_set_magnification`, found by name, and otherwise off;
     on macOS `allowsMagnification` on and `magnification` set to 1;
     on Windows WebView2's `IsPinchZoomEnabled` on and the DevTools protocol's `Emulation.setPageScaleFactor`
-    called with two fixed strings, a scale of 1 (reset) and, in E2E builds only, the scale a spec asks for?
+    called with a fixed method name and a scale of 1 (reset) or, in E2E builds only, the scale a spec asks for?
     Is `step_zoom`'s reset the only caller of `pinch::reset`, and does the page have no way to call the protocol
     (the capability grants no `core:webview` permission, and `CallDevToolsProtocolMethod` takes no page text)?
     The page can't magnify or reset anything itself; the `e2e-pinch` listener that pinches is E2E-only.
@@ -1143,7 +1143,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Are the E2E chooser (`E2eChooser`, which answers every chooser Rust opens from a queue file),
     the stand-in share (`HOPLODEX_E2E_NETWORK_FOLDER`,
     which only makes an export there ask) and the listener that hands the page's own `tauri://drag-drop` events to `drops::record` as drops
-    (`main.rs`) built only with `e2e`?
+    (`main.rs`) and the `e2e-pinch` listener with `pinch::pinch` (`main.rs`, `pinch.rs`) built only with `e2e`?
     Either in a shipped build would let the page choose what the backend reads or writes.
   - Does `mock-keyring` alone still refuse Tauri's `custom-protocol` at compile time
     (the `compile_error!` in `services/keyring.rs`), so its in-memory keyring reaches a packaged build only with `e2e`,
