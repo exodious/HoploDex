@@ -372,7 +372,13 @@ describe("SelectionBar Edit (035 FR-001, FR-009, FR-010)", () => {
     restoreBulkEdit.mockReset().mockResolvedValue({ restoredCount: 2 });
   });
 
-  function Live({ disposed = false }: { disposed?: boolean }) {
+  function Live({
+    disposed = false,
+    onChanged = vi.fn(),
+  }: {
+    disposed?: boolean;
+    onChanged?: () => Promise<void> | void;
+  }) {
     const selection = useSelection(listed);
     useEffect(() => {
       selection.toggle(rifle, true);
@@ -385,11 +391,20 @@ describe("SelectionBar Edit (035 FR-001, FR-009, FR-010)", () => {
             selection={selection}
             listed={listed}
             isDisposed={() => disposed}
-            onChanged={vi.fn()}
+            onChanged={onChanged}
           />
         </ToastProvider>
       </CollectionContext.Provider>
     );
+  }
+
+  async function applyFinish(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(await screen.findByRole("button", { name: "Edit…" }));
+    const dialog = await screen.findByRole("dialog", { name: "Edit 2 firearms" });
+    await user.click(within(dialog).getByRole("checkbox", { name: "Change finish" }));
+    await user.type(within(dialog).getByRole("textbox", { name: "Finish" }), "Blued");
+    await user.click(await within(dialog).findByRole("button", { name: "Apply to 2 firearms" }));
+    return dialog;
   }
 
   it("edits the chosen records, reports the result, hands focus to Undo and puts the values back", async () => {
@@ -416,6 +431,29 @@ describe("SelectionBar Edit (035 FR-001, FR-009, FR-010)", () => {
       { record: rifle, previous: [{ field: "finish", value: null }] },
     ]);
     expect(await screen.findByText("Undone.")).toBeInTheDocument();
+  });
+
+  it("keeps showing the records it edits while the list reloads after Apply (035 FR-010)", async () => {
+    const user = userEvent.setup();
+    let finishReload: () => void = () => {};
+    render(<Live onChanged={() => new Promise<void>((resolve) => (finishReload = resolve))} />);
+    const dialog = await applyFinish(user);
+    await screen.findByRole("button", { name: "Undo" });
+    expect(dialog).toHaveAccessibleName("Edit 2 firearms");
+    expect(within(dialog).getByRole("textbox", { name: "Finish" })).toBeInTheDocument();
+    expect(within(dialog).queryByText(/0 records selected/)).not.toBeInTheDocument();
+    finishReload();
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+  });
+
+  it("closes the dialog and doesn't say nothing changed when only the reload fails (035 FR-010)", async () => {
+    const user = userEvent.setup();
+    render(<Live onChanged={() => Promise.reject(new Error("reload"))} />);
+    const dialog = await applyFinish(user);
+    await waitFor(() => expect(dialog).not.toBeInTheDocument());
+    expect(screen.queryByText(/Nothing was changed/)).not.toBeInTheDocument();
+    expect(await screen.findByText(/The list couldn't be refreshed/)).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo" })).toBeEnabled();
   });
 
   it("is disabled when only disposed records are selected", async () => {

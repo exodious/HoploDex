@@ -14,6 +14,6 @@ Body: one row per offered field (FR-003, FR-005), in this order: Make, Model, Ty
 
 Footer line (`hd-form-note`, `role="status"`, updates as the preview returns): "{n} of the {m} selected records change. Unchanged: {u}. Left out: {reasons}." followed per ticked field by "{Field} applies to {firearms|accessories} only; {k} are left out." and "Clears {Field} on {k} records that have one." Parts with a zero count are omitted. Footer buttons: **Cancel** and the primary **Apply to {n} {record(s)}** (submit), disabled until a field is ticked, every ticked field is valid, a count has returned and n is above 0. While a count is pending the line reads "Counting…". Apply shows pending while it runs.
 
-After Apply the dialog closes and focus goes to Undo (as Move to location's does, #315).
+After Apply the dialog closes and focus goes to Undo (as Move to location's does, #315). While the list reloads the dialog keeps the records it was opened on, though the selection is already cleared. If only that reload fails, the bar still shows the result and Undo, and a toast says the list couldn't be refreshed; "Nothing was changed" is said only when the apply itself failed.
 
 Reasons: "{k} disposed", "{k} with no field to change" (`lacksFields`), and the form's message for each refused group, with its count.
