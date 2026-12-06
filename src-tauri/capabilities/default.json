@@ -58,6 +58,8 @@
     "allow-list-import-records",
     "allow-check-import",
     "allow-apply-import",
+    "allow-choose-export-database-folder",
+    "allow-export-to-new-database",
     "allow-create-firearm",
     "allow-update-firearm",
     "allow-dispose-firearm",

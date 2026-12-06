@@ -45,6 +45,7 @@ mod document_test;
 mod document_types_test;
 mod entry_suggestions_test;
 mod entry_text_test;
+mod export_database_test;
 mod export_test;
 mod feature_guards_test;
 mod file_swap_test;

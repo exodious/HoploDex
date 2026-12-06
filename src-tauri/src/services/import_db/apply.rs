@@ -37,6 +37,15 @@ pub enum RunMode {
     Check,
     /// `apply_import`: the first refusal stops the batch, and replacing needs `confirmed`.
     Apply { confirmed: bool },
+    /// An export into a new, empty database (037 FR-007, FR-008): saves like `Apply`, and
+    /// takes every value as it is, with no spelling snapped to one already there.
+    Export,
+}
+
+impl RunMode {
+    fn snaps(self) -> bool {
+        !matches!(self, RunMode::Export)
+    }
 }
 
 pub struct Ran {
@@ -227,7 +236,7 @@ impl Run<'_> {
                 self.check.refusals.push(ImportRefusal { record: record.to_owned(), reason });
                 Ok(())
             }
-            RunMode::Apply { .. } => Err(invalid(format!("{record}: {reason}"))),
+            RunMode::Apply { .. } | RunMode::Export => Err(invalid(format!("{record}: {reason}"))),
         }
     }
 
@@ -300,7 +309,9 @@ impl Run<'_> {
                     ));
                 }
             }
-            snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            if self.mode.snaps() {
+                snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            }
             if kind == Kind::Policy {
                 notes.extend(self.policy_places(&item.label, &plan.backup)?);
             }
@@ -315,7 +326,9 @@ impl Run<'_> {
                 let reason = matching::add_as_new(self.conn, self.source, kind, backup_id)?.1;
                 return self.refuse(&item.label, reason.unwrap_or_default());
             }
-            snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            if self.mode.snaps() {
+                snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            }
             if plan.public.nickname_taken {
                 answers.nickname = Some(String::new());
                 notes.push(format!(
@@ -407,7 +420,7 @@ impl Run<'_> {
             (Some(ImportPolicyAnswer::WithoutPolicy), _) => InsuranceAnswer::WithoutPolicy,
             (Some(ImportPolicyAnswer::AlsoCopyPolicy), _) => InsuranceAnswer::AlsoRestorePolicy,
             (None, RunMode::Check) => InsuranceAnswer::WithoutPolicy,
-            (None, RunMode::Apply { .. }) => {
+            (None, RunMode::Apply { .. } | RunMode::Export) => {
                 return Err(invalid(format!(
                     "Choose what to do about the insurance policy {}.",
                     question.policy_name
@@ -559,7 +572,7 @@ pub fn run(
             let _ = conn.execute_batch("ROLLBACK TO hd_import_check; RELEASE hd_import_check");
             outcome?;
         }
-        RunMode::Apply { .. } => mounts::atomically(conn, || body(&mut run))?,
+        RunMode::Apply { .. } | RunMode::Export => mounts::atomically(conn, || body(&mut run))?,
     }
     run.check.policy_questions = run.questions.into_values().collect();
     run.result.notes = run.check.notes.iter().chain(&run.check.unmounted).cloned().collect();

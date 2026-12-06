@@ -8,15 +8,24 @@ import {
   Dialog,
   Icon,
   ProgressBar,
+  SegmentedControl,
+  TextField,
   useShownOnceLoaded,
 } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
 import { narrows } from "../browse/types";
 import type { BrowseState } from "../browse/types";
+import { joinPath } from "../databases/paths";
 import { ChosenPathField } from "./ChosenPathField";
 import * as importExportService from "./importExportService";
-import type { ChosenPath, ExportResult, ExportScope, SpreadsheetFormat } from "./types";
+import type {
+  ChosenPath,
+  ExportDatabaseResult,
+  ExportResult,
+  ExportScope,
+  SpreadsheetFormat,
+} from "./types";
 import "./importExport.css";
 
 export interface ExportDialogProps {
@@ -56,6 +65,27 @@ function exportedCounts(result: ExportResult): string {
       : []),
     counted(result.exportedPhotoCount, "photo", "photos"),
     counted(result.exportedDocumentCount, "document", "documents"),
+  ];
+  return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+}
+
+/** Where an export goes: spreadsheet files, or a new HoploDex database (037 FR-001). */
+type Destination = "spreadsheet" | "database";
+
+/** "49 firearms, 24 accessories, 5 insurance policies, 2 storage locations, 61
+ * photos and 5 documents", as `exportedCounts` words a spreadsheet export's (037 FR-012). */
+function databaseCounts(result: ExportDatabaseResult): string {
+  const parts = [
+    counted(result.firearms, "firearm", "firearms"),
+    counted(result.accessories, "accessory", "accessories"),
+    ...(result.policies > 0
+      ? [counted(result.policies, "insurance policy", "insurance policies")]
+      : []),
+    ...(result.storageLocations > 0
+      ? [counted(result.storageLocations, "storage location", "storage locations")]
+      : []),
+    counted(result.photos, "photo", "photos"),
+    counted(result.documents, "document", "documents"),
   ];
   return `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 }
@@ -134,7 +164,11 @@ export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) 
   const { firearms } = useCollection();
   const [allScope, setAllScope] = useState<ScopeState>(null);
   const [filteredScope, setFilteredScope] = useState<ScopeState>(null);
+  const [destination, setDestination] = useState<Destination>("spreadsheet");
   const { query, filter, filterActive } = exportFilter(browse, firearms);
+
+  // Closing the window starts the next one over.
+  if (!open && destination !== "spreadsheet") setDestination("spreadsheet");
 
   // The counts and the disclosure come from the backend (get_export_scope),
   // which also follows what is mounted on the filtered firearms. Each opening
@@ -188,11 +222,18 @@ export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) 
       onOpenChange={onOpenChange}
       title="Export collection"
       description={
-        <>
-          Exports the collection to a spreadsheet. The file is <strong>not encrypted</strong>:
-          anyone who can open it can read it. For encrypted backups of the whole database, see
-          Database settings.
-        </>
+        destination === "database" ? (
+          <>
+            Copies the collection, with its photos and documents, into a new HoploDex database,
+            encrypted with a passphrase you choose. Nothing in this database changes.
+          </>
+        ) : (
+          <>
+            Exports the collection to a spreadsheet. The file is <strong>not encrypted</strong>:
+            anyone who can open it can read it. For encrypted backups of the whole database, see
+            Database settings.
+          </>
+        )
       }
       bare
     >
@@ -200,6 +241,8 @@ export function ExportDialog({ open, onOpenChange, browse }: ExportDialogProps) 
         browse={browse}
         allScope={allScope}
         filteredScope={filteredScope}
+        destination={destination}
+        onDestinationChange={setDestination}
         onClose={() => onOpenChange(false)}
       />
     </Dialog>
@@ -210,11 +253,15 @@ function ExportForm({
   browse,
   allScope,
   filteredScope,
+  destination,
+  onDestinationChange,
   onClose,
 }: {
   browse: BrowseState;
   allScope: ScopeState;
   filteredScope: ScopeState;
+  destination: Destination;
+  onDestinationChange: (destination: Destination) => void;
   onClose: () => void;
 }) {
   const sessionScope = useSessionScope();
@@ -229,6 +276,11 @@ function ExportForm({
   const [result, setResult] = useState<ExportResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [folderError, setFolderError] = useState<string | undefined>();
+  // The new database's name, and its folder, picked as the export's is (037 FR-003).
+  const [name, setName] = useState("");
+  const [nameError, setNameError] = useState<string | undefined>();
+  const [databaseResult, setDatabaseResult] = useState<ExportDatabaseResult | null>(null);
+  const toDatabase = destination === "database";
   const { query, filter, filterActive } = exportFilter(browse, firearms);
 
   const chosen = filterActive && scope === "filtered" ? filteredScope : allScope;
@@ -245,7 +297,9 @@ function ExportForm({
   async function chooseFolder() {
     try {
       const chosen = await withIdlePaused(() =>
-        importExportService.chooseExportFolder(sessionScope),
+        toDatabase
+          ? importExportService.chooseExportDatabaseFolder(sessionScope)
+          : importExportService.chooseExportFolder(sessionScope),
       );
       if (chosen) {
         setFolder(chosen);
@@ -256,14 +310,56 @@ function ExportForm({
     }
   }
 
+  /** The export to a new database: the backend checks the name and folder, then
+   * asks for the passphrase in the native dialog (037 FR-003 to FR-005). */
+  async function exportDatabase(token: string) {
+    try {
+      setDatabaseResult(
+        await importExportService.exportToNewDatabase(sessionScope, {
+          name: name.trim(),
+          folderToken: token,
+          scope,
+          filter: scope === "filtered" ? filter : undefined,
+        }),
+      );
+    } catch (e) {
+      if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED") {
+        // Canceled in the dialog: nothing was made, and the form stays.
+      } else if (e instanceof CommandFailure && e.fieldErrors) {
+        setNameError(e.fieldErrors.name);
+        setFolderError(e.fieldErrors.folder);
+        if (!e.fieldErrors.name && !e.fieldErrors.folder) setError(e.message);
+      } else if (e instanceof CommandFailure && e.code === "DATABASE_EXISTS") {
+        setNameError(e.message);
+      } else {
+        setError(e instanceof CommandFailure ? e.message : "The export didn't finish.");
+      }
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
+    if (toDatabase && !name.trim()) {
+      setNameError("Enter a name.");
+      return;
+    }
     if (!folder) {
-      setFolderError("Choose the folder to save the export in.");
+      setFolderError(
+        toDatabase
+          ? "Choose the folder for the new database."
+          : "Choose the folder to save the export in.",
+      );
       return;
     }
     setError(null);
+    setNameError(undefined);
     setExporting(true);
+    if (toDatabase) {
+      await exportDatabase(folder.token);
+      return;
+    }
     try {
       setResult(
         await importExportService.exportCollection(sessionScope, {
@@ -278,6 +374,49 @@ function ExportForm({
     } finally {
       setExporting(false);
     }
+  }
+
+  if (databaseResult) {
+    return (
+      <>
+        <div className="hd-dialog__body">
+          <div className="hd-outcome" role="status">
+            <Icon name="check" size={22} />
+            <p className="hd-outcome__headline">
+              Exported {databaseCounts(databaseResult)} to “{databaseResult.name}”.
+            </p>
+          </div>
+          <dl className="hd-paths">
+            <div>
+              <dt>New database</dt>
+              <dd>{databaseResult.path}</dd>
+            </div>
+          </dl>
+          <p className="hd-form-note">
+            It opens only with the passphrase you chose, which HoploDex doesn’t keep. It’s in your
+            list of databases, so you can open it from there.
+          </p>
+          {databaseResult.unmounted.length > 0 && (
+            <>
+              <p className="hd-form-note">
+                {counted(databaseResult.unmounted.length, "item", "items")} arrived unmounted,
+                because the firearm or accessory it was mounted on wasn’t exported:
+              </p>
+              <ul className="hd-form-note">
+                {databaseResult.unmounted.map((note) => (
+                  <li key={note}>{note}</li>
+                ))}
+              </ul>
+            </>
+          )}
+        </div>
+        <footer className="hd-dialog__footer">
+          <Button variant="primary" onClick={onClose}>
+            Done
+          </Button>
+        </footer>
+      </>
+    );
   }
 
   if (result) {
@@ -339,24 +478,43 @@ function ExportForm({
   return (
     <form className="hd-dialog__form" onSubmit={handleSubmit} noValidate>
       <div className="hd-dialog__body hd-io-body">
-        <ChoiceCards<SpreadsheetFormat>
-          label="Format"
-          value={format}
-          onChange={setFormat}
-          minCardWidth={180}
+        <SegmentedControl<Destination>
+          label="Export to"
+          value={destination}
+          onChange={(next) => {
+            onDestinationChange(next);
+            // The folder pick is the other destination's: choose again.
+            setFolder(null);
+            setFolderError(undefined);
+            setError(null);
+          }}
+          busy={exporting}
           options={[
-            {
-              value: "csv",
-              label: "CSV (.csv)",
-              description: "Plain text; opens in any spreadsheet app.",
-            },
-            {
-              value: "xlsx",
-              label: "Excel (.xlsx)",
-              description: "For Excel, Numbers, or LibreOffice Calc.",
-            },
+            { value: "spreadsheet", label: "Spreadsheet files" },
+            { value: "database", label: "A new HoploDex database" },
           ]}
         />
+
+        {!toDatabase && (
+          <ChoiceCards<SpreadsheetFormat>
+            label="Format"
+            value={format}
+            onChange={setFormat}
+            minCardWidth={180}
+            options={[
+              {
+                value: "csv",
+                label: "CSV (.csv)",
+                description: "Plain text; opens in any spreadsheet app.",
+              },
+              {
+                value: "xlsx",
+                label: "Excel (.xlsx)",
+                description: "For Excel, Numbers, or LibreOffice Calc.",
+              },
+            ]}
+          />
+        )}
 
         {filterActive ? (
           <>
@@ -391,43 +549,80 @@ function ExportForm({
           allScope !== "unknown" && <p className="hd-form-note">Exports {scopeCounts(allScope)}.</p>
         )}
 
+        {toDatabase && (
+          <TextField
+            label="Name"
+            required
+            value={name}
+            maxLength={120}
+            disabled={exporting}
+            onChange={(e) => {
+              setName(e.target.value);
+              setNameError(undefined);
+            }}
+            hint="This is also the file name."
+            error={nameError}
+            fieldClassName="hd-field--half"
+          />
+        )}
+
         <ChosenPathField
-          label="Save to folder"
+          label={toDatabase ? "Folder" : "Save to folder"}
           value={
             folder ? folder.path : <span className="hd-io-chosen__none">No folder chosen</span>
           }
           chooseLabel="Choose a folder…"
           onChoose={() => void chooseFolder()}
+          hint={
+            toDatabase && folder
+              ? `Saved as ${joinPath(folder.path, `${name.trim() || "Name"}.hoplodex`)}`
+              : undefined
+          }
           error={folderError}
           disabled={exporting}
         />
 
-        <p className="hd-privacy-note" role="note">
-          <Icon name="alert" size={16} />
-          <span>
-            The spreadsheet, the photos and the documents will be written to{" "}
-            {folder ? (
-              <strong className="hd-privacy-note__path">{folder.path}</strong>
-            ) : (
-              "the folder you choose"
-            )}
-            , unencrypted and outside HoploDex’s encrypted database. Anyone who can open that folder
-            can read these records, including{" "}
-            {includesRegistration
-              ? "serial numbers, values and registration details"
-              : "serial numbers and values"}
-            {includesAccessories &&
-              ", and accessories, with their serial numbers, values, photos and documents"}
-            .
-            {includesPolicies &&
-              " Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents."}
-            {includesLocations &&
-              " So do your storage locations, with their names and notes, and where each firearm and accessory is kept."}
-          </span>
-        </p>
+        {toDatabase ? (
+          <p className="hd-privacy-note" role="note">
+            <Icon name="lock" size={16} />
+            <span>
+              The new database is encrypted with its own passphrase, which you choose next. Nobody
+              can reset it. The records stay here too: this copies them and changes nothing in this
+              database.
+            </span>
+          </p>
+        ) : (
+          <p className="hd-privacy-note" role="note">
+            <Icon name="alert" size={16} />
+            <span>
+              The spreadsheet, the photos and the documents will be written to{" "}
+              {folder ? (
+                <strong className="hd-privacy-note__path">{folder.path}</strong>
+              ) : (
+                "the folder you choose"
+              )}
+              , unencrypted and outside HoploDex’s encrypted database. Anyone who can open that
+              folder can read these records, including{" "}
+              {includesRegistration
+                ? "serial numbers, values and registration details"
+                : "serial numbers and values"}
+              {includesAccessories &&
+                ", and accessories, with their serial numbers, values, photos and documents"}
+              .
+              {includesPolicies &&
+                " Insurance policies go too, with their policy numbers, the company’s and agent’s contacts and their documents."}
+              {includesLocations &&
+                " So do your storage locations, with their names and notes, and where each firearm and accessory is kept."}
+            </span>
+          </p>
+        )}
 
         {exporting && (
-          <ProgressBar eventName="export_collection:progress" label="Export progress" unit="rows" />
+          <ProgressBar
+            eventName={toDatabase ? "export_database:progress" : "export_collection:progress"}
+            label="Export progress"
+            unit={toDatabase ? "records" : "rows"}
+          />
         )}
         {error && (
           <p className="hd-banner hd-banner--error" role="alert">

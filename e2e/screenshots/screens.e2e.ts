@@ -934,6 +934,11 @@ for (const theme of ["Light", "Dark"] as const) {
 
       await openDialog("Export");
       await shot(`63-export-accessories-disclosure-${suffix}`);
+
+      // 037: the same dialog, exporting to a new HoploDex database.
+      await clickEl('input[type="radio"][value="database"]');
+      await fill("Name", "Relative's collection");
+      await shot(`134-export-database-${suffix}`);
       await closeDialog();
     });
 

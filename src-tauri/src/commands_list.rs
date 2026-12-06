@@ -53,6 +53,8 @@ pub const COMMANDS: &[&str] = &[
     "list_import_records",
     "check_import",
     "apply_import",
+    "choose_export_database_folder",
+    "export_to_new_database",
     "create_firearm",
     "update_firearm",
     "dispose_firearm",

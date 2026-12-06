@@ -1,0 +1,374 @@
+//! Exporting records to a new HoploDex database (037 US1 to US4, FR-002 to
+//! FR-018, SC-001 to SC-003). Real SQLCipher files in temp folders, a scripted
+//! native dialog, and the new database opened afterwards as an other source.
+
+use crate::import_db_sources_test::{open_import, seed};
+use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
+use crate::restore_sources_test::World;
+
+use std::fs;
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use hoplodex_lib::commands::CommandError;
+use hoplodex_lib::commands::export_database::{
+    ExportDatabaseInput, ExportDatabaseResult, ops as export_db,
+};
+use hoplodex_lib::commands::firearms::ListFirearmsInput;
+use hoplodex_lib::commands::storage_locations::ops as locations;
+use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::storage_location::StorageLocationInput;
+use hoplodex_lib::services::sandbox::Reach;
+use hoplodex_lib::session::grants::PickKind;
+
+const NEW_PASSPHRASE: &str = "a brand new passphrase";
+
+/// A world whose database holds: a "Safe" location; a Colt in it, scheduled
+/// on a policy and carrying a photo and a document; a Leupold scope mounted
+/// on the Colt; and an unrelated Ruger.
+fn collection(world: &World) {
+    world
+        .session
+        .write(world.id(), |conn| {
+            let safe = locations::create_storage_location(
+                conn,
+                &StorageLocationInput { name: "Safe".into(), notes: Some("Top shelf".into()) },
+            )
+            .unwrap()
+            .id;
+            let colt = seed::firearm(conn, "Colt", "Python", "A100");
+            let policy = seed::policy(conn, "Collector", "2099-01-01", "2099-12-31");
+            conn.execute(
+                "UPDATE firearms SET insurance_policy_id = ?1, scheduled_coverage_amount = 500,
+                     storage_location_id = ?2, created_at = '2020-01-02 03:04:05'
+                 WHERE id = ?3",
+                [policy, safe, colt],
+            )
+            .unwrap();
+            seed::photo(conn, RecordRef::Firearm(colt), "front.png");
+            seed::document(conn, RecordRef::Firearm(colt), "receipt.txt");
+            let scope = seed::accessory(conn, "Leupold", "VX-3");
+            seed::photo(conn, RecordRef::Accessory(scope), "scope.png");
+            seed::mount(conn, RecordRef::Accessory(scope), RecordRef::Firearm(colt));
+            seed::firearm(conn, "Ruger", "Mk IV", "B200");
+            Ok(())
+        })
+        .unwrap();
+}
+
+fn input(world: &World, folder: &std::path::Path, name: &str, scope: &str) -> ExportDatabaseInput {
+    fs::create_dir_all(folder).unwrap();
+    let token =
+        world.session.hold_pick(world.id(), PickKind::DatabaseFolder, folder.to_owned()).unwrap();
+    ExportDatabaseInput {
+        name: name.into(),
+        folder_token: token,
+        scope: scope.into(),
+        filter: None,
+    }
+}
+
+fn export(
+    world: &World,
+    input: &ExportDatabaseInput,
+    script: &Arc<Scripted>,
+    progress: &dyn Fn(usize, usize),
+) -> Result<ExportDatabaseResult, CommandError> {
+    export_db::export_to_new_database(
+        &world.session,
+        world.id(),
+        &world.machine,
+        &ScriptedDialog(Arc::clone(script)),
+        &Reach::Unconfined,
+        input,
+        progress,
+    )
+}
+
+fn export_ok(world: &World, name: &str, scope: &str) -> (ExportDatabaseResult, PathBuf) {
+    let folder = world.dir.path().join("Exports");
+    let input = input(world, &folder, name, scope);
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+    let result = export(world, &input, &script, &|_, _| {}).unwrap();
+    let path = folder.join(format!("{name}.hoplodex"));
+    (result, path)
+}
+
+/// Opens the exported file as an other source and runs `look` on it.
+fn in_new<T>(
+    world: &World,
+    path: &std::path::Path,
+    look: impl FnOnce(&rusqlite::Connection) -> T,
+) -> T {
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+    let info = open_import(world, path, &script).unwrap();
+    world.with_source(info.source_id, look)
+}
+
+fn scalar(conn: &rusqlite::Connection, sql: &str) -> String {
+    conn.query_row(sql, [], |r| r.get::<_, String>(0)).unwrap()
+}
+
+fn count(conn: &rusqlite::Connection, table: &str) -> i64 {
+    conn.query_row(&format!("SELECT count(*) FROM {table}"), [], |r| r.get(0)).unwrap()
+}
+
+fn here(world: &World, sql: &'static str) -> String {
+    world.session.read(world.id(), |conn| Ok(scalar(conn, sql))).unwrap()
+}
+
+// 037 US1-2, US1-3, FR-006, FR-007, SC-001: the entire collection arrives whole,
+// with its policy, location, mount, photos and document, byte for byte, with
+// the identifiers and dates it had.
+#[test]
+fn the_entire_collection_arrives_whole_and_byte_for_byte() {
+    let world = World::new();
+    collection(&world);
+
+    let (result, path) = export_ok(&world, "Copy", "all");
+
+    assert_eq!((result.firearms, result.accessories, result.policies), (2, 1, 1));
+    assert_eq!((result.storage_locations, result.photos, result.documents), (1, 2, 1));
+    assert_eq!(result.mounts, 1);
+    assert!(result.unmounted.is_empty());
+    let (colt_uid, colt_created, doc_bytes) = world
+        .session
+        .read(world.id(), |c| {
+            Ok((
+                scalar(c, "SELECT uid FROM firearms WHERE make = 'Colt'"),
+                scalar(c, "SELECT created_at FROM firearms WHERE make = 'Colt'"),
+                c.query_row("SELECT file_bytes FROM document_attachments", [], |r| {
+                    r.get::<_, Vec<u8>>(0)
+                })
+                .unwrap(),
+            ))
+        })
+        .unwrap();
+    in_new(&world, &path, |c| {
+        assert_eq!(scalar(c, "SELECT uid FROM firearms WHERE make = 'Colt'"), colt_uid);
+        assert_eq!(scalar(c, "SELECT created_at FROM firearms WHERE make = 'Colt'"), colt_created);
+        assert_eq!(count(c, "firearms"), 2);
+        assert_eq!(count(c, "accessories"), 1);
+        assert_eq!(count(c, "photos"), 2);
+        assert_eq!(count(c, "mounts"), 1);
+        assert_eq!(
+            c.query_row("SELECT file_bytes FROM document_attachments", [], |r| {
+                r.get::<_, Vec<u8>>(0)
+            })
+            .unwrap(),
+            doc_bytes
+        );
+        assert_eq!(
+            scalar(
+                c,
+                "SELECT p.name || ' ' || f.scheduled_coverage_amount FROM firearms f
+                 JOIN insurance_policies p ON p.id = f.insurance_policy_id"
+            ),
+            "Collector 500"
+        );
+        assert_eq!(
+            scalar(
+                c,
+                "SELECT l.name || '/' || l.notes FROM firearms f
+                 JOIN storage_locations l ON l.id = f.storage_location_id WHERE f.make = 'Colt'"
+            ),
+            "Safe/Top shelf"
+        );
+    });
+}
+
+// 037 US1-4, US1-5, FR-010, FR-011, FR-012, SC-002: the open database is as it
+// was and still open; the new one is closed, has its own identity, default
+// settings, no open marker, and is listed with no passphrase saved.
+#[test]
+fn the_open_database_is_untouched_and_the_new_one_is_listed_and_closed() {
+    let world = World::new();
+    collection(&world);
+    let id = world.id();
+    let firearms = here(&world, "SELECT CAST(count(*) AS TEXT) FROM firearms");
+    let changes = here(&world, "SELECT CAST(changes_waiting AS TEXT) FROM app_state");
+
+    let (_, path) = export_ok(&world, "Copy", "all");
+
+    assert_eq!(world.id(), id, "nothing was switched");
+    assert_eq!(here(&world, "SELECT CAST(count(*) AS TEXT) FROM firearms"), firearms);
+    assert_eq!(here(&world, "SELECT CAST(changes_waiting AS TEXT) FROM app_state"), changes);
+    let listed = world.machine.recent_entry(&path).expect("listed among recent databases");
+    assert!(!listed.passphrase_saved);
+    let own_id = world.database_id();
+    in_new(&world, &path, |c| {
+        assert_ne!(scalar(c, "SELECT database_id FROM app_state"), own_id);
+        assert_eq!(scalar(c, "SELECT backup_location FROM collection_settings"), "default");
+        assert_eq!(scalar(c, "SELECT CAST(open_machine_id IS NULL AS TEXT) FROM app_state"), "1");
+    });
+    assert!(!path.with_extension("hoplodex-wal").exists());
+}
+
+// 037 US2-2, FR-006: Current results hold the matching firearms, what is mounted
+// on them, the policies and locations those use, and nothing else.
+#[test]
+fn current_results_export_only_what_the_scope_holds() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let mut wanted = input(&world, &folder, "Part", "filtered");
+    wanted.filter =
+        Some(ListFirearmsInput { query: Some("Colt".into()), ..ListFirearmsInput::default() });
+
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+    let result = export(&world, &wanted, &script, &|_, _| {}).unwrap();
+
+    assert_eq!((result.firearms, result.accessories, result.policies), (1, 1, 1));
+    in_new(&world, &folder.join("Part.hoplodex"), |c| {
+        assert_eq!(scalar(c, "SELECT make FROM firearms"), "Colt");
+        assert_eq!(count(c, "storage_locations"), 1);
+        assert_eq!(count(c, "mounts"), 1);
+    });
+}
+
+// 037 FR-009: an item whose host is outside the scope arrives unmounted, and
+// the result says so.
+#[test]
+fn an_item_whose_host_is_not_exported_arrives_unmounted() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let mut wanted = input(&world, &folder, "Part", "filtered");
+    // The scope is the accessory's host only through its own listing: a Ruger-only
+    // result leaves the mounted scope out, so mount the Ruger on the scope's host instead.
+    world
+        .session
+        .write(world.id(), |conn| {
+            let ruger: i64 = conn
+                .query_row("SELECT id FROM firearms WHERE make = 'Ruger'", [], |r| r.get(0))
+                .unwrap();
+            let colt: i64 = conn
+                .query_row("SELECT id FROM firearms WHERE make = 'Colt'", [], |r| r.get(0))
+                .unwrap();
+            seed::mount(conn, RecordRef::Firearm(ruger), RecordRef::Firearm(colt));
+            Ok(())
+        })
+        .unwrap();
+    wanted.filter =
+        Some(ListFirearmsInput { query: Some("Ruger".into()), ..ListFirearmsInput::default() });
+
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+    let result = export(&world, &wanted, &script, &|_, _| {}).unwrap();
+
+    assert_eq!(result.firearms, 1);
+    assert_eq!(result.unmounted.len(), 1, "{:?}", result.unmounted);
+    in_new(&world, &folder.join("Part.hoplodex"), |c| assert_eq!(count(c, "mounts"), 0));
+}
+
+// 037 US4-1, FR-005: Cancel in the passphrase dialog makes nothing and is not an
+// error to show; the folder pick is still usable.
+#[test]
+fn canceling_the_passphrase_makes_nothing_and_keeps_the_pick() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let wanted = input(&world, &folder, "Copy", "all");
+
+    let err = export(&world, &wanted, &Scripted::answering([None]), &|_, _| {}).unwrap_err();
+
+    assert_eq!(err.code, "PASSPHRASE_CANCELED");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+    assert!(export(&world, &wanted, &script, &|_, _| {}).is_ok(), "the same pick tries again");
+}
+
+// 037 US4-4, FR-003: a name that has a file is refused before the passphrase is
+// asked, and the file is not touched.
+#[test]
+fn an_existing_file_is_refused_untouched_and_before_the_passphrase() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let wanted = input(&world, &folder, "Taken", "all");
+    fs::write(folder.join("Taken.hoplodex"), b"someone's file").unwrap();
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+
+    let err = export(&world, &wanted, &script, &|_, _| {}).unwrap_err();
+
+    assert_eq!(err.code, "DATABASE_EXISTS");
+    assert!(script.asked().is_empty());
+    assert_eq!(fs::read(folder.join("Taken.hoplodex")).unwrap(), b"someone's file");
+}
+
+// 037 FR-018: a scope with no record makes nothing and doesn't ask for a passphrase.
+#[test]
+fn a_scope_with_nothing_in_it_is_refused() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let mut wanted = input(&world, &folder, "None", "filtered");
+    wanted.filter =
+        Some(ListFirearmsInput { query: Some("nothing like this".into()), ..Default::default() });
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+
+    let err = export(&world, &wanted, &script, &|_, _| {}).unwrap_err();
+
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(err.message, "There is nothing to export.");
+    assert!(script.asked().is_empty());
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0);
+}
+
+// 037 US4-3, FR-013: a stop between records leaves no file.
+#[test]
+fn a_stop_leaves_no_file() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let wanted = input(&world, &folder, "Stopped", "all");
+    let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+
+    // The page's progress is told as each record is saved; a lock stops the
+    // operation while the first is.
+    let err = export(&world, &wanted, &script, &|done, _| {
+        if done >= 1 {
+            world.session.operations().stop_running();
+        }
+    })
+    .unwrap_err();
+
+    assert_eq!(err.code, "OPERATION_STOPPED");
+    assert_eq!(fs::read_dir(&folder).unwrap().count(), 0, "no file, no sidecar");
+    assert_eq!(here(&world, "SELECT CAST(count(*) AS TEXT) FROM firearms"), "2");
+}
+
+// 037 FR-004: a passphrase the rules refuse is asked for again, and the file is
+// made only with one they accept.
+#[test]
+fn a_short_passphrase_is_asked_again() {
+    let world = World::new();
+    collection(&world);
+    let folder = world.dir.path().join("Exports");
+    let wanted = input(&world, &folder, "Copy", "all");
+    let script = Scripted::answering([Some(("short", None)), Some((NEW_PASSPHRASE, None))]);
+
+    export(&world, &wanted, &script, &|_, _| {}).unwrap();
+
+    assert!(folder.join("Copy.hoplodex").exists());
+    assert_eq!(script.asked().len(), 1);
+}
+
+// 037 FR-007: spellings are copied as they were, even ones that differ only in case.
+#[test]
+fn spellings_are_not_snapped() {
+    let world = World::new();
+    world
+        .session
+        .write(world.id(), |conn| {
+            seed::firearm(conn, "Colt", "Python", "1");
+            seed::firearm(conn, "COLT", "Anaconda", "2");
+            Ok(())
+        })
+        .unwrap();
+
+    let (_, path) = export_ok(&world, "Copy", "all");
+
+    in_new(&world, &path, |c| {
+        assert_eq!(scalar(c, "SELECT make FROM firearms WHERE model = 'Anaconda'"), "COLT");
+    });
+}

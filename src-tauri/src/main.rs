@@ -756,6 +756,8 @@ fn main() {
             hoplodex_lib::commands::import_database::list_import_records,
             hoplodex_lib::commands::import_database::check_import,
             hoplodex_lib::commands::import_database::apply_import,
+            hoplodex_lib::commands::export_database::choose_export_database_folder,
+            hoplodex_lib::commands::export_database::export_to_new_database,
             hoplodex_lib::commands::backups::delete_all_backups,
             hoplodex_lib::commands::backups::change_passphrase,
             hoplodex_lib::commands::firearms::create_firearm,
