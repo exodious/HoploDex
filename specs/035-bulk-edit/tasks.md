@@ -29,7 +29,7 @@ Tests are required (constitution II): write each story's tests first and see the
 
 - [x] T009 [US2] Extend `bulk_edit_test.rs` for US2-1 to US2-5: disposed left out, already-matching unchanged, clears counted, the preview's counts equal the apply's, nothing written by the preview, no changing record is a `VALIDATION_ERROR` with nothing written, and an injected failure partway rolls every record back.
 - [x] T010 [US2] Show the count line, "Counting…", the per-field not-applicable and clearing lines and a disabled Apply when nothing changes in `BulkEditDialog.tsx`, with its tests for US2-1 to US2-4.
-- [ ] T011 [US2] Extend the T008 journey with a disposed record and an unchanged one, and check the counts line and the result line.
+- [x] T011 [US2] Extend the T008 journey with a disposed record and an unchanged one, and check the counts line and the result line.
 
 ## Phase 5: US3 - Correct what a group of records are (P2)
 
@@ -37,7 +37,7 @@ Tests are required (constitution II): write each story's tests first and see the
 
 - [x] T012 [US3] Extend `bulk_edit_test.rs` for US3-1 to US3-6 and SC-001: for each field and a spread of records (every type, accessories, a Suppressor, a disposed record, a duplicate make/model/serial) the bulk edit and the form's update leave the same stored row, and a record the form refuses is left out with the form's message.
 - [x] T013 [US3] In `BulkEditDialog.tsx` make Action's choices follow a ticked Type (`actionsForType`), and show the form's hints for Caliber and Cartridge (a Suppressor's bore), with tests for US3-1 and US3-6.
-- [ ] T014 [US3] Add a journey to the T008 describe for US3-1 to US3-3: set Type, Action and Cartridge on several firearms and see a Suppressor left out.
+- [x] T014 [US3] Add a journey to the T008 describe for US3-1 to US3-3: set Type, Action and Cartridge on several firearms and see a Suppressor left out.
 
 ## Phase 6: The three points the owner answered
 
