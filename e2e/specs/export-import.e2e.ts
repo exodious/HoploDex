@@ -404,10 +404,10 @@ describe("015 US1 - Get a blank spreadsheet to fill in", () => {
     const accessories = path.join(folder, `${TEMPLATE}-accessories.csv`);
     await expect($(`dd*=${TEMPLATE}-accessories.csv`)).toExist();
     expect(fs.readFileSync(firearms, "utf-8")).toMatch(
-      /^"record_id","make","model",[^\n]*,"mounted_on","storage_location"\r?\n$/,
+      /^"record_id","make","model",[^\n]*,"mounted_on","storage_location","label"\r?\n$/,
     );
     expect(fs.readFileSync(accessories, "utf-8")).toMatch(
-      /^"record_id","kind","make",[^\n]*,"mounted_on","storage_location"\r?\n$/,
+      /^"record_id","kind","make",[^\n]*,"mounted_on","storage_location","label"\r?\n$/,
     );
     // 016 FR-001: and the policy table's file.
     await expect($(`dd*=${TEMPLATE}-policies.csv`)).toExist();
@@ -525,6 +525,62 @@ describe("015 US2 - Import a filled-in template", () => {
 
     await search("TemplateE2EMake");
     expect(await listedNames()).toEqual(["TemplateE2EMake T1"]);
+    expect(await $("body").getText()).toContain("1 accessory mounted");
+    await search("");
+  });
+});
+
+describe("038 US1 - Mount a new accessory on a new firearm with a word", () => {
+  before(openDatabase);
+
+  it("mounts an accessory by a label with no record_id typed, and warns of a label no row has (038 US1-1, US2-1)", async () => {
+    const folder = fs.mkdtempSync(path.join(scratchDocuments(), "template-"));
+    await saveBlankSpreadsheet(folder, "csv");
+    const firearms = path.join(folder, `${TEMPLATE}.csv`);
+    const accessories = path.join(folder, `${TEMPLATE}-accessories.csv`);
+    const firearmHeader = fs.readFileSync(firearms, "utf-8").trim().replaceAll('"', "");
+    const accessoryHeader = fs.readFileSync(accessories, "utf-8").trim().replaceAll('"', "");
+    expect(firearmHeader.split(",").at(-1)).toBe("label");
+    expect(accessoryHeader.split(",").at(-1)).toBe("label");
+    fs.appendFileSync(
+      firearms,
+      `${templateLine(firearmHeader, {
+        make: "LabelE2EMake",
+        model: "L1",
+        serial_number: "LBL-001",
+        caliber: "9mm",
+        firearm_type: "Handgun",
+        label: "pistol1",
+      })}\n`,
+    );
+    for (const [model, mountedOn] of [
+      ["O1", "pistol1"],
+      ["O2", "pistl1"],
+    ]) {
+      fs.appendFileSync(
+        accessories,
+        `${templateLine(accessoryHeader, {
+          kind: "Optic",
+          make: "LabelE2EOptic",
+          model,
+          mounted_on: mountedOn,
+        })}\n`,
+      );
+    }
+
+    await clickButton("Import");
+    await chooseImportFiles(firearms, accessories);
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    expect(await tally("added")).toBe(3);
+    expect(await tally("failed")).toBe(0);
+    expect(await $("body").getText()).toContain(
+      "Mounted on pistl1: it isn't a record ID, and no row of this import has this label.",
+    );
+    await clickButton("Done");
+
+    await search("LabelE2EMake");
+    expect(await listedNames()).toEqual(["LabelE2EMake L1"]);
     expect(await $("body").getText()).toContain("1 accessory mounted");
     await search("");
   });

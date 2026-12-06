@@ -113,6 +113,18 @@ pub fn policy_table(rows: &[Vec<String>]) -> Table {
     table_of(POLICY_COLUMNS, rows)
 }
 
+/// `table` with the import-only `label` column added last, one label per data row
+/// (038 FR-001).
+pub fn with_label(table: &Table, labels: &[&str]) -> Table {
+    assert_eq!(labels.len(), table.len() - 1, "one label for each data row");
+    let mut labelled = table.clone();
+    labelled[0].push("label".to_owned());
+    for (row, label) in labelled[1..].iter_mut().zip(labels) {
+        row.push((*label).to_owned());
+    }
+    labelled
+}
+
 pub fn firearm_table(rows: &[Vec<String>]) -> Table {
     table_of(FIREARM_COLUMNS, rows)
 }

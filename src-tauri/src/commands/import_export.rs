@@ -376,10 +376,34 @@ struct PendingConflict {
 /// `resolve_import_conflicts`.
 struct ImportSession {
     pending: Vec<PendingConflict>,
-    /// 006 research.md §18's outcome map for the rows that conflicted: each
-    /// one's identifier to the existing record it matched, so a mount can
-    /// name such a row as its host.
-    outcomes: HashMap<String, RecordRef>,
+    /// What a mount can name a row of this import by (006 research.md §18,
+    /// 038 research.md §4).
+    outcomes: Outcomes,
+}
+
+/// What the rows of one import can be named by as the host of a mount.
+#[derive(Default)]
+struct Outcomes {
+    /// 006 research.md §18: for the rows that conflicted, each one's
+    /// identifier to the existing record it matched.
+    by_uid: HashMap<String, RecordRef>,
+    /// 038 FR-001, FR-002: every labelled firearm and accessory row, by its
+    /// label as `label_key` makes it, in the order the rows were settled.
+    labels: HashMap<String, Vec<LabelRow>>,
+}
+
+/// A row of an import with a `label` (038 research.md §4).
+struct LabelRow {
+    table: ImportTable,
+    row: usize,
+    /// The record the row created or matched; `None` when the row failed.
+    record: Option<RecordRef>,
+}
+
+/// A label as rows are matched by it: surrounding spaces and A to Z letter case
+/// ignored, as a policy's name is (038 research.md §3; 016 research.md §5).
+fn label_key(label: &str) -> String {
+    label.trim().to_ascii_lowercase()
 }
 
 /// Holds each in-progress import's matched-but-unresolved rows between the
@@ -2929,6 +2953,28 @@ pub mod ops {
         Ok((by_uid, active))
     }
 
+    /// 038 FR-005 to FR-007: the record the one row labelled `cell` is, or why
+    /// there isn't one.
+    fn label_host(outcomes: &Outcomes, cell: &str) -> Result<RecordRef, String> {
+        let rows = outcomes.labels.get(&label_key(cell)).map_or(&[][..], Vec::as_slice);
+        match rows {
+            [] => Err("it isn't a record ID, and no row of this import has this label.".to_owned()),
+            [LabelRow { record: Some(record), .. }] => Ok(*record),
+            [LabelRow { table, row, .. }] => Err(format!(
+                "the row with this label wasn't imported ({}, row {row}).",
+                table.heading()
+            )),
+            [first, second, rest @ ..] => Err(format!(
+                "more than one row has this label ({}, row {}, {}, row {}{}).",
+                first.table.heading(),
+                first.row,
+                second.table.heading(),
+                second.row,
+                if rest.is_empty() { String::new() } else { format!(" and {} more", rest.len()) },
+            )),
+        }
+    }
+
     /// 006 research.md §18: makes each request's mount, in the order given. A
     /// mount that can't be made never fails the row: the record stays
     /// unmounted and a warning names the row and the reason. The graph is
@@ -2938,7 +2984,7 @@ pub mod ops {
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
-        outcomes: &HashMap<String, RecordRef>,
+        outcomes: &Outcomes,
         warnings: &mut Vec<RowError>,
         before_each: &mut dyn FnMut() -> Result<(), CommandError>,
     ) -> Result<(), CommandError> {
@@ -2951,34 +2997,43 @@ pub mod ops {
             before_each()?;
             let host_cell = &request.cell;
             let failure: Option<String> = 'attempt: {
-                let Some(host_id) = record_id::parse(host_cell) else {
-                    break 'attempt Some(format!("Mounted on {host_cell}: not a record ID."));
-                };
-                // The rows of this import first: a host row that matched an
-                // existing record counts as that record. Then the database.
-                let Some(host) = outcomes.get(&host_id).or_else(|| by_uid.get(&host_id)).copied()
-                else {
-                    break 'attempt Some(format!(
-                        "Mounted on {host_id}: no firearm or accessory has this record ID."
-                    ));
+                // An ID first, as before (038 FR-005); any other text is a label.
+                let host_name;
+                let host = if let Some(host_id) = record_id::parse(host_cell) {
+                    host_name = host_id.clone();
+                    // The rows of this import first: a host row that matched an
+                    // existing record counts as that record. Then the database.
+                    let found = outcomes.by_uid.get(&host_id).or_else(|| by_uid.get(&host_id));
+                    let Some(host) = found.copied() else {
+                        break 'attempt Some(format!(
+                            "Mounted on {host_id}: no firearm or accessory has this record ID."
+                        ));
+                    };
+                    host
+                } else {
+                    host_name = host_cell.clone();
+                    match label_host(outcomes, host_cell) {
+                        Ok(host) => host,
+                        Err(why) => break 'attempt Some(format!("Mounted on {host_cell}: {why}")),
+                    }
                 };
                 if !active.contains(&host) {
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: that {} is disposed.",
+                        "Mounted on {host_name}: that {} is disposed.",
                         host.noun()
                     ));
                 }
                 if !active.contains(&request.record) {
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: a disposed {} is never mounted.",
+                        "Mounted on {host_name}: a disposed {} is never mounted.",
                         request.record.noun()
                     ));
                 }
                 if graph.would_loop(request.record, host) {
                     let name = mounts::label(conn, host)?
-                        .map_or_else(|| host_id.clone(), |label| record_name(&label));
+                        .map_or_else(|| host_name.clone(), |label| record_name(&label));
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: it would be mounted on itself through {name}."
+                        "Mounted on {host_name}: it would be mounted on itself through {name}."
                     ));
                 }
                 match mounts::set_mount(conn, &graph, request.record, Some(host), "mountedOn") {
@@ -3006,7 +3061,7 @@ pub mod ops {
                         None
                     }
                     Err(e) if e.code == "VALIDATION_ERROR" => {
-                        Some(format!("Mounted on {host_id}: {}", e.message))
+                        Some(format!("Mounted on {host_name}: {}", e.message))
                     }
                     Err(e) => return Err(e),
                 }
@@ -3225,7 +3280,7 @@ pub mod ops {
         fn mount_saved_rows(
             &mut self,
             requests: &mut Vec<MountRequest>,
-            outcomes: &HashMap<String, RecordRef>,
+            outcomes: &Outcomes,
             error: CommandError,
         ) -> CommandError {
             if error.code == CommandError::DATABASE_UNAVAILABLE {
@@ -3283,7 +3338,7 @@ pub mod ops {
         /// Identifier to the table and row that settled with it.
         seen: HashMap<String, (ImportTable, usize)>,
         mount_requests: Vec<MountRequest>,
-        outcomes: HashMap<String, RecordRef>,
+        outcomes: Outcomes,
     }
 
     impl Run {
@@ -3318,6 +3373,31 @@ pub mod ops {
                 }
             }
             Ok(())
+        }
+
+        /// 038 FR-002, FR-006: notes the label of a firearm or accessory row,
+        /// and the record it became or matched, or none when it failed. Called
+        /// before `land` for each row.
+        fn note_label(
+            &mut self,
+            table: ImportTable,
+            row: usize,
+            label: Option<&str>,
+            result: &Result<Imported, Fail>,
+        ) {
+            let Some(label) = label.map(label_key).filter(|label| !label.is_empty()) else {
+                return;
+            };
+            let record = match result {
+                Ok(imported) => match imported.landed.target() {
+                    Target::Record(record) => Some(record),
+                    Target::Policy(_) => None,
+                },
+                Err(Fail::Row(_)) => None,
+                // The import ends; nothing is mounted by it.
+                Err(Fail::Fatal(_)) => return,
+            };
+            self.outcomes.labels.entry(label).or_default().push(LabelRow { table, row, record });
         }
 
         fn land(
@@ -3387,7 +3467,7 @@ pub mod ops {
                     };
                     // Only a firearm or accessory can be a mount's host.
                     if let (Some(uid), Some(record)) = (imported.uid, existing_record) {
-                        self.outcomes.insert(uid, record);
+                        self.outcomes.by_uid.insert(uid, record);
                     }
                     self.conflicts.push(ImportConflict {
                         conflict_id: conflict_id.clone(),
@@ -3831,7 +3911,7 @@ pub mod ops {
             snapped_values: Vec::new(),
             seen: HashMap::new(),
             mount_requests: Vec::new(),
-            outcomes: HashMap::new(),
+            outcomes: Outcomes::default(),
         };
         let mut done = 0;
         let mut batch = Batch::new(conn, record_imported);
@@ -3887,6 +3967,7 @@ pub mod ops {
                 }
                 let result = batch
                     .import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
+                run.note_label(ImportTable::Firearms, raw.row, raw.label.as_deref(), &result);
                 run.land(ImportTable::Firearms, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
@@ -3899,6 +3980,7 @@ pub mod ops {
                 let result = batch.import_row(|| {
                     import_accessory_row(conn, &snapping, &policies, raw, &run.seen)
                 });
+                run.note_label(ImportTable::Accessories, raw.row, raw.label.as_deref(), &result);
                 run.land(ImportTable::Accessories, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;

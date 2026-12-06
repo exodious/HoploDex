@@ -59,7 +59,8 @@ use hoplodex_lib::services::backups::{
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::spreadsheet::{
-    ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, STORAGE_LOCATION_COLUMNS,
+    ACCESSORY_COLUMNS, FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS, POLICY_COLUMNS,
+    STORAGE_LOCATION_COLUMNS,
 };
 use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ToSpan, ZonedDateTime};
@@ -1193,6 +1194,7 @@ pub fn write_import_samples(dir: &Path) -> PathBuf {
     );
 
     write_accessory_import_samples(dir, &row);
+    write_label_import_samples(dir, &row);
     write_policy_import_samples(dir, &row);
     write_location_import_samples(dir);
     write_over_limit_import_sample(dir);
@@ -1531,6 +1533,144 @@ mod sample_ids {
     pub const ERROR_TWICE: &str = "7f3c9a10-2b4d-4e6a-8c1f-5d0b3a9e7c31";
 }
 
+/// 038: the `label` column, which links rows of one import with no record ID.
+/// Pick the two files together.
+/// - `import-label-firearms.csv` + `import-label-accessories.csv`: a rifle and
+///   a suppressor on it, each accessory mounted on a label (one in another
+///   letter case, one on an accessory), and one of each warning: no row has
+///   the label, the labelled row failed, two rows have it.
+fn write_label_import_samples(dir: &Path, firearm_row: &RowBuilder) {
+    let accessory_row = |cells: &[(&str, &str)]| -> Vec<String> {
+        ACCESSORY_COLUMNS
+            .iter()
+            .map(|column| {
+                cells.iter().find(|(name, _)| name == column).map_or("", |(_, v)| *v).to_owned()
+            })
+            .collect()
+    };
+    let write = |name: &str, columns: &[&str], rows: Vec<Vec<String>>| {
+        let mut writer = csv::Writer::from_path(dir.join(name)).expect("create an import sample");
+        writer
+            .write_record(columns.iter().copied().chain(IMPORT_ONLY_COLUMNS.iter().copied()))
+            .expect("write the header");
+        for record in rows {
+            writer.write_record(record).expect("write a row");
+        }
+        writer.flush().expect("flush an import sample");
+    };
+    // `label` is the last column of both tables, after the export columns.
+    let labelled = |mut row: Vec<String>, label: &str| {
+        row.push(label.to_owned());
+        row
+    };
+    let firearm = |make: &str, model: &str, serial: &str, kind: &str, extra: &[(&str, &str)]| {
+        let mut cells = vec![
+            ("make", make),
+            ("model", model),
+            ("serial_number", serial),
+            ("no_serial_attested", "FALSE"),
+            ("caliber", "5.56mm"),
+            ("firearm_type", kind),
+        ];
+        cells.extend_from_slice(extra);
+        firearm_row(&cells)
+    };
+    write(
+        "import-label-firearms.csv",
+        FIREARM_COLUMNS,
+        vec![
+            labelled(firearm("Daniel Defense", "DDM4 Label", "DD-80011", "Rifle", &[]), "rifle"),
+            // A firearm mounted on a labelled firearm.
+            labelled(
+                firearm(
+                    "Dead Air",
+                    "Wolfman Label",
+                    "DA-80021",
+                    "Suppressor",
+                    &[("mounted_on", "rifle")],
+                ),
+                "can",
+            ),
+            // Two rows with one label: an accessory naming it is left unmounted.
+            labelled(firearm("Ruger", "10/22 Label", "RG-80031", "Rifle", &[]), "twin"),
+            labelled(firearm("Savage", "Axis Label", "SV-80041", "Rifle", &[]), "twin"),
+            // A row that fails (no model): an accessory naming it is left unmounted.
+            labelled(firearm("Glock", "", "GL-80051", "Handgun", &[]), "broken"),
+        ],
+    );
+    write(
+        "import-label-accessories.csv",
+        ACCESSORY_COLUMNS,
+        vec![
+            labelled(
+                accessory_row(&[
+                    ("kind", "Optic"),
+                    ("make", "Aimpoint"),
+                    ("model", "T-2 Label"),
+                    ("mounted_on", "rifle"),
+                ]),
+                "",
+            ),
+            // Another letter case finds the same label.
+            labelled(
+                accessory_row(&[
+                    ("kind", "Light or laser"),
+                    ("make", "Surefire"),
+                    ("model", "M600 Label"),
+                    ("mounted_on", "RIFLE"),
+                ]),
+                "",
+            ),
+            // An accessory on an accessory of this file.
+            labelled(
+                accessory_row(&[
+                    ("kind", "Mount or rail"),
+                    ("make", "Midwest"),
+                    ("model", "Rail Label"),
+                ]),
+                "rail",
+            ),
+            labelled(
+                accessory_row(&[
+                    ("kind", "Optic"),
+                    ("make", "Holosun"),
+                    ("model", "503 Label"),
+                    ("mounted_on", "rail"),
+                ]),
+                "",
+            ),
+            // The three warnings.
+            labelled(
+                accessory_row(&[
+                    ("kind", "Sling"),
+                    ("make", "Magpul"),
+                    ("model", "Sling No Label"),
+                    ("mounted_on", "rifel"),
+                ]),
+                "",
+            ),
+            labelled(
+                accessory_row(&[
+                    ("kind", "Sling"),
+                    ("make", "Blue Force"),
+                    ("model", "Sling Failed Label"),
+                    ("mounted_on", "broken"),
+                ]),
+                "",
+            ),
+            labelled(
+                accessory_row(&[
+                    ("kind", "Sling"),
+                    ("make", "Viking"),
+                    ("model", "Sling Twin Label"),
+                    ("mounted_on", "twin"),
+                ]),
+                "",
+            ),
+        ],
+    );
+}
+
 /// 006 US5: the accessory table and the record
 /// identifier and mount columns of both tables.
 /// - `import-mounts-firearms.csv` + `import-accessories.csv`: pick the two
@@ -1733,7 +1873,7 @@ fn write_accessory_import_samples(dir: &Path, firearm_row: &RowBuilder) {
                 ("model", "Elite 4500"),
                 ("mounted_on", id::WARN_DISPOSED),
             ]),
-            // Not an identifier at all.
+            // Not an identifier, and no row of the file has it as a label (038).
             row(&[
                 ("kind", "Optic"),
                 ("make", "Sig Sauer"),

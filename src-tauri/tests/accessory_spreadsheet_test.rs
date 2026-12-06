@@ -1213,7 +1213,9 @@ fn a_mount_that_cannot_be_made_warns_with_the_row_and_the_reason_and_the_record_
             (
                 "accessories".to_owned(),
                 4,
-                "Mounted on not-a-uid: not a record ID. Imported unmounted.".to_owned()
+                "Mounted on not-a-uid: it isn't a record ID, and no row of this import has this label. \
+                 Imported unmounted."
+                    .to_owned()
             ),
         ]
     );
@@ -2421,4 +2423,380 @@ fn a_duplicate_known_header_in_the_accessory_table_still_stops_the_import() {
     let err = import_err(&db, &[&path]);
 
     assert_stopped_with(&err, &db);
+}
+
+// --- 038: linking rows of one import by a label --------------------------------------------------
+
+/// The record of `table` (`firearms` or `accessories`) with this model.
+fn by_model(conn: &Connection, table: &str, model: &str) -> RecordRef {
+    let id = conn
+        .query_row(&format!("SELECT id FROM {table} WHERE model = ?1"), [model], |r| r.get(0))
+        .unwrap_or_else(|_| panic!("no {table} row with model {model}"));
+    if table == "firearms" { RecordRef::Firearm(id) } else { RecordRef::Accessory(id) }
+}
+
+/// A firearm table and an accessory table with labels, written as CSV files.
+fn labelled_files(
+    dir: &Path,
+    firearms: &[(Vec<String>, &str)],
+    accessories: &[(Vec<String>, &str)],
+) -> (PathBuf, PathBuf) {
+    let table = |rows: &[(Vec<String>, &str)], make: fn(&[Vec<String>]) -> sheets::Table| {
+        let cells: Vec<Vec<String>> = rows.iter().map(|(row, _)| row.clone()).collect();
+        let labels: Vec<&str> = rows.iter().map(|(_, label)| *label).collect();
+        sheets::with_label(&make(&cells), &labels)
+    };
+    (
+        sheets::csv_in(dir, "firearms.csv", &table(firearms, firearm_table)),
+        sheets::csv_in(dir, "accessories.csv", &table(accessories, accessory_table)),
+    )
+}
+
+#[test]
+fn a_label_mounts_new_accessories_on_a_new_firearm_with_no_record_id() {
+    // 038 US1-1, US1-2, US1-3, US1-5, US1-7, SC-001
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[
+            (firearm_cells("Ruger", "10/22", "R1", &[]), "rifle1"),
+            (firearm_cells("Glock", "19", "G1", &[]), ""),
+        ],
+        &[
+            (accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "rifle1")]), ""),
+            (accessory_cells("Optic", &[("model", "Rail"), ("mounted_on", "RIFLE1")]), ""),
+            (accessory_cells("Optic", &[("model", "Loose")]), ""),
+        ],
+    );
+
+    // The files in either order make the same links.
+    for paths in [[&firearms, &accessories], [&accessories, &firearms]] {
+        let db = TestDb::new();
+        let result = import(&db, &ImportSessionStore::new(), &[paths[0], paths[1]]);
+
+        assert!(result.row_errors.is_empty(), "{:?}", result.row_errors);
+        assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+        assert_eq!(result.imported_count, 5);
+        let host = uid_of(&db.conn, by_model(&db.conn, "firearms", "10/22"));
+        for model in ["Scope", "Rail"] {
+            let item = by_model(&db.conn, "accessories", model);
+            assert_eq!(mount_of(&db.conn, item), Some(host.clone()), "{model}");
+        }
+        let loose = by_model(&db.conn, "accessories", "Loose");
+        assert_eq!(mount_of(&db.conn, loose), None);
+        let other = by_model(&db.conn, "firearms", "19");
+        assert_eq!(mount_of(&db.conn, other), None);
+
+        // The label is never saved: no record holds it, and an export has no column for it.
+        for record in dump(&db.conn).values() {
+            assert!(record.values().all(|v| !v.eq_ignore_ascii_case("rifle1")), "{record:?}");
+        }
+        let out = TempDir::new().unwrap();
+        let (exported, accessories_out) =
+            export_all(&db, out.path(), "labels", SpreadsheetFormat::Csv);
+        for path in [exported, accessories_out.unwrap()] {
+            let header = sheets::read_csv(&path).remove(0);
+            assert!(!header.contains(&"label".to_owned()), "{header:?}");
+        }
+    }
+}
+
+#[test]
+fn a_firearm_or_an_accessory_can_be_mounted_on_an_accessorys_label() {
+    // 038 US1-4
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Ruger", "10/22", "R1", &[("mounted_on", "case")]), "")],
+        &[
+            (accessory_cells("Case", &[("model", "Hard case")]), "case"),
+            (accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "case")]), ""),
+        ],
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories]);
+
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    let case = uid_of(&db.conn, by_model(&db.conn, "accessories", "Hard case"));
+    for record in
+        [by_model(&db.conn, "firearms", "10/22"), by_model(&db.conn, "accessories", "Scope")]
+    {
+        assert_eq!(mount_of(&db.conn, record), Some(case.clone()));
+    }
+}
+
+#[test]
+fn a_label_links_a_workbook_and_a_csv_file_picked_together() {
+    // 038 US1-6
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let (firearms_csv, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Ruger", "10/22", "R1", &[]), "rifle1")],
+        &[(accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "rifle1")]), "")],
+    );
+    let workbook = dir.path().join("firearms.xlsx");
+    sheets::write_workbook(&workbook, &[("Firearms", &sheets::read_csv(&firearms_csv))]);
+
+    let result = import(&db, &ImportSessionStore::new(), &[&accessories, &workbook]);
+
+    assert!(result.warnings.is_empty(), "{:?}", result.warnings);
+    let host = uid_of(&db.conn, by_model(&db.conn, "firearms", "10/22"));
+    assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "Scope")), Some(host));
+}
+
+#[test]
+fn a_label_no_row_has_a_failed_row_or_two_rows_leaves_the_record_unmounted_with_a_warning() {
+    // 038 US2-1, US2-2, US2-3, SC-002
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[
+            (firearm_cells("Ruger", "10/22", "R1", &[]), "good"),
+            // Row 3 has no model, so it fails.
+            (firearm_cells("Glock", "", "G1", &[]), "bad"),
+            (firearm_cells("Sig", "P226", "S1", &[]), "twin"),
+            (firearm_cells("Colt", "1911", "C1", &[]), "triplet"),
+        ],
+        &[
+            (accessory_cells("Optic", &[("model", "A"), ("mounted_on", "rifel")]), ""),
+            (accessory_cells("Optic", &[("model", "B"), ("mounted_on", "bad")]), ""),
+            (accessory_cells("Optic", &[("model", "C"), ("mounted_on", "twin")]), "twin"),
+            (accessory_cells("Optic", &[("model", "D"), ("mounted_on", "good")]), ""),
+            (accessory_cells("Optic", &[("model", "E"), ("mounted_on", "triplet")]), "triplet"),
+            (accessory_cells("Optic", &[("model", "F")]), "triplet"),
+        ],
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories]);
+
+    assert_eq!(sheets::entries(&result.row_errors).len(), 1, "{:?}", result.row_errors);
+    assert_eq!(result.imported_count, 9);
+    let warning = |row: u64, text: &str| {
+        ("accessories".to_owned(), row, format!("Mounted on {text} Imported unmounted."))
+    };
+    assert_eq!(
+        sheets::entries(&result.warnings),
+        [
+            warning(2, "rifel: it isn't a record ID, and no row of this import has this label."),
+            warning(3, "bad: the row with this label wasn't imported (Firearms, row 3)."),
+            warning(
+                4,
+                "twin: more than one row has this label (Firearms, row 4, Accessories, row 4)."
+            ),
+            warning(
+                6,
+                "triplet: more than one row has this label \
+                 (Firearms, row 5, Accessories, row 6 and 1 more)."
+            ),
+        ]
+    );
+    for model in ["A", "B", "C", "E"] {
+        assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", model)), None, "{model}");
+    }
+    let good = uid_of(&db.conn, by_model(&db.conn, "firearms", "10/22"));
+    assert_eq!(
+        mount_of(&db.conn, by_model(&db.conn, "accessories", "D")),
+        Some(good),
+        "the control"
+    );
+}
+
+#[test]
+fn a_label_mount_that_fails_the_other_checks_warns_as_an_identifier_does() {
+    // 038 US2-4
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let disposed = [
+        ("status", "disposed"),
+        ("disposition_type", "sold"),
+        ("disposition_recipient", "Jane"),
+        ("disposition_date", "2025-06-15"),
+    ];
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Ruger", "10/22", "R1", &disposed), "gone")],
+        &[
+            (accessory_cells("Optic", &[("model", "A"), ("mounted_on", "gone")]), ""),
+            // It names its own label, so it would be mounted on itself.
+            (accessory_cells("Optic", &[("model", "B"), ("mounted_on", "me")]), "me"),
+        ],
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories]);
+
+    assert_eq!(
+        sheets::entries(&result.warnings),
+        [
+            (
+                "accessories".to_owned(),
+                2,
+                "Mounted on gone: that firearm is disposed. Imported unmounted.".to_owned()
+            ),
+            (
+                "accessories".to_owned(),
+                3,
+                "Mounted on me: it would be mounted on itself through Make B. Imported unmounted."
+                    .to_owned()
+            ),
+        ]
+    );
+}
+
+#[test]
+fn a_chain_of_labels_stops_at_16_levels_like_a_chain_of_identifiers() {
+    // 038 US2-4
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let rows: Vec<Vec<String>> = (0..19)
+        .map(|i| {
+            let host = if i == 0 { String::new() } else { format!("l{}", i - 1) };
+            accessory_cells("Optic", &[("model", &format!("M{i}")), ("mounted_on", &host)])
+        })
+        .collect();
+    let labels: Vec<String> = (0..19).map(|i| format!("l{i}")).collect();
+    let table = sheets::with_label(
+        &accessory_table(&rows),
+        &labels.iter().map(String::as_str).collect::<Vec<_>>(),
+    );
+    let path = sheets::csv_in(dir.path(), "accessories.csv", &table);
+
+    let result = import(&db, &ImportSessionStore::new(), &[&path]);
+
+    assert_eq!(
+        sheets::entries(&result.warnings),
+        [(
+            "accessories".to_owned(),
+            19,
+            "Mounted on l16: Mounts can't stack more than 16 levels deep. Imported unmounted."
+                .to_owned()
+        )]
+    );
+    assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "M17")), None);
+}
+
+#[test]
+fn a_labelled_row_that_matched_an_existing_record_counts_as_that_record_whatever_is_chosen() {
+    // 038 US2-5
+    for action in ["skip", "overwrite", "duplicate"] {
+        let db = TestDb::new();
+        let existing = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+        let dir = TempDir::new().unwrap();
+        let (firearms, accessories) = labelled_files(
+            dir.path(),
+            &[(firearm_cells("Glock", "19", "G1", &[]), "pistol")],
+            &[(accessory_cells("Optic", &[("model", "Scope"), ("mounted_on", "pistol")]), "")],
+        );
+        let store = ImportSessionStore::new();
+
+        let result = import(&db, &store, &[&firearms, &accessories]);
+
+        assert_eq!(result.conflicts.len(), 1, "{action}: {:?}", result.row_errors);
+        assert!(result.warnings.is_empty(), "{action}: {:?}", result.warnings);
+        let scope = by_model(&db.conn, "accessories", "Scope");
+        assert_eq!(mount_of(&db.conn, scope), Some(uid_of(&db.conn, existing)), "{action}");
+        let resolved = resolve(&db, &store, &result, action);
+        assert!(resolved.warnings.is_empty(), "{action}: {:?}", resolved.warnings);
+        assert_eq!(mount_of(&db.conn, scope), Some(uid_of(&db.conn, existing)), "{action}");
+    }
+}
+
+#[test]
+fn a_conflict_rows_own_label_mounted_on_is_read_against_the_import_when_it_is_resolved() {
+    // 038 US2-6, FR-009
+    for action in ["overwrite", "duplicate"] {
+        let db = TestDb::new();
+        let optic = new_accessory(&db, &accessory_with(OPTIC, json!({ "make": "Leupold" })));
+        let optic_uid = uid_of(&db.conn, optic);
+        let dir = TempDir::new().unwrap();
+        let (firearms, accessories) = labelled_files(
+            dir.path(),
+            &[(firearm_cells("Ruger", "10/22", "R1", &[]), "rifle1")],
+            &[
+                (
+                    accessory_cells(
+                        "Optic",
+                        &[
+                            ("record_id", &optic_uid),
+                            ("make", "Leupold"),
+                            ("model", "VX"),
+                            ("mounted_on", "rifle1"),
+                        ],
+                    ),
+                    "",
+                ),
+                (accessory_cells("Optic", &[("model", "Lost"), ("mounted_on", "nope")]), ""),
+            ],
+        );
+        let store = ImportSessionStore::new();
+        let result = import(&db, &store, &[&firearms, &accessories]);
+        assert_eq!(result.conflicts.len(), 1, "{action}: {:?}", result.row_errors);
+
+        let resolved = resolve(&db, &store, &result, action);
+
+        assert_eq!(resolved.resolved_count, 1, "{action}: {:?}", resolved.unresolved);
+        assert!(resolved.warnings.is_empty(), "{action}: {:?}", resolved.warnings);
+        let host = uid_of(&db.conn, by_model(&db.conn, "firearms", "10/22"));
+        // An overwrite changes the Optic's model to VX and a duplicate adds a record with it.
+        let target = by_model(&db.conn, "accessories", "VX");
+        assert_eq!(mount_of(&db.conn, target), Some(host), "{action}");
+    }
+}
+
+#[test]
+fn an_identifier_still_means_the_identifier_even_when_a_row_is_labelled_with_it() {
+    // 038 US3-1, US3-2
+    let db = TestDb::new();
+    let host = new_firearm(&db, &support::firearm("Glock", "19", "G1"));
+    let host_uid = uid_of(&db.conn, host);
+    let made_up = fresh_uid();
+    let dir = TempDir::new().unwrap();
+    let (firearms, accessories) = labelled_files(
+        dir.path(),
+        &[(firearm_cells("Ruger", "10/22", "R1", &[]), made_up.as_str())],
+        &[
+            // An ID of the collection mounts, as before.
+            (accessory_cells("Optic", &[("model", "A"), ("mounted_on", &host_uid)]), ""),
+            // A label that looks like an ID is only ever read as the ID.
+            (accessory_cells("Optic", &[("model", "B"), ("mounted_on", &made_up)]), ""),
+        ],
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories]);
+
+    assert_eq!(
+        sheets::entries(&result.warnings),
+        [(
+            "accessories".to_owned(),
+            3,
+            format!(
+                "Mounted on {made_up}: no firearm or accessory has this record ID. Imported unmounted."
+            )
+        )]
+    );
+    assert_eq!(mount_of(&db.conn, by_model(&db.conn, "accessories", "A")), Some(host_uid));
+}
+
+#[test]
+fn a_sheet_with_no_label_column_has_no_labels_so_a_word_in_mounted_on_names_no_row() {
+    // 038 US3-3, FR-012
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let firearms = sheets::csv_in(
+        dir.path(),
+        "firearms.csv",
+        &firearm_table(&[firearm_cells("Ruger", "10/22", "R1", &[])]),
+    );
+    let accessories = sheets::csv_in(
+        dir.path(),
+        "accessories.csv",
+        &accessory_table(&[accessory_cells("Optic", &[("mounted_on", "rifle1")])]),
+    );
+
+    let result = import(&db, &ImportSessionStore::new(), &[&firearms, &accessories]);
+
+    assert_eq!(result.imported_count, 2);
+    assert_eq!(sheets::entries(&result.warnings).len(), 1, "{:?}", result.warnings);
 }
