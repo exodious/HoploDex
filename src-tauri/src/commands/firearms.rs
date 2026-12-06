@@ -288,7 +288,7 @@ pub struct ListFirearmsOutput {
     /// 021 FR-010: the value of the active firearms listed and of the active
     /// records mounted on them, each counted once, in whole dollars.
     pub shown_value: i64,
-    /// 023 FR-013: the periods the summaries' flags use, for the page's words.
+    /// 023 FR-013: the periods `value_overdue` and the date filters use, for the page's words.
     pub review_periods: ReviewPeriods,
 }
 

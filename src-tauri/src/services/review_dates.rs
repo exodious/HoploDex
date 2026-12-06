@@ -1,7 +1,7 @@
 //! When a record's estimated value was last updated and when it was last
 //! physically verified (023 FR-001, FR-005), and how old each may get before it
 //! is out of date (023 FR-013). The cutoffs are worked out here once, so the
-//! lists' flags, the filters and the Insurance page's line agree
+//! lists' `value_overdue`, the filters and the Insurance page's line agree
 //! (023 research.md §5).
 
 use std::borrow::Cow;
