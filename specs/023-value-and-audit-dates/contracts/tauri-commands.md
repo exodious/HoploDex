@@ -36,6 +36,8 @@ verificationDue: boolean;  // its verification date is none or before the verifi
 
 The output gains `reviewPeriods: { valueMonths: number; verificationMonths: number }`.
 
+_Amended 2026-12-06: summaries have no `verificationDue`, and only `list_firearms` returns `reviewPeriods`; nothing read the others (#314)._
+
 After rebasing onto 021 and 022 (research.md §6), the input gains:
 
 ```ts

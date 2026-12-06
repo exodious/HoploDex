@@ -12,7 +12,6 @@ import type { StorageLocationFilter } from "../locations/types";
 import type { AcquisitionType, DispositionHistoryEntry, DispositionType } from "../firearms/types";
 import type { MountDetail, RecordLabel, RecordRef } from "../mounts/types";
 import type { RecordCounts } from "../mounts/recordCounts";
-import type { ReviewPeriods } from "../review/types";
 
 export type AccessoryKind = {
   id: number;
@@ -120,7 +119,6 @@ export type AccessorySummary = {
   valueUpdatedOn: string | null;
   verifiedOn: string | null;
   valueOverdue: boolean;
-  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -150,8 +148,6 @@ export type AccessoryKindsOutput = { kinds: AccessoryKind[] };
 /** `list_accessories`'s output. */
 export type ListAccessoriesOutput = {
   groups: AccessoryGroup[];
-  /** 023 FR-013: the periods the summaries' flags use. */
-  reviewPeriods: ReviewPeriods;
 };
 
 /** `reverse_accessory_disposition`'s input (006 FR-006): no nickname or identity

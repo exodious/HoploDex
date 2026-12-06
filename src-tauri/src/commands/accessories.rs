@@ -131,7 +131,6 @@ pub struct AccessorySummary {
     pub value_updated_on: Option<String>,
     pub verified_on: Option<String>,
     pub value_overdue: bool,
-    pub verification_due: bool,
     /// 029 FR-004: where it is kept; `None` = no location.
     pub storage_location_id: Option<i64>,
 }
@@ -149,8 +148,6 @@ pub struct AccessoryGroup {
 #[serde(rename_all = "camelCase")]
 pub struct ListAccessoriesOutput {
     pub groups: Vec<AccessoryGroup>,
-    /// 023 FR-013: as `ListFirearmsOutput`'s.
-    pub review_periods: ReviewPeriods,
 }
 
 /// Pure, `Connection`-based business logic, mirroring
@@ -596,8 +593,8 @@ pub mod ops {
         }
 
         let insurance = crate::services::insurance_status::load_context(conn)?;
-        let review_periods = ReviewPeriods::load(conn)?;
-        let (value_cutoff, verify_cutoff) = review_periods.cutoffs(review_dates::today()).as_sql();
+        let (value_cutoff, verify_cutoff) =
+            ReviewPeriods::load(conn)?.cutoffs(review_dates::today()).as_sql();
 
         // Only the columns a summary needs, read by position (as
         // `list_firearms`, for the same 500 ms budget). The order and the
@@ -707,10 +704,6 @@ pub mod ops {
                             estimated_value,
                             value_updated_on.as_deref(),
                             &value_cutoff,
-                        ),
-                        verification_due: review_dates::verification_due(
-                            verified_on.as_deref(),
-                            &verify_cutoff,
                         ),
                         value_updated_on,
                         verified_on,
@@ -852,10 +845,7 @@ pub mod ops {
         // group keep the query's make, model, kind order.
         let mut ranked: Vec<(GroupOrder, AccessoryGroup)> = order.into_iter().zip(groups).collect();
         ranked.sort_by(|a, b| a.0.cmp(&b.0));
-        Ok(ListAccessoriesOutput {
-            groups: ranked.into_iter().map(|(_, group)| group).collect(),
-            review_periods,
-        })
+        Ok(ListAccessoriesOutput { groups: ranked.into_iter().map(|(_, group)| group).collect() })
     }
 
     /// The identity of a group while the rows are being sorted into groups.

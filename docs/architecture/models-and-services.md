@@ -198,8 +198,8 @@ is stored as it is, even the stored one; with none sent, a changed amount is
 dated today and an unchanged one keeps its day; no amount has none (023
 research.md §2). `services::review_dates` also
 reads the database's two periods (`collection_settings`) and works out the
-cutoffs once, which the lists use for each summary's `valueOverdue` and
-`verificationDue` (023 research.md §5). `commands/review.rs` holds
+cutoffs once, which the lists use for each summary's `valueOverdue` and the
+date filters (023 research.md §5). `commands/review.rs` holds
 `confirm_value`, `mark_verified` (every active record named and every active
 record mounted below one, each once, one statement per kind) and
 `restore_verified`, its Undo; each changes one column and nothing else of a

@@ -39,7 +39,6 @@ function summary(overrides: Partial<FirearmSummary>): FirearmSummary {
     valueUpdatedOn: null,
     verifiedOn: null,
     valueOverdue: false,
-    verificationDue: false,
     insuranceWarning: "none",
     insurancePolicyId: null,
     scheduledCoverageAmount: null,

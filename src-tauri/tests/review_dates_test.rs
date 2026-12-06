@@ -411,7 +411,6 @@ fn the_lists_carry_each_records_dates_and_whether_they_are_out_of_date() {
         firearm_ops::create_firearm(&db.conn, &valued("L3", Some(5)), false, None).unwrap();
     let no_value = firearm_ops::create_firearm(&db.conn, &valued("L4", None), false, None).unwrap();
     set(&db.conn, RecordRef::Firearm(old.id), "value_updated_on", Some(&days_ago(400)));
-    set(&db.conn, RecordRef::Firearm(old.id), "verified_on", Some(&days_ago(200)));
     set(&db.conn, RecordRef::Firearm(undated.id), "value_updated_on", None);
     set(&db.conn, RecordRef::Firearm(fresh.id), "verified_on", Some(&today()));
 
@@ -423,32 +422,19 @@ fn the_lists_carry_each_records_dates_and_whether_they_are_out_of_date() {
     let by_id = |id: i64| {
         listed.groups.iter().flat_map(|g| &g.firearms).find(|f| f.id == id).unwrap().clone()
     };
-    let flags = |id: i64| {
-        let f = by_id(id);
-        (f.value_overdue, f.verification_due)
-    };
     assert_eq!(by_id(fresh.id).value_updated_on, Some(today()));
-    assert_eq!(flags(fresh.id), (false, false));
-    assert_eq!(flags(old.id), (true, false), "value 400 days old; verified 200 days ago");
-    assert_eq!(flags(undated.id), (true, true), "not recorded counts as out of date");
-    assert_eq!(flags(no_value.id), (false, true), "no value is never out of date");
-
-    // A shorter verification period makes 200 days due (023 US4-2).
-    db.conn.execute("UPDATE collection_settings SET verification_review_months = 6", []).unwrap();
-    let listed = firearm_ops::list_firearms(&db.conn, &ListFirearmsInput::default()).unwrap();
-    let old_now = listed.groups.iter().flat_map(|g| &g.firearms).find(|f| f.id == old.id).unwrap();
-    assert!(old_now.verification_due);
+    assert_eq!(by_id(fresh.id).verified_on, Some(today()));
+    assert!(!by_id(fresh.id).value_overdue);
+    assert!(by_id(old.id).value_overdue, "value 400 days old");
+    assert!(by_id(undated.id).value_overdue, "not recorded counts as out of date");
+    assert!(!by_id(no_value.id).value_overdue, "no value is never out of date");
 
     let optic = accessory_ops::create_accessory(&db.conn, &accessory(Some(5)), None).unwrap();
     let listed =
         accessory_ops::list_accessories(&db.conn, &ListAccessoriesInput::default()).unwrap();
     let summary =
         listed.groups.iter().flat_map(|g| &g.accessories).find(|a| a.id == optic.id).unwrap();
-    assert_eq!(
-        (summary.value_updated_on.clone(), summary.value_overdue, summary.verification_due),
-        (Some(today()), false, true)
-    );
-    assert_eq!(listed.review_periods.verification_months, 6);
+    assert_eq!((summary.value_updated_on.clone(), summary.value_overdue), (Some(today()), false));
 }
 
 // --- Import and export (023 US6, FR-020, FR-021) ------------------------------

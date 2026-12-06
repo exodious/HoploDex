@@ -232,8 +232,7 @@ three commands' wrappers.
 The Filter menu's two date groups (023 FR-014) are part of `Filters` in
 `browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and
 Reset all count and clear them with the rest; their choices are worded from the
-database's periods (`reviewPeriods`, which `list_firearms` and `list_accessories`
-return). While a date filter is on, or the list is sorted by a date (022's
+database's periods (`reviewPeriods`, which `list_firearms` returns). While a date filter is on, or the list is sorted by a date (022's
 Sort by gains both), `reviewLinesFor` names the lines the lists and tiles add
 under each record, after 022's sort line (`ReviewLines.tsx`, 023 FR-012).
 

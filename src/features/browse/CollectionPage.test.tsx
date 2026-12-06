@@ -50,7 +50,6 @@ const summary = {
   valueUpdatedOn: null,
   verifiedOn: null,
   valueOverdue: false,
-  verificationDue: false,
   insuranceWarning: "none" as const,
   insurancePolicyId: null,
   scheduledCoverageAmount: null,

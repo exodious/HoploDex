@@ -104,6 +104,8 @@ Every list is capped at 50,000 entries, and each id must exist in the open datab
 
 _Amended 2026-12-02 (#197): each cutoff is `review_dates::cutoff`, `today` less a `jiff` `Span` of `n` months; `jiff` clamps to the month's last day as `chrono` did, so Feb 29 less 12 months is still Feb 28._
 
+_Amended 2026-12-06: summaries have no `verificationDue`, and only `list_firearms` returns `reviewPeriods`; nothing read the others (#314)._
+
 **Rationale**:
 
 - The Insurance page's line (spec FR-017) counts `valueOverdue` in the summaries it already holds (020 research.md §1).
