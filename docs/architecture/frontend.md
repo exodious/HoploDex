@@ -133,9 +133,10 @@ slideshow goes (a lock included), only a full screen it started.
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
 line a row and a tile show for the value they are sorted by; each page passes
-its own `SortOption`s), `FilterMenu` (the Filter menu's disposed, photo, documents and
-date choices, `PolicyFilterMenu`, the Insurance page's one-group version, and `ResetAllButton`, which clears the search and the filters;
-021, 023, 034), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
+its own `SortOption`s), `FilterMenu` (the Filter menu's disposed, photo,
+documents and date choices, `PolicyFilterMenu`, the Insurance page's
+documents-only version, and `ResetAllButton`, which clears the search and the
+filters; 021, 023, 034), `searchHooks.ts` (the search debounce and the "/" shortcut, which the
 Insurance page's search uses too, 024),
 `MountLines` and `GroupedTable` (#51), the one list layout: a single table for
 every group, so the columns line up, whose heading row and current group's title
