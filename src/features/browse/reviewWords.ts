@@ -45,7 +45,7 @@ export function verifiedValue(verifiedOn: string | null): string {
   return verifiedOn ? formatDate(verifiedOn) : "Never";
 }
 
-function records(n: number): string {
+export function records(n: number): string {
   return `${n} ${n === 1 ? "record" : "records"}`;
 }
 

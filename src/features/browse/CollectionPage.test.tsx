@@ -11,6 +11,8 @@ import {
   ACCESSORY_KINDS,
 } from "../../test/collectionFixtures";
 import { CollectionPage } from "./CollectionPage";
+import { AuditProvider } from "../audit/AuditProvider";
+import { useAudit } from "../audit/auditContext";
 import { DEFAULT_SORT } from "./types";
 import type { BrowseState, FirearmSummary } from "./types";
 import type { InsurancePolicy } from "../insurance/types";
@@ -913,5 +915,72 @@ describe("the Documents filter (034 FR-001, FR-006 to FR-009)", () => {
     await waitFor(() =>
       expect(heading()).toBe("2 firearms · $16,735 estimated replacement value · 1 disposed"),
     );
+  });
+});
+
+// 036 US1-1, US2-1, US2-2, US2-4, FR-001, FR-002: the run is the list's records.
+describe("the Audit button over the list", () => {
+  function Steps() {
+    const run = useAudit().run("firearm");
+    return <output>{run?.steps.map((s) => s.id).join(",")}</output>;
+  }
+
+  it("walks the narrowed list's active firearms in its order, before Slideshow", async () => {
+    const user = userEvent.setup();
+    const open = vi.fn();
+    listFirearms.mockReset().mockResolvedValue({
+      groups: [
+        { key: "Ruger", firearms: [{ ...summary, id: 3 }] },
+        {
+          key: "Colt",
+          firearms: [{ ...summary, id: 4, status: "disposed" }, summary],
+        },
+      ],
+      shownValue: 0,
+    });
+    render(
+      <CollectionContext.Provider value={collection}>
+        <NavigationContext.Provider
+          value={{
+            route: { page: "collection" },
+            navigate: () => {},
+            open,
+            back: null,
+            openDialog: () => {},
+          }}
+        >
+          <AuditProvider>
+            <CollectionPage
+              browse={{
+                storageLocation: "any",
+                query: "ru",
+                groupBy: "make",
+                includeDisposed: true,
+                photos: "any",
+                documents: "any",
+                valueUpdated: "any",
+                lastVerified: "any",
+                view: "list",
+                sort: DEFAULT_SORT,
+              }}
+              onBrowseChange={() => {}}
+            />
+            <Steps />
+          </AuditProvider>
+        </NavigationContext.Provider>
+      </CollectionContext.Provider>,
+    );
+    await waitFor(() => expect(listFirearms).toHaveBeenCalled());
+    const audit = screen.getByRole("button", { name: "Audit" });
+    expect(
+      audit.compareDocumentPosition(screen.getByRole("button", { name: "Slideshow" })) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    // Until the list arrives there is nothing to walk.
+    await waitFor(async () => {
+      await user.click(screen.getByRole("button", { name: /^(Audit|Start over)$/ }));
+      expect(open).toHaveBeenCalledWith({ page: "audit", kind: "firearm" });
+    });
+    expect(document.querySelector("output")).toHaveTextContent(/^3,1$/);
   });
 });

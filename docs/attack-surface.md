@@ -163,6 +163,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and check each day `restore_verified` puts back as a form's date is (no future day, `YYYY-MM-DD`),
     so a compromised page can do no more with them than with the forms?
     Does `confirm_value` change only `value_updated_on`, and only on an active record with a value?
+    Does `restore_value_date` (036), `confirm_value`'s Undo, change only `value_updated_on` of one record in the open database,
+    check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
+    so a compromised page can do no more with it than with the form?
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?
   - Do the storage location commands (029) check every argument in Rust:

@@ -14,6 +14,9 @@ import { FilterMenu, ResetAllButton } from "../browse/FilterMenu";
 import { GroupByMenu } from "../browse/GroupByMenu";
 import { GroupedTable } from "../browse/GroupedTable";
 import type { RowSelection, TableColumn } from "../browse/GroupedTable";
+import { AuditButton } from "../audit/AuditButton";
+import { usePendingAuditStart } from "../audit/usePendingAuditStart";
+import type { AuditCandidate } from "../audit/auditRun";
 import { SelectionBar } from "../browse/SelectionBar";
 import { useSelection } from "../browse/selection";
 import type { GroupByOption } from "../browse/GroupByMenu";
@@ -208,6 +211,19 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
     () => [...new Set(shown.map((a) => a.id))].map((id) => ({ kind: "accessory", id })),
     [shown],
   );
+  // 036 FR-002: each accessory once, in the list's order.
+  const auditCandidates = useMemo<AuditCandidate[] | null>(() => {
+    if (!groups) return null;
+    const seen = new Set<number>();
+    return shown
+      .filter((a) => !seen.has(a.id) && seen.add(a.id))
+      .map((a) => ({
+        record: { kind: "accessory" as const, id: a.id },
+        active: a.status === "active",
+        verifiedOn: a.verifiedOn,
+      }));
+  }, [groups, shown]);
+  usePendingAuditStart("accessory", auditCandidates);
   const disposedIds = useMemo(
     () => new Set(shown.filter((a) => a.status === "disposed").map((a) => a.id)),
     [shown],
@@ -288,6 +304,7 @@ export function AccessoriesPage({ browse, onBrowseChange }: AccessoriesPageProps
           onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
+          <AuditButton kind="accessory" candidates={auditCandidates} />
           <SegmentedControl<AccessoryBrowseState["view"]>
             label="View"
             hideLabel

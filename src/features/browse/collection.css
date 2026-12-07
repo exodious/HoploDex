@@ -59,9 +59,9 @@
 
 .hd-search {
   /* It gives way, so the Collection's toolbar, with its Slideshow button, is
-     one row in the default window (030). */
-  flex: 1 1 260px;
-  min-width: 240px;
+     one row in the default window (030), and with Audit too (036). */
+  flex: 1 1 160px;
+  min-width: 160px;
   max-width: 460px;
 }
 

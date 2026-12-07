@@ -29,6 +29,8 @@ import { NavigationContext } from "./navigation";
 import { ThemeToggle } from "./ThemeToggle";
 import { loadAppearance, saveAppearance } from "./appearance";
 import { newSlideshow } from "../slideshow/session";
+import { AuditProvider } from "../audit/AuditProvider";
+import { AuditPage } from "../audit/AuditPage";
 import { Slideshow } from "../slideshow/Slideshow";
 import type { Draft } from "../databases/types";
 import { useSessionScope } from "../session/sessionScope";
@@ -198,6 +200,8 @@ export function AppShell() {
           return "Storage locations";
         case "slideshow":
           return "Slideshow";
+        case "audit":
+          return "Audit";
         case "accessory": {
           // 006 FR-005: "{make} {model} · {kind}".
           const accessory = accessoriesById.get(target.id);
@@ -217,6 +221,11 @@ export function AppShell() {
           setRoute(previous.route);
         },
       };
+    }
+    // The audit, reached without a trail, returns to its list (036 FR-008).
+    if (route.page === "audit") {
+      const list: Route = { page: route.kind === "firearm" ? "collection" : "accessories" };
+      return { label: labelFor(list), go: () => navigate(list) };
     }
     // A record reached without a trail returns to the list it belongs to.
     if (route.page === "firearm") {
@@ -265,7 +274,10 @@ export function AppShell() {
     }
     // Records always open at the top; list pages return to where they were.
     const isRecord =
-      route.page === "firearm" || route.page === "policy" || route.page === "accessory";
+      route.page === "firearm" ||
+      route.page === "policy" ||
+      route.page === "accessory" ||
+      route.page === "audit";
     const was = isRecord ? undefined : scrollMemory.current[route.page];
     if (was?.anchor && restoreAnchor(was.anchor, () => window.scrollTo(0, was.scrollY))) return;
     window.scrollTo(0, was?.scrollY ?? 0);
@@ -355,173 +367,180 @@ export function AppShell() {
           ? "accessories"
           : route.page === "slideshow"
             ? "collection"
-            : route.page;
+            : route.page === "audit"
+              ? route.kind === "firearm"
+                ? "collection"
+                : "accessories"
+              : route.page;
 
   return (
     <NavigationContext.Provider value={navigation}>
-      <div className="hd-app" ref={app}>
-        {/* 030 research.md §7: in place of the frame, so nothing under the
+      <AuditProvider>
+        <div className="hd-app" ref={app}>
+          {/* 030 research.md §7: in place of the frame, so nothing under the
             slideshow can take focus. */}
-        {route.page === "slideshow" && (
-          <Slideshow
-            session={slideshow.current}
-            showDisposed={slideshowDisposed}
-            onShowDisposedChange={setSlideshowDisposed}
-            onClose={() => (back ? back.go() : navigate({ page: "collection" }))}
-            onOpenRecord={({ kind, id }) =>
-              open({
-                page: kind,
-                id,
-                from: kind === "firearm" ? "collection" : "accessories",
-              })
-            }
-          />
-        )}
-        <header className="hd-topbar" hidden={inSlideshow}>
-          <div className="hd-topbar__inner">
-            <button
-              type="button"
-              className="hd-brand"
-              onClick={() => navigate({ page: "collection" })}
-              aria-label="HoploDex — go to the collection"
-            >
-              <BrandMark />
-              <span className="hd-brand__name hd-brand__name--wide">HoploDex</span>
-            </button>
-
-            <nav className="hd-tabs" aria-label="Sections">
-              <button
-                type="button"
-                className="hd-tab"
-                aria-current={section === "collection" ? "page" : undefined}
-                onClick={() => navigate({ page: "collection" })}
-              >
-                Collection
-                <span className="hd-tab__count hd-num">{activeCount}</span>
-              </button>
-              <button
-                type="button"
-                className="hd-tab"
-                aria-current={section === "accessories" ? "page" : undefined}
-                onClick={() => navigate({ page: "accessories" })}
-              >
-                Accessories
-                <span className="hd-tab__count hd-num">{accessoryCount}</span>
-              </button>
-              <button
-                type="button"
-                className="hd-tab"
-                aria-current={section === "locations" ? "page" : undefined}
-                onClick={() => navigate({ page: "locations" })}
-              >
-                Locations
-              </button>
-              <button
-                type="button"
-                className="hd-tab"
-                aria-current={section === "insurance" ? "page" : undefined}
-                onClick={() => navigate({ page: "insurance" })}
-              >
-                Insurance
-                {attentionCount > 0 && (
-                  <span className="hd-tab__alert hd-num">
-                    <span className="hd-sr-only">, </span>
-                    {attentionCount}
-                    <span className="hd-sr-only"> need attention</span>
-                  </span>
-                )}
-              </button>
-            </nav>
-
-            <div className="hd-topbar__tools">
-              <DatabaseMenu />
-              {/* In a narrow window (below 75em, #382) the words hide and these are icons, so the bar
-                  stays in one row at the window's minimum width (#108); the
-                  title is the tooltip. */}
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="download"
-                className="hd-topbar__tool"
-                title="Import"
-                onClick={() => setDialog("import")}
-              >
-                <span className="hd-topbar__tool-label">Import</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="upload"
-                className="hd-topbar__tool"
-                title="Export"
-                onClick={() => setDialog("export")}
-              >
-                <span className="hd-topbar__tool-label">Export</span>
-              </Button>
-              <ThemeToggle />
-            </div>
-          </div>
-        </header>
-
-        <main className="hd-main" hidden={inSlideshow}>
-          {/* The database's notes head each of the three list pages and no
-              record page (#59); a dismissal is kept in the session's status,
-              so it hides them on all three. */}
-          {(route.page === "collection" ||
-            route.page === "accessories" ||
-            route.page === "locations" ||
-            route.page === "insurance") && <DatabaseNotes />}
-          {route.page === "collection" && (
-            <CollectionPage browse={browse} onBrowseChange={setBrowse} />
-          )}
-          {route.page === "accessories" && (
-            <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
-          )}
-          {route.page === "locations" && <StorageLocationsPage />}
-          {route.page === "insurance" && (
-            <InsurancePage
-              search={policySearch}
-              onSearchChange={setPolicySearch}
-              documents={policyDocuments}
-              onDocumentsChange={setPolicyDocuments}
+          {route.page === "slideshow" && (
+            <Slideshow
+              session={slideshow.current}
+              showDisposed={slideshowDisposed}
+              onShowDisposedChange={setSlideshowDisposed}
+              onClose={() => (back ? back.go() : navigate({ page: "collection" }))}
+              onOpenRecord={({ kind, id }) =>
+                open({
+                  page: kind,
+                  id,
+                  from: kind === "firearm" ? "collection" : "accessories",
+                })
+              }
             />
           )}
-          {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
-          {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}
-          {route.page === "accessory" && <AccessoryRecordPage key={route.id} id={route.id} />}
-        </main>
+          <header className="hd-topbar" hidden={inSlideshow}>
+            <div className="hd-topbar__inner">
+              <button
+                type="button"
+                className="hd-brand"
+                onClick={() => navigate({ page: "collection" })}
+                aria-label="HoploDex — go to the collection"
+              >
+                <BrandMark />
+                <span className="hd-brand__name hd-brand__name--wide">HoploDex</span>
+              </button>
 
-        <Dialog
-          open={dialog === "addFirearm"}
-          onOpenChange={(open) => !open && setDialog(null)}
-          title="Add firearm"
-          description="Only the identifying details are required. Everything else can be filled in later."
-          size="lg"
-          bare
-        >
-          <FirearmForm onSubmit={handleCreate} onCancel={() => setDialog(null)} />
-        </Dialog>
+              <nav className="hd-tabs" aria-label="Sections">
+                <button
+                  type="button"
+                  className="hd-tab"
+                  aria-current={section === "collection" ? "page" : undefined}
+                  onClick={() => navigate({ page: "collection" })}
+                >
+                  Collection
+                  <span className="hd-tab__count hd-num">{activeCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className="hd-tab"
+                  aria-current={section === "accessories" ? "page" : undefined}
+                  onClick={() => navigate({ page: "accessories" })}
+                >
+                  Accessories
+                  <span className="hd-tab__count hd-num">{accessoryCount}</span>
+                </button>
+                <button
+                  type="button"
+                  className="hd-tab"
+                  aria-current={section === "locations" ? "page" : undefined}
+                  onClick={() => navigate({ page: "locations" })}
+                >
+                  Locations
+                </button>
+                <button
+                  type="button"
+                  className="hd-tab"
+                  aria-current={section === "insurance" ? "page" : undefined}
+                  onClick={() => navigate({ page: "insurance" })}
+                >
+                  Insurance
+                  {attentionCount > 0 && (
+                    <span className="hd-tab__alert hd-num">
+                      <span className="hd-sr-only">, </span>
+                      {attentionCount}
+                      <span className="hd-sr-only"> need attention</span>
+                    </span>
+                  )}
+                </button>
+              </nav>
 
-        <Dialog
-          open={dialog === "addAccessory"}
-          onOpenChange={(open) => !open && setDialog(null)}
-          title="Add accessory"
-          size="lg"
-          bare
-        >
-          <AccessoryForm onSubmit={handleCreateAccessory} onCancel={() => setDialog(null)} />
-        </Dialog>
+              <div className="hd-topbar__tools">
+                <DatabaseMenu />
+                {/* In a narrow window (below 75em, #382) the words hide and these are icons, so the bar
+                  stays in one row at the window's minimum width (#108); the
+                  title is the tooltip. */}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="download"
+                  className="hd-topbar__tool"
+                  title="Import"
+                  onClick={() => setDialog("import")}
+                >
+                  <span className="hd-topbar__tool-label">Import</span>
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  icon="upload"
+                  className="hd-topbar__tool"
+                  title="Export"
+                  onClick={() => setDialog("export")}
+                >
+                  <span className="hd-topbar__tool-label">Export</span>
+                </Button>
+                <ThemeToggle />
+              </div>
+            </div>
+          </header>
 
-        <ExportDialog
-          open={dialog === "export"}
-          onOpenChange={(open) => !open && setDialog(null)}
-          browse={browse}
-        />
-        <ImportDialog
-          open={dialog === "import"}
-          onOpenChange={(open) => !open && setDialog(null)}
-        />
-      </div>
+          <main className="hd-main" hidden={inSlideshow}>
+            {/* The database's notes head each of the three list pages and no
+              record page (#59); a dismissal is kept in the session's status,
+              so it hides them on all three. */}
+            {(route.page === "collection" ||
+              route.page === "accessories" ||
+              route.page === "locations" ||
+              route.page === "insurance") && <DatabaseNotes />}
+            {route.page === "collection" && (
+              <CollectionPage browse={browse} onBrowseChange={setBrowse} />
+            )}
+            {route.page === "accessories" && (
+              <AccessoriesPage browse={accessoryBrowse} onBrowseChange={setAccessoryBrowse} />
+            )}
+            {route.page === "locations" && <StorageLocationsPage />}
+            {route.page === "insurance" && (
+              <InsurancePage
+                search={policySearch}
+                onSearchChange={setPolicySearch}
+                documents={policyDocuments}
+                onDocumentsChange={setPolicyDocuments}
+              />
+            )}
+            {route.page === "policy" && <PolicyPage key={route.id} id={route.id} />}
+            {route.page === "firearm" && <FirearmRecordPage key={route.id} id={route.id} />}
+            {route.page === "accessory" && <AccessoryRecordPage key={route.id} id={route.id} />}
+            {route.page === "audit" && <AuditPage kind={route.kind} />}
+          </main>
+
+          <Dialog
+            open={dialog === "addFirearm"}
+            onOpenChange={(open) => !open && setDialog(null)}
+            title="Add firearm"
+            description="Only the identifying details are required. Everything else can be filled in later."
+            size="lg"
+            bare
+          >
+            <FirearmForm onSubmit={handleCreate} onCancel={() => setDialog(null)} />
+          </Dialog>
+
+          <Dialog
+            open={dialog === "addAccessory"}
+            onOpenChange={(open) => !open && setDialog(null)}
+            title="Add accessory"
+            size="lg"
+            bare
+          >
+            <AccessoryForm onSubmit={handleCreateAccessory} onCancel={() => setDialog(null)} />
+          </Dialog>
+
+          <ExportDialog
+            open={dialog === "export"}
+            onOpenChange={(open) => !open && setDialog(null)}
+            browse={browse}
+          />
+          <ImportDialog
+            open={dialog === "import"}
+            onOpenChange={(open) => !open && setDialog(null)}
+          />
+        </div>
+      </AuditProvider>
     </NavigationContext.Provider>
   );
 }

@@ -768,6 +768,7 @@ fn main() {
             hoplodex_lib::commands::review::confirm_value,
             hoplodex_lib::commands::review::mark_verified,
             hoplodex_lib::commands::review::restore_verified,
+            hoplodex_lib::commands::review::restore_value_date,
             hoplodex_lib::commands::storage_locations::list_storage_locations,
             hoplodex_lib::commands::storage_locations::create_storage_location,
             hoplodex_lib::commands::storage_locations::update_storage_location,
