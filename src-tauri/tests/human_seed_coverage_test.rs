@@ -24,7 +24,8 @@ use hoplodex_lib::db;
 use hoplodex_lib::services::machine_settings::MachineIdentity;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::spreadsheet::{
-    ACCESSORY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS, STORAGE_LOCATION_COLUMNS,
+    ACCESSORY_COLUMNS, FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS, POLICY_COLUMNS,
+    STORAGE_LOCATION_COLUMNS,
 };
 use rusqlite::Connection;
 use tempfile::TempDir;
@@ -216,11 +217,17 @@ fn the_import_samples_use_every_spreadsheet_column() {
     // like a sheet exported before the four registration columns (005 US4-8),
     // and one like a sheet exported before `record_id` and `mounted_on`
     // (006 US5-7). A sheet is the firearm, accessory or policy table by its
-    // header (006 FR-022, 016 FR-007). No other header is allowed.
+    // header (006 FR-022, 016 FR-007). The firearm and accessory tables may
+    // end with the import-only `label` column (038 FR-001). No other header
+    // is allowed.
+    let with_import_only = |columns: &[&'static str]| -> Vec<&'static str> {
+        columns.iter().copied().chain(IMPORT_ONLY_COLUMNS.iter().copied()).collect()
+    };
     const REGISTRATION: [&str; 4] =
         ["registered_as", "registration_form", "registration_approved", "registered_to"];
     let firearm_headers: Vec<Vec<&str>> = vec![
         FIREARM_COLUMNS.to_vec(),
+        with_import_only(FIREARM_COLUMNS),
         FIREARM_COLUMNS
             .iter()
             .copied()
@@ -246,7 +253,8 @@ fn the_import_samples_use_every_spreadsheet_column() {
         files += 1;
         let mut reader = csv::Reader::from_path(&path).unwrap();
         let headers: Vec<String> = reader.headers().unwrap().iter().map(str::to_owned).collect();
-        let is_accessory_table = headers == ACCESSORY_COLUMNS;
+        let is_accessory_table =
+            headers == ACCESSORY_COLUMNS || headers == with_import_only(ACCESSORY_COLUMNS);
         let is_policy_table = headers == POLICY_COLUMNS;
         let is_location_table = headers == STORAGE_LOCATION_COLUMNS;
         assert!(
@@ -277,10 +285,10 @@ fn the_import_samples_use_every_spreadsheet_column() {
     assert!(files > 0, "no import samples were written");
 
     for (table, columns, used) in [
-        ("firearm", FIREARM_COLUMNS, &firearm_used),
-        ("accessory", ACCESSORY_COLUMNS, &accessory_used),
-        ("policy", POLICY_COLUMNS, &policy_used),
-        ("storage locations", STORAGE_LOCATION_COLUMNS, &location_used),
+        ("firearm", with_import_only(FIREARM_COLUMNS), &firearm_used),
+        ("accessory", with_import_only(ACCESSORY_COLUMNS), &accessory_used),
+        ("policy", POLICY_COLUMNS.to_vec(), &policy_used),
+        ("storage locations", STORAGE_LOCATION_COLUMNS.to_vec(), &location_used),
     ] {
         let blank: Vec<_> = columns
             .iter()

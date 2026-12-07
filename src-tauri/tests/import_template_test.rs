@@ -82,6 +82,13 @@ fn a_workbook_template_holds_the_tables_headers_only() {
     assert_eq!(sheets[1].1, vec![header(TableKind::Accessories)]);
     assert_eq!(sheets[2].1, vec![header(TableKind::Policies)]);
     assert_eq!(sheets[3].1, vec![header(TableKind::StorageLocations)]);
+    // 038 US4-1: the firearm and accessory tables end with `label`, the others have none.
+    for (table, sheet) in [(0, TableKind::Firearms), (1, TableKind::Accessories)] {
+        assert_eq!(sheets[table].1[0].last().map(String::as_str), Some("label"), "{sheet:?}");
+    }
+    for table in [2, 3] {
+        assert!(!sheets[table].1[0].contains(&"label".to_owned()));
+    }
 }
 
 #[test]
@@ -201,21 +208,20 @@ fn a_blank_template_imports_nothing_in_either_format() {
     }
 }
 
-/// A firearm row with a made-up identifier, an accessory mounted on it by
-/// that identifier, and a firearm row with no make, as a user fills them in.
-fn filled_rows(uid: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
-    let firearm = row(
-        TableKind::Firearms,
-        &[
-            ("record_id", uid),
-            ("make", "TemplateMake"),
-            ("model", "T1"),
-            ("serial_number", "00123"),
-            ("caliber", "9mm"),
-            ("firearm_type", "Handgun"),
-            ("acquisition_date", "2024-03-01"),
-        ],
-    );
+/// A firearm row with the cells `link` gives it (its `record_id` or its
+/// `label`), an accessory mounted on it by `mounted_on`, and a firearm row
+/// with no make, as a user fills them in.
+fn filled_rows(link: &[(&str, &str)], mounted_on: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
+    let mut firearm_cells = vec![
+        ("make", "TemplateMake"),
+        ("model", "T1"),
+        ("serial_number", "00123"),
+        ("caliber", "9mm"),
+        ("firearm_type", "Handgun"),
+        ("acquisition_date", "2024-03-01"),
+    ];
+    firearm_cells.extend_from_slice(link);
+    let firearm = row(TableKind::Firearms, &firearm_cells);
     let invalid = row(
         TableKind::Firearms,
         &[
@@ -227,13 +233,14 @@ fn filled_rows(uid: &str) -> (Vec<Vec<String>>, Vec<Vec<String>>) {
     );
     let accessory = row(
         TableKind::Accessories,
-        &[("kind", "Optic"), ("make", "OpticMake"), ("model", "O1"), ("mounted_on", uid)],
+        &[("kind", "Optic"), ("make", "OpticMake"), ("model", "O1"), ("mounted_on", mounted_on)],
     );
     (vec![firearm, invalid], vec![accessory])
 }
 
-fn assert_filled_import(db: &TestDb, result: &ImportResult, uid: &str) {
-    // 015 US2-2, US2-3.
+/// `uid` is the identifier the firearm row was given, if it was.
+fn assert_filled_import(db: &TestDb, result: &ImportResult, uid: Option<&str>) {
+    // 015 US2-2, US2-3; 038 US4-4.
     assert_eq!(result.imported_count, 2, "{:?}", result.row_errors);
     assert_eq!(result.imported_accessory_count, 1);
     let errors = sheets::entries(&result.row_errors);
@@ -244,8 +251,8 @@ fn assert_filled_import(db: &TestDb, result: &ImportResult, uid: &str) {
     let (serial, acquired): (String, String) = db
         .conn
         .query_row(
-            "SELECT serial_number, acquisition_date FROM firearms WHERE uid = ?1",
-            [uid],
+            "SELECT serial_number, acquisition_date FROM firearms WHERE make = ?1",
+            ["TemplateMake"],
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
@@ -259,7 +266,14 @@ fn assert_filled_import(db: &TestDb, result: &ImportResult, uid: &str) {
             |r| r.get(0),
         )
         .unwrap();
-    assert_eq!(host, uid);
+    let firearm_uid: String = db
+        .conn
+        .query_row("SELECT uid FROM firearms WHERE make = 'TemplateMake'", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(host, firearm_uid);
+    if let Some(uid) = uid {
+        assert_eq!(firearm_uid, uid);
+    }
 }
 
 #[test]
@@ -269,7 +283,7 @@ fn a_filled_workbook_template_imports_its_rows_and_makes_the_mount() {
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
     let uid = record_id::generate();
-    let (firearms, accessories) = filled_rows(&uid);
+    let (firearms, accessories) = filled_rows(&[("record_id", &uid)], &uid);
     let mut workbook = import_template::workbook(&TemplateLists::read(&db.conn).unwrap()).unwrap();
     for (name, rows) in [("Firearms", &firearms), ("Accessories", &accessories)] {
         let sheet = workbook.worksheet_from_name(name).unwrap();
@@ -283,7 +297,7 @@ fn a_filled_workbook_template_imports_its_rows_and_makes_the_mount() {
     workbook.save(&path).unwrap();
 
     let result = import(&db, &[&path]);
-    assert_filled_import(&db, &result, &uid);
+    assert_filled_import(&db, &result, Some(&uid));
 }
 
 /// 016 contracts/spreadsheet-format.md "Blank spreadsheet": a policy filled in
@@ -342,18 +356,18 @@ fn a_filled_policies_sheet_schedules_the_firearm_that_names_it() {
 #[test]
 fn a_filled_csv_template_imports_its_rows_and_makes_the_mount() {
     // 015 US2-2 to US2-4: rows added under the saved files' header lines, the
-    // two files picked together.
+    // two files picked together. 038 US4-4: the mount is made by a label, with
+    // no record_id typed anywhere.
     let db = TestDb::new();
     let dir = TempDir::new().unwrap();
     let saved = save(&db, dir.path(), SpreadsheetFormat::Csv);
     let accessory_path = saved.accessory_spreadsheet_path.clone().unwrap();
-    let uid = record_id::generate();
-    let (firearms, accessories) = filled_rows(&uid);
+    let (firearms, accessories) = filled_rows(&[("label", "pistol1")], "pistol1");
     append_rows(&saved.spreadsheet_path, &firearms);
     append_rows(&accessory_path, &accessories);
 
     let result = import(&db, &[&saved.spreadsheet_path, &accessory_path]);
-    assert_filled_import(&db, &result, &uid);
+    assert_filled_import(&db, &result, None);
 }
 
 fn append_rows(path: &Path, rows: &[Vec<String>]) {

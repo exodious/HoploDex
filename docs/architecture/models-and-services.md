@@ -54,7 +54,7 @@ stored name ends in, and one of neither type, which only a restored backup could
 document with `documents::mark_untrusted` where the folder can hold the mark,
 025), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
-`EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
+`EXPORT_ONLY_COLUMNS`, and the import-only `label` (`IMPORT_ONLY_COLUMNS`) ending the firearm and accessory tables, which links the rows of one import without a record ID and is never saved or exported (038), a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
 as text; 015, with the policy table 016 and the storage locations table 029), import matching,
 insurance status (`insurance_status::load_context`, loaded once per listing or

@@ -220,6 +220,8 @@ export interface ResolveResult {
   /** As `ImportResult.warnings`, for rows saved by an `overwrite` or
    * `duplicate` resolution. */
   warnings: RowError[];
+  /** 038 FR-010: earlier warnings that no longer hold, to drop. */
+  replacedWarnings: RowError[];
 }
 
 // ── Importing records from another HoploDex database (032 data-model.md and

@@ -153,6 +153,7 @@ describe("ImportDialog (001 FR-026, FR-032)", () => {
         },
       ],
       warnings: [],
+      replacedWarnings: [],
     });
     await importTheFile(user);
 
@@ -214,6 +215,7 @@ describe("ImportDialog: deciding matching rows (001 FR-026)", () => {
       resolvedCount: 1,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
     await importTheFile(user);
 
@@ -302,6 +304,36 @@ describe("ImportDialog warnings (002 US4-6, FR-009)", () => {
     expect(await screen.findByRole("heading", { name: "Warnings" })).toBeInTheDocument();
     expect(screen.getByText("Firearms, row 4")).toBeInTheDocument();
     expect(screen.getByText(/already has these original maker's marks/)).toBeInTheDocument();
+    const warningsTally = screen.getByText("warnings").closest(".hd-tally__item");
+    expect(within(warningsTally as HTMLElement).getByText("1")).toBeInTheDocument();
+  });
+
+  it("drops the warnings a resolution replaces and keeps the others (038 FR-010)", async () => {
+    const user = userEvent.setup();
+    const unmounted = {
+      table: "accessories" as const,
+      row: 2,
+      message: "Mounted on pistol: that firearm is disposed. Imported unmounted.",
+    };
+    vi.mocked(importExportService.importCollection).mockResolvedValue({
+      ...result,
+      conflicts: [result.conflicts[0]],
+      warnings: [unmounted, { ...unmounted, row: 3 }],
+    });
+    vi.mocked(importExportService.resolveImportConflicts).mockResolvedValue({
+      resolvedCount: 1,
+      unresolved: [],
+      warnings: [],
+      replacedWarnings: [unmounted],
+    });
+    await importTheFile(user);
+
+    await user.click(screen.getByRole("radio", { name: "Keep existing" }));
+    await user.click(screen.getByRole("button", { name: "Apply decisions" }));
+    await screen.findByRole("button", { name: "Done" });
+
+    expect(screen.queryByText("Accessories, row 2")).not.toBeInTheDocument();
+    expect(screen.getByText("Accessories, row 3")).toBeInTheDocument();
     const warningsTally = screen.getByText("warnings").closest(".hd-tally__item");
     expect(within(warningsTally as HTMLElement).getByText("1")).toBeInTheDocument();
   });
@@ -779,6 +811,7 @@ describe("ImportDialog files and the two tables (006 US5)", () => {
       resolvedCount: 1,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
 
     expect(await screen.findByText("Leupold VX-5HD · Optic")).toBeInTheDocument();
@@ -850,6 +883,7 @@ describe("ImportDialog: replacing a record with a disposed row (issue #56, 006 F
       resolvedCount: 2,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
   });
 
@@ -1296,6 +1330,7 @@ describe("018 US2 - A Workbook with Other Sheets Still Imports", () => {
       resolvedCount: 1,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
     await importTheFile(user);
     expect(screen.getByRole("heading", { name: "Sheets that weren’t imported" })).toBeVisible();
@@ -1360,6 +1395,7 @@ describe("016 policy rows in the Import dialog", () => {
       resolvedCount: 1,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
   });
 
@@ -1513,6 +1549,7 @@ describe("016 policy rows in the Import dialog", () => {
       resolvedCount: 2,
       unresolved: [],
       warnings: [],
+      replacedWarnings: [],
     });
     const user = await importWith({
       importedCount: 0,

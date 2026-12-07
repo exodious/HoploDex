@@ -69,6 +69,8 @@ after trimming, in any letter case, and returns it lowercased. Anything
 else is "not a record ID". The identifier is in no IPC output: the structs
 mark it `#[serde(skip)]` (FR-019).
 
+_Amended by [spec 038](../038-import-links/contracts/spreadsheet-format.md): a `mounted_on` cell that is not a record ID is read as a row's `label`._
+
 ## Entity: Accessory Kind (new lookup)
 
 ```sql

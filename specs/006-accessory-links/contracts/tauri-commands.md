@@ -430,6 +430,7 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): e
   - "Mounted on {id}: it would be mounted on itself through {name}.
     Imported unmounted."
   - "Mounted on {value}: not a record ID. Imported unmounted."
+    _Amended by [spec 038](../../038-import-links/contracts/tauri-commands.md): a cell that is not a record ID is read as a row's `label`, and this message is replaced by "Mounted on {cell}: it isn't a record ID, and no row of this import has this label. Imported unmounted.", with two more for a label whose row failed or that several rows have._
   _Amended 2026-11-22: and "Mounted on {id}: Mounts can't stack more than 16 levels deep. Imported unmounted." (code scanning alert 83)._
 
 ### `resolve_import_conflicts`
