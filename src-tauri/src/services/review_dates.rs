@@ -1,7 +1,7 @@
 //! When a record's estimated value was last updated and when it was last
 //! physically verified (023 FR-001, FR-005), and how old each may get before it
 //! is out of date (023 FR-013). The cutoffs are worked out here once, so the
-//! lists' flags, the filters and the Insurance page's line agree
+//! lists' `value_overdue`, the filters and the Insurance page's line agree
 //! (023 research.md §5).
 
 use std::borrow::Cow;
@@ -123,11 +123,6 @@ pub fn value_overdue(
     estimated_value.is_some() && value_updated_on.is_none_or(|on| on < cutoff)
 }
 
-/// 023 FR-014: a record never verified or verified before the cutoff.
-pub fn verification_due(verified_on: Option<&str>, cutoff: &str) -> bool {
-    verified_on.is_none_or(|on| on < cutoff)
-}
-
 /// The value date a save stores (023 FR-002, 023 research.md §2; 023 data-model.md's
 /// table). `stored` is the record an update replaces, as its amount and value
 /// date; `None` on create. `sent` is the day the form or the spreadsheet gave,
@@ -217,8 +212,6 @@ mod tests {
         let cutoff = "2025-11-29";
         assert!(!value_overdue(Some(1), Some("2025-11-29"), cutoff));
         assert!(value_overdue(Some(1), Some("2025-11-28"), cutoff));
-        assert!(!verification_due(Some("2025-11-29"), cutoff));
-        assert!(verification_due(Some("2025-11-28"), cutoff));
     }
 
     #[test]
@@ -226,7 +219,6 @@ mod tests {
         let cutoff = "2025-11-29";
         assert!(value_overdue(Some(0), None, cutoff), "$0 is a value (020 FR-001)");
         assert!(!value_overdue(None, None, cutoff));
-        assert!(verification_due(None, cutoff));
     }
 
     #[test]

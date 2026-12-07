@@ -26,8 +26,8 @@ export interface CollectionState {
   accessories: AccessorySummary[];
   accessoriesById: Map<number, AccessorySummary>;
   summary: ValueSummary | null;
-  /** 023 FR-013: the periods the summaries' flags use; unknown until the lists
-   * first load. */
+  /** 023 FR-013: the periods `valueOverdue` and the date filters use; unknown
+   * until the lists first load. */
   reviewPeriods?: ReviewPeriods;
   /** 029 FR-002: the storage locations by name, with what is kept at each; unknown
    * until the collection first loads. */

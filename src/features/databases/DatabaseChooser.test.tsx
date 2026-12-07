@@ -1166,6 +1166,16 @@ describe("What the chooser knows about the selected database (003 FR-040)", () =
     expect(screen.queryByText(/after it was last closed here/)).not.toBeInTheDocument();
   });
 
+  it("says Never for a database that has not been opened here (037 FR-012)", async () => {
+    vi.mocked(databasesService.getChooserState).mockResolvedValue(
+      chooserState({ recent: [{ ...main, lastOpenedAt: undefined }] }),
+    );
+    renderChooser();
+
+    await findOpen("Main collection");
+    expect(fact("Last opened here")).toHaveTextContent(/^Never$/);
+  });
+
   it("says when the file changed after it was last closed here", async () => {
     const changed = daysAgo(2, 16, 20);
     vi.mocked(databasesService.getChooserState).mockResolvedValue(

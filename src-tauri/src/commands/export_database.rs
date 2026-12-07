@@ -270,13 +270,13 @@ pub mod ops {
             return Err(CommandError::operation_stopped(OperationKind::Export, None, None));
         }
         let location = machine.backup_location(&database_id, &location);
-        machine.touch_recent(
+        machine.list_unopened(
             path,
             &crate::session::database_name(path),
             &database_id,
             &backups::resolve_folder(path, location),
+            open_path,
         );
-        machine.list_below(path, open_path);
         Ok(())
     }
 }

@@ -75,7 +75,6 @@ function summary(overrides: Partial<AccessorySummary>): AccessorySummary {
     valueUpdatedOn: null,
     verifiedOn: null,
     valueOverdue: false,
-    verificationDue: false,
     insuranceWarning: "none",
     insurancePolicyId: null,
     scheduledCoverageAmount: null,

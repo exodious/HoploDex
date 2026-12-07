@@ -178,8 +178,9 @@ pub struct RecentDatabase {
     pub path: String,
     /// The file name without its extension.
     pub name: String,
-    /// ISO-8601 UTC.
-    pub last_opened_at: String,
+    /// ISO-8601 UTC. `None` when it has never been opened here (037 FR-012).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub last_opened_at: Option<String>,
     /// The file exists at `path`, and, inside a Flatpak, its folder is within
     /// reach.
     pub available: bool,

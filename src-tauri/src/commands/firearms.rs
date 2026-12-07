@@ -271,7 +271,6 @@ pub struct FirearmSummary {
     pub verified_on: Option<String>,
     /// 023 FR-014, FR-017 (023 research.md §5): out of date by the database's periods.
     pub value_overdue: bool,
-    pub verification_due: bool,
     /// 029 FR-004: where it is kept; `None` = no location.
     pub storage_location_id: Option<i64>,
 }
@@ -289,7 +288,7 @@ pub struct ListFirearmsOutput {
     /// 021 FR-010: the value of the active firearms listed and of the active
     /// records mounted on them, each counted once, in whole dollars.
     pub shown_value: i64,
-    /// 023 FR-013: the periods the summaries' flags use, for the page's words.
+    /// 023 FR-013: the periods `value_overdue` and the date filters use, for the page's words.
     pub review_periods: ReviewPeriods,
 }
 
@@ -1349,10 +1348,6 @@ pub mod ops {
                             estimated_value,
                             value_updated_on.as_deref(),
                             &value_cutoff,
-                        ),
-                        verification_due: review_dates::verification_due(
-                            verified_on.as_deref(),
-                            &verify_cutoff,
                         ),
                         value_updated_on,
                         verified_on,

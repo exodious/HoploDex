@@ -204,6 +204,7 @@ fn the_open_database_is_untouched_and_the_new_one_is_listed_and_closed() {
     assert_eq!(here(&world, "SELECT CAST(changes_waiting AS TEXT) FROM app_state"), changes);
     let listed = world.machine.recent_entry(&path).expect("listed among recent databases");
     assert!(!listed.passphrase_saved);
+    assert_eq!(listed.last_opened_at, None, "nobody has opened it");
     let order: Vec<PathBuf> = world.machine.recent().into_iter().map(|e| e.path).collect();
     assert_eq!(order, [world.path(), path.clone()], "below the open one");
     let own_id = world.database_id();

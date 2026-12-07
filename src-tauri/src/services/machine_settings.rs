@@ -35,6 +35,20 @@ pub struct MachineIdentity {
     pub display_name: String,
 }
 
+/// No time is written as `""`, not left out: 0.2.0 and earlier need a string
+/// there and would set the whole file aside (009 research.md §15).
+mod blank_when_never {
+    use serde::{Deserialize, Deserializer, Serializer};
+
+    pub fn serialize<S: Serializer>(time: &Option<String>, to: S) -> Result<S::Ok, S::Error> {
+        to.serialize_str(time.as_deref().unwrap_or_default())
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(from: D) -> Result<Option<String>, D::Error> {
+        Ok(Some(String::deserialize(from)?).filter(|time| !time.is_empty()))
+    }
+}
+
 /// One entry of the recent-databases list (003 FR-012).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -42,12 +56,14 @@ pub struct RecentEntry {
     pub path: PathBuf,
     /// The file name without its extension, refreshed at each open.
     pub name: String,
-    /// UTC ISO-8601.
-    pub last_opened_at: String,
-    /// Cached at each open; `None` until first opened here.
+    /// UTC ISO-8601. `None` for a database listed without having been opened
+    /// (037 FR-012).
+    #[serde(default, with = "blank_when_never")]
+    pub last_opened_at: Option<String>,
+    /// Cached at each open, and by the export that made the database.
     pub database_id: Option<String>,
-    /// Resolved and cached at each open, for restoring a database that no
-    /// longer opens.
+    /// Resolved and cached with `database_id`, for restoring a database that
+    /// no longer opens.
     pub backup_folder: Option<PathBuf>,
     /// 003 FR-017. The passphrase itself is only ever in the keyring.
     pub passphrase_saved: bool,
@@ -416,7 +432,7 @@ impl MachineSettings {
                 RecentEntry {
                     path: path.to_owned(),
                     name: name.to_owned(),
-                    last_opened_at: now_utc(),
+                    last_opened_at: Some(now_utc()),
                     database_id: Some(database_id.to_owned()),
                     backup_folder: Some(backup_folder.to_owned()),
                     passphrase_saved,
@@ -427,15 +443,34 @@ impl MachineSettings {
         });
     }
 
-    /// Moves the entry of `path` to just below that of `above`, for a database
-    /// listed without having been opened (037 FR-012).
-    pub fn list_below(&self, path: &Path, above: &Path) {
+    /// Lists a database that has not been opened just below that of `above`
+    /// (037 FR-012). A listing already at `path` was of another database, so
+    /// nothing of it is kept.
+    pub fn list_unopened(
+        &self,
+        path: &Path,
+        name: &str,
+        database_id: &str,
+        backup_folder: &Path,
+        above: &Path,
+    ) {
         self.update(|file| {
             let recent = &mut file.recent_databases;
-            let Some(at) = recent.iter().position(|entry| entry.path == path) else { return };
-            let entry = recent.remove(at);
+            recent.retain(|entry| entry.path != path);
             let below = recent.iter().position(|entry| entry.path == above);
-            recent.insert(below.map_or(recent.len(), |above| above + 1), entry);
+            recent.insert(
+                below.map_or(recent.len(), |above| above + 1),
+                RecentEntry {
+                    path: path.to_owned(),
+                    name: name.to_owned(),
+                    last_opened_at: None,
+                    database_id: Some(database_id.to_owned()),
+                    backup_folder: Some(backup_folder.to_owned()),
+                    passphrase_saved: false,
+                    left_modified_at: None,
+                    located: false,
+                },
+            );
         });
     }
 

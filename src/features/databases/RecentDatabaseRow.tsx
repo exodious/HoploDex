@@ -23,7 +23,7 @@ export interface ChooserRow {
 
 export interface RowDetails {
   /** ISO-8601 UTC. */
-  lastOpenedAt: string;
+  lastOpenedAt?: string;
   backups: BackupSummary | null;
   changedSinceLeftAt: string | null;
 }
@@ -286,7 +286,7 @@ function Details({ details }: { details: RowDetails }) {
       <div className="hd-db-row__fact">
         <dt>Last opened here</dt>
         <dd>
-          {formatRecentMoment(lastOpenedAt)}
+          {lastOpenedAt ? formatRecentMoment(lastOpenedAt) : "Never"}
           {changedSinceLeftAt && (
             <span className="hd-db-row__changed">
               Changed {onDay(changedSinceLeftAt)}, after it was last closed here.

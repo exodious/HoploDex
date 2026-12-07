@@ -32,7 +32,7 @@ export interface ImportDatabaseListProps {
   onOpened: (source: RestoreSourceInfo) => void;
 }
 
-/** The databases this computer has opened, newest first, except the open one,
+/** The databases this computer lists, last opened first, except the open one,
  * to import from (032 FR-001, contracts/ui.md "Import dialog"); or one chosen
  * in the OS's file chooser. */
 export function ImportDatabaseList({ sourceChoice, note, onOpened }: ImportDatabaseListProps) {
@@ -50,7 +50,7 @@ export function ImportDatabaseList({ sourceChoice, note, onOpened }: ImportDatab
         if (!current) return;
         const rows = state.recent
           .filter((entry) => entry.path !== openPath)
-          .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt));
+          .sort((a, b) => (b.lastOpenedAt ?? "").localeCompare(a.lastOpenedAt ?? ""));
         setRecent(rows);
         setSelected((now) => now || (rows.find((entry) => entry.available)?.path ?? ""));
       },
@@ -128,7 +128,9 @@ export function ImportDatabaseList({ sourceChoice, note, onOpened }: ImportDatab
                   <span>
                     {entry.name}{" "}
                     <span className="hd-hint">
-                      last opened {formatRecentMoment(entry.lastOpenedAt).toLowerCase()}
+                      {entry.lastOpenedAt
+                        ? `last opened ${formatRecentMoment(entry.lastOpenedAt).toLowerCase()}`
+                        : "never opened here"}
                       {entry.passphraseSaved && " (passphrase saved)"}
                     </span>
                   </span>

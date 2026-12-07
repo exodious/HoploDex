@@ -18,3 +18,5 @@ No table, column or migration changes. The shapes are the wire's and the backend
 ## What the new database holds
 
 A database in the current layout made by `db::create_database`: a fresh database identifier, the default `collection_settings`, no saved passphrase, `open_machine_*` cleared, and the scope's `storage_locations`, policies, firearms and accessories with their photos, documents, dispositions and mounts, each with the `uid` and the created and "value updated" and "verified" dates it had. Its recent-databases entry is `touch_recent` with `passphrase_saved` false, then moved just below the open database's (`list_below`).
+
+_Amended 2026-12-07: the entry is made by `list_unopened`, just below the open database's and with no last-opened time; `list_below` is gone ([spec FR-012](spec.md))._

@@ -169,7 +169,6 @@ export interface FirearmSummary {
   valueUpdatedOn: string | null;
   verifiedOn: string | null;
   valueOverdue: boolean;
-  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
@@ -193,7 +192,7 @@ export interface ListFirearmsOutput {
   /** 021 FR-010: the value of the active firearms listed and of the active
    * records mounted on them, each once. */
   shownValue: number;
-  /** 023 FR-013: the periods the summaries' flags use. */
+  /** 023 FR-013: the periods `valueOverdue` and the date filters use. */
   reviewPeriods: ReviewPeriods;
 }
 
