@@ -1,14 +1,11 @@
 // The audit's texts (036 contracts/ui-audit.md §2, §3), in one place so the bar,
 // the summary and the tests say the same thing.
 
+import { records } from "../browse/reviewWords";
 import { countKinds, describeCounts } from "../mounts/recordCounts";
 import { recordKey } from "../mounts/recordKey";
 import type { RecordKind } from "../mounts/types";
 import type { AuditRun } from "./auditRun";
-
-export function records(n: number): string {
-  return `${n} ${n === 1 ? "record" : "records"}`;
-}
 
 /** The bar's name for a run. */
 export function auditName(kind: RecordKind): string {
