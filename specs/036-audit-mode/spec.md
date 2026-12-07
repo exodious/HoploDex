@@ -229,4 +229,5 @@ At the end of a run, the collector sees how many records were verified, skipped,
 - The record page's one-click actions stay as the issue's third ask is declined (clarification 12).
 - A held run is not saved to the database or restored after a lock, as the Slideshow's is not.
 - #314 stays open; whether `verificationDue` is used or removed is decided there.
+  _Amended 2026-12-06: #314 removed `verificationDue` ([023 contracts](../023-value-and-audit-dates/contracts/tauri-commands.md))._
 - Bulk edit from the selection bar (#362, spec 035) is built at the same time by another change; the audit does not use the selection or its bar.

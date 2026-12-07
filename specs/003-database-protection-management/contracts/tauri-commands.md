@@ -108,6 +108,8 @@ type RecentDatabase = {
 
 _Amended by [spec 011](../../011-flatpak/contracts/tauri-commands.md#shared-types-amended): `RecentDatabase` also carries `unavailableReason?: "outOfReach"`, set only inside a Flatpak when `available` is false because the file's folder is outside what that copy may reach, so the row says so instead of "not found" (011 FR-004)._
 
+_Amended 2026-12-07: `lastOpenedAt` is `lastOpenedAt?: string`, left out for a database listed but never opened here (one an export made, [spec 037 FR-012](../../037-export-database/spec.md))._
+
 type BackupSummary = {          // FR-040, from the backup files' names at the cached backupFolder
   count: number;
   latestMadeAt: string | null;  // local "YYYY-MM-DDTHH:MM:SS", as BackupInfo.madeAt; null when none
