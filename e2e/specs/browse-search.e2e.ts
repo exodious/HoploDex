@@ -730,6 +730,16 @@ describe("023 US3 - Record a Physical Check of the Collection", () => {
 describe("036 US1 - Audit the inventory one item at a time", () => {
   it("walks the list on screen, marks and undoes a step, and resumes where it stopped (036 US1-1 to US1-4, US2-1, FR-004, FR-010)", async () => {
     await goTo("Collection");
+    // 036 FR-001: the Audit button doesn't push the default window's toolbar
+    // onto a second row.
+    await search("");
+    const rows = await browser.execute(() =>
+      [".hd-search", ".hd-toolbar__end"].map((selector) => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    );
+    expect(Math.abs(rows[0] - rows[1])).toBeLessThan(10);
     await search("Browse");
     await clickButton("Audit");
     await $(".hd-audit-bar").waitForExist();

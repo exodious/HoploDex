@@ -7,7 +7,7 @@ Wording follows 023 contracts/ui-review-dates.md §1 and §2. "Today's" dates ar
 - **Collection** and **Accessories** toolbars: a `Button` (size sm, icon `check`) **Audit**, before **Slideshow** on the Collection's and before the view control on Accessories', in `hd-toolbar__end`.
 - With a held run for the page: **Resume audit**, and a ghost **Start over** beside it.
 - With no active record in the list: `unavailable="No active records to audit"` on **Audit**, or on **Start over** while a run is held (the button looks disabled, stays in the tab order, the reason is its title and description, activating does nothing).
-- Below 900 px the toolbar wraps as it does for the other buttons.
+- In the default window the Collection's toolbar stays one row with **Audit** on it: the search field narrows (030's rule). With **Resume audit** and **Start over**, or **Reset all**, it may wrap, and below 900 px it wraps as it does for the other buttons.
 
 ## §2 The audit page (route `audit`)
 
