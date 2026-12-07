@@ -54,7 +54,7 @@ stored name ends in, and one of neither type, which only a restored backup could
 document with `documents::mark_untrusted` where the folder can hold the mark,
 025), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
-`EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
+`EXPORT_ONLY_COLUMNS`, and the import-only `label` (`IMPORT_ONLY_COLUMNS`) ending the firearm and accessory tables, which links the rows of one import without a record ID and is never saved or exported (038), a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
 as text; 015, with the policy table 016 and the storage locations table 029), import matching,
 insurance status (`insurance_status::load_context`, loaded once per listing or
@@ -232,6 +232,17 @@ every location and warned about as "Locations not recorded", 029 research.md §2
 to §4). The import creates a location a row names only when a saved or replaced
 record ends up in it (a mounted row's own cell only if its mount fails, 029
 FR-012), and a row that fails leaves nothing behind it.
+
+For 035, `commands/bulk_edit.rs` holds `preview_bulk_edit`, `apply_bulk_edit`
+and `restore_bulk_edit`: the same pass (`ops::run`) judges each record in the
+order sent against the edit form's own checks (`check_firearm_save` in
+`commands/firearms.rs`, `check_accessory_save` in `commands/accessories.rs`, the
+functions the updates call first), writes only the ticked columns and
+`updated_at` of the records that change, and counts the rest (disposed, lacking
+the field, unchanged, refused with the form's message). The preview runs it on a
+trial open and rolls it back, so its counts are the apply's. A Type change
+clears what the new type doesn't use, and Undo writes back the `previous`
+values apply returned (035 research.md §4 to §6).
 
 `services/restore/` (031) is the read-only second source and what is done with it:
 `source.rs` opens a backup (through a temporary encrypted, upgraded copy in

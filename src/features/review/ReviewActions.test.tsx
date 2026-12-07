@@ -35,7 +35,7 @@ const CHANGES: VerifiedChange[] = [
 ];
 
 // The stored dates, which the mocked commands set as the real ones do.
-let db: { verified: string | null; mounted: string | null; value: string | null };
+let db: { verified: string | null; mounted: string | null; value: string | null; amount: number };
 
 interface HarnessProps {
   active?: boolean;
@@ -55,6 +55,7 @@ function Page({
       await onChanged();
     },
     valueUpdatedOn: db.value,
+    estimatedValue: db.amount,
     active,
   });
   return (
@@ -102,7 +103,7 @@ const stillButton = () =>
 
 beforeEach(() => {
   Object.values(service).forEach((fn) => fn.mockReset());
-  db = { verified: "2026-10-14", mounted: null, value: "2026-08-31" };
+  db = { verified: "2026-10-14", mounted: null, value: "2026-08-31", amount: 900 };
   service.markVerified.mockImplementation(async () => {
     const changes = [
       { record: RECORD, previous: db.verified },
@@ -270,6 +271,20 @@ describe("when the markers go (036 US4-5, US4-7, FR-014)", () => {
     expect(screen.queryByRole("button", { name: revert })).toBeNull();
     expect(action()).not.toBeNull();
     expect(screen.getAllByText("Changed")).toHaveLength(1);
+  });
+
+  // An Import with a new amount and no date stores today, the day Still current set.
+  it("the value marker goes when the amount changes under the same date", async () => {
+    const user = userEvent.setup();
+    renderHarness();
+    await user.click(stillButton()!);
+    await screen.findByRole("button", { name: /^Revert Value updated/ });
+
+    db.amount = 1200;
+    await user.click(screen.getByRole("button", { name: "Reload" }));
+
+    expect(screen.queryByRole("button", { name: /^Revert Value updated/ })).toBeNull();
+    expect(stillButton()).not.toBeNull();
   });
 
   it("a page shown again starts with none", async () => {

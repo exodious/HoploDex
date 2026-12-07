@@ -15,7 +15,7 @@ use rust_xlsxwriter::{Format, Note, Workbook};
 use crate::commands::CommandError;
 use crate::models::firearm::{AcquisitionType, Condition, Origin};
 use crate::services::spreadsheet::{
-    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, POLICY_COLUMNS,
+    ACCESSORY_COLUMNS, EXPORT_ONLY_COLUMNS, FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS, POLICY_COLUMNS,
     STORAGE_LOCATION_COLUMNS, TableKind, export_error, write_csv_table,
 };
 
@@ -52,15 +52,20 @@ impl TemplateLists {
 }
 
 /// A table's columns in the template: its column list without the
-/// export-only ones, in order (015 FR-003).
+/// export-only ones, in order (015 FR-003), and then, for the firearm and
+/// accessory tables, the import-only ones (038 FR-015).
 pub fn columns(table: TableKind) -> Vec<&'static str> {
-    let all = match table {
-        TableKind::Firearms => FIREARM_COLUMNS,
-        TableKind::Accessories => ACCESSORY_COLUMNS,
-        TableKind::Policies => POLICY_COLUMNS,
-        TableKind::StorageLocations => STORAGE_LOCATION_COLUMNS,
+    let (all, import_only) = match table {
+        TableKind::Firearms => (FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS),
+        TableKind::Accessories => (ACCESSORY_COLUMNS, IMPORT_ONLY_COLUMNS),
+        TableKind::Policies => (POLICY_COLUMNS, &[][..]),
+        TableKind::StorageLocations => (STORAGE_LOCATION_COLUMNS, &[][..]),
     };
-    all.iter().copied().filter(|column| !EXPORT_ONLY_COLUMNS.contains(column)).collect()
+    all.iter()
+        .copied()
+        .filter(|column| !EXPORT_ONLY_COLUMNS.contains(column))
+        .chain(import_only.iter().copied())
+        .collect()
 }
 
 /// The tables in the order they are written, with the workbook's sheet names
@@ -93,9 +98,8 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
     let text = match (table, column) {
         (Firearms, "record_id") => "Optional. Leave blank for a new firearm; HoploDex gives it an ID. \
              The ID of a firearm you already have matches that firearm. To mount an accessory on a \
-             firearm in this file, give the firearm a made-up ID (a version 4 UUID, such as \
-             3f2b8c1e-5d4a-4e6f-9b7c-2a1d0e9f8c7b, a different one for each) and put the same ID \
-             in the accessory's mounted_on."
+             firearm in this file, give the firearm a label and put the same word in the \
+             accessory's mounted_on."
             .to_owned(),
         (Accessories, "record_id") => "Optional. Leave blank for a new accessory; HoploDex gives it an \
              ID. The ID of an accessory you already have matches that accessory."
@@ -267,13 +271,20 @@ pub fn note(table: TableKind, column: &str, lists: &TemplateLists) -> Option<Str
              it is kept in; a name nothing has yet is added. A mounted item is wherever the item \
              it is mounted on is."
             .to_owned(),
-        (Firearms, "mounted_on") => "Optional. To record this firearm as mounted on another item, \
-             that item's record_id, from either sheet or from your collection."
+        (Firearms, "mounted_on") => "Optional. To record this firearm as mounted on another item: \
+             that item's record_id, from either sheet or from your collection, or the label of a \
+             row in this file, from either sheet."
             .to_owned(),
         (Accessories, "mounted_on") => "Optional. The record_id of the firearm or accessory it is \
-             mounted on, from either sheet or from your collection. To mount it on a firearm in \
-             this file, give that firearm a made-up record_id and use the same one here. Or leave \
-             it blank and mount it in HoploDex after the import."
+             mounted on, from either sheet or from your collection, or the label of a row in this \
+             file, from either sheet. To mount it on a firearm in this file, give that firearm a \
+             label and use the same word here. Or leave it blank and mount it in HoploDex after \
+             the import."
+            .to_owned(),
+        // 038 FR-015.
+        (Firearms | Accessories, "label") => "Optional. A word of your own for this row, so that \
+             another row can name it in mounted_on without a record_id. Give each row you want to \
+             name a different word. HoploDex uses it for this import only and doesn't save it."
             .to_owned(),
         _ => return None,
     };
@@ -354,23 +365,30 @@ mod tests {
     fn the_template_has_every_column_but_the_export_only_ones_in_order() {
         // 015 FR-003.
         let firearms = columns(TableKind::Firearms);
-        assert_eq!(firearms.len(), FIREARM_COLUMNS.len() - 2);
+        // 038 FR-015: and then the import-only column.
+        assert_eq!(firearms.len(), FIREARM_COLUMNS.len() - 2 + 1);
         assert_eq!(firearms.first(), Some(&"record_id"));
-        assert_eq!(firearms.last(), Some(&"storage_location"));
+        assert_eq!(firearms.last(), Some(&"label"));
+        assert_eq!(firearms[firearms.len() - 2], "storage_location");
         assert!(!firearms.contains(&"photo_filenames"));
         let accessories = columns(TableKind::Accessories);
-        assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 2);
+        assert_eq!(accessories.len(), ACCESSORY_COLUMNS.len() - 2 + 1);
+        assert_eq!(accessories.last(), Some(&"label"));
         assert!(!accessories.contains(&"photo_filenames"));
         for table in [TableKind::Firearms, TableKind::Accessories, TableKind::Policies] {
             assert!(!columns(table).contains(&"document_filenames"));
         }
         // 025 FR-006: the policy table's last column is export-only.
         assert_eq!(columns(TableKind::Policies), POLICY_COLUMNS[..POLICY_COLUMNS.len() - 1]);
+        // 038 FR-015: the other two tables have no import-only column.
+        assert!(!columns(TableKind::Policies).contains(&"label"));
+        assert!(!columns(TableKind::StorageLocations).contains(&"label"));
         for (table, all) in
             [(TableKind::Firearms, FIREARM_COLUMNS), (TableKind::Accessories, ACCESSORY_COLUMNS)]
         {
-            let kept: Vec<&str> =
+            let mut kept: Vec<&str> =
                 all.iter().copied().filter(|c| !EXPORT_ONLY_COLUMNS.contains(c)).collect();
+            kept.extend(IMPORT_ONLY_COLUMNS);
             assert_eq!(columns(table), kept);
         }
     }
@@ -414,6 +432,29 @@ mod tests {
         assert_eq!(note(TableKind::Firearms, "photo_filenames", &lists()), None);
         assert_eq!(note(TableKind::Accessories, "firearm_type", &lists()), None);
         assert_eq!(note(TableKind::Policies, "kind", &lists()), None);
+    }
+
+    #[test]
+    fn the_notes_describe_linking_by_label_and_no_longer_ask_for_a_made_up_id() {
+        // 038 US4-2, US4-3, FR-015, FR-016
+        let lists = lists();
+        let note = |table, column| note(table, column, &lists).unwrap();
+        for table in [TableKind::Firearms, TableKind::Accessories] {
+            let label = note(table, "label");
+            assert!(label.starts_with("Optional."), "{label}");
+            assert!(label.contains("mounted_on"), "{label}");
+            assert!(label.contains("doesn't save it"), "{label}");
+        }
+        for (table, column) in [
+            (TableKind::Firearms, "record_id"),
+            (TableKind::Firearms, "mounted_on"),
+            (TableKind::Accessories, "mounted_on"),
+        ] {
+            let text = note(table, column);
+            assert!(text.contains("label"), "{table:?} {column}: {text}");
+            assert!(!text.contains("made-up") && !text.contains("UUID"), "{table:?} {column}");
+        }
+        assert!(note(TableKind::Accessories, "mounted_on").contains("record_id"));
     }
 
     #[test]

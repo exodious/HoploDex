@@ -7,6 +7,7 @@ import {
   choose,
   dialogFieldError,
   expect,
+  filter,
   goTo,
   groupBy,
   listedNames,
@@ -1034,6 +1035,196 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await goTo("Collection");
     await search("Ruger");
     expect(await listedNames()).toEqual(["BrowseRuger 10-22-Browse"]);
+    await search("");
+  });
+});
+
+describe("035 US1 - Set the Same Details on Many Records at Once", () => {
+  async function finishes(query: string): Promise<(string | null)[]> {
+    const listed = (await invokeCommand("list_firearms", { input: { query } })) as {
+      groups: { firearms: { id: number }[] }[];
+    };
+    const found: (string | null)[] = [];
+    for (const { id } of listed.groups.flatMap((g) => g.firearms)) {
+      const firearm = (await invokeCommand("get_firearm", { id })) as { finish: string | null };
+      found.push(firearm.finish);
+    }
+    return found;
+  }
+
+  /** A firearm made through the backend (setup, not timed). */
+  async function seed(model: string, over: Record<string, unknown> = {}): Promise<number> {
+    const created = (await invokeCommand("create_firearm", {
+      input: {
+        make: "BrowseBulk",
+        model,
+        serialNumber: `BULK-${model}`,
+        noSerialAttested: false,
+        caliber: "9mm",
+        firearmTypeId: await typeId("Handgun"),
+        status: "active",
+        ...over,
+      },
+    })) as { id: number };
+    return created.id;
+  }
+
+  const stored = async (id: number) =>
+    (await invokeCommand("get_firearm", { id })) as {
+      finish: string | null;
+      condition: string | null;
+    };
+
+  it("edits ticked fields on the selected records, counts them, says what it did, and undoes it (035 US1-2 to US1-5, US2-1, US2-2)", async () => {
+    // One record that already holds both new values and one that is disposed,
+    // so the counts have something unchanged and something to leave out.
+    const held = await seed("Held", { finish: "BulkE2E Cerakote", condition: "good" });
+    const gone = await seed("Gone");
+    await invokeCommand("dispose_firearm", {
+      id: gone,
+      input: { dispositionType: "sold", recipient: "BulkBuyer", date: "2020-01-01", price: 100 },
+    });
+
+    await goTo("Collection");
+    await filter("Show");
+    await search("Browse");
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    await (await selectionBox("BrowseMossberg 500-Browse")).click();
+    await (await selectionBox("BrowseBulk Held")).click();
+    await (await selectionBox("BrowseBulk Gone")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Edit 4 firearms");
+    // Nothing is ticked, so nothing can be applied.
+    expect(await $('[role="dialog"]').$("button=Apply").getAttribute("disabled")).not.toBeNull();
+
+    await toggle("Change finish");
+    await fill("Finish", "BulkE2E Cerakote");
+    await toggle("Change condition");
+    await selectOption("Condition", "Good");
+    await browser.waitUntil(
+      async () =>
+        (await $('[role="dialog"]').getText()).includes(
+          "2 of the 4 selected records change. Unchanged: 1. Left out: 1 disposed.",
+        ),
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () =>
+        (await selectionStatus()) ===
+        "Changed Finish and 1 other field on 2 records. Left out: 1 disposed.",
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    expect(await finishes("BrowseRuger")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseMossberg")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseSig")).not.toContain("BulkE2E Cerakote");
+    // The disposed record was left as it was.
+    expect((await stored(gone)).finish).toBeNull();
+    expect((await stored(gone)).condition).toBeNull();
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    expect(await finishes("BrowseRuger")).toEqual([null]);
+    expect(await finishes("BrowseMossberg")).toEqual([null]);
+    // The record that already held the values still does.
+    expect((await stored(held)).finish).toBe("BulkE2E Cerakote");
+    expect((await stored(held)).condition).toBe("good");
+    await filter("Hide");
+    await search("");
+  });
+});
+
+describe("035 US3 - Correct What a Group of Records Are", () => {
+  type Stored = { firearmTypeId: number; actionTypeId: number | null; cartridge: string | null };
+  const stored = async (id: number) => (await invokeCommand("get_firearm", { id })) as Stored;
+
+  it("sets Type, then Action and Cartridge, and leaves a Suppressor out of the Action (035 US3-1 to US3-3)", async () => {
+    const other = await typeId("Other");
+    const rifle = await typeId("Rifle");
+    const actions = (await invokeCommand("list_action_types", {})) as {
+      actions: { id: number; name: string }[];
+    };
+    const bolt = actions.actions.find((a) => a.name === "Bolt action")!.id;
+    const make = async (model: string, firearmTypeId: number, over = {}) =>
+      (
+        (await invokeCommand("create_firearm", {
+          input: {
+            make: "BulkFix",
+            model,
+            serialNumber: `FIX-${model}`,
+            noSerialAttested: false,
+            caliber: ".30",
+            firearmTypeId,
+            status: "active",
+            ...over,
+          },
+        })) as { id: number }
+      ).id;
+    const alpha = await make("Alpha", other);
+    const bravo = await make("Bravo", other);
+    const quiet = await make("Quiet", await typeId("Suppressor"), { registrationClassId: 1 });
+
+    await goTo("Collection");
+    await search("BulkFix");
+    await (await selectionBox("BulkFix Alpha")).click();
+    await (await selectionBox("BulkFix Bravo")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    await toggle("Change type");
+    await selectOption("Type", "Rifle");
+    await browser.waitUntil(
+      async () =>
+        (await $('[role="dialog"]').getText()).includes("2 of the 2 selected records change."),
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () => (await selectionStatus()) === "Changed Type on 2 records.",
+      {
+        timeoutMsg: `the bar read "${await selectionStatus()}"`,
+      },
+    );
+    expect((await stored(alpha)).firearmTypeId).toBe(rifle);
+    expect((await stored(bravo)).firearmTypeId).toBe(rifle);
+
+    // A Suppressor has no action, so the form would refuse one: it is left out.
+    await (await selectionBox("BulkFix Alpha")).click();
+    await (await selectionBox("BulkFix Bravo")).click();
+    await (await selectionBox("BulkFix Quiet")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Edit 3 firearms");
+    await toggle("Change action");
+    await selectOption("Action", "Bolt action");
+    await toggle("Change cartridge");
+    await fill("Cartridge", ".308 Winchester");
+    await browser.waitUntil(
+      async () => {
+        const text = await $('[role="dialog"]').getText();
+        return (
+          text.includes("2 of the 3 selected records change.") &&
+          text.includes("Left out: 1 refused")
+        );
+      },
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () =>
+        (await selectionStatus()).startsWith(
+          "Changed Action and 1 other field on 2 records. Left out: 1 refused",
+        ),
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    for (const id of [alpha, bravo]) {
+      const firearm = await stored(id);
+      expect(firearm.actionTypeId).toBe(bolt);
+      expect(firearm.cartridge).toBe(".308 Winchester");
+    }
+    const suppressor = await stored(quiet);
+    expect(suppressor.actionTypeId).toBeNull();
+    expect(suppressor.cartridge).toBeNull();
     await search("");
   });
 });

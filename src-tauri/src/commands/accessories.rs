@@ -213,6 +213,18 @@ pub mod ops {
         }
     }
 
+    /// Every check a save as `input` (already normalized) goes through before
+    /// it writes; the edit form's update and 035's bulk edit both run it
+    /// (035 research.md §1).
+    pub fn check_accessory_save(
+        conn: &Connection,
+        input: &AccessoryInput,
+        stored: Option<&Accessory>,
+    ) -> Result<(), CommandError> {
+        validate(conn, input, stored)?;
+        storage_locations::check_input(conn, input.storage_location_id)
+    }
+
     /// `uid` is the record's identifier, generated when `None` (006 FR-019).
     /// Import passes the row's `record_id`, already parsed and checked unused
     /// (006 research.md §17).
@@ -339,8 +351,7 @@ pub mod ops {
         // A missing record is reported by the update below, after the
         // checks, as for a firearm.
         let stored = find_accessory(conn, id)?;
-        validate(conn, input, excuse.or(stored.as_ref()))?;
-        storage_locations::check_input(conn, input.storage_location_id)?;
+        check_accessory_save(conn, input, excuse.or(stored.as_ref()))?;
         // The row and its mount stand or fall together (006 research.md §8).
         mounts::atomically(conn, || {
             // A disposed record is in no mount (006 FR-014), and the status

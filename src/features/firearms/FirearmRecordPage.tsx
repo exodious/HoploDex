@@ -133,6 +133,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
     name: firearm ? firearmName(firearm) : "",
     onChanged: handleMediaChanged,
     valueUpdatedOn: firearm?.valueUpdatedOn ?? null,
+    estimatedValue: firearm?.estimatedValue ?? null,
     active: firearm?.status === "active",
   });
   const clearReview = review.clear;

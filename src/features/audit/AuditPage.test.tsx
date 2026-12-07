@@ -246,6 +246,35 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     expect(screen.queryByRole("button", { name: /^Undo, / })).toBeNull();
   });
 
+  it("can't mark a step's disposed record, and Next goes on (036 spec.md Edge Cases)", async () => {
+    const user = userEvent.setup();
+    renderInAudit(<AuditPage kind="firearm" />, {
+      candidates: candidatesOf(F1, F2),
+      collection: collectionOf([firearmSummary(1, { status: "disposed" }), F2]),
+    });
+    const mark = await screen.findByRole("button", { name: /^Mark verified & next, / });
+    expect(mark).toHaveAttribute("title", "A disposed record can't be marked verified");
+    await user.click(mark);
+    expect(service.markVerified).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(await screen.findByText("Firearm page 2")).toBeInTheDocument();
+  });
+
+  it("keeps the step and the Undo when the Undo fails (036 FR-010)", async () => {
+    service.restoreVerified.mockRejectedValue(
+      new CommandFailure({ code: "DB", message: "The database refused." }),
+    );
+    const user = userEvent.setup();
+    renderAudit();
+    await user.click(await screen.findByRole("button", { name: /^Mark verified & next, / }));
+    await user.click(await screen.findByRole("button", { name: /^Undo, / }));
+
+    expect(await screen.findByText("The database refused.")).toBeInTheDocument();
+    expect(screen.getByText("Firearm page 2")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Undo, Colt Alpha" })).toBeInTheDocument();
+    expect(screen.queryByText("Undone.")).toBeNull();
+  });
+
   it("passes over a record verified with its host (036 US1-5, FR-009)", async () => {
     service.markVerified.mockResolvedValue({
       verifiedOn: "2026-12-06",

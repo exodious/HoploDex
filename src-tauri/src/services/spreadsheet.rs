@@ -92,6 +92,11 @@ pub const FIREARM_COLUMNS: &[&str] = &[
 /// import spreadsheet leaves out (015 FR-003).
 pub const EXPORT_ONLY_COLUMNS: &[&str] = &["photo_filenames", "document_filenames"];
 
+/// The columns import reads and export never writes, which the blank import
+/// spreadsheet ends the firearm and accessory tables with (038 FR-001,
+/// FR-011, FR-015).
+pub const IMPORT_ONLY_COLUMNS: &[&str] = &["label"];
+
 /// The accessory table's columns, in export order
 /// (006 contracts/spreadsheet-format.md "Accessory
 /// table: columns"). Read by header on import, like the firearm table's.
@@ -175,7 +180,7 @@ pub struct RawStorageLocationRow {
 }
 
 impl RawStorageLocationRow {
-    fn from_cells(row: usize, mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells<'_>) -> Self {
         Self {
             row,
             name: cells.take("storage_location_name"),
@@ -492,6 +497,8 @@ pub struct RawImportRow {
     pub mounted_on: Option<String>,
     /// 029 FR-012.
     pub storage_location: Option<String>,
+    /// 038 FR-001: the row's `label` cell, as found.
+    pub label: Option<String>,
 }
 
 /// One raw accessory row, as [`RawImportRow`] is one raw firearm row.
@@ -527,6 +534,8 @@ pub struct RawAccessoryRow {
     pub mounted_on: Option<String>,
     /// 029 FR-012.
     pub storage_location: Option<String>,
+    /// 038 FR-001: the row's `label` cell, as found.
+    pub label: Option<String>,
 }
 
 /// One raw policy row, as [`RawImportRow`] is one raw firearm row
@@ -565,7 +574,8 @@ fn non_blank(value: &str) -> Option<String> {
 /// known column maps to `None` and its cells are ignored; a known column the
 /// file does not have reads as blank on every row.
 struct HeaderMap {
-    columns: &'static [&'static str],
+    /// The table's columns, then any import-only ones (038 FR-001).
+    columns: Vec<&'static str>,
     /// For each column of the file, its index in `columns`.
     map: Vec<Option<usize>>,
 }
@@ -583,9 +593,11 @@ impl HeaderMap {
     /// several), since one import can take several files (006 FR-022).
     fn new<'a>(
         columns: &'static [&'static str],
+        import_only: &'static [&'static str],
         headers: impl Iterator<Item = &'a str>,
         source: &str,
     ) -> Result<Self, CommandError> {
+        let columns: Vec<&'static str> = columns.iter().chain(import_only).copied().collect();
         let mut seen = vec![false; columns.len()];
         let mut map = Vec::new();
         for header in headers {
@@ -605,24 +617,24 @@ impl HeaderMap {
     }
 
     /// The row's cells by position in `columns`, blank cells as `None`.
-    fn cells(&self, cells: &[String]) -> Cells {
+    fn cells(&self, cells: &[String]) -> Cells<'_> {
         let mut by_column: Vec<Option<String>> = vec![None; self.columns.len()];
         for (cell, column) in cells.iter().zip(&self.map) {
             if let Some(column) = column {
                 by_column[*column] = non_blank(cell);
             }
         }
-        Cells { columns: self.columns, by_column }
+        Cells { columns: &self.columns, by_column }
     }
 }
 
 /// One row's cells, taken out by column name.
-struct Cells {
-    columns: &'static [&'static str],
+struct Cells<'a> {
+    columns: &'a [&'static str],
     by_column: Vec<Option<String>>,
 }
 
-impl Cells {
+impl Cells<'_> {
     fn take(&mut self, name: &str) -> Option<String> {
         let column = self.columns.iter().position(|known| *known == name).expect("a known column");
         self.by_column[column].take()
@@ -630,7 +642,7 @@ impl Cells {
 }
 
 impl RawImportRow {
-    fn from_cells(row: usize, mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells<'_>) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawImportRow {
             row,
@@ -679,12 +691,13 @@ impl RawImportRow {
             registered_to: take("registered_to"),
             mounted_on: take("mounted_on"),
             storage_location: take("storage_location"),
+            label: take("label"),
         }
     }
 }
 
 impl RawAccessoryRow {
-    fn from_cells(row: usize, mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells<'_>) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawAccessoryRow {
             row,
@@ -712,12 +725,13 @@ impl RawAccessoryRow {
             scheduled_coverage_amount: take("scheduled_coverage_amount"),
             mounted_on: take("mounted_on"),
             storage_location: take("storage_location"),
+            label: take("label"),
         }
     }
 }
 
 impl RawPolicyRow {
-    fn from_cells(row: usize, mut cells: Cells) -> Self {
+    fn from_cells(row: usize, mut cells: Cells<'_>) -> Self {
         let mut take = |name: &str| cells.take(name);
         RawPolicyRow {
             row,
@@ -1322,17 +1336,19 @@ enum Rows {
 fn start(kind: TableKind, headers: &[String], source: &str) -> Result<Rows, CommandError> {
     let header_refs = || headers.iter().map(String::as_str);
     Ok(match kind {
-        TableKind::Firearms => {
-            Rows::Firearms(HeaderMap::new(FIREARM_COLUMNS, header_refs(), source)?, Vec::new())
-        }
-        TableKind::Accessories => {
-            Rows::Accessories(HeaderMap::new(ACCESSORY_COLUMNS, header_refs(), source)?, Vec::new())
-        }
+        TableKind::Firearms => Rows::Firearms(
+            HeaderMap::new(FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS, header_refs(), source)?,
+            Vec::new(),
+        ),
+        TableKind::Accessories => Rows::Accessories(
+            HeaderMap::new(ACCESSORY_COLUMNS, IMPORT_ONLY_COLUMNS, header_refs(), source)?,
+            Vec::new(),
+        ),
         TableKind::Policies => {
-            Rows::Policies(HeaderMap::new(POLICY_COLUMNS, header_refs(), source)?, Vec::new())
+            Rows::Policies(HeaderMap::new(POLICY_COLUMNS, &[], header_refs(), source)?, Vec::new())
         }
         TableKind::StorageLocations => Rows::StorageLocations(
-            HeaderMap::new(STORAGE_LOCATION_COLUMNS, header_refs(), source)?,
+            HeaderMap::new(STORAGE_LOCATION_COLUMNS, &[], header_refs(), source)?,
             Vec::new(),
         ),
     })

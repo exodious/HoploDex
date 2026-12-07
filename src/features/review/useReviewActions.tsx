@@ -24,6 +24,7 @@ export interface ReviewActionsArgs {
   onChanged: () => Promise<void> | void;
   /** The dates as the page shows them now. */
   valueUpdatedOn: string | null;
+  estimatedValue: number | null;
   /** Both actions are offered only while the record is active. */
   active: boolean;
 }
@@ -51,6 +52,7 @@ export function useReviewActions({
   name,
   onChanged,
   valueUpdatedOn,
+  estimatedValue,
   active,
 }: ReviewActionsArgs): ReviewActions {
   const scope = useSessionScope();
@@ -65,7 +67,11 @@ export function useReviewActions({
     changes: VerifiedChange[];
     verifiedOn: string;
   } | null>(null);
-  const [value, setValue] = useState<{ previous: string | null; updatedOn: string } | null>(null);
+  const [value, setValue] = useState<{
+    previous: string | null;
+    updatedOn: string;
+    amount: number | null;
+  } | null>(null);
   const shownVerified = verified?.changes.every(
     ({ record: r }) =>
       (r.kind === "firearm" ? firearmsById : accessoriesById).get(r.id)?.verifiedOn ===
@@ -73,7 +79,9 @@ export function useReviewActions({
   )
     ? verified
     : null;
-  const shownValue = value?.updatedOn === valueUpdatedOn ? value : null;
+  // The amount too: a new amount set the same day keeps the same date.
+  const shownValue =
+    value?.updatedOn === valueUpdatedOn && value.amount === estimatedValue ? value : null;
   const markButton = useRef<HTMLButtonElement>(null);
   const stillButton = useRef<HTMLButtonElement>(null);
   const verifiedRevert = useRef<HTMLButtonElement>(null);
@@ -137,7 +145,11 @@ export function useReviewActions({
     run(async () => {
       const out = await confirmValue(scope, record);
       refocus.current = valueRevert;
-      setValue({ previous: valueUpdatedOn, updatedOn: out.valueUpdatedOn });
+      setValue({
+        previous: valueUpdatedOn,
+        updatedOn: out.valueUpdatedOn,
+        amount: estimatedValue,
+      });
       await onChanged();
       notify(`Marked the value of ${name} as still current.`);
     }, `The value of ${name} couldn't be marked as current.`);

@@ -129,6 +129,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
       : "",
     onChanged: handleMediaChanged,
     valueUpdatedOn: accessory?.valueUpdatedOn ?? null,
+    estimatedValue: accessory?.estimatedValue ?? null,
     active: accessory?.status === "active",
   });
   const clearReview = review.clear;
