@@ -1333,10 +1333,11 @@ describe("023 US6 - Dates Travel With the Spreadsheet", () => {
 
 /** Opens the Import dialog on "Another HoploDex database" and opens the one
  * listed first (the newest), answering its passphrase in the native dialog. */
-async function openOtherDatabase() {
+async function openOtherDatabase(name?: string) {
   await clickButton("Import");
   await clickEl('input[type="radio"][value="database"]');
   await $(".hd-restore-backups").waitForExist();
+  if (name) await clickEl(`label*=${name}`);
   answerPassphrase(E2E_PASSPHRASE);
   await clickButton("Open");
   await $(".hd-checklist").waitForExist({
@@ -1555,7 +1556,8 @@ describe("037 US1 - Export the collection to a new database", () => {
     expect(await listedNames()).toContain("LaRue PredatAR");
 
     // The new one is listed, opens with the passphrase chosen, and holds the same record.
-    await openOtherDatabase();
+    // Never opened, it comes last in the list, so it is picked by name (037 FR-012).
+    await openOtherDatabase("Exported copy");
     expect((await checklistRows()).join("; ")).toContain("LaRue PredatAR | false");
     expect(await $(".hd-checklist").getText()).toContain("Already here");
     await clickButton("Cancel");
