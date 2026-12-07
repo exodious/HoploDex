@@ -166,7 +166,7 @@ The folder is full, the user cancels the passphrase dialog, the database locks, 
 
 **Safety, locking, performance**
 
-- **FR-013**: The new database MUST be made whole or not at all. A refusal, a failure, a cancel, a lock, a close, a switch, a sleep or a full disk MUST leave no file (the partly made one is removed, securely as a deleted database is); a lock, close, switch or sleep ends the export as 031 FR-029 says, and unlocking never resumes it.
+- **FR-013**: The new database MUST be made whole or not at all. A refusal, a failure, a cancel, a lock, a close, a switch, a sleep or a full disk MUST leave no file (the partly made one is removed, securely as a deleted database is, except that when the app exits the overwrite is cut short and the file removed, as 003 FR-037 does); a lock, close, switch or sleep ends the export as 031 FR-029 says, and unlocking never resumes it.
 - **FR-014**: Whether the folder has room for the copy MUST be checked before the new file is written, with the usual disk-full refusal (the existing check for creating a database and for the spreadsheet export), and a write that runs out of room later is handled as FR-013 says.
 - **FR-015**: The export MUST NOT block the window, MUST show progress when it can take over a second, MUST NOT count as idle time (003 FR-034), and MUST be stopped safely by a lock or sleep (FR-013). A collection of 10,000 firearms and 10,000 accessories MUST stay exportable (constitution IV).
 - **FR-016**: A log line MUST hold nothing from a record, nothing of the new database's name or path beyond its shape, and no passphrase (013 FR-016).

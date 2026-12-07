@@ -9,6 +9,7 @@ use crate::support::TestDb;
 
 use std::cell::{Cell, RefCell};
 use std::fs;
+use std::io::Read;
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::thread;
@@ -577,4 +578,69 @@ fn a_stop_is_honored_while_the_records_are_planned() {
     assert_eq!(err.code, "OPERATION_STOPPED");
     assert_eq!(told.get(), 0, "no record was started");
     assert_eq!(count(&target.conn, "firearms"), 0);
+}
+
+// 037 FR-013: a quit or the OS ending the app overwrites only the first chunk of
+// an unfinished file and returns once it is removed; a lock overwrites all of it.
+#[test]
+fn an_exit_cuts_the_overwrite_short_and_waits_for_the_removal() {
+    type End = fn(&Session, &MachineSettings);
+    const CHUNK: usize = 1024 * 1024;
+    let ends: [(&str, bool, End); 3] = [
+        ("quit", true, |s, m| lifecycle::quit(s, m)),
+        ("OS shutdown", true, |s, m| lifecycle::will_shut_down(s, m)),
+        ("lock", false, |s, m| {
+            lifecycle::lock(s, s.current_id(), m, CloseReason::LockedByUser, None).unwrap();
+        }),
+    ];
+    for (what, exits, end) in ends {
+        let world = World::new();
+        world
+            .session
+            .write(world.id(), |conn| {
+                let colt = seed::firearm(conn, "Colt", "Python", "1");
+                hoplodex_lib::commands::documents::ops::add_document(
+                    conn,
+                    hoplodex_lib::models::record::DocumentOwner::from(RecordRef::Firearm(colt)),
+                    &vec![b'a'; 3 * CHUNK],
+                    "manual.txt",
+                )
+                .unwrap();
+                Ok(())
+            })
+            .unwrap();
+        let folder = world.dir.path().join("Exports");
+        let path = folder.join("Part.hoplodex");
+        let wanted = input(&world, &folder, "Part", "all");
+        let script = Scripted::answering([Some((NEW_PASSPHRASE, None))]);
+        let part = RefCell::new(None);
+        let ending = RefCell::new(None);
+
+        // Once the records are committed, so the file holds them.
+        export(&world, &wanted, &script, &|done, total| {
+            if done < total {
+                return;
+            }
+            *part.borrow_mut() = Some(fs::File::open(&path).unwrap());
+            let (session, machine) = (world.session.clone(), Arc::clone(&world.machine));
+            let path = path.clone();
+            *ending.borrow_mut() = Some(thread::spawn(move || {
+                end(&session, &machine);
+                !path.exists()
+            }));
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while !world.session.operations().is_canceled() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(5));
+            }
+        })
+        .unwrap_err();
+        let gone = ending.take().expect("the copy ran").join().unwrap();
+
+        let mut left = Vec::new();
+        part.take().unwrap().read_to_end(&mut left).unwrap();
+        assert!(gone, "{what}: returned with the file still there");
+        assert!(left.len() > 2 * CHUNK, "{what}: {}", left.len());
+        assert!(left[..CHUNK].iter().all(|&b| b == 0), "{what}");
+        assert_eq!(left[CHUNK..].iter().any(|&b| b != 0), exits, "{what}");
+    }
 }

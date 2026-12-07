@@ -205,5 +205,7 @@ waiting for the copy. Lifecycle paths signal that before anything that waits for
 session. The copy's errors name the new file and never mark the open database's storage
 lost. The new database never becomes the open one: its open marker is cleared, it is
 listed in the recent databases below the open one with no passphrase saved, and the
-connection is dropped. Any stop or failure removes the file and what SQLite keeps beside it. See
+connection is dropped. Any stop or failure removes the file and what SQLite keeps beside it,
+overwritten first. As the app exits (a quit, or the OS ending it) only each file's first
+chunk is overwritten, and the exit waits for the removal. See
 [specs/037-export-database/research.md](../../specs/037-export-database/research.md).

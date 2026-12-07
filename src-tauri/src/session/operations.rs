@@ -45,6 +45,8 @@ pub struct Operations {
     running: Mutex<Option<Arc<Running>>>,
     /// Signaled whenever an operation ends.
     ended: Condvar,
+    /// A quit or the OS ending the app: the process exits soon.
+    exiting: AtomicBool,
 }
 
 /// An operation asked to stop, as the stopper sees it (003 FR-037): what it
@@ -121,6 +123,11 @@ impl OperationGuard<'_> {
         self.running.user_stoppable.store(stoppable, Ordering::SeqCst);
     }
 
+    /// Whether the app is about to exit ([`Operations::set_exiting`]).
+    pub fn is_app_exiting(&self) -> bool {
+        self.operations.exiting.load(Ordering::SeqCst)
+    }
+
     /// A lock, close, quit or sleep stops it from now on (037 FR-013).
     pub fn set_stops_with_session(&self) {
         self.running.stops_with_session.store(true, Ordering::SeqCst);
@@ -193,6 +200,11 @@ impl Operations {
         });
         *running = Some(Arc::clone(&registered));
         Ok(OperationGuard { operations: self, running: registered })
+    }
+
+    /// The app is about to exit, so what still runs has to be brief.
+    pub fn set_exiting(&self) {
+        self.exiting.store(true, Ordering::SeqCst);
     }
 
     pub fn is_running(&self) -> bool {

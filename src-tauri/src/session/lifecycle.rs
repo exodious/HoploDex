@@ -191,6 +191,7 @@ fn locked_meanwhile(reason: CloseReason) -> CommandError {
 /// the open database is closed as a quit. The caller exits the application.
 pub fn quit(session: &Session, machine: &MachineSettings) {
     session.drop_awaiting_upgrade();
+    session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
     if session.is_open() {
@@ -201,6 +202,15 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     // its own thread, from an eviction or a lock; the exit that follows must
     // not cut it short (031 FR-029).
     session.wait_restore_drops(IMMEDIATE_WAIT);
+    wait_export_removed(session);
+}
+
+/// The exit that follows must not cut short the removal of a part-made export,
+/// which a lock before it may have started (037 FR-013).
+fn wait_export_removed(session: &Session) {
+    if let Some(export) = session.operations().stop_with_session() {
+        session.operations().wait_ended(&export, IMMEDIATE_WAIT);
+    }
 }
 
 /// Wraps a freshly opened connection for the session, warms what the first
@@ -753,7 +763,9 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.prompts().dismiss_all();
     session.drop_backup_check();
     session.close_restore_sources("closed");
+    session.operations().set_exiting();
     close_immediate(session, machine, CloseReason::Shutdown);
+    wait_export_removed(session);
 }
 
 /// One tick of the idle lock (003 FR-034, research.md §15): locks once the idle

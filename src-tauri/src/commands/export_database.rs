@@ -57,6 +57,7 @@ struct ProgressPayload {
 }
 
 pub mod ops {
+    use std::cell::Cell;
     use std::fs;
     use std::path::{Path, PathBuf};
 
@@ -72,19 +73,20 @@ pub mod ops {
     use crate::services::machine_settings::MachineSettings;
     use crate::services::passphrase::new_passphrase_problem;
     use crate::services::passphrase_dialog::{self, Asked, Field, Request, Retry, Shape, Step};
-    use crate::services::secure_delete;
+    use crate::services::secure_delete::{self, WipeControl};
     use crate::session::operations::OperationGuard;
     use crate::session::{Session, SessionId};
 
     /// The new file while it is being made: removed, with anything SQLite
     /// kept beside it, unless the export finished (037 FR-013).
-    struct NewFile {
+    struct NewFile<'a> {
+        operation: &'a OperationGuard<'a>,
         path: PathBuf,
         conn: Option<Connection>,
         keep: bool,
     }
 
-    impl Drop for NewFile {
+    impl Drop for NewFile<'_> {
         fn drop(&mut self) {
             drop(self.conn.take());
             if self.keep {
@@ -94,9 +96,15 @@ pub mod ops {
                 let mut name = self.path.clone().into_os_string();
                 name.push(suffix);
                 let name = PathBuf::from(name);
-                // Overwritten first, as a deleted database is (037 FR-013); a
-                // file another program holds open is unlinked instead.
-                if secure_delete::secure_delete_file(&name).is_err() {
+                // Overwritten first, as a deleted database is, but only its
+                // first chunk once the app is exiting; a file another program
+                // holds open is unlinked instead (037 FR-013).
+                let first = Cell::new(true);
+                let cut_short = || !first.replace(false) && self.operation.is_app_exiting();
+                let control = WipeControl { progress: None, cancel: Some(&cut_short) };
+                if secure_delete::secure_delete_whole_file(&name, control).is_err()
+                    && secure_delete::secure_delete_file(&name).is_err()
+                {
                     let _ = fs::remove_file(&name);
                 }
             }
@@ -206,7 +214,8 @@ pub mod ops {
         };
         // Declared after `operation`, so a half-made file goes before the
         // operation ends and a close waiting on it never runs ahead.
-        let mut new_file = NewFile { path: path.clone(), conn: Some(conn), keep: false };
+        let mut new_file =
+            NewFile { operation: &operation, path: path.clone(), conn: Some(conn), keep: false };
         let target = new_file.conn.as_ref().expect("just made");
         let open_path = session.open_path().unwrap_or_default();
 
