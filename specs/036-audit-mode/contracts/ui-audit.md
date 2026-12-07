@@ -22,6 +22,8 @@ Under the top bar, in the main area:
    - **Close** (ghost, small).
    - Below, a status line:
      - before a press, for a record with mounted records: "Marking it verified also marks 2 records mounted on it." (the description of **Mark verified & next**);
+
+       _Amended 2026-12-06: shown only until the step's record has been marked in the run, by the bar or by its page's own **Mark verified**, and again once an Undo or revert takes that mark back (#364 follow-up)._
      - after one, in a polite `role="status"` region: "Marked <name> verified." or "Marked <name> verified, with 2 records mounted on it." with **Undo** (secondary, small, `revert`; named "Undo, <name>", and absent once a date it would put back has changed); then "Undone." **Mark verified & next** is named "Mark verified & next, <step's name>". The summary shows the same text and **Undo**
 2. The record page for the step, exactly as opened from the list, its back link labelled "Collection" or "Accessories" and acting as **Close**.
 

@@ -409,6 +409,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
             .getBoundingClientRect();
           return {
             innerWidth: window.innerWidth,
+            // What the stylesheet's breakpoint sees: WebKit on macOS leaves a
+            // space-taking scrollbar out of it, though innerWidth counts it.
+            fullBarWidth: window.matchMedia("(min-width: 1200px)").matches,
             pageWidth: document.documentElement.scrollWidth,
             barWidth: inner.scrollWidth,
             barClient: inner.clientWidth,
@@ -419,9 +422,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
         });
         if (
           fit.pageWidth > fit.innerWidth ||
-          // The default window keeps the full bar where it gets 1200 CSS px
-          // (on macOS and Windows the frame leaves it less).
-          (fit.innerWidth >= 1200 && fit.wordmark === "none") ||
+          // The default window keeps the full bar where the page gets 1200 CSS
+          // px (a frame or a scrollbar can leave it less).
+          (fit.fullBarWidth && fit.wordmark === "none") ||
           fit.barWidth > fit.barClient ||
           fit.toggleWidth === 0 ||
           fit.toggleRight > fit.innerWidth
