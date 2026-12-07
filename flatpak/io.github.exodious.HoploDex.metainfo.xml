@@ -60,6 +60,26 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.3.0" date="2026-12-07">
+      <description>
+        <p>New:</p>
+        <ul>
+          <li>Audit mode, to verify every item in turn, with undo for Mark verified and Still current.</li>
+          <li>Edit many records at once from the selection bar.</li>
+          <li>Export records to a new HoploDex database.</li>
+          <li>Zoom in and out inside the app, up to 200%.</li>
+          <li>Filter the collection, accessories and policies by whether they have documents.</li>
+          <li>Import rows that are linked to each other by a label, with no record ID.</li>
+        </ul>
+        <p>Fixes and security hardening:</p>
+        <ul>
+          <li>Pages widen with the window, and the top bar fits narrower windows.</li>
+          <li>Dialogs and the PDF preview stay in place under larger text.</li>
+          <li>Unsaved input is kept at a GNOME log out in the Flatpak too.</li>
+          <li>Import problems are reported at the row your spreadsheet shows.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.2.0" date="2026-12-04">
       <description>
         <p>New:</p>
