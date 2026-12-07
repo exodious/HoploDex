@@ -23,26 +23,18 @@
   cursor: default;
 }
 
-/* A location's name is its row's header, which `.hd-table th` styles as a
-   column heading (#358): here it reads like the cells beside it. */
-.hd-locations tbody th {
-  position: static;
+/* The buttons get a wider column than the rest, and wrap in it rather than
+   overlap the coverage beside it, as in the smallest window. */
+.hd-locations th.hd-col--actions {
+  width: 23%;
+}
+
+.hd-locations__actions .hd-button {
   height: auto;
-  padding-block: 10px;
-  font: inherit;
-  letter-spacing: normal;
-  text-transform: none;
-  color: inherit;
-  background: none;
-  overflow-wrap: anywhere;
-}
-
-.hd-locations .hd-row--disposed th {
-  color: var(--ink-2);
-}
-
-.hd-locations tbody tr:last-child th {
-  border-bottom: 0;
+  min-height: 32px;
+  padding-block: 4px;
+  line-height: 1.25;
+  white-space: normal;
 }
 
 .hd-checklist {

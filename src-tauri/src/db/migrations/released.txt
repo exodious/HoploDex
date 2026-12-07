@@ -14,3 +14,4 @@ tests/fixtures/releases/0.1.1.hoplodex 704de6bb622711c3ea865c13f5fc2ba28ba468185
 0010_storage_locations 58a286c51ac90bb64aaa07aee09d0cc0e6727c98db75c9bd487dc33e3578dcd4 0.2.0
 0011_photo_list_indexes e2ca451ddbad7dc6caa8146d68571b39df233485fa639ed70df828e62cdc863c 0.2.0
 tests/fixtures/releases/0.2.0.hoplodex 5f8bccfd9a565903fd29e32a92e51e03d6aa6d314fb994cec044e1b4e6dc113b 0.2.0
+tests/fixtures/releases/0.3.0.hoplodex 50146ad7d6d42226c6cf94780c47ad87d8bb119b185c5fdccd77966039f07aa8 0.3.0

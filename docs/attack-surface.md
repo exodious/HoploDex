@@ -181,7 +181,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     a list of 1 to `review::MAX_RECORDS` records, each checked to exist before any is changed,
     and a list of fields of a closed set of 14, each named at most once, with an unknown field or a value of the wrong type refused when the request is read?
     Does each value get the edit form's checks (`check_firearm_save`, `check_accessory_save`: lengths, dates, the type's fields, the action list, identity),
-    does a write set only the ticked columns and `updated_at`,
+    does a write set only the ticked columns, what a changed Type clears (an Action the new type doesn't use or allow,
+    a Barrel length or Capacity it doesn't use) and `updated_at`,
     and does `restore_bulk_edit` write only columns of that closed set back, to records it has checked exist and that are named once, after the same form checks on the values the page sends, so that a compromised page can do no more with it than with the forms?
     Does `preview_bulk_edit` write nothing, since it runs the same pass in a savepoint it rolls back?
     Is no value, name or count ever put in a log line?
@@ -236,7 +237,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -402,8 +403,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     or let the page tell from the answer whether a file or link exists?
     Does the spelling check miss a form Windows treats as a server or device path,
     or a spelling macOS or Linux resolves into an automounted folder?
-  - An export to a folder that may be on another computer (a blank import spreadsheet,
-    which holds nothing of the collection, asks nothing; 015 FR-008) (`disk_space::is_on_network`:
+  - A spreadsheet export to a folder that may be on another computer (a blank import spreadsheet,
+    which holds nothing of the collection, asks nothing; 015 FR-008;
+    nor does an export to a new database, which writes only an encrypted file, 037) (`disk_space::is_on_network`:
     a UNC path or mapped drive on Windows, an NFS, SMB, AFS, Ceph, Coda or 9P mount or any FUSE mount (gvfs, kio-fuse,
     sshfs, the Flatpak document portal) on Linux,
     a volume not marked local on macOS) asks first in `services::consent`'s native dialog,
@@ -423,7 +425,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     taken once), `open_import_source` (032:
     a path only from the recent list or the user's own pick of kind `ImportDatabase`, taken once), `check_backup`,
     `restore_backup`, and for the dropped or picked location they use, `export_collection`, `save_import_template`,
-    `import_collection`, `add_photo_from_path` and `add_document_from_path`):
+    `export_to_new_database` (037, with the file name the page gives), `import_collection`, `add_photo_from_path`
+    and `add_document_from_path`):
     does it accept only what its purpose needs (absolute; an existing directory or a regular file)?
     Where it writes, does it create exclusively and follow no symlink or reparse point?
   - Is a target the web view names authorized before it is replaced or removed (#62)?
@@ -515,11 +518,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     at most `MAX_POLICY_LOCATIONS` (100) locations on a policy, and a mounted record taking its host's location?
     Does a row that fails leave nothing behind, a location it created included (`Batch::import_row`'s savepoint)?
     Does an import take at most four files, one table each, and a header naming `storage_location_name` is the fourth?
-  - Export: the documents leave the database too (025); does the Export dialog's note say so wherever it names photos?
-  - Export: what leaves the database includes policy numbers and the insurer's and agent's contacts when the export holds a policy
+  - A spreadsheet export: the documents leave the database too (025); does the Export dialog's note say so wherever it names photos?
+  - A spreadsheet export: what leaves the database includes policy numbers and the insurer's and agent's contacts when the export holds a policy
     (016); does the Export dialog's note name them whenever, and only when,
     it does (`get_export_scope`'s `policyCount`), and the storage locations' names and notes whenever, and only when,
     it holds one (`includesStorageLocations`, 029)?
+    An export to a new database (037) shows its own note instead, which says the copy is encrypted:
+    does it write nothing unencrypted?
     A compromised web view can store any text in a field, and an attached file's name reaches the export,
     so an exported cell must open as text in the user's spreadsheet tool.
     Are CSV cells guarded against formula injection (`FORMULA_TRIGGERS` and `protect_csv_cell` in `spreadsheet.rs`),
@@ -617,7 +622,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## plaintext-lifetime: secure deletion, locking and what outlives a session
 
-- **Code:** `src-tauri/src/services/restore/**`; `src-tauri/src/services/import_db/**`; `src-tauri/src/services/export_db.rs`; `src-tauri/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/src/session/mod.rs` (`close_restore_sources`); `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/src/db/migrations/0006_review_dates.sql` and `src-tauri/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/models/appearance.rs`; `src-tauri/src/session/lifecycle.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/session/clock.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src/features/session/**`; `src/components/Toast.tsx`
+- **Code:** `src-tauri/src/services/restore/**`; `src-tauri/src/services/import_db/**`; `src-tauri/src/services/export_db.rs`; `src-tauri/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/src/session/mod.rs` (`close_restore_sources`); `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/src/db/migrations/0006_review_dates.sql` and `src-tauri/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/models/appearance.rs`; `src-tauri/src/session/lifecycle.rs`; `src-tauri/src/session/operations.rs` (`stop_with_session`, `set_exiting`); `src-tauri/src/session/idle.rs`; `src-tauri/src/session/clock.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src/features/session/**`; `src/components/Toast.tsx`
 - **Ask:**
   - Is a deleted record's text gone from the file,
     the search indexes and the journal (`src-tauri/tests/deletion_wipe_test.rs`)?
@@ -684,7 +689,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     The main window is incognito (code scanning alert `plaintext-lifetime/cwe-922`):
     no localStorage, IndexedDB, cookies or cache on disk (WebKitGTK's ephemeral context,
     WKWebView's non-persistent store, WebView2's InPrivate profile), so the page's only preferences, its color mode,
-    layout and the slideshow's two options (030), are in `machine.json` (`set_appearance`).
+    layout and the slideshow's two options (030), are in `machine.json` (`set_appearance`), beside the window's zoom (033, `zoom`).
     Its folder (`main-webview`) is securely deleted at every start (`main.rs`), with what earlier versions kept there:
     web storage, and WebView2's general autofill in `Web Data` (off since code scanning alert 109).
     `e2e/specs/databases.e2e.ts` checks that a typed serial number, also put in localStorage and IndexedDB,
@@ -908,7 +913,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## untrusted-images: photos
 
-- **Code:** `src-tauri/src/models/photo.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, 031, 032); `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
+- **Code:** `src-tauri/src/models/photo.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, or into an exported one, 031, 032, 037); `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
 - **Ask:**
   - JPEG and PNG are decoded in the app's own process, unconfined (`models/photo.rs`,
     and `image` in `src-tauri/Cargo.toml`), with the `image` crate's 512 MiB budget for the decoded pixels,
@@ -940,8 +945,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     30 MiB) and its owner's 1 GiB total (a firearm's or an accessory's photos and documents together,
     a policy's documents alone: `require_total_room`,
     019 research.md §3) from the opened file's size before any of it is read, on every path (a drop's path,
-    the picker's bytes, and `apply_restore`'s copy from a backup, 031, and `apply_import`'s copy from another database,
-    032, through the same `apply_with`,
+    the picker's bytes, and `apply_restore`'s copy from a backup, 031, `apply_import`'s copy from another database,
+    032, and `export_to_new_database`'s copy into the new one, 037, through the same `apply_with`,
     which holds each photo and document to the same caps and does not decode or classify it again),
     and is the read bounded at the size admitted (`services::attachments::read_attachment_file`)?
     Is a photo's type taken from its first bytes, not its name,
@@ -1161,7 +1166,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## shipped-build: what only test and E2E builds may contain
 
-- **Code:** `src-tauri/Cargo.toml` (`[features]`, `[patch.crates-io]`); `src-tauri/build.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/chooser.rs` (`E2eChooser`); `src-tauri/src/services/disk_space.rs` (`HOPLODEX_E2E_NETWORK_FOLDER`); `src-tauri/src/services/consent.rs` (`E2eConsent`); `src-tauri/src/commands/documents.rs` (`E2eOpener`, and the `app_opener` cfg `build.rs` sets); `src-tauri/src/services/passphrase_dialog/e2e.rs` (`E2eDialog`); `src-tauri/src/services/preview/availability.rs` (`HOPLODEX_E2E_PDF_PREVIEW`); `src-tauri/src/session/upgrade.rs` (`phase_wait`); `src-tauri/src/services/backups.rs` (`e2e_hold`, `HOPLODEX_E2E_COPY_DELAY_MS`); `src-tauri/src/main.rs` (the `e2e`-only `tauri://drag-drop` listener, which hands the specs' drops to `drops::record`, the `e2e`-only `e2e-emit` capability, which grants the page `core:event:allow-emit`, the `e2e`-only `e2e-pinch` listener, which pinches the main web view on every OS through `pinch::pinch`, and the `cfg` that picks `E2eChooser` or `native_chooser`'s `SandboxChooser` or `NativeChooser`); `src-tauri/vendor/**`; `scripts/check-no-webdriver.mjs`; `scripts/check-package.mjs`; `scripts/build-appimage.sh`
+- **Code:** `src-tauri/Cargo.toml` (`[features]`, `[patch.crates-io]`); `src-tauri/build.rs`; `src-tauri/src/db/cipher.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/chooser.rs` (`E2eChooser`); `src-tauri/src/services/disk_space.rs` (`HOPLODEX_E2E_NETWORK_FOLDER`); `src-tauri/src/services/consent.rs` (`E2eConsent`); `src-tauri/src/commands/documents.rs` (`E2eOpener`, and the `app_opener` cfg `build.rs` sets); `src-tauri/src/services/passphrase_dialog/e2e.rs` (`E2eDialog`); `src-tauri/src/services/preview/availability.rs` (`HOPLODEX_E2E_PDF_PREVIEW`); `src-tauri/src/pinch.rs` (`pinch`); `src-tauri/src/session/upgrade.rs` (`phase_wait`); `src-tauri/src/services/backups.rs` (`e2e_hold`, `HOPLODEX_E2E_COPY_DELAY_MS`); `src-tauri/src/main.rs` (the `e2e`-only `tauri://drag-drop` listener, which hands the specs' drops to `drops::record`, the `e2e`-only `e2e-emit` capability, which grants the page `core:event:allow-emit`, the `e2e`-only `e2e-pinch` listener, which pinches the main web view on every OS through `pinch::pinch`, and the `cfg` that picks `E2eChooser` or `native_chooser`'s `SandboxChooser` or `NativeChooser`); `src-tauri/vendor/**`; `scripts/check-no-webdriver.mjs`; `scripts/check-package.mjs`; `scripts/build-appimage.sh`
 - **Ask:**
   - Is `e2e` still the only thing that brings `tauri-plugin-wdio-webdriver` (`cargo tree`)?
     `flatpak-check` and `keychain-check` (the E2E build with the OS keyring, for the real-keychain journey) imply it.
@@ -1294,7 +1299,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     on `main` (the one branch CodeQL analyzes), as the newest review there,
     with the commit still `main`'s head and no critical or high code scanning or Dependabot alert open?
     Does `ci.yml`'s `release` input change only what `docs/development/ci.md` says (the E2E profile, macOS E2E counting,
-    both Flatpak checks, keeping the packages)?
+    with one retry of a failed spec file, both Flatpak checks, keeping the packages)?
     Do a pull request's own `pr-packages-*` uploads (7 days, unsigned,
     so someone can try a change before merging) stay separate from the release's `packages-*` artifacts,
     so the draft job can never take one, and hold nothing but what the package jobs built?
