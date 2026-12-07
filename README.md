@@ -19,8 +19,8 @@ Record every firearm and accessory with its photos, papers and value, and see
 what your insurance covers. It all stays on your computer, encrypted with your
 passphrase.
 
-- **Your whole collection:** search it, sort and group it, see what it's worth,
-  and watch its photos as a slideshow.
+- **Your whole collection:** search, sort, filter and group it, see what it's
+  worth and where it's kept, audit it, and watch its photos as a slideshow.
 - **Insurance:** spot anything uninsured, under-insured or about to expire, and
   keep each policy's documents with it.
 - **Paperwork:** photos and documents (PDF, TIFF, Word, Excel and more) with
@@ -101,6 +101,12 @@ See [DEVELOPMENT.md](DEVELOPMENT.md) for the development container,
 prerequisites, and how to build, test, lint, take screenshots and run the
 app against a seeded human-testing collection.
 
+## Found a bug?
+
+Please [open an issue](https://github.com/exodious/HoploDex/issues/new). Bug
+reports are very welcome, though HoploDex isn't accepting code contributions.
+Report security problems privately instead, as [SECURITY.md](SECURITY.md) says.
+
 ## License
 
 Copyright (C) 2026 exodious and the HoploDex contributors
@@ -123,9 +129,6 @@ convey the resulting work.
 
 The copy of this permission that the build's notices read is
 [licenses/additional-permission.txt](licenses/additional-permission.txt).
-
-Contributions are accepted under this license, with this additional
-permission.
 
 The notices for the third-party components in each build are in that build's
 `NOTICES.txt` and in About HoploDex.

@@ -928,6 +928,16 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await $('[role="dialog"]').waitForExist({ reverse: true });
     expect(await locationRow("LocHome")).toContain("Main safe");
     expect(await locationRow("LocCabin")).toContain("Nothing kept here");
+    // #358: a row header reads like the cells beside it, not like a column
+    // heading, and the last row's leaves no line under the table.
+    expect(
+      await browser.execute(() => {
+        const last = getComputedStyle(
+          document.querySelector(".hd-locations tbody tr:last-child th")!,
+        );
+        return [last.textTransform, last.borderBottomWidth];
+      }),
+    ).toEqual(["none", "0px"]);
 
     await clickButton("Add storage location");
     await $('[role="dialog"]').waitForExist();

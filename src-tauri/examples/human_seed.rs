@@ -301,7 +301,10 @@ pub fn seed_sandbox(
     pending_from: Option<&str>,
     fixed_times: bool,
 ) -> SandboxPaths {
-    seed_sandbox_with(dir, pending_from, fixed_times, |main| seed(main, extra, Images::Photos))
+    seed_sandbox_with(dir, pending_from, fixed_times, |main| {
+        seed(main, extra, Images::Photos);
+        seed_review_dates(main);
+    })
 }
 
 /// [`seed_sandbox`], with `seed_main` filling "Main collection" (the full
@@ -377,7 +380,6 @@ pub fn seed_sandbox_with(
         "creating the main database",
     );
     seed_main(&main);
-    seed_review_dates(&main);
     must(
         main.execute(
             "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3,

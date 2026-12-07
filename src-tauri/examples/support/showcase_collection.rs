@@ -9,21 +9,21 @@
 //!   `tests/human_seed_coverage_test.rs`);
 //! - handguns, rifles, a shotgun and a suppressor, so the collection's first
 //!   screen mixes them;
-//! - the policies' dates are fixed, so no screen depends on the day: two run
-//!   until the end of 2028 and one ended in 2024, which leaves one firearm
-//!   under-insured and one uninsured. From December 2028 the in-force pair
-//!   is "expiring", and the showcase spec refuses to shoot until these dates
-//!   move on.
+//! - the policies', value and verification dates are fixed, so no screen
+//!   depends on the day, until the values turn stale or the policies expire:
+//!   then the showcase spec refuses to shoot until these dates move on.
 
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
+use hoplodex_lib::commands::storage_locations::ops as location_ops;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{AcquisitionType, Condition, FirearmInput};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::storage_location::StorageLocationInput;
 use rusqlite::Connection;
 
 use super::main_collection::*;
@@ -33,37 +33,53 @@ use super::main_collection::*;
 const IN_FORCE: (&str, &str) = ("2026-01-01", "2028-12-31");
 /// The rider that ended, for good: its firearm is uninsured.
 const ENDED: (&str, &str) = ("2024-01-01", "2024-12-31");
+/// When values were last updated and records last verified: fixed, so the
+/// record pages read the same on any day. A year after VALUED the Insurance
+/// page calls the values stale, and the showcase spec refuses to shoot.
+const VALUED: &str = "2026-11-14";
+const VERIFIED: &str = "2025-10-04";
 
 /// Seeds the showcase collection into `conn`, a new database.
 pub fn seed_showcase(conn: &Connection) {
-    let policy = |name: &str, number: &str, limit: Option<i64>, (start, end): (&str, &str)| {
-        let input = InsurancePolicyInput {
-            name: name.into(),
-            policy_number: number.into(),
-            insurance_company: if limit.is_some() {
-                "Cascade Mutual"
-            } else {
-                "Heritage Fine Arts"
-            }
-            .into(),
-            company_contact: text("1-800-555-0142"),
-            agent_name: text("Pat Alvarez"),
-            agent_contact: text("pat.alvarez@example.com"),
-            notes: None,
-            blanket_coverage_limit: limit,
-            limit_per_record: limit,
-            mounted_accessories_share_limit: limit.map(|_| false),
-            covers_unattached_accessories: limit.map(|_| true),
-            covers_every_storage_location: limit.map(|_| true),
-            storage_location_ids: Vec::new(),
-            effective_start_date: start.into(),
-            effective_end_date: end.into(),
-        };
-        must(insurance_ops::create_policy(conn, &input), name).id
+    let location = |name: &str, notes: &str| {
+        let input = StorageLocationInput { name: name.into(), notes: text(notes) };
+        must(location_ops::create_storage_location(conn, &input), name).id
     };
-    let collector = policy("Collector Schedule", "CS-771204", None, IN_FORCE);
-    policy("Homeowners Blanket", "HB-2026-90311", Some(10_000), IN_FORCE);
-    let rider = policy("Range Bag Rider", "RB-30918", None, ENDED);
+    let safe = location("Home safe", "Bedroom closet");
+    let den = location("Display case", "Den");
+    let cabin = location("Cabin", "Locker by the back door");
+
+    // A blanket policy with `at` empty applies everywhere.
+    let policy =
+        |name: &str, number: &str, limit: Option<i64>, at: &[i64], (start, end): (&str, &str)| {
+            let input = InsurancePolicyInput {
+                name: name.into(),
+                policy_number: number.into(),
+                insurance_company: if limit.is_some() {
+                    "Cascade Mutual"
+                } else {
+                    "Heritage Fine Arts"
+                }
+                .into(),
+                company_contact: text("1-800-555-0142"),
+                agent_name: text("Pat Alvarez"),
+                agent_contact: text("pat.alvarez@example.com"),
+                notes: None,
+                blanket_coverage_limit: limit,
+                limit_per_record: limit,
+                mounted_accessories_share_limit: limit.map(|_| false),
+                covers_unattached_accessories: limit.map(|_| true),
+                covers_every_storage_location: limit.map(|_| at.is_empty()),
+                storage_location_ids: at.to_vec(),
+                effective_start_date: start.into(),
+                effective_end_date: end.into(),
+            };
+            must(insurance_ops::create_policy(conn, &input), name).id
+        };
+    let collector = policy("Collector Schedule", "CS-771204", None, &[], IN_FORCE);
+    policy("Homeowners Blanket", "HB-2026-90311", Some(10_000), &[safe, den], IN_FORCE);
+    policy("Cabin Policy", "CP-40288", Some(5_000), &[cabin], IN_FORCE);
+    let rider = policy("Range Bag Rider", "RB-30918", None, &[], ENDED);
 
     let add = |input: FirearmInput, photos: &[(&str, Vec<u8>)]| {
         let label = format!("{} {}", input.make, input.model);
@@ -83,11 +99,12 @@ pub fn seed_showcase(conn: &Connection) {
 
     add(
         FirearmInput {
+            storage_location_id: Some(safe),
             nickname: text("Daily"),
             notes: text("Trigger job done by a gunsmith in 2022."),
             estimated_value: Some(550),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2021-03-14"),
@@ -110,9 +127,10 @@ pub fn seed_showcase(conn: &Connection) {
     );
     add(
         FirearmInput {
+            storage_location_id: Some(safe),
             estimated_value: Some(650),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2019-05-18"),
             cartridge: text("9x19mm Parabellum"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -122,9 +140,10 @@ pub fn seed_showcase(conn: &Connection) {
     );
     let springfield = add(
         FirearmInput {
+            storage_location_id: Some(safe),
             estimated_value: Some(750),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2016-08-20"),
             cartridge: text(".45 ACP"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -137,10 +156,11 @@ pub fn seed_showcase(conn: &Connection) {
 
     add(
         FirearmInput {
+            storage_location_id: Some(den),
             notes: text("Original, not a replica. Appraised in 2025."),
             estimated_value: Some(2_800),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Estate sale"),
             acquisition_date: text("2018-10-06"),
@@ -153,9 +173,10 @@ pub fn seed_showcase(conn: &Connection) {
     );
     add(
         FirearmInput {
+            storage_location_id: Some(den),
             estimated_value: Some(3_200),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2020-04-11"),
             insurance_policy_id: Some(collector),
             scheduled_coverage_amount: Some(3_500),
@@ -168,9 +189,10 @@ pub fn seed_showcase(conn: &Connection) {
     // Scheduled for less than its value: under-insured.
     add(
         FirearmInput {
+            storage_location_id: Some(den),
             estimated_value: Some(1_900),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2012-06-02"),
             insurance_policy_id: Some(collector),
             scheduled_coverage_amount: Some(1_500),
@@ -191,9 +213,10 @@ pub fn seed_showcase(conn: &Connection) {
 
     let colt = add(
         FirearmInput {
+            storage_location_id: Some(cabin),
             estimated_value: Some(1_100),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2022-11-25"),
             cartridge: text("5.56x45mm NATO"),
             action_type_id: Some(SEMI_AUTOMATIC),
@@ -204,9 +227,10 @@ pub fn seed_showcase(conn: &Connection) {
     // Uninsured: scheduled only on the rider that ended.
     let remington = add(
         FirearmInput {
+            storage_location_id: Some(cabin),
             estimated_value: Some(500),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_date: text("2015-09-19"),
             insurance_policy_id: Some(rider),
             scheduled_coverage_amount: Some(500),
@@ -222,8 +246,8 @@ pub fn seed_showcase(conn: &Connection) {
     let osprey = add(
         FirearmInput {
             estimated_value: Some(650),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             acquisition_type: Some(AcquisitionType::Bought),
             acquisition_source: text("Ridgeline Arms"),
             acquisition_date: text("2025-09-12"),
@@ -255,8 +279,8 @@ pub fn seed_showcase(conn: &Connection) {
 
     let on = |host: i64, kind: i64, make: &str, model: &str, value: i64| AccessoryInput {
         estimated_value: Some(value),
-        value_updated_on: None,
-        verified_on: None,
+        value_updated_on: text(VALUED),
+        verified_on: text(VERIFIED),
         mounted_on: Some(RecordRef::Firearm(host)),
         ..bare_accessory(kind, make, model)
     };
@@ -272,10 +296,11 @@ pub fn seed_showcase(conn: &Connection) {
     add_accessory(
         AccessoryInput {
             estimated_value: Some(80),
-            value_updated_on: None,
-            verified_on: None,
+            value_updated_on: text(VALUED),
+            verified_on: text(VERIFIED),
             cartridge: text("5.56x45mm NATO"),
             caliber: text(".22"),
+            storage_location_id: Some(safe),
             ..bare_accessory(KIND_MAGAZINE, "Colt", "30-round magazines (4)")
         },
         seed_photo!("epm-magazine.jpg"),

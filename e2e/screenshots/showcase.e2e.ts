@@ -13,7 +13,13 @@ import {
   unlock,
   waitForChooser,
 } from "../support/ui";
-import { SCREENSHOT_WINDOW, chooseTheme, screenshotsEnabled, shot } from "../support/screenshots";
+import {
+  SCREENSHOT_WINDOW,
+  chooseTheme,
+  screenshotsEnabled,
+  settleForShot,
+  shot,
+} from "../support/screenshots";
 
 /**
  * The showcase's shots, light and dark: the GitHub Pages site's (site/) and
@@ -28,18 +34,19 @@ import { SCREENSHOT_WINDOW, chooseTheme, screenshotsEnabled, shot } from "../sup
  *   lists them;
  * - the collection mixes handguns, rifles and a shotgun, shown ungrouped so
  *   they're side by side;
- * - no text in view depends on the day: the policies' dates are fixed and in
- *   force until the end of 2028, so no card says "Expires" (this fails
- *   rather than shoot one that does: move the seed's dates on).
+ * - no text in view depends on the day: the seed's dates are fixed, and this
+ *   fails rather than shoot a policy that says "Expires" or values the
+ *   Insurance page calls stale (move the seed's dates on).
  */
 
 /** The record shot's firearm, and the one with the scanned bill of sale. */
 const RECORD = "Glock 19 Gen5";
 const SCANNED = "SilencerCo Osprey 45";
 const SCAN = "Bill of sale (scan).tif";
-/** Typed in Make: the makes on record that it matches, firearms' and
- * accessories', each with how many records have it. */
-const MAKE_TYPED = "S";
+/** The slideshow shot's photo: one that nearly fills 1200 x 800. */
+const SLIDE = "Springfield Armory 1911-A1 Mil-Spec";
+/** The Insurance page's stale-values line, a year after the seed's VALUED. */
+const STALE = /not updated in over/;
 
 /** Opens the listed firearm whose name (with its nickname) starts `name`. */
 async function openFirearm(name: string) {
@@ -128,6 +135,7 @@ async function closeDialog() {
   await pressEscape();
   if (await $('[role="listbox"]').isExisting()) await pressEscape();
   if (await $('[role="dialog"]').isExisting()) await pressEscape();
+  if (await $('[role="alertdialog"]').isExisting()) await clickButton("Discard");
   await $('[role="dialog"]').waitForExist({ reverse: true });
 }
 
@@ -190,6 +198,7 @@ describe("The showcase shots", () => {
       await toTop();
       await assertSetting(`insurance-${t}`, t);
       const text = await pageText();
+      check(!STALE.test(text), `insurance-${t}: the values are stale; move the seed's VALUED on`);
       check(
         !/Expires (in|today)|Starts /.test(text),
         `insurance-${t}: a policy's status depends on the day; move the seed's policy dates on`,
@@ -216,15 +225,18 @@ describe("The showcase shots", () => {
       await assertSetting(`cartridge-${t}`, t);
       await shot(`cartridge-${t}`);
       await closeDialog();
+    });
 
-      await openAddFirearm();
-      await typeInto("make", MAKE_TYPED);
-      await assertSetting(`make-${t}`, t);
-      await shot(`make-${t}`);
-      await closeDialog();
+    it(`storage locations, ${t}`, async () => {
+      await goTo("Locations");
+      await $("table.hd-locations").waitForExist();
+      await toTop();
+      await assertSetting(`locations-${t}`, t);
+      await shot(`locations-${t}`);
     });
 
     it(`a document, ${t}`, async () => {
+      await goTo("Collection");
       await openFirearm(SCANNED);
       await browser.waitUntil(
         () =>
@@ -245,6 +257,58 @@ describe("The showcase shots", () => {
       await pressEscape();
       await $(viewer).waitForExist({ reverse: true });
       await back();
+    });
+  }
+
+  for (const theme of ["Light", "Dark"] as const) {
+    const t = theme === "Light" ? "light" : "dark";
+
+    it(`the audit and slideshow's theme, ${t}`, async () => {
+      await chooseTheme(theme);
+    });
+
+    it(`an audit, ${t}`, async () => {
+      await goTo("Collection");
+      await $$(".hd-row__name")[0].waitForExist();
+      // Light starts a run; dark starts over the one Close left.
+      await clickButton(theme === "Light" ? "Audit" : "Start over");
+      await $(".hd-audit-bar").waitForExist();
+      await clickButton("Mark verified & next");
+      await $(".hd-audit-bar__status .hd-button").waitForExist();
+      await toTop();
+      await assertSetting(`audit-${t}`, t);
+      await shot(`audit-${t}`);
+      // Put back, so no later view shows the day of the run.
+      await clickButton("Undo");
+      await browser.waitUntil(async () => (await pageText()).includes("Undone."));
+      await clickButton("Close");
+      await $$(".hd-row__name")[0].waitForExist();
+    });
+
+    it(`the slideshow, ${t}`, async () => {
+      await goTo("Collection");
+      await clickButton("Slideshow");
+      await browser.waitUntil(() =>
+        browser.execute(() => {
+          const img = document.querySelector<HTMLImageElement>("img[data-photo]");
+          return Boolean(img?.complete && img.naturalWidth > 0);
+        }),
+      );
+      await browser.keys([" "]);
+      await browser.keys(["i"]);
+      await $(".hd-show__caption").waitForExist();
+      const caption = () => $(".hd-show__caption-name").getText();
+      for (let i = 0; i < 40 && !(await caption()).startsWith(SLIDE); i += 1) {
+        await browser.keys(["ArrowRight"]);
+        await settle();
+      }
+      check((await caption()).startsWith(SLIDE), `slideshow-${t}: no photo of ${SLIDE}`);
+      await settleForShot();
+      await assertSetting(`slideshow-${t}`, t);
+      await shot(`slideshow-${t}`);
+      await browser.keys(["Shift"]);
+      await clickButton("Close");
+      await $$(".hd-row__name")[0].waitForExist();
     });
   }
 });
