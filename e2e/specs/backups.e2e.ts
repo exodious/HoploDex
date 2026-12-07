@@ -253,6 +253,16 @@ describe("031 US1 - Put a changed record back", () => {
 
     await clickButton("Restore from backup\u2026");
     await openNewestBackup(".hd-restore-table");
+    // A field's name is its row's header: it reads like the cells beside it,
+    // not like a column heading, and the last row leaves no line under the table.
+    expect(
+      await browser.execute(() => {
+        const last = getComputedStyle(
+          document.querySelector(".hd-restore-table tbody tr:last-child th")!,
+        );
+        return [last.textTransform, last.borderBottomWidth];
+      }),
+    ).toEqual(["none", "0px"]);
     // Nothing is chosen at first, and Restore waits for a choice.
     expect(await isButtonDisabled("Restore")).toBe(true);
     await clickEl('.hd-restore-table [role="checkbox"]');

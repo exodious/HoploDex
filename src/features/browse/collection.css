@@ -157,7 +157,7 @@
   contain: paint;
 }
 
-.hd-table th {
+.hd-table :where(thead) th {
   position: sticky;
   top: var(--hd-sticky-top);
   z-index: 2;
@@ -175,7 +175,8 @@
   background: color-mix(in srgb, var(--sheet-sunk) 35%, var(--sheet));
 }
 
-.hd-table td {
+.hd-table td,
+.hd-table :where(tbody) th {
   padding: 10px var(--space-4);
   border-bottom: 1px solid var(--rule);
   vertical-align: middle;
@@ -184,7 +185,13 @@
   overflow-wrap: anywhere;
 }
 
-.hd-table tbody:last-child tr:last-child td {
+/* A row header reads like the cells beside it, not like a column heading. */
+.hd-table :where(tbody) th {
+  font-weight: inherit;
+  text-align: left;
+}
+
+.hd-table tbody:last-child tr:last-child :is(td, th) {
   border-bottom: 0;
 }
 
@@ -235,7 +242,7 @@
   background: color-mix(in srgb, var(--niter-wash) 45%, var(--sheet));
 }
 
-.hd-row--disposed td {
+.hd-row--disposed :is(td, th) {
   color: var(--ink-2);
 }
 

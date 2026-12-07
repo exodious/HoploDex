@@ -938,6 +938,20 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
         return [last.textTransform, last.borderBottomWidth];
       }),
     ).toEqual(["none", "0px"]);
+    // In the smallest window the buttons stay in their own column, off the
+    // coverage beside them.
+    const original = await browser.getWindowSize();
+    await resizeWindow(800, original.height);
+    expect(
+      await browser.execute(() =>
+        [...document.querySelectorAll(".hd-locations__actions .hd-button")].filter((button) => {
+          const cell = button.closest("td")!.getBoundingClientRect();
+          const box = button.getBoundingClientRect();
+          return box.left < cell.left || box.right > cell.right;
+        }).length,
+      ),
+    ).toBe(0);
+    await resizeWindow(original.width, original.height);
 
     await clickButton("Add storage location");
     await $('[role="dialog"]').waitForExist();
