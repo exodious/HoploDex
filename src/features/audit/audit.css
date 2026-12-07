@@ -1,0 +1,87 @@
+/* The audit bar and summary (036 contracts/ui-audit.md §2, §3). The bar takes
+   the selection bar's neutral sheet colors: an audit is not an alert. */
+
+.hd-audit-bar {
+  position: sticky;
+  top: calc(var(--topbar-height) + 1px + var(--space-2));
+  /* Over the record page's pinned strip (45), under the top bar (50). */
+  z-index: 47;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-4);
+  padding: var(--space-3) var(--space-4);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-md);
+  background: var(--sheet);
+  box-shadow: var(--shadow-raised);
+}
+
+.hd-audit-bar__row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.hd-audit-bar__position {
+  color: var(--ink-2);
+}
+
+.hd-audit-bar__track {
+  flex: 1 1 8rem;
+  min-width: 6rem;
+  max-width: 14rem;
+}
+
+.hd-audit-bar__buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-left: auto;
+}
+
+/* Always as tall as a line, so the strip under the bar never moves when a
+   result appears. */
+.hd-audit-bar__status {
+  min-height: 32px;
+  font-size: var(--text-sm);
+  color: var(--ink-2);
+}
+
+.hd-audit-bar__result,
+.hd-audit-bar__note {
+  margin: 0;
+}
+
+/* The step's page: focus lands here after a move, with no ring of its own. */
+.hd-audit__page:focus {
+  outline: none;
+}
+
+/* The pinned strip waits under the audit bar. */
+.hd-audit .hd-runhead {
+  top: calc(var(--topbar-height) + var(--hd-audit-offset, 0px));
+}
+
+.hd-audit-summary__line {
+  margin: var(--space-2) 0 var(--space-4);
+  font-size: var(--text-lg);
+}
+
+.hd-audit-summary__skipped {
+  margin: 0 0 var(--space-6);
+  padding-left: var(--space-6);
+  line-height: 1.9;
+}
+
+.hd-audit-summary__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-3);
+}
+
+.hd-audit-summary h2 {
+  margin: var(--space-6) 0 var(--space-2);
+}

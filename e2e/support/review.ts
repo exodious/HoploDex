@@ -30,7 +30,9 @@ export async function shownDay(iso: string): Promise<string> {
 export async function titleNote(label: string): Promise<string> {
   return browser.execute((wanted: string) => {
     const cell = [...document.querySelectorAll(".hd-titleblock__cell")].find(
-      (c) => c.querySelector("dt")?.textContent?.trim().toLowerCase() === wanted.toLowerCase(),
+      (c) =>
+        c.querySelector("dt")?.firstChild?.textContent?.trim().toLowerCase() ===
+        wanted.toLowerCase(),
     );
     return (cell?.querySelector(".hd-titleblock__note")?.textContent ?? "")
       .replace(/\s+/g, " ")
@@ -164,4 +166,25 @@ export async function inputBoxes(
       }),
     labels,
   );
+}
+
+/** The Changed tag a one-click action left in a title block cell's label, "" when
+ * there is none (036 FR-013). */
+export async function changedTag(label: string): Promise<string> {
+  return browser.execute((wanted: string) => {
+    const cell = [...document.querySelectorAll(".hd-titleblock__cell")].find(
+      (c) =>
+        c.querySelector("dt")?.firstChild?.textContent?.trim().toLowerCase() ===
+        wanted.toLowerCase(),
+    );
+    return (cell?.querySelector("dt .hd-changed")?.textContent ?? "").trim();
+  }, label);
+}
+
+/** What the audit bar says: its position ("2 of 3") and its status line. */
+export async function auditBar(): Promise<{ position: string; status: string }> {
+  return browser.execute(() => ({
+    position: document.querySelector(".hd-audit-bar__position")?.textContent?.trim() ?? "",
+    status: document.querySelector(".hd-audit-bar__result")?.textContent?.trim() ?? "",
+  }));
 }

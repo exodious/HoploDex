@@ -497,6 +497,8 @@ _Amended 2026-10-09 ([#64](https://github.com/exodious/HoploDex/issues/64)): an 
 
 - **Input**: `{ importSessionId: string, resolutions: { conflictId: string; action: "skip" | "overwrite" | "duplicate" }[], applyToRemaining?: "skip" | "overwrite" | "duplicate" }`.
 - **Output**: `{ resolvedCount: number, unresolved: { row: number; message: string }[] }`.
+
+  _Amended by [spec 038](../../038-import-links/contracts/tauri-commands.md): the output also names earlier warnings to drop, `replacedWarnings`._
 - **Behavior**: Implements FR-026's per-row resolution plus "apply to all
   subsequent conflicting rows" option; `applyToRemaining` only affects
   conflicts not explicitly listed in `resolutions`. `duplicate` (explicit

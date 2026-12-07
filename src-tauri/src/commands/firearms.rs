@@ -312,6 +312,28 @@ pub mod ops {
 
     use super::*;
 
+    /// `query_row` with the statement kept, for the checks a bulk edit (035)
+    /// runs once per record.
+    trait CachedRow {
+        fn cached_row<T, P: rusqlite::Params>(
+            &self,
+            sql: &str,
+            params: P,
+            map: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+        ) -> rusqlite::Result<T>;
+    }
+
+    impl CachedRow for Connection {
+        fn cached_row<T, P: rusqlite::Params>(
+            &self,
+            sql: &str,
+            params: P,
+            map: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
+        ) -> rusqlite::Result<T> {
+            self.prepare_cached(sql)?.query_row(params, map)
+        }
+    }
+
     pub fn get_firearm(conn: &Connection, id: i64) -> Result<Firearm, CommandError> {
         let mut firearm = conn
             .query_row(
@@ -377,7 +399,7 @@ pub mod ops {
         exclude_id: Option<i64>,
         nickname: &str,
     ) -> Result<Option<Clash>, CommandError> {
-        conn.query_row(
+        conn.cached_row(
             NICKNAME_CLASH_SQL,
             named_params! { ":exclude": exclude_id, ":nickname": nickname },
             Clash::from_row,
@@ -411,7 +433,7 @@ pub mod ops {
         serial_number: &str,
         year_of_manufacture: Option<i64>,
     ) -> Result<Option<i64>, CommandError> {
-        conn.query_row(
+        conn.cached_row(
             IDENTITY_CLASH_SQL,
             named_params! {
                 ":exclude": exclude_id,
@@ -575,7 +597,7 @@ pub mod ops {
         }
         // An unknown type id is left to the foreign key, as before.
         let Some((type_name, action, barrel, capacity)) = conn
-            .query_row(
+            .cached_row(
                 "SELECT name, action_type_applies, barrel_length_applies, capacity_applies
                  FROM firearm_types WHERE id = :id",
                 named_params! { ":id": input.firearm_type_id },
@@ -621,7 +643,7 @@ pub mod ops {
             return Ok(());
         };
         let known: bool = conn
-            .query_row(
+            .cached_row(
                 "SELECT EXISTS (SELECT 1 FROM registration_classes WHERE id = :id)",
                 named_params! { ":id": class_id },
                 |row| row.get(0),
@@ -656,7 +678,7 @@ pub mod ops {
             Err(CommandError::validation(message, errors))
         };
         let action_name: Option<String> = conn
-            .query_row(
+            .cached_row(
                 "SELECT name FROM action_types WHERE id = :id",
                 named_params! { ":id": action_id },
                 |row| row.get(0),
@@ -667,7 +689,7 @@ pub mod ops {
             return refuse("Choose an action from the list.".to_string());
         };
         let (mapped, allowed): (bool, bool) = conn
-            .query_row(
+            .cached_row(
                 "SELECT COUNT(*) > 0, COALESCE(SUM(action_type_id = :action), 0) > 0
                  FROM firearm_type_actions WHERE firearm_type_id = :type",
                 named_params! { ":action": action_id, ":type": firearm_type_id },
@@ -678,7 +700,7 @@ pub mod ops {
             return Ok(());
         }
         let type_name: String = conn
-            .query_row(
+            .cached_row(
                 "SELECT name FROM firearm_types WHERE id = :id",
                 named_params! { ":id": firearm_type_id },
                 |row| row.get(0),
@@ -833,6 +855,26 @@ pub mod ops {
         update_firearm_excusing(conn, id, input, confirmed_warnings, None)
     }
 
+    /// Every check a save of firearm `id` as `input` (already normalized) goes
+    /// through before it writes, against `stored` (the stored record, or the
+    /// one a restore excuses). The edit form's update and 035's bulk edit both
+    /// run it, so a bulk edit can't accept what the form refuses (035 research.md §1).
+    pub fn check_firearm_save(
+        conn: &Connection,
+        id: i64,
+        input: &FirearmInput,
+        stored: Option<&Firearm>,
+        confirmed_warnings: bool,
+    ) -> Result<(), CommandError> {
+        validate_firearm_input(input, stored)?;
+        check_fields_apply(conn, input)?;
+        check_registration_class(conn, input)?;
+        check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
+        check_uniqueness(conn, Some(id), input)?;
+        check_original_marks_warning(conn, Some(id), input, confirmed_warnings)?;
+        storage_locations::check_input(conn, input.storage_location_id)
+    }
+
     /// [`update_firearm`] where `excuse`, when given, is the record whose
     /// entry-text values the save is excused from the entry rules for, as the
     /// stored record's are: a restore passes the stored record with the
@@ -856,13 +898,7 @@ pub mod ops {
             )
             .optional()
             .map_err(CommandError::from_db)?;
-        validate_firearm_input(input, excuse.or(stored.as_ref()))?;
-        check_fields_apply(conn, input)?;
-        check_registration_class(conn, input)?;
-        check_action_allowed(conn, input.firearm_type_id, input.action_type_id)?;
-        check_uniqueness(conn, Some(id), input)?;
-        check_original_marks_warning(conn, Some(id), input, confirmed_warnings)?;
-        storage_locations::check_input(conn, input.storage_location_id)?;
+        check_firearm_save(conn, id, input, excuse.or(stored.as_ref()), confirmed_warnings)?;
         // The row and its mount stand or fall together (006 research.md §8).
         mounts::atomically(conn, || {
             // A disposed record is in no mount (006 FR-014), and the status

@@ -14,6 +14,8 @@ import {
   groupBy,
   settle,
 } from "../support/ui";
+import { expectWithinBudget } from "../support/budgets";
+import { auditBar } from "../support/review";
 import { chooseImportFiles } from "../support/importExport";
 import { resizeWindow } from "../support/screenshots";
 import { writeTableWorkbook } from "../support/spreadsheets";
@@ -135,6 +137,40 @@ describe("001 US2 - Browse, Search, and Group the Collection", () => {
     await goTo("Collection");
     await choose("List");
     await groupBy("None");
+  });
+
+  // 036 SC-005, FR-019: starting an audit and moving a step are actions, within
+  // the second at the collection's size (docs/development/ci.md, "Timing budgets").
+  it("starts an audit and moves a step within a second, over every row (036 SC-005, FR-019)", async () => {
+    await $(`.hd-row__name=${FIRST}`).waitForExist({ timeout: 30000 });
+    await expectWithinBudget(
+      "036 SC-005: Audit shows its first step over",
+      1000,
+      async (attempt) => {
+        const started = Date.now();
+        // The run a try leaves is held, so a later try starts over.
+        await clickButton(attempt === 0 ? "Audit" : "Start over", { settles: false });
+        await $("#record-name").waitForExist({ timeout: 10000 });
+        const took = Date.now() - started;
+        expect((await auditBar()).position).toBe(`1 of ${ROWS}`);
+        await clickButton("Close", { settles: false });
+        await $(".hd-audit-bar").waitForExist({ reverse: true });
+        return took;
+      },
+    );
+    await clickButton("Resume audit", { settles: false });
+    await $("#record-name").waitForExist({ timeout: 10000 });
+    await expectWithinBudget("036 SC-005: Next shows the next step over", 1000, async () => {
+      const before = (await auditBar()).position;
+      const started = Date.now();
+      await clickButton("Next", { settles: false });
+      await browser.waitUntil(async () => (await auditBar()).position !== before, {
+        timeout: 10000,
+      });
+      return Date.now() - started;
+    });
+    await clickButton("Close", { settles: false });
+    await $(".hd-audit-bar").waitForExist({ reverse: true });
   });
 
   it("draws a few hundred of the rows at most, reaches the last one, and comes back to the first (#109)", async () => {

@@ -113,6 +113,10 @@ function conflictKey(entry: { table: ImportTable; row: number }): string {
   return `${entry.table}-${entry.row}`;
 }
 
+function warningKey(warning: RowError): string {
+  return `${conflictKey(warning)}-${warning.message}`;
+}
+
 /** What a conflict row shows under its name: a firearm's or accessory's
  * serial number, or a policy's insurer and number (016 contracts/ui.md §3). */
 function conflictDetail(conflict: ImportConflict): string | null {
@@ -518,12 +522,17 @@ function ImportFlow({
       // A decision the backend couldn't apply leaves its row open to be
       // decided again; everything else is done.
       const stillOpen = new Set(resolved.unresolved.map(conflictKey));
+      const replaced = new Set(resolved.replacedWarnings.map(warningKey));
       setResult({
         ...result,
         conflicts: result.conflicts.filter((c) => stillOpen.has(conflictKey(c))),
         // 002 FR-009: a resolved overwrite or duplicate can add its own
         // original-marks warning, and 006 FR-023 a mount it couldn't make.
-        warnings: [...result.warnings, ...resolved.warnings],
+        // 038 FR-010: a mount made again replaces what it said before.
+        warnings: [
+          ...result.warnings.filter((warning) => !replaced.has(warningKey(warning))),
+          ...resolved.warnings,
+        ],
       });
       setUnresolved(resolved.unresolved);
       setChoices({});

@@ -15,6 +15,8 @@ _Amended by [spec 016](../../016-policy-import-export/contracts/spreadsheet-form
 
 ## Columns
 
+_Amended by [spec 038](../../038-import-links/contracts/spreadsheet-format.md): each of the firearm and accessory tables ends with an import-only `label` column (`IMPORT_ONLY_COLUMNS`), after the export columns, with a note; the `record_id` (Firearms) and both `mounted_on` notes below now describe linking by label._
+
 Each table's header row is its column list without `photo_filenames` (`EXPORT_ONLY_COLUMNS`): 41 firearm columns, `record_id` to `mounted_on` in `FIREARM_COLUMNS`' order, and 20 accessory columns, `record_id` to `mounted_on` in `ACCESSORY_COLUMNS`' order. There is no data row.
 
 A CSV template is these header lines only, written by the export's CSV writer.

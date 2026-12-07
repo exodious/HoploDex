@@ -51,7 +51,8 @@ import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/us
 import type { DraftTarget } from "../session/usePendingDraft";
 import { IdentificationGuide } from "./IdentificationGuide";
 import type { GuidePart } from "./IdentificationGuide";
-import { caliberHint, caliberReducer } from "./caliberDerivation";
+import { caliberGuessed, caliberHint, caliberReducer } from "./caliberDerivation";
+import { CaliberSuggestion, GuessTag } from "./CaliberMarks";
 import type { CaliberAction, CaliberMode, CaliberState } from "./caliberDerivation";
 import { LocationSelect } from "../locations/LocationSelect";
 import { useHostLocation, useLocationName } from "../locations/useHostLocation";
@@ -83,12 +84,11 @@ import {
   cartridgeLabel,
   conditionLabel,
   firearmTypeOption,
+  actionsForType,
   originLabel,
 } from "./types";
 import type {
   AcquisitionType,
-  ActionType,
-  ActionTypesOutput,
   Condition,
   DerivedCaliber,
   DispositionType,
@@ -125,16 +125,6 @@ const ENTRY_FIELDS: readonly EntryFieldName[] = [
 
 function isEntryField(name: string | undefined): name is EntryFieldName {
   return ENTRY_FIELDS.some((field) => field === name);
-}
-
-/** 004 FR-017: the actions the Action choice
- * offers for a firearm type, in list order. A type that maps none (Other, or
- * none chosen yet) offers the whole list. */
-function actionsForType(actionTypes: ActionTypesOutput, firearmTypeId: string): ActionType[] {
-  const mapped =
-    firearmTypeId === "" ? undefined : actionTypes.allowedByFirearmType[Number(firearmTypeId)];
-  if (!mapped || mapped.length === 0) return actionTypes.actions;
-  return actionTypes.actions.filter((action) => mapped.includes(action.id));
 }
 
 /** Under Action when `list_action_types` failed: it has nothing to offer, and
@@ -1187,7 +1177,6 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
     form,
     actionTypes.actions.find((action) => String(action.id) === form.actionTypeId)?.name,
   );
-  const caliberGuessed = form.caliberMode === "derived" && form.caliberSource === "guess";
 
   /** 004 FR-019: an action the new type doesn't allow is cleared, with a note. An
    * allowed action is kept, silently. */
@@ -1850,26 +1839,13 @@ export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: F
                   change={changeFor("caliber")}
                   hint={caliberHintText}
                   placeholder={isSuppressor ? "e.g. .30" : "e.g. 9mm"}
-                  trailing={
-                    caliberGuessed && (
-                      // 004 FR-005: marked as a guess in words, not by color alone.
-                      <span className="hd-guess-tag" aria-describedby="ff-caliber-hint">
-                        Guess
-                      </span>
-                    )
-                  }
+                  trailing={caliberGuessed(caliberState) && <GuessTag fieldId="ff-caliber" />}
                 />
                 {form.caliberSuggestion && (
-                  <p className="hd-caliber-suggestion">
-                    <span>The cartridge suggests “{form.caliberSuggestion}”.</span>
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => applyCaliber({ type: "suggestionUsed" })}
-                    >
-                      Use {form.caliberSuggestion}
-                    </Button>
-                  </p>
+                  <CaliberSuggestion
+                    suggestion={form.caliberSuggestion}
+                    onUse={() => applyCaliber({ type: "suggestionUsed" })}
+                  />
                 )}
               </div>
             </div>

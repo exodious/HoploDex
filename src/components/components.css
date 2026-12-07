@@ -767,7 +767,10 @@
   position: fixed;
   top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
+  /* Not part of `transform`, which hd-dialog-in animates: under a page zoom
+     WebKitGTK multiplied animated percentages by it, so the dialog (and the
+     PDF surface placed over it) went up and left while it came in (#381). */
+  translate: -50% -50%;
   display: flex;
   flex-direction: column;
   width: min(600px, calc(100vw - 32px));
@@ -902,7 +905,7 @@
 @keyframes hd-dialog-in {
   from {
     opacity: 0;
-    transform: translate(-50%, calc(-50% + 8px)) scale(0.985);
+    transform: translateY(8px) scale(0.985);
   }
 }
 

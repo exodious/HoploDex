@@ -277,6 +277,19 @@ export function firearmTypeOption(
       };
 }
 
+/** 004 FR-017: the actions the Action choice
+ * offers for a firearm type, in list order. A type that maps none (Other, or
+ * none chosen yet) offers the whole list. */
+export function actionsForType(
+  actionTypes: ActionTypesOutput,
+  firearmTypeId: string,
+): ActionType[] {
+  const mapped =
+    firearmTypeId === "" ? undefined : actionTypes.allowedByFirearmType[Number(firearmTypeId)];
+  if (!mapped || mapped.length === 0) return actionTypes.actions;
+  return actionTypes.actions.filter((action) => mapped.includes(action.id));
+}
+
 /** 005 FR-002: a suppressor's cartridge is the most powerful one it is rated
  * for, and its caliber keeps its label as its bore. A display choice for the
  * one seeded type (005 research.md §15); whether the caliber is derived is the

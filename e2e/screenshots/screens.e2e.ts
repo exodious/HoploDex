@@ -527,6 +527,33 @@ for (const theme of ["Light", "Dark"] as const) {
       await $$(".hd-row__name")[0].waitForExist();
     });
 
+    it("the audit: a step under its bar, a marked step with its marker, and the summary (036)", async () => {
+      await clickButton("Audit");
+      await $(".hd-audit-bar").waitForExist();
+      await settle();
+      await shot(`136-audit-step-${suffix}`, { fullPage: true });
+
+      // 036 FR-010, FR-013: the page's own Mark verified leaves its Changed
+      // tag; the bar's marks, moves on and offers Undo.
+      await clickButton("Mark verified");
+      await $(".hd-titleblock__cell .hd-changed").waitForExist();
+      await shot(`137-audit-step-marked-${suffix}`);
+      await clickButton("Mark verified & next");
+      await $(".hd-audit-bar__status .hd-button").waitForExist();
+      await shot(`138-audit-step-undo-${suffix}`);
+
+      for (let i = 0; i < 60 && !(await $(".hd-audit-summary").isExisting()); i += 1) {
+        const finish = await $("button*=Finish");
+        const button = (await finish.isExisting()) ? finish : await $("button*=Next");
+        await button.click();
+        await settle();
+      }
+      await $(".hd-audit-summary").waitForExist();
+      await shot(`139-audit-summary-${suffix}`, { fullPage: true });
+      await clickButton("Back to Collection");
+      await $$(".hd-row__name")[0].waitForExist();
+    });
+
     it("firearm record and its dialogs", async () => {
       await openRecord(RECORD);
       await shot(`04-record-${suffix}`, { fullPage: true });
@@ -1028,7 +1055,33 @@ for (const theme of ["Light", "Dark"] as const) {
       await settle();
       await shot(`123-move-to-location-${suffix}`);
       await closeDialog();
-      await clickButton("Clear selection");
+
+      // 035 FR-001 to FR-008: Edit… with fields checked and its count line,
+      // then the bar's result and Undo.
+      await clickButton("Edit…");
+      await $('[role="dialog"]').waitForExist();
+      await settle();
+      await shot(`129-bulk-edit-${suffix}`);
+      // Two checked fields near the top, so the shot shows them: a text field
+      // and a list, with the line that counts what they change.
+      await toggle("Change make");
+      await fill("Make", "Colt");
+      await toggle("Change type");
+      await selectOption("Type", "Shotgun");
+      await $('[role="dialog"] .hd-bulk-summary').waitForExist();
+      await browser.waitUntil(async () =>
+        (await $('[role="dialog"]').getText()).includes("of the 1 selected record"),
+      );
+      await settle();
+      await shot(`130-bulk-edit-checked-${suffix}`);
+      await clickButton("Apply to 1 firearm");
+      await $('[role="dialog"]').waitForExist({ reverse: true });
+      await settle();
+      await shot(`131-bulk-edit-result-${suffix}`);
+      await clickButton("Undo");
+      await browser.waitUntil(async () =>
+        (await $(".hd-selection-bar").getText()).includes("Undone."),
+      );
     });
 
     // 009 contracts/ui.md §9: a policy renamed to another's name is refused at
@@ -1409,6 +1462,34 @@ describe("Screenshots: the import report with mount warnings", () => {
     for (const theme of ["Light", "Dark"] as const) {
       await chooseTheme(theme);
       await shot(`64-import-report-mount-warnings-${theme.toLowerCase()}`);
+    }
+    await closeDialog();
+    await chooseTheme("Light");
+  });
+});
+
+// specs/038-import-links: rows linked by a label, and the three label
+// warnings, in a report long enough to scroll.
+describe("Screenshots: the import report with label warnings", () => {
+  it("keeps the counts readable above the warnings", async () => {
+    await goTo("Collection");
+    await chooseTheme("Light");
+    const samples = path.join(
+      path.dirname(process.env.HOPLODEX_E2E_CONFIG_HOME!),
+      "import-samples",
+    );
+    await clickButton("Import");
+    await chooseImportFiles(
+      path.join(samples, "import-label-firearms.csv"),
+      path.join(samples, "import-label-accessories.csv"),
+    );
+    await clickButton("Import");
+    await $(".hd-tally").waitForExist({ timeout: 15000, timeoutMsg: "import never finished" });
+    await settle();
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`134-import-report-labels-${theme.toLowerCase()}`);
+      await shot(`135-import-report-labels-whole-${theme.toLowerCase()}`, { fullPage: true });
     }
     await closeDialog();
     await chooseTheme("Light");

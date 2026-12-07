@@ -4,6 +4,7 @@ import { formatDate } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { BackLink } from "../app/BackLink";
+import { useAuditStep } from "../audit/AuditStepContext";
 import { useAccessoryKinds, useCollection, useStorageLocations } from "../app/collectionStore";
 import { useLocationName } from "../locations/useHostLocation";
 import { useNavigation } from "../app/navigation";
@@ -12,7 +13,8 @@ import { DispositionHistoryList } from "../firearms/DispositionHistoryList";
 import { DisposeDialog } from "../firearms/DisposeDialog";
 import { verifiedValue } from "../browse/reviewWords";
 import { Fact, PlateFigure, TextBlock, TitleCell } from "../firearms/FirearmRecordPage";
-import { MarkVerifiedButton, ValueDateNote } from "../review/ReviewActions";
+import { ValueDateNote } from "../review/ReviewActions";
+import { useReviewActions } from "../review/useReviewActions";
 import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import { RestoreDialog } from "../firearms/RestoreDialog";
 import { acquisitionTypeLabel, dispositionLabel } from "../firearms/types";
@@ -72,6 +74,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const { kinds } = useAccessoryKinds();
   const { open, back } = useNavigation();
   const notify = useToast();
+  const auditStep = useAuditStep();
   const [accessory, setAccessory] = useState<AccessoryDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<RecordDialog | null>(null);
@@ -112,6 +115,27 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
     if (!loadError || resumed?.kind !== "accessory" || resumed.targetId !== id) return;
     void scope.resumeFailed(loadError);
   }, [scope, id, loadError]);
+
+  // 023 FR-003, FR-006 and their reverts (036 FR-013, FR-014), as a firearm's
+  // record has them.
+  const review = useReviewActions({
+    record: { kind: "accessory", id },
+    name: accessory
+      ? accessoryNameText(
+          accessory.make,
+          accessory.model,
+          kinds.find((k) => k.id === accessory.accessoryKindId)?.name ?? "Accessory",
+        )
+      : "",
+    onChanged: handleMediaChanged,
+    valueUpdatedOn: accessory?.valueUpdatedOn ?? null,
+    estimatedValue: accessory?.estimatedValue ?? null,
+    active: accessory?.status === "active",
+  });
+  const clearReview = review.clear;
+  useEffect(() => {
+    if (dialog === "edit") clearReview();
+  }, [dialog, clearReview]);
 
   if (loadError) {
     return (
@@ -194,6 +218,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
 
   async function handleDispose(input: DisposeInput) {
     const updated = await accessoriesService.disposeAccessory(scope, id, input);
+    review.clear();
     await afterChange(
       updated,
       `Marked ${name} as ${dispositionLabel(updated.dispositionType).toLowerCase()}.`,
@@ -222,7 +247,8 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
       await accessoriesService.deleteAccessory(scope, id, true);
       await refresh();
       notify(`Deleted ${name}.`);
-      back?.go();
+      // Under the audit bar the run moves on to its next step instead.
+      if (!auditStep) back?.go();
     } catch (e) {
       notify(failureMessage(e, `${name} couldn't be deleted.`), "error");
     }
@@ -320,14 +346,12 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
           </TitleCell>
           <TitleCell
             label="Replacement value"
+            mark={review.valueMark}
             note={
               accessory.estimatedValue != null && (
                 <ValueDateNote
-                  record={{ kind: "accessory", id: accessory.id }}
-                  name={name}
                   valueUpdatedOn={accessory.valueUpdatedOn}
-                  active={!disposed}
-                  onChanged={handleMediaChanged}
+                  stillCurrent={review.stillCurrent}
                 />
               )
             }
@@ -339,18 +363,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
             <Badge tone={coverage.tone}>{coverage.label}</Badge>
           </TitleCell>
           {/* 023 FR-011, as on a firearm's record. */}
-          <TitleCell
-            label="Last verified"
-            note={
-              !disposed && (
-                <MarkVerifiedButton
-                  record={{ kind: "accessory", id: accessory.id }}
-                  name={name}
-                  onChanged={handleMediaChanged}
-                />
-              )
-            }
-          >
+          <TitleCell label="Last verified" mark={review.verifiedMark} note={review.markVerified}>
             {verifiedValue(accessory.verifiedOn)}
           </TitleCell>
         </dl>
@@ -545,7 +558,10 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
           open
           onOpenChange={(isOpen) => !isOpen && setDialog(null)}
           subject={{ kind: "accessory", id, name }}
-          onRestored={() => void handleMediaChanged()}
+          onRestored={() => {
+            review.clear();
+            void handleMediaChanged();
+          }}
         />
       )}
 

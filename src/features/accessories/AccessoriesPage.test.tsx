@@ -8,6 +8,8 @@ import type { CollectionState } from "../app/collectionStore";
 import { NavigationContext } from "../app/navigation";
 import type { Navigation } from "../app/navigation";
 import { AccessoriesPage } from "./AccessoriesPage";
+import { AuditProvider } from "../audit/AuditProvider";
+import { useAudit } from "../audit/auditContext";
 import type { RecordLabel } from "../mounts/types";
 import { DEFAULT_SORT } from "../browse/types";
 import type { ListSort } from "../browse/types";
@@ -197,19 +199,38 @@ function renderPage(
     return (
       <CollectionContext.Provider value={collectionWith(active)}>
         <NavigationContext.Provider value={navigation}>
-          <AccessoriesPage
-            browse={browse}
-            onBrowseChange={(next: Browse) => {
-              changes.push(next);
-              setBrowse(next);
-            }}
-          />
+          <AuditProvider>
+            <AccessoriesPage
+              browse={browse}
+              onBrowseChange={(next: Browse) => {
+                changes.push(next);
+                setBrowse(next);
+              }}
+            />
+            <AuditSteps />
+          </AuditProvider>
         </NavigationContext.Provider>
       </CollectionContext.Provider>
     );
   }
   render(<Harness />);
   return changes;
+}
+
+/** The records of the runs held, to see what a page's Audit started. */
+function AuditSteps() {
+  const audit = useAudit();
+  const ids = (kind: "firearm" | "accessory") =>
+    audit
+      .run(kind)
+      ?.steps.map((s) => s.id)
+      .join(",");
+  return (
+    <>
+      <output data-testid="accessory-steps">{ids("accessory")}</output>
+      <output data-testid="firearm-steps">{ids("firearm")}</output>
+    </>
+  );
 }
 
 const NAMES = {
@@ -1221,5 +1242,29 @@ describe("AccessoriesPage Documents filter (034 FR-001, FR-008)", () => {
     expect(await screen.findByText("No accessories match the filters.")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Reset filters" }));
     expect(changes.at(-1)).toMatchObject({ documents: "any" });
+  });
+});
+
+// 036 US2-1 to US2-3, FR-001, FR-002: the run is the list's accessories.
+describe("the Audit button over the list", () => {
+  it("walks the grouped list's active accessories in order, each once", async () => {
+    const user = userEvent.setup();
+    renderPage(
+      { groupBy: "mounted_on", includeDisposed: true },
+      {
+        respond: () => ({
+          groups: [
+            { key: "A", host: null, accessories: [sling, disposedLight] },
+            { key: "B", host: null, accessories: [optic, sling] },
+          ],
+        }),
+      },
+    );
+    await screen.findAllByText(NAMES.optic);
+    await user.click(screen.getByRole("button", { name: "Audit" }));
+
+    expect(open).toHaveBeenCalledWith({ page: "audit", kind: "accessory" });
+    expect(screen.getByTestId("accessory-steps")).toHaveTextContent(/^3,1$/);
+    expect(screen.getByTestId("firearm-steps")).toBeEmptyDOMElement();
   });
 });

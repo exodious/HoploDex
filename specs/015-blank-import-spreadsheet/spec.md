@@ -44,6 +44,7 @@ The owner answered the decisions put to them (the issue's four open questions an
 - Q: Are the workbook template's cells formatted as text? → A: Yes, every column, so what is typed is what import reads: a date typed into a cell formatted as a date is stored as a day number (`2024-03-01` becomes `45352`, a failed row), and a serial number typed as `00123` into a number cell becomes `123` with no error. Reading date cells is #282's (FR-006).
 - Q: Does the template include `photo_filenames`? → A: No. It is export only and ignored on import (001 FR-019); the template has exactly the columns import reads (FR-003).
 - Q: How does a hand-entered accessory link to a new firearm? → A: As import already allows: the same made-up version 4 UUID in the firearm's `record_id` and the accessory's `mounted_on`, or `mounted_on` left blank and the accessory mounted in HoploDex after the import. The `record_id` and `mounted_on` notes say so, and an issue for an easier link is filed when this feature's pull request opens (FR-005).
+  _Amended by [spec 038](../038-import-links/spec.md): the template has a `label` column, and a hand-entered accessory names its firearm's label in `mounted_on`; no made-up ID is needed (issue #285)._
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -106,6 +107,7 @@ A user filling in the workbook template by hand can read what each column takes 
 - **A folder that can't be written** (read only, gone, out of a Flatpak's reach, a full disk): the save fails with the message export gives for the same cause, leaves no partial file, and keeps the dialog open so another folder can be chosen.
 - **A folder on a network share**: export asks first because it writes the collection's records there. A blank spreadsheet holds none of the collection's data, so it does not ask (FR-008).
 - **A record ID typed by hand**: `record_id` must be a version 4 UUID (006 contracts/spreadsheet-format.md "Record ID"). Linking a new accessory to a new firearm means typing the same made-up identifier in both rows; leaving `mounted_on` blank and mounting in HoploDex afterwards also works. The notes say so (FR-005).
+  _Amended by [spec 038](../038-import-links/spec.md): a `label` column links rows without a made-up identifier; the notes say so._
 - **A workbook the user saved with an extra sheet** (their own notes, a summary): the import stops, as for any workbook today (006 FR-022). The template adds no such sheet; #283 is the issue for skipping one.
 - **A date cell or a number cell in a workbook the user changed the format of**: read as import reads any workbook today. #282 is the issue for date cells.
 - **The database locks or closes** while the dialog is open: the save is refused as any command on the open database is, and nothing is written.
@@ -120,6 +122,7 @@ A user filling in the workbook template by hand can read what each column takes 
 - **FR-003**: Each table's header row MUST be the columns the import reads, taken from `FIREARM_COLUMNS` and `ACCESSORY_COLUMNS` in their order, leaving out only the export-only `photo_filenames`. A test MUST fail if a column import reads is missing from the template, or the template has one import doesn't read.
   _Amended by [spec 016](../016-policy-import-export/contracts/spreadsheet-format.md#blank-spreadsheet-spec-015): and the policy table's header row is `POLICY_COLUMNS`, none of which is export-only._
   _Amended by [spec 023](../023-value-and-audit-dates/spec.md): the columns include `value_updated` and `last_verified`, each with its note (023 FR-020)._
+  _Amended by [spec 038](../038-import-links/contracts/spreadsheet-format.md): the firearm and accessory tables also end with the import-only `label` column, which no export holds._
 - **FR-004**: The blank spreadsheet MUST hold no data row and nothing from the collection: no record, value, photo, policy name, or name of the database. Saving it MUST NOT read or change any record.
 - **FR-005**: In a workbook, every header cell MUST carry a note saying whether the column is required, what it accepts (the accepted values of a column with a fixed list, read from the open database's lists; the date, amount and measurement formats), and an example value where one helps. The `record_id` and `mounted_on` notes MUST say how to link an accessory to its host by hand and that mounting after the import also works. A CSV template MUST be the header lines only. The template MUST carry no example row and no sheet other than the two tables, and nothing in it may be imported as a record, reported as a failed row, or stop the import.
 - **FR-006**: In a workbook, every column of both tables MUST be formatted as text, so a value typed into it is stored and imported as typed.

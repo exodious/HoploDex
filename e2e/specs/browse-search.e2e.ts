@@ -7,6 +7,7 @@ import {
   choose,
   dialogFieldError,
   expect,
+  filter,
   goTo,
   groupBy,
   listedNames,
@@ -25,6 +26,8 @@ import {
 } from "../support/ui";
 import { chooseMenuItem, clickButton, fill, selectOption, titleBlock } from "../support/ui";
 import {
+  auditBar,
+  changedTag,
   createDatedOptic,
   filterBy,
   isoDaysFromNow,
@@ -406,6 +409,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
             .getBoundingClientRect();
           return {
             innerWidth: window.innerWidth,
+            // What the stylesheet's breakpoint sees: WebKit on macOS leaves a
+            // space-taking scrollbar out of it, though innerWidth counts it.
+            fullBarWidth: window.matchMedia("(min-width: 1200px)").matches,
             pageWidth: document.documentElement.scrollWidth,
             barWidth: inner.scrollWidth,
             barClient: inner.clientWidth,
@@ -416,9 +422,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
         });
         if (
           fit.pageWidth > fit.innerWidth ||
-          // The default window keeps the full bar where it gets 1200 CSS px
-          // (on macOS and Windows the frame leaves it less).
-          (fit.innerWidth >= 1200 && fit.wordmark === "none") ||
+          // The default window keeps the full bar where the page gets 1200 CSS
+          // px (a frame or a scrollbar can leave it less).
+          (fit.fullBarWidth && fit.wordmark === "none") ||
           fit.barWidth > fit.barClient ||
           fit.toggleWidth === 0 ||
           fit.toggleRight > fit.innerWidth
@@ -724,6 +730,90 @@ describe("023 US3 - Record a Physical Check of the Collection", () => {
   });
 });
 
+describe("036 US1 - Audit the inventory one item at a time", () => {
+  it("walks the list on screen, marks and undoes a step, and resumes where it stopped (036 US1-1 to US1-4, US2-1, FR-004, FR-010)", async () => {
+    await goTo("Collection");
+    // 036 FR-001: the Audit button doesn't push the default window's toolbar
+    // onto a second row. The size is set here, since an earlier resize test
+    // leaves Windows' window narrower than it started.
+    await resizeWindow(1200, 800);
+    await search("");
+    const rows = await browser.execute(() =>
+      [".hd-search", ".hd-toolbar__end"].map((selector) => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    );
+    expect(Math.abs(rows[0] - rows[1])).toBeLessThan(10);
+    await search("Browse");
+    await clickButton("Audit");
+    await $(".hd-audit-bar").waitForExist();
+    const first = await auditBar();
+    // Records already verified today are passed over, so it may not stand at the first.
+    expect(first.position).toMatch(/^\d+ of \d+$/);
+
+    await clickButton("Mark verified & next");
+    await browser.waitUntil(async () => (await auditBar()).position !== first.position, {
+      timeoutMsg: "Mark verified & next never moved on",
+    });
+    expect((await auditBar()).status).toMatch(/^Marked .* verified\.$/);
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await auditBar()).status === "Undone.");
+    expect((await auditBar()).position).toBe(first.position);
+
+    await clickButton("Next");
+    const second = (await auditBar()).position;
+    expect(second).not.toBe(first.position);
+    await clickButton("Close");
+    await $(".hd-audit-bar").waitForExist({ reverse: true });
+    await clickButton("Resume audit");
+    await $(".hd-audit-bar").waitForExist();
+    expect((await auditBar()).position).toBe(second);
+    await clickButton("Close");
+  });
+});
+
+describe("036 US5 - See what the audit found", () => {
+  it("finishes with a summary that counts what was skipped (036 US5-1, FR-016)", async () => {
+    await goTo("Collection");
+    await search("BrowseSig");
+    // The run the first test left is held, so a new one is Start over.
+    await clickButton("Start over");
+    await $(".hd-audit-bar").waitForExist();
+    await clickButton("Finish");
+    await $(".hd-audit-summary").waitForExist();
+    expect(await $(".hd-audit-summary__line").getText()).toBe(
+      "0 verified · 1 skipped · 0 already verified today",
+    );
+    await clickButton("Back to Collection");
+    await $(".hd-audit-summary").waitForExist({ reverse: true });
+    await search("");
+  });
+});
+
+describe("036 US4 - Take back a mistaken mark", () => {
+  it("shows Changed with a revert after Mark verified, and the revert puts Never back (036 US4-1 to US4-3, FR-013)", async () => {
+    await goTo("Collection");
+    await search("");
+    await openRecordNamed("BrowseSig P226");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await clickButton("Mark verified");
+    const today = await shownDay(isoDaysFromNow(0));
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === today);
+    expect(await changedTag("Last verified")).toBe("Changed");
+
+    await browser.execute(() =>
+      document.querySelector<HTMLElement>('button[aria-label^="Revert Last verified to"]')!.click(),
+    );
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === "Never", {
+      timeoutMsg: "the revert never put Never back",
+    });
+    expect(await changedTag("Last verified")).toBe("");
+    await back();
+  });
+});
+
 describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
   it("filters by Value updated and by Last verified, each record with its date, Reset all brings the list back, and sorts by the value date (023 US2-1, US2-2, US2-4, US4-2)", async () => {
     // An appraisal's day typed into the form, over a year ago.
@@ -960,6 +1050,196 @@ describe("029 US1 - Say Where Each Firearm and Accessory Is Kept", () => {
     await goTo("Collection");
     await search("Ruger");
     expect(await listedNames()).toEqual(["BrowseRuger 10-22-Browse"]);
+    await search("");
+  });
+});
+
+describe("035 US1 - Set the Same Details on Many Records at Once", () => {
+  async function finishes(query: string): Promise<(string | null)[]> {
+    const listed = (await invokeCommand("list_firearms", { input: { query } })) as {
+      groups: { firearms: { id: number }[] }[];
+    };
+    const found: (string | null)[] = [];
+    for (const { id } of listed.groups.flatMap((g) => g.firearms)) {
+      const firearm = (await invokeCommand("get_firearm", { id })) as { finish: string | null };
+      found.push(firearm.finish);
+    }
+    return found;
+  }
+
+  /** A firearm made through the backend (setup, not timed). */
+  async function seed(model: string, over: Record<string, unknown> = {}): Promise<number> {
+    const created = (await invokeCommand("create_firearm", {
+      input: {
+        make: "BrowseBulk",
+        model,
+        serialNumber: `BULK-${model}`,
+        noSerialAttested: false,
+        caliber: "9mm",
+        firearmTypeId: await typeId("Handgun"),
+        status: "active",
+        ...over,
+      },
+    })) as { id: number };
+    return created.id;
+  }
+
+  const stored = async (id: number) =>
+    (await invokeCommand("get_firearm", { id })) as {
+      finish: string | null;
+      condition: string | null;
+    };
+
+  it("edits ticked fields on the selected records, counts them, says what it did, and undoes it (035 US1-2 to US1-5, US2-1, US2-2)", async () => {
+    // One record that already holds both new values and one that is disposed,
+    // so the counts have something unchanged and something to leave out.
+    const held = await seed("Held", { finish: "BulkE2E Cerakote", condition: "good" });
+    const gone = await seed("Gone");
+    await invokeCommand("dispose_firearm", {
+      id: gone,
+      input: { dispositionType: "sold", recipient: "BulkBuyer", date: "2020-01-01", price: 100 },
+    });
+
+    await goTo("Collection");
+    await filter("Show");
+    await search("Browse");
+    await (await selectionBox("BrowseRuger 10-22-Browse")).click();
+    await (await selectionBox("BrowseMossberg 500-Browse")).click();
+    await (await selectionBox("BrowseBulk Held")).click();
+    await (await selectionBox("BrowseBulk Gone")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Edit 4 firearms");
+    // Nothing is ticked, so nothing can be applied.
+    expect(await $('[role="dialog"]').$("button=Apply").getAttribute("disabled")).not.toBeNull();
+
+    await toggle("Change finish");
+    await fill("Finish", "BulkE2E Cerakote");
+    await toggle("Change condition");
+    await selectOption("Condition", "Good");
+    await browser.waitUntil(
+      async () =>
+        (await $('[role="dialog"]').getText()).includes(
+          "2 of the 4 selected records change. Unchanged: 1. Left out: 1 disposed.",
+        ),
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () =>
+        (await selectionStatus()) ===
+        "Changed Finish and 1 other field on 2 records. Left out: 1 disposed.",
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    expect(await finishes("BrowseRuger")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseMossberg")).toEqual(["BulkE2E Cerakote"]);
+    expect(await finishes("BrowseSig")).not.toContain("BulkE2E Cerakote");
+    // The disposed record was left as it was.
+    expect((await stored(gone)).finish).toBeNull();
+    expect((await stored(gone)).condition).toBeNull();
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await selectionStatus()) === "Undone.");
+    expect(await finishes("BrowseRuger")).toEqual([null]);
+    expect(await finishes("BrowseMossberg")).toEqual([null]);
+    // The record that already held the values still does.
+    expect((await stored(held)).finish).toBe("BulkE2E Cerakote");
+    expect((await stored(held)).condition).toBe("good");
+    await filter("Hide");
+    await search("");
+  });
+});
+
+describe("035 US3 - Correct What a Group of Records Are", () => {
+  type Stored = { firearmTypeId: number; actionTypeId: number | null; cartridge: string | null };
+  const stored = async (id: number) => (await invokeCommand("get_firearm", { id })) as Stored;
+
+  it("sets Type, then Action and Cartridge, and leaves a Suppressor out of the Action (035 US3-1 to US3-3)", async () => {
+    const other = await typeId("Other");
+    const rifle = await typeId("Rifle");
+    const actions = (await invokeCommand("list_action_types", {})) as {
+      actions: { id: number; name: string }[];
+    };
+    const bolt = actions.actions.find((a) => a.name === "Bolt action")!.id;
+    const make = async (model: string, firearmTypeId: number, over = {}) =>
+      (
+        (await invokeCommand("create_firearm", {
+          input: {
+            make: "BulkFix",
+            model,
+            serialNumber: `FIX-${model}`,
+            noSerialAttested: false,
+            caliber: ".30",
+            firearmTypeId,
+            status: "active",
+            ...over,
+          },
+        })) as { id: number }
+      ).id;
+    const alpha = await make("Alpha", other);
+    const bravo = await make("Bravo", other);
+    const quiet = await make("Quiet", await typeId("Suppressor"), { registrationClassId: 1 });
+
+    await goTo("Collection");
+    await search("BulkFix");
+    await (await selectionBox("BulkFix Alpha")).click();
+    await (await selectionBox("BulkFix Bravo")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    await toggle("Change type");
+    await selectOption("Type", "Rifle");
+    await browser.waitUntil(
+      async () =>
+        (await $('[role="dialog"]').getText()).includes("2 of the 2 selected records change."),
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () => (await selectionStatus()) === "Changed Type on 2 records.",
+      {
+        timeoutMsg: `the bar read "${await selectionStatus()}"`,
+      },
+    );
+    expect((await stored(alpha)).firearmTypeId).toBe(rifle);
+    expect((await stored(bravo)).firearmTypeId).toBe(rifle);
+
+    // A Suppressor has no action, so the form would refuse one: it is left out.
+    await (await selectionBox("BulkFix Alpha")).click();
+    await (await selectionBox("BulkFix Bravo")).click();
+    await (await selectionBox("BulkFix Quiet")).click();
+    await clickButton("Edit…");
+    await $('[role="dialog"]').waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Edit 3 firearms");
+    await toggle("Change action");
+    await selectOption("Action", "Bolt action");
+    await toggle("Change cartridge");
+    await fill("Cartridge", ".308 Winchester");
+    await browser.waitUntil(
+      async () => {
+        const text = await $('[role="dialog"]').getText();
+        return (
+          text.includes("2 of the 3 selected records change.") &&
+          text.includes("Left out: 1 refused")
+        );
+      },
+      { timeoutMsg: `the dialog read "${await $('[role="dialog"]').getText()}"` },
+    );
+    await clickButton("Apply to 2 firearms");
+    await browser.waitUntil(
+      async () =>
+        (await selectionStatus()).startsWith(
+          "Changed Action and 1 other field on 2 records. Left out: 1 refused",
+        ),
+      { timeoutMsg: `the bar read "${await selectionStatus()}"` },
+    );
+    for (const id of [alpha, bravo]) {
+      const firearm = await stored(id);
+      expect(firearm.actionTypeId).toBe(bolt);
+      expect(firearm.cartridge).toBe(".308 Winchester");
+    }
+    const suppressor = await stored(quiet);
+    expect(suppressor.actionTypeId).toBeNull();
+    expect(suppressor.cartridge).toBeNull();
     await search("");
   });
 });

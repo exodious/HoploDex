@@ -153,3 +153,8 @@ export function caliberHint(state: CaliberState): string | undefined {
   if (state.source === "guess") return "Guessed from the cartridge. Check it before saving.";
   return undefined;
 }
+
+/** Whether the caliber is a guess, to be marked as one (004 FR-005). */
+export function caliberGuessed(state: CaliberState): boolean {
+  return state.mode === "derived" && state.source === "guess";
+}

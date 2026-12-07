@@ -163,6 +163,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and check each day `restore_verified` puts back as a form's date is (no future day, `YYYY-MM-DD`),
     so a compromised page can do no more with them than with the forms?
     Does `confirm_value` change only `value_updated_on`, and only on an active record with a value?
+    Does `restore_value_date` (036), `confirm_value`'s Undo, change only `value_updated_on` of one record in the open database,
+    check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
+    so a compromised page can do no more with it than with the form?
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?
   - Do the storage location commands (029) check every argument in Rust:
@@ -174,6 +177,14 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `delete_storage_location` refuse while a policy lists the location alone,
     and otherwise delete only after every record there has moved, in one transaction?
     Is no location name or note ever put in a log line?
+  - Do the bulk edit commands (035: `preview_bulk_edit`, `apply_bulk_edit`, `restore_bulk_edit`, all scoped) check every argument in Rust:
+    a list of 1 to `review::MAX_RECORDS` records, each checked to exist before any is changed,
+    and a list of fields of a closed set of 14, each named at most once, with an unknown field or a value of the wrong type refused when the request is read?
+    Does each value get the edit form's checks (`check_firearm_save`, `check_accessory_save`: lengths, dates, the type's fields, the action list, identity),
+    does a write set only the ticked columns and `updated_at`,
+    and does `restore_bulk_edit` write only columns of that closed set back, to records it has checked exist and that are named once, after the same form checks on the values the page sends, so that a compromised page can do no more with it than with the forms?
+    Does `preview_bulk_edit` write nothing, since it runs the same pass in a savepoint it rolls back?
+    Is no value, name or count ever put in a log line?
   - Are the restore commands of 031 (`choose_restore_backup_file`, `open_restore_source`, `close_restore_sources`,
     `list_restore_deleted`, `compare_restore`, `get_restore_thumbnail`, `apply_restore`) all scoped,
     none in `UNSCOPED_COMMANDS`, each acting only in the session the request names?
@@ -476,7 +487,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     the mounts (`mounts::MAX_MOUNT_DEPTH` keeps each chain walk to 16 steps),
     the conflicts' mounted lists (each record's made once), the sheet pass's spelling vote (`SheetSpellings`, linear),
     each loop asking `is_canceled`, except a stopped resolution's mounts,
-    which are made for the rows saved so far (issue #249) and bounded by them?
+    which are made for the rows saved so far (issue #249),
+    with the mounts by label those rows move (038, `rename_labels`), and bounded by the import's rows?
   - Are amounts and dates, imported or sent by the page, bounded so the collection's totals can't overflow (#67,
     `saturating_total`)?
     Are 023's `value_updated` and `last_verified` cells read and checked as the other date columns are,
@@ -485,6 +497,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     make an import overwrite a record it doesn't match, or bind a mount to the wrong record?
     Can a row of one table take or overwrite a record of another kind through its `record_id`,
     a policy's included (`import_matching::find_by_record_id`, 016)?
+  - (integrity) Can a `label` (038) bind a mount to anything but the one row of this import that carries it:
+    a label two rows share, a failed row's, or text that is a record ID?
+    When a resolution adds a labelled row as a duplicate and the mounts by its label are made again,
+    does only a record still where the import left it move (the same `uid` and host),
+    and never one a conflict row overwrote?
   - (integrity) Can a policy row (016) get past a rule the policy form enforces:
     the text and amount bounds, an end date after the start, a name no other policy has,
     at most one blanket policy in force on any day?

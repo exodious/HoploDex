@@ -295,6 +295,8 @@ pub struct ResolveResult {
     /// for rows saved by an `overwrite` or `duplicate` resolution, and the
     /// mounts those could not make (006 FR-023).
     pub warnings: Vec<RowError>,
+    /// 038 FR-010: earlier warnings that a mount made again no longer gives.
+    pub replaced_warnings: Vec<RowError>,
 }
 
 /// One file of an import: a CSV file or a workbook (006 FR-022).
@@ -376,10 +378,49 @@ struct PendingConflict {
 /// `resolve_import_conflicts`.
 struct ImportSession {
     pending: Vec<PendingConflict>,
-    /// 006 research.md §18's outcome map for the rows that conflicted: each
-    /// one's identifier to the existing record it matched, so a mount can
-    /// name such a row as its host.
-    outcomes: HashMap<String, RecordRef>,
+    /// What a mount can name a row of this import by (006 research.md §18,
+    /// 038 research.md §4).
+    outcomes: Outcomes,
+}
+
+/// What the rows of one import can be named by as the host of a mount.
+#[derive(Default)]
+struct Outcomes {
+    /// 006 research.md §18: for the rows that conflicted, each one's
+    /// identifier to the existing record it matched.
+    by_uid: HashMap<String, RecordRef>,
+    /// 038 FR-001, FR-002: every labelled firearm and accessory row, by its
+    /// label as `label_key` makes it, in the order the rows are saved.
+    labels: HashMap<String, Vec<LabelRow>>,
+    /// 038 FR-006: the mounts made by label, to make again if the label comes
+    /// to name a duplicate.
+    label_mounts: Vec<LabelMount>,
+}
+
+/// A row of an import with a `label` (038 research.md §4).
+struct LabelRow {
+    table: ImportTable,
+    row: usize,
+    /// The record the row created or matched; `None` when the row failed.
+    record: Option<RecordRef>,
+}
+
+/// A mount by label as the import left it (038 research.md §4).
+struct LabelMount {
+    table: ImportTable,
+    row: usize,
+    record: RecordRef,
+    uid: String,
+    cell: String,
+    location_cell: Option<String>,
+    left_on: Option<RecordRef>,
+    warning: Option<String>,
+}
+
+/// A label as rows are matched by it: surrounding spaces and A to Z letter case
+/// ignored, as a policy's name is (038 research.md §3; 016 research.md §5).
+fn label_key(label: &str) -> String {
+    label.trim().to_ascii_lowercase()
 }
 
 /// Holds each in-progress import's matched-but-unresolved rows between the
@@ -2892,6 +2933,57 @@ pub mod ops {
         /// How many records the run had saved with this row's: the mount is
         /// for a row that stayed saved only when this many are committed.
         saved_at: u64,
+        remount: Option<Remount>,
+    }
+
+    /// 038 FR-006: a mount by label made again, now the label names a
+    /// duplicate.
+    struct Remount {
+        uid: String,
+        left_on: Option<RecordRef>,
+        was_named: RecordRef,
+        /// The warning the mount already gave.
+        warning: Option<String>,
+    }
+
+    /// 038 FR-006: a label whose one row was added as a duplicate names the new
+    /// record. Returns the mounts already made by those labels, to make again.
+    /// `duplicated` holds each such row's new record and its `saved_at`.
+    fn rename_labels(
+        outcomes: &mut Outcomes,
+        duplicated: &HashMap<(ImportTable, usize), (RecordRef, u64)>,
+    ) -> Vec<MountRequest> {
+        let mut renamed = HashMap::new();
+        for (label, rows) in &mut outcomes.labels {
+            // A label two rows share names neither.
+            if let [row] = rows.as_mut_slice()
+                && let Some(&(new, saved_at)) = duplicated.get(&(row.table, row.row))
+                && let Some(was_named) = row.record.replace(new)
+            {
+                renamed.insert(label.as_str(), (was_named, saved_at));
+            }
+        }
+        outcomes
+            .label_mounts
+            .iter()
+            .filter_map(|mount| {
+                let &(was_named, saved_at) = renamed.get(label_key(&mount.cell).as_str())?;
+                Some(MountRequest {
+                    table: mount.table,
+                    row: mount.row,
+                    record: mount.record,
+                    cell: mount.cell.clone(),
+                    location_cell: mount.location_cell.clone(),
+                    saved_at,
+                    remount: Some(Remount {
+                        uid: mount.uid.clone(),
+                        left_on: mount.left_on,
+                        was_named,
+                        warning: mount.warning.clone(),
+                    }),
+                })
+            })
+            .collect()
     }
 
     /// The name a warning gives a record: its make and model.
@@ -2929,56 +3021,105 @@ pub mod ops {
         Ok((by_uid, active))
     }
 
+    /// 038 FR-005 to FR-007: the record the one row labelled `cell` is, or why
+    /// there isn't one.
+    fn label_host(outcomes: &Outcomes, cell: &str) -> Result<RecordRef, String> {
+        let rows = outcomes.labels.get(&label_key(cell)).map_or(&[][..], Vec::as_slice);
+        match rows {
+            [] => Err("it isn't a record ID, and no row of this import has this label.".to_owned()),
+            [LabelRow { record: Some(record), .. }] => Ok(*record),
+            [LabelRow { table, row, .. }] => Err(format!(
+                "the row with this label wasn't imported ({}, row {row}).",
+                table.heading()
+            )),
+            [first, second, rest @ ..] => Err(format!(
+                "more than one row has this label ({}, row {}, {}, row {}{}).",
+                first.table.heading(),
+                first.row,
+                second.table.heading(),
+                second.row,
+                if rest.is_empty() { String::new() } else { format!(" and {} more", rest.len()) },
+            )),
+        }
+    }
+
     /// 006 research.md §18: makes each request's mount, in the order given. A
     /// mount that can't be made never fails the row: the record stays
     /// unmounted and a warning names the row and the reason. The graph is
     /// loaded once and kept current, so each mount is checked against the
     /// ones before it. `before_each` is called before each mount, and its
-    /// error (a stop) ends the mounting.
+    /// error (a stop) ends the mounting. Returns how many of the warnings
+    /// left a record unmounted.
     fn resolve_mounts(
         conn: &Connection,
         requests: &[MountRequest],
-        outcomes: &HashMap<String, RecordRef>,
+        outcomes: &mut Outcomes,
         warnings: &mut Vec<RowError>,
+        replaced: &mut Vec<RowError>,
         before_each: &mut dyn FnMut() -> Result<(), CommandError>,
-    ) -> Result<(), CommandError> {
+    ) -> Result<usize, CommandError> {
         if requests.is_empty() {
-            return Ok(());
+            return Ok(0);
         }
         let mut graph = MountGraph::load(conn)?;
         let (by_uid, active) = record_index(conn)?;
+        let uid_of: HashMap<RecordRef, &String> =
+            by_uid.iter().map(|(uid, record)| (*record, uid)).collect();
+        let mut unmounted = 0;
         for request in requests {
             before_each()?;
+            if let Some(remount) = &request.remount {
+                // Only a record still where the import left it moves.
+                if uid_of.get(&request.record) != Some(&&remount.uid)
+                    || graph.host_of(request.record) != remount.left_on
+                {
+                    continue;
+                }
+                if remount.left_on == Some(remount.was_named) {
+                    mounts::set_mount(conn, &graph, request.record, None, "mountedOn")?;
+                    graph.place(request.record, None);
+                }
+            }
             let host_cell = &request.cell;
+            let mut location_note = None;
             let failure: Option<String> = 'attempt: {
-                let Some(host_id) = record_id::parse(host_cell) else {
-                    break 'attempt Some(format!("Mounted on {host_cell}: not a record ID."));
-                };
-                // The rows of this import first: a host row that matched an
-                // existing record counts as that record. Then the database.
-                let Some(host) = outcomes.get(&host_id).or_else(|| by_uid.get(&host_id)).copied()
-                else {
-                    break 'attempt Some(format!(
-                        "Mounted on {host_id}: no firearm or accessory has this record ID."
-                    ));
+                // An ID first, as before (038 FR-005); any other text is a label.
+                let host_name;
+                let host = if let Some(host_id) = record_id::parse(host_cell) {
+                    host_name = host_id.clone();
+                    // The rows of this import first: a host row that matched an
+                    // existing record counts as that record. Then the database.
+                    let found = outcomes.by_uid.get(&host_id).or_else(|| by_uid.get(&host_id));
+                    let Some(host) = found.copied() else {
+                        break 'attempt Some(format!(
+                            "Mounted on {host_id}: no firearm or accessory has this record ID."
+                        ));
+                    };
+                    host
+                } else {
+                    host_name = host_cell.clone();
+                    match label_host(outcomes, host_cell) {
+                        Ok(host) => host,
+                        Err(why) => break 'attempt Some(format!("Mounted on {host_cell}: {why}")),
+                    }
                 };
                 if !active.contains(&host) {
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: that {} is disposed.",
+                        "Mounted on {host_name}: that {} is disposed.",
                         host.noun()
                     ));
                 }
                 if !active.contains(&request.record) {
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: a disposed {} is never mounted.",
+                        "Mounted on {host_name}: a disposed {} is never mounted.",
                         request.record.noun()
                     ));
                 }
                 if graph.would_loop(request.record, host) {
                     let name = mounts::label(conn, host)?
-                        .map_or_else(|| host_id.clone(), |label| record_name(&label));
+                        .map_or_else(|| host_name.clone(), |label| record_name(&label));
                     break 'attempt Some(format!(
-                        "Mounted on {host_id}: it would be mounted on itself through {name}."
+                        "Mounted on {host_name}: it would be mounted on itself through {name}."
                     ));
                 }
                 match mounts::set_mount(conn, &graph, request.record, Some(host), "mountedOn") {
@@ -2994,29 +3135,51 @@ pub mod ops {
                                 None => String::new(),
                             };
                             if !cell.trim().eq_ignore_ascii_case(host_place.trim()) {
-                                warnings.push(RowError {
-                                    table: request.table,
-                                    row: request.row,
-                                    message: "storage_location: this record is mounted, so it \
-                                              is where its host is."
+                                location_note = Some(
+                                    "storage_location: this record is mounted, so it is where \
+                                     its host is."
                                         .to_owned(),
-                                });
+                                );
                             }
                         }
                         None
                     }
                     Err(e) if e.code == "VALIDATION_ERROR" => {
-                        Some(format!("Mounted on {host_id}: {}", e.message))
+                        Some(format!("Mounted on {host_name}: {}", e.message))
                     }
                     Err(e) => return Err(e),
                 }
             };
-            let Some(message) = failure else { continue };
-            warnings.push(RowError {
-                table: request.table,
-                row: request.row,
-                message: format!("{message} Imported unmounted."),
-            });
+            let warning = failure
+                .as_ref()
+                .map(|message| format!("{message} Imported unmounted."))
+                .or(location_note);
+            if record_id::parse(host_cell).is_none()
+                && let Some(uid) = uid_of.get(&request.record)
+            {
+                outcomes.label_mounts.push(LabelMount {
+                    table: request.table,
+                    row: request.row,
+                    record: request.record,
+                    uid: (*uid).clone(),
+                    cell: host_cell.clone(),
+                    location_cell: request.location_cell.clone(),
+                    left_on: graph.host_of(request.record),
+                    warning: warning.clone(),
+                });
+            }
+            let given = request.remount.as_ref().and_then(|remount| remount.warning.as_ref());
+            if warning.as_ref() != given {
+                let entry = |message| RowError { table: request.table, row: request.row, message };
+                replaced.extend(given.cloned().map(entry));
+                if let Some(message) = warning {
+                    unmounted += usize::from(failure.is_some());
+                    warnings.push(entry(message));
+                }
+            }
+            if failure.is_none() {
+                continue;
+            }
             // 029 FR-012: left unmounted, the record is where its own cell says
             // (unless it is still mounted on a host it had), so the location is made now.
             if let Some(name) = request.location_cell.as_deref().map(str::trim)
@@ -3028,7 +3191,7 @@ pub mod ops {
                 storage_locations::spread(conn, request.record)?;
             }
         }
-        Ok(())
+        Ok(unmounted)
     }
 
     /// Issue #56: fills in `mounted` for each conflict whose row would
@@ -3225,7 +3388,7 @@ pub mod ops {
         fn mount_saved_rows(
             &mut self,
             requests: &mut Vec<MountRequest>,
-            outcomes: &HashMap<String, RecordRef>,
+            outcomes: &mut Outcomes,
             error: CommandError,
         ) -> CommandError {
             if error.code == CommandError::DATABASE_UNAVAILABLE {
@@ -3241,8 +3404,14 @@ pub mod ops {
             requests.retain(|request| request.saved_at <= self.committed);
             let mut unmounted = Vec::new();
             let conn = self.conn;
-            let made =
-                resolve_mounts(conn, requests, outcomes, &mut unmounted, &mut || self.next_mount());
+            let made = resolve_mounts(
+                conn,
+                requests,
+                outcomes,
+                &mut unmounted,
+                &mut Vec::new(),
+                &mut || self.next_mount(),
+            );
             let committed = self.commit();
             if let Err(e) = made.and(committed) {
                 log::error!(
@@ -3283,7 +3452,7 @@ pub mod ops {
         /// Identifier to the table and row that settled with it.
         seen: HashMap<String, (ImportTable, usize)>,
         mount_requests: Vec<MountRequest>,
-        outcomes: HashMap<String, RecordRef>,
+        outcomes: Outcomes,
     }
 
     impl Run {
@@ -3318,6 +3487,29 @@ pub mod ops {
                 }
             }
             Ok(())
+        }
+
+        /// 038 FR-002: counts a row's label before any row is saved, so one that
+        /// two rows share is never taken for one row's, however far the import
+        /// gets.
+        fn add_label(&mut self, table: ImportTable, row: usize, label: Option<&str>) {
+            if let Some(label) = label.map(label_key).filter(|label| !label.is_empty()) {
+                let rows = self.outcomes.labels.entry(label).or_default();
+                rows.push(LabelRow { table, row, record: None });
+            }
+        }
+
+        /// 038 FR-006: the record a labelled row became or matched. A failed
+        /// row keeps none, and a label two rows share names neither.
+        fn note_label(&mut self, label: Option<&str>, result: &Result<Imported, Fail>) {
+            if let Ok(imported) = result
+                && let Target::Record(record) = imported.landed.target()
+                && let Some(label) = label
+                && let Some(rows) = self.outcomes.labels.get_mut(&label_key(label))
+                && let [row] = rows.as_mut_slice()
+            {
+                row.record = Some(record);
+            }
         }
 
         fn land(
@@ -3365,6 +3557,7 @@ pub mod ops {
                             cell,
                             location_cell,
                             saved_at: self.imported_count as u64,
+                            remount: None,
                         });
                     }
                 }
@@ -3387,7 +3580,7 @@ pub mod ops {
                     };
                     // Only a firearm or accessory can be a mount's host.
                     if let (Some(uid), Some(record)) = (imported.uid, existing_record) {
-                        self.outcomes.insert(uid, record);
+                        self.outcomes.by_uid.insert(uid, record);
                     }
                     self.conflicts.push(ImportConflict {
                         conflict_id: conflict_id.clone(),
@@ -3831,8 +4024,14 @@ pub mod ops {
             snapped_values: Vec::new(),
             seen: HashMap::new(),
             mount_requests: Vec::new(),
-            outcomes: HashMap::new(),
+            outcomes: Outcomes::default(),
         };
+        for raw in &firearm_rows {
+            run.add_label(ImportTable::Firearms, raw.row, raw.label.as_deref());
+        }
+        for raw in &accessory_rows {
+            run.add_label(ImportTable::Accessories, raw.row, raw.label.as_deref());
+        }
         let mut done = 0;
         let mut batch = Batch::new(conn, record_imported);
 
@@ -3887,6 +4086,7 @@ pub mod ops {
                 }
                 let result = batch
                     .import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
+                run.note_label(raw.label.as_deref(), &result);
                 run.land(ImportTable::Firearms, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
@@ -3899,6 +4099,7 @@ pub mod ops {
                 let result = batch.import_row(|| {
                     import_accessory_row(conn, &snapping, &policies, raw, &run.seen)
                 });
+                run.note_label(raw.label.as_deref(), &result);
                 run.land(ImportTable::Accessories, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
@@ -3914,7 +4115,7 @@ pub mod ops {
             return Err(if error.code == "OPERATION_STOPPED" {
                 error
             } else {
-                batch.mount_saved_rows(&mut run.mount_requests, &run.outcomes, error)
+                batch.mount_saved_rows(&mut run.mount_requests, &mut run.outcomes, error)
             });
         }
         let imported = run.imported_count as u64;
@@ -3935,8 +4136,9 @@ pub mod ops {
         resolve_mounts(
             conn,
             &run.mount_requests,
-            &run.outcomes,
+            &mut run.outcomes,
             &mut run.warnings,
+            &mut Vec::new(),
             &mut before_mount,
         )
         .map_err(|e| batch.end_on(e))?;
@@ -4054,7 +4256,7 @@ pub mod ops {
         // An import this store doesn't hold is gone, whatever the reason: it
         // was resolved, dropped for a newer one, or belongs to an open that
         // has closed (issue #64).
-        let Some(ImportSession { pending, outcomes }) = store.take(session_id) else {
+        let Some(ImportSession { pending, mut outcomes }) = store.take(session_id) else {
             return Err(CommandError::not_found("That import is no longer open."));
         };
 
@@ -4066,6 +4268,8 @@ pub mod ops {
         let mut still_open = Vec::new();
         let mut warnings = Vec::new();
         let mut mount_requests = Vec::new();
+        let mut duplicated = HashMap::new();
+        let mut overwritten = HashMap::new();
         let mut saved_count = 0;
         let mut batch = Batch::new(conn, record_saved);
         // The matching rows a stop leaves undecided (issue #249).
@@ -4186,6 +4390,14 @@ pub mod ops {
                                 message,
                             });
                         }
+                        if let Some(record) = saved {
+                            if overwrite {
+                                overwritten.entry(record).or_insert(saved_count);
+                            } else {
+                                duplicated
+                                    .insert((conflict.table, conflict.row), (record, saved_count));
+                            }
+                        }
                         if let (Some(cell), Some(record)) = (&conflict.mounted_on, saved) {
                             mount_requests.push(MountRequest {
                                 table: conflict.table,
@@ -4194,6 +4406,7 @@ pub mod ops {
                                 cell: cell.clone(),
                                 location_cell: conflict.locations.first().cloned(),
                                 saved_at: saved_count,
+                                remount: None,
                             });
                         }
                         batch.end_row(saved_count)?;
@@ -4212,22 +4425,34 @@ pub mod ops {
             batch.commit().map_err(|e| e.with_imported_count(batch.committed))?;
             Ok(())
         })();
+        // An overwritten record's mount is now its conflict row's.
+        overwritten.retain(|_, saved_at| *saved_at <= batch.committed);
+        outcomes.label_mounts.retain(|mount| !overwritten.contains_key(&mount.record));
+        duplicated.retain(|_, (_, saved_at)| *saved_at <= batch.committed);
+        mount_requests.extend(rename_labels(&mut outcomes, &duplicated));
         if let Err(error) = saved {
-            return Err(batch.mount_saved_rows(&mut mount_requests, &outcomes, error));
+            return Err(batch.mount_saved_rows(&mut mount_requests, &mut outcomes, error));
         }
 
         // Never stopped: a record saved without its row's mount would keep the
         // one it had before (issue #249).
-        let before_mounts = warnings.len();
-        resolve_mounts(conn, &mount_requests, &outcomes, &mut warnings, &mut || batch.next_mount())
-            .map_err(|e| batch.end_on(e))?;
+        let mut replaced_warnings = Vec::new();
+        let unmounted = resolve_mounts(
+            conn,
+            &mount_requests,
+            &mut outcomes,
+            &mut warnings,
+            &mut replaced_warnings,
+            &mut || batch.next_mount(),
+        )
+        .map_err(|e| batch.end_on(e))?;
         batch.commit().map_err(|e| e.with_imported_count(saved_count))?;
         if let Some(unreached) = unreached {
             // The import is closed: its files are imported again to decide them.
             let mut err = batch.stop();
             if let Some(details) = err.details.as_mut() {
                 details["undecidedCount"] = (unreached + unresolved.len()).into();
-                details["unmountedCount"] = (warnings.len() - before_mounts).into();
+                details["unmountedCount"] = unmounted.into();
             }
             return Err(err);
         }
@@ -4236,7 +4461,7 @@ pub mod ops {
             store.keep(session_id, ImportSession { pending: still_open, outcomes });
         }
 
-        Ok(ResolveResult { resolved_count, unresolved, warnings })
+        Ok(ResolveResult { resolved_count, unresolved, warnings, replaced_warnings })
     }
 
     #[cfg(test)]

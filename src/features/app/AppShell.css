@@ -252,7 +252,8 @@
    in full, with four-digit counts, the bar needs about 1140px on Linux, so
    from 900px up the page scrolled sideways and the color-mode switch was
    off-screen (#382). 75em leaves room for macOS's and Windows' wider fonts,
-   and the default 1200px window keeps the full bar. */
+   and the default 1200px window keeps the full bar where the page gets all
+   of it (a frame or a scrollbar can leave it less). */
 @media (width < 75em) {
   .hd-topbar__inner {
     gap: var(--space-3);

@@ -53,7 +53,7 @@ script prints; two backups of "Main collection" in `Backups/`, its custom
 backup folder; the `machine.json` listing both databases; and a set of
 spreadsheets in `import-samples/` to try the top bar's Import with: clean,
 conflicting and invalid rows, sheets exported before a column existed, mounts,
-accessories, registrations and insurance policies, date cells and written dates
+rows linked by a `label` (038), accessories, registrations and insurance policies, date cells and written dates
 with a sheet the import skips, and two the import refuses as a whole,
 `import-refused-too-many-sheets.xlsx` (20 sheets, where an import takes at
 most 16) and `import-no-table.xlsx` (no firearm, accessory or policy sheet), to see
