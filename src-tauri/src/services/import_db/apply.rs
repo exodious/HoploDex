@@ -39,7 +39,8 @@ pub enum RunMode<'a> {
     Apply { confirmed: bool },
     /// An export into a new, empty database (037 FR-007, FR-008): saves like `Apply`, and
     /// takes every value as it is, with no spelling snapped to one already there. It carries
-    /// the stop asked before each of a record's photos and documents (037 FR-013).
+    /// the stop asked as each record is planned and before each of its photos and documents
+    /// (037 FR-013).
     Export(&'a dyn Fn() -> bool),
 }
 
@@ -116,10 +117,14 @@ fn plan_items(
     conn: &Connection,
     source: &Connection,
     choices: &[ImportChoice],
+    mode: RunMode,
 ) -> Result<Vec<Item>, CommandError> {
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for choice in choices {
+        if matches!(mode, RunMode::Export(stop) if stop()) {
+            return Err(stopped());
+        }
         if !seen.insert((choice.kind, choice.backup_id)) {
             return Err(invalid("The same record is chosen twice."));
         }
@@ -536,7 +541,7 @@ pub fn run(
     today: &str,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Ran, CommandError> {
-    let items = plan_items(conn, source, choices)?;
+    let items = plan_items(conn, source, choices, mode)?;
     let resolver = Resolver { conn, source, added: RefCell::new(HashMap::new()) };
     let mut run = Run {
         conn,

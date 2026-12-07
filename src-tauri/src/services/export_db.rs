@@ -70,8 +70,8 @@ fn copy_locations(
 
 /// Copies `records` of `source` into the empty `target`, all or nothing.
 /// `progress(done, total)` is told as each record is saved; `cancel` is asked
-/// before each and before each of its photos and documents, and a stop is the
-/// `Export` operation's (037 FR-013).
+/// as each is planned, before each is saved and before each of its photos and
+/// documents, and a stop is the `Export` operation's (037 FR-013).
 pub fn copy(
     source: &Connection,
     target: &Connection,

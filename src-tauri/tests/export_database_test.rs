@@ -535,8 +535,8 @@ fn a_stop_is_honored_between_a_records_attachments() {
         })
         .unwrap();
     let target = TestDb::new();
-    // Before the record, before its save, then before each of its three
-    // attachments: the fourth ask has one of them written.
+    // As the record is planned, before it, before its save, then before each of
+    // its three attachments: the fifth ask has one of them written.
     let asks = Cell::new(0);
 
     let err = world
@@ -545,14 +545,36 @@ fn a_stop_is_honored_between_a_records_attachments() {
             let records = import_export::export_records(source, "all", None)?;
             copy(source, &target.conn, &records, "2026-12-06", &|_, _| {}, &|| {
                 asks.set(asks.get() + 1);
-                asks.get() >= 4
+                asks.get() >= 5
             })
         })
         .unwrap_err();
 
     assert_eq!(err.code, "OPERATION_STOPPED");
-    assert_eq!(asks.get(), 4, "nothing more is copied");
+    assert_eq!(asks.get(), 5, "nothing more is copied");
     for table in ["firearms", "photos", "document_attachments"] {
         assert_eq!(count(&target.conn, table), 0, "{table}");
     }
+}
+
+// 037 US4-3, FR-013: a stop is honored while the records are still being
+// planned, before the first is started.
+#[test]
+fn a_stop_is_honored_while_the_records_are_planned() {
+    let world = World::new();
+    collection(&world);
+    let target = TestDb::new();
+    let told = Cell::new(0);
+
+    let err = world
+        .session
+        .read(world.id(), |source| {
+            let records = import_export::export_records(source, "all", None)?;
+            copy(source, &target.conn, &records, "2026-12-06", &|_, _| told.set(1), &|| true)
+        })
+        .unwrap_err();
+
+    assert_eq!(err.code, "OPERATION_STOPPED");
+    assert_eq!(told.get(), 0, "no record was started");
+    assert_eq!(count(&target.conn, "firearms"), 0);
 }
