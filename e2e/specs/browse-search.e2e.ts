@@ -731,7 +731,9 @@ describe("036 US1 - Audit the inventory one item at a time", () => {
   it("walks the list on screen, marks and undoes a step, and resumes where it stopped (036 US1-1 to US1-4, US2-1, FR-004, FR-010)", async () => {
     await goTo("Collection");
     // 036 FR-001: the Audit button doesn't push the default window's toolbar
-    // onto a second row.
+    // onto a second row. The size is set here, since an earlier resize test
+    // leaves Windows' window narrower than it started.
+    await resizeWindow(1200, 800);
     await search("");
     const rows = await browser.execute(() =>
       [".hd-search", ".hd-toolbar__end"].map((selector) => {
