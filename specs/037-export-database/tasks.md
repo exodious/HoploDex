@@ -28,4 +28,4 @@
 
 - [X] T009 `docs/attack-surface.md`, `docs/architecture/commands-and-session.md`, `docs/architecture/frontend.md`.
 - [x] T010 Validate on the Linux dev container, the macOS VM and the Windows VM, and the pull request's CI; take the before and after screenshots. _Linux, macOS and Windows runs and the screenshots done; the PR's CI runs when it opens._
-- [ ] T011 At pull request time: `Closes #324` in the description, `needs spec` to `has spec` on the issue, and the close-out of plan.md. _Label swap done; the other related issues (#30, #31) are closed, so no comment._
+- [x] T011 At pull request time: `Closes #324` in the description, `needs spec` to `has spec` on the issue, and the close-out of plan.md. _Label swap done; the other related issues (#30, #31) are closed, so no comment._
