@@ -146,6 +146,7 @@ collection data, top-bar tabs or counts are shown.
     `changedSinceLeftAt` is set, a second line in niter: "Changed on
     September 27, after it was last closed here." ("Changed today, …",
     "Changed yesterday, …").
+    _Amended 2026-12-07: it reads "Never" for a database never opened here (one an export made, [spec 037 FR-012](../../037-export-database/spec.md))._
   - "Last backup", when `backups` is known: the latest in the same form, or
     "None"; then "5 kept, the oldest from September 14", or "1 kept".
 - **Selected row, passphrase not saved**: an inline form opens in the row, a

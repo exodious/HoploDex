@@ -60,10 +60,10 @@ pub struct RecentEntry {
     /// (037 FR-012).
     #[serde(default, with = "blank_when_never")]
     pub last_opened_at: Option<String>,
-    /// Cached at each open; `None` until first opened here.
+    /// Cached at each open, and by the export that made the database.
     pub database_id: Option<String>,
-    /// Resolved and cached at each open, for restoring a database that no
-    /// longer opens.
+    /// Resolved and cached with `database_id`, for restoring a database that
+    /// no longer opens.
     pub backup_folder: Option<PathBuf>,
     /// 003 FR-017. The passphrase itself is only ever in the keyring.
     pub passphrase_saved: bool,
