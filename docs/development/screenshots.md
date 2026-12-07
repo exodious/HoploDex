@@ -202,10 +202,15 @@ collection is small and made to be looked at:
   type's drawing in view.
 - Handguns, rifles, a shotgun and a suppressor, shown as ungrouped tiles so
   they sit side by side.
-- The policies' dates are fixed: two run to the end of 2028 and one ended in
+- Three storage locations, each covered by a blanket policy: one for the
+  home safe and display case, one for the cabin.
+- The policies' dates are fixed: three run to the end of 2028 and one ended in
   2024, which leaves one firearm under-insured and one uninsured. From
-  December 2028 the in-force pair is "expiring", and the spec refuses to
+  December 2028 the in-force ones are "expiring", and the spec refuses to
   shoot until the seed's dates move on.
+- The dates values were updated and records verified are fixed too. A year
+  after the values' (November 2027) the Insurance page calls them stale, and
+  the spec refuses to shoot until the seed's `VALUED` moves on.
 
 To add a shot, take it in the spec in both themes and name it in
 `site/index.html` (and the README, if it shows it):

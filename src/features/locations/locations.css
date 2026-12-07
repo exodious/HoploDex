@@ -23,6 +23,28 @@
   cursor: default;
 }
 
+/* A location's name is its row's header, which `.hd-table th` styles as a
+   column heading (#358): here it reads like the cells beside it. */
+.hd-locations tbody th {
+  position: static;
+  height: auto;
+  padding-block: 10px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: inherit;
+  background: none;
+  overflow-wrap: anywhere;
+}
+
+.hd-locations .hd-row--disposed th {
+  color: var(--ink-2);
+}
+
+.hd-locations tbody tr:last-child th {
+  border-bottom: 0;
+}
+
 .hd-checklist {
   display: flex;
   flex-direction: column;
