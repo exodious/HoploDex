@@ -720,6 +720,8 @@ library's source, is left out, since none is published.
   carries it too, and the copyright notice's "and the HoploDex contributors"
   (FR-002) holds.
 
+  _Amended 2026-12-07: HoploDex isn't accepting code contributions, and the README's ["Found a bug?"](../../README.md#found-a-bug) section says so._
+
 ## §16 Security and data handling (for the PR description)
 
 - **Nothing new crosses the IPC boundary**: no new command, no new

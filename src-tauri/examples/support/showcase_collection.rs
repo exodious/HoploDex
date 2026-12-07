@@ -9,11 +9,9 @@
 //!   `tests/human_seed_coverage_test.rs`);
 //! - handguns, rifles, a shotgun and a suppressor, so the collection's first
 //!   screen mixes them;
-//! - the policies' dates are fixed, so no screen depends on the day: two run
-//!   until the end of 2028 and one ended in 2024, which leaves one firearm
-//!   under-insured and one uninsured. From December 2028 the in-force pair
-//!   is "expiring", and the showcase spec refuses to shoot until these dates
-//!   move on.
+//! - the policies', value and verification dates are fixed, so no screen
+//!   depends on the day, until the values turn stale or the policies expire:
+//!   then the showcase spec refuses to shoot until these dates move on.
 
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;

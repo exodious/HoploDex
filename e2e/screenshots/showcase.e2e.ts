@@ -34,9 +34,9 @@ import {
  *   lists them;
  * - the collection mixes handguns, rifles and a shotgun, shown ungrouped so
  *   they're side by side;
- * - no text in view depends on the day: the policies' dates are fixed and in
- *   force until the end of 2028, so no card says "Expires" (this fails
- *   rather than shoot one that does: move the seed's dates on).
+ * - no text in view depends on the day: the seed's dates are fixed, and this
+ *   fails rather than shoot a policy that says "Expires" or values the
+ *   Insurance page calls stale (move the seed's dates on).
  */
 
 /** The record shot's firearm, and the one with the scanned bill of sale. */
