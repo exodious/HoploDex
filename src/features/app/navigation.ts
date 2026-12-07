@@ -12,6 +12,9 @@ export type Route =
   | { page: "insurance" }
   /** 030: opening it starts a new slideshow; going back to it resumes one. */
   | { page: "slideshow" }
+  /** 036: the audit of a list's records, shown as each one's page under a bar; opening it
+   * resumes the held run, or starts one the list page has just made. */
+  | { page: "audit"; kind: "firearm" | "accessory" }
   | { page: "policy"; id: number }
   | { page: "firearm"; id: number; from: RecordFrom }
   | { page: "accessory"; id: number; from: RecordFrom };

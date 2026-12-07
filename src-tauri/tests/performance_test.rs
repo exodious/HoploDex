@@ -2758,6 +2758,19 @@ fn mark_verified_and_its_undo_complete_within_budget_at_10k_records() {
     });
 }
 
+/// 036 FR-019: Still current's Undo is one row, so it is a single statement.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn restore_value_date_completes_within_budget_at_10k_records_036_fr_019() {
+    let _alone = one_at_a_time();
+    let scale = MountedScale::new();
+    let record = scale.firearm(RECORD_COUNT / 2);
+    review::confirm_value(&scale.db.conn, record).ok();
+    within("036: restore_value_date among 10,000 firearms", 1_000, || {
+        review::restore_value_date(&scale.db.conn, record, &None).unwrap()
+    });
+}
+
 // --- Feature 035: Bulk edit and its Undo ----------------------------------------
 
 /// 035 SC-004: the counts for, the edit of and the Undo of 10,000 firearms and

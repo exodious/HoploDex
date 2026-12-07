@@ -306,6 +306,77 @@ fn still_current_is_refused_without_a_value_on_a_disposed_record_or_an_unknown_o
     assert_eq!(err.code, "VALIDATION_ERROR");
 }
 
+// --- Still current's Undo (036 FR-013, FR-015) -------------------------------
+
+#[test]
+fn restore_value_date_puts_a_day_or_none_back_and_changes_nothing_else_036_us4_4() {
+    let db = TestDb::new();
+    let created =
+        firearm_ops::create_firearm(&db.conn, &valued("G9", Some(1200)), false, None).unwrap();
+    let record = RecordRef::Firearm(created.id);
+    set(&db.conn, record, "value_updated_on", Some("2023-01-01"));
+    set(&db.conn, record, "verified_on", Some("2024-02-02"));
+    review::confirm_value(&db.conn, record).unwrap();
+    assert_eq!(dates(&db.conn, record).0, Some(today()));
+    no_changes_waiting(&db.conn);
+
+    let out = review::restore_value_date(&db.conn, record, &Some("2023-01-01".into())).unwrap();
+    assert_eq!(out.value_updated_on.as_deref(), Some("2023-01-01"));
+    assert_eq!(dates(&db.conn, record), (Some("2023-01-01".into()), Some("2024-02-02".into())));
+    assert!(changes_waiting(&db.conn), "a change to the collection (023 FR-018)");
+
+    // A padded day reads as a form's does, and a blank one is none.
+    review::restore_value_date(&db.conn, record, &Some(" 2023-03-03 ".into())).unwrap();
+    assert_eq!(dates(&db.conn, record).0.as_deref(), Some("2023-03-03"));
+    let none = review::restore_value_date(&db.conn, record, &Some("  ".into())).unwrap();
+    assert_eq!(none.value_updated_on, None);
+    assert_eq!(dates(&db.conn, record).0, None);
+    let value: Option<i64> = db
+        .conn
+        .query_row("SELECT estimated_value FROM firearms WHERE id = ?1", [created.id], |r| r.get(0))
+        .unwrap();
+    assert_eq!(value, Some(1200));
+}
+
+#[test]
+fn restore_value_date_refuses_a_bad_day_or_a_day_with_no_value_and_an_unknown_record_036_us4_4() {
+    let db = TestDb::new();
+    let created =
+        firearm_ops::create_firearm(&db.conn, &valued("G10", Some(5)), false, None).unwrap();
+    let record = RecordRef::Firearm(created.id);
+    set(&db.conn, record, "value_updated_on", Some("2023-01-01"));
+    for bad in [days_ago(-1), "2025-1-1".to_string(), "soon".to_string()] {
+        let err = review::restore_value_date(&db.conn, record, &Some(bad)).unwrap_err();
+        assert_eq!(err.code, "VALIDATION_ERROR");
+        assert!(!field_error(&err, "valueUpdatedOn").is_empty());
+    }
+    assert_eq!(dates(&db.conn, record).0.as_deref(), Some("2023-01-01"), "nothing changed");
+
+    let no_value = accessory_ops::create_accessory(&db.conn, &accessory(None), None).unwrap();
+    let err = review::restore_value_date(
+        &db.conn,
+        RecordRef::Accessory(no_value.id),
+        &Some("2023-01-01".into()),
+    )
+    .unwrap_err();
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    review::restore_value_date(&db.conn, RecordRef::Accessory(no_value.id), &None).unwrap();
+
+    let err = review::restore_value_date(&db.conn, RecordRef::Firearm(9999), &None).unwrap_err();
+    assert_eq!(err.code, "NOT_FOUND");
+}
+
+#[test]
+fn restore_value_date_works_on_a_record_disposed_since_036_us4_4() {
+    let db = TestDb::new();
+    let created =
+        firearm_ops::create_firearm(&db.conn, &valued("G11", Some(5)), false, None).unwrap();
+    db.conn.execute("UPDATE firearms SET status = 'disposed', disposition_type = 'sold', disposition_recipient = 'J', disposition_date = '2025-01-01' WHERE id = ?1", [created.id]).unwrap();
+    let record = RecordRef::Firearm(created.id);
+    review::restore_value_date(&db.conn, record, &Some("2024-04-04".into())).unwrap();
+    assert_eq!(dates(&db.conn, record).0.as_deref(), Some("2024-04-04"));
+}
+
 // --- Mark verified and Undo (023 FR-006 to FR-008) ---------------------------
 
 #[test]

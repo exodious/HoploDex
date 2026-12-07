@@ -44,6 +44,18 @@ vi.mock("../accessories/accessoriesService", () => ({
 vi.mock("../browse/browseService", () => ({
   listFirearms: (_scope: unknown, input: unknown) => listFirearms(input),
 }));
+const markVerified = vi.fn();
+vi.mock("../review/reviewService", () => ({
+  markVerified: (_scope: unknown, records: unknown) => markVerified(records),
+}));
+// The dialog's own tests cover it; here it only says that it restored something.
+vi.mock("../restore/RestoreFromBackupDialog", () => ({
+  RestoreFromBackupDialog: ({ onRestored }: { onRestored?: () => void }) => (
+    <button type="button" onClick={onRestored}>
+      Restored from backup
+    </button>
+  ),
+}));
 // The media panels and thumbnails talk to Tauri; they aren't under test.
 vi.mock("../media/PhotoGallery", () => ({ PhotoGallery: () => null }));
 // Stands in for a text field and a menu on the page itself, outside any
@@ -1421,5 +1433,99 @@ describe("The slideshow in the app's frame (030)", () => {
     await startSlideshow(user);
     expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
     expect(screen.queryByRole("group", { name: "Details" })).toBeNull();
+  });
+});
+
+// 036 US3-1 to US3-3, FR-004, FR-008, FR-014: the audit inside the shell.
+describe("the audit in the shell", () => {
+  beforeEach(() => {
+    window.scrollTo = vi.fn() as unknown as typeof window.scrollTo;
+    getFirearm.mockReset().mockImplementation(async (id: number) => ({
+      ...detail,
+      ...(id === 2 ? { id: 2, make: "Ruger", model: "10/22" } : {}),
+    }));
+    deleteFirearm.mockReset().mockResolvedValue(undefined);
+    listFirearms
+      .mockReset()
+      .mockResolvedValue({ groups: [{ key: "", firearms: [summary, uninsured] }] });
+    markVerified.mockReset().mockResolvedValue({
+      verifiedOn: "2026-12-06",
+      changes: [{ record: { kind: "firearm", id: 1 }, previous: null }],
+      markedCount: 1,
+      mountedCount: 0,
+      disposedLeftOut: 0,
+    });
+  });
+
+  const onStep = (name: string) => screen.findByRole("heading", { level: 1, name });
+
+  async function startAudit(user: ReturnType<typeof userEvent.setup>) {
+    await screen.findByRole("button", { name: "Colt Python" });
+    await user.click(screen.getByRole("button", { name: "Audit" }));
+    await onStep("Colt Python");
+  }
+
+  it("keeps the place through Esc, Resume and a record opened from a step", async () => {
+    const user = userEvent.setup();
+    renderShell();
+    await startAudit(user);
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    await onStep("Ruger 10/22");
+
+    await user.keyboard("{Escape}");
+    onCollection();
+    expect(screen.getByRole("button", { name: "Start over" })).toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "Resume audit" }));
+    await onStep("Ruger 10/22");
+
+    await user.click(screen.getByRole("button", { name: policy.name }));
+    await screen.findByRole("heading", { name: policy.name });
+    await user.keyboard("{Escape}");
+    await onStep("Ruger 10/22");
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("stays in the audit and shows the next step after a delete", async () => {
+    const user = userEvent.setup();
+    function Shell() {
+      const [state, setState] = useState(collection);
+      const refresh = async () =>
+        setState((s) => ({
+          ...s,
+          firearms: [uninsured],
+          firearmsById: new Map([[uninsured.id, uninsured]]),
+        }));
+      return (
+        <SessionContext.Provider value={session}>
+          <CollectionContext.Provider value={{ ...state, refresh }}>
+            <AppShell />
+          </CollectionContext.Provider>
+        </SessionContext.Provider>
+      );
+    }
+    render(<Shell />);
+    await startAudit(user);
+    await user.click(screen.getAllByRole("button", { name: "Delete" })[0]);
+    await user.click(await screen.findByRole("button", { name: "Delete firearm" }));
+
+    await onStep("Ruger 10/22");
+    expect(screen.getByRole("region", { name: "Audit" })).toBeInTheDocument();
+    expect(screen.getByText("2 of 2")).toBeInTheDocument();
+  });
+
+  it("drops a record page's revert once a backup has been restored over it", async () => {
+    const user = userEvent.setup();
+    const marked = { ...summary, verifiedOn: "2026-12-06" };
+    renderShell({
+      ...collection,
+      firearmsById: new Map([...collection.firearmsById, [marked.id, marked]]),
+    });
+    await openColt(user);
+    await user.click(screen.getByRole("button", { name: "Mark Colt Python verified" }));
+    await screen.findByRole("button", { name: /^Revert Last verified/ });
+    await user.click(screen.getAllByRole("button", { name: "Restore from backup…" })[0]);
+    await user.click(screen.getByRole("button", { name: "Restored from backup" }));
+
+    expect(screen.queryByRole("button", { name: /^Revert Last verified/ })).toBeNull();
   });
 });

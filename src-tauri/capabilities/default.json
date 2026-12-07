@@ -68,6 +68,7 @@
     "allow-confirm-value",
     "allow-mark-verified",
     "allow-restore-verified",
+    "allow-restore-value-date",
     "allow-list-storage-locations",
     "allow-create-storage-location",
     "allow-update-storage-location",
