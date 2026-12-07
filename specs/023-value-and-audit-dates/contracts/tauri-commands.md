@@ -49,6 +49,8 @@ lastVerified?: "any" | "over"; // default "any"
 
 ## New: `confirm_value`
 
+_Amended by [spec 036](../../036-audit-mode/contracts/tauri-commands.md): `restore_value_date` puts the day back._
+
 ```ts
 input: { record: { kind: "firearm" | "accessory"; id: number } }
 output: { valueUpdatedOn: string } // today

@@ -54,7 +54,7 @@ stored name ends in, and one of neither type, which only a restored backup could
 document with `documents::mark_untrusted` where the folder can hold the mark,
 025), the blank import
 spreadsheet (`import_template`: the columns import reads, without the export-only
-`EXPORT_ONLY_COLUMNS`, a note on each workbook header naming what the column
+`EXPORT_ONLY_COLUMNS`, and the import-only `label` (`IMPORT_ONLY_COLUMNS`) ending the firearm and accessory tables, which links the rows of one import without a record ID and is never saved or exported (038), a note on each workbook header naming what the column
 takes, with the open database's fixed lists, and every workbook column formatted
 as text; 015, with the policy table 016 and the storage locations table 029), import matching,
 insurance status (`insurance_status::load_context`, loaded once per listing or
@@ -196,14 +196,19 @@ record saves (`ops::create_*`, `ops::update_*`, which import calls too) work out
 the value date with `services::review_dates::value_date_to_store`: a day sent
 is stored as it is, even the stored one; with none sent, a changed amount is
 dated today and an unchanged one keeps its day; no amount has none (023
-research.md §2). `services::review_dates` also
+research.md §2). A record brought back from a backup or copied from or to another
+database (031, 032, 037) then keeps the source's day, none included
+(`restore/apply.rs`'s `bring_back`). `services::review_dates` also
 reads the database's two periods (`collection_settings`) and works out the
 cutoffs once, which the lists use for each summary's `valueOverdue` and the
 date filters (023 research.md §5). `commands/review.rs` holds
 `confirm_value`, `mark_verified` (every active record named and every active
 record mounted below one, each once, one statement per kind) and
 `restore_verified`, its Undo; each changes one column and nothing else of a
-record (023 research.md §3). `commands/databases.rs`'s
+record (023 research.md §3). 036 adds `restore_value_date`, `confirm_value`'s
+Undo: it puts one record's `value_updated_on` back to a day (checked as a
+form's date is) or to none, and refuses a day when the record has no
+estimated value. `commands/databases.rs`'s
 `update_review_settings` saves the periods.
 
 For 029, a record's place is its `storage_location_id` (`storage_locations`

@@ -652,3 +652,92 @@ fn a_failure_while_replacing_leaves_the_records_saved_before_it_mounted_as_their
     assert_eq!(count(&db.conn, "SELECT count(*) FROM accessories WHERE model = 'Anaconda'"), 2);
     assert_eq!(whole_mounts(&db.conn), (ITEMS as i64, ITEMS as i64));
 }
+
+#[test]
+fn a_failure_does_not_mount_by_a_label_an_unreached_row_shares() {
+    // 038 FR-007
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let hosts = [
+        firearm_cells("Colt", "Python", &serial(1), &[]),
+        firearm_cells("Colt", "Python", &serial(2), &[]),
+    ];
+    let hosts = sheets::with_label(&firearm_table(&hosts), &["twin", "alone"]);
+    let items = [
+        accessory_cells("Optic", &[("model", "Shared"), ("mounted_on", "twin")]),
+        accessory_cells("Optic", &[("model", "Single"), ("mounted_on", "alone")]),
+        accessory_cells("Optic", &[("model", "Fails")]),
+        accessory_cells("Optic", &[("model", "Unreached")]),
+    ];
+    let items = sheets::with_label(&accessory_table(&items), &["", "", "", "twin"]);
+    let hosts = sheets::csv_in(dir.path(), "firearms.csv", &hosts);
+    let items = sheets::csv_in(dir.path(), "accessories.csv", &items);
+    raise_on(&db.conn, "INSERT ON accessories", "NEW.model = 'Fails'", "ABORT");
+
+    let run = import(&db.conn, &ImportSessionStore::new(), &[&hosts, &items], &|| false, |_| {});
+
+    assert_eq!(imported_count(&run.result.unwrap_err()), 4);
+    let mounted: String = db
+        .conn
+        .query_row(
+            "SELECT group_concat(a.model) FROM mounts m
+             JOIN accessories a ON a.id = m.item_accessory_id",
+            [],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(mounted, "Single");
+}
+
+#[test]
+fn a_rolled_back_overwrite_does_not_stop_a_record_following_its_label() {
+    // 038 FR-006: the duplicate is in the first batch; the overwrite of the
+    // mounted record is in the second, which is rolled back.
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let store = ImportSessionStore::new();
+    let first = plain(&dir, BATCH + 1);
+    import(&db.conn, &store, &[&first], &|| false, |_| {}).result.unwrap();
+    let host: String = db
+        .conn
+        .query_row("SELECT uid FROM firearms WHERE serial_number = ?1", [serial(1)], |r| r.get(0))
+        .unwrap();
+    // Matched by its ID, with no serial number, so it can be added as a duplicate.
+    let mut rows = vec![firearm_cells("Colt", "Python", "", &[("record_id", &host)])];
+    rows.extend((2..=BATCH).map(|n| firearm_cells("Colt", "Python", &serial(n), &[])));
+    let rider = firearm_cells("Colt", "Python", "RIDER", &[("mounted_on", "host")]);
+    rows.extend([rider.clone(), rider]);
+    rows.push(firearm_cells("Colt", "Python", &serial(BATCH + 1), &[]));
+    let mut labels = vec![""; rows.len()];
+    labels[0] = "host";
+    let table = sheets::with_label(&firearm_table(&rows), &labels);
+    let second = sheets::csv_in(dir.path(), "again.csv", &table);
+    let again = import(&db.conn, &store, &[&second], &|| false, |_| {}).result.unwrap();
+    assert_eq!(again.conflicts.len(), BATCH + 2);
+    raise_on(
+        &db.conn,
+        "UPDATE ON firearms",
+        &format!("NEW.serial_number = '{}'", serial(BATCH + 1)),
+        "ROLLBACK",
+    );
+
+    let duplicate = ConflictResolution {
+        conflict_id: again.conflicts[0].conflict_id.clone(),
+        action: "duplicate".into(),
+        with_mounted: Vec::new(),
+    };
+    let failed = ops::resolve_import_conflicts(
+        &db.conn,
+        &store,
+        &again.session_id,
+        &[duplicate],
+        Some("overwrite"),
+    )
+    .unwrap_err();
+
+    assert_eq!(imported_count(&failed), BATCH as u64);
+    let on_the_duplicate = "SELECT count(*) FROM mounts m
+         JOIN firearms item ON item.id = m.item_firearm_id AND item.serial_number = 'RIDER'
+         WHERE m.host_firearm_id = (SELECT max(id) FROM firearms)";
+    assert_eq!(count(&db.conn, on_the_duplicate), 1);
+}

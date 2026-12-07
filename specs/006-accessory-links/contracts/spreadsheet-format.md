@@ -150,6 +150,8 @@ _Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format
 
 ## Record ID (`record_id`, FR-019, FR-022)
 
+_Amended by [spec 038](../../038-import-links/contracts/spreadsheet-format.md): a new firearm or accessory in a spreadsheet need not make up a `record_id` to be mounted on: an import-only `label` column names a row for the rest of the import._
+
 - **Export** writes the record's identifier. It is never blank.
 - **Import**: a blank cell, or no column at all, means the row has none.
   A value is trimmed and lowercased, and must be a version 4 UUID. Any
@@ -180,6 +182,8 @@ _Amended by [spec 027](../../027-acquisition-source/contracts/spreadsheet-format
   #56).
 
 ## Mounted on (`mounted_on`, FR-023)
+
+_Amended by [spec 038](../../038-import-links/contracts/spreadsheet-format.md): a `mounted_on` that is not a record ID is the `label` of a row of the same import, so a new accessory can be mounted on a new firearm with no `record_id` typed; a label that names no row, a failed row or several rows is a warning and the record is saved unmounted. Export is unchanged._
 
 - **Export** writes the direct host's identifier, or blank.
 - **Import**: resolved after every row of both tables is settled

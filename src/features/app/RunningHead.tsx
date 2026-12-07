@@ -77,8 +77,11 @@ function useScrolledPast(anchor: HTMLElement | null): boolean {
 }
 
 function readTopbarHeight(): number {
+  const style = getComputedStyle(document.documentElement);
+  // An audit bar under the top bar moves the edge down (036 research.md §5).
   return (
-    parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--topbar-height")) || 56
+    (parseFloat(style.getPropertyValue("--topbar-height")) || 56) +
+    (parseFloat(style.getPropertyValue("--hd-audit-offset")) || 0)
   );
 }
 

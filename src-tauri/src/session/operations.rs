@@ -21,6 +21,9 @@ struct Running {
     /// (`cancel_import`, 008 research.md §11), or the backup before an
     /// upgrade (`cancel_upgrade`, 009 FR-016).
     user_stoppable: AtomicBool,
+    /// A lock, close, quit or sleep stops it rather than waiting for it
+    /// (037 FR-013).
+    stops_with_session: AtomicBool,
     /// `cancel` was set by the user, not by the session ending or a sleep.
     user_stop: AtomicBool,
     interrupt: Option<InterruptHandle>,
@@ -42,6 +45,8 @@ pub struct Operations {
     running: Mutex<Option<Arc<Running>>>,
     /// Signaled whenever an operation ends.
     ended: Condvar,
+    /// A quit or the OS ending the app: the process exits soon.
+    exiting: AtomicBool,
 }
 
 /// An operation asked to stop, as the stopper sees it (003 FR-037): what it
@@ -118,6 +123,16 @@ impl OperationGuard<'_> {
         self.running.user_stoppable.store(stoppable, Ordering::SeqCst);
     }
 
+    /// Whether the app is about to exit ([`Operations::set_exiting`]).
+    pub fn is_app_exiting(&self) -> bool {
+        self.operations.exiting.load(Ordering::SeqCst)
+    }
+
+    /// A lock, close, quit or sleep stops it from now on (037 FR-013).
+    pub fn set_stops_with_session(&self) {
+        self.running.stops_with_session.store(true, Ordering::SeqCst);
+    }
+
     /// Records how far it has got (rows imported, backups deleted), for the
     /// notice when a sleep stops it.
     pub fn record_done(&self, done: u64) {
@@ -175,6 +190,7 @@ impl Operations {
             kind,
             cancel: AtomicBool::new(false),
             user_stoppable: AtomicBool::new(false),
+            stops_with_session: AtomicBool::new(false),
             user_stop: AtomicBool::new(false),
             interrupt,
             done: AtomicU64::new(0),
@@ -184,6 +200,11 @@ impl Operations {
         });
         *running = Some(Arc::clone(&registered));
         Ok(OperationGuard { operations: self, running: registered })
+    }
+
+    /// The app is about to exit, so what still runs has to be brief.
+    pub fn set_exiting(&self) {
+        self.exiting.store(true, Ordering::SeqCst);
     }
 
     pub fn is_running(&self) -> bool {
@@ -215,12 +236,18 @@ impl Operations {
     /// Like [`stop`](Self::stop), but only if the running operation is a
     /// `kind`: a lock must not stop a backup that began meanwhile (031 FR-029).
     pub fn stop_kind(&self, kind: OperationKind) -> Option<StoppedOperation> {
-        self.stop_matching(|running| running == kind)
+        self.stop_matching(|running| running.kind == kind)
     }
 
-    fn stop_matching(&self, wanted: impl Fn(OperationKind) -> bool) -> Option<StoppedOperation> {
+    /// Like [`stop`](Self::stop), but only if the running operation ends with
+    /// the session ([`OperationGuard::set_stops_with_session`]).
+    pub fn stop_with_session(&self) -> Option<StoppedOperation> {
+        self.stop_matching(|running| running.stops_with_session.load(Ordering::SeqCst))
+    }
+
+    fn stop_matching(&self, wanted: impl Fn(&Running) -> bool) -> Option<StoppedOperation> {
         let running = self.lock();
-        let running = running.as_ref().filter(|running| wanted(running.kind))?;
+        let running = running.as_ref().filter(|running| wanted(running))?;
         running.cancel.store(true, Ordering::SeqCst);
         if let Some(interrupt) = &running.interrupt {
             interrupt.interrupt();

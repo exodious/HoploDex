@@ -26,6 +26,8 @@ import {
 } from "../support/ui";
 import { chooseMenuItem, clickButton, fill, selectOption, titleBlock } from "../support/ui";
 import {
+  auditBar,
+  changedTag,
   createDatedOptic,
   filterBy,
   isoDaysFromNow,
@@ -407,6 +409,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
             .getBoundingClientRect();
           return {
             innerWidth: window.innerWidth,
+            // What the stylesheet's breakpoint sees: WebKit on macOS leaves a
+            // space-taking scrollbar out of it, though innerWidth counts it.
+            fullBarWidth: window.matchMedia("(min-width: 1200px)").matches,
             pageWidth: document.documentElement.scrollWidth,
             barWidth: inner.scrollWidth,
             barClient: inner.clientWidth,
@@ -417,9 +422,9 @@ describe("001 US2 - Browse, Search, and Group the Collection (was us2-browse-sea
         });
         if (
           fit.pageWidth > fit.innerWidth ||
-          // The default window keeps the full bar where it gets 1200 CSS px
-          // (on macOS and Windows the frame leaves it less).
-          (fit.innerWidth >= 1200 && fit.wordmark === "none") ||
+          // The default window keeps the full bar where the page gets 1200 CSS
+          // px (a frame or a scrollbar can leave it less).
+          (fit.fullBarWidth && fit.wordmark === "none") ||
           fit.barWidth > fit.barClient ||
           fit.toggleWidth === 0 ||
           fit.toggleRight > fit.innerWidth
@@ -722,6 +727,90 @@ describe("023 US3 - Record a Physical Check of the Collection", () => {
     await search(""); // 022 US5 leaves the page searched
     await openRecordNamed("VerifyE2E Red dot");
     expect(await titleBlock("Last verified")).toBe(today);
+  });
+});
+
+describe("036 US1 - Audit the inventory one item at a time", () => {
+  it("walks the list on screen, marks and undoes a step, and resumes where it stopped (036 US1-1 to US1-4, US2-1, FR-004, FR-010)", async () => {
+    await goTo("Collection");
+    // 036 FR-001: the Audit button doesn't push the default window's toolbar
+    // onto a second row. The size is set here, since an earlier resize test
+    // leaves Windows' window narrower than it started.
+    await resizeWindow(1200, 800);
+    await search("");
+    const rows = await browser.execute(() =>
+      [".hd-search", ".hd-toolbar__end"].map((selector) => {
+        const box = document.querySelector(selector)!.getBoundingClientRect();
+        return Math.round(box.top + box.height / 2);
+      }),
+    );
+    expect(Math.abs(rows[0] - rows[1])).toBeLessThan(10);
+    await search("Browse");
+    await clickButton("Audit");
+    await $(".hd-audit-bar").waitForExist();
+    const first = await auditBar();
+    // Records already verified today are passed over, so it may not stand at the first.
+    expect(first.position).toMatch(/^\d+ of \d+$/);
+
+    await clickButton("Mark verified & next");
+    await browser.waitUntil(async () => (await auditBar()).position !== first.position, {
+      timeoutMsg: "Mark verified & next never moved on",
+    });
+    expect((await auditBar()).status).toMatch(/^Marked .* verified\.$/);
+
+    await clickButton("Undo");
+    await browser.waitUntil(async () => (await auditBar()).status === "Undone.");
+    expect((await auditBar()).position).toBe(first.position);
+
+    await clickButton("Next");
+    const second = (await auditBar()).position;
+    expect(second).not.toBe(first.position);
+    await clickButton("Close");
+    await $(".hd-audit-bar").waitForExist({ reverse: true });
+    await clickButton("Resume audit");
+    await $(".hd-audit-bar").waitForExist();
+    expect((await auditBar()).position).toBe(second);
+    await clickButton("Close");
+  });
+});
+
+describe("036 US5 - See what the audit found", () => {
+  it("finishes with a summary that counts what was skipped (036 US5-1, FR-016)", async () => {
+    await goTo("Collection");
+    await search("BrowseSig");
+    // The run the first test left is held, so a new one is Start over.
+    await clickButton("Start over");
+    await $(".hd-audit-bar").waitForExist();
+    await clickButton("Finish");
+    await $(".hd-audit-summary").waitForExist();
+    expect(await $(".hd-audit-summary__line").getText()).toBe(
+      "0 verified · 1 skipped · 0 already verified today",
+    );
+    await clickButton("Back to Collection");
+    await $(".hd-audit-summary").waitForExist({ reverse: true });
+    await search("");
+  });
+});
+
+describe("036 US4 - Take back a mistaken mark", () => {
+  it("shows Changed with a revert after Mark verified, and the revert puts Never back (036 US4-1 to US4-3, FR-013)", async () => {
+    await goTo("Collection");
+    await search("");
+    await openRecordNamed("BrowseSig P226");
+    expect(await titleBlock("Last verified")).toBe("Never");
+    await clickButton("Mark verified");
+    const today = await shownDay(isoDaysFromNow(0));
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === today);
+    expect(await changedTag("Last verified")).toBe("Changed");
+
+    await browser.execute(() =>
+      document.querySelector<HTMLElement>('button[aria-label^="Revert Last verified to"]')!.click(),
+    );
+    await browser.waitUntil(async () => (await titleBlock("Last verified")) === "Never", {
+      timeoutMsg: "the revert never put Never back",
+    });
+    expect(await changedTag("Last verified")).toBe("");
+    await back();
   });
 });
 

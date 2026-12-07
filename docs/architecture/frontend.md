@@ -140,6 +140,18 @@ revokes the blob URLs it no longer needs; `captionInk.ts` picks the caption's
 text color from what lies under it; `useFullScreen.ts` ends, when the
 slideshow goes (a lock included), only a full screen it started.
 
+`features/audit/` is the audit mode (036), opened by the Audit button of the
+Collection and Accessories pages. `AuditProvider` (`auditContext.ts` has the
+context) holds one `AuditRun` for each list in the shell, so a lock or a closed
+database lets go of them; `auditRun.ts` is the run as plain data and the pure
+functions that change it (the steps, the outcome of each, passing over what was
+verified with its host, the one Undo). The `audit` route shows `AuditPage`: the
+record's own page under the sticky `AuditBar`, or `AuditSummary` at the end. The
+bar reports its height in `--hd-audit-offset`, which the record page's pinned
+strip (`RunningHead`) adds to its top. `AuditStepContext` is provided only by
+`AuditPage`, so the record pages tell the run what the one-click actions marked
+and a record page outside an audit touches no run.
+
 `features/browse/` is shared by the collection and Accessories pages:
 `GroupByMenu`, `SortMenu` and `sortLine.ts` (022: the Sort by menu, and the
 line a row and a tile show for the value they are sorted by; each page passes
@@ -226,8 +238,9 @@ passes `Dialog`, `ConfirmDialog`, `MoveToLocationDialog` and `BulkEditDialog` a
 bar's status text (#315). `reviewWords.ts` words 023's dates and periods for the
 record pages, the lists, the bar and the Insurance page alike, and
 `features/review/` holds the record pages' Still current and Mark verified
-(`ReviewActions.tsx`), the forms' Value updated rule (`valueDate.ts`) and the
-three commands' wrappers.
+(`useReviewActions.tsx`, with the Changed tag and revert each leaves while the
+page shows, 036), the forms' Value updated rule (`valueDate.ts`) and the four
+commands' wrappers.
 
 The Filter menu's two date groups (023 FR-014) are part of `Filters` in
 `browse/types.ts`, beside 021's, so `filtersOn`, `narrows`, `NO_FILTERS` and
@@ -303,3 +316,11 @@ already here" Show or Hide, Select all shown, the answer for a ticked record alr
 here), `ImportPolicies` asks the insurance questions, and `importDatabaseService.ts`
 wraps the five commands. Its ticks live in component state, so closing the dialog, a
 lock or a switch loses them.
+
+`ExportDialog` (037) opens with "Export to" (Spreadsheet files or A new HoploDex
+database), in the same pattern. For a new database it drops the format and the
+"not encrypted" warning, keeps "What to include", and asks for a name and a folder
+(`choose_export_database_folder`); the passphrase is chosen in the native dialog the
+export opens, never in the page. It shows progress from `export_database:progress`, then
+what was copied, where the file is and any item that arrived unmounted. Its state lives in
+the dialog, so closing it starts over.

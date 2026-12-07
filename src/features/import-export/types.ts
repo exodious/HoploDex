@@ -22,6 +22,30 @@ export interface ExportCollectionInput {
   filter?: ListFirearmsInput;
 }
 
+/** `export_to_new_database`'s input (037 contracts/tauri-commands.md). */
+export interface ExportDatabaseInput {
+  /** The new database's name, which is also its file's. */
+  name: string;
+  /** `choose_export_database_folder`'s token for the folder. */
+  folderToken: string;
+  scope: "all" | "filtered";
+  filter?: ListFirearmsInput;
+}
+
+/** What `export_to_new_database` wrote and where (037 FR-012). */
+export interface ExportDatabaseResult {
+  path: string;
+  name: string;
+  firearms: number;
+  accessories: number;
+  policies: number;
+  storageLocations: number;
+  photos: number;
+  documents: number;
+  /** Each item that arrived unmounted, with why (037 FR-009). */
+  unmounted: string[];
+}
+
 /** `save_import_template`'s input (015 contracts/tauri-commands.md). */
 export interface SaveImportTemplateInput {
   format: SpreadsheetFormat;
@@ -220,6 +244,8 @@ export interface ResolveResult {
   /** As `ImportResult.warnings`, for rows saved by an `overwrite` or
    * `duplicate` resolution. */
   warnings: RowError[];
+  /** 038 FR-010: earlier warnings that no longer hold, to drop. */
+  replacedWarnings: RowError[];
 }
 
 // ── Importing records from another HoploDex database (032 data-model.md and

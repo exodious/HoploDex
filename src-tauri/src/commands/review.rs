@@ -1,4 +1,4 @@
-//! Still current, Mark verified and its Undo (023 FR-003, FR-006 to FR-008;
+//! Still current, Mark verified and their Undo (023 FR-003, FR-006 to FR-008; 036 FR-013;
 //! 023 contracts/tauri-commands.md; 023 research.md §3). Each changes one column of
 //! the records it names and nothing else, so it never re-checks the rest of a
 //! record.
@@ -29,6 +29,20 @@ pub struct ConfirmValueInput {
 #[serde(rename_all = "camelCase")]
 pub struct ConfirmValueOutput {
     pub value_updated_on: String,
+}
+
+/// 036 FR-013, FR-015: the value date Still current replaced, to put back.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreValueDateInput {
+    pub record: RecordRef,
+    pub previous: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct RestoreValueDateOutput {
+    pub value_updated_on: Option<String>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -117,6 +131,39 @@ pub mod ops {
         )
         .map_err(CommandError::from_db)?;
         Ok(ConfirmValueOutput { value_updated_on: today })
+    }
+
+    /// 036 FR-013, FR-015, 036 contracts/tauri-commands.md: Still current's
+    /// Undo. Puts one record's value date back, checked as a form's is, and
+    /// changes nothing else. A record with no estimated value has no date.
+    pub fn restore_value_date(
+        conn: &Connection,
+        record: RecordRef,
+        previous: &Option<String>,
+    ) -> Result<RestoreValueDateOutput, CommandError> {
+        let (_, value) = status_and_value(conn, record)?;
+        let mut errors = FieldErrors::new();
+        let day = checked_review_day(
+            "valueUpdatedOn",
+            "Value updated",
+            previous,
+            review_dates::today(),
+            &mut errors,
+        );
+        if day.is_some() && value.is_none() {
+            errors
+                .insert("valueUpdatedOn".into(), "Value updated needs an estimated value.".into());
+        }
+        if !errors.is_empty() {
+            return Err(CommandError::validation("The date to restore was refused.", errors));
+        }
+        let day = day.map(review_dates::day);
+        conn.execute(
+            &format!("UPDATE {} SET value_updated_on = :day WHERE id = :id", record.table()),
+            named_params! { ":day": day, ":id": record.id() },
+        )
+        .map_err(CommandError::from_db)?;
+        Ok(RestoreValueDateOutput { value_updated_on: day })
     }
 
     fn check_count(count: usize) -> Result<(), CommandError> {
@@ -294,6 +341,14 @@ pub async fn confirm_value(
     session: ScopedSession,
 ) -> Result<ConfirmValueOutput, CommandError> {
     session.write(|conn| ops::confirm_value(conn, input.record))
+}
+
+#[tauri::command]
+pub async fn restore_value_date(
+    input: RestoreValueDateInput,
+    session: ScopedSession,
+) -> Result<RestoreValueDateOutput, CommandError> {
+    session.write(|conn| ops::restore_value_date(conn, input.record, &input.previous))
 }
 
 #[tauri::command]

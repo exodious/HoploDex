@@ -361,6 +361,7 @@ fn bring_back(
         );
     }
     let created_at = map.get("createdAt").and_then(Value::as_str).map(str::to_owned);
+    let valued_on = map.get("valueUpdatedOn").and_then(Value::as_str).map(str::to_owned);
     let id = match plan.kind {
         Kind::Firearm => {
             let input: FirearmInput = parse(map)?;
@@ -375,13 +376,17 @@ fn bring_back(
             accessories::ops::create_accessory_excusing(conn, &input, uid, Some(&excuse))?.id
         }
     };
-    if let Some(created_at) = created_at {
-        conn.execute(
-            &format!("UPDATE {} SET created_at = :at WHERE id = :id", table(plan.kind)),
-            named_params! { ":at": created_at, ":id": id },
-        )
-        .map_err(CommandError::from_db)?;
-    }
+    // Its dates are the backup's, a value never dated included, though a new
+    // record's save dates both (037 FR-007).
+    conn.execute(
+        &format!(
+            "UPDATE {} SET created_at = coalesce(:at, created_at), value_updated_on = :valued
+             WHERE id = :id",
+            table(plan.kind)
+        ),
+        named_params! { ":at": created_at, ":valued": valued_on, ":id": id },
+    )
+    .map_err(CommandError::from_db)?;
     // Past dispositions come back with it (031 FR-016).
     let column = if plan.kind == Kind::Accessory { "accessory_id" } else { "firearm_id" };
     let history: Vec<(String, String, String, Option<i64>, String)> = source

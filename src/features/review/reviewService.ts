@@ -28,3 +28,14 @@ export function restoreVerified(
 ): Promise<{ restoredCount: number }> {
   return scope.invoke<{ restoredCount: number }>("restore_verified", { input: { changes } });
 }
+
+/** 036 FR-013: Still current's revert, the value date it replaced (or none). */
+export function restoreValueDate(
+  scope: SessionScope,
+  record: RecordRef,
+  previous: string | null,
+): Promise<{ valueUpdatedOn: string | null }> {
+  return scope.invoke<{ valueUpdatedOn: string | null }>("restore_value_date", {
+    input: { record, previous },
+  });
+}

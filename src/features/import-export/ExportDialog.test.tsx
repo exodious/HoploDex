@@ -910,3 +910,170 @@ describe("ExportDialog with the date filters (023 US2-5)", () => {
     expect(await description()).toContain(text);
   });
 });
+
+/** Picks `path` as the new database's folder, in the chooser the backend opens. */
+async function chooseDatabaseFolder(user: ReturnType<typeof userEvent.setup>, path: string) {
+  vi.mocked(importExportService.chooseExportDatabaseFolder).mockResolvedValueOnce({
+    token: `database:${path}`,
+    path,
+  });
+  await user.click(screen.getByRole("button", { name: "Choose a folder…" }));
+}
+
+describe("ExportDialog to a new database (037)", () => {
+  const written = {
+    path: "/out/Copy.hoplodex",
+    name: "Copy",
+    firearms: 3,
+    accessories: 2,
+    policies: 1,
+    storageLocations: 0,
+    photos: 4,
+    documents: 1,
+    unmounted: [],
+  };
+
+  beforeEach(() => {
+    vi.mocked(importExportService.exportToNewDatabase).mockReset();
+    vi.mocked(importExportService.chooseExportDatabaseFolder).mockReset();
+  });
+
+  async function chooseDatabase(user: ReturnType<typeof userEvent.setup>) {
+    await user.click(screen.getByRole("radio", { name: "A new HoploDex database" }));
+  }
+
+  it("keeps spreadsheets as the first choice and swaps the format and warning for a name and folder (037 FR-001, FR-002)", async () => {
+    const user = userEvent.setup();
+    await renderDialog();
+    expect(screen.getByRole("radio", { name: "Spreadsheet files" })).toBeChecked();
+    expect(screen.getByText("Format")).toBeInTheDocument();
+
+    await chooseDatabase(user);
+
+    expect(screen.queryByText("Format")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toBeInTheDocument();
+    expect(screen.getByRole("note")).toHaveTextContent(/encrypted with its own passphrase/);
+    expect(screen.getByRole("note")).not.toHaveTextContent(/unencrypted/);
+  });
+
+  it("exports the chosen scope with the name and the folder's token, and says what was copied and where (037 FR-012)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportToNewDatabase).mockResolvedValue(written);
+    await renderDialog();
+    await chooseDatabase(user);
+
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+    await chooseDatabaseFolder(user, "/out");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(importExportService.exportToNewDatabase).toHaveBeenCalledWith(SCOPE, {
+      name: "Copy",
+      folderToken: "database:/out",
+      scope: "all",
+      filter: undefined,
+    });
+    expect(await screen.findByRole("status")).toHaveTextContent(
+      "Exported 3 firearms, 2 accessories, 1 insurance policy, 4 photos and 1 document to “Copy”.",
+    );
+    expect(screen.getByText("/out/Copy.hoplodex")).toBeInTheDocument();
+    expect(screen.getByText(/doesn’t keep/)).toBeInTheDocument();
+  });
+
+  it("says how many items arrived unmounted (037 FR-009)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportToNewDatabase).mockResolvedValue({
+      ...written,
+      unmounted: ["Leupold: It was mounted on Colt. It arrives unmounted."],
+    });
+    await renderDialog();
+    await chooseDatabase(user);
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+    await chooseDatabaseFolder(user, "/out");
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(await screen.findByText(/1 item arrived unmounted/)).toBeInTheDocument();
+    expect(screen.getByText(/Leupold: It was mounted on Colt/)).toBeInTheDocument();
+  });
+
+  it("asks for a name and a folder before it asks the backend anything", async () => {
+    const user = userEvent.setup();
+    await renderDialog();
+    await chooseDatabase(user);
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Enter a name.")).toBeInTheDocument();
+
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+    await user.click(screen.getByRole("button", { name: "Export" }));
+    expect(await screen.findByText("Choose the folder for the new database.")).toBeInTheDocument();
+    expect(importExportService.exportToNewDatabase).not.toHaveBeenCalled();
+  });
+
+  it("stays as it was, without an error, when the passphrase dialog is canceled (037 FR-005)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportToNewDatabase).mockRejectedValue(
+      new CommandFailure({ code: "PASSPHRASE_CANCELED", message: "Canceled." }),
+    );
+    await renderDialog();
+    await chooseDatabase(user);
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+    await chooseDatabaseFolder(user, "/out");
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    await waitFor(() => expect(importExportService.exportToNewDatabase).toHaveBeenCalled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox", { name: /Name/ })).toHaveValue("Copy");
+    expect(screen.getByRole("button", { name: "Export" })).toBeEnabled();
+  });
+
+  it("shows a name that already has a file on the name field (037 US4-4)", async () => {
+    const user = userEvent.setup();
+    vi.mocked(importExportService.exportToNewDatabase).mockRejectedValue(
+      new CommandFailure({
+        code: "DATABASE_EXISTS",
+        message: "A database with that name is already there.",
+      }),
+    );
+    await renderDialog();
+    await chooseDatabase(user);
+    await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+    await chooseDatabaseFolder(user, "/out");
+
+    await user.click(screen.getByRole("button", { name: "Export" }));
+
+    expect(
+      await screen.findByText("A database with that name is already there."),
+    ).toBeInTheDocument();
+  });
+});
+
+describe("ExportDialog progress in view (037 FR-015)", () => {
+  it.each(["Spreadsheet files", "A new HoploDex database"])(
+    "scrolls the progress bar into view when an export to %s starts",
+    async (destination) => {
+      const user = userEvent.setup();
+      const scrolled = vi.spyOn(Element.prototype, "scrollIntoView");
+      const running = new Promise<never>(() => {});
+      vi.mocked(importExportService.exportCollection).mockReturnValue(running);
+      vi.mocked(importExportService.exportToNewDatabase).mockReturnValue(running);
+      await renderDialog();
+      await user.click(screen.getByRole("radio", { name: destination }));
+      if (destination === "A new HoploDex database") {
+        await user.type(screen.getByRole("textbox", { name: /Name/ }), "Copy");
+        await chooseDatabaseFolder(user, "/tmp/a");
+      } else {
+        await chooseFolder(user, "/tmp/a");
+      }
+      scrolled.mockClear();
+
+      await user.click(screen.getByRole("button", { name: "Export" }));
+
+      const bar = screen.getByRole("progressbar", { name: "Export progress" });
+      expect(scrolled).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+      expect(scrolled.mock.contexts[0]).toContainElement(bar);
+      scrolled.mockRestore();
+    },
+  );
+});

@@ -977,7 +977,7 @@ describe("023 US1 - See How Old a Value Is", () => {
     );
     await clickButton("Still current");
     await browser.waitUntil(
-      async () => (await titleNote("Replacement value")) === `Updated ${today} Still current`,
+      async () => (await titleNote("Replacement value")) === `Updated ${today}`,
       { timeoutMsg: "Still current never dated the value today" },
     );
     await clickButton("Edit");

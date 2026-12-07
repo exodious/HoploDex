@@ -877,6 +877,23 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
         expect(magentaPixels(screen) - magentaPixels(screen, area)).toBeGreaterThan(
           0.7 * areaPixels,
         );
+        // The dialog comes in from just below its place: the surface can be
+        // placed from a measurement taken then. Seeks to the animation's end,
+        // which a busy computer shows for a frame.
+        const adrift = await browser.execute(() => {
+          const dialog = document.querySelector<HTMLElement>(".hd-dialog__content--xl")!;
+          const settled = dialog.getBoundingClientRect();
+          dialog.style.animation = "none";
+          void dialog.offsetWidth;
+          dialog.style.animation = "";
+          const [entrance] = dialog.getAnimations();
+          entrance.pause();
+          entrance.currentTime = Number(entrance.effect!.getComputedTiming().duration) - 0.001;
+          const ending = dialog.getBoundingClientRect();
+          entrance.finish();
+          return Math.max(Math.abs(ending.x - settled.x), Math.abs(ending.y - settled.y));
+        });
+        expect(adrift).toBeLessThan(1);
         await closeViewer();
       }
     } finally {

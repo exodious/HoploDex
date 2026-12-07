@@ -3,6 +3,8 @@ import type { SessionScope } from "../session/sessionScope";
 import type {
   ChosenPath,
   ExportCollectionInput,
+  ExportDatabaseInput,
+  ExportDatabaseResult,
   ExportResult,
   ExportScope,
   GetExportScopeInput,
@@ -39,6 +41,22 @@ export function exportCollection(
   input: ExportCollectionInput,
 ): Promise<ExportResult> {
   return scope.invoke<ExportResult>("export_collection", { input });
+}
+
+/** Asks the user for the folder a new database goes in, as `chooseExportFolder`
+ * does (037 FR-003); null when the user cancels. */
+export function chooseExportDatabaseFolder(scope: SessionScope): Promise<ChosenPath | null> {
+  return scope.invoke<ChosenPath | null>("choose_export_database_folder");
+}
+
+/** Exports the scope to a new database; the passphrase is chosen in the native
+ * dialog this opens, never in the page (037 FR-004). Rejects with
+ * `PASSPHRASE_CANCELED` when the user cancels it. */
+export function exportToNewDatabase(
+  scope: SessionScope,
+  input: ExportDatabaseInput,
+): Promise<ExportDatabaseResult> {
+  return scope.invoke<ExportDatabaseResult>("export_to_new_database", { input });
 }
 
 /** Saves a blank import spreadsheet in the folder `chooseExportFolder`

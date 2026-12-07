@@ -516,6 +516,8 @@ Full details are in contracts/spreadsheet-format.md. The decisions:
 
 ## 18. Resolving "mounted on" on import
 
+_Amended by [spec 038](../../038-import-links/research.md): step 1 no longer ends at a malformed identifier. A cell that is not a record ID is looked up as a `label` among this import's rows (`Outcomes.labels` beside the outcome map), and the host is the one row that has it._
+
 - **Decision**: After every row is settled, a `RowOutcome` map runs from
   each row's identifier to the record the row became:
   - *created*: the new record;

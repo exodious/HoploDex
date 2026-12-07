@@ -14,6 +14,8 @@ import { GroupByMenu } from "./GroupByMenu";
 import type { RowSelection } from "./GroupedTable";
 import type { RecordRef } from "../mounts/types";
 import { SearchBar } from "./SearchBar";
+import { AuditButton } from "../audit/AuditButton";
+import type { AuditCandidate } from "../audit/auditRun";
 import { SelectionBar } from "./SelectionBar";
 import { useSelection } from "./selection";
 import { SortMenu } from "./SortMenu";
@@ -156,6 +158,20 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
       ),
     [groups],
   );
+  // 036 FR-002: the run's steps are the list's records in its order.
+  const auditCandidates = useMemo<AuditCandidate[] | null>(
+    () =>
+      groups
+        ? groups.flatMap((g) =>
+            g.firearms.map((f) => ({
+              record: { kind: "firearm" as const, id: f.id },
+              active: f.status === "active",
+              verifiedOn: f.verifiedOn,
+            })),
+          )
+        : null,
+    [groups],
+  );
   const selection = useSelection(listed);
   const { isSelected, toggle } = selection;
   const rowToggle = useMemo<Omit<RowSelection<FirearmSummary>, "isSelected">>(
@@ -272,6 +288,8 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
           onReset={() => update({ query: "", ...NO_FILTERS })}
         />
         <div className="hd-toolbar__end">
+          {/* 036 FR-001: the list's own records, in its order. */}
+          <AuditButton kind="firearm" candidates={auditCandidates} />
           {/* 030 FR-001: it starts playing at once, whatever the search and
               filters. */}
           <Button size="sm" icon="play" onClick={() => open({ page: "slideshow" })}>

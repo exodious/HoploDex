@@ -140,7 +140,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `forget_saved_passphrase`) check `session::scoped::Target` themselves?
   - Can `set_document_opening` (unscoped) turn on opening without asking without `services::consent`'s native dialog?
   - The scoped `choose_import_files`, `choose_export_folder`, `choose_backup_folder`,
-    `choose_restore_backup_file` (031) and `choose_import_database_file` (032),
+    `choose_restore_backup_file` (031), `choose_import_database_file` (032) and `choose_export_database_folder` (037),
     the unscoped `choose_database_folder` and `choose_database_file` (nothing open) and `choose_upgrade_backup_folder`
     (an `awaitingId`) take no input but that id and open the OS's chooser from Rust on a blocking thread each time the page calls them.
     Can a compromised page stack choosers or tie up the blocking pool by calling them repeatedly?
@@ -163,6 +163,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and check each day `restore_verified` puts back as a form's date is (no future day, `YYYY-MM-DD`),
     so a compromised page can do no more with them than with the forms?
     Does `confirm_value` change only `value_updated_on`, and only on an active record with a value?
+    Does `restore_value_date` (036), `confirm_value`'s Undo, change only `value_updated_on` of one record in the open database,
+    check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
+    so a compromised page can do no more with it than with the form?
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?
   - Do the storage location commands (029) check every argument in Rust:
@@ -206,6 +209,16 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and does `apply_import` recompute the check, refuse an unanswered policy question,
     a refusal in the check (changing nothing, naming the record) and a replacement without `confirmed`,
     and name every record by its row in the source, never by an identifier the page chose?
+  - Are the export commands of 037 (`choose_export_database_folder`, `export_to_new_database`;
+    `src-tauri/src/commands/export_database.rs`) scoped, none in `UNSCOPED_COMMANDS`,
+    each acting only in the session the request names?
+    Does `export_to_new_database` write one new file, `<folder>/<name>.hoplodex` in the folder the user picked,
+    only where nothing is (`db::create_database` claims the path first, so an existing file or link is never opened or written),
+    never install it as the open database or touch the open one beyond reading it,
+    and remove it, with what SQLite keeps beside it, on any refusal, failure, cancel, lock, close, switch, sleep, quit or shutdown
+    (overwritten first; as the app exits, only each file's first chunk)?
+    Is the new passphrase chosen only in the native dialog (never passed from the page, logged or kept),
+    and the export's records those `export_records` holds, never ids the page chose?
   - Can a source be used by the other feature's commands? 031's and 032's sources are held together
     (`open.restore_sources`) and every command finds one by its `sourceId` alone;
     its origin (`RestoreSource::origin`,
@@ -283,7 +296,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## paths: filesystem locations from the web view
 
-- **Code:** `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/services/scratch.rs`; `src-tauri/src/services/file_swap.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/attachments.rs`; `src-tauri/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/grants.rs`; `src-tauri/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/consent.rs` (`ConsentRequest::NetworkExport`, `DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`
+- **Code:** `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/services/scratch.rs`; `src-tauri/src/services/file_swap.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/attachments.rs`; `src-tauri/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/src/session/grants.rs`; `src-tauri/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/consent.rs` (`ConsentRequest::NetworkExport`, `DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`
 - **Ask:**
   - Does "Choose a database file…" in the Import dialog (032,
     `choose_import_database_file`) open the OS's chooser from Rust
@@ -293,6 +306,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     so a re-located entry's saved passphrase is never tried) or the user's own pick,
     taken once and put back after a refused open, and is a pick of another session or kind,
     or any other path, `NOT_FOUND`?
+  - Does the Export dialog's "Choose a folder…" for a new database (037, `choose_export_database_folder`)
+    open the OS's chooser from Rust (`PickKind::DatabaseFolder`, held under the session) so
+    `export_to_new_database` writes only into that folder, a pick of another session or kind is refused,
+    the folder is checked as a new database's is (`reachable_new_database`, so a Flatpak's reach applies),
+    and the pick is used up by an export that finishes and put back by one that doesn't?
   - Does "Choose another backup file…" (031,
     `choose_restore_backup_file`) open the OS's chooser from Rust and hold the pick under the session and its kind,
     so `open_restore_source` reads no file the page names that isn't directly in the database's backup folder or the user's own pick,
@@ -470,7 +488,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     the mounts (`mounts::MAX_MOUNT_DEPTH` keeps each chain walk to 16 steps),
     the conflicts' mounted lists (each record's made once), the sheet pass's spelling vote (`SheetSpellings`, linear),
     each loop asking `is_canceled`, except a stopped resolution's mounts,
-    which are made for the rows saved so far (issue #249) and bounded by them?
+    which are made for the rows saved so far (issue #249),
+    with the mounts by label those rows move (038, `rename_labels`), and bounded by the import's rows?
   - Are amounts and dates, imported or sent by the page, bounded so the collection's totals can't overflow (#67,
     `saturating_total`)?
     Are 023's `value_updated` and `last_verified` cells read and checked as the other date columns are,
@@ -479,6 +498,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     make an import overwrite a record it doesn't match, or bind a mount to the wrong record?
     Can a row of one table take or overwrite a record of another kind through its `record_id`,
     a policy's included (`import_matching::find_by_record_id`, 016)?
+  - (integrity) Can a `label` (038) bind a mount to anything but the one row of this import that carries it:
+    a label two rows share, a failed row's, or text that is a record ID?
+    When a resolution adds a labelled row as a duplicate and the mounts by its label are made again,
+    does only a record still where the import left it move (the same `uid` and host),
+    and never one a conflict row overwrote?
   - (integrity) Can a policy row (016) get past a rule the policy form enforces:
     the text and amount bounds, an end date after the start, a name no other policy has,
     at most one blanket policy in force on any day?
@@ -521,7 +545,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## key-passphrase: the database key, the passphrase and saved passphrases
 
-- **Code:** `src-tauri/src/commands/restore.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`); `src-tauri/src/allocator.rs`; `src-tauri/src/services/passphrase.rs`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/keyring/**`; `src-tauri/src/session/mod.rs`; `src-tauri/src/session/upgrade.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
+- **Code:** `src-tauri/src/commands/restore.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`); `src-tauri/src/allocator.rs`; `src-tauri/src/services/passphrase.rs`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/src/services/keyring.rs`; `src-tauri/src/services/keyring/**`; `src-tauri/src/session/mod.rs`; `src-tauri/src/session/upgrade.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
 - **Ask:**
   - Restoring records (031): is a backup's passphrase tried first from the database's saved one (never returned,
     logged or kept) and otherwise typed only in the native dialog, wiped once the backup is open,
@@ -593,7 +617,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## plaintext-lifetime: secure deletion, locking and what outlives a session
 
-- **Code:** `src-tauri/src/services/restore/**`; `src-tauri/src/services/import_db/**`; `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/src/session/mod.rs` (`close_restore_sources`); `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/src/db/migrations/0006_review_dates.sql` and `src-tauri/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/models/appearance.rs`; `src-tauri/src/session/lifecycle.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/session/clock.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src/features/session/**`; `src/components/Toast.tsx`
+- **Code:** `src-tauri/src/services/restore/**`; `src-tauri/src/services/import_db/**`; `src-tauri/src/services/export_db.rs`; `src-tauri/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/src/session/mod.rs` (`close_restore_sources`); `src-tauri/src/services/secure_delete.rs`; `src-tauri/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/src/db/migrations/0006_review_dates.sql` and `src-tauri/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/models/appearance.rs`; `src-tauri/src/session/lifecycle.rs`; `src-tauri/src/session/idle.rs`; `src-tauri/src/session/clock.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src/features/session/**`; `src/components/Toast.tsx`
 - **Ask:**
   - Is a deleted record's text gone from the file,
     the search indexes and the journal (`src-tauri/tests/deletion_wipe_test.rs`)?
@@ -927,8 +951,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## database-files: opening, upgrading and restoring database files
 
-- **Code:** `src-tauri/src/services/import_db/**`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/db/mod.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/db/migrations/**`; `src-tauri/src/db/raw_file.rs`; `src-tauri/src/session/upgrade.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/machine_settings.rs`; `src-tauri/src/services/restore/**`
+- **Code:** `src-tauri/src/services/import_db/**`; `src-tauri/src/services/export_db.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/src/db/mod.rs`; `src-tauri/src/db/upgrade.rs`; `src-tauri/src/db/migrations/**`; `src-tauri/src/db/raw_file.rs`; `src-tauri/src/session/upgrade.rs`; `src-tauri/src/session/pending.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/src/services/backups.rs`; `src-tauri/src/services/machine_settings.rs`; `src-tauri/src/services/restore/**`
 - **Ask:**
+  - Is the database an export makes (037, `services::export_db`) left as a closed, whole file: filled only through the save rules,
+    its open marker cleared, no passphrase saved for it, and removed with its sidecars when the copy doesn't finish?
   - Does an open refuse a database a newer HoploDex wrote
     (an unknown `schema_migrations` name means `NewerVersion`) rather than upgrade or change it?
   - Does rotation delete only backups this computer recorded making of the open database,
