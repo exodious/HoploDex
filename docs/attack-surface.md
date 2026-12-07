@@ -215,7 +215,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `export_to_new_database` write one new file, `<folder>/<name>.hoplodex` in the folder the user picked,
     only where nothing is (`db::create_database` claims the path first, so an existing file or link is never opened or written),
     never install it as the open database or touch the open one beyond reading it,
-    and remove it, with what SQLite keeps beside it, on any refusal, failure, cancel, lock, close, switch or sleep?
+    and remove it, with what SQLite keeps beside it, on any refusal, failure, cancel, lock, close, switch, sleep, quit or shutdown
+    (overwritten first; as the app exits, only each file's first chunk)?
     Is the new passphrase chosen only in the native dialog (never passed from the page, logged or kept),
     and the export's records those `export_records` holds, never ids the page chose?
   - Can a source be used by the other feature's commands? 031's and 032's sources are held together
