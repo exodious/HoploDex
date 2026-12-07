@@ -1683,6 +1683,29 @@ describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
     ).toBeInTheDocument();
   });
 
+  // 037 FR-012: an exported database nobody has opened.
+  it("puts a never opened database last, and preselects it only when no other can be", async () => {
+    const never = entry({ path: "/d/New.hoplodex", name: "New", lastOpenedAt: undefined });
+    vi.mocked(databasesService.getChooserState).mockResolvedValue({
+      recent: [never, ...RECENT],
+    } as never);
+    const user = userEvent.setup();
+    const { unmount } = renderDialog();
+    await showDatabases(user);
+
+    const radios = await screen.findAllByRole("radio", { name: /opened/ });
+    expect(radios.at(-1)).toHaveAccessibleName("New never opened here");
+    expect(radios.at(-1)).not.toBeChecked();
+    unmount();
+
+    vi.mocked(databasesService.getChooserState).mockResolvedValue({
+      recent: [never, entry({ path: "/d/Gone.hoplodex", name: "Gone", available: false })],
+    } as never);
+    renderDialog();
+    await showDatabases(user);
+    expect(await screen.findByRole("radio", { name: /never opened here/ })).toBeChecked();
+  });
+
   it("opens the chosen database and shows its records under its name", async () => {
     const user = userEvent.setup();
     renderDialog();

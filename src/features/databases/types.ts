@@ -30,8 +30,8 @@ export interface RecentDatabase {
   path: string;
   /** The file name without its extension. */
   name: string;
-  /** ISO-8601 UTC. */
-  lastOpenedAt: string;
+  /** ISO-8601 UTC. Absent when it has never been opened here (037 FR-012). */
+  lastOpenedAt?: string;
   /** The file exists at `path` (003 FR-012). */
   available: boolean;
   /** Set only when `available` is false because its folder is out of this

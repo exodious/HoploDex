@@ -204,7 +204,7 @@ every nickname. It runs in `Session::read`, and the operation is marked
 waiting for the copy. Lifecycle paths signal that before anything that waits for the
 session. The copy's errors name the new file and never mark the open database's storage
 lost. The new database never becomes the open one: its open marker is cleared, it is
-listed in the recent databases below the open one with no passphrase saved, and the
+listed in the recent databases below the open one with no passphrase saved and no last-opened time, and the
 connection is dropped. Any stop or failure removes the file and what SQLite keeps beside it,
 overwritten first. As the app exits (a quit, or the OS ending it) only each file's first
 chunk is overwritten, and the exit waits for the removal. See

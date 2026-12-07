@@ -163,6 +163,7 @@ The folder is full, the user cancels the passphrase dialog, the database locks, 
 
 - **FR-011**: The new database MUST be made as Create makes one: in the current data layout, with a fresh database identifier, the default backup, lock and review settings, and no saved passphrase (Q3; 003 FR-003). Nothing of the open database's settings, backups or passphrase MUST be copied (Q3). The records keep their own identifiers (032 Q4), so importing the new database later recognizes them.
 - **FR-012**: After a successful export the new database MUST be closed (the export never opens it as the session's database) and MUST be listed in the recent databases, without a saved passphrase (Q2). The dialog MUST then say what was copied, as the spreadsheet export's confirmation does (firearms, accessories, insurance policies, storage locations, photos and documents), where the file is, and that its passphrase is only the one chosen, which HoploDex does not keep. There is no "Open it now" (Q2).
+  _Amended 2026-12-07: the listing has no last-opened time until the database is first opened. The chooser says "Never", and Import > Another HoploDex database says "never opened here" and lists it after every database that has a time._
 
 **Safety, locking, performance**
 

@@ -910,3 +910,30 @@ fn the_troubleshooting_log_notice_is_queued_once() {
     settings.queue_troubleshooting_log_notice();
     assert_eq!(settings.take_notices(), vec![]);
 }
+
+// 037 FR-012: a database listed without being opened has no time, also in place
+// of a listing left from another file at its path; the first open sets one.
+#[test]
+fn a_database_listed_unopened_has_no_time_until_it_is_opened() {
+    let dir = tempfile::tempdir().unwrap();
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    let (open, new) = (Path::new("/data/Open.hoplodex"), Path::new("/data/New.hoplodex"));
+    let (backups, id) = (Path::new("/data/HoploDex backups"), "b".repeat(32));
+    settings.touch_recent(new, "New", &"a".repeat(32), backups);
+    settings.touch_recent(open, "Open", &"c".repeat(32), backups);
+
+    settings.list_unopened(new, "New", &id, backups, open);
+
+    let reloaded = MachineSettings::load(dir.path()).unwrap();
+    let recent = reloaded.recent();
+    assert_eq!(recent.len(), 2, "the old listing is gone");
+    assert_eq!((recent[1].path.as_path(), &recent[1].last_opened_at), (new, &None));
+    assert!(recent[0].last_opened_at.is_some(), "other times are kept");
+    // 009 research.md §15: an earlier release needs a string there.
+    let json: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(dir.path().join("machine.json")).unwrap()).unwrap();
+    assert_eq!(json["recentDatabases"][1]["lastOpenedAt"], "");
+
+    reloaded.touch_recent(new, "New", &id, backups);
+    assert!(reloaded.recent()[0].last_opened_at.is_some());
+}
