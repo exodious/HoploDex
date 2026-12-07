@@ -31,12 +31,23 @@ use crate::services::restore::compare::{
 use crate::services::suggestions::{self, FieldVocabulary};
 
 /// Whether a run saves (and refuses what it can't) or only reports.
-#[derive(Debug, Clone, Copy)]
-pub enum RunMode {
+#[derive(Clone, Copy)]
+pub enum RunMode<'a> {
     /// `check_import`: nothing is saved, and a refusal is a line of the answer.
     Check,
     /// `apply_import`: the first refusal stops the batch, and replacing needs `confirmed`.
     Apply { confirmed: bool },
+    /// An export into a new, empty database (037 FR-007, FR-008): saves like `Apply`, and
+    /// takes every value as it is, with no spelling snapped to one already there. It carries
+    /// the stop asked as each record is planned and before each of its photos and documents
+    /// (037 FR-013).
+    Export(&'a dyn Fn() -> bool),
+}
+
+impl RunMode<'_> {
+    fn snaps(self) -> bool {
+        !matches!(self, RunMode::Export(_))
+    }
 }
 
 pub struct Ran {
@@ -106,10 +117,14 @@ fn plan_items(
     conn: &Connection,
     source: &Connection,
     choices: &[ImportChoice],
+    mode: RunMode,
 ) -> Result<Vec<Item>, CommandError> {
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for choice in choices {
+        if matches!(mode, RunMode::Export(stop) if stop()) {
+            return Err(stopped());
+        }
         if !seen.insert((choice.kind, choice.backup_id)) {
             return Err(invalid("The same record is chosen twice."));
         }
@@ -214,7 +229,7 @@ struct Run<'a> {
     resolver: &'a Resolver<'a>,
     today: &'a str,
     answers: &'a ImportAnswers,
-    mode: RunMode,
+    mode: RunMode<'a>,
     check: ImportCheck,
     result: ImportResult,
     questions: BTreeMap<i64, ImportPolicyQuestion>,
@@ -227,7 +242,9 @@ impl Run<'_> {
                 self.check.refusals.push(ImportRefusal { record: record.to_owned(), reason });
                 Ok(())
             }
-            RunMode::Apply { .. } => Err(invalid(format!("{record}: {reason}"))),
+            RunMode::Apply { .. } | RunMode::Export(_) => {
+                Err(invalid(format!("{record}: {reason}")))
+            }
         }
     }
 
@@ -300,7 +317,9 @@ impl Run<'_> {
                     ));
                 }
             }
-            snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            if self.mode.snaps() {
+                snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            }
             if kind == Kind::Policy {
                 notes.extend(self.policy_places(&item.label, &plan.backup)?);
             }
@@ -315,8 +334,11 @@ impl Run<'_> {
                 let reason = matching::add_as_new(self.conn, self.source, kind, backup_id)?.1;
                 return self.refuse(&item.label, reason.unwrap_or_default());
             }
-            snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
-            if plan.public.nickname_taken {
+            if self.mode.snaps() {
+                snap_entries(self.conn, &mut plan, &item.label, &mut notes)?;
+            }
+            // An export's clash is a disposed firearm's name, which it keeps.
+            if plan.public.nickname_taken && !matches!(self.mode, RunMode::Export(_)) {
                 answers.nickname = Some(String::new());
                 notes.push(format!(
                     "{}: its nickname is used by another firearm here, so it arrives without one.",
@@ -341,8 +363,11 @@ impl Run<'_> {
         if cancel() {
             return Err(stopped());
         }
-        let ran =
-            apply_with(self.conn, self.source, &plan, &chosen, &answers, &|| false, &resolve)?;
+        let stop: &dyn Fn() -> bool = match self.mode {
+            RunMode::Export(stop) => stop,
+            _ => &|| false,
+        };
+        let ran = apply_with(self.conn, self.source, &plan, &chosen, &answers, stop, &resolve)?;
         if how == How::AddAsNew
             && let Some(uid) = uid_of(self.source, kind, backup_id)?
         {
@@ -407,7 +432,7 @@ impl Run<'_> {
             (Some(ImportPolicyAnswer::WithoutPolicy), _) => InsuranceAnswer::WithoutPolicy,
             (Some(ImportPolicyAnswer::AlsoCopyPolicy), _) => InsuranceAnswer::AlsoRestorePolicy,
             (None, RunMode::Check) => InsuranceAnswer::WithoutPolicy,
-            (None, RunMode::Apply { .. }) => {
+            (None, RunMode::Apply { .. } | RunMode::Export(_)) => {
                 return Err(invalid(format!(
                     "Choose what to do about the insurance policy {}.",
                     question.policy_name
@@ -492,7 +517,15 @@ impl Run<'_> {
     fn unmounted(&mut self, public: &RestoreComparison, label: &str) {
         for note in &public.notes {
             if note.starts_with("It was mounted on ") {
-                self.check.unmounted.push(format!("{label}: {note} It arrives unmounted."));
+                let why = if matches!(self.mode, RunMode::Export(_)) {
+                    note.replace(
+                        "is no longer in the collection.",
+                        "was not among the records exported. It is unmounted in the new database.",
+                    )
+                } else {
+                    format!("{note} It arrives unmounted.")
+                };
+                self.check.unmounted.push(format!("{label}: {why}"));
             }
         }
     }
@@ -508,7 +541,7 @@ pub fn run(
     today: &str,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Ran, CommandError> {
-    let items = plan_items(conn, source, choices)?;
+    let items = plan_items(conn, source, choices, mode)?;
     let resolver = Resolver { conn, source, added: RefCell::new(HashMap::new()) };
     let mut run = Run {
         conn,
@@ -559,7 +592,7 @@ pub fn run(
             let _ = conn.execute_batch("ROLLBACK TO hd_import_check; RELEASE hd_import_check");
             outcome?;
         }
-        RunMode::Apply { .. } => mounts::atomically(conn, || body(&mut run))?,
+        RunMode::Apply { .. } | RunMode::Export(_) => mounts::atomically(conn, || body(&mut run))?,
     }
     run.check.policy_questions = run.questions.into_values().collect();
     run.result.notes = run.check.notes.iter().chain(&run.check.unmounted).cloned().collect();

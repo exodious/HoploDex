@@ -7,6 +7,7 @@ pub mod crash_reports;
 pub mod disk_space;
 pub mod document_types;
 pub mod entry_text;
+pub mod export_db;
 pub mod file_swap;
 pub mod helper;
 pub mod import_db;

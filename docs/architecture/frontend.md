@@ -316,3 +316,11 @@ already here" Show or Hide, Select all shown, the answer for a ticked record alr
 here), `ImportPolicies` asks the insurance questions, and `importDatabaseService.ts`
 wraps the five commands. Its ticks live in component state, so closing the dialog, a
 lock or a switch loses them.
+
+`ExportDialog` (037) opens with "Export to" (Spreadsheet files or A new HoploDex
+database), in the same pattern. For a new database it drops the format and the
+"not encrypted" warning, keeps "What to include", and asks for a name and a folder
+(`choose_export_database_folder`); the passphrase is chosen in the native dialog the
+export opens, never in the page. It shows progress from `export_database:progress`, then
+what was copied, where the file is and any item that arrived unmounted. Its state lives in
+the dialog, so closing it starts over.

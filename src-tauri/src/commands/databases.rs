@@ -198,7 +198,10 @@ pub mod ops {
 
     /// Refuses a new database's folder out of reach, on the folder field
     /// (011 FR-004), and gives the path to create it at.
-    fn reachable_new_database(path: &Path, reach: &Reach) -> Result<PathBuf, CommandError> {
+    pub(crate) fn reachable_new_database(
+        path: &Path,
+        reach: &Reach,
+    ) -> Result<PathBuf, CommandError> {
         reach.check(path, Need::DatabaseFolder).map_err(|refusal| {
             let message = refusal.message.clone();
             refusal.on_field("folder", message)

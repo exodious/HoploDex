@@ -196,7 +196,9 @@ record saves (`ops::create_*`, `ops::update_*`, which import calls too) work out
 the value date with `services::review_dates::value_date_to_store`: a day sent
 is stored as it is, even the stored one; with none sent, a changed amount is
 dated today and an unchanged one keeps its day; no amount has none (023
-research.md §2). `services::review_dates` also
+research.md §2). A record brought back from a backup or copied from or to another
+database (031, 032, 037) then keeps the source's day, none included
+(`restore/apply.rs`'s `bring_back`). `services::review_dates` also
 reads the database's two periods (`collection_settings`) and works out the
 cutoffs once, which the lists use for each summary's `valueOverdue` and
 `verificationDue` (023 research.md §5). `commands/review.rs` holds

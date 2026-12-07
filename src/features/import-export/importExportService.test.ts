@@ -26,6 +26,12 @@ describe("importExportService", () => {
       folderToken: "f1",
       scope: "all",
     });
+    await importExportService.chooseExportDatabaseFolder(scope);
+    await importExportService.exportToNewDatabase(scope, {
+      name: "Copy",
+      folderToken: "d1",
+      scope: "all",
+    });
     await importExportService.saveImportTemplate(scope, { format: "xlsx", folderToken: "f2" });
     await importExportService.chooseImportFiles(scope);
     await importExportService.importCollection(scope, { fileTokens: ["t1"] });
@@ -40,6 +46,12 @@ describe("importExportService", () => {
       [
         "export_collection",
         { input: { format: "csv", folderToken: "f1", scope: "all" } },
+        { session: 17 },
+      ],
+      ["choose_export_database_folder", undefined, { session: 17 }],
+      [
+        "export_to_new_database",
+        { input: { name: "Copy", folderToken: "d1", scope: "all" } },
         { session: 17 },
       ],
       ["save_import_template", { input: { format: "xlsx", folderToken: "f2" } }, { session: 17 }],

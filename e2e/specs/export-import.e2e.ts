@@ -8,6 +8,7 @@ import {
   clickButton,
   clickEl,
   expect,
+  fill,
   invokeFailure,
 } from "../support/ui";
 import { createDatabase, dialogHeightWhenOpened, invokeCommand, listedNames } from "../support/ui";
@@ -19,7 +20,7 @@ import {
   switchDatabase,
   titleBlock,
 } from "../support/ui";
-import { scratchDocuments, search } from "../support/ui";
+import { chooseFolder, scratchDocuments, search } from "../support/ui";
 import { answerPassphrase, E2E_PASSPHRASE } from "../support/ui";
 import { RIFLE, createAccessory, mountedSectionShows } from "../support/accessories";
 import { chooseExportFolder, chooseImportFiles, importFile, tally } from "../support/importExport";
@@ -1515,5 +1516,48 @@ describe("029 US3 - Carry Storage Locations Through the Spreadsheet", () => {
     await goTo("Locations");
     expect(await locationRow("LocE2E Home")).toContain("Main safe");
     expect(await locationRow("LocE2E Home")).toContain("1 firearm");
+  });
+});
+
+describe("037 US1 - Export the collection to a new database", () => {
+  it("copies the collection into a new database, leaves this one open, and the new one opens with its passphrase (037 US1-1 to US1-5)", async () => {
+    const out = fs.mkdtempSync(path.join(scratchDocuments(), "export-database-"));
+    await freshDatabase("Export source");
+    await addFirearm(RIFLE);
+    await back();
+
+    await clickButton("Export");
+    await clickEl('input[type="radio"][value="database"]');
+    await fill("Name", "Exported copy");
+    await chooseFolder(out);
+    await shot("export-database");
+    // The passphrase is chosen in the native dialog, which the E2E build answers from its queue.
+    answerPassphrase(E2E_PASSPHRASE);
+    await clickButton("Export");
+    await browser.waitUntil(
+      async () =>
+        (await $(".hd-outcome__headline*=Exported 1 firearm").isExisting()) ||
+        (await $(".hd-banner--error").isExisting()),
+      {
+        timeout: 15000,
+        timeoutMsg: `the export to a new database never finished: ${await $('[role="dialog"]').getText()}`,
+      },
+    );
+    // Say what the dialog refused, rather than only that the tally is missing.
+    if (await $(".hd-banner--error").isExisting())
+      throw new Error(await $(".hd-banner--error").getText());
+    await expect($(".hd-paths")).toHaveText(expect.stringContaining("Exported copy.hoplodex"));
+    await shot("export-database-done");
+    await clickButton("Done");
+    expect(fs.existsSync(path.join(out, "Exported copy.hoplodex"))).toBe(true);
+
+    // This database is still open and unchanged.
+    expect(await listedNames()).toContain("LaRue PredatAR");
+
+    // The new one is listed, opens with the passphrase chosen, and holds the same record.
+    await openOtherDatabase();
+    expect((await checklistRows()).join("; ")).toContain("LaRue PredatAR | false");
+    expect(await $(".hd-checklist").getText()).toContain("Already here");
+    await clickButton("Cancel");
   });
 });

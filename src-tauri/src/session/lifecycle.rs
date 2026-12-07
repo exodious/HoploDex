@@ -191,6 +191,9 @@ fn locked_meanwhile(reason: CloseReason) -> CommandError {
 /// the open database is closed as a quit. The caller exits the application.
 pub fn quit(session: &Session, machine: &MachineSettings) {
     session.drop_awaiting_upgrade();
+    session.operations().set_exiting();
+    // Before anything that waits for what holds the session (037 FR-013).
+    session.operations().stop_with_session();
     if session.is_open() {
         // It can only fail when nothing is open any more.
         close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
@@ -199,6 +202,15 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     // its own thread, from an eviction or a lock; the exit that follows must
     // not cut it short (031 FR-029).
     session.wait_restore_drops(IMMEDIATE_WAIT);
+    wait_export_removed(session);
+}
+
+/// The exit that follows must not cut short the removal of a part-made export,
+/// which a lock before it may have started (037 FR-013).
+fn wait_export_removed(session: &Session) {
+    if let Some(export) = session.operations().stop_with_session() {
+        session.operations().wait_ended(&export, IMMEDIATE_WAIT);
+    }
 }
 
 /// Wraps a freshly opened connection for the session, warms what the first
@@ -305,8 +317,11 @@ pub fn close_normal(
     }
     // A backup still being opened to restore records from holds its key and
     // a copy: it stops before the close goes on, and its operation ends
-    // before the close's own backup needs the slot (031 FR-029).
-    if let Some(stopped) = session.stop_restore_source_open() {
+    // before the close's own backup needs the slot (031 FR-029). So does an
+    // export to a new database (037 FR-013).
+    let stopped =
+        session.stop_restore_source_open().or_else(|| session.operations().stop_with_session());
+    if let Some(stopped) = stopped {
         session.operations().wait_ended(&stopped, IMMEDIATE_WAIT);
     }
     let Some(mut open) = session.take(id) else {
@@ -448,6 +463,10 @@ pub fn lock(
 ) -> Result<CloseOutcome, CommandError> {
     log::debug!("locking the database: {reason:?}");
     if let Some(draft) = draft {
+        if session.current_id() == id {
+            // The draft's write waits for what holds the session (037 FR-013).
+            session.operations().stop_with_session();
+        }
         let saved_at = backups::utc_text(&session.clock().now());
         let kept = session.write_housekeeping(id, |conn| {
             pending::write_pending(conn, Some(&draft), false, &saved_at)
@@ -483,6 +502,8 @@ pub fn lock_with_staged(
 ) -> Result<CloseOutcome, CommandError> {
     // Whatever is open: the backend starts this lock on its own.
     let id = session.current_id();
+    // Reading the draft waits for what holds the session (037 FR-013).
+    session.operations().stop_with_session();
     let draft = session.inspect_mut(id, |open| Ok(open.staged_draft.take()))?;
     lock(session, id, machine, reason, draft)
 }
@@ -672,8 +693,11 @@ pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     complete_immediate(session, machine);
     session.wait_closed(IMMEDIATE_WAIT);
     let idle_lock_on = session.idle().settings().is_some_and(|settings| settings.idle_enabled);
-    if idle_lock_on && session.is_open() {
+    // Without asking the session, which would wait for an export (037 FR-013).
+    if idle_lock_on && session.current_id() != SessionId::NONE {
         close_immediate(session, machine, CloseReason::Sleep);
+    } else {
+        session.operations().stop_with_session();
     }
 }
 
@@ -701,6 +725,9 @@ pub fn will_sleep(session: &Session, machine: &MachineSettings) {
     let upgrading = session.operations().running_kind() == Some(OperationKind::Upgrade);
     if closing || idle_lock_on || upgrading {
         close_immediate(session, machine, CloseReason::Sleep);
+    } else {
+        // An export to a new database stops at every sleep (037 FR-013).
+        session.operations().stop_with_session();
     }
 }
 
@@ -736,7 +763,9 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.prompts().dismiss_all();
     session.drop_backup_check();
     session.close_restore_sources("closed");
+    session.operations().set_exiting();
     close_immediate(session, machine, CloseReason::Shutdown);
+    wait_export_removed(session);
 }
 
 /// One tick of the idle lock (003 FR-034, research.md §15): locks once the idle

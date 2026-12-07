@@ -6,6 +6,7 @@ pub mod databases;
 pub mod documents;
 pub mod entries;
 pub mod error;
+pub mod export_database;
 pub mod firearms;
 pub mod import_database;
 pub mod import_export;
