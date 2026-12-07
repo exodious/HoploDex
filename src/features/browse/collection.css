@@ -58,11 +58,11 @@
 }
 
 .hd-search {
-  /* The Collection's toolbar, with its Slideshow and Audit buttons, stays one
-     row in the default window (030, 036). Windows' page is the narrowest there,
-     1169px, with 242px left for this. */
-  flex: 1 1 240px;
-  min-width: 240px;
+  /* It gives way down to 160px, so the Collection's toolbar, with its
+     Slideshow and Audit buttons, stays one row in the default window
+     (030, 036), and grows into the free space. */
+  flex: 1 1 160px;
+  min-width: 160px;
   max-width: 460px;
 }
 
