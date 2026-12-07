@@ -220,7 +220,12 @@ export function AuditPage({ kind }: { kind: RecordKind }) {
           busy={busy}
           result={message ?? marked}
           name={nameOf(current)}
-          note={mounted > 0 ? mountedNote(mounted) : null}
+          // Not once this step's record is marked, from the bar or its page.
+          note={
+            mounted > 0 && run.outcome.get(recordKey(current)) !== "marked"
+              ? mountedNote(mounted)
+              : null
+          }
           undo={lastUndo}
           onPrevious={onPrevious}
           onNext={onNext}

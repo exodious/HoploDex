@@ -38,6 +38,9 @@ vi.mock("../firearms/FirearmRecordPage", async () => {
           >
             Page mark
           </button>
+          <button onClick={() => step?.noteUndone(record, [{ record, previous: null }])}>
+            Page revert
+          </button>
         </>
       );
     },
@@ -273,6 +276,19 @@ describe("Mark verified & next (036 US2, FR-007, FR-010)", () => {
     expect(screen.getByText("Firearm page 2")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Undo, Colt Alpha" })).toBeInTheDocument();
     expect(screen.queryByText("Undone.")).toBeNull();
+  });
+
+  it("drops the mounted note once the page marks the record, until an Undo or revert (036 FR-010)", async () => {
+    const user = userEvent.setup();
+    renderAudit([firearmSummary(1, { mountedCounts: { firearms: 1, accessories: 0 } }), F2]);
+    const note = "Marking it verified also marks 1 record mounted on it.";
+    expect(await screen.findByText(note)).toBeInTheDocument();
+    for (const takeBack of [/^Undo, /, "Page revert"]) {
+      await user.click(screen.getByRole("button", { name: "Page mark" }));
+      await waitFor(() => expect(screen.queryByText(note)).toBeNull());
+      await user.click(screen.getByRole("button", { name: takeBack }));
+      expect(await screen.findByText(note)).toBeInTheDocument();
+    }
   });
 
   it("passes over a record verified with its host (036 US1-5, FR-009)", async () => {
