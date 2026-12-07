@@ -390,7 +390,7 @@ struct Outcomes {
     /// identifier to the existing record it matched.
     by_uid: HashMap<String, RecordRef>,
     /// 038 FR-001, FR-002: every labelled firearm and accessory row, by its
-    /// label as `label_key` makes it, in the order the rows were settled.
+    /// label as `label_key` makes it, in the order the rows are saved.
     labels: HashMap<String, Vec<LabelRow>>,
     /// 038 FR-006: the mounts made by label, to make again if the label comes
     /// to name a duplicate.
@@ -3489,29 +3489,27 @@ pub mod ops {
             Ok(())
         }
 
-        /// 038 FR-002, FR-006: notes the label of a firearm or accessory row,
-        /// and the record it became or matched, or none when it failed. Called
-        /// before `land` for each row.
-        fn note_label(
-            &mut self,
-            table: ImportTable,
-            row: usize,
-            label: Option<&str>,
-            result: &Result<Imported, Fail>,
-        ) {
-            let Some(label) = label.map(label_key).filter(|label| !label.is_empty()) else {
-                return;
-            };
-            let record = match result {
-                Ok(imported) => match imported.landed.target() {
-                    Target::Record(record) => Some(record),
-                    Target::Policy(_) => None,
-                },
-                Err(Fail::Row(_)) => None,
-                // The import ends; nothing is mounted by it.
-                Err(Fail::Fatal(_)) => return,
-            };
-            self.outcomes.labels.entry(label).or_default().push(LabelRow { table, row, record });
+        /// 038 FR-002: counts a row's label before any row is saved, so one that
+        /// two rows share is never taken for one row's, however far the import
+        /// gets.
+        fn add_label(&mut self, table: ImportTable, row: usize, label: Option<&str>) {
+            if let Some(label) = label.map(label_key).filter(|label| !label.is_empty()) {
+                let rows = self.outcomes.labels.entry(label).or_default();
+                rows.push(LabelRow { table, row, record: None });
+            }
+        }
+
+        /// 038 FR-006: the record a labelled row became or matched. A failed
+        /// row keeps none, and a label two rows share names neither.
+        fn note_label(&mut self, label: Option<&str>, result: &Result<Imported, Fail>) {
+            if let Ok(imported) = result
+                && let Target::Record(record) = imported.landed.target()
+                && let Some(label) = label
+                && let Some(rows) = self.outcomes.labels.get_mut(&label_key(label))
+                && let [row] = rows.as_mut_slice()
+            {
+                row.record = Some(record);
+            }
         }
 
         fn land(
@@ -4028,6 +4026,12 @@ pub mod ops {
             mount_requests: Vec::new(),
             outcomes: Outcomes::default(),
         };
+        for raw in &firearm_rows {
+            run.add_label(ImportTable::Firearms, raw.row, raw.label.as_deref());
+        }
+        for raw in &accessory_rows {
+            run.add_label(ImportTable::Accessories, raw.row, raw.label.as_deref());
+        }
         let mut done = 0;
         let mut batch = Batch::new(conn, record_imported);
 
@@ -4082,7 +4086,7 @@ pub mod ops {
                 }
                 let result = batch
                     .import_row(|| import_firearm_row(conn, &snapping, &policies, raw, &run.seen));
-                run.note_label(ImportTable::Firearms, raw.row, raw.label.as_deref(), &result);
+                run.note_label(raw.label.as_deref(), &result);
                 run.land(ImportTable::Firearms, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
@@ -4095,7 +4099,7 @@ pub mod ops {
                 let result = batch.import_row(|| {
                     import_accessory_row(conn, &snapping, &policies, raw, &run.seen)
                 });
-                run.note_label(ImportTable::Accessories, raw.row, raw.label.as_deref(), &result);
+                run.note_label(raw.label.as_deref(), &result);
                 run.land(ImportTable::Accessories, raw.row, result).map_err(|e| batch.end_on(e))?;
                 batch.end_row(run.imported_count as u64)?;
                 done += 1;
@@ -4265,7 +4269,7 @@ pub mod ops {
         let mut warnings = Vec::new();
         let mut mount_requests = Vec::new();
         let mut duplicated = HashMap::new();
-        let mut overwritten = HashSet::new();
+        let mut overwritten = HashMap::new();
         let mut saved_count = 0;
         let mut batch = Batch::new(conn, record_saved);
         // The matching rows a stop leaves undecided (issue #249).
@@ -4388,7 +4392,7 @@ pub mod ops {
                         }
                         if let Some(record) = saved {
                             if overwrite {
-                                overwritten.insert(record);
+                                overwritten.entry(record).or_insert(saved_count);
                             } else {
                                 duplicated
                                     .insert((conflict.table, conflict.row), (record, saved_count));
@@ -4422,7 +4426,8 @@ pub mod ops {
             Ok(())
         })();
         // An overwritten record's mount is now its conflict row's.
-        outcomes.label_mounts.retain(|mount| !overwritten.contains(&mount.record));
+        overwritten.retain(|_, saved_at| *saved_at <= batch.committed);
+        outcomes.label_mounts.retain(|mount| !overwritten.contains_key(&mount.record));
         duplicated.retain(|_, (_, saved_at)| *saved_at <= batch.committed);
         mount_requests.extend(rename_labels(&mut outcomes, &duplicated));
         if let Err(error) = saved {
