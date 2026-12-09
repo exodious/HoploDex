@@ -1,5 +1,5 @@
-// Mirrors src-tauri/src/commands/import_export.rs's wire shapes (camelCase),
-// 001 US5.
+// Mirrors src-tauri/core/src/commands/import_export.rs's wire shapes (camelCase)
+// and the command inputs in src-tauri/src/commands/import_export.rs, 001 US5.
 
 import type { ListFirearmsInput } from "../browse/types";
 import type { MountedEntry, RecordRef } from "../mounts/types";

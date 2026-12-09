@@ -10,6 +10,12 @@ rust-version = "1.97"
 autotests = false
 license = "GPL-3.0-only"
 
+# The backend without Tauri or the desktop shell is the `core` crate. Both are
+# default members, so `cargo build`, `test` and `clippy` here reach both.
+[workspace]
+members = ["core"]
+default-members = [".", "core"]
+
 [lib]
 name = "hoplodex_lib"
 # Only an rlib: the binary and the tests link it. The template's staticlib
@@ -40,9 +46,9 @@ custom-protocol = ["tauri/custom-protocol"]
 # reach the developer's real keyring. Tests play a computer with no keyring
 # with `Keyring::off()`. (keyring-core itself is always a dependency now: the
 # Flatpak's store implements its traits, 011 research.md §7.)
-# services/keyring.rs refuses to compile it with Tauri's `custom-protocol`
-# unless `e2e` brings it.
-mock-keyring = []
+# src/lib.rs refuses to compile it with Tauri's `custom-protocol` unless `e2e`
+# brings it.
+mock-keyring = ["hoplodex-core/mock-keyring"]
 # Enabled for E2E builds, and meant for everything that must never reach a
 # shipped build: it implies `mock-keyring`; it compiles in the embedded
 # WebDriver server the E2E suite drives the app through (main.rs, #29), which
@@ -52,7 +58,7 @@ mock-keyring = []
 # `scripts/check-no-webdriver.mjs` (in `npm run audit`, and on the release
 # binary in build-appimage.sh) checks that a build without it has none of the
 # server.
-e2e = ["mock-keyring", "dep:tauri-plugin-wdio-webdriver"]
+e2e = ["mock-keyring", "dep:tauri-plugin-wdio-webdriver", "hoplodex-core/e2e"]
 # The Flatpak check variant only (011 research.md §6, 011 T102;
 # scripts/flatpak/checkManifest.mjs): the `e2e` build, WebDriver server and
 # isolation seams included, but with the real routes that `e2e` swaps for
@@ -63,32 +69,34 @@ e2e = ["mock-keyring", "dep:tauri-plugin-wdio-webdriver"]
 # `app_opener` and `mock_keyring` cfgs. The consent dialog stays `E2eConsent`,
 # and the passphrase dialog `E2eDialog`: no WebDriver can click a native dialog. Never in a shipped build, since `e2e`
 # is refused there (scripts/check-no-webdriver.mjs).
-flatpak-check = ["e2e"]
+flatpak-check = ["e2e", "hoplodex-core/flatpak-check"]
 # The real-keychain journey only (#36; e2e/specs/keychain.e2e.ts, run before a
 # release on the test VMs by `scripts/os-keyring-test.sh --e2e`): the `e2e` build,
 # WebDriver server and seams included, with the OS keyring (Secret Service,
 # Keychain, Credential Manager) in place of keyring-core's in-memory store.
-# build.rs leaves out the `mock_keyring` cfg for it. Never in a shipped build,
+# core/build.rs leaves out the `mock_keyring` cfg for it. Never in a shipped build,
 # since `e2e` is refused there (scripts/check-no-webdriver.mjs).
-keychain-check = ["e2e"]
+keychain-check = ["e2e", "hoplodex-core/keychain-check"]
 # The Rust tests only (#77 step 11; docs/development/testing.md): keys every database
 # with 1,000 PBKDF2 iterations instead of the pinned 1,000,000
 # (db/cipher.rs's `test_kdf`), which took three quarters of the tests' CPU. A
-# file made by such a build opens in no other build. db/cipher.rs refuses to
-# compile it with Tauri's `custom-protocol` or `e2e` or without debug assertions, and
+# file made by such a build opens in no other build. src/lib.rs and the core's
+# db/cipher.rs refuse to compile it with Tauri's `custom-protocol` or `e2e` or without debug assertions, and
 # the app (main.rs), examples/human_seed.rs and portable_fixture.rs refuse to
 # run with it.
-test-kdf = ["upgrade-test-steps"]
+test-kdf = ["upgrade-test-steps", "hoplodex-core/test-kdf"]
 # The upgrade's test hooks (009 research.md §14), tests only: test-only upgrade
 # steps, forced failures and interruptions at named points of an upgrade
 # (`db::upgrade::testing`), applied only to databases in a folder a test
 # registers. `test-kdf` turns it on; the release `performance_test` uses it
-# alone. db/upgrade.rs refuses to compile it with Tauri's `custom-protocol` or `e2e`,
+# alone. src/lib.rs and the core's db/upgrade.rs refuse to compile it with Tauri's
+# `custom-protocol` or `e2e`,
 # so no shipped or E2E build has it, and the app (main.rs) and the examples
 # refuse to run with it.
-upgrade-test-steps = []
+upgrade-test-steps = ["hoplodex-core/upgrade-test-steps"]
 
 [dependencies]
+hoplodex-core = { path = "core" }
 # `unstable`: `Window::add_child`, the PDF preview's child web view
 # (007 research.md §4). `macos-proxy`, macOS only (below): `proxy_url` there
 # (007 research.md §6).
@@ -97,59 +105,15 @@ tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "limits"] }
-keyring = "4"
-# Always built: the Flatpak's store (services/keyring/portal.rs) implements its
-# traits, and every `Entry` the app uses is its `Entry` (011 research.md §7).
-keyring-core = "1"
 # The embedded W3C WebDriver server, E2E builds only (the `e2e` feature).
 tauri-plugin-wdio-webdriver = { version = "1.4.0", optional = true }
-rust_xlsxwriter = "0.100"
-calamine = "0.39"
-csv = "1.4"
-# The import helper's CSV parser, bounded by the field (008 research.md §8):
-# `csv`'s own reader grows a record's buffer to the size of the field.
-# Promoted from transitive, at the version already in Cargo.lock.
-csv-core = "0.1.13"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal"] }
-thiserror = "2"
-jiff = "1.1"
-getrandom = { version = "0.3", features = ["std"] }
 log = "0.4"
-image = { version = "0.25.6", default-features = false, features = ["jpeg", "png"] }
-# Passphrase NFC normalization (003 research.md §1).
-unicode-normalization = "0.1.25"
-# The strength hint, worked out in the app process as the passphrase is typed
-# in the native dialog (003 FR-003; amended 2026-11-04 to 010 FR-015 for its
-# `english_wikipedia` list).
-zxcvbn = { version = "3.1.2", default-features = false }
-# The open marker's machine name (003 research.md §6).
-gethostname = "1.1.0"
-# Free space before a copy (003 research.md §4).
-fs4 = "1.1.0"
+jiff = "1.1"
 # Promoted from transitive, at the version already in Cargo.lock: wiping
 # passphrases from memory (003 research.md §1).
 zeroize = "1.9"
-# Document content checks, which read directory structures and decompress
-# nothing but small parts (007 research.md §2), text decoding (007 research.md §12) and page
-# PNGs (007 research.md §11).
-# Promoted from transitive, at the versions already in Cargo.lock: `zip` is
-# the 9.x `calamine` uses, `png` the 0.17 `image` uses. 9.0.5 is the first
-# release with every zip advisory open against 8.x fixed (GHSA-m665-v7pm-7grj).
-zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
-cfb = "0.7.3"
-# An OOXML package's relationship parts (007 research.md §2), at the version and
-# with the feature `calamine` already brings.
-quick-xml = { version = "0.42", features = ["encoding"] }
-encoding_rs = "0.8.35"
-png = "0.17.16"
-# TIFF pages, decoded in the render helper on every OS (007 research.md §11).
-# `fax` is at 0.2, the one `tiff` uses, so the tree has a single copy.
-tiff = "0.11.3"
-fax = "0.2.7"
 
-# Promoted from transitive, at the version already in Cargo.lock: asking the
-# storage to discard a securely deleted file's blocks (003 research.md §12).
 [target.'cfg(unix)'.dependencies]
 libc = "0.2.189"
 
@@ -157,14 +121,6 @@ libc = "0.2.189"
 # already in the tree for its platform; only the features are switched on.
 [target.'cfg(target_os = "linux")'.dependencies]
 zbus = "5.18"
-# Saved passphrases inside a Flatpak, through the Secret portal (011 FR-006,
-# research.md §7): the portal's per-app secret and oo7's file keyring, nothing of
-# the Secret Service. Pure Rust (RustCrypto), no C; `async-std`, not `tokio`,
-# which would turn `zbus/tokio` on for the whole graph. Never
-# `oo7::Keyring::new()`, which falls back to the Secret Service.
-oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
-# The render helper's confinement (007 research.md §11).
-landlock = "0.4.7"
 # The PDF surface's filter, settings and signals (007 research.md §6-§10). The
 # version and features wry uses, `v2_40` on top of its `v2_38`.
 webkit2gtk = { version = "2.0.2", features = ["v2_40"] }
@@ -243,11 +199,7 @@ tauri = { version = "2", features = ["unstable", "macos-proxy"] }
 tauri-plugin-single-instance = "2"
 
 [target.'cfg(windows)'.dependencies]
-# File identity for the take-over check (003 research.md §6). Unix uses `stat`
-# directly: opening a handle there would drop SQLite's locks when closed.
-same-file = "1.0.6"
 windows-sys = { version = "0.61", features = [
-    # FSCTL_SET_ZERO_DATA after a secure delete (003 research.md §12).
     "Win32_Foundation",
     # The hidden window that receives power and session messages.
     "Win32_Graphics_Gdi",
@@ -256,44 +208,15 @@ windows-sys = { version = "0.61", features = [
     "Win32_Globalization",
     # `CoInitializeEx` before that environment is built, as wry does (#166).
     "Win32_System_Com",
-    "Win32_System_IO",
-    "Win32_System_Ioctl",
     "Win32_System_Power",
     "Win32_System_RemoteDesktop",
     "Win32_System_Shutdown",
+    "Win32_System_Threading",
+    "Win32_System_SystemServices",
     "Win32_UI_WindowsAndMessaging",
     # `GetLastInputInfo`, sampled for the idle lock while the PDF surface is
     # up (007 research.md §10).
     "Win32_UI_Input_KeyboardAndMouse",
-    # The render helper's job object and mitigations (007 research.md §11), the
-    # external copy's DACL (007 research.md §18) and `GetLastInputInfo` (007 research.md §10).
-    "Win32_System_JobObjects",
-    "Win32_System_Threading",
-    # The helper's error mode, parent watch and WER flags, and the mitigation
-    # policy structures (007 research.md §11).
-    "Win32_System_Diagnostics_Debug",
-    "Win32_System_Diagnostics_ToolHelp",
-    "Win32_System_ErrorReporting",
-    "Win32_System_SystemServices",
-    "Win32_Security",
-    "Win32_Security_Authorization",
-    # The helpers' AppContainer (007 research.md §11, amended 2026-11-07).
-    "Win32_Security_Isolation",
-    # The keys of a helper's AppContainer profile, made read-only to it, and
-    # its self-check's probe of them (code scanning alert `helpers/cwe-770`).
-    "Win32_System_Registry",
-    # `CredReadW` of a credential nobody has, the helper self-check's probe of
-    # the Credential Manager (tests/tiff_helper_test.rs).
-    "Win32_Security_Credentials",
-    "Win32_System_SystemInformation",
-    # Opening the external copy's folder for its DACL without following a
-    # reparse point (007 research.md §18).
-    "Win32_Storage_FileSystem",
-    # The pipes of the render helper HoploDex starts into its job object
-    # (007 research.md §11, amended 2026-10-07).
-    "Win32_System_Pipes",
-    # `AssocQueryStringW`: whether a program is registered for a document type
-    # (007 research.md §18, amended 2026-10-07).
     "Win32_UI_Shell",
     # The passphrase dialog's edit controls, meter, DPI and module handle
     # (amended 2026-11-04 to 003 FR-007).
@@ -326,6 +249,22 @@ tempfile = "3"
 # SHA-256 of a database file, to show a probe or a cancel left its bytes
 # unchanged (009 research.md §18). Already in Cargo.lock.
 sha2 = "0.10"
+# What the tests and examples read and write beside the app's own code, at the
+# versions the core uses.
+rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "limits"] }
+keyring-core = "1"
+rust_xlsxwriter = "0.100"
+calamine = "0.39"
+csv = "1.4"
+getrandom = { version = "0.3", features = ["std"] }
+image = { version = "0.25.6", default-features = false, features = ["jpeg", "png"] }
+zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
+cfb = "0.7.3"
+png = "0.17.16"
+tiff = "0.11.3"
+
+[target.'cfg(target_os = "linux")'.dev-dependencies]
+oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
 
 [[test]]
 name = "integration"

@@ -1,5 +1,6 @@
-// Mirrors src-tauri/src/commands/storage_locations.rs and
-// models/storage_location.rs (029 contracts/tauri-commands.md), camelCase over IPC.
+// Mirrors src-tauri/core/src/commands/storage_locations.rs and
+// src-tauri/core/src/models/storage_location.rs
+// (029 contracts/tauri-commands.md), camelCase over IPC.
 
 import type { RecordRef } from "../mounts/types";
 

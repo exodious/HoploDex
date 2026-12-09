@@ -6,7 +6,7 @@ import type { RecordKind } from "./types";
 // the kinds in it ("accessories", "firearms and accessories").
 
 /** How many firearms and accessories a set holds. Mirrors `RecordCounts` in
- * `src-tauri/src/models/record.rs`. */
+ * `src-tauri/core/src/models/record.rs`. */
 export type RecordCounts = { firearms: number; accessories: number };
 
 export function countKinds(records: { kind: RecordKind }[]): RecordCounts {

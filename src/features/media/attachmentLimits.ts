@@ -4,7 +4,7 @@ import type { DocumentOwner } from "./types";
 /**
  * The most photos, and the most documents, one firearm or accessory may have
  * (a policy has documents only), mirroring `MAX_PHOTOS_PER_RECORD` and `MAX_DOCUMENTS_PER_RECORD` in
- * `src-tauri/src/models/rules.rs` (001 FR-007 and FR-010, amended
+ * `src-tauri/core/src/models/rules.rs` (001 FR-007 and FR-010, amended
  * 2026-10-11). The backend stays the authority: it refuses one more with
  * `ATTACHMENT_LIMIT_REACHED`.
  */
@@ -15,7 +15,7 @@ const MIB = 1024 * 1024;
 
 /**
  * The largest photo and the largest document that may be added, in bytes, mirroring
- * `MAX_PHOTO_BYTES` and `MAX_DOCUMENT_BYTES` in `src-tauri/src/models/rules.rs` (001 FR-007
+ * `MAX_PHOTO_BYTES` and `MAX_DOCUMENT_BYTES` in `src-tauri/core/src/models/rules.rs` (001 FR-007
  * and FR-010, amended 2026-11-04). The backend refuses each with `ATTACHMENT_TOO_LARGE`, and
  * alone enforces the most one record's photos and documents may hold together.
  */

@@ -2,7 +2,7 @@
 
 _Part of the [development docs](../../DEVELOPMENT.md)._
 
-**Every schema change is a new step in `src-tauri/src/db/migrations/`**, a
+**Every schema change is a new step in `src-tauri/core/src/db/migrations/`**, a
 problem found in a release candidate's testing included, **and a released step
 never changes** (009 FR-021, `released.txt`, `tests/released_migrations_test.rs`). A database
 made by an older release is upgraded when it is opened, after the user agrees
@@ -52,7 +52,7 @@ step of its own, `9000_e2e_upgrade_check`, which makes a database it creates
 newer than the stored 0.1.0 one, so the E2E suite can open that and meet the
 upgrade question.
 
-**`released.txt`.** `src/db/migrations/released.txt` lists, one line each,
+**`released.txt`.** `core/src/db/migrations/released.txt` lists, one line each,
 `<step name or fixture path> <sha256 of its bytes> <release>`: every step a
 release shipped and every stored release database. A version's lines are
 merged before its first tag (its first release candidate, or a final with

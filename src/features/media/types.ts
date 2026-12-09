@@ -1,5 +1,5 @@
-// Mirrors src-tauri/src/models/photo.rs and
-// src-tauri/src/models/document_attachment.rs's wire shapes (camelCase),
+// Mirrors src-tauri/core/src/models/photo.rs and
+// src-tauri/core/src/models/document_attachment.rs's wire shapes (camelCase),
 // 001 US4. 006 research.md §3: both belong to an owner, a
 // firearm or an accessory.
 

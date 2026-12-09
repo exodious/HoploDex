@@ -1,11 +1,10 @@
 //! The test-only Cargo features that must never reach a shipped build each
-//! refuse to compile there with a `compile_error!`: `test-kdf` (`db/cipher.rs`),
-//! `upgrade-test-steps` (`db/upgrade.rs`) and `mock-keyring` without `e2e`
-//! (`services/keyring.rs`). A shipped build is one with Tauri's
+//! refuse to compile there: `test-kdf`, `upgrade-test-steps` and
+//! `mock-keyring` without `e2e`. A shipped build is one with Tauri's
 //! `custom-protocol`, which `tauri build` turns on without the app's own
-//! feature, so each guard tests tauri-build's `not(dev)`. This checks the
-//! library with all three and Tauri's `custom-protocol`, and fails unless
-//! every guard stops it.
+//! feature, so each guard (`src/lib.rs`) tests tauri-build's `not(dev)`. This
+//! checks the library with all three and Tauri's `custom-protocol`, and fails
+//! unless every guard stops it.
 
 // shortcut: Linux only, since the guards' cfgs don't depend on the OS and a
 // separate `cargo check` per OS would add minutes; run it everywhere if one does.

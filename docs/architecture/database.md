@@ -23,8 +23,8 @@ open marker.
 `upgrade-test-steps`, which `test-kdf` turns on and the release
 `performance_test` needs alone, and which Tauri's `custom-protocol` and `e2e`
 refuse to compile with. `tauri build` turns on Tauri's `custom-protocol` without
-the app's own feature, so both guards test tauri-build's `dev` cfg, which is
-set only while it is off.
+the app's own feature, so the guards in the app's `lib.rs` test tauri-build's
+`dev` cfg, which is set only while it is off and only the app's crate has.
 
 A policy's name is unique ignoring A-Z case and surrounding spaces
 (`insurance::ops` refuses with `fieldErrors.name`; `idx_insurance_policies_name`
@@ -62,7 +62,7 @@ and a new read of a photo's metadata goes through them, not the row.
 which is process-wide and can't be turned off: every block SQLite frees,
 decrypted pages and row values included, is filled with random bytes first
 (003 FR-020). SQLCipher is built with `OMIT_MEMLOCK` (`LIBSQLITE3_FLAGS` in
-`.cargo/config.toml`, which `src-tauri/build.rs` refuses to build without), so
+`.cargo/config.toml`, which `src-tauri/core/build.rs` refuses to build without), so
 it locks nothing in memory, its own key buffers included: locking every block
 cost a system call per allocation and missed the performance budgets.
 
@@ -113,7 +113,7 @@ and `0009_document_indexes`), and the short searches, `list_documents` and the
 restore comparison read the index alone (`tests/query_plan_test.rs`). A query
 that needs another of the table's columns must widen the index in a new step.
 
-`app_state.last_saved_version` records the build (`APP_VERSION` in `lib.rs`,
+`app_state.last_saved_version` records the build (`APP_VERSION` in the core's `lib.rs`,
 kept equal to `tauri.conf.json` and `package.json` by
 `tests/app_version_test.rs`) that last saved the file: `record_saved_version()`
 runs at creation, after a write that changed rows (even one that then returns an

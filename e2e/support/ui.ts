@@ -878,7 +878,7 @@ export async function waitForCollection() {
 }
 
 /** One press of the native passphrase dialog's primary button, as the E2E
- * build's stand-in for it answers (src-tauri/src/services/passphrase_dialog/
+ * build's stand-in for it answers (src-tauri/core/src/services/passphrase_dialog/
  * e2e.rs): the passphrase, the current one for a change, a confirmation that
  * differs, or an unticked acknowledgment; or Cancel. */
 export type PassphraseAnswer =

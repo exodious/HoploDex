@@ -30,16 +30,16 @@ function readRequired(file: string, writtenBy: string): string {
 }
 
 /**
- * `APP_VERSION`: `src-tauri/src/lib.rs` takes it from `CARGO_PKG_VERSION`, so it
+ * `APP_VERSION`: `src-tauri/core/src/lib.rs` takes it from `CARGO_PKG_VERSION`, so it
  * is `Cargo.toml`'s `[package] version`, read as text the way
  * `tests/app_version_test.rs` reads it (the first `version = "…"` after
  * `[package]` and before the next table).
  */
 function appVersion(): string {
-  const lib = fs.readFileSync(path.join(ROOT, "src-tauri/src/lib.rs"), "utf8");
+  const lib = fs.readFileSync(path.join(ROOT, "src-tauri/core/src/lib.rs"), "utf8");
   if (!/pub const APP_VERSION: &str = env!\("CARGO_PKG_VERSION"\);/.test(lib)) {
     throw new Error(
-      "APP_VERSION in src-tauri/src/lib.rs is no longer CARGO_PKG_VERSION; read it from there",
+      "APP_VERSION in src-tauri/core/src/lib.rs is no longer CARGO_PKG_VERSION; read it from there",
     );
   }
   let inPackage = false;
@@ -142,7 +142,7 @@ describe("011 US3-3, 011 US4-4 - the AppStream metadata", () => {
   });
 
   describe("releases", () => {
-    it("011 FR-017: the newest release's version equals APP_VERSION (src-tauri/src/lib.rs)", () => {
+    it("011 FR-017: the newest release's version equals APP_VERSION (src-tauri/core/src/lib.rs)", () => {
       const newest = doc.querySelector("releases > release");
       expect(
         newest?.getAttribute("version"),

@@ -12,7 +12,7 @@
 // move of backups), each held out of a shipped build by the same feature and
 // checked by its name in the binary, and the in-memory keyring that `e2e`
 // brings with `mock-keyring` (HOPLODEX_E2E_KEYRING_FILE), which
-// services/keyring.rs also refuses to compile alone in a shipped build.
+// src-tauri/src/lib.rs also refuses to compile alone in a shipped build.
 //
 //   node scripts/check-no-webdriver.mjs            the dependency graph only
 //   node scripts/check-no-webdriver.mjs BINARY...  also these built binaries

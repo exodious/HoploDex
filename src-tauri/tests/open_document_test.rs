@@ -69,7 +69,9 @@ use hoplodex_lib::commands::documents::{OpenFailure, Opener};
 use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput};
 use hoplodex_lib::models::document_opening::DocumentOpening;
-use hoplodex_lib::services::consent::{Consent, ConsentAnswer, ConsentRequest, needs_consent};
+use hoplodex_lib::services::consent::{
+    Consent, ConsentAnswer, ConsentRequest, DialogKindExt, needs_consent,
+};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::preview::SurfaceBounds;

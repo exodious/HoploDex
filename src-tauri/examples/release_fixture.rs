@@ -12,7 +12,7 @@
 //! ```
 //!
 //! Once a release's records are merged its file is never regenerated: its hash goes in
-//! `src/db/migrations/released.txt` (009 research.md §11).
+//! `core/src/db/migrations/released.txt` (009 research.md §11).
 //!
 //! It writes that one file inside this checkout (or at the path it is given,
 //! which must not exist yet) and nothing else: no `machine.json`, no keyring
@@ -39,7 +39,7 @@ pub const FIXTURE: &str =
 fn main() {
     // A `test-kdf` build keys with a KDF no other build uses (db/cipher.rs).
     // `upgrade-test-steps` adds test-only upgrade steps (009 research.md §14).
-    if cfg!(feature = "test-kdf") || cfg!(feature = "upgrade-test-steps") {
+    if hoplodex_core::TEST_KDF_FEATURE || hoplodex_core::UPGRADE_TEST_STEPS_FEATURE {
         eprintln!(
             "The release fixture must be built without the test-kdf and upgrade-test-steps features: no other build could open what it makes."
         );

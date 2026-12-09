@@ -7,7 +7,14 @@ Read only the part your change touches.
 | The boundary between frontend and backend, or an error code | [IPC boundary](architecture/ipc.md) | "IPC boundary" |
 | The frontend, or how a file drop arrives (`src-tauri/src/drops/`) | [Frontend](architecture/frontend.md) | "Frontend", "File drops" |
 
-**Backend layering** (`src-tauri/src/`):
+**Backend layering.** Two crates. `hoplodex-core` (`src-tauri/core/src/`) is the
+backend without Tauri or the desktop shell, so it builds and tests without them:
+the database, models, services, sessions and each command area's logic (`ops`).
+The app (`src-tauri/src/`) has the `#[tauri::command]` functions, startup, the
+platform code and the desktop implementations of the core's traits (file
+chooser, consent, passphrase dialog, session events, preview surface). It
+re-exports the core's modules under the same paths, so a module named below may
+have a part in each.
 
 | To change | Read | Old section name |
 |---|---|---|

@@ -104,8 +104,8 @@ confirmation, which `HOPLODEX_E2E_CONSENT` answers.
 The `flatpak-check` feature builds on `e2e` for the Flatpak check alone
 (`scripts/flatpak/checkManifest.mjs` turns it on; the `e2e` suite, the `.deb`
 and every other build never do). It keeps the WebDriver server and the
-`HOPLODEX_E2E_*` seams, and leaves out two of `e2e`'s stand-ins: `build.rs`
-turns it into the `app_opener` and `mock_keyring` cfgs, so the check variant
+`HOPLODEX_E2E_*` seams, and leaves out two of `e2e`'s stand-ins: the build
+scripts turn it into the `app_opener` and `mock_keyring` cfgs, so the check variant
 has the real `AppOpener` (the OpenURI portal inside a Flatpak) and the real
 keyring (inside a Flatpak, the Secret portal's file keyring) in place of
 `E2eOpener` and the in-memory store.
@@ -114,7 +114,7 @@ keyring (inside a Flatpak, the Secret portal's file keyring) in place of
 The `keychain-check` feature builds on `e2e` for the real-keychain journey
 alone (`e2e/specs/keychain.e2e.ts`): `support/build.ts` builds it in place of
 `e2e` when `HOPLODEX_E2E_KEYCHAIN=1`, which only `scripts/os-keyring-test.sh
---e2e` sets. `build.rs` leaves out the `mock_keyring` cfg for it, so the app has
+--e2e` sets. `core/build.rs` leaves out the `mock_keyring` cfg for it, so the app has
 the OS keyring (the Secret Service, the Keychain, the Credential Manager), and
 keeps every other stand-in of `e2e`'s, `E2eDialog` and `E2eOpener` among them.
 In that mode `wdio.conf.ts` runs that one spec with one worker, and no other run

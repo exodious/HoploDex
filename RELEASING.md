@@ -167,16 +167,17 @@ accepted one's). A fix made along the way is a pull
 request like any other; then start again from the new commit.
 
 1. **The version.** Set it in `package.json` (and `package-lock.json`),
-   `src-tauri/Cargo.toml` (and `Cargo.lock`) and `src-tauri/tauri.conf.json`. Add the
+   `src-tauri/Cargo.toml` and `src-tauri/core/Cargo.toml` (and `Cargo.lock`) and
+   `src-tauri/tauri.conf.json`. Add the
    release's `<release>` entry to `flatpak/io.github.exodious.HoploDex.metainfo.xml`,
    with its date and notes: the newest entry's version must equal the app's
    version (a test enforces it). A release candidate carries the version it
    is a candidate for; its tag adds the suffix. Its date is the final
    release's too, since the final tag reuses the candidate's commit.
 2. **The migration records**, merged before the version's first tag, its
-   first release candidate or a final with none (`src-tauri/src/db/migrations/README.md`,
+   first release candidate or a final with none (`src-tauri/core/src/db/migrations/README.md`,
    "At a release", and [Changing the data layout](docs/development/data-layout.md)):
-   - add a line to `src-tauri/src/db/migrations/released.txt` for every step the
+   - add a line to `src-tauri/core/src/db/migrations/released.txt` for every step the
      release ships and for its stored database (`<name or path> <sha256> <release>`,
      in `MIGRATIONS`' order). Lines are never edited afterwards;
    - store the release's database as `src-tauri/tests/fixtures/releases/<release>.hoplodex`

@@ -30,7 +30,6 @@ use crate::models::database::{
     ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote,
     OperationKind, PendingState,
 };
-use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
 use crate::services::passphrase_dialog::Prompts;
 use crate::services::preview::{Preview, PreviewLoading};
@@ -1379,31 +1378,6 @@ pub trait SessionEvents: Send + Sync {
     }
     /// Keeps a notice for the chooser to show next.
     fn notice(&self, notice: ChooserNotice);
-}
-
-impl<R: tauri::Runtime> SessionEvents for tauri::AppHandle<R> {
-    fn emit(&self, event: &str, payload: serde_json::Value) {
-        if let Err(err) = tauri::Emitter::emit(self, event, payload) {
-            log::warn!("could not emit {event}: {err}");
-        }
-    }
-
-    fn emit_to_main(&self, event: &str, payload: serde_json::Value) {
-        if let Err(err) = tauri::Emitter::emit_to(self, "main", event, payload) {
-            log::warn!("could not emit {event}: {err}");
-        }
-    }
-
-    fn notice(&self, notice: ChooserNotice) {
-        use tauri::Manager;
-        match self.try_state::<MachineSettings>() {
-            Some(machine) => machine.push_notice(notice),
-            None => return log::warn!("no machine settings to keep a notice in"),
-        }
-        // A chooser already showing picks up a notice that came after it,
-        // such as the operation a sleep stopped (003 FR-037).
-        SessionEvents::emit(self, CHOOSER_NOTICES, serde_json::json!({}));
-    }
 }
 
 struct NoEvents;

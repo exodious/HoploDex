@@ -2,7 +2,7 @@ import { outOfReachText } from "./outOfReach";
 import type { BackupLocation, CollectionSettings } from "./types";
 
 /** A new database's backup and lock settings, as the `collection_settings`
- * defaults in src-tauri/src/db/migrations/0001_initial.sql give them
+ * defaults in src-tauri/core/src/db/migrations/0001_initial.sql give them
  * (003 FR-024, FR-026, FR-034, FR-038). */
 export const DEFAULT_SETTINGS = {
   backupsEnabled: true,

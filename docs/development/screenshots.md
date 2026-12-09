@@ -120,7 +120,8 @@ on Windows through `scripts\windows\gui.ps1` with `--scratch <folder>` for its
 web view's data. Save the dialog's window alone, never the screen:
 `import -window <id>` under Xvfb, `screencapture -l <window id>` on macOS,
 `PrintWindow` on the dialog's window on Windows. For the before shots, build
-it again with `main`'s `src-tauri/src/services/consent.rs`.
+it again with `main`'s `src-tauri/core/src/services/consent.rs` (the wording)
+and `src-tauri/src/services/consent.rs` (how the dialog is drawn).
 
 ## The Flatpak's store shots
 

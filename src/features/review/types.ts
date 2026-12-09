@@ -1,5 +1,6 @@
-// Mirrors src-tauri/src/commands/review.rs and services/review_dates.rs
-// (023 contracts/tauri-commands.md), camelCase over IPC.
+// Mirrors src-tauri/core/src/commands/review.rs and
+// src-tauri/core/src/services/review_dates.rs (023 contracts/tauri-commands.md),
+// camelCase over IPC.
 
 import type { RecordRef } from "../mounts/types";
 

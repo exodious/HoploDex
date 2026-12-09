@@ -74,9 +74,10 @@ fn problem_with(body: &str) -> Option<&'static str> {
 
 #[test]
 fn no_log_macro_prints_a_path_except_as_a_shape() {
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("src");
     let mut files = Vec::new();
-    rust_files(&root, &mut files);
+    for source in ["src", "core/src"] {
+        rust_files(&Path::new(env!("CARGO_MANIFEST_DIR")).join(source), &mut files);
+    }
     assert!(files.len() > 50, "the walk found the source: {}", files.len());
     let mut problems = Vec::new();
     let mut macros = 0;

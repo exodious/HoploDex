@@ -48,7 +48,7 @@ of it:
   only: a generic credential named `hoplodex-test-no-such-credential`, which
   nobody has, to show that the test is told it isn't there and a helper is
   refused. It writes nothing and reads no real entry.
-- The troubleshooting log (`src-tauri/src/logging.rs`, 013) writes under the app's
+- The troubleshooting log (`src-tauri/core/src/logging.rs`, 013) writes under the app's
   cache directory, so an E2E run's file is in its sandbox like the rest. The
   sandbox also sets `HOPLODEX_LOG=off`, so no run gets the log's notice on the
   chooser or writes the file, unless a journey changes it. Rust tests name their own
@@ -81,7 +81,7 @@ of it:
   `e2e` feature, which includes `mock-keyring`, an in-memory keyring for saved
   passphrases, since a headless session can't unlock a real one. The harness keeps it in
   `keyring.json` in the sandbox (`HOPLODEX_E2E_KEYRING_FILE`) so a remembered
-  passphrase survives a relaunch. `services/keyring.rs` won't compile
+  passphrase survives a relaunch. The app's `lib.rs` won't compile
   `mock-keyring` with Tauri's `custom-protocol` unless `e2e` brings it, and
   the variable's name is one of the markers `scripts/check-no-webdriver.mjs`
   looks for in a shipped binary. A computer without a keyring is tested in

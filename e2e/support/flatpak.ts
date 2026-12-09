@@ -685,7 +685,7 @@ async function restartPortal(secret: boolean): Promise<void> {
 }
 
 /** The app's Secret-portal keyring file in the run's home:
- * `~/.var/app/<id>/data/keyrings/default.keyring` (src-tauri/src/services/keyring/portal.rs). */
+ * `~/.var/app/<id>/data/keyrings/default.keyring` (src-tauri/core/src/services/keyring/portal.rs). */
 export function keyringFile(): string {
   return path.join(appDataDir(currentRun().home), "data", "keyrings", "default.keyring");
 }
@@ -808,7 +808,8 @@ const APP_PASSTHROUGH = [
 ];
 
 /** The `HOPLODEX_E2E_*` variables the `e2e` build reads besides the four
- * folders (src-tauri/src), which this process's sandbox setup has set. */
+ * folders (src-tauri/src and src-tauri/core/src), which this process's sandbox
+ * setup has set. */
 const APP_E2E_VARIABLES = [
   "HOPLODEX_E2E_CHOOSER",
   "HOPLODEX_E2E_CONSENT",

@@ -13,8 +13,9 @@ probes what a frame can reach (network, IPC, commands), clicks every toolbar and
 context-menu item and presses the viewer's shortcuts, and fails if anything
 reached the network, a command or the disk. It prints the 10 MB PDF's time to
 first paint. Run it on every OS before a pull request that touches
-`services/preview/surface/` or the viewer's page area, and whenever the web view
-engine is updated (Tauri, wry, WebKitGTK, WebView2):
+`services/preview/surface/`, the core's `services/preview/surface.rs` or the
+viewer's page area, and whenever the web view engine is updated (Tauri, wry,
+WebKitGTK, WebView2):
 
 - **Linux:** `scripts/dev-container.sh scripts/pdf-surface-check.sh`, under Xvfb
   with XTest input and throwaway `HOME` and `XDG_*` folders.

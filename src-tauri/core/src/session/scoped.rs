@@ -1,14 +1,11 @@
 //! A command's session: the `Session` state together with the id the request
 //! named in its `HoploDex-Session` header (008 research.md §2, FR-004).
 //!
-//! A command that reaches the open database takes `session: ScopedSession`
-//! where it took `State<'_, Session>`. A request that names no session, or a
-//! malformed one, is refused with `DATABASE_CLOSED` before the command runs:
-//! it can't be served in any session.
+//! A request that names no session, or a malformed one, is refused with
+//! `DATABASE_CLOSED`: it can't be served in any session. The app's commands
+//! take it as their `ScopedSession` parameter (`ipc.rs` in the desktop crate).
 
-use tauri::Runtime;
-use tauri::http::HeaderMap;
-use tauri::ipc::{CommandArg, CommandItem, InvokeError};
+use http::HeaderMap;
 
 use super::{OpenDatabase, OpenStamp, Session, SessionId};
 use crate::commands::CommandError;
@@ -146,26 +143,10 @@ impl<'a> Target<'a> {
     }
 }
 
-impl<'de, R: Runtime> CommandArg<'de, R> for ScopedSession {
-    /// Takes the `Session` state, as `State<Session>` does, and the request's
-    /// header. A refusal is the command's error, a `CommandError` the
-    /// frontend already handles.
-    fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
-        let Some(session) = command.message.state_ref().try_get::<Session>() else {
-            log::error!("no Session managed for `{}` on command `{}`", command.key, command.name);
-            return Err(InvokeError::from(CommandError::new(
-                "INTERNAL_ERROR",
-                "Something went wrong. Please try again.",
-            )));
-        };
-        Self::from_headers(&session, command.message.headers()).map_err(InvokeError::from)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-    use tauri::http::HeaderValue;
+    use http::HeaderValue;
 
     fn headers(value: Option<&str>) -> HeaderMap {
         let mut headers = HeaderMap::new();

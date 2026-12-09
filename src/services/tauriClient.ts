@@ -5,7 +5,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { track } from "../lib/busy";
 
 /**
- * Mirrors src-tauri/src/commands/error.rs's `CommandError` — the one error
+ * Mirrors src-tauri/core/src/commands/error.rs's `CommandError` — the one error
  * shape every IPC command returns, per 001 contracts/tauri-commands.md.
  */
 export interface CommandError {

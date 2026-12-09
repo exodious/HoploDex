@@ -36,6 +36,9 @@ export const LIST = "docs/attack-surface.md";
 export const PRODUCTION = [
   "src-tauri/src/**",
   "src-tauri/build.rs",
+  "src-tauri/core/src/**",
+  "src-tauri/core/build.rs",
+  "src-tauri/core/Cargo.toml",
   ".cargo/**",
   "src-tauri/.cargo/**",
   "src-tauri/Cargo.toml",

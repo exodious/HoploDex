@@ -20,6 +20,7 @@ use hoplodex_lib::commands::documents::{
 use hoplodex_lib::commands::preview::{AppSurfaces, PreviewEnv};
 use hoplodex_lib::db;
 use hoplodex_lib::drops;
+use hoplodex_lib::ipc::AppEvents;
 use hoplodex_lib::models::appearance::Zoom;
 #[cfg(unix)]
 use hoplodex_lib::platform::core_dumps;
@@ -320,11 +321,11 @@ fn main() {
     }
     // The tests run the helpers above from a `test-kdf` build, but the app
     // itself must not start in one: a database it made would have the tests'
-    // KDF (db/cipher.rs). db/cipher.rs already keeps the feature out of
-    // release, E2E and shipped builds; this covers `cargo run` and `tauri dev`.
+    // KDF (db/cipher.rs). db/cipher.rs and lib.rs already keep the feature out
+    // of release, E2E and shipped builds; this covers `cargo run` and `tauri dev`.
     // `upgrade-test-steps` (which `test-kdf` turns on) compiles in forced
     // upgrade failures and test-only steps (009 research.md §14).
-    if cfg!(feature = "test-kdf") || cfg!(feature = "upgrade-test-steps") {
+    if hoplodex_core::TEST_KDF_FEATURE || hoplodex_core::UPGRADE_TEST_STEPS_FEATURE {
         eprintln!(
             "HoploDex can't start in a build with the test-kdf feature or the upgrade-test-steps feature, which are for the tests only."
         );
@@ -428,10 +429,14 @@ fn main() {
             log::info!("{}", reach.describe());
             app.manage(reach.clone());
             app.manage(
-                Session::new(Arc::new(app.handle().clone()), Some(opened_documents), reach.clone())
-                    .with_web_view_folders(app_dirs::web_view_dirs(&app_dirs::cache_dir(
-                        app.handle(),
-                    )?)),
+                Session::new(
+                    Arc::new(AppEvents(app.handle().clone())),
+                    Some(opened_documents),
+                    reach.clone(),
+                )
+                .with_web_view_folders(app_dirs::web_view_dirs(
+                    &app_dirs::cache_dir(app.handle())?,
+                )),
             );
             // Saved passphrases (003 FR-017); the keyring itself is first asked
             // about when the chooser needs to know whether it is there.

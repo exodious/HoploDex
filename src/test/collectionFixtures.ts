@@ -1,7 +1,7 @@
 import type { AccessoryKind } from "../features/accessories/types";
 import type { ActionType, FirearmTypeInfo, RegistrationClass } from "../features/firearms/types";
 
-/** The seeded firearm types (src-tauri/src/db/migrations/0003_seed_firearm_types.sql),
+/** The seeded firearm types (src-tauri/core/src/db/migrations/0003_seed_firearm_types.sql),
  * as `list_firearm_types` returns them, in list order (Other last), so every
  * frontend test builds its `CollectionState` from one copy of the seed. */
 export const FIREARM_TYPES: FirearmTypeInfo[] = (
@@ -56,7 +56,7 @@ export const ACTION_TYPES: ActionType[] = [
 ].map(([id, name]) => ({ id: id as number, name: name as string }));
 
 /** The fourteen seeded accessory kinds (specs/006-accessory-links/data-model.md;
- * src-tauri/src/db/migrations/0003_seed_firearm_types.sql), as
+ * src-tauri/core/src/db/migrations/0003_seed_firearm_types.sql), as
  * `list_accessory_kinds` returns them, in `sortOrder`, all offered, so every
  * frontend test builds its state from one copy of the seed. */
 export const ACCESSORY_KINDS: AccessoryKind[] = [

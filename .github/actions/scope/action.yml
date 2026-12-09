@@ -25,7 +25,7 @@ runs:
       env:
         EVENT: ${{ github.event_name }}
         SKIPPABLE: '\.md$'
-        FLATPAK_PATHS: '^flatpak/|^scripts/flatpak/|^e2e/specs/flatpak\.e2e\.ts$|^e2e/wdio\.conf\.ts$|^e2e/run-e2e\.mjs$|^e2e/support/(flatpak|osEvents|build|keychain|app|display)\.ts$|^src-tauri/src/(platform/linux|platform/core_dumps|main|app_dirs|session/lifecycle|session/grants)\.rs$|^src-tauri/src/services/(sandbox|keyring|file_swap|backups|scratch|chooser)\.rs$|^src-tauri/src/services/(helper|import_reader|keyring)/|^src-tauri/src/logging(\.rs$|/)|^src-tauri/src/services/preview/(helper|sandbox_probe)\.rs$|^src-tauri/src/commands/(databases|backups|import_export|documents|photos|troubleshooting_log)\.rs$|^src/features/media/useFileDrop\.ts$'
+        FLATPAK_PATHS: '^flatpak/|^scripts/flatpak/|^e2e/specs/flatpak\.e2e\.ts$|^e2e/wdio\.conf\.ts$|^e2e/run-e2e\.mjs$|^e2e/support/(flatpak|osEvents|build|keychain|app|display)\.ts$|^src-tauri/src/(platform/linux|platform/core_dumps|main|app_dirs)\.rs$|^src-tauri/core/src/session/(lifecycle|grants)\.rs$|^src-tauri/core/src/services/(sandbox|keyring|file_swap|backups|scratch|chooser)\.rs$|^src-tauri/src/services/chooser\.rs$|^src-tauri/core/src/services/(helper|import_reader|keyring)/|^src-tauri/core/src/logging(\.rs$|/)|^src-tauri/core/src/services/preview/helper\.rs$|^src-tauri/src/services/preview/sandbox_probe\.rs$|^src-tauri/(core/)?src/commands/(databases|backups|import_export|documents|photos|troubleshooting_log)\.rs$|^src/features/media/useFileDrop\.ts$'
       run: |
         if [ "$EVENT" != pull_request ]; then
           echo "run=true" >> "$GITHUB_OUTPUT"

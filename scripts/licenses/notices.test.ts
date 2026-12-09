@@ -1238,7 +1238,7 @@ describe.skipIf(!hasCargo)("010 SC-001 - the host's notices against the real tre
     const crates = new Set<string>();
     for (const line of tree.split("\n")) {
       const m = /^(\S+) v(\S+)/.exec(line);
-      if (m && m[1] !== "hoplodex") crates.add(`${m[1]}@${m[2]}`);
+      if (m && !["hoplodex", "hoplodex-core"].includes(m[1])) crates.add(`${m[1]}@${m[2]}`);
     }
     const listed = doc.components.filter((c) => c.kind === "crate").map(idOf);
     expect(sorted(listed)).toEqual(sorted([...crates]));

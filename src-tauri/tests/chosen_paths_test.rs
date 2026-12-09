@@ -27,7 +27,7 @@ use hoplodex_lib::db;
 use hoplodex_lib::drops;
 use hoplodex_lib::models::database::OperationKind;
 use hoplodex_lib::models::record::RecordRef;
-use hoplodex_lib::services::consent::{Consent, ConsentAnswer, ConsentRequest};
+use hoplodex_lib::services::consent::{Consent, ConsentAnswer, ConsentRequest, DialogKindExt};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
