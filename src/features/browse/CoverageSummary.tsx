@@ -1,3 +1,4 @@
+import "../../components/coverageBar.css";
 import { Button, Icon } from "../../components";
 import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
@@ -13,7 +14,7 @@ type Key = "covered" | "under" | "uninsured" | "unconfirmed";
  * under-insured, uninsured or can't be confirmed, firearms and accessories
  * together, and which policies are lapsing, at the top of the Collection page.
  * It replaces 001's attention banner (039 FR-010). Each segment differs in shape
- * as well as color (outlined, striped, solid, hatched), and the legend says it
+ * as well as color (washed and outlined, striped, solid, hatched), and the legend says it
  * in words, so color is never the only signal (039 FR-008). It is the whole
  * collection's, whatever the page's search and filters (021 FR-011). */
 export function CoverageSummary() {
@@ -73,11 +74,11 @@ export function CoverageSummary() {
     <section className="hd-summary" aria-label="Coverage of the collection's value">
       {total > 0 && (
         <>
-          <div className="hd-summary__bar" aria-hidden>
+          <div className="hd-coverbar" aria-hidden>
             {segments.map((s) => (
               <span
                 key={s.key}
-                className={`hd-summary__seg hd-summary__seg--${s.key}`}
+                className={`hd-coverbar__seg hd-coverbar__seg--${s.key}`}
                 style={{ flexGrow: s.value }}
               />
             ))}
@@ -85,7 +86,7 @@ export function CoverageSummary() {
           <ul className="hd-summary__legend">
             {segments.map((s) => (
               <li key={s.key}>
-                <span className={`hd-summary__swatch hd-summary__seg--${s.key}`} aria-hidden />
+                <span className={`hd-coverbar__swatch hd-coverbar__seg--${s.key}`} aria-hidden />
                 <span className="hd-summary__label">{s.label}</span>
                 <strong className="hd-num">{formatDollars(s.shown)}</strong>
                 {s.short && <span className="hd-muted">short</span>}

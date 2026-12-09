@@ -1,3 +1,4 @@
+import "../../components/coverageBar.css";
 import { useEffect, useRef, useState } from "react";
 import { Button, Icon } from "../../components";
 import { formatDollars } from "../../lib/money";
@@ -404,11 +405,11 @@ function CoverageOverview({
 
   return (
     <section className="hd-overview" aria-label="Coverage of the collection's value">
-      <div className="hd-overview__bar" aria-hidden>
+      <div className="hd-coverbar" aria-hidden>
         {segments.map((s) => (
           <span
             key={s.key}
-            className={`hd-overview__seg hd-overview__seg--${s.key}`}
+            className={`hd-overview__seg hd-coverbar__seg hd-coverbar__seg--${s.key}`}
             style={{ width: pct(s.value) }}
           />
         ))}
@@ -416,7 +417,7 @@ function CoverageOverview({
       <ul className="hd-overview__legend">
         {segments.map((s) => (
           <li key={s.key}>
-            <span className={`hd-overview__swatch hd-overview__seg--${s.key}`} aria-hidden />
+            <span className={`hd-coverbar__swatch hd-coverbar__seg--${s.key}`} aria-hidden />
             <span className="hd-overview__label">{s.label}</span>
             <strong className="hd-num">{formatDollars(s.shown)}</strong>
             {s.suffix && <span className="hd-muted">{s.suffix}</span>}

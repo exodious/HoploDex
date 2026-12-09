@@ -255,7 +255,9 @@ past its period gets a clock and a teal ground, judged by the summary's
 The Collection page opens with `CoverageSummary.tsx` (039), one bar of the
 active firearms' and accessories' valued records by coverage state, with a
 legend and the lapsing policies' notices; it reads the collection store's
-summaries, so a search or a filter doesn't change it.
+summaries, so a search or a filter doesn't change it. Its bar and legend swatches
+are drawn by `components/coverageBar.css`, shared with the Insurance page's
+overview so the two cannot drift (039 FR-016).
 
 Design tokens are in `src/styles/tokens.css` (the Niter palette, 039), and
 `tokens.test.ts` measures each text and control pair in light and dark. The top

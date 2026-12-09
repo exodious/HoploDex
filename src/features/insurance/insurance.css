@@ -38,45 +38,6 @@
   color: var(--ink-2);
 }
 
-.hd-overview__bar {
-  display: flex;
-  height: 14px;
-  gap: 2px;
-  border-radius: 3px;
-  overflow: hidden;
-  background: var(--sheet-sunk);
-}
-
-.hd-overview__seg {
-  min-width: 4px;
-}
-
-.hd-overview__seg--covered {
-  background: var(--od);
-}
-
-.hd-overview__seg--under {
-  background: repeating-linear-gradient(
-    -45deg,
-    var(--blaze) 0 5px,
-    color-mix(in srgb, var(--blaze) 55%, var(--sheet)) 5px 9px
-  );
-}
-
-.hd-overview__seg--uninsured {
-  background: var(--blaze);
-}
-
-/* 026 FR-018: neither covered nor known to be short: hatched in ink. */
-.hd-overview__seg--unrecorded {
-  background: repeating-linear-gradient(-45deg, var(--ink-3) 0 3px, var(--sheet-sunk) 3px 7px);
-}
-
-/* 029 FR-014: the same, hatched the other way, so the bar tells them apart. */
-.hd-overview__seg--placeless {
-  background: repeating-linear-gradient(45deg, var(--ink-3) 0 3px, var(--sheet-sunk) 3px 7px);
-}
-
 .hd-overview__legend {
   display: flex;
   flex-wrap: wrap;
@@ -90,13 +51,6 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-}
-
-.hd-overview__swatch {
-  align-self: center;
-  width: 12px;
-  height: 12px;
-  border-radius: 2px;
 }
 
 .hd-overview__label {

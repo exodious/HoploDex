@@ -8,3 +8,4 @@
 - [x] T006 The walk gains the list sorted by Last verified (039 FR-015).
 - [x] T007 `_Amended by_` notes on 020, 021, 022, 023, 026 and 034; `docs/architecture` and `docs/attack-surface.md` checked.
 - [x] T008 The color-blind check, the contrast figures and the before and after screenshots for the pull request.
+- [x] T009 The Insurance overview takes the summary's bar through one shared stylesheet, `components/coverageBar.css`, with the covered segment filled (039 FR-008, FR-016); the color-blind sheets and the summary and Insurance screenshots retaken.

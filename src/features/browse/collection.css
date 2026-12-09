@@ -10,39 +10,6 @@
   background: var(--sheet);
 }
 
-.hd-summary__bar {
-  display: flex;
-  gap: 3px;
-  height: 22px;
-}
-
-/* Each segment has its own shape, and an outline in its own color, so it is
-   bounded against the card (3:1) and told apart without its color. */
-.hd-summary__seg {
-  min-width: 8px;
-  border-radius: 3px;
-}
-
-.hd-summary__seg--covered {
-  background: var(--sheet);
-  box-shadow: inset 0 0 0 2px var(--od);
-}
-
-.hd-summary__seg--under {
-  background: repeating-linear-gradient(-45deg, var(--blaze-ink) 0 5px, var(--blaze-wash) 5px 9px);
-  box-shadow: inset 0 0 0 2px var(--blaze-ink);
-}
-
-.hd-summary__seg--uninsured {
-  background: var(--blaze-ink);
-}
-
-/* 026 FR-018, 029 FR-014: neither covered nor known to be short: hatched in ink. */
-.hd-summary__seg--unconfirmed {
-  background: repeating-linear-gradient(45deg, var(--ink-3) 0 3px, var(--sheet) 3px 7px);
-  box-shadow: inset 0 0 0 2px var(--ink-3);
-}
-
 .hd-summary__legend {
   display: flex;
   flex-wrap: wrap;
@@ -56,14 +23,6 @@
   display: flex;
   align-items: baseline;
   gap: var(--space-2);
-}
-
-.hd-summary__swatch {
-  align-self: center;
-  flex: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 3px;
 }
 
 .hd-summary__label {

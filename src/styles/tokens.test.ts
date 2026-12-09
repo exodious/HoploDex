@@ -81,6 +81,7 @@ const CONTROL: [string, string][] = [
   ["blaze", "sheet"],
   ["blaze-ink", "sheet"],
   ["od", "sheet"],
+  ["od", "od-wash"],
   ["ink-3", "sheet"],
 ];
 

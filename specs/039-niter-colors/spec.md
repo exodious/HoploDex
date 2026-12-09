@@ -26,6 +26,7 @@ So, in the desktop app:
 - Q: Does the summary replace the banner? → A: Yes, and it keeps what the banner said about policies: one that is ending soon or has expired (FR-004, FR-010). It also counts accessories, which the banner never did (FR-003).
 - Q: A "due for a check" count in the summary, or a mark on every row? → A: **No.** The owner questioned it as against UI consistency and chose the highlight only while a list is sorted or filtered by the date (FR-005, FR-009, FR-011).
 - Q: Which dates, which lists? → A: Both the value date and the verification date, on the Collection and Accessories lists, rows and tiles (FR-009).
+- Q: The covered segment reads as empty when nearly the whole bar is covered, and the Insurance page's bar looks different. → A: **Fill covered with the Covered badge's green, keep its outline, and give the Insurance page's overview the same bar** (FR-008, FR-016). The Accessories page has no coverage bar.
 - Chosen here, small enough to change by reading the requirement: the segment for coverage that can't be confirmed (026 FR-018, 029 FR-014), which the banner counted apart, is one fourth segment of the bar, hatched, so that what the banner said about it is still said (FR-003); a collection with no value shows no bar, only its policy notices (FR-004).
 
 ## User Scenarios & Testing *(mandatory)*
@@ -56,7 +57,7 @@ At the top of the Collection page one bar shows how much of the collection's val
 **Acceptance Scenarios**:
 
 1. **Given** firearms and accessories in each coverage state, **When** the Collection page shows, **Then** the bar has one segment per state that has value, sized by value, and the legend names each with its counts of firearms and accessories and its amount (FR-003, FR-004).
-2. **Given** the summary, **When** it is seen without color, **Then** its segments still differ: covered outlined, under-insured striped, uninsured solid, can't be confirmed hatched (FR-008).
+2. **Given** the summary, **When** it is seen without color, **Then** its segments still differ: covered a flat wash with an outline, under-insured striped, uninsured solid, can't be confirmed hatched (FR-008).
 3. **Given** a policy ending within 30 days or expired, **When** the page shows, **Then** a notice names it as the banner did, with the warning icon, and **Review insurance** opens the Insurance page (FR-004).
 4. **Given** a search or a filter, **When** the list narrows, **Then** the summary does not change (FR-007).
 5. **Given** records past their value or verification period, **When** the summary shows, **Then** it says nothing about them (FR-005).
@@ -80,7 +81,7 @@ A collector sorts the Collection by Last verified. Each row's "Verified Aug 14, 
 ### Edge Cases
 
 - A collection with records but none with value, and no lapsing policy: no summary (FR-004).
-- All value covered: the bar is one outlined segment.
+- All value covered: the bar is one segment, a flat wash with an outline.
 - A very small segment: at least 8 px wide, so it stays visible.
 - The two periods differ: each date is judged against its own (023 FR-013).
 - A disposed record is not counted in the summary (023 FR-012's lines already show only while Disposed is on Show).
@@ -101,7 +102,7 @@ A collector sorts the Collection by Last verified. Each row's "Verified Aug 14, 
 - **FR-004**: Under the bar, a legend MUST name each segment with its swatch, the amount, and the counts of firearms and accessories in it (the words of 006 FR-012's rule: "1 firearm and 2 accessories"); under-insured shows the amount short, as the Insurance page's legend does. Below it, the summary MUST name each policy that has expired or ends within 30 days, in the words the banner used ("“Cabin Policy” expires in 22 days", "“Range Bag Rider” has expired", the backend's flags, 001 FR-028), each with the warning icon, and a **Review insurance** button that opens the Insurance page. With no value and no such policy, nothing shows.
 - **FR-005**: The summary MUST NOT count or mention records due for a check or with an old value.
 - **FR-007**: The summary, the section tabs' counts and the Insurance page MUST NOT change with the search or the filters (021 FR-011).
-- **FR-008**: The summary MUST NOT depend on color alone: each segment has its own shape (covered outlined, under-insured striped, uninsured solid, can't be confirmed hatched) and its word in the legend, and stays distinct under simulated red-green and blue-yellow color blindness.
+- **FR-008**: The summary MUST NOT depend on color alone: each segment has its own shape (covered a flat wash with an outline, so a bar that is nearly all covered does not read as empty; under-insured striped; uninsured solid; can't be confirmed hatched) and its word in the legend, and stays distinct under simulated red-green and blue-yellow color blindness.
 - **FR-010**: The summary MUST replace the Collection page's orange attention banner. Everything the banner said is kept: the policy notices (FR-004), the uninsured and under-insured firearms and the coverage that can't be confirmed (FR-003), now with accessories. The Insurance tab's attention count (firearms only) and the Insurance page are unchanged.
 
 **The highlight**
@@ -116,6 +117,7 @@ A collector sorts the Collection by Last verified. Each row's "Verified Aug 14, 
 - **FR-013**: `--rule-strong` MUST be at least 3:1 on `--vellum` and on `--sheet`, as `tokens.css` states.
 - **FR-014**: The focus ring on the top bar MUST be the bar's text color, at least 3:1 on the bar.
 - **FR-015**: Every screen (the chooser, forms, dialogs, tiles, Insurance, Locations, Accessories, settings, audit mode and the slideshow) MUST be checked in light and dark; the screenshot walk gains the list sorted by Last verified.
+- **FR-016**: The Insurance page's coverage overview MUST draw its bar and legend swatches with the same styles as the summary (`components/coverageBar.css`, one set, so they cannot drift): covered a flat wash of the Covered badge's green (`--od-wash`) inside a 2px `--od` outline, under-insured striped, uninsured solid, and its two not-confirmed kinds hatched in opposite directions, each with an outline in its own color. Its figures, legend words, counts and notes do not change. _Added 2026-12-09 on the owner's answer: the covered segment was unfilled, and the two bars should match._
 
 ### Key Entities
 

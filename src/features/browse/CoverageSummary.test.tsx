@@ -112,14 +112,14 @@ describe("CoverageSummary", () => {
         firearm(5, { insuranceWarning: "locations_not_recorded" }),
       ],
     });
-    const shapes = [...document.querySelectorAll(".hd-summary__bar .hd-summary__seg")].map(
-      (seg) => seg.className,
+    const shapes = [...document.querySelectorAll(".hd-coverbar .hd-coverbar__seg")].map((seg) =>
+      [...seg.classList].find((name) => name.includes("--")),
     );
     expect(shapes).toEqual([
-      "hd-summary__seg hd-summary__seg--covered",
-      "hd-summary__seg hd-summary__seg--under",
-      "hd-summary__seg hd-summary__seg--uninsured",
-      "hd-summary__seg hd-summary__seg--unconfirmed",
+      "hd-coverbar__seg--covered",
+      "hd-coverbar__seg--under",
+      "hd-coverbar__seg--uninsured",
+      "hd-coverbar__seg--unconfirmed",
     ]);
     for (const word of ["Covered", "Under-insured", "Uninsured", "Can’t be confirmed"]) {
       expect(legend()).toHaveTextContent(word);
@@ -155,7 +155,7 @@ describe("CoverageSummary", () => {
       firearms: [firearm(1, { estimatedValue: null })],
       policies: [policy({ expiredWarning: true })],
     });
-    expect(document.querySelector(".hd-summary__bar")).toBeNull();
+    expect(document.querySelector(".hd-coverbar")).toBeNull();
     expect(screen.getByText("“Cabin Policy” has expired")).toBeInTheDocument();
   });
 

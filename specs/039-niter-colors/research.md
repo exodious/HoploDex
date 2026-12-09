@@ -16,9 +16,9 @@
 
 ## 3. The summary
 
-**Decision**: a component of its own, `CoverageSummary.tsx`, built from the collection store's firearm and accessory summaries with the Insurance page's rule (a valued active record, its `insuranceWarning`), not a change to the Insurance page's `CoverageOverview`, whose bar is not meant to differ in shape (it is unchanged, FR-010). The unconfirmed kinds (`limit_not_recorded`, `locations_not_recorded`) are one segment, since the banner said them as one.
+**Decision**: a component of its own, `CoverageSummary.tsx`, built from the collection store's firearm and accessory summaries with the Insurance page's rule (a valued active record, its `insuranceWarning`), not a change to the Insurance page's `CoverageOverview`, whose figures and legend are unchanged (FR-010); only its bar and swatches take the same styles (FR-016). The unconfirmed kinds (`limit_not_recorded`, `locations_not_recorded`) are one segment, since the banner said them as one.
 
-**Shapes**: covered is outlined (an olive border on the card), under-insured striped, uninsured solid, unconfirmed hatched in ink, each with an outline in its own color so the segment is bounded 3:1 against the card, and each named in the legend.
+**Shapes**: covered is a flat wash of the Covered badge's green with an olive outline (filled, so a bar that is nearly all covered does not read as empty), under-insured striped, uninsured solid, unconfirmed hatched in ink, each with an outline in its own color so the segment is bounded 3:1 against the card, and each named in the legend.
 
 **Color-blind check**: the figures come from the token values run through the Machado et al. (2009) protanopia, deuteranopia and tritanopia matrices (research §5).
 
