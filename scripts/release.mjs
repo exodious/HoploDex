@@ -79,15 +79,18 @@ const read = (root, file) => fs.readFileSync(path.join(root, file), "utf8");
 /** Where the app's version is written, and what each says. */
 export function versionsIn(root) {
   const lock = JSON.parse(read(root, "package-lock.json"));
-  const cargoLock = /\[\[package\]\]\nname = "hoplodex"\nversion = "([^"]+)"/.exec(
-    read(root, "src-tauri/Cargo.lock"),
-  );
+  const cargoLock = read(root, "src-tauri/Cargo.lock");
+  const locked = (name) =>
+    new RegExp(`\\[\\[package\\]\\]\nname = "${name}"\nversion = "([^"]+)"`).exec(cargoLock)?.[1];
+  const manifest = (file) => /^version = "([^"]+)"/m.exec(read(root, file))?.[1];
   return {
     "package.json": JSON.parse(read(root, "package.json")).version,
     "package-lock.json": lock.version,
     'package-lock.json packages[""]': lock.packages?.[""]?.version,
-    "src-tauri/Cargo.toml": /^version = "([^"]+)"/m.exec(read(root, "src-tauri/Cargo.toml"))?.[1],
-    "src-tauri/Cargo.lock": cargoLock?.[1],
+    "src-tauri/Cargo.toml": manifest("src-tauri/Cargo.toml"),
+    "src-tauri/core/Cargo.toml": manifest("src-tauri/core/Cargo.toml"),
+    "src-tauri/Cargo.lock": locked("hoplodex"),
+    "src-tauri/Cargo.lock (hoplodex-core)": locked("hoplodex-core"),
     "src-tauri/tauri.conf.json": JSON.parse(read(root, "src-tauri/tauri.conf.json")).version,
     // The newest entry comes first.
     [`${METAINFO} (newest <release>)`]: /<release version="([^"]+)"/.exec(

@@ -70,7 +70,10 @@ const carrying = (version: string, released = "# none yet\n") => ({
   "package.json": JSON.stringify({ version }),
   "package-lock.json": JSON.stringify({ version, packages: { "": { version } } }),
   "src-tauri/Cargo.toml": `[package]\nname = "hoplodex"\nversion = "${version}"\n`,
-  "src-tauri/Cargo.lock": `[[package]]\nname = "hoplodex"\nversion = "${version}"\n`,
+  "src-tauri/core/Cargo.toml": `[package]\nname = "hoplodex-core"\nversion = "${version}"\n`,
+  "src-tauri/Cargo.lock": ["hoplodex", "hoplodex-core"]
+    .map((name) => `[[package]]\nname = "${name}"\nversion = "${version}"\n`)
+    .join("\n"),
   "src-tauri/tauri.conf.json": JSON.stringify({ version }),
   "flatpak/io.github.exodious.HoploDex.metainfo.xml": `<release version="${version}" />`,
   [RELEASED]: released,
@@ -128,7 +131,7 @@ describe("release script", () => {
     const version = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
     expect(versionProblems(ROOT, version)).toEqual([]);
     expect(versionProblems(ROOT, `${version}-rc.1`)).toEqual([]);
-    expect(versionProblems(ROOT, "9.9.9")).toHaveLength(7);
+    expect(versionProblems(ROOT, "9.9.9")).toHaveLength(9);
   });
 
   it("011 US4-4: checks each screenshot address's commit is merged and has the working tree's image", () => {
