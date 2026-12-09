@@ -172,9 +172,10 @@ audit and the notices both use it:
   main bundle (and any web worker's, of which there are none now), and fails when one isn't in that set.
   A package in the set that the bundler drops as unused stays listed.
 - **Rust**: the crates `cargo tree -e normal,no-proc-macro --features custom-protocol --target <triple>`
-  lists, `hoplodex` itself excluded. Build scripts' dependencies, procedural
-  macros, dev dependencies and the `e2e` build's WebDriver plugin don't ship.
-  A path crate other than `hoplodex` fails the check.
+  lists, the app's own two (`hoplodex` and `hoplodex-core` at `src-tauri/core`)
+  excluded. Build scripts' dependencies, procedural macros, dev dependencies and
+  the `e2e` build's WebDriver plugin don't ship. Any other path crate fails the
+  check.
 - **By hand**: the entries in `licenses/hand-recorded.json` that name the
   target's OS.
 

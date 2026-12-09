@@ -8,7 +8,7 @@ and keep the license audit honest.
 `shipped.mjs` is the one definition of what ships (`check-npm-deprecated.mjs`,
 feature 012, uses its npm definition too; npm: the lockfile's packages that are
 neither `dev` nor `devOptional`; crates: `cargo tree -e normal,no-proc-macro
---features custom-protocol --target <triple>`, `hoplodex` excluded) and
+--features custom-protocol --target <triple>`, the app's own excluded) and
 `policy.mjs` the allow list and choice order that `check-npm-licenses.mjs` and
 `deny.toml` share (a test keeps `deny.toml` in step); `spdx.mjs`,
 `licenseFiles.mjs` (which of a package's files is its license text) and
