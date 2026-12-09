@@ -72,7 +72,7 @@ fingerprints or API calls yourself.
 A finding, as reviewers return it and `build` takes it (a JSON array):
 
 ```json
-{"surface": "import-export", "cwe": 1236, "path": "src-tauri/src/services/spreadsheet.rs",
+{"surface": "import-export", "cwe": 1236, "path": "src-tauri/core/src/services/spreadsheet.rs",
  "symbol": "protect_csv_cell", "region": {"startLine": 626, "endLine": 626},
  "severity": "high", "title": "≤255 chars", "message": "what and why",
  "help_markdown": "how to verify and fix", "introduced": true,

@@ -1,8 +1,8 @@
 # CodeQL configuration for .github/workflows/codeql.yml.
 #
 # Scans only what ships in the app: the frontend under src/ (plus index.html)
-# and the backend under src-tauri/src/ (plus build.rs, which runs in every
-# release build). Everything else is development or test code and is left
+# and the backend under src-tauri/src/ and src-tauri/core/src/ (plus their
+# build.rs, which run in every release build). Everything else is development or test code and is left
 # out: the E2E suite (e2e/), the Rust integration tests and their fixtures
 # (src-tauri/tests/), the human-testing seed (src-tauri/examples/), the
 # vendored WebDriver plugin only E2E builds compile (src-tauri/vendor/),
@@ -34,6 +34,8 @@ paths:
   - index.html
   - src-tauri/src
   - src-tauri/build.rs
+  - src-tauri/core/src
+  - src-tauri/core/build.rs
 
 paths-ignore:
   # Vitest setup, fixtures and polyfills.
@@ -45,4 +47,4 @@ paths-ignore:
   # `#[cfg(feature = "e2e")] pub mod e2e;`. The extractor still reads a file
   # whose `mod` is configured out (as one outside the crate), so the feature
   # override that drops inline `#[cfg(feature = "e2e")]` items doesn't drop it.
-  - src-tauri/src/services/passphrase_dialog/e2e.rs
+  - src-tauri/core/src/services/passphrase_dialog/e2e.rs

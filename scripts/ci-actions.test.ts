@@ -106,15 +106,16 @@ describe("code scanning alert build-ci/cwe-693 - FLATPAK_PATHS covers what the F
 
   it("covers the Flatpak's keyring store, the troubleshooting log's command and the logging module", () => {
     for (const file of [
-      "src-tauri/src/services/keyring.rs",
-      "src-tauri/src/services/keyring/portal.rs",
+      "src-tauri/core/src/services/keyring.rs",
+      "src-tauri/core/src/services/keyring/portal.rs",
+      "src-tauri/core/src/commands/troubleshooting_log.rs",
       "src-tauri/src/commands/troubleshooting_log.rs",
-      "src-tauri/src/logging.rs",
-      "src-tauri/src/logging/file.rs",
+      "src-tauri/core/src/logging.rs",
+      "src-tauri/core/src/logging/file.rs",
     ]) {
       expect(flatpakPaths.test(file), file).toBe(true);
     }
-    expect(flatpakPaths.test("src-tauri/src/logging_other.rs")).toBe(false);
+    expect(flatpakPaths.test("src-tauri/core/src/logging_other.rs")).toBe(false);
   });
 
   it("covers every path docs/development/flatpak.md lists, and each exists", () => {

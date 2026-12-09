@@ -217,7 +217,7 @@ What it does, in order:
 
 Its logs are in `flatpak/out/check/` (`check.log`, one per stand-in and per app
 start, which holds what the app logged to standard error: whether WebKit's
-sandbox is on and what the helpers are confined with, see `src-tauri/src/logging.rs`, with paths as their shapes;
+sandbox is on and what the helpers are confined with, see `src-tauri/core/src/logging.rs`, with paths as their shapes;
 and `openuri.log`, one JSON line for each descriptor the scripted portal was handed).
 `lock-times.log` has each lock's time from the signal, in the Flatpak and outside
 the sandbox for a sleep, a screen lock, a shutdown and a SIGTERM, each Flatpak
@@ -248,12 +248,14 @@ paths (`011 FR-021`): `flatpak/`, `scripts/flatpak/`,
 `e2e/support/app.ts`, `e2e/support/display.ts`,
 `src-tauri/src/platform/linux.rs`, `src-tauri/src/platform/core_dumps.rs`,
 `src-tauri/src/main.rs`, `src-tauri/src/app_dirs.rs`,
-`src-tauri/src/session/lifecycle.rs`, `src-tauri/src/session/grants.rs`,
-`src-tauri/src/logging.rs`, `src-tauri/src/logging/`; under
-`src-tauri/src/services/`: `sandbox.rs`, `keyring.rs`, `keyring/`, `file_swap.rs`,
-`backups.rs`, `scratch.rs`, `chooser.rs`, `helper/`, `import_reader/`, `preview/helper.rs`,
-`preview/sandbox_probe.rs`; under `src-tauri/src/commands/`: `databases.rs`,
-`backups.rs`, `import_export.rs`, `documents.rs`, `photos.rs`,
+`src-tauri/src/services/chooser.rs`, `src-tauri/src/services/preview/sandbox_probe.rs`,
+`src-tauri/core/src/session/lifecycle.rs`, `src-tauri/core/src/session/grants.rs`,
+`src-tauri/core/src/logging.rs`, `src-tauri/core/src/logging/`; under
+`src-tauri/core/src/services/`: `sandbox.rs`, `keyring.rs`, `keyring/`, `file_swap.rs`,
+`backups.rs`, `scratch.rs`, `chooser.rs`, `helper/`, `import_reader/`, `preview/helper.rs`;
+under `src-tauri/src/commands/`: `databases.rs`, `backups.rs`, `import_export.rs`,
+`documents.rs`, `photos.rs`, `troubleshooting_log.rs`; under `src-tauri/core/src/commands/`:
+`databases.rs`, `backups.rs`, `import_export.rs`, `documents.rs`, `photos.rs`,
 `troubleshooting_log.rs`; and `src/features/media/useFileDrop.ts`.
 
 It never touches your Flatpak installation, your `~/.var/app`, your buses or

@@ -37,6 +37,11 @@ const PATH_SOURCE = /^(?:[A-Za-z]:[\\/]|[\\/])/;
 /** The `cc`/`cmake` build dependencies that a crate's build script can compile C with. */
 const NATIVE_BUILD_TOOLS = ["cc", "cmake"];
 
+/** The app's own packages, which are the program and not components of it. */
+const isOurs = ({ name, paths }) =>
+  name === "hoplodex" ||
+  (name === "hoplodex-core" && paths.some((p) => /[\\/]src-tauri[\\/]core$/.test(p)));
+
 function manifestArgs(root) {
   return ["--locked", "--manifest-path", path.join(root, "src-tauri", "Cargo.toml")];
 }
@@ -139,7 +144,8 @@ function nativeBuildTools(cargo, root, triple) {
  * The crates that ship for `triple` (010 research.md §5): the normal
  * dependencies of the app, from `cargo tree`'s own feature resolution, never
  * `cargo metadata`'s resolve, which merges build and development edges and
- * over-counts. `hoplodex` is left out; any other path package is a failure.
+ * over-counts. The app's own packages (`hoplodex` and its backend library at
+ * `src-tauri/core`) are left out; any other path package is a failure.
  *
  * `cargo` is the runner, `(args) => stdout`, with `args` the arguments after
  * `cargo`; `root` is the repository root. Returns `{ crates, failures }`:
@@ -170,7 +176,7 @@ export function crateShipped(triple, { cargo, root }) {
   ]);
   const shipped = new Map();
   for (const line of treeLines(tree)) {
-    if (line.name === "hoplodex") continue;
+    if (isOurs(line)) continue;
     if (line.paths.length > 0) {
       failures.push(
         `crate ${line.name} ${line.version} (${triple}): a path package ships in the app; only crates from a registry may.`,

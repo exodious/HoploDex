@@ -21,7 +21,7 @@ export function dollarsToInput(amount: number | null): string {
 
 /** The largest amount any money field may hold, in whole dollars (#67). The
  * backend enforces the same cap (`MAX_AMOUNT_DOLLARS` in
- * `src-tauri/src/models/rules.rs`); the two must agree, so change them
+ * `src-tauri/core/src/models/rules.rs`); the two must agree, so change them
  * together. */
 export const MAX_DOLLARS = 99_999_999;
 

@@ -5,7 +5,7 @@ _Part of the [architecture docs](../architecture.md)._
 **IPC boundary.** The frontend reaches the backend only through `invoke()` in
 `src/services/tauriClient.ts`. It turns a backend rejection into a typed
 `CommandFailure { code, message, fieldErrors }`, which mirrors `CommandError` in
-`src-tauri/src/commands/error.rs`. That is the only error shape a command
+`src-tauri/core/src/commands/error.rs`. That is the only error shape a command
 returns.
 
 Codes are stable strings (`VALIDATION_ERROR`, `NOT_FOUND`, `INTERNAL_ERROR`,

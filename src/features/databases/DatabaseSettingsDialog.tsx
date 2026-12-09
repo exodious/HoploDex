@@ -46,7 +46,7 @@ import "./databases.css";
 const IDLE_MINUTES = [1, 2, 5, 10, 15, 30, 60, 120, 240];
 
 /** How many backups may be kept: 1 to the backend's `MAX_KEEP_COUNT`
- * (src-tauri/src/models/database.rs), which stays the authority. */
+ * (src-tauri/core/src/models/database.rs), which stays the authority. */
 const MIN_KEEP_COUNT = 1;
 const MAX_KEEP_COUNT = 100;
 

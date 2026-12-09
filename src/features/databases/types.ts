@@ -1,5 +1,5 @@
 /**
- * Mirrors src-tauri/src/models/database.rs: the shared types of
+ * Mirrors src-tauri/core/src/models/database.rs: the shared types of
  * specs/003-database-protection-management/contracts/tauri-commands.md.
  */
 

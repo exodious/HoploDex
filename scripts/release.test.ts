@@ -48,13 +48,13 @@ function tempDir(): string {
   return dir;
 }
 
-const RELEASED = "src-tauri/src/db/migrations/released.txt";
+const RELEASED = "src-tauri/core/src/db/migrations/released.txt";
 
 const fixtureOf = (app: string) => `tests/fixtures/releases/${app}.hoplodex`;
 
-/** src-tauri/src/db/mod.rs's `MIGRATIONS` entries for `steps`. */
+/** src-tauri/core/src/db/mod.rs's `MIGRATIONS` entries for `steps`. */
 const migrations = (...steps: string[]) => ({
-  "src-tauri/src/db/mod.rs": steps
+  "src-tauri/core/src/db/mod.rs": steps
     .map((s) => `    ("${s}", include_str!("migrations/${s}.sql")),`)
     .join("\n"),
 });
@@ -165,7 +165,7 @@ describe("release script", () => {
   it("writes a version's records before a release candidate: each unreleased step in MIGRATIONS' order, then its database unless listed", () => {
     const dir = tempDir();
     writeAll(dir, {
-      "src-tauri/src/db/mod.rs": [
+      "src-tauri/core/src/db/mod.rs": [
         `("0001_old", include_str!("migrations/0001_old.sql")),`,
         `("0003_later", include_str!("migrations/0003_later.sql")),`,
         `("0002_new", include_str!("migrations/0002_new.sql")),`,
@@ -175,10 +175,10 @@ describe("release script", () => {
         `),`,
       ].join("\n"),
       [RELEASED]: `# <name> <sha256> <release>\n0001_old ${EMPTY} 0.1.0\n`,
-      "src-tauri/src/db/migrations/0001_old.sql": "not read",
-      "src-tauri/src/db/migrations/0002_new.sql": "abc",
-      "src-tauri/src/db/migrations/0003_later.sql": "",
-      "src-tauri/src/db/migrations/0004_a_step_name_long_enough_to_wrap.sql": "abc",
+      "src-tauri/core/src/db/migrations/0001_old.sql": "not read",
+      "src-tauri/core/src/db/migrations/0002_new.sql": "abc",
+      "src-tauri/core/src/db/migrations/0003_later.sql": "",
+      "src-tauri/core/src/db/migrations/0004_a_step_name_long_enough_to_wrap.sql": "abc",
       "src-tauri/tests/fixtures/releases/0.2.0.hoplodex": "abc",
     });
     const lines = recordLines(dir, "0.2.0-rc.1");
@@ -195,10 +195,10 @@ describe("release script", () => {
     expect(recordLines(dir, "0.2.0")).toEqual([]);
     // A step that fixes what a candidate's testing found gets its line before the next one.
     fs.appendFileSync(
-      path.join(dir, "src-tauri/src/db/mod.rs"),
+      path.join(dir, "src-tauri/core/src/db/mod.rs"),
       `\n("0005_fix", include_str!("migrations/0005_fix.sql")),`,
     );
-    writeAll(dir, { "src-tauri/src/db/migrations/0005_fix.sql": "" });
+    writeAll(dir, { "src-tauri/core/src/db/migrations/0005_fix.sql": "" });
     expect(recordLines(dir, "0.2.0-rc.2")).toEqual([`0005_fix ${EMPTY} 0.2.0`]);
     expect(() => recordLines(dir, "0.3.0-rc.1")).toThrow(/no stored database/);
   });
@@ -373,7 +373,10 @@ describe("release script, run on a repository", { timeout: 60_000 }, () => {
 
     // A step added to fix what rc.1's testing found: no tag until it has its line.
     const fix = repo.commit(
-      { ...migrations("0001_a", "0002_fix"), "src-tauri/src/db/migrations/0002_fix.sql": "abc" },
+      {
+        ...migrations("0001_a", "0002_fix"),
+        "src-tauri/core/src/db/migrations/0002_fix.sql": "abc",
+      },
       listed,
     );
     for (const version of ["0.1.0-rc.2", "0.1.0"]) {

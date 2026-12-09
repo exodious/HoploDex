@@ -59,8 +59,8 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const RELEASED = "src-tauri/src/db/migrations/released.txt";
-const MIGRATIONS = "src-tauri/src/db/mod.rs";
+const RELEASED = "src-tauri/core/src/db/migrations/released.txt";
+const MIGRATIONS = "src-tauri/core/src/db/mod.rs";
 const METAINFO = "flatpak/io.github.exodious.HoploDex.metainfo.xml";
 const NOTES = ".github/release-notes.md";
 export const STEPS = ["version", "records", "checks", "review", "gate", "tag"];
@@ -135,7 +135,7 @@ export function screenshotProblems(root, { show, merged }) {
   });
 }
 
-/** The step names in `MIGRATIONS`' order, from src-tauri/src/db/mod.rs's text. */
+/** The step names in `MIGRATIONS`' order, from src-tauri/core/src/db/mod.rs's text. */
 export function migrationSteps(text) {
   return [...text.matchAll(/\(\s*"(\d{4}_[a-z0-9_]+)",\s*include_str!/g)].map((m) => m[1]);
 }
@@ -161,7 +161,8 @@ export function recordLines(root, version) {
   const lines = migrationSteps(read(root, MIGRATIONS))
     .filter((s) => !done.has(s))
     .map(
-      (s) => `${s} ${sha256(path.join(root, "src-tauri/src/db/migrations", `${s}.sql`))} ${app}`,
+      (s) =>
+        `${s} ${sha256(path.join(root, "src-tauri/core/src/db/migrations", `${s}.sql`))} ${app}`,
     );
   const fixture = `tests/fixtures/releases/${app}.hoplodex`;
   if (done.has(fixture)) return lines;

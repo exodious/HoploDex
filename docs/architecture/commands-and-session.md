@@ -4,9 +4,9 @@ _Part of the [architecture docs](../architecture.md)._
 
 ## `commands/`
 
-`commands/<area>.rs` holds each area's `#[tauri::command]` functions. They are
-thin: they go through the `Session` state, then call the matching function in
-that file's `pub mod ops`.
+The app's `commands/<area>.rs` holds each area's `#[tauri::command]` functions.
+They are thin: they go through the `Session` state, then call the matching
+function in the `pub mod ops` of the core's file of the same name.
 
 Every command that reaches the open database takes `session: ScopedSession`
 (below), and collection commands use its `read(...)` or `write(...)`, which
@@ -123,7 +123,8 @@ up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
 a passphrase change keeps it), sent to the frontend as
 `DatabaseStatus.sessionId` and in the `session:closing`/`session:closed` events.
 
-`session/scoped.rs`'s `ScopedSession` is the `Session` state plus the id the
+`session/scoped.rs`'s `ScopedSession` (taken from a request by the app's
+`ipc::ScopedSession`) is the `Session` state plus the id the
 request named in its `HoploDex-Session` header (a missing or malformed one is
 `DATABASE_CLOSED`): its `read`/`write`/`inspect` and the rest refuse a session
 that isn't the open one, under the mutex, before anything runs, so a late call

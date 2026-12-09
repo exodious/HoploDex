@@ -1,4 +1,4 @@
-// Mirrors src-tauri/src/models/firearm.rs's wire shapes (camelCase, per
+// Mirrors src-tauri/core/src/models/firearm.rs's wire shapes (camelCase, per
 // 001 contracts/tauri-commands.md).
 
 // specs/006-accessory-links: a firearm or accessory, as mounts name it.
@@ -10,15 +10,15 @@ export type FirearmStatus = "active" | "disposed";
 export type DispositionType = "sold" | "traded" | "gifted" | "destroyed" | "lost_stolen";
 
 /** 027 FR-001: how a firearm or an accessory was acquired; `null` = not
- * recorded. Mirrors `AcquisitionType` in src-tauri/src/models/firearm.rs. */
+ * recorded. Mirrors `AcquisitionType` in src-tauri/core/src/models/firearm.rs. */
 export type AcquisitionType = "bought" | "traded" | "gifted" | "inherited" | "built" | "other";
 
 /** How worn a firearm is (001 FR-039), best first. Distinct from the free-form
- * notes. Mirrors `Condition` in src-tauri/src/models/firearm.rs. */
+ * notes. Mirrors `Condition` in src-tauri/core/src/models/firearm.rs. */
 export type Condition = "new_in_box" | "like_new" | "excellent" | "good" | "fair" | "poor";
 
 /** 002 FR-001: `null` means not specified.
- * Mirrors `Origin` in src-tauri/src/models/firearm.rs. */
+ * Mirrors `Origin` in src-tauri/core/src/models/firearm.rs. */
 export type Origin = "domestic" | "imported" | "reimported";
 
 export interface Firearm {
@@ -131,7 +131,7 @@ export interface ReverseDispositionInput {
 export type FirearmInput = Omit<Firearm, "id" | "createdAt" | "updatedAt" | "thumbnailPhotoId">;
 
 /** 004 FR-017/FR-018. Mirrors `ActionType` in
- * src-tauri/src/models/action_type.rs. */
+ * src-tauri/core/src/models/action_type.rs. */
 export interface ActionType {
   id: number;
   name: string;
@@ -147,7 +147,7 @@ export interface ActionTypesOutput {
 
 /** 004 FR-009, 005 research.md §7 and 027 FR-008: the fields with suggestions
  * and snapping. Mirrors `EntryField::ipc_name` in
- * src-tauri/src/services/entry_text.rs. */
+ * src-tauri/core/src/services/entry_text.rs. */
 export type EntryFieldName =
   | "make"
   | "model"
@@ -159,14 +159,14 @@ export type EntryFieldName =
 
 /** The caliber a cartridge derives, and whether it was read from the
  * catalog or guessed (004 FR-005). Mirrors `DerivedCaliber` in
- * src-tauri/src/services/cartridges/mod.rs. */
+ * src-tauri/core/src/services/cartridges/mod.rs. */
 export interface DerivedCaliber {
   caliber: string;
   source: "catalog" | "guess";
 }
 
 /** One row of `suggest_entries`' list (004 contracts/tauri-commands.md). Mirrors
- * `Suggestion` in src-tauri/src/services/suggestions.rs. */
+ * `Suggestion` in src-tauri/core/src/services/suggestions.rs. */
 export interface Suggestion {
   /** The display spelling: the catalog's when it has one. */
   value: string;
@@ -201,7 +201,7 @@ export interface DisposeInput {
 }
 
 /** 005 FR-001/FR-003. Mirrors `FirearmTypeInfo` in
- * src-tauri/src/models/firearm_type.rs. A flag of `false` means the field
+ * src-tauri/core/src/models/firearm_type.rs. A flag of `false` means the field
  * doesn't apply to the type: the form doesn't offer it and no firearm of the
  * type may hold a value. */
 export interface FirearmTypeInfo {
@@ -223,7 +223,7 @@ export interface FirearmTypesOutput {
 }
 
 /** 005 FR-007. Mirrors `RegistrationClass` in
- * src-tauri/src/models/registration.rs. */
+ * src-tauri/core/src/models/registration.rs. */
 export interface RegistrationClass {
   id: number;
   name: string;
@@ -351,7 +351,7 @@ export function dispositionLabel(type: DispositionType | null): string {
 
 /** 002 contracts/ui-identification.md §1. Kept
  * in step with the SQL `CASE` in 0002_fts5.sql and `Origin::label()` in
- * src-tauri/src/models/firearm.rs (002 research.md §6). */
+ * src-tauri/core/src/models/firearm.rs (002 research.md §6). */
 export const ORIGIN_OPTIONS: { value: Origin | ""; label: string; description: string }[] = [
   { value: "domestic", label: "Domestic", description: "Made in the U.S." },
   { value: "imported", label: "Imported", description: "Made abroad and brought in" },

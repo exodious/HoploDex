@@ -1,4 +1,4 @@
-/** Mirrors src-tauri/src/models/restore.rs (specs/031-restore-records/contracts/tauri-commands.md). */
+/** Mirrors src-tauri/core/src/models/restore.rs (specs/031-restore-records/contracts/tauri-commands.md). */
 
 export type RestoreKind = "firearm" | "accessory" | "policy";
 

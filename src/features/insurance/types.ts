@@ -1,4 +1,4 @@
-// Mirrors src-tauri/src/commands/insurance.rs, src-tauri/src/models/
+// Mirrors src-tauri/src/commands/insurance.rs, src-tauri/core/src/models/
 // insurance_policy.rs and src-tauri/src/services/{insurance_status,
 // valuation}.rs's wire shapes (camelCase, per 001 contracts/tauri-commands.md),
 // 001 US3.

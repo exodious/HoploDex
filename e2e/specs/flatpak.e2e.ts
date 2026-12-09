@@ -1214,7 +1214,7 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
       (p) => p.command[0] === "hoplodex" && p.command.length === 1,
     )!;
     // Confined as on a .deb: no core dump, and a data limit that the app,
-    // which has none, does not (src-tauri/src/services/helper/confine.rs).
+    // which has none, does not (src-tauri/core/src/services/helper/confine.rs).
     expect(resourceLimit(helper, "Max core file size")).toEqual({ soft: 0, hard: 0 });
     expect(Number.isFinite(resourceLimit(helper, "Max data size").soft)).toBe(true);
     expect(Number.isFinite(resourceLimit(app.pid, "Max data size").soft)).toBe(false);

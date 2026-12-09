@@ -685,7 +685,7 @@ async function restartPortal(secret: boolean): Promise<void> {
 }
 
 /** The app's Secret-portal keyring file in the run's home:
- * `~/.var/app/<id>/data/keyrings/default.keyring` (src-tauri/src/services/keyring/portal.rs). */
+ * `~/.var/app/<id>/data/keyrings/default.keyring` (src-tauri/core/src/services/keyring/portal.rs). */
 export function keyringFile(): string {
   return path.join(appDataDir(currentRun().home), "data", "keyrings", "default.keyring");
 }
