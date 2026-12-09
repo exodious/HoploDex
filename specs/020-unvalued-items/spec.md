@@ -97,6 +97,7 @@ A collector relies on the uninsured and under-insured warnings on their records,
 - **FR-006**: The count and the list MUST reflect every change to the collection (adding, editing, disposing of, restoring, deleting or importing records) as soon as it is saved, without the user asking, as the totals do (001 FR-015).
 - **FR-007**: A record with no estimated value MUST still say so on its own record ("Add an estimated value to check coverage.") and in the Collection and Accessories lists and on a policy card ("No value set"), as it does today. A record valued at $0 MUST instead say "Valued at $0" in those lists and on a policy card, and "Valued at $0, so there's nothing to check coverage against." on its record; it is still not flagged uninsured or under-insured (FR-004).
 - **FR-008**: The uninsured and under-insured warnings, the coverage bar and its legend, the Collection page's attention banner and the totals MUST be unchanged for valued records, except for what FR-002 adds.
+  _Amended by [spec 039](../039-niter-colors/spec.md): the Collection page's coverage summary replaces the attention banner, counts accessories too, and keeps what the banner said about policies (039 FR-003, FR-004, FR-010)._
 - **FR-009**: Any new or changed text or control MUST be readable by assistive technology: the count is read with its kind ("2 firearms and 1 accessory"), not as a bare number, the new section is a labeled region named by its heading, and a link names the record it opens.
 
 ### What this leaves out

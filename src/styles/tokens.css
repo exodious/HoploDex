@@ -2,25 +2,29 @@
    (constitution Principle III). Every component and feature stylesheet
    derives from these; none defines its own palette.
 
-   Palette, light ("vellum"): a cool drafting-vellum ground, blued-steel ink,
-   niter blue (the fire-blued color of small parts on fine guns) for focus
-   and selection, blaze orange — the hunter's safety color — reserved for
-   coverage warnings, olive drab for coverage that checks out, and a
-   separate red kept for irreversible actions like deletion.
-   Contrast: every text/background pair below meets WCAG 2.1 AA (4.5:1);
-   control borders and meter fills meet the 3:1 non-text minimum. */
+   Palette, light ("niter"): a cool blue-tinted ground, blued-steel ink and
+   niter blue, the fire-blued color of small parts on fine guns, on whole
+   surfaces: the top bar, headings, the table header and the primary button,
+   with the bronze of the inlay as the trim line under them (039). Blaze
+   orange, the hunter's safety color, stays reserved for coverage warnings,
+   olive drab for coverage that checks out, a separate red for irreversible
+   actions like deletion, and a teal for a date past its period. Forms,
+   dialogs, field values and photos stay neutral.
+   Contrast: every text/background pair meets WCAG 2.1 AA (4.5:1); control
+   borders and the coverage summary's segments meet the 3:1 non-text
+   minimum. tokens.test.ts measures each pair, in light and dark. */
 
 :root {
-  --vellum: #edefea;
-  --sheet: #f9faf7;
-  --sheet-sunk: #e3e6e0;
-  --ink: #161c24;
-  --ink-2: #4f5965;
-  --ink-3: #646d78;
-  --rule: #d3d7d0;
-  --rule-strong: #858c86;
+  --vellum: #e7ecf4;
+  --sheet: #fdfdfb;
+  --sheet-sunk: #d9e1ee;
+  --ink: #121a2e;
+  --ink-2: #45506a;
+  --ink-3: #55607a;
+  --rule: #c9d3e6;
+  --rule-strong: #76819c;
   --niter: #2344be;
-  --niter-wash: #e2e7fa;
+  --niter-wash: #dde4fb;
   --blaze: #d4520a;
   --blaze-ink: #a33c00;
   --blaze-wash: #fbe8db;
@@ -28,7 +32,17 @@
   --od-wash: #e3ebd6;
   --danger: #a8231c;
   --danger-wash: #f8e1de;
-  --on-ink: #f9faf7;
+  --on-ink: #fdfdfb;
+  --bar: #1b2f7d;
+  --bar-ink: #ffffff;
+  --bar-dim: #c3cdf3;
+  --trim: #d8a657;
+  --head: #dde4fb;
+  --head-ink: #1b2f7d;
+  --primary: #2344be;
+  --primary-ink: #ffffff;
+  --overdue: #0a6470;
+  --overdue-wash: #d8eef0;
   /* A disabled field (constitution Principle III): its label, text, border and
      ground, shared by every control through components.css. Disabled text is
      exempt from the contrast minimum, but stays readable. */
@@ -91,16 +105,16 @@
    The two blocks must stay identical — plain CSS can't share one. */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --vellum: #0f1419;
-    --sheet: #161d25;
-    --sheet-sunk: #0b0f14;
-    --ink: #e6e9ec;
-    --ink-2: #a8b1bb;
-    --ink-3: #8f99a5;
-    --rule: #28313b;
-    --rule-strong: #67727d;
-    --niter: #93a8ff;
-    --niter-wash: #1c2647;
+    --vellum: #0b1224;
+    --sheet: #141d36;
+    --sheet-sunk: #070c19;
+    --ink: #e9edf7;
+    --ink-2: #aeb9d4;
+    --ink-3: #96a2c0;
+    --rule: #26335a;
+    --rule-strong: #66749e;
+    --niter: #9db1ff;
+    --niter-wash: #223066;
     --blaze: #ff7a2e;
     --blaze-ink: #ffa46d;
     --blaze-wash: #3a2113;
@@ -108,7 +122,17 @@
     --od-wash: #1e2915;
     --danger: #ff8f86;
     --danger-wash: #3b1714;
-    --on-ink: #0f1419;
+    --on-ink: #0b1224;
+    --bar: #16245c;
+    --bar-ink: #ffffff;
+    --bar-dim: #b9c4ee;
+    --trim: #d8a657;
+    --head: #1c2850;
+    --head-ink: #c4d0ff;
+    --primary: #9db1ff;
+    --primary-ink: #0b1224;
+    --overdue: #78d0d8;
+    --overdue-wash: #0f3137;
     --disabled-ink: #626d79;
     --disabled-rule: #2e3944;
     --disabled-ground: #121920;
@@ -123,16 +147,16 @@
 }
 
 :root[data-theme="dark"] {
-  --vellum: #0f1419;
-  --sheet: #161d25;
-  --sheet-sunk: #0b0f14;
-  --ink: #e6e9ec;
-  --ink-2: #a8b1bb;
-  --ink-3: #8f99a5;
-  --rule: #28313b;
-  --rule-strong: #67727d;
-  --niter: #93a8ff;
-  --niter-wash: #1c2647;
+  --vellum: #0b1224;
+  --sheet: #141d36;
+  --sheet-sunk: #070c19;
+  --ink: #e9edf7;
+  --ink-2: #aeb9d4;
+  --ink-3: #96a2c0;
+  --rule: #26335a;
+  --rule-strong: #66749e;
+  --niter: #9db1ff;
+  --niter-wash: #223066;
   --blaze: #ff7a2e;
   --blaze-ink: #ffa46d;
   --blaze-wash: #3a2113;
@@ -140,7 +164,17 @@
   --od-wash: #1e2915;
   --danger: #ff8f86;
   --danger-wash: #3b1714;
-  --on-ink: #0f1419;
+  --on-ink: #0b1224;
+  --bar: #16245c;
+  --bar-ink: #ffffff;
+  --bar-dim: #b9c4ee;
+  --trim: #d8a657;
+  --head: #1c2850;
+  --head-ink: #c4d0ff;
+  --primary: #9db1ff;
+  --primary-ink: #0b1224;
+  --overdue: #78d0d8;
+  --overdue-wash: #0f3137;
   --disabled-ink: #626d79;
   --disabled-rule: #2e3944;
   --disabled-ground: #121920;

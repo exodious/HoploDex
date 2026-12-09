@@ -55,12 +55,12 @@
 }
 
 .hd-button--primary {
-  background: var(--ink);
-  color: var(--on-ink);
+  background: var(--primary);
+  color: var(--primary-ink);
 }
 
 .hd-button--primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ink) 84%, var(--niter));
+  background: color-mix(in srgb, var(--primary) 84%, var(--ink));
 }
 
 .hd-button--secondary {
@@ -1406,7 +1406,7 @@
 }
 
 .hd-button--primary[aria-disabled="true"]:hover {
-  background: var(--ink);
+  background: var(--primary);
 }
 
 .hd-button--secondary[aria-disabled="true"]:hover {

@@ -186,6 +186,7 @@ The collector exports their collection, adds appraisal dates in their spreadshee
 
 - **FR-011**: The record page MUST show the value date in the Replacement value cell of its title block, as a quiet line under the amount ("Updated Mar 3, 2025", or "Date not recorded"), with Still current beside it (FR-003), and the verification date in a **Last verified** cell ("Aug 14, 2025", or "Never"), with Mark verified beside it (FR-006). Each cell's label and value MUST line up with those of the other cells in its row, on every supported system. A record with no value shows no value date. A disposed record shows both dates without the actions.
 - **FR-012**: In the Collection and Accessories lists, while the list is sorted or filtered by either date, each row and tile MUST show that date in a quiet line under its serial number, as 022 FR-011's line: "Value updated Mar 3, 2025", "Value date not recorded", "Verified Aug 14, 2025", "Never verified". A record with no value shows no value line. When both dates apply, the row shows both, value first; a sort line for another field (022 FR-011) comes before them.
+  _Amended by [spec 039](../039-niter-colors/spec.md): a line whose date is past its period (FR-013) or missing is marked with a clock and a teal ground, its words unchanged (039 FR-009)._
 
 **Finding records**
 
@@ -207,6 +208,7 @@ The collector exports their collection, adds appraisal dates in their spreadshee
 - **FR-022**: Filtering and sorting by either date MUST stay within the search budget: 500 ms at 10,000 records, for every choice, with and without a search, grouping and the other filters. Marking verified and its Undo MUST complete within 1 s for any selection up to 10,000 records.
 - **FR-023**: Every new control MUST be operable by keyboard and named for assistive technology: a row's checkbox names its record ("Select Benelli M4 Super 90"), the selection bar is announced when it appears and when it reports a result, Still current and Mark verified on a record page are buttons, and the date lines are read as text.
 - **FR-024**: The insurance totals, the warnings and the attention banner MUST be unchanged; an old value raises no warning. FR-017's line is the only addition.
+  _Amended by [spec 039](../039-niter-colors/spec.md): the attention banner is now the coverage summary (039 FR-010), which still raises nothing for an old value (039 FR-005); and while a list is sorted or filtered by a date, a date past its period gets a clock and a teal ground, as FR-012's lines (039 FR-009)._
 
 ### What this leaves out
 

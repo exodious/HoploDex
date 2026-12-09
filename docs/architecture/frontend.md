@@ -248,9 +248,19 @@ Reset all count and clear them with the rest; their choices are worded from the
 database's periods (`reviewPeriods`, which `list_firearms` returns). While a
 date filter is on, or the list is sorted by a date (022's Sort by gains both),
 `reviewLinesFor` names the lines the lists and tiles add under each record,
-after 022's sort line (`ReviewLines.tsx`, 023 FR-012).
+after 022's sort line (`ReviewLines.tsx`, 023 FR-012). A line whose date is
+past its period gets a clock and a teal ground, judged by the summary's
+`valueOverdue` and `verificationDue` (039 FR-009).
 
-Design tokens are in `src/styles/tokens.css`. Money values are **whole dollars**
+The Collection page opens with `CoverageSummary.tsx` (039), one bar of the
+active firearms' and accessories' valued records by coverage state, with a
+legend and the lapsing policies' notices; it reads the collection store's
+summaries, so a search or a filter doesn't change it.
+
+Design tokens are in `src/styles/tokens.css` (the Niter palette, 039), and
+`tokens.test.ts` measures each text and control pair in light and dark. The top
+bar redefines the ink tokens for what it holds, so its tabs, tools and focus
+ring take the bar's text color. Money values are **whole dollars**
 (integers), not cents; see `src/lib/money.ts`.
 
 ## File drops

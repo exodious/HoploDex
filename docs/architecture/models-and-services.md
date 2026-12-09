@@ -200,8 +200,8 @@ research.md §2). A record brought back from a backup or copied from or to anoth
 database (031, 032, 037) then keeps the source's day, none included
 (`restore/apply.rs`'s `bring_back`). `services::review_dates` also
 reads the database's two periods (`collection_settings`) and works out the
-cutoffs once, which the lists use for each summary's `valueOverdue` and the
-date filters (023 research.md §5). `commands/review.rs` holds
+cutoffs once, which the lists use for each summary's `valueOverdue` and
+`verificationDue` (039 FR-006) and the date filters (023 research.md §5). `commands/review.rs` holds
 `confirm_value`, `mark_verified` (every active record named and every active
 record mounted below one, each once, one statement per kind) and
 `restore_verified`, its Undo; each changes one column and nothing else of a

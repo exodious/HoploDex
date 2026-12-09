@@ -34,8 +34,8 @@
   <url type="bugtracker">https://github.com/exodious/HoploDex/issues</url>
   <content_rating type="oars-1.1"/>
   <branding>
-    <color type="primary" scheme_preference="light">#edefea</color>
-    <color type="primary" scheme_preference="dark">#0f1419</color>
+    <color type="primary" scheme_preference="light">#e7ecf4</color>
+    <color type="primary" scheme_preference="dark">#0b1224</color>
   </branding>
   <screenshots>
     <screenshot type="default">

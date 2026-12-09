@@ -146,6 +146,7 @@ A collector with optics, lights and suppressors wants the same sorting on the Ac
   _Amended by [spec 023](../023-value-and-audit-dates/spec.md): the Accessories page gains the same two choices (023 FR-016)._
 - **FR-014**: Sorting MUST stay within the search budget: the sorted list returns within 500 ms at 10,000 records, for every attribute and direction, with and without a search and a grouping.
 - **FR-015**: The order of the Insurance page's lists, the value summary, the attention banner and the record pages MUST be unchanged.
+  _Amended by [spec 039](../039-niter-colors/spec.md): the attention banner is now the coverage summary, which sorting doesn't change (039 FR-007, FR-010)._
 
 ### Key Entities
 

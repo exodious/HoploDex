@@ -91,6 +91,7 @@ A collector filters to the firearms without documents and wants to know how many
 1. **Given** 9 active firearms and a collection total of $16,735, **When** the documents filter shows 4 firearms, **Then** the heading reads "4 of 9 firearms · $X of $16,735 estimated replacement value", X being counted as 021 FR-010 counts it.
 2. **Given** no search and every filter on its default, **When** the page is shown, **Then** the heading reads as it does today.
 3. **Given** an uninsured firearm hidden by the filter, **When** the page is shown, **Then** the insurance banner still names it among the uninsured.
+  _Amended by [spec 039](../039-niter-colors/spec.md): the coverage summary's Uninsured segment still counts it (039 FR-007)._
 
 ---
 
@@ -157,6 +158,7 @@ A collector keeps each policy's declarations page, riders and correspondence att
 - **FR-010**: Export's "Current results" MUST include the documents filter: it is offered whenever the search or any filter narrows the list, its count reflects the filter, it exports exactly the firearms the collection page shows with what is mounted on them, and its description names the filter ("with documents", "without documents") as it names photos (021 FR-012, 023 FR-015).
 - **FR-011**: The Documents choice MUST be kept while the user moves between pages and records, with the other filters, and MUST start at Any each time a database is opened. It is not stored in the database or the machine's settings. The collection page's, the Accessories page's and the Insurance page's choices are each their own.
 - **FR-012**: The insurance attention banner, the section tabs' counts and the Insurance page's totals MUST NOT change with the filters or the search (021 FR-011).
+  _Amended by [spec 039](../039-niter-colors/spec.md): the banner is now the coverage summary, which still doesn't change with the filters or the search (039 FR-007, FR-010)._
 - **FR-013**: Filtering MUST stay within the search budget: each list returns within 500 ms at 10,000 records, half of them with documents, for every combination of the documents choice with the search, the grouping, the sort, the other filters and the disposed choice.
 - **FR-014**: The Insurance page MUST have a **Filter** button right of its search box, shown while it has policies, whose menu holds one group, **Documents** (Any, the default; With documents; Without documents), reading and operating as the other pages' Filter menu does and saying "None" or "1 on" in its text and accessible name. A policy has documents when at least one document is attached to it (019).
 - **FR-015**: The Insurance page MUST show a **Reset all** button right of its Filter button while its search box holds text or its documents choice is not Any; choosing it MUST empty the search and put the choice back to Any. The search's own clear controls and "Clear search" still clear only the search.

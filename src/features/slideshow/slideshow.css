@@ -3,16 +3,18 @@
    the page's root alone, so the dark values its controls draw with are
    repeated here. */
 .hd-show {
-  --ink: #e6e9ec;
-  --ink-2: #a8b1bb;
-  --ink-3: #8f99a5;
-  --sheet: #161d25;
-  --sheet-sunk: #0b0f14;
-  --rule: #28313b;
-  --rule-strong: #67727d;
-  --niter: #93a8ff;
-  --niter-wash: #1c2647;
-  --on-ink: #0f1419;
+  --ink: #e9edf7;
+  --ink-2: #aeb9d4;
+  --ink-3: #96a2c0;
+  --sheet: #141d36;
+  --sheet-sunk: #070c19;
+  --rule: #26335a;
+  --rule-strong: #66749e;
+  --niter: #9db1ff;
+  --niter-wash: #223066;
+  --on-ink: #0b1224;
+  --primary: #9db1ff;
+  --primary-ink: #0b1224;
   --disabled-ink: #626d79;
   --disabled-rule: #2e3944;
   --disabled-ground: #121920;

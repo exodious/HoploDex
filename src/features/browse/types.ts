@@ -169,6 +169,8 @@ export interface FirearmSummary {
   valueUpdatedOn: string | null;
   verifiedOn: string | null;
   valueOverdue: boolean;
+  /** 039 FR-006: no verification date, or one before the database's period. */
+  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;

@@ -1,7 +1,100 @@
 /* ── Toolbar ─────────────────────────────────────────────────────────── */
 
-.hd-attention {
+/* ── Coverage summary (039 FR-003 to FR-005, FR-008) ─────────────────── */
+
+.hd-summary {
   margin-bottom: var(--space-5);
+  padding: var(--space-4) var(--space-5);
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-lg);
+  background: var(--sheet);
+}
+
+.hd-summary__bar {
+  display: flex;
+  gap: 3px;
+  height: 22px;
+}
+
+/* Each segment has its own shape, and an outline in its own color, so it is
+   bounded against the card (3:1) and told apart without its color. */
+.hd-summary__seg {
+  min-width: 8px;
+  border-radius: 3px;
+}
+
+.hd-summary__seg--covered {
+  background: var(--sheet);
+  box-shadow: inset 0 0 0 2px var(--od);
+}
+
+.hd-summary__seg--under {
+  background: repeating-linear-gradient(-45deg, var(--blaze-ink) 0 5px, var(--blaze-wash) 5px 9px);
+  box-shadow: inset 0 0 0 2px var(--blaze-ink);
+}
+
+.hd-summary__seg--uninsured {
+  background: var(--blaze-ink);
+}
+
+/* 026 FR-018, 029 FR-014: neither covered nor known to be short: hatched in ink. */
+.hd-summary__seg--unconfirmed {
+  background: repeating-linear-gradient(45deg, var(--ink-3) 0 3px, var(--sheet) 3px 7px);
+  box-shadow: inset 0 0 0 2px var(--ink-3);
+}
+
+.hd-summary__legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2) var(--space-8);
+  margin: var(--space-3) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.hd-summary__legend li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+}
+
+.hd-summary__swatch {
+  align-self: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+}
+
+.hd-summary__label {
+  font-weight: 650;
+  color: var(--ink-2);
+}
+
+.hd-summary__notices {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin-top: var(--space-3);
+}
+
+/* 001 FR-028: a policy ending soon or ended, in the warning colors with
+   their icon. The button goes to the end of the row. */
+.hd-summary__notice {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  padding: 3px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--blaze-wash);
+  color: var(--blaze-ink);
+  font-size: var(--text-sm);
+  font-weight: 700;
+}
+
+.hd-summary__notices .hd-button {
+  margin-left: auto;
 }
 
 .hd-toolbar {
@@ -110,6 +203,7 @@
   margin-bottom: var(--space-3);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--ink);
+  color: var(--head-ink);
   font-family: var(--font-display);
   font-size: var(--display-sm);
   font-weight: 700;
@@ -164,15 +258,15 @@
   box-sizing: border-box;
   height: var(--hd-thead-height);
   padding: 0 var(--space-4);
-  border-bottom: 1px solid var(--rule);
+  border-bottom: 2px solid var(--trim);
   font-size: var(--text-xs);
   font-weight: 700;
   letter-spacing: 0.08em;
   line-height: 1.2;
   text-transform: uppercase;
   text-align: left;
-  color: var(--ink-2);
-  background: color-mix(in srgb, var(--sheet-sunk) 35%, var(--sheet));
+  color: var(--head-ink);
+  background: var(--head);
 }
 
 .hd-table td,
@@ -269,6 +363,7 @@
   padding: 0;
   border: 0;
   background: none;
+  color: var(--head-ink);
   font-weight: 700;
   font-size: var(--text-md);
   text-align: left;
@@ -400,6 +495,25 @@
   font-size: var(--text-sm);
   color: var(--ink-2);
   overflow-wrap: anywhere;
+}
+
+/* 039 FR-009: a date past the database's period, while the list is sorted or
+   filtered by it: a clock and the overdue colors, never color alone. */
+.hd-mountline.hd-mountline--overdue {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  align-self: flex-start;
+  width: fit-content;
+  padding: 1px var(--space-2);
+  border-radius: var(--radius-sm);
+  background: var(--overdue-wash);
+  color: var(--overdue);
+  font-weight: 650;
+}
+
+.hd-mountline--overdue svg {
+  flex: none;
 }
 
 .hd-mountline .hd-link {

@@ -54,3 +54,5 @@ The overview gains a "Limit not recorded" segment, shown like the others only wh
 ## Collection page banner
 
 Records with `limit_not_recorded` are counted apart: "{n} firearms have coverage that can't be confirmed", beside "{n} firearms are uninsured or under-insured".
+
+_Amended by [spec 039](../../039-niter-colors/spec.md): the banner is now the coverage summary; coverage that can't be confirmed is its fourth segment, "Can’t be confirmed", with accessories counted too (039 FR-003, FR-010)._

@@ -499,6 +499,14 @@ fn the_lists_carry_each_records_dates_and_whether_they_are_out_of_date() {
     assert!(by_id(old.id).value_overdue, "value 400 days old");
     assert!(by_id(undated.id).value_overdue, "not recorded counts as out of date");
     assert!(!by_id(no_value.id).value_overdue, "no value is never out of date");
+    // 039 FR-006: due is about the verification date alone, valued or not.
+    assert!(!by_id(fresh.id).verification_due, "verified today");
+    assert!(by_id(old.id).verification_due, "never verified");
+    assert!(by_id(no_value.id).verification_due, "never verified, with no value");
+    set(&db.conn, RecordRef::Firearm(old.id), "verified_on", Some(&days_ago(400)));
+    let listed = firearm_ops::list_firearms(&db.conn, &ListFirearmsInput::default()).unwrap();
+    let old_now = listed.groups.iter().flat_map(|g| &g.firearms).find(|f| f.id == old.id).unwrap();
+    assert!(old_now.verification_due, "verified 400 days ago");
 
     let optic = accessory_ops::create_accessory(&db.conn, &accessory(Some(5)), None).unwrap();
     let listed =
@@ -506,6 +514,7 @@ fn the_lists_carry_each_records_dates_and_whether_they_are_out_of_date() {
     let summary =
         listed.groups.iter().flat_map(|g| &g.accessories).find(|a| a.id == optic.id).unwrap();
     assert_eq!((summary.value_updated_on.clone(), summary.value_overdue), (Some(today()), false));
+    assert!(summary.verification_due, "a new accessory is never verified");
 }
 
 // --- Import and export (023 US6, FR-020, FR-021) ------------------------------

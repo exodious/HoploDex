@@ -38,6 +38,8 @@ const PATHS = {
   auto: "M3.5 4.5h13v9h-13zM7.5 16.5h5M10 13.5v3",
   eye: "M2.5 10S5.5 4.5 10 4.5s7.5 5.5 7.5 5.5-3 5.5-7.5 5.5S2.5 10 2.5 10ZM10 7.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z",
   minus: "M4 10h12",
+  // 039 FR-009: a date past its period.
+  clock: "M10 3.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13ZM10 6.5V10l2.5 1.5",
   // 030: the slideshow's controls.
   play: "M6.5 4.5v11L15.5 10Z",
   pause: "M7 4.5v11M13 4.5v11",

@@ -119,6 +119,7 @@ export type AccessorySummary = {
   valueUpdatedOn: string | null;
   verifiedOn: string | null;
   valueOverdue: boolean;
+  verificationDue: boolean;
   insuranceWarning: InsuranceWarning;
   insurancePolicyId: number | null;
   scheduledCoverageAmount: number | null;
