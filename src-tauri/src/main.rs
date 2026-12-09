@@ -321,8 +321,8 @@ fn main() {
     }
     // The tests run the helpers above from a `test-kdf` build, but the app
     // itself must not start in one: a database it made would have the tests'
-    // KDF (db/cipher.rs). db/cipher.rs already keeps the feature out of
-    // release, E2E and shipped builds; this covers `cargo run` and `tauri dev`.
+    // KDF (db/cipher.rs). db/cipher.rs and lib.rs already keep the feature out
+    // of release, E2E and shipped builds; this covers `cargo run` and `tauri dev`.
     // `upgrade-test-steps` (which `test-kdf` turns on) compiles in forced
     // upgrade failures and test-only steps (009 research.md §14).
     if hoplodex_core::TEST_KDF_FEATURE || hoplodex_core::UPGRADE_TEST_STEPS_FEATURE {
