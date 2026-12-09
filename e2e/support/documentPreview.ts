@@ -174,8 +174,8 @@ export async function viewerStatuses(): Promise<string[]> {
   );
 }
 
-/** Where the app puts the copies it hands to another app (documents.rs,
- * OPENED_DOCUMENTS_DIR), in the run's isolated cache folder. */
+/** Where the app puts the copies it hands to another app (OPENED_DOCUMENTS_DIR,
+ * src-tauri/src/commands/documents.rs), in the run's isolated cache folder. */
 export const openedRoot = process.env.HOPLODEX_E2E_CACHE_HOME
   ? path.join(
       process.env.HOPLODEX_E2E_CACHE_HOME,

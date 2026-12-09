@@ -1,4 +1,4 @@
-// Mirrors src-tauri/src/commands/firearms.rs's list_firearms wire shapes
+// Mirrors src-tauri/core/src/commands/firearms.rs's list_firearms wire shapes
 // (camelCase, per 001 contracts/tauri-commands.md), 001 US2.
 
 import type { FirearmStatus } from "../firearms/types";
