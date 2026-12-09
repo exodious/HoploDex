@@ -114,6 +114,10 @@ windows-sys = { version = "0.61", features = [
     "Win32_Security_Authorization",
     # The helpers' AppContainer (007 research.md §11, amended 2026-11-07).
     "Win32_Security_Isolation",
+    # `lstrlenW` and `CoTaskMemFree`, for the strings Windows hands the helpers'
+    # confinement back.
+    "Win32_Globalization",
+    "Win32_System_Com",
     # The keys of a helper's AppContainer profile, made read-only to it, and
     # its self-check's probe of them (code scanning alert `helpers/cwe-770`).
     "Win32_System_Registry",
