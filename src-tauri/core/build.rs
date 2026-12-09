@@ -23,6 +23,13 @@ fn main() {
         std::env::var_os("LIBSQLITE3_SYS_USE_PKG_CONFIG").is_none_or(|value| value == "0"),
         "LIBSQLITE3_SYS_USE_PKG_CONFIG links a system SQLite, built without OMIT_MEMLOCK"
     );
+    // The static OpenSSL SQLCipher uses on Windows needs these, and libsqlite3-sys
+    // doesn't link them: without Tauri's dependencies nothing else does either.
+    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+        for lib in ["advapi32", "crypt32", "user32"] {
+            println!("cargo::rustc-link-lib={lib}");
+        }
+    }
     let has = |feature: &str| std::env::var_os(format!("CARGO_FEATURE_{feature}")).is_some();
     if has("MOCK_KEYRING") && !has("FLATPAK_CHECK") && !has("KEYCHAIN_CHECK") {
         println!("cargo::rustc-cfg=mock_keyring");
