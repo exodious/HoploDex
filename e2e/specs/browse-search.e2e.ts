@@ -32,6 +32,7 @@ import {
   filterBy,
   isoDaysFromNow,
   listedLines,
+  overdueLines,
   openRecordNamed,
   selectionBox,
   selectionStatus,
@@ -840,6 +841,10 @@ describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
       timeoutMsg: `the value filter listed ${(await listedNames()).join(", ")}`,
     });
     expect(await listedLines()).toContain(`Value updated ${await shownDay(appraised)}`);
+    // 039 FR-009: its date is past the period, so the line is marked.
+    expect(await overdueLines()).toContain(
+      `Value updated ${await shownDay(appraised)}, out of date`,
+    );
 
     // Last verified: those never verified are due; the Mossberg was verified
     // today in 023 US3.
@@ -852,6 +857,7 @@ describe("023 US2 - Find the Values Most in Need of a Fresh Look", () => {
       expect.arrayContaining(["BrowseSig P226", "BrowseRuger 10-22-Browse", "OldValE2E Rifle"]),
     );
     expect(await listedLines()).toContain("Never verified");
+    expect(await overdueLines()).toContain("Never verified, due for a check");
 
     await clickButton("Reset all");
     await browser.waitUntil(async () =>

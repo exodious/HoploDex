@@ -466,6 +466,15 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`113-collection-value-filter-${suffix}`);
       await clickButton("Reset all");
 
+      // 039 FR-009: sorted by Last verified, each date past the period marked.
+      await sortBy("Last verified");
+      await shot(`140-collection-sorted-by-last-verified-${suffix}`);
+      await choose("Tiles");
+      await $$(".hd-tile__name")[0].waitForExist();
+      await shot(`141-collection-tiles-sorted-by-last-verified-${suffix}`);
+      await choose("List");
+      await sortBy("Make & model");
+
       // 023 FR-007: two rows ticked, and the bar over the list.
       const boxes = await $$('.hd-table .hd-col--select button[role="checkbox"]');
       await boxes[0].click();

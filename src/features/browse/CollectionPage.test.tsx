@@ -52,6 +52,7 @@ const summary = {
   valueUpdatedOn: null,
   verifiedOn: null,
   valueOverdue: false,
+  verificationDue: false,
   insuranceWarning: "none" as const,
   insurancePolicyId: null,
   scheduledCoverageAmount: null,
@@ -324,10 +325,10 @@ describe("the Sort by menu (022 contracts/ui-sort.md §1)", () => {
   }
 });
 
-// 001 US3-7 and US3-14: the collection's attention banner names a policy
-// the backend flags as expiring, and leaves out one whose warning is
+// 001 US3-7 and US3-14: the collection's coverage summary (039 FR-004) names a
+// policy the backend flags as expiring, and leaves out one whose warning is
 // suppressed because another blanket policy takes over.
-describe("the attention banner's expiring policies (001 FR-028)", () => {
+describe("the coverage summary's expiring policies (001 FR-028)", () => {
   beforeEach(() => {
     listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: [summary] }] });
   });
@@ -368,17 +369,17 @@ describe("the attention banner's expiring policies (001 FR-028)", () => {
     renderPage(undefined, { ...collection, policies: [expiring, renewed] });
 
     await screen.findByRole("button", { name: "Review insurance" });
-    const banner = document.querySelector<HTMLElement>(".hd-attention")!;
-    expect(banner).toHaveTextContent("“Homeowner's blanket” expires in 10 days.");
-    expect(banner).not.toHaveTextContent("Old floater");
+    const summary = document.querySelector<HTMLElement>(".hd-summary")!;
+    expect(summary).toHaveTextContent("“Homeowner's blanket” expires in 10 days");
+    expect(summary).not.toHaveTextContent("Old floater");
   });
 
-  it("shows no banner when the only expiring policy has a successor", async () => {
+  it("shows no notice when the only expiring policy has a successor", async () => {
     const renewed = { ...policyEndingIn(2, "Old floater", 12), expiringWarning: false };
     renderPage(undefined, { ...collection, policies: [renewed] });
 
     await screen.findByRole("button", { name: "Group by, None" });
-    expect(document.querySelector(".hd-attention")).toBeNull();
+    expect(document.querySelector(".hd-summary__notice")).toBeNull();
   });
 });
 
@@ -687,15 +688,15 @@ describe("the heading follows a narrowed list (021 FR-009, US4)", () => {
   });
 
   // 021 US4-5, FR-011
-  it("keeps the insurance banner's count of the whole collection", async () => {
+  it("keeps the coverage summary's count of the whole collection", async () => {
     const uninsured = { ...summary, insuranceWarning: "uninsured" as const };
     renderFiltered({ photos: "with" }, backend, {
       ...filtered,
       firearms: [uninsured, photographed, sold],
     });
     await waitFor(() => expect(heading()).toMatch(/^1 of 2 firearms/));
-    expect(document.querySelector(".hd-attention")).toHaveTextContent(
-      "1 firearm is uninsured or under-insured",
+    expect(document.querySelector(".hd-summary__legend")).toHaveTextContent(
+      "Uninsured$1,2501 firearm",
     );
   });
 });
@@ -775,6 +776,7 @@ describe("CollectionPage date filters (023 US2-1, US2-4)", () => {
     valueUpdatedOn: "2024-02-02",
     verifiedOn: null,
     valueOverdue: true,
+    verificationDue: false,
   };
 
   it("lists by the date filter, shows each record's date, and Reset all clears it", async () => {
@@ -804,6 +806,91 @@ describe("CollectionPage date filters (023 US2-1, US2-4)", () => {
     }));
     expect(await screen.findByText("Never verified")).toBeInTheDocument();
     expect(screen.queryByText(/^Value updated/)).not.toBeInTheDocument();
+  });
+});
+
+// 039 FR-009 to FR-011: a date past the database's period is marked on its
+// row and tile with a clock and the overdue ground, while the list is sorted
+// or filtered by that date; a date within it, and every other list, stay quiet.
+describe("CollectionPage overdue dates (039 US3)", () => {
+  const records = [
+    {
+      ...summary,
+      id: 91,
+      model: "Stale",
+      estimatedValue: 500,
+      valueUpdatedOn: "2020-01-01",
+      valueOverdue: true,
+      verifiedOn: null,
+      verificationDue: true,
+    },
+    {
+      ...summary,
+      id: 92,
+      model: "Fresh",
+      estimatedValue: 500,
+      valueUpdatedOn: "2026-12-01",
+      valueOverdue: false,
+      verifiedOn: "2026-12-01",
+      verificationDue: false,
+    },
+    {
+      ...summary,
+      id: 93,
+      model: "Unvalued",
+      estimatedValue: null,
+      valueOverdue: false,
+      verifiedOn: "2026-12-01",
+      verificationDue: false,
+    },
+  ];
+  const showWith = (view: BrowseState["view"], sort: BrowseState["sort"]) =>
+    renderPage(undefined, collection, { view, sort });
+  const overdue = () => [...document.querySelectorAll(".hd-mountline--overdue")];
+
+  beforeEach(() => {
+    listFirearms.mockReset().mockResolvedValue({ groups: [{ key: "All", firearms: records }] });
+  });
+
+  it.each(["list", "tile"] as const)(
+    "marks only the verification dates past the period when sorted by Last verified, in a %s",
+    async (view) => {
+      showWith(view, { by: "verified_on", direction: "asc" });
+      expect(await screen.findByText("Never verified")).toBeInTheDocument();
+      expect(overdue()).toHaveLength(1);
+      expect(overdue()[0]).toHaveTextContent("Never verified, due for a check");
+      expect(overdue()[0].querySelector("svg")).not.toBeNull();
+      expect(screen.getAllByText("Verified Dec 1, 2026")[0]).not.toHaveClass(
+        "hd-mountline--overdue",
+      );
+    },
+  );
+
+  it.each(["list", "tile"] as const)(
+    "marks only the value dates past the period when sorted by Value updated, in a %s",
+    async (view) => {
+      showWith(view, { by: "value_updated_on", direction: "asc" });
+      expect(await screen.findByText("Value updated Jan 1, 2020")).toBeInTheDocument();
+      expect(overdue()).toHaveLength(1);
+      expect(overdue()[0]).toHaveTextContent("Value updated Jan 1, 2020, out of date");
+      // 023 FR-012: a record with no value shows no value line, so nothing to mark.
+      expect(screen.getAllByText(/^Value updated [A-Z]|^Value date/)).toHaveLength(2);
+    },
+  );
+
+  it("marks a date while filtered by it, and nothing when the list is not sorted or filtered by one", async () => {
+    renderFiltered({ lastVerified: "over" }, () => ({
+      groups: [{ key: "All", firearms: records }],
+      shownValue: 1000,
+    }));
+    expect(await screen.findByText("Never verified")).toBeInTheDocument();
+    expect(overdue()).toHaveLength(1);
+    cleanup();
+
+    renderPage(undefined, collection, { view: "list", sort: DEFAULT_SORT });
+    await screen.findByRole("checkbox", { name: "Select Colt Stale" });
+    expect(overdue()).toHaveLength(0);
+    expect(screen.queryByText("Never verified")).not.toBeInTheDocument();
   });
 });
 

@@ -138,10 +138,23 @@ export async function filterBy(group: string, choice: string) {
   await settle();
 }
 
-/** The quiet lines under each listed record's name, in list order. */
+/** The quiet lines under each listed record's name, in list order, as they
+ * read on screen (a marked line's note for a screen reader left out). */
 export async function listedLines(): Promise<string[]> {
   return browser.execute(() =>
-    [...document.querySelectorAll<HTMLElement>(".hd-row__names .hd-mountline")].map((p) =>
+    [...document.querySelectorAll<HTMLElement>(".hd-row__names .hd-mountline")].map((p) => {
+      const line = p.cloneNode(true) as HTMLElement;
+      line.querySelectorAll(".hd-sr-only").forEach((note) => note.remove());
+      return (line.textContent ?? "").trim();
+    }),
+  );
+}
+
+/** The listed date lines marked as past their period, with the note a screen
+ * reader hears (039 FR-009). */
+export async function overdueLines(): Promise<string[]> {
+  return browser.execute(() =>
+    [...document.querySelectorAll<HTMLElement>(".hd-row__names .hd-mountline--overdue")].map((p) =>
       (p.textContent ?? "").trim(),
     ),
   );

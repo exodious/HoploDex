@@ -1022,7 +1022,7 @@ describe("030 US1 - Watch the Collection as a Slideshow", () => {
       document.documentElement.removeAttribute("data-theme");
       return color;
     });
-    expect(underLight).toBe("rgb(230, 233, 236)");
+    expect(underLight).toBe("rgb(233, 237, 247)");
     // The photo decoded: a refused blob URL would leave it empty.
     await browser.waitUntil(
       () =>

@@ -130,6 +130,8 @@ pub struct AccessorySummary {
     pub value_updated_on: Option<String>,
     pub verified_on: Option<String>,
     pub value_overdue: bool,
+    /// 039 FR-006: as `FirearmSummary`'s.
+    pub verification_due: bool,
     /// 029 FR-004: where it is kept; `None` = no location.
     pub storage_location_id: Option<i64>,
 }
@@ -703,6 +705,10 @@ pub mod ops {
                             estimated_value,
                             value_updated_on.as_deref(),
                             &value_cutoff,
+                        ),
+                        verification_due: review_dates::verification_due(
+                            verified_on.as_deref(),
+                            &verify_cutoff,
                         ),
                         value_updated_on,
                         verified_on,

@@ -123,6 +123,12 @@ pub fn value_overdue(
     estimated_value.is_some() && value_updated_on.is_none_or(|on| on < cutoff)
 }
 
+/// 023 FR-013, 039 FR-006: a record whose verification date is none or before
+/// the cutoff; any record can be due, with a value or without.
+pub fn verification_due(verified_on: Option<&str>, cutoff: &str) -> bool {
+    verified_on.is_none_or(|on| on < cutoff)
+}
+
 /// The value date a save stores (023 FR-002, 023 research.md §2; 023 data-model.md's
 /// table). `stored` is the record an update replaces, as its amount and value
 /// date; `None` on create. `sent` is the day the form or the spreadsheet gave,
@@ -219,6 +225,14 @@ mod tests {
         let cutoff = "2025-11-29";
         assert!(value_overdue(Some(0), None, cutoff), "$0 is a value (020 FR-001)");
         assert!(!value_overdue(None, None, cutoff));
+    }
+
+    #[test]
+    fn verification_is_due_when_none_or_before_the_cutoff() {
+        let cutoff = "2025-11-29";
+        assert!(!verification_due(Some("2025-11-29"), cutoff), "the cutoff day is in period");
+        assert!(verification_due(Some("2025-11-28"), cutoff));
+        assert!(verification_due(None, cutoff), "never verified is due");
     }
 
     #[test]

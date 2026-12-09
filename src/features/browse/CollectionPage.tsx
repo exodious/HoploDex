@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Icon, SegmentedControl } from "../../components";
-import { daysUntil } from "../../lib/dates";
 import { formatDollars } from "../../lib/money";
 import { CommandFailure } from "../../services/tauriClient";
 import { firearmName, useCollection, useStorageLocations } from "../app/collectionStore";
@@ -8,6 +7,7 @@ import { useNavigation } from "../app/navigation";
 import { useSessionScope } from "../session/sessionScope";
 import { BrowseList } from "./BrowseList";
 import { BrowseTiles } from "./BrowseTiles";
+import { CoverageSummary } from "./CoverageSummary";
 import * as browseService from "./browseService";
 import { FilterMenu, ResetAllButton } from "./FilterMenu";
 import { GroupByMenu } from "./GroupByMenu";
@@ -256,7 +256,7 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
         shown={shown}
       />
 
-      <AttentionBanner />
+      <CoverageSummary />
 
       <div className="hd-toolbar" role="search">
         <SearchBar
@@ -451,63 +451,4 @@ function PageHeader({
       )}
     </header>
   );
-}
-
-/** Summarizes what needs attention on the Insurance page, so problems are
- * visible from the collection without opening it. */
-function AttentionBanner() {
-  const { firearms, policies } = useCollection();
-  const { open } = useNavigation();
-
-  const warned = firearms.filter((f) => f.status === "active" && f.insuranceWarning !== "none");
-  // 026 FR-018: neither covered nor known to be short, so counted apart.
-  // 029 FR-014: so is coverage that doesn't say where it applies.
-  const unconfirmed = warned.filter(
-    (f) =>
-      f.insuranceWarning === "limit_not_recorded" ||
-      f.insuranceWarning === "locations_not_recorded",
-  ).length;
-  const flagged = warned.length - unconfirmed;
-  // The backend's warning flags, which already leave out a blanket policy
-  // that has been renewed or replaced (001 FR-028).
-  const lapsing = policies.filter((policy) => policy.expiredWarning || policy.expiringWarning);
-  if (warned.length === 0 && lapsing.length === 0) return null;
-
-  const parts: string[] = [];
-  if (flagged > 0) {
-    parts.push(
-      `${flagged} ${flagged === 1 ? "firearm is" : "firearms are"} uninsured or under-insured`,
-    );
-  }
-  if (unconfirmed > 0) {
-    parts.push(
-      `${unconfirmed} ${unconfirmed === 1 ? "firearm has" : "firearms have"} coverage that can’t be confirmed`,
-    );
-  }
-  for (const policy of lapsing) {
-    const daysLeft = daysUntil(policy.effectiveEndDate);
-    parts.push(
-      policy.expiredWarning
-        ? `“${policy.name}” has expired`
-        : `“${policy.name}” expires in ${daysLeft} ${daysLeft === 1 ? "day" : "days"}`,
-    );
-  }
-
-  return (
-    <div className="hd-banner hd-attention">
-      <Icon name="alert" />
-      <p className="hd-banner__text">{sentence(parts)}.</p>
-      <Button variant="secondary" size="sm" onClick={() => open({ page: "insurance" })}>
-        Review insurance
-      </Button>
-    </div>
-  );
-}
-
-function sentence(parts: string[]): string {
-  const text =
-    parts.length <= 2
-      ? parts.join(" and ")
-      : `${parts.slice(0, -1).join(", ")}, and ${parts[parts.length - 1]}`;
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
