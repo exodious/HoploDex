@@ -4,10 +4,7 @@
 //! the machine, the collection, the version or the build. Touches no database,
 //! so it is unscoped.
 
-use std::sync::Arc;
-
 use serde::Deserialize;
-use tauri::{AppHandle, Manager};
 
 use crate::commands::documents::{OpenFailure, Opener};
 use crate::commands::error::CommandError;
@@ -38,17 +35,4 @@ pub fn open(opener: &dyn Opener, page: ProjectPage) -> Result<(), CommandError> 
         log::warn!("could not open a project page: {kind}");
         CommandError::new("INTERNAL_ERROR", "The page couldn't be opened in your web browser.")
     })
-}
-
-/// The launcher may take a moment, so not on an async thread.
-#[tauri::command]
-pub async fn open_project_page(app: AppHandle, page: ProjectPage) -> Result<(), CommandError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let opener = app.state::<Arc<dyn Opener>>();
-        open(&**opener, page)
-    })
-    .await
-    .map_err(|_| {
-        CommandError::new("INTERNAL_ERROR", "The page couldn't be opened in your web browser.")
-    })?
 }

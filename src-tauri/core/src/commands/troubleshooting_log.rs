@@ -3,9 +3,6 @@
 //! path, never the file's contents (013 FR-024).
 
 use std::path::Path;
-use std::sync::Arc;
-
-use tauri::{AppHandle, Manager, State};
 
 use crate::commands::documents::{OpenFailure, Opener};
 use crate::commands::error::CommandError;
@@ -39,28 +36,4 @@ pub fn show(opener: &dyn Opener, path: Option<&Path>) -> Result<(), CommandError
         log::warn!("could not show the troubleshooting log: {kind}");
         CommandError::new("INTERNAL_ERROR", "The log file couldn't be shown.")
     })
-}
-
-#[tauri::command]
-pub async fn get_troubleshooting_log() -> Result<TroubleshootingLog, CommandError> {
-    Ok(logging::status())
-}
-
-#[tauri::command]
-pub async fn set_troubleshooting_log(
-    state: LogState,
-    machine: State<'_, MachineSettings>,
-) -> Result<TroubleshootingLog, CommandError> {
-    Ok(set_state(&machine, state))
-}
-
-/// The OS's file manager may take a moment, so not on an async thread.
-#[tauri::command]
-pub async fn show_troubleshooting_log(app: AppHandle) -> Result<(), CommandError> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let opener = app.state::<Arc<dyn Opener>>();
-        show(&**opener, logging::current_path().as_deref())
-    })
-    .await
-    .map_err(|_| CommandError::new("INTERNAL_ERROR", "The log file couldn't be shown."))?
 }

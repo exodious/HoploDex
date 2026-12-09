@@ -10,7 +10,7 @@
 //! backend knows, so a compromised page can't word it, as with
 //! `services::consent`.
 //!
-//! [`PassphraseDialog`] is the seam: the app's [`NativeDialog`], an E2E
+//! [`PassphraseDialog`] is the seam: the app's `NativeDialog`, an E2E
 //! build's `E2eDialog` (which answers from a queue file), and the tests'
 //! scripted dialog (`tests/passphrase_dialog_test.rs`). [`ask`] drives any of
 //! them: the dialog stays up, busy, while the backend tries what was typed,
@@ -19,14 +19,12 @@
 pub mod checks;
 #[cfg(feature = "e2e")]
 pub mod e2e;
-mod native;
+pub mod native;
 pub mod strength;
 
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{self, Sender};
-
-pub use native::NativeDialog;
 
 use crate::services::passphrase::Passphrase;
 use crate::session::{Session, SessionId};

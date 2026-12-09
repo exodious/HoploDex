@@ -442,8 +442,9 @@ pub fn render_page(bytes: &[u8], page: u32, width_px: u32) -> Result<Pixels, Str
 mod tests {
     use super::*;
 
-    const ONE_PAGE: &[u8] = include_bytes!("../../../tests/fixtures/documents/one-page.tif");
-    const MIXED: &[u8] = include_bytes!("../../../tests/fixtures/documents/four-pages-mixed.tif");
+    const ONE_PAGE: &[u8] = include_bytes!("../../../../tests/fixtures/documents/one-page.tif");
+    const MIXED: &[u8] =
+        include_bytes!("../../../../tests/fixtures/documents/four-pages-mixed.tif");
 
     /// An uncompressed page of 8-bit gray, its data all zero.
     fn gray_tiff(width: u32, height: u32) -> Vec<u8> {

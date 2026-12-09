@@ -1,0 +1,24 @@
+pub mod accessories;
+pub mod backups;
+pub mod bulk_edit;
+pub mod databases;
+pub mod documents;
+pub mod entries;
+pub mod error;
+pub mod export_database;
+pub mod firearms;
+pub mod import_database;
+pub mod import_export;
+pub mod insurance;
+pub mod list_sort;
+pub mod mounts;
+pub mod photos;
+pub mod preview;
+pub mod project_pages;
+pub mod restore;
+pub mod review;
+mod search_terms;
+pub mod storage_locations;
+pub mod troubleshooting_log;
+
+pub use error::CommandError;

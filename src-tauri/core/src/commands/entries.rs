@@ -17,7 +17,6 @@ use crate::services::cartridges::{DerivedCaliber, derive_caliber};
 use crate::services::entry_text::EntryField;
 pub use crate::services::suggestions::Suggestion;
 use crate::services::suggestions::{self, ChangedBy, FieldVocabulary};
-use crate::session::scoped::ScopedSession;
 
 /// Input for `suggest_entries`: what is typed so far in one of the entry
 /// fields.
@@ -208,46 +207,4 @@ pub mod ops {
             .map_err(CommandError::from_db)?;
         Ok(AccessoryKindsOutput { kinds })
     }
-}
-
-#[tauri::command]
-pub async fn suggest_entries(
-    input: SuggestEntriesInput,
-    session: ScopedSession,
-) -> Result<SuggestEntriesOutput, CommandError> {
-    session.read(|conn| ops::suggest_entries(conn, &input))
-}
-
-#[tauri::command]
-pub async fn settle_entry(
-    input: SettleEntryInput,
-    session: ScopedSession,
-) -> Result<SettleEntryOutput, CommandError> {
-    session.read(|conn| ops::settle_entry(conn, &input))
-}
-
-#[tauri::command]
-pub async fn list_action_types(session: ScopedSession) -> Result<ActionTypesOutput, CommandError> {
-    session.read(ops::list_action_types)
-}
-
-#[tauri::command]
-pub async fn list_firearm_types(
-    session: ScopedSession,
-) -> Result<FirearmTypesOutput, CommandError> {
-    session.read(ops::list_firearm_types)
-}
-
-#[tauri::command]
-pub async fn list_registration_classes(
-    session: ScopedSession,
-) -> Result<RegistrationClassesOutput, CommandError> {
-    session.read(ops::list_registration_classes)
-}
-
-#[tauri::command]
-pub async fn list_accessory_kinds(
-    session: ScopedSession,
-) -> Result<AccessoryKindsOutput, CommandError> {
-    session.read(ops::list_accessory_kinds)
 }

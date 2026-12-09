@@ -1,7 +1,7 @@
 //! Released migration steps and stored release databases stay byte-for-byte
 //! unchanged (009 US4-2, 009 FR-021, 009 SC-006, 009 research.md §11).
 //!
-//! `src/db/migrations/released.txt` lists, from before the release candidate
+//! `core/src/db/migrations/released.txt` lists, from before the release candidate
 //! that ships it (#19), every step that release shipped and every database
 //! it stored under `tests/fixtures/releases/`: `<name or fixture path> <sha256
 //! of its bytes> <release>`, `#` starting a comment. [`problems`] is the check, taking the
@@ -15,7 +15,7 @@ use sha2::{Digest, Sha256};
 
 /// Said at the end of every problem, so whoever sees one knows the rule.
 const RULE: &str = "CLAUDE.md: from 0.1.0's records on, a released migration step and a stored release \
-                    database never change; make the change a new step in src/db/migrations/ (and \
+                    database never change; make the change a new step in core/src/db/migrations/ (and \
                     its release_upgrade_test case) instead (009 FR-021, research.md §11)";
 
 fn sha256(bytes: &[u8]) -> String {
@@ -114,9 +114,9 @@ fn problems(
 
 fn real_manifest() -> String {
     std::fs::read_to_string(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("src/db/migrations/released.txt"),
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("core/src/db/migrations/released.txt"),
     )
-    .expect("src/db/migrations/released.txt")
+    .expect("core/src/db/migrations/released.txt")
 }
 
 fn read_real_fixture(path: &str) -> Option<Vec<u8>> {

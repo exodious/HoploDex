@@ -15,37 +15,11 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use serde::Serialize;
+pub use hoplodex_core::services::chooser::*;
 
 use crate::commands::CommandError;
 use crate::session::grants::PickKind;
 use crate::session::{Session, SessionId};
-
-/// What the user is asked to pick.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Pick {
-    /// One spreadsheet, or the firearm and accessory spreadsheets together.
-    ImportFiles,
-    /// The folder an export is written to.
-    ExportFolder,
-    /// The folder a new database goes in.
-    DatabaseFolder,
-    /// Where the open database's backups go.
-    BackupFolder,
-    /// The folder for the one backup made before an upgrade.
-    UpgradeBackupFolder,
-    /// A database file to open.
-    DatabaseFile,
-    /// A backup file to restore records from (031 FR-002).
-    BackupFile,
-}
-
-/// Asks the user. Blocks until they answer, so a caller must not hold the
-/// session's lock, nor run on the main thread. Canceling, or a chooser that
-/// couldn't be shown, is no paths.
-pub trait Chooser: Send + Sync {
-    fn pick(&self, pick: Pick) -> Vec<PathBuf>;
-}
 
 /// The OS's chooser, on `tauri-plugin-dialog`, parented to the main window.
 pub struct NativeChooser<R: tauri::Runtime> {
@@ -208,15 +182,6 @@ fn show_in_sandbox(
     dialog.show();
 }
 
-/// A file or folder the user picked: the token a command takes it by, and its
-/// path for the dialog to show.
-#[derive(Debug, Clone, Serialize)]
-#[serde(rename_all = "camelCase")]
-pub struct ChosenPath {
-    pub token: String,
-    pub path: String,
-}
-
 /// Shows the OS's chooser for `pick` on a blocking thread, since it waits for
 /// the user, and holds what was picked under `id` as `kind`. `still_for` says
 /// whether what it was asked for is still there (the open session, nothing
@@ -250,31 +215,6 @@ pub async fn choose(
             Ok(ChosenPath { token, path: shown })
         })
         .collect()
-}
-
-/// The E2E build's stand-in for the chooser: each pick takes the top line of
-/// the file named by `HOPLODEX_E2E_CHOOSER`, a JSON array of paths (`[]` is a
-/// cancel), and an empty or missing queue is a cancel. Never in a release
-/// build (`scripts/check-no-webdriver.mjs`).
-#[cfg(feature = "e2e")]
-pub struct E2eChooser;
-
-#[cfg(feature = "e2e")]
-impl Chooser for E2eChooser {
-    fn pick(&self, _pick: Pick) -> Vec<PathBuf> {
-        let Some(queue) = std::env::var_os("HOPLODEX_E2E_CHOOSER") else { return Vec::new() };
-        let Ok(text) = std::fs::read_to_string(&queue) else { return Vec::new() };
-        let mut lines = text.lines().filter(|line| !line.trim().is_empty());
-        let Some(first) = lines.next() else { return Vec::new() };
-        let rest: String = lines.map(|line| format!("{line}\n")).collect();
-        if let Err(err) = std::fs::write(&queue, rest) {
-            log::warn!("could not take an answer off the chooser queue: {err}");
-        }
-        serde_json::from_str(first).unwrap_or_else(|err| {
-            log::warn!("a queued chooser answer isn't JSON: {}", crate::logging::json_error(&err));
-            Vec::new()
-        })
-    }
 }
 
 #[cfg(all(test, target_os = "linux"))]

@@ -1,55 +1,14 @@
-//! The app's passphrase dialog, in each OS's own toolkit: GTK on Linux,
-//! AppKit on macOS and Win32 on Windows. What it shows comes from
-//! [`Controller`], shared by all three, so the rules and words are the same
-//! everywhere and only the drawing differs.
-
-#[cfg(target_os = "macos")]
-mod appkit;
-#[cfg(target_os = "linux")]
-mod gtk;
-#[cfg(windows)]
-mod win32;
-
-use std::sync::mpsc::Sender;
-
-#[cfg(target_os = "macos")]
-use appkit as platform;
-#[cfg(target_os = "linux")]
-use gtk as platform;
-#[cfg(windows)]
-use win32 as platform;
+//! What the app's passphrase dialog shows, worked out by [`Controller`], so
+//! the rules and words are the same in each OS's own toolkit and only the
+//! drawing differs (the desktop crate's `services/passphrase_dialog/native/`).
 
 use super::checks::{self, Problems, Shown, Texts, Verdict};
 use super::strength::{self, Estimate};
-use super::{DialogWindow, Event, Field, PassphraseDialog, Request, Retry, Shape};
-
-/// The OS's own dialog, modal to the app's main window.
-pub struct NativeDialog<R: tauri::Runtime> {
-    app: tauri::AppHandle<R>,
-}
-
-impl<R: tauri::Runtime> NativeDialog<R> {
-    pub fn new(app: tauri::AppHandle<R>) -> Self {
-        Self { app }
-    }
-}
-
-impl<R: tauri::Runtime> PassphraseDialog for NativeDialog<R> {
-    fn open(
-        &self,
-        request: &Request,
-        events: Sender<Event>,
-    ) -> Result<Box<dyn DialogWindow>, String> {
-        use tauri::Manager;
-
-        let window = self.app.get_window("main").ok_or("the main window is gone")?;
-        platform::open(&self.app, window, request.clone(), events)
-    }
-}
+use super::{Field, Retry, Shape};
 
 /// What a dialog shows, worked out from its fields.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct View {
+pub struct View {
     /// The primary button is enabled.
     pub ready: bool,
     /// The line under each field: a refusal from the last try, or a problem
@@ -76,7 +35,7 @@ impl View {
 /// problems showing (which wait for a pause in the typing, 003 contracts/
 /// ui-databases.md §0) and the last try's refusal, which stays under its
 /// field until that field is typed in.
-pub(crate) struct Controller {
+pub struct Controller {
     shape: Shape,
     shown: Shown,
     retry: Option<Retry>,

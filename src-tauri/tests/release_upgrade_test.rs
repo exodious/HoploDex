@@ -125,7 +125,7 @@ fn every_stored_day_and_time_of_a_release_reads_back_unchanged() {
 /// to it.
 #[test]
 fn release_fixture_matches_layout() {
-    if include_str!("../src/db/migrations/released.txt")
+    if include_str!("../core/src/db/migrations/released.txt")
         .lines()
         .any(|l| l.starts_with("tests/fixtures/releases/0.1.0.hoplodex "))
     {

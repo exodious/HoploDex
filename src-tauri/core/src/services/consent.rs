@@ -6,10 +6,8 @@
 //! shows, with text Rust builds from the stored file name or the chosen
 //! folder, so a compromised web view can neither answer it nor put another
 //! name in front of the user. [`Consent`] is the seam: the app's
-//! [`DialogConsent`] shows the dialog, an E2E build's `E2eConsent` answers
+//! `DialogConsent` (in the desktop crate) shows the dialog, an E2E build's `E2eConsent` answers
 //! from the environment, and the tests' fake records what it was asked.
-
-use tauri_plugin_dialog::MessageDialogKind;
 
 use crate::models::document_opening::DocumentOpening;
 
@@ -21,6 +19,13 @@ pub enum ConsentAnswer {
     /// "Cancel", Escape, or the dialog could not be shown: nothing is
     /// written and nothing starts.
     Cancel,
+}
+
+/// How the confirmation is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DialogKind {
+    Info,
+    Warning,
 }
 
 /// What the user is asked about.
@@ -78,10 +83,10 @@ impl ConsentRequest {
     /// The dialog's kind: informational to open in another app, so it reads as
     /// information rather than an alarm (017 FR-007); a warning for an export
     /// to another computer, as before (017 FR-010).
-    pub fn dialog_kind(&self) -> MessageDialogKind {
+    pub fn kind(&self) -> DialogKind {
         match self {
-            Self::Document { .. } | Self::Setting => MessageDialogKind::Info,
-            Self::NetworkExport { .. } => MessageDialogKind::Warning,
+            Self::Document { .. } | Self::Setting => DialogKind::Info,
+            Self::NetworkExport { .. } => DialogKind::Warning,
         }
     }
 
@@ -180,49 +185,6 @@ pub fn needs_consent(setting: DocumentOpening, confirmed_this_session: bool) -> 
 /// session's lock (007 research.md §16).
 pub trait Consent: Send + Sync {
     fn ask(&self, request: ConsentRequest) -> ConsentAnswer;
-}
-
-/// The app's confirmation: a native message dialog on `tauri-plugin-dialog`, of
-/// the request's kind, parented to the main window.
-pub struct DialogConsent<R: tauri::Runtime> {
-    app: tauri::AppHandle<R>,
-}
-
-impl<R: tauri::Runtime> DialogConsent<R> {
-    pub fn new(app: tauri::AppHandle<R>) -> Self {
-        Self { app }
-    }
-}
-
-impl<R: tauri::Runtime> Consent for DialogConsent<R> {
-    fn ask(&self, request: ConsentRequest) -> ConsentAnswer {
-        use tauri::Manager;
-        use tauri_plugin_dialog::{DialogExt, MessageDialogButtons};
-
-        let (answered, answer) = std::sync::mpsc::channel();
-        let mut dialog = self
-            .app
-            .dialog()
-            .message(request.body())
-            .title(request.title())
-            .kind(request.dialog_kind())
-            .buttons(MessageDialogButtons::OkCancelCustom(
-                request.confirm_label().to_owned(),
-                "Cancel".to_owned(),
-            ));
-        if let Some(window) = self.app.get_window("main") {
-            dialog = dialog.parent(&window);
-        }
-        dialog.show(move |open| {
-            let _ = answered.send(open);
-        });
-        // A dialog that never reports back (the app is going away) is a
-        // Cancel: nothing is written.
-        match answer.recv() {
-            Ok(true) => ConsentAnswer::Open,
-            _ => ConsentAnswer::Cancel,
-        }
-    }
 }
 
 /// The E2E build's stand-in for the dialog, which no WebDriver can click:

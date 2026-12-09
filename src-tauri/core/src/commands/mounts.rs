@@ -13,7 +13,6 @@ use crate::commands::firearms::ops as firearm_ops;
 use crate::commands::firearms::{DisposeInput, DisposeWith, Disposition};
 use crate::models::record::{RecordLabel, RecordRef};
 use crate::services::mounts::{self, MountGraph};
-use crate::session::scoped::ScopedSession;
 
 /// A dispose dialog's list no longer matches what is mounted (006 research.md
 /// §9).
@@ -362,20 +361,4 @@ pub mod ops {
             .collect();
         Ok(ListMountCandidatesOutput { candidates })
     }
-}
-
-#[tauri::command]
-pub async fn mount_record(
-    input: MountRecordInput,
-    session: ScopedSession,
-) -> Result<MountRecordOutput, CommandError> {
-    session.write(|conn| ops::mount_record(conn, &input))
-}
-
-#[tauri::command]
-pub async fn list_mount_candidates(
-    input: ListMountCandidatesInput,
-    session: ScopedSession,
-) -> Result<ListMountCandidatesOutput, CommandError> {
-    session.read(|conn| ops::list_mount_candidates(conn, &input))
 }

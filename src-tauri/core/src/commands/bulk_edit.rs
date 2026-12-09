@@ -25,7 +25,6 @@ use crate::commands::review::MAX_RECORDS;
 use crate::models::accessory::{Accessory, AccessoryInput};
 use crate::models::firearm::{AcquisitionType, Condition, Firearm, FirearmInput, FirearmStatus};
 use crate::models::record::RecordRef;
-use crate::session::scoped::ScopedSession;
 
 /// One field and the value to set it to (035 data-model.md). A `null` clears
 /// the fields that can be cleared. `value` is always present.
@@ -749,29 +748,4 @@ pub mod ops {
         })?;
         Ok(RestoreBulkEditOutput { restored_count: changes.len() })
     }
-}
-
-#[tauri::command]
-pub async fn preview_bulk_edit(
-    input: BulkEditInput,
-    session: ScopedSession,
-) -> Result<BulkEditCounts, CommandError> {
-    // A trial run: it writes and rolls back, so the file may be touched.
-    session.session.trial_open(session.id, |open| ops::preview_bulk_edit(&open.conn, &input))
-}
-
-#[tauri::command]
-pub async fn apply_bulk_edit(
-    input: BulkEditInput,
-    session: ScopedSession,
-) -> Result<BulkEditOutput, CommandError> {
-    session.write(|conn| ops::apply_bulk_edit(conn, &input))
-}
-
-#[tauri::command]
-pub async fn restore_bulk_edit(
-    input: RestoreBulkEditInput,
-    session: ScopedSession,
-) -> Result<RestoreBulkEditOutput, CommandError> {
-    session.write(|conn| ops::restore_bulk_edit(conn, &input.changes))
 }

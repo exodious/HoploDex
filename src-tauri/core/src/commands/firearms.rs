@@ -15,7 +15,6 @@ use crate::models::storage_location::NO_LOCATION;
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::services::storage_locations::{self, LocationFilter};
-use crate::session::scoped::ScopedSession;
 
 /// Input for the `dispose_firearm` and `dispose_accessory` commands, per
 /// 006 contracts/tauri-commands.md. Without `with_mounted`, equivalent to
@@ -1547,73 +1546,4 @@ pub mod ops {
         }
         Ok(crate::models::rules::saturating_total(values))
     }
-}
-
-#[tauri::command]
-pub async fn create_firearm(
-    input: FirearmInput,
-    confirmed_warnings: Option<bool>,
-    session: ScopedSession,
-) -> Result<Firearm, CommandError> {
-    session
-        .write(|conn| ops::create_firearm(conn, &input, confirmed_warnings.unwrap_or(false), None))
-}
-
-#[tauri::command]
-pub async fn update_firearm(
-    id: i64,
-    input: FirearmInput,
-    confirmed_warnings: Option<bool>,
-    mount_changes: Option<Vec<mounts::MountChange>>,
-    session: ScopedSession,
-) -> Result<Firearm, CommandError> {
-    session.write(|conn| {
-        ops::update_firearm_with_mounted(
-            conn,
-            id,
-            &input,
-            confirmed_warnings.unwrap_or(false),
-            mount_changes.as_deref().unwrap_or_default(),
-        )
-    })
-}
-
-#[tauri::command]
-pub async fn dispose_firearm(
-    id: i64,
-    input: DisposeInput,
-    session: ScopedSession,
-) -> Result<Firearm, CommandError> {
-    session.write(|conn| ops::dispose_firearm(conn, id, &input))
-}
-
-#[tauri::command]
-pub async fn reverse_disposition(
-    id: i64,
-    input: ReverseDispositionInput,
-    session: ScopedSession,
-) -> Result<Firearm, CommandError> {
-    session.write(|conn| ops::reverse_disposition(conn, id, &input))
-}
-
-#[tauri::command]
-pub async fn delete_firearm(
-    id: i64,
-    confirmed: bool,
-    session: ScopedSession,
-) -> Result<DeleteResult, CommandError> {
-    session.write(|conn| ops::delete_firearm(conn, id, confirmed))
-}
-
-#[tauri::command]
-pub async fn get_firearm(id: i64, session: ScopedSession) -> Result<FirearmDetail, CommandError> {
-    session.read(|conn| ops::get_firearm_detail(conn, id))
-}
-
-#[tauri::command]
-pub async fn list_firearms(
-    input: ListFirearmsInput,
-    session: ScopedSession,
-) -> Result<ListFirearmsOutput, CommandError> {
-    session.read(|conn| ops::list_firearms(conn, &input))
 }

@@ -61,7 +61,7 @@ fn note_asked(request: &Request) {
 
 /// The real dialog is on the screen with the focus in its first field, so a
 /// spec's keys reach it.
-pub(crate) fn note_shown() {
+pub fn note_shown() {
     note(json!({ "shown": true }));
 }
 

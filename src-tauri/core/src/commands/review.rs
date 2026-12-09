@@ -13,7 +13,6 @@ use crate::models::record::RecordRef;
 use crate::models::rules::{FieldErrors, checked_review_day};
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates;
-use crate::session::scoped::ScopedSession;
 
 /// The most records one Mark verified or Undo names: well past any collection
 /// the budgets plan for (10,000), and a bound on what the page can send.
@@ -333,36 +332,4 @@ pub mod ops {
         mounts::atomically(conn, || set_verified(conn, &dates))?;
         Ok(RestoreVerifiedOutput { restored_count: changes.len() })
     }
-}
-
-#[tauri::command]
-pub async fn confirm_value(
-    input: ConfirmValueInput,
-    session: ScopedSession,
-) -> Result<ConfirmValueOutput, CommandError> {
-    session.write(|conn| ops::confirm_value(conn, input.record))
-}
-
-#[tauri::command]
-pub async fn restore_value_date(
-    input: RestoreValueDateInput,
-    session: ScopedSession,
-) -> Result<RestoreValueDateOutput, CommandError> {
-    session.write(|conn| ops::restore_value_date(conn, input.record, &input.previous))
-}
-
-#[tauri::command]
-pub async fn mark_verified(
-    input: MarkVerifiedInput,
-    session: ScopedSession,
-) -> Result<MarkVerifiedOutput, CommandError> {
-    session.write(|conn| ops::mark_verified(conn, &input.records))
-}
-
-#[tauri::command]
-pub async fn restore_verified(
-    input: RestoreVerifiedInput,
-    session: ScopedSession,
-) -> Result<RestoreVerifiedOutput, CommandError> {
-    session.write(|conn| ops::restore_verified(conn, &input.changes))
 }

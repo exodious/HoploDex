@@ -9,7 +9,7 @@ use hoplodex_lib::services::cartridges::{
 };
 use hoplodex_lib::services::entry_text::entry_key;
 
-const CATALOG_FILE: &str = include_str!("../src/services/cartridges/catalog.tsv");
+const CATALOG_FILE: &str = include_str!("../core/src/services/cartridges/catalog.tsv");
 
 /// 004 research.md §2's class list, in its order.
 const CLASSES: &[&str] = &[

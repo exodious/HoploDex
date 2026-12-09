@@ -13,8 +13,6 @@ pub mod helper;
 pub mod helper_handle;
 pub mod helper_protocol;
 pub mod protocol_handler;
-#[cfg(target_os = "linux")]
-pub mod sandbox_probe;
 pub mod surface;
 pub mod text;
 pub mod tiff;

@@ -47,6 +47,8 @@ use tauri::{
 
 use super::{PdfEndReason, PreviewSurface, SurfaceSpec};
 
+pub use hoplodex_core::services::preview::surface::{LABEL, Rect};
+
 /// Script run in every frame of the surface (007 research.md §8, §10), with
 /// [`SECRET_PLACEHOLDER`] replaced by the surface's secret.
 const FRAME_SCRIPT: &str = include_str!("frame_script.js");
@@ -57,19 +59,6 @@ const SECRET_PLACEHOLDER: &str = "__HOPLODEX_SURFACE_SECRET__";
 /// The most often the surface's input counts as activity for the idle lock
 /// (007 research.md §10).
 const ACTIVITY_INTERVAL: Duration = Duration::from_secs(1);
-
-/// The surface's label (007 research.md §4). No capability names it (007 research.md §5).
-pub const LABEL: &str = "preview";
-
-/// The surface's place in the main window, in logical pixels from the
-/// window's top-left corner of its content area.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Rect {
-    pub x: f64,
-    pub y: f64,
-    pub width: f64,
-    pub height: f64,
-}
 
 /// Called when the surface's page starts and finishes loading, with the
 /// page's URL.

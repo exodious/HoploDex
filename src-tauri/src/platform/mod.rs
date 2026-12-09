@@ -4,10 +4,12 @@
 //! wake watchdog also notices a sleep the OS gave no usable notice of.
 //! [`core_dumps`] keeps a crash from writing the app's memory to disk (#166).
 
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
+
+pub use hoplodex_core::platform::screen_lock_supported;
+use hoplodex_core::platform::set_screen_lock_supported;
 
 #[cfg(unix)]
 pub mod core_dumps;
@@ -79,15 +81,6 @@ pub enum SystemEvent {
     },
 }
 
-static SCREEN_LOCK_SUPPORTED: AtomicBool = AtomicBool::new(false);
-
-/// Whether this desktop tells applications that the screen locked (003 FR-038),
-/// as found when the listener started. Always false before then, as in the
-/// tests.
-pub fn screen_lock_supported() -> bool {
-    SCREEN_LOCK_SUPPORTED.load(Ordering::SeqCst)
-}
-
 /// Starts the OS backend and the wake watchdog, each on its own thread,
 /// sending to `sender`.
 pub fn spawn_listener(sender: Sender<SystemEvent>) {
@@ -99,7 +92,7 @@ pub fn spawn_listener(sender: Sender<SystemEvent>) {
     let supported = windows::spawn(sender.clone());
     #[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
     let supported = false;
-    SCREEN_LOCK_SUPPORTED.store(supported, Ordering::SeqCst);
+    set_screen_lock_supported(supported);
     spawn_watchdog(sender);
 }
 

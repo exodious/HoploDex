@@ -23,7 +23,6 @@ use crate::services::insurance_status::InsuranceWarning;
 use crate::services::mounts::{self, MountGraph};
 use crate::services::review_dates::{self, ReviewFilter, ReviewPeriods};
 use crate::services::storage_locations::{self, LocationFilter};
-use crate::session::scoped::ScopedSession;
 
 /// Input for `reverse_accessory_disposition`. An accessory has no nickname
 /// and no identity, so there is nothing to re-check or rename (006 FR-006).
@@ -900,72 +899,4 @@ pub mod ops {
             (&self.0, &self.1)
         }
     }
-}
-
-#[tauri::command]
-pub async fn create_accessory(
-    input: AccessoryInput,
-    session: ScopedSession,
-) -> Result<Accessory, CommandError> {
-    session.write(|conn| ops::create_accessory(conn, &input, None))
-}
-
-#[tauri::command]
-pub async fn update_accessory(
-    id: i64,
-    input: AccessoryInput,
-    mount_changes: Option<Vec<mounts::MountChange>>,
-    session: ScopedSession,
-) -> Result<Accessory, CommandError> {
-    session.write(|conn| {
-        ops::update_accessory_with_mounted(
-            conn,
-            id,
-            &input,
-            mount_changes.as_deref().unwrap_or_default(),
-        )
-    })
-}
-
-#[tauri::command]
-pub async fn get_accessory(
-    id: i64,
-    session: ScopedSession,
-) -> Result<AccessoryDetail, CommandError> {
-    session.read(|conn| ops::get_accessory(conn, id))
-}
-
-#[tauri::command]
-pub async fn list_accessories(
-    input: ListAccessoriesInput,
-    session: ScopedSession,
-) -> Result<ListAccessoriesOutput, CommandError> {
-    session.read(|conn| ops::list_accessories(conn, &input))
-}
-
-#[tauri::command]
-pub async fn dispose_accessory(
-    id: i64,
-    input: DisposeInput,
-    session: ScopedSession,
-) -> Result<Accessory, CommandError> {
-    session.write(|conn| ops::dispose_accessory(conn, id, &input))
-}
-
-#[tauri::command]
-pub async fn reverse_accessory_disposition(
-    id: i64,
-    input: ReverseAccessoryDispositionInput,
-    session: ScopedSession,
-) -> Result<Accessory, CommandError> {
-    session.write(|conn| ops::reverse_accessory_disposition(conn, id, &input))
-}
-
-#[tauri::command]
-pub async fn delete_accessory(
-    id: i64,
-    confirmed: bool,
-    session: ScopedSession,
-) -> Result<DeleteResult, CommandError> {
-    session.write(|conn| ops::delete_accessory(conn, id, confirmed))
 }
