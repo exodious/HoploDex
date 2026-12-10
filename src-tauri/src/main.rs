@@ -709,6 +709,12 @@ fn main() {
             if app.state::<HandOff>().ready() {
                 show_main_window(app.handle());
             }
+            if cfg!(windows)
+                && let Some(main) = app.get_webview("main")
+                && let Err(err) = main.set_focus()
+            {
+                log::warn!("could not give the main web view the keyboard focus: {err}");
+            }
             Ok(())
         }))
         .on_menu_event(|app, event| {

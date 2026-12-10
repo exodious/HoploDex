@@ -17,9 +17,10 @@ activation token.
 
 A second start can hand off while the first is still starting: `hand_off`
 holds it, and `setup()` brings the window forward once it can be (#410). On
-Windows the main window is also built hidden and shown at the end of `setup()`:
-shown earlier, minimizing it while WebView2 was being created in it failed that
-creation, and with it the start. Linux and macOS show it as it is built.
+Windows the main window is also built hidden and shown at the end of `setup()`,
+which then gives its web view the keyboard focus: shown earlier, minimizing it
+while WebView2 was being created in it failed that creation, and with it the
+start. Linux and macOS show it as it is built.
 
 On Linux it is the session bus name
 `io.github.exodious.HoploDex.SingleInstance`, which the Flatpak may own as its
