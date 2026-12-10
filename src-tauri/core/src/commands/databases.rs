@@ -75,7 +75,8 @@ pub mod ops {
             (Some(id), Some(folder)) if available => backup_summary(&entry.path, folder, id),
             _ => None,
         };
-        let changed_since_left_at = entry.left_modified_at.as_deref().and_then(|left| {
+        let left_at = entry.left_modified_at.as_deref().filter(|_| !unlooked);
+        let changed_since_left_at = left_at.and_then(|left| {
             let now = machine_settings::modified_at(&entry.path)?;
             (later(&now, left)?).then_some(now)
         });

@@ -204,6 +204,25 @@ fn a_located_file_starts_with_the_time_unknown() {
     assert_eq!(world.machine.recent_entry(&found).unwrap().left_modified_at, None);
 }
 
+/// Code scanning alert
+/// paths/cwe-73/src-tauri/src/session/grants.rs#is_server_or_device: the
+/// file's time isn't read either, so a change to it is never reported.
+#[test]
+fn a_path_the_page_may_have_named_is_not_looked_up_for_changes() {
+    let mut world = World::new();
+    world.create();
+    world.close();
+    world.change_on_another_computer();
+    assert!(world.listed().changed_since_left_at.is_some());
+    let file = world._config.path().join("machine.json");
+    let mut json: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    json["recentDatabases"][0]["located"] = true.into();
+    fs::write(&file, serde_json::to_vec(&json).unwrap()).unwrap();
+    world.machine = MachineSettings::load(world._config.path()).unwrap();
+
+    assert_eq!(world.listed().changed_since_left_at, None);
+}
+
 // 003 FR-040
 #[test]
 fn the_backups_are_counted_by_their_names_newest_and_oldest() {

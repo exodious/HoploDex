@@ -178,6 +178,8 @@ _Amended 2026-11-21: **Input**: `{ awaitingId: number; backupFolderToken?: strin
 
 _Amended 2026-11-21: a `backupPath` that names a server or a device (`\\server\share`, `\\?\`, `\\.\`, `\??\`, or the same with forward slashes) is checked only when it is in the backup folder the backend keeps for the database (the open one's, or the recent entry's for `databasePath`), where the dialog lists backups from; otherwise `VALIDATION_ERROR`, before anything looks at it. `databasePath` follows 003's rule for `open_database`'s path._
 
+_Amended 2026-12-10: every `backupPath` must be in that folder, local ones included, and `databasePath` must be on the recent list ([003's contract](../../003-database-protection-management/contracts/tauri-commands.md#open_database-))._
+
 - **Input**: `{ backupPath: string; passphrase: string; databasePath?: string }`.
 - **Output**: `{ upgradeTo: string | null }`: the version the backup will be
   upgraded for when restored, or `null` when it is in the current layout.
