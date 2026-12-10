@@ -8,6 +8,9 @@
 //! reading a byte, counts them for tests, and says once per run that a
 //! request was refused, without its address, which could come from the
 //! document.
+//!
+//! On Windows the main window has a second one, silent, as its proxy
+//! (`crash_reports::main_proxy`).
 
 use std::io;
 use std::net::{SocketAddr, TcpListener};
@@ -15,7 +18,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread;
 
-/// The listener, bound at the first PDF preview and held for the run.
+/// A listener, held for the run.
 pub struct Tripwire {
     addr: SocketAddr,
     connections: Arc<AtomicUsize>,
@@ -23,8 +26,9 @@ pub struct Tripwire {
 
 impl Tripwire {
     /// Binds `127.0.0.1:0` and starts answering. The thread and the listener
-    /// live until the process exits.
-    pub fn bind() -> io::Result<Self> {
+    /// live until the process exits. `warning` is logged at the first
+    /// connection.
+    pub fn bind(warning: Option<&'static str>) -> io::Result<Self> {
         let listener = TcpListener::bind(("127.0.0.1", 0))?;
         let addr = listener.local_addr()?;
         let connections = Arc::new(AtomicUsize::new(0));
@@ -37,10 +41,10 @@ impl Tripwire {
                     continue;
                 }
                 counter.fetch_add(1, Ordering::SeqCst);
-                if !logged.swap(true, Ordering::SeqCst) {
-                    log::warn!(
-                        "the PDF preview tried to reach the network; the request was refused"
-                    );
+                if let Some(warning) = warning
+                    && !logged.swap(true, Ordering::SeqCst)
+                {
+                    log::warn!("{warning}");
                 }
             }
         })?;
@@ -63,11 +67,15 @@ impl Tripwire {
 pub fn shared() -> Option<&'static Tripwire> {
     static TRIPWIRE: OnceLock<Option<Tripwire>> = OnceLock::new();
     TRIPWIRE
-        .get_or_init(|| match Tripwire::bind() {
-            Ok(tripwire) => Some(tripwire),
-            Err(err) => {
-                log::error!("could not bind the preview tripwire: {err}");
-                None
+        .get_or_init(|| {
+            match Tripwire::bind(Some(
+                "the PDF preview tried to reach the network; the request was refused",
+            )) {
+                Ok(tripwire) => Some(tripwire),
+                Err(err) => {
+                    log::error!("could not bind the preview tripwire: {err}");
+                    None
+                }
             }
         })
         .as_ref()
@@ -89,7 +97,7 @@ mod tests {
 
     #[test]
     fn it_listens_on_loopback_counts_each_connection_and_closes_it_unread() {
-        let tripwire = Tripwire::bind().unwrap();
+        let tripwire = Tripwire::bind(None).unwrap();
         assert!(tripwire.addr().ip().is_loopback());
         assert_eq!(tripwire.connections(), 0);
 

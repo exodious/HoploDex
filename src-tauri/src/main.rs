@@ -653,7 +653,7 @@ fn main() {
             #[cfg(windows)]
             let main = main.with_environment(crash_reports::web_view_environment(
                 &main_data_dir,
-                &crash_reports::main_browser_args(dev_url.as_ref()),
+                &crash_reports::main_browser_args(&crash_reports::main_proxy(), dev_url.as_ref()),
             )?);
             let _main = main.data_directory(main_data_dir).build()?;
             // The zoom this computer remembers, before the page's first paint

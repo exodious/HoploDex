@@ -100,8 +100,11 @@ with WebKit's peer-connection switch off (and the non-persistent data store,
 which wry takes from the configuration, not from `incognito`; a WebKit
 without the switch only logs a warning and the window still opens); WebView2 can't
 remove it, so there the browser arguments (`crash_reports::main_browser_args`)
-give the window a proxy where nothing answers, a resolver that resolves no
-name and no UDP around the proxy.
+give the window a proxy that answers nothing, a resolver that resolves no
+name and no UDP around the proxy. The proxy is a port the app holds for the run
+(`crash_reports::main_proxy`, a second `preview::tripwire::Tripwire`, which logs
+nothing), so no other program can listen there; if none can be bound, and in an
+`e2e` build, it is `127.0.0.1:9`.
 The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
 `Webview::set_zoom` as soon as it is built; the `zoom` command steps it
 (`commands/appearance.rs`). Tauri's own zoom hotkeys stay off. A trackpad

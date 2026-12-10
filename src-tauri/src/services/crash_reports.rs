@@ -31,12 +31,12 @@ pub fn proxy_args(proxy: &str) -> String {
 /// environment itself (its defaults and, since Tauri leaves autoplay on, the
 /// autoplay policy), and no way out (001 FR-021, SC-008). WebView2 can't
 /// remove WebRTC, and the CSP and the navigation filters don't see it, so the
-/// window's proxy is the discard port, where nothing answers. The app's own
+/// window's `proxy` is `main_proxy`'s, which answers nothing. The app's own
 /// origins are answered inside the web view, before the proxy; only a
 /// development run's page, from `dev_url`, needs to reach its server.
 #[cfg(windows)]
-pub fn main_browser_args(dev_url: Option<&tauri::Url>) -> String {
-    let mut proxy = proxy_args("127.0.0.1:9");
+pub fn main_browser_args(proxy: &str, dev_url: Option<&tauri::Url>) -> String {
+    let mut proxy = proxy_args(proxy);
     if let Some((host, port)) =
         dev_url.and_then(|url| Some((url.host_str()?, url.port_or_known_default()?)))
     {
@@ -45,6 +45,29 @@ pub fn main_browser_args(dev_url: Option<&tauri::Url>) -> String {
             .replace("EXCLUDE 127.0.0.1", &format!("EXCLUDE 127.0.0.1, EXCLUDE {host}"));
     }
     format!("{WRY_DEFAULT_ARGS} --autoplay-policy=no-user-gesture-required {proxy}")
+}
+
+/// The main window's proxy: a port of the app's own, so no other program can
+/// listen there, which closes every connection unread. It is not the PDF
+/// preview's tripwire, whose count that surface's checks read, and it logs
+/// nothing: WebView2's own background requests arrive here on ordinary runs.
+/// If none can be bound it is the discard port, so the window still opens.
+/// An `e2e` build always uses that one, where the #73 spec listens for a
+/// request that got past the request filter.
+#[cfg(any(windows, test))]
+pub fn main_proxy() -> String {
+    const DISCARD: &str = "127.0.0.1:9";
+    if cfg!(feature = "e2e") {
+        return DISCARD.into();
+    }
+    // The listener's thread holds the port until the process exits.
+    match crate::services::preview::tripwire::Tripwire::bind(None) {
+        Ok(tripwire) => tripwire.addr().to_string(),
+        Err(err) => {
+            log::warn!("could not hold a port for the main window's proxy: {err}");
+            DISCARD.into()
+        }
+    }
 }
 
 /// A WebView2 environment for the web view data folder `data_directory`, as
@@ -134,15 +157,26 @@ fn user_ui_language() -> String {
     String::from_utf16_lossy(&name[..(written.max(1) as usize - 1)])
 }
 
+#[cfg(all(test, not(feature = "e2e")))]
+mod proxy_tests {
+    #[test]
+    fn the_main_windows_proxy_port_is_held() {
+        let proxy: std::net::SocketAddr = super::main_proxy().parse().unwrap();
+        assert!(proxy.ip().is_loopback());
+        let taken = std::net::TcpListener::bind(proxy).unwrap_err();
+        assert_eq!(taken.kind(), std::io::ErrorKind::AddrInUse);
+    }
+}
+
 #[cfg(all(test, windows))]
 mod tests {
     use super::*;
 
     #[test]
     fn the_main_window_has_no_way_out() {
-        let args = main_browser_args(None);
+        let args = main_browser_args("127.0.0.1:50000", None);
         for switch in [
-            "--proxy-server=http://127.0.0.1:9 ",
+            "--proxy-server=http://127.0.0.1:50000 ",
             "--proxy-bypass-list=<-loopback> ",
             "--webrtc-ip-handling-policy=disable_non_proxied_udp ",
             "--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"",
@@ -150,7 +184,7 @@ mod tests {
             assert!(args.contains(switch), "{args}");
         }
         let dev = tauri::Url::parse("http://localhost:1420").unwrap();
-        let args = main_browser_args(Some(&dev));
+        let args = main_browser_args("127.0.0.1:50000", Some(&dev));
         assert!(args.contains("--proxy-bypass-list=<-loopback>;localhost:1420 "), "{args}");
         assert!(args.contains("EXCLUDE 127.0.0.1, EXCLUDE localhost\""), "{args}");
     }
@@ -163,7 +197,7 @@ mod tests {
         let folder = tempfile::TempDir::new().unwrap();
         let path = folder.path().to_owned();
         let built = std::thread::spawn(move || {
-            web_view_environment(&path, &main_browser_args(None)).map(|_| ())
+            web_view_environment(&path, &main_browser_args(&main_proxy(), None)).map(|_| ())
         })
         .join()
         .unwrap();
