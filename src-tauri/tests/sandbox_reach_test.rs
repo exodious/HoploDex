@@ -77,10 +77,11 @@ use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::sandbox::Need;
 use hoplodex_lib::services::sandbox::{ByDocument, Grant, HostPaths, Reach};
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
+use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::scoped::Target;
 #[cfg(unix)]
 use hoplodex_lib::session::upgrade::testing as waiting;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use serde_json::{Value, json};
 use support::{ManualClock, TestDb, document_fixture, passphrase, sample_png_bytes};
 #[cfg(unix)]
@@ -591,6 +592,7 @@ fn locate_database_to_a_path_out_of_reach_is_refused() {
     let world = World::new();
     let home = world.make_db(&world.home(), "Mine", true);
     for new_path in [world.outside().join("Moved.hoplodex"), world.ro().join("Moved.hoplodex")] {
+        world.boxed.hold_pick(SessionId::NONE, PickKind::DatabaseFile, new_path.clone()).unwrap();
         let refused = databases::locate_database(
             &world.boxed,
             &world.machine,
@@ -848,20 +850,20 @@ fn restore_backup_of_a_file_that_would_be_on_the_host_is_out_of_reach_not_missin
 #[test]
 fn check_backup_of_a_file_that_would_be_on_the_host_is_out_of_reach() {
     let world = World::new();
-    let path = world.make_db(&world.home(), "Mine", true);
-    world.open_boxed_ok(&path);
+    let path = world.make_db(&world.outside(), "Theirs", true);
+    let backups = world.outside().join("HoploDex backups");
     let before = world.listing();
 
     let refused = backups_ops::check_backup(
         &world.boxed,
         &world.machine,
-        &text(&world.outside().join("Mine 2026-10-18 090000 abcd1234.hoplodex")),
+        &text(&backups.join("Theirs 2026-10-18 090000 abcd1234.hoplodex")),
         &passphrase(),
-        Target::Open(world.boxed.current_id()),
+        Target::At(&text(&path)),
     )
     .unwrap_err();
 
-    assert_out_of_reach(&refused, &world.outside());
+    assert_out_of_reach(&refused, &backups);
     assert_eq!(world.listing(), before);
 }
 
@@ -1604,11 +1606,13 @@ fn unconfined_every_location_is_within_reach_and_nothing_changes() {
     assert_eq!(gone.code, "NOT_FOUND", "{gone:?}");
 
     // locate_database to `outside`.
+    let moved_to = world.outside().join("Located.hoplodex");
+    world.plain.hold_pick(SessionId::NONE, PickKind::DatabaseFile, moved_to.clone()).unwrap();
     databases::locate_database(
         &world.plain,
         &world.machine,
         &text(&read_only),
-        &text(&world.outside().join("Located.hoplodex")),
+        &text(&moved_to),
         &reach,
     )
     .unwrap();

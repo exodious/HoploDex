@@ -87,6 +87,7 @@ mod nickname_test;
 mod open_document_test;
 mod original_marks_warning_test;
 mod os_keyring_test;
+mod page_paths_test;
 mod passphrase_change_test;
 mod passphrase_dialog_test;
 mod passphrase_protection_test;

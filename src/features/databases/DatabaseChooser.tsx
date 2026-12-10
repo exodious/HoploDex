@@ -531,8 +531,8 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
     }
   }
 
-  // The backend opens the chooser and keeps its answer, so it takes the
-  // file's path from the page even where it takes no other (a server's).
+  // The backend opens the chooser and keeps its answer: it takes a path off
+  // the recent list from the page only when it's that answer.
   async function chooseFile(): Promise<string | null> {
     let picked: ChosenPath | null;
     try {

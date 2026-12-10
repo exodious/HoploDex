@@ -107,14 +107,15 @@ take a drop once (`take_drop`); `import_collection`, `export_collection`,
 token (`take_pick`), and all but the upgrade put them back when the operation
 fails (`put_back_pick`), except an import that fails or is stopped after saving
 rows (`details.importedCount`), which uses them up; `open_database` and `locate_database` take a
-`choose_database_file` pick by its path (`take_pick_at`) for a path that names a
-server or a device (`grants::is_server_or_device`: Windows' network and device
-spellings, and on macOS and Linux a path that reaches an automounted folder,
-or one under an automount map, AFS mount or FUSE automounter that mounts by
-name, which the mount table names;
-its doc comments in `session/grants.rs` give each form), which a page-named path may
-otherwise be only when `open_database` finds it on the recent list
-(`databases::ops::known_location`). It has a mutex
+`choose_database_file` pick by its path (`take_pick_at`). A database or backup
+path the page names is looked up only when Rust already holds it, since a look
+can contact a host named in the path: `open_database` takes one on the recent
+list or picked, `locate_database` only a picked one, `list_backups`,
+`check_backup` and `restore_backup` a database on the recent list
+(`databases::ops::known_location`), and `check_backup` a backup in the
+database's backup folder. A recent entry re-located by a version that took a
+page-named path (`RecentEntry::may_be_page_named`) is shown unavailable without
+a look until the user picks it again. `Grants` has a mutex
 of its own, so a drop is recorded on the main thread without waiting for the
 database's, and `forget_open` empties it.
 

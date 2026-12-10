@@ -39,7 +39,6 @@ pub mod ops {
     use crate::services::scratch;
     use crate::services::secure_delete::{self, WipeControl, Wiped};
     use crate::session::fingerprint::FingerprintCheck;
-    use crate::session::grants::{is_server_or_device, not_a_local_path};
     use crate::session::lifecycle;
     use crate::session::operations::OperationGuard;
     use crate::session::scoped::Target;
@@ -263,18 +262,17 @@ pub mod ops {
         backup_path: &str,
         target: Target<'_>,
     ) -> Result<CheckingBackup, CommandError> {
-        // A backup on a server or a device is taken only from the folder Rust
-        // keeps for the database's backups, where the dialog lists them from.
-        if is_server_or_device(Path::new(backup_path)) {
-            let folder = match target {
-                Target::Open(id) => {
-                    session.inspect(id, |open| Ok(backup_settings(machine, open)?.folder))?
-                }
-                Target::At(path) => cached_backups_of(machine, Path::new(path))?.0,
-            };
-            if Path::new(backup_path).parent() != Some(folder.as_path()) {
-                return Err(not_a_local_path());
+        // A backup is taken only from the folder Rust keeps for the database's
+        // backups, where the dialog lists them from, and any other path is
+        // refused before anything looks at it.
+        let folder = match target {
+            Target::Open(id) => {
+                session.inspect(id, |open| Ok(backup_settings(machine, open)?.folder))?
             }
+            Target::At(path) => cached_backups_of(machine, Path::new(path))?.0,
+        };
+        if Path::new(backup_path).parent() != Some(folder.as_path()) {
+            return Err(not_its_backup());
         }
         let backup = session.reach().check(Path::new(backup_path), Need::ReadFile)?;
         let (database_path, expected_id) = match target {

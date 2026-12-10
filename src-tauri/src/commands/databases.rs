@@ -139,8 +139,8 @@ pub async fn choose_database_folder(
 }
 
 /// Asks the user, in the OS's chooser Rust opens, for a database file, and
-/// holds it while nothing is open, so `open_database` takes it even where it
-/// takes no path the page names (a server's or a device's). `None` when the
+/// holds it while nothing is open: `open_database` takes no path off the
+/// recent list, and `locate_database` no new path, without it. `None` when the
 /// user cancels.
 #[tauri::command]
 pub async fn choose_database_file(

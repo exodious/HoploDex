@@ -15,7 +15,8 @@ use hoplodex_lib::models::database::{BackupOutcome, ChooserState, CloseReason};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::sandbox::Reach;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::grants::PickKind;
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use rusqlite::Connection;
 use serde_json::json;
 use support::{TestDb, TestEvents, passphrase, test_machine, test_session};
@@ -523,6 +524,10 @@ fn locate_and_remove_through_the_commands() {
     fs::create_dir_all(found.parent().unwrap()).unwrap();
     fs::rename(&moved, &found).unwrap();
 
+    let pick = |path: &Path| {
+        setup.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, path.into()).unwrap();
+    };
+    pick(&found);
     let located = ops::locate_database(
         &setup.session,
         &setup.machine,
@@ -535,6 +540,7 @@ fn locate_and_remove_through_the_commands() {
     assert_eq!(located.path, found.to_string_lossy());
     assert_eq!(located.name, "Moved");
     assert!(located.available);
+    pick(Path::new("/x.hoplodex"));
     let missing = ops::locate_database(
         &setup.session,
         &setup.machine,

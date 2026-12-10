@@ -43,7 +43,7 @@ pub mod ops {
         log::debug!("opening an import source");
         let open_path = session.inspect(id, |open| Ok(open.path.clone()))?;
         let chosen = Path::new(database_path);
-        let listed = machine.recent_entry(chosen);
+        let listed = machine.listed_entry(chosen);
         let picked = if listed.is_some() {
             None
         } else {

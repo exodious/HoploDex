@@ -893,6 +893,6 @@ fn a_backup_on_a_server_is_checked_only_from_the_databases_own_backup_folder() {
         )
         .unwrap_err();
         assert_eq!(err.code, "VALIDATION_ERROR", "{backup}: {err:?}");
-        assert!(err.message.contains("network or device"), "{backup}: {err:?}");
+        assert!(err.message.contains("this database's backups"), "{backup}: {err:?}");
     }
 }
