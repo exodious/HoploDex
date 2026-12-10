@@ -381,6 +381,8 @@ sleep stops it (FR-037).
 - **Output**: `{ folder: string; available: boolean; backups: BackupInfo[] }` (newest first). `BackupInfo.madeAt` is the local time in the backup's name, without a zone (`2026-09-25T14:30:05`)
 - **Errors**: `NOT_FOUND` when `databasePath` is not in this computer's recent list, which is where its backup folder and id are cached
 
+  _Amended 2026-12-10: a `databasePath` that isn't on the recent list is `VALIDATION_ERROR`, here and in `restore_backup`; `NOT_FOUND` is left for a listed entry with no cached backup folder or id (see [`open_database`](#open_database-))._
+
   _Amended by [spec 011](../../011-flatpak/contracts/tauri-commands.md#shared-types-amended): the output (`BackupList`) also carries `unavailableReason?: "outOfReach"` when `available` is false because the backup folder is outside what a Flatpak may reach. That is not an error (011 FR-004)._
 
   _Amended by [spec 009](../../009-upgrade-readiness/contracts/tauri-commands.md#list_backups-amended-fr-013): each `BackupInfo` also carries `beforeUpgradeTo` (009 FR-013)._
