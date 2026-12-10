@@ -53,6 +53,11 @@ pub const MAX_PHOTO_PIXELS: u64 = 512 * 1024 * 1024 / 4;
 /// A larger JPEG is decoded from [`baseline_copy`], or refused.
 const MAX_PLANAR_JPEG_PIXELS: u64 = 64 * 1024 * 1024;
 
+/// The most scans a JPEG may have to be decoded (the owner's decision,
+/// 2026-12-09). Real ones have one, or about ten when progressive; each can
+/// cost a pass, and zune-jpeg caps them for a progressive one only.
+pub(crate) const MAX_JPEG_SCANS: usize = 100;
+
 /// Decodes `original_bytes` and re-encodes a small JPEG thumbnail capped at
 /// `THUMBNAIL_MAX_DIMENSION` on its longest side, generated once at insert
 /// time (001 research.md §4) rather than on every browse render. `name`
@@ -88,6 +93,9 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     // walk of its segments finds, which is also the one the page's decoder
     // reads, so the limits below judge the frame that is shown.
     if jpeg && jpeg_frame(original_bytes) != Some((width, height)) {
+        return Err(undecodable());
+    }
+    if jpeg && scan_count(&readable) > MAX_JPEG_SCANS {
         return Err(undecodable());
     }
     let pixels = u64::from(width) * u64::from(height);
@@ -130,6 +138,45 @@ pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {
         at += NAME.len();
     }
     copy
+}
+
+/// How many scans zune-jpeg may find in `jpeg`: every `FF DA` up to the end of
+/// its picture, so that none it decodes is missed. What follows that end (a
+/// motion photo's video, a second picture) is not counted. Past the first
+/// scan, a segment zune-jpeg might not pass over as this does leaves the whole
+/// file counted.
+pub(crate) fn scan_count(jpeg: &[u8]) -> usize {
+    let (mut at, mut end) = (2, jpeg.len());
+    // Whether a scan has begun, and whether this is its data.
+    let (mut scanned, mut in_scan) = (false, false);
+    while let Some(found) = jpeg.get(at..).and_then(|rest| rest.iter().position(|&b| b == 0xFF)) {
+        at += found;
+        let Some(&marker) = jpeg.get(at + 1) else { break };
+        match marker {
+            // A fill byte, then a data byte that is no marker.
+            0xFF => at += 1,
+            0x00 => at += 2,
+            0xD0..=0xD7 if in_scan => at += 2,
+            0xD9 if scanned => {
+                end = at;
+                break;
+            }
+            _ => {
+                // zune-jpeg passes over these by their length wherever they
+                // are, and over any other before the first scan.
+                let sized = matches!(marker, 0xC4 | 0xDA | 0xDB | 0xDD | 0xE0..=0xEF | 0xFE);
+                if scanned && !sized {
+                    break;
+                }
+                in_scan = marker == 0xDA;
+                scanned |= in_scan;
+                let length =
+                    jpeg.get(at + 2..at + 4).map_or(0, |l| u16::from_be_bytes([l[0], l[1]]));
+                at += 2 + usize::from(length);
+            }
+        }
+    }
+    jpeg[..end].windows(2).filter(|pair| *pair == [0xFF, 0xDA]).count()
 }
 
 /// Refuses a stored photo whose header says it has more than

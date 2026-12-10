@@ -13,7 +13,7 @@ use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::sandbox::Reach;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use support::{TestDb, sample_png_bytes};
+use support::{TestDb, jpeg_of_scans, sample_png_bytes};
 
 fn sample_firearm() -> FirearmInput {
     FirearmInput {
@@ -923,6 +923,55 @@ fn a_progressive_jpeg_ending_in_a_restart_marker_does_not_hang() {
     *jpeg.last_mut().unwrap() = 0xD0;
     // Refused or shown as far as it got: only returning is the point.
     let _ = decodes_in_time(jpeg);
+}
+
+/// A JPEG is decoded in at most 100 scans (the owner's decision, 2026-12-09):
+/// each can cost a pass, and zune-jpeg caps them for a progressive one only.
+#[test]
+fn a_jpeg_of_more_than_100_scans_is_refused_and_nothing_is_stored() {
+    let db = TestDb::new();
+    let owner = RecordRef::Firearm(
+        firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap().id,
+    );
+
+    let err =
+        photo_ops::add_photo(&db.conn, owner, &jpeg_of_scans(3, 101), "scans.jpg").unwrap_err();
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(err.message, "Could not decode the image file.");
+    assert!(photo_ops::list_photos(&db.conn, owner).unwrap().is_empty());
+
+    generate_thumbnail("scans.jpg", &jpeg_of_scans(3, 100)).expect("100 scans are read");
+}
+
+/// Ten scans, as ImageMagick writes a progressive JPEG (`-interlace Plane`).
+#[test]
+fn an_ordinary_progressive_jpeg_is_still_read() {
+    let jpeg: &[u8] = include_bytes!("fixtures/progressive.jpg");
+    generate_thumbnail("progressive.jpg", jpeg).expect("a progressive JPEG loads");
+}
+
+/// The scans are those of the picture: what follows its end (a motion photo's
+/// video, a second picture) isn't counted.
+#[test]
+fn what_follows_a_jpegs_end_is_not_counted_as_scans() {
+    let mut jpeg = jpeg_of_scans(3, 3);
+    jpeg.extend([0xFF, 0xDA].repeat(500));
+    generate_thumbnail("motion.jpg", &jpeg).expect("the trailer is no scan");
+}
+
+/// zune-jpeg passes over a restart marker between two segments by a length,
+/// so the end of picture after one here is inside what it skips: the scans
+/// past it still count.
+#[test]
+fn an_end_marker_zune_jpeg_skips_hides_no_scans() {
+    let mut jpeg = jpeg_of_scans(3, 101);
+    // After the first scan: an empty comment, then RST0 over an end marker.
+    let second_scan = jpeg.windows(2).enumerate().filter(|(_, w)| w == &[0xFF, 0xDA]).nth(1);
+    let at = second_scan.unwrap().0;
+    jpeg.splice(at..at, [0xFF, 0xFE, 0x00, 0x02, 0xFF, 0xD0, 0x00, 0x04, 0xFF, 0xD9]);
+
+    let err = generate_thumbnail("hidden.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
 }
 
 /// A JPEG that is little but Extended XMP segments, which zune-jpeg 0.5 would

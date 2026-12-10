@@ -328,6 +328,18 @@ fn a_jpeg_page_full_of_extended_xmp_segments_renders() {
     assert_eq!(png_size(&png), (16, 16));
 }
 
+/// A JPEG strip is held to the 100 scans a JPEG photo is.
+#[test]
+fn a_jpeg_page_of_more_than_100_scans_fails_to_render() {
+    let _serial = serial();
+    let world = Fixture::new();
+    for (name, scans, renders) in [("most.tif", 100, true), ("more.tif", 101, false)] {
+        let id = world.add(name, &jpeg_tiff(8, 8, &support::jpeg_of_scans(1, scans)));
+        let preview_id = Fixture::id_of(&world.open_ok(id));
+        assert_eq!(render(&world, preview_id, 0, 8).is_ok(), renders, "{scans} scans");
+    }
+}
+
 // --- Closing at once (007 spec.md Edge Cases, "A large document") --------------------
 
 /// A valid TIFF of 4096 x 7680 pixels, made once: the largest a connection
