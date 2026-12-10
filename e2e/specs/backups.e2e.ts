@@ -313,10 +313,25 @@ describe("031 US2 - Bring back a deleted record", () => {
     await waitForCollection();
     expect(await listed("Ruger")).toBe(false);
 
+    // One height in every view, so the window never moves or resizes (#400).
+    const heights: number[] = [];
+    const measure = async () => {
+      await settle();
+      heights.push(
+        await browser.execute(
+          () => document.querySelector<HTMLElement>('[role="dialog"]')!.offsetHeight,
+        ),
+      );
+    };
     await chooseMenuItem("button.hd-db-menu", "Restore records from a backup\u2026");
+    await $('[role="dialog"] input[type="radio"]').waitForExist();
+    await measure();
     await openNewestBackup(".hd-restore-list");
+    await measure();
     await clickButton("Restore\u2026");
     await $(".hd-restore-compare").waitForExist();
+    await measure();
+    expect(heights).toEqual([heights[0], heights[0], heights[0]]);
     await clickButton("Restore");
     await browser.waitUntil(async () => (await $(".hd-restore-compare").isExisting()) === false, {
       timeout: 10000,

@@ -321,7 +321,9 @@ a backup, then the list of deleted records or one record's comparison),
 `Comparison` (the Field, Now, In the backup table, photos, documents, mounts and
 the insurance question) and `restoreService.ts`. A record's or policy's page opens
 it for that record; the Database menu opens it for what was deleted. It keeps its
-choices in component state only, so closing it, a lock or a switch loses them.
+choices in component state only, so closing it, a lock or a switch loses them. The
+window is 520px tall in every view (less in a shorter window), so it doesn't move or
+resize as they change; a longer one scrolls inside (#400).
 
 `features/import-export/` also holds 032's import from another database, in the same
 Import dialog: `ImportDialog` opens with "Import from" (Spreadsheet files or Another
