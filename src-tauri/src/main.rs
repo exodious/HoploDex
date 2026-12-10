@@ -163,7 +163,7 @@ fn end_web_processes(app: &AppHandle) {
 /// (#231), restoring it if it was minimized. A second instance's arguments
 /// are ignored.
 fn show_main_window(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+    let Some(window) = app.get_window(MAIN_WINDOW) else {
         return;
     };
     for result in [window.unminimize(), window.show(), window.set_focus()] {
