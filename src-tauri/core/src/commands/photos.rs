@@ -27,6 +27,7 @@ pub struct ThumbnailChoice {
 /// real temporary SQLCipher database).
 pub mod ops {
     use super::*;
+    use std::sync::{Mutex, PoisonError};
 
     pub fn get_photo(conn: &Connection, id: i64) -> Result<Photo, CommandError> {
         conn.query_row(
@@ -197,6 +198,11 @@ pub mod ops {
         insert_photo(conn, owner, file_bytes, photo)
     }
 
+    /// Held through each decode of [`add_photo_in_session`], so that they run
+    /// one at a time: each may take the whole decode budget, and several at once
+    /// would add up. A lock never takes it.
+    pub static DECODING: Mutex<()> = Mutex::new(());
+
     /// [`add_photo`] for session `id`, decoding between two holds of the
     /// session, so that a lock, sleep, shutdown or quit never waits for a
     /// decode (code scanning alert
@@ -209,7 +215,10 @@ pub mod ops {
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
         session.read(id, |conn| admit_photo(conn, owner, file_bytes.len() as u64))?;
-        let photo = decode_photo(file_bytes, original_filename)?;
+        let photo = {
+            let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
+            decode_photo(file_bytes, original_filename)?
+        };
         session.write(id, |conn| {
             // Again: the record may have gone or filled up meanwhile.
             admit_photo(conn, owner, file_bytes.len() as u64)?;

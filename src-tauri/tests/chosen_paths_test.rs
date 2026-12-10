@@ -144,6 +144,23 @@ fn a_lock_completes_while_a_photo_is_being_decoded() {
     });
 }
 
+#[test]
+fn photos_are_decoded_one_at_a_time() {
+    let world = World::new();
+    let path = world.file("side.png", &sample_png_bytes());
+    world.session.record_drop(vec![path.clone()]);
+    let another = photo_ops::DECODING.lock().unwrap();
+
+    std::thread::scope(|scope| {
+        let adding = scope.spawn(|| world.add_photo(&path));
+        // Alone, this photo is added in a few milliseconds.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        assert!(!adding.is_finished(), "the photo was decoded beside another");
+        drop(another);
+        adding.join().unwrap().unwrap();
+    });
+}
+
 /// The fixed refusal, which says nothing about the file.
 fn refused(result: Result<impl std::fmt::Debug, CommandError>) -> String {
     let err = result.unwrap_err();

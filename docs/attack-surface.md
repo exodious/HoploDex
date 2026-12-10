@@ -933,6 +933,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     zune-jpeg is handed every Extended XMP segment under another name (`without_extended_xmp`),
     and a decode runs without the session held (`add_photo_in_session`).
     Does every decode end, and can any keep a lock, sleep, shutdown or quit from completing?
+    Since no decode holds the session, are decodes still one at a time (`DECODING`), so their budgets don't add up
+    when a compromised web view calls `add_photo` or `add_photo_from_path` repeatedly?
     Can zune-jpeg read `baseline_copy`'s copy, or a JPEG of 64 megapixels or fewer, other than as that walk does,
     and allocate planes past the budget?
     Should decoding move into the render helper as TIFF did?
