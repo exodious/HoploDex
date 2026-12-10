@@ -97,7 +97,8 @@ The main web view can send nothing over WebRTC, which the CSP and the
 navigation allowlist don't govern (001 FR-021): WebKitGTK has it off already;
 on macOS the window is built from `main_navigation::web_view_configuration`,
 with WebKit's peer-connection switch off (and the non-persistent data store,
-which wry takes from the configuration, not from `incognito`); WebView2 can't
+which wry takes from the configuration, not from `incognito`; a WebKit
+without the switch only logs a warning and the window still opens); WebView2 can't
 remove it, so there the browser arguments (`crash_reports::main_browser_args`)
 give the window a proxy where nothing answers, a resolver that resolves no
 name and no UDP around the proxy.
