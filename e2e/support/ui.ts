@@ -30,7 +30,8 @@ const DECORATIVE_MS = 1000;
 /**
  * Waits until the app is idle, in place of a fixed sleep after an action.
  * Idle means all of: no backend call or debounce in flight
- * (`window.__hoplodexBusy` is 0, src/lib/busy.ts); no finite, non-decorative
+ * (`window.__hoplodexBusy` is 0, src/lib/busy.ts); no dialog still held unseen
+ * while it loads (`DialogLoading`); no finite, non-decorative
  * animation or transition running (neither the chooser plate's draw-in nor
  * its endless cycle counts, so a test about the plate waits for it with
  * `settleChooserPlate`); and two animation frames have passed in that state,
@@ -50,6 +51,7 @@ export async function settle(
   const state = await browser.execute(
     async (limit: number, decorativeMs: number) => {
       const unsettled = () => {
+        if (document.querySelector("[data-dialog-loading]")) return "loading a dialog";
         const busy = (window as unknown as { __hoplodexBusy?: number }).__hoplodexBusy ?? 0;
         const animating = document.getAnimations().filter((a) => {
           const timing = a.effect?.getComputedTiming();
@@ -135,25 +137,44 @@ export async function clickButton(text: string, { settles = true }: { settles?: 
 
 /** Runs `open`, which opens a dialog without waiting for the app to settle
  * (`clickButton(…, { settles: false })`), and returns the dialog's layout
- * height in the frame it first appeared and once the app is idle (#116). Dialogs are
- * centered, so one that is a different height by then has moved, by half the
- * difference. The first height is read in a mutation observer, before the
- * data the dialog loads can arrive. */
+ * height in the first frame it could be seen and once the app is idle (#116,
+ * #400). Dialogs are centered, so one that is a different height by then has
+ * moved, by half the difference. `slow` names what the dialog loads, a command
+ * or a file, which is then held back long enough that a dialog not waiting for
+ * it is seen at the smaller height every time. */
 export async function dialogHeightWhenOpened(
   open: () => Promise<unknown>,
+  { slow }: { slow?: string } = {},
 ): Promise<{ first: number; settled: number }> {
   const DIALOG = '[role="dialog"], [role="alertdialog"]';
-  await browser.execute((selector: string) => {
-    const w = window as unknown as { __firstDialogHeight?: number | null };
-    w.__firstDialogHeight = null;
-    const observer = new MutationObserver(() => {
-      const dialog = document.querySelector<HTMLElement>(selector);
-      if (!dialog) return;
-      w.__firstDialogHeight = dialog.offsetHeight;
-      observer.disconnect();
-    });
-    observer.observe(document.body, { childList: true, subtree: true });
-  }, DIALOG);
+  await browser.execute(
+    (selector: string, name: string | null) => {
+      const w = window as unknown as { __firstDialogHeight?: number | null };
+      w.__firstDialogHeight = null;
+      const frame = () => {
+        const dialog = document.querySelector<HTMLElement>(selector);
+        if (dialog && Number(getComputedStyle(dialog).opacity) > 0) {
+          w.__firstDialogHeight = dialog.offsetHeight;
+          return;
+        }
+        requestAnimationFrame(frame);
+      };
+      requestAnimationFrame(frame);
+      if (name === null) return;
+      // Commands go over `fetch` too, to the IPC protocol, under their names.
+      const real = window.fetch;
+      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith(`/${name}`)) {
+          window.fetch = real;
+          await new Promise((resolve) => window.setTimeout(resolve, 150));
+        }
+        return real.call(window, input, init);
+      };
+    },
+    DIALOG,
+    slow ?? null,
+  );
   await open();
   await browser.waitUntil(
     () =>

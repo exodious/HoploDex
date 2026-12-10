@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { LOCK_SHORTCUT, useLock } from "./lock";
 import { currentOpener, placeFocus } from "./placeFocus";
+import { useShownOnceLoaded } from "./useShownOnceLoaded";
 import "./components.css";
 
 const FIRST_FIELD = [
@@ -15,6 +16,14 @@ const FIRST_FIELD = [
   ".hd-dialog__body textarea",
   ".hd-dialog__body button:not(:disabled)",
 ].join(", ");
+
+/** Rendered inside a dialog while something it shows is still being read: the
+ * dialog stays unseen until then, so it appears at the size it keeps rather
+ * than moving as it grows (#400, #116). After `LOAD_WAIT_MS` it shows anyway. */
+export function DialogLoading({ when }: { when: boolean }) {
+  const shown = useShownOnceLoaded(true, !when);
+  return shown ? null : <span hidden data-dialog-loading />;
+}
 
 export interface DialogProps {
   open: boolean;

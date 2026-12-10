@@ -783,6 +783,12 @@
   animation: hd-dialog-in 180ms var(--ease-out);
 }
 
+/* Something it shows is still being read (`DialogLoading`): the dialog is held
+   at the start of its entrance, unseen, until it has its full size (#400). */
+.hd-dialog__content:has([data-dialog-loading]) {
+  animation-play-state: paused;
+}
+
 .hd-dialog__content:focus {
   outline: none;
 }

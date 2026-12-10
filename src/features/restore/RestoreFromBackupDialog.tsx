@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { Button, ConfirmDialog, Dialog, ProgressBar } from "../../components";
+import { Button, ConfirmDialog, Dialog, DialogLoading, ProgressBar } from "../../components";
 import { useToast } from "../../components/toastContext";
 import { formatBytes } from "../../lib/bytes";
 import { formatDateTime } from "../../lib/dates";
@@ -368,6 +368,7 @@ function BackupChooser({
         if (selected && busy === null) onOpen();
       }}
     >
+      <DialogLoading when={list === null} />
       {list === null && <p>Looking for backups…</p>}
       {list !== null && backups.length === 0 && (
         <p className="hd-banner">There are no backups of this database in its backup folder.</p>

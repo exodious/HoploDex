@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Dialog, Disclosure, placeFocus, TextField } from "../../components";
+import { Dialog, DialogLoading, Disclosure, placeFocus, TextField } from "../../components";
 import { CommandFailure, invoke } from "../../services/tauriClient";
 import { filterComponents, loadNotices } from "./aboutNotices";
 import { TroubleshootingLogSection } from "./TroubleshootingLogSection";
@@ -242,6 +242,7 @@ function AboutContent() {
       />
 
       <TroubleshootingLogSection />
+      <DialogLoading when={load.state === "loading"} />
 
       {load.state === "loading" && late && (
         <p className="hd-about__status">Loading the license notices…</p>

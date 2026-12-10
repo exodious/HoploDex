@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useSessionScope } from "../session/sessionScope";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
-import { Button, ConfirmDialog, Dialog, Icon, useToast } from "../../components";
+import { Button, ConfirmDialog, Dialog, DialogLoading, Icon, useToast } from "../../components";
 import { bytesToDataUrl, fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
@@ -311,6 +311,7 @@ function PhotoViewer({
   const photo = photos[index];
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [cantShow, setCantShow] = useState<string | null>(null);
+  const [drawnUrl, setDrawnUrl] = useState<string | null>(null);
   const hasPrev = index > 0;
   const hasNext = index < photos.length - 1;
 
@@ -382,6 +383,7 @@ function PhotoViewer({
           if (e.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
         }}
       >
+        <DialogLoading when={!cantShow && (!originalUrl || drawnUrl !== originalUrl)} />
         {cantShow ? (
           <div className="hd-preview__state">
             <Icon name="alert" size={28} className="hd-preview__state-icon" />
@@ -391,6 +393,7 @@ function PhotoViewer({
           <img
             src={originalUrl ?? bytesToDataUrl(photo.thumbnailBytes, "image/jpeg")}
             alt={`Photo ${index + 1} of ${photos.length}`}
+            onLoad={() => setDrawnUrl(originalUrl)}
             className={
               originalUrl ? "hd-viewer__image" : "hd-viewer__image hd-viewer__image--loading"
             }

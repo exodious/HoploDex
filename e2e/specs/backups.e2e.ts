@@ -12,6 +12,7 @@ import {
   clickButton,
   clickEl,
   createDatabase,
+  dialogHeightWhenOpened,
   editNotes,
   expect,
   goTo,
@@ -192,6 +193,19 @@ describe("003 US3 - Automatic Backups and Restoring From One (was us8-backups)",
     });
     expect(Math.abs(slack)).toBeLessThan(1);
     await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+  });
+
+  it("opens Restore records from a backup as tall as it stays once they are listed (#400)", async () => {
+    const { first, settled } = await dialogHeightWhenOpened(
+      () =>
+        chooseMenuItem("button.hd-db-menu", "Restore records from a backup\u2026", {
+          settles: false,
+        }),
+      { slow: "list_backups" },
+    );
+    expect(first).toBe(settled);
+    await pressEscape();
     await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 

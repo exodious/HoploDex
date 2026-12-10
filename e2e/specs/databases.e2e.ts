@@ -35,6 +35,7 @@ import {
   unlock,
   waitForChooser,
   waitForCollection,
+  dialogHeightWhenOpened,
 } from "../support/ui";
 import { appPid, killApp, launchApp, relaunchApp, waitForAppToQuit } from "../support/app";
 import { logOnByDefault, repoRoot } from "../support/build";
@@ -888,6 +889,16 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     // The chooser, whatever an earlier journey left.
     if (await $('nav[aria-label="Sections"]').isExisting()) await switchDatabase();
     await waitForChooser();
+  });
+
+  it("opens as tall as it stays once its notices have loaded (#400)", async () => {
+    const { first, settled } = await dialogHeightWhenOpened(
+      () => clickButton("About HoploDex", { settles: false }),
+      { slow: "notices.json" },
+    );
+    expect(first).toBe(settled);
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
   it("opens from the chooser in one action, with the statements, the version, the source address and every component (010 US1-1, US1-6, SC-001, SC-003, SC-004)", async () => {
