@@ -6,7 +6,7 @@
 //
 //   cargo run --example pdf_surface_check -- check [--scratch DIR]
 //       [--screenshot PNG] [--timeout SECONDS] [--input ARG]... [--dns-log FILE]
-//       [--scan DIR]... [--skip DIR]... [--hud-on]
+//       [--net-log FILE] [--scan DIR]... [--skip DIR]... [--hud-on]
 //   cargo run --example pdf_surface_check -- shows [--scratch DIR]
 //       [--screenshot PNG] [--timeout SECONDS] [--no-probe]
 //
@@ -828,8 +828,8 @@ struct Options {
 fn usage() -> ! {
     eprintln!(
         "usage: pdf_surface_check (check | shows) [--scratch DIR] [--screenshot PNG] \
-         [--timeout SECONDS]\n       check: [--input ARG]... [--dns-log FILE] [--scan DIR]... \
-         [--skip DIR]... [--hud-on]\n       shows: [--no-probe]"
+         [--timeout SECONDS]\n       check: [--input ARG]... [--dns-log FILE] [--net-log FILE] \
+         [--scan DIR]... [--skip DIR]... [--hud-on]\n       shows: [--no-probe]"
     );
     std::process::exit(3)
 }
@@ -2204,6 +2204,7 @@ fn main() {
     }
     let mut scratch = None::<PathBuf>;
     let mut shot = None::<PathBuf>;
+    let mut net_log = None::<PathBuf>;
     let mut options = Options {
         scratch: PathBuf::new(),
         shot: PathBuf::new(),
@@ -2232,6 +2233,7 @@ fn main() {
                     }
                     "--input" => options.input.push(value),
                     "--dns-log" => options.dns_log = Some(value.into()),
+                    "--net-log" => net_log = Some(value.into()),
                     "--scan" => options.scan.push(value.into()),
                     "--skip" => options.skip.push(value.into()),
                     _ => usage(),
@@ -2295,6 +2297,14 @@ fn main() {
             #[cfg(not(windows))]
             let _ = &main_dir;
             main.build()?;
+            #[cfg(windows)]
+            if let Some(log) = &net_log {
+                let args = format!("--log-net-log={}", log.display());
+                // SAFETY: Windows's environment block may be written from any thread.
+                unsafe { std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args) };
+            }
+            #[cfg(not(windows))]
+            let _ = &net_log;
             #[cfg(target_os = "macos")]
             if let Some(options) = &options
                 && options.hud_on

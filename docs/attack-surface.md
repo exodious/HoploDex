@@ -260,7 +260,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and is only the context-menu allowlist left?
   - Can the main window send nothing over WebRTC, which neither the CSP nor any navigation filter governs
     (001 FR-021, SC-008)? WebKitGTK has it off; on macOS `main_navigation::web_view_configuration` turns it off
-    before the web view exists and keeps the data store non-persistent;
+    before the web view exists and keeps the data store non-persistent
+    (a WebKit without the switch logs a warning and the app still opens);
     on Windows, where it can't be removed, `main_browser_args` leaves it no route
     (a dead proxy with loopback sent to it, no UDP around the proxy, no name resolution,
     with the dev server excepted only in a development run).
