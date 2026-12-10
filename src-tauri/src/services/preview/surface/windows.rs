@@ -55,8 +55,8 @@ const VK_F6: u32 = 0x75;
 
 /// The surface's browser arguments, in full (007 research.md §6): wry's defaults,
 /// the proxy (which also takes loopback, and is the layer that covers Edge's
-/// viewer frames, which the filter can't see) and WebRTC kept to the proxy
-/// (`proxy_args`).
+/// viewer frames, which the filter can't see), WebRTC kept to the proxy and
+/// no name resolved (`proxy_args`).
 /// `proxy_url` itself is not used, since wry would add it only to arguments
 /// nobody gave.
 fn browser_args(proxy_url: &Url) -> String {
@@ -372,6 +372,7 @@ mod tests {
         assert!(args.contains("--proxy-server=http://127.0.0.1:4242 "));
         assert!(args.contains("--proxy-bypass-list=<-loopback>"));
         assert!(args.contains("--webrtc-ip-handling-policy=disable_non_proxied_udp"));
+        assert!(args.contains("--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\""));
     }
 
     #[test]

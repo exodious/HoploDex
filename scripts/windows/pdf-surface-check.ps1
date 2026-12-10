@@ -50,6 +50,10 @@ if ($Mode -eq 'check') {
         '--scan', $env:LOCALAPPDATA, '--scan', $env:APPDATA, '--scan', $env:TEMP, '--scan', $S,
         '--skip', "$Root\src-tauri\target", '--skip', "$Root\node_modules", '--skip', $Out)
 }
+# Chromium's own log of what its web views do: the only view of the names it
+# looks up itself (the proxy sees none of those).
+$NetLog = "$S\netlog.json"
+$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = "--log-net-log=$NetLog"
 $exe = "$Root\src-tauri\target\debug\examples\pdf_surface_check.exe"
 $p = Start-Process -FilePath $exe -PassThru -NoNewWindow -RedirectStandardError "$Out\$Mode-windows.stderr.txt" `
     -ArgumentList (@($Mode, '--scratch', "$S\scratch", '--screenshot', "$Out\$Mode-windows.png") + $flags + $Rest)
@@ -60,6 +64,21 @@ $p.WaitForExit()
 $code = $p.ExitCode
 Get-Content "$Out\$Mode-windows.stderr.txt" | Set-Content $Log
 Remove-Item "$Out\$Mode-windows.stderr.txt"
+if ($Mode -eq 'check') {
+    # The log's first line numbers the event types; each later line is an event.
+    $type = [regex]::Match([string](Get-Content $NetLog -TotalCount 1 -ErrorAction SilentlyContinue),
+        '"DNS_TRANSACTION_QUERY":(\d+)').Groups[1].Value
+    $probes = @(Select-String -Path $NetLog -Pattern 'dns-leak-[a-z]+\.invalid|example\.com' -ErrorAction SilentlyContinue)
+    if (!$type -or !$probes) {
+        Add-Content $Log 'CHECK FAIL the network log has no trace of the probes: no lookup was judged'
+        $code = 4
+    }
+    $probes | Where-Object { $_.Line -match "`"type`":$type[,}]" } | ForEach-Object { $_.Matches[0].Value } |
+        Sort-Object -Unique | ForEach-Object {
+            Add-Content $Log "CHECK FAIL the web view looked up $_"
+            $code = 4
+        }
+}
 Add-Content $Log "exit $code"
 Get-Content $Log | Where-Object { $_ -match 'CHECK|^exit' -and $_ -notmatch 'protocol request|CHECK report|page-load' }
 Remove-Item -Recurse -Force $S -ErrorAction SilentlyContinue

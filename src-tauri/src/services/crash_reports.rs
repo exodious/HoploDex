@@ -13,13 +13,17 @@ pub use hoplodex_core::services::crash_reports::*;
 pub const WRY_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
 
 /// The switches that keep a web view's traffic on this computer (007
-/// research.md §6): all of it goes to `proxy` (`host:port`), loopback too, and
-/// WebRTC may use no UDP that goes around it.
+/// research.md §6): all of it goes to `proxy` (`host:port`), loopback too,
+/// WebRTC may use no UDP that goes around it, and no name resolves. The proxy
+/// alone doesn't stop WebRTC looking up the name of a STUN or TURN server or
+/// of a peer, which can carry data out.
 #[cfg(windows)]
 pub fn proxy_args(proxy: &str) -> String {
+    let host = proxy.rsplit_once(':').map_or(proxy, |(host, _)| host);
     format!(
         "--proxy-server=http://{proxy} --proxy-bypass-list=<-loopback> \
-         --webrtc-ip-handling-policy=disable_non_proxied_udp"
+         --webrtc-ip-handling-policy=disable_non_proxied_udp \
+         --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE {host}\""
     )
 }
 
@@ -27,23 +31,20 @@ pub fn proxy_args(proxy: &str) -> String {
 /// environment itself (its defaults and, since Tauri leaves autoplay on, the
 /// autoplay policy), and no way out (001 FR-021, SC-008). WebView2 can't
 /// remove WebRTC, and the CSP and the navigation filters don't see it, so the
-/// window's proxy is the discard port, where nothing answers, and no name
-/// resolves. The app's own origins are answered inside the web view, before
-/// either; only a development run's page, from `dev_url`, needs both.
+/// window's proxy is the discard port, where nothing answers. The app's own
+/// origins are answered inside the web view, before the proxy; only a
+/// development run's page, from `dev_url`, needs to reach its server.
 #[cfg(windows)]
 pub fn main_browser_args(dev_url: Option<&tauri::Url>) -> String {
     let mut proxy = proxy_args("127.0.0.1:9");
-    let mut resolver = "MAP * ~NOTFOUND".to_owned();
     if let Some((host, port)) =
         dev_url.and_then(|url| Some((url.host_str()?, url.port_or_known_default()?)))
     {
-        proxy = proxy.replace("<-loopback>", &format!("<-loopback>;{host}:{port}"));
-        resolver = format!("{resolver}, EXCLUDE {host}");
+        proxy = proxy
+            .replace("<-loopback>", &format!("<-loopback>;{host}:{port}"))
+            .replace("EXCLUDE 127.0.0.1", &format!("EXCLUDE 127.0.0.1, EXCLUDE {host}"));
     }
-    format!(
-        "{WRY_DEFAULT_ARGS} --autoplay-policy=no-user-gesture-required {proxy} \
-         --host-resolver-rules=\"{resolver}\""
-    )
+    format!("{WRY_DEFAULT_ARGS} --autoplay-policy=no-user-gesture-required {proxy}")
 }
 
 /// A WebView2 environment for the web view data folder `data_directory`, as
@@ -144,14 +145,14 @@ mod tests {
             "--proxy-server=http://127.0.0.1:9 ",
             "--proxy-bypass-list=<-loopback> ",
             "--webrtc-ip-handling-policy=disable_non_proxied_udp ",
-            "--host-resolver-rules=\"MAP * ~NOTFOUND\"",
+            "--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\"",
         ] {
             assert!(args.contains(switch), "{args}");
         }
         let dev = tauri::Url::parse("http://localhost:1420").unwrap();
         let args = main_browser_args(Some(&dev));
         assert!(args.contains("--proxy-bypass-list=<-loopback>;localhost:1420 "), "{args}");
-        assert!(args.contains("\"MAP * ~NOTFOUND, EXCLUDE localhost\""), "{args}");
+        assert!(args.contains("EXCLUDE 127.0.0.1, EXCLUDE localhost\""), "{args}");
     }
 
     /// The main window's environment is built in `setup()`, on a thread

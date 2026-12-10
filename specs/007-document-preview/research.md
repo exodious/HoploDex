@@ -431,6 +431,8 @@ artifacts.
   passed on Linux, macOS and Windows, so it stands and the owned-window
   fallback is not needed.
 
+  _Amended 2026-12-09: on Windows the arguments also resolve no name (`--host-resolver-rules`), since the proxy alone didn't stop WebRTC's lookups, and the main window gets the same switches or has WebRTC off ([startup and platform](../../docs/architecture/startup-and-platform.md), `crash_reports::proxy_args`)._
+
 ## 5. Keeping the surface unprivileged: the app ACL manifest
 
 - **Decision**: `build.rs` gives `tauri_build` an app manifest
