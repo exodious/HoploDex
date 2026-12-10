@@ -422,7 +422,7 @@ fn close_after(
             // is immediate, and was already announced.
             finish_immediately(session, machine, open);
             if let Some(new) = rebuilt.or(unwanted) {
-                rebuild::remove(&new);
+                services_rebuild::remove_copy(&new);
             }
             finish_closing(session);
             return Ok(outcome);

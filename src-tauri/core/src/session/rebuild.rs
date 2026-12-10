@@ -9,16 +9,14 @@
 //! as it was and the rebuild stays due. The key stays in memory until the
 //! close ends.
 
-use std::ffi::OsString;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 
 use serde_json::json;
 
 use crate::models::database::{ChooserNotice, OperationKind};
 use crate::services::backups;
-use crate::services::{disk_space, file_swap, rebuild, scratch, secure_delete};
+use crate::services::{disk_space, file_swap, rebuild, scratch};
 use crate::session::fingerprint::{FileFingerprint, FingerprintCheck};
 use crate::session::{OpenDatabase, Session};
 
@@ -41,7 +39,7 @@ fn failed(session: &Session, path: &Path, disk_nearly_full: bool) {
 /// Writes and checks the new copy, if a rebuild is due, leaving it attached to
 /// `open`'s connection as [`rebuild::COPY`]. `Ok(None)` when none is due, or
 /// none could be made, and the close goes on with the file as it is. `Err` is
-/// the copy a sleep or shutdown left, for the caller to [`remove`] once the
+/// the copy a sleep or shutdown left, for the caller to remove once the
 /// connection is closed, so that the key never waits on the overwrite.
 ///
 /// `backup_folder` is where the close's backup goes, when one is due: on the
@@ -143,7 +141,7 @@ pub(crate) fn prepare(
             if session.closing_immediately() {
                 unwanted = true;
             } else {
-                remove(&new);
+                rebuild::remove_copy(&new);
             }
         }
         prepared
@@ -170,7 +168,7 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
         emit(session, "replacing", 0, 0);
     }
     if !still_ours || session.abandons_rebuild() {
-        remove(new);
+        rebuild::remove_copy(new);
         if !session.abandons_rebuild() {
             failed(session, path, false);
         }
@@ -190,16 +188,4 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
             failed(session, path, false);
         }
     }
-}
-
-/// Removes an unfinished or unwanted copy, and its journal.
-pub(crate) fn remove(new: &Path) {
-    if let Err(err) = secure_delete::secure_delete_file(new)
-        && err.kind() != io::ErrorKind::NotFound
-    {
-        log::warn!("could not remove {}: {err}", crate::logging::place(new));
-    }
-    let mut journal = OsString::from(new);
-    journal.push("-journal");
-    let _ = fs::remove_file(journal);
 }

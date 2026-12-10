@@ -32,7 +32,7 @@ pub mod ops {
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step,
     };
-    use crate::services::rebuild;
+    use crate::services::rebuild::{self, remove_copy};
     use crate::services::sandbox::{Need, Reach};
     use crate::services::scratch;
     use crate::services::secure_delete::{self, WipeControl, Wiped};
@@ -453,18 +453,6 @@ pub mod ops {
         CommandError::from_io(err, || {
             CommandError::new("INTERNAL_ERROR", "The backup couldn't be copied.")
         })
-    }
-
-    /// Removes a restore's copy, and the journal checking it may leave.
-    fn remove_copy(new: &Path) {
-        if let Err(err) = secure_delete::secure_delete_file(new)
-            && err.kind() != io::ErrorKind::NotFound
-        {
-            log::warn!("could not remove {}: {err}", crate::logging::place(new));
-        }
-        let mut journal = new.as_os_str().to_owned();
-        journal.push("-journal");
-        let _ = fs::remove_file(journal);
     }
 
     fn restore_open(

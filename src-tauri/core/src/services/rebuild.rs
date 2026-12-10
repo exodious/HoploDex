@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ffi};
 
-use crate::services::disk_space;
+use crate::services::{disk_space, secure_delete};
 
 /// The schema name the copy is attached under.
 pub const COPY: &str = "fresh";
@@ -25,6 +25,18 @@ pub const COPY_C: &CStr = c"fresh";
 
 /// How often a rewrite's progress is read.
 const POLL_EVERY: Duration = Duration::from_millis(100);
+
+/// Removes a copy that isn't wanted, and the journal checking it may leave.
+pub fn remove_copy(new: &Path) {
+    if let Err(err) = secure_delete::secure_delete_file(new)
+        && err.kind() != io::ErrorKind::NotFound
+    {
+        log::warn!("could not remove {}: {err}", crate::logging::place(new));
+    }
+    let mut journal = new.as_os_str().to_owned();
+    journal.push("-journal");
+    let _ = fs::remove_file(journal);
+}
 
 /// Attaches the file at `copy` to `conn`. With no `KEY` clause SQLCipher keys
 /// it as the main database, salt included, so the backend needs no passphrase
