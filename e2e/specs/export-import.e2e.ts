@@ -350,8 +350,9 @@ describe("Issue #116 - Export dialog shifts up a few pixels after it appears", (
   ] as const) {
     it(`opens as tall as it stays once its counts arrive, for ${name} (#116)`, async () => {
       await search(term);
-      const { first, settled } = await dialogHeightWhenOpened(() =>
-        clickButton("Export", { settles: false }),
+      const { first, settled } = await dialogHeightWhenOpened(
+        () => clickButton("Export", { settles: false }),
+        { slow: "get_export_scope" },
       );
       expect(first).toBe(settled);
       await clickButton("Cancel");

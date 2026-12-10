@@ -135,6 +135,19 @@
   filter: blur(6px);
 }
 
+.hd-viewer--held {
+  position: relative;
+}
+
+/* Out of the flow, so the photo being read can't resize the held frame. */
+.hd-viewer--held .hd-viewer__image {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  height: 100%;
+  max-height: 100%;
+}
+
 .hd-viewer__nav {
   display: flex;
   gap: 6px;

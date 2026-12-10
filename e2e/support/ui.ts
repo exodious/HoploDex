@@ -135,6 +135,29 @@ export async function clickButton(text: string, { settles = true }: { settles?: 
   if (settles) await settle();
 }
 
+/** Holds back the next `times` calls of the command, or reads of the file,
+ * called `name`, by `ms`. */
+export async function holdBack(name: string, ms: number, times = 1) {
+  await browser.execute(
+    (name: string, ms: number, times: number) => {
+      // Commands go over `fetch` too, to the IPC protocol, under their names.
+      const real = window.fetch;
+      let left = times;
+      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = input instanceof Request ? input.url : String(input);
+        if (url.endsWith(`/${name}`)) {
+          if (--left === 0) window.fetch = real;
+          await new Promise((resolve) => window.setTimeout(resolve, ms));
+        }
+        return real.call(window, input, init);
+      };
+    },
+    name,
+    ms,
+    times,
+  );
+}
+
 /** Runs `open`, which opens a dialog without waiting for the app to settle
  * (`clickButton(…, { settles: false })`), and returns the dialog's layout
  * height in the first frame it could be seen and once the app is idle (#116,
@@ -147,34 +170,20 @@ export async function dialogHeightWhenOpened(
   { slow }: { slow?: string } = {},
 ): Promise<{ first: number; settled: number }> {
   const DIALOG = '[role="dialog"], [role="alertdialog"]';
-  await browser.execute(
-    (selector: string, name: string | null) => {
-      const w = window as unknown as { __firstDialogHeight?: number | null };
-      w.__firstDialogHeight = null;
-      const frame = () => {
-        const dialog = document.querySelector<HTMLElement>(selector);
-        if (dialog && Number(getComputedStyle(dialog).opacity) > 0) {
-          w.__firstDialogHeight = dialog.offsetHeight;
-          return;
-        }
-        requestAnimationFrame(frame);
-      };
+  await browser.execute((selector: string) => {
+    const w = window as unknown as { __firstDialogHeight?: number | null };
+    w.__firstDialogHeight = null;
+    const frame = () => {
+      const dialog = document.querySelector<HTMLElement>(selector);
+      if (dialog && Number(getComputedStyle(dialog).opacity) > 0) {
+        w.__firstDialogHeight = dialog.offsetHeight;
+        return;
+      }
       requestAnimationFrame(frame);
-      if (name === null) return;
-      // Commands go over `fetch` too, to the IPC protocol, under their names.
-      const real = window.fetch;
-      window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-        const url = input instanceof Request ? input.url : String(input);
-        if (url.endsWith(`/${name}`)) {
-          window.fetch = real;
-          await new Promise((resolve) => window.setTimeout(resolve, 150));
-        }
-        return real.call(window, input, init);
-      };
-    },
-    DIALOG,
-    slow ?? null,
-  );
+    };
+    requestAnimationFrame(frame);
+  }, DIALOG);
+  if (slow) await holdBack(slow, 150);
   await open();
   await browser.waitUntil(
     () =>

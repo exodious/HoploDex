@@ -312,6 +312,8 @@ function PhotoViewer({
   const [originalUrl, setOriginalUrl] = useState<string | null>(null);
   const [cantShow, setCantShow] = useState<string | null>(null);
   const [drawnUrl, setDrawnUrl] = useState<string | null>(null);
+  const viewerRef = useRef<HTMLDivElement>(null);
+  const [heldHeight, setHeldHeight] = useState<string | null>(null);
   const hasPrev = index > 0;
   const hasNext = index < photos.length - 1;
 
@@ -328,14 +330,22 @@ function PhotoViewer({
         setOriginalUrl(url);
       })
       .catch((e) => {
+        if (canceled) return;
+        setHeldHeight(null);
         // A photo with too many pixels is said so; any other failure leaves the thumbnail on screen.
-        if (!canceled && isTooLarge(e)) setCantShow(e.message);
+        if (isTooLarge(e)) setCantShow(e.message);
       });
     return () => {
       canceled = true;
       if (url) URL.revokeObjectURL(url);
     };
   }, [scope, photo.id, photo.mimeType]);
+
+  // The frame keeps its height until the next original is drawn (#400).
+  function show(next: number) {
+    if (viewerRef.current) setHeldHeight(getComputedStyle(viewerRef.current).height);
+    onIndexChange(next);
+  }
 
   return (
     <Dialog
@@ -352,14 +362,14 @@ function PhotoViewer({
               icon="chevronLeft"
               aria-label="Previous photo"
               disabled={!hasPrev}
-              onClick={() => onIndexChange(index - 1)}
+              onClick={() => show(index - 1)}
             />
             <Button
               size="sm"
               icon="chevronRight"
               aria-label="Next photo"
               disabled={!hasNext}
-              onClick={() => onIndexChange(index + 1)}
+              onClick={() => show(index + 1)}
             />
           </div>
           <Button variant="ghost" icon="trash" onClick={onDelete}>
@@ -377,10 +387,12 @@ function PhotoViewer({
       }
     >
       <div
-        className="hd-viewer"
+        ref={viewerRef}
+        className={heldHeight === null ? "hd-viewer" : "hd-viewer hd-viewer--held"}
+        style={heldHeight === null ? undefined : { height: heldHeight }}
         onKeyDown={(e) => {
-          if (e.key === "ArrowLeft" && hasPrev) onIndexChange(index - 1);
-          if (e.key === "ArrowRight" && hasNext) onIndexChange(index + 1);
+          if (e.key === "ArrowLeft" && hasPrev) show(index - 1);
+          if (e.key === "ArrowRight" && hasNext) show(index + 1);
         }}
       >
         <DialogLoading when={!cantShow && (!originalUrl || drawnUrl !== originalUrl)} />
@@ -393,7 +405,10 @@ function PhotoViewer({
           <img
             src={originalUrl ?? bytesToDataUrl(photo.thumbnailBytes, "image/jpeg")}
             alt={`Photo ${index + 1} of ${photos.length}`}
-            onLoad={() => setDrawnUrl(originalUrl)}
+            onLoad={() => {
+              setDrawnUrl(originalUrl);
+              if (originalUrl) setHeldHeight(null);
+            }}
             className={
               originalUrl ? "hd-viewer__image" : "hd-viewer__image hd-viewer__image--loading"
             }

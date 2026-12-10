@@ -95,9 +95,11 @@ grouping menu); `Combobox.tsx` is the shared suggestion list.
 A dialog is centered, so one that reads data after it opens grows and moves
 (#116, #400). Content that is still reading renders `DialogLoading`, which
 holds the shared dialog unseen (its entrance paused, in `components.css`) until
-the data is in, or for 400 ms. A dialog that reads before it can render its
-content opens through `useShownOnceLoaded` instead (its result is the dialog's
-`open`), as `ExportDialog`, `PolicyDeleteDialog`, `DeleteLocationDialog` and
+the data is in, or for 400 ms. The photo viewer, already on screen, instead
+holds its frame's height from Next or Previous until that original is drawn. A
+dialog that reads before it can render its content opens through
+`useShownOnceLoaded` instead (its result is the dialog's `open`), as
+`ExportDialog`, `PolicyDeleteDialog`, `DeleteLocationDialog` and
 `RestoreBackupDialog` do.
 
 `features/accessories/` holds the Accessories page, `AccessoryForm` and
