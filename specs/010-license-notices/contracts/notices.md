@@ -184,6 +184,9 @@ _Amended 2026-11-24: `program` also ends with `"commit"` (the build's 40-charact
   alternative has a text. An exception applies only to a version that ships no
   text of its own: another version of the same crate (`zune-core` 0.5 beside
   0.4) uses its own files.
+  _Amended 2026-12-09: only `zune-core` 0.5 is in the tree now, and neither
+  `zune` crate has an exception
+  ([`licenses/exceptions.json`](../../../licenses/exceptions.json))._
 - **The JSON is stable**: keys in the order above, two-space indented, a final
   newline. So two builds of the same commit for the same target are
   byte-identical, and a diff of two releases' files reads as the change in

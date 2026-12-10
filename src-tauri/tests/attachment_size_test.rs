@@ -61,13 +61,13 @@ const HUGE: u64 = 64 * 1024 * 1024 * 1024;
 
 #[test]
 fn a_photo_of_15_mib_is_added_and_one_byte_more_is_refused_before_it_is_read() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let owner = new_firearm(&db, "PS-1");
     let dir = tempfile::tempdir().unwrap();
 
     // At the limit, from a file; just under, as bytes from the file chooser.
     let at = sparse_file(dir.path(), "at.png", &sample_png_bytes(), MAX_PHOTO_BYTES);
-    photo_ops::add_photo_from_path(&db.conn, owner, &at, &Reach::Unconfined).unwrap();
+    support::add_dropped_photo(&mut db, owner, &at, &Reach::Unconfined).unwrap();
     let under = padded(&sample_png_bytes(), MAX_PHOTO_BYTES - 1);
     photo_ops::add_photo(&db.conn, owner, &under, "under.png").unwrap();
     assert_eq!(count(&db, "photos"), 2);
@@ -75,7 +75,7 @@ fn a_photo_of_15_mib_is_added_and_one_byte_more_is_refused_before_it_is_read() {
     // Just over: refused by its size, not its content, which is no PNG at all
     // (an all-zero file would otherwise fail its header check).
     let over = sparse_file(dir.path(), "over.png", b"", MAX_PHOTO_BYTES + 1);
-    let err = photo_ops::add_photo_from_path(&db.conn, owner, &over, &Reach::Unconfined)
+    let err = support::add_dropped_photo(&mut db, owner, &over, &Reach::Unconfined)
         .expect_err("a photo over 15 MiB is refused");
     assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
     assert_eq!(err.message, "A photo can be at most 15 MiB.");
@@ -86,7 +86,7 @@ fn a_photo_of_15_mib_is_added_and_one_byte_more_is_refused_before_it_is_read() {
     if cfg!(unix) {
         let huge = sparse_file(dir.path(), "huge.png", b"", HUGE);
         let err =
-            photo_ops::add_photo_from_path(&db.conn, owner, &huge, &Reach::Unconfined).unwrap_err();
+            support::add_dropped_photo(&mut db, owner, &huge, &Reach::Unconfined).unwrap_err();
         assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
     }
 
@@ -150,7 +150,7 @@ fn store_zero_document(db: &TestDb, owner: RecordRef, size: u64) {
 
 #[test]
 fn a_record_takes_attachments_up_to_1_gib_together_and_refuses_one_past_it() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let owner = new_firearm(&db, "TS-1");
     let other = new_firearm(&db, "TS-2");
     let photo = sample_png_bytes();
@@ -192,8 +192,7 @@ fn a_record_takes_attachments_up_to_1_gib_together_and_refuses_one_past_it() {
     assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
     let path = dir.path().join("b.png");
     std::fs::write(&path, &photo).unwrap();
-    let err =
-        photo_ops::add_photo_from_path(&db.conn, owner, &path, &Reach::Unconfined).unwrap_err();
+    let err = support::add_dropped_photo(&mut db, owner, &path, &Reach::Unconfined).unwrap_err();
     assert_eq!(err.code, "ATTACHMENT_TOO_LARGE");
     assert_eq!(count(&db, "photos"), 1);
     assert_eq!(count(&db, "document_attachments"), stored + 2);
@@ -419,15 +418,14 @@ fn a_document_whose_first_bytes_are_not_its_type_is_refused_and_nothing_is_store
 
 #[test]
 fn a_photo_takes_the_type_its_first_bytes_show_and_a_non_photo_is_refused() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let owner = new_firearm(&db, "HS-2");
     let dir = tempfile::tempdir().unwrap();
 
     // A PNG named as a JPEG is a PNG, dropped or sent.
     let path = dir.path().join("holster.jpg");
     std::fs::write(&path, sample_png_bytes()).unwrap();
-    let dropped =
-        photo_ops::add_photo_from_path(&db.conn, owner, &path, &Reach::Unconfined).unwrap();
+    let dropped = support::add_dropped_photo(&mut db, owner, &path, &Reach::Unconfined).unwrap();
     assert_eq!(dropped.mime_type, "image/png");
     assert_eq!(dropped.original_filename, "holster.jpg");
     let sent = photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "holster.jpg").unwrap();
@@ -436,8 +434,7 @@ fn a_photo_takes_the_type_its_first_bytes_show_and_a_non_photo_is_refused() {
     // A PDF under a photo's name is refused, and nothing is stored.
     let path = dir.path().join("photo.jpg");
     std::fs::write(&path, b"%PDF-1.4 a receipt").unwrap();
-    let err =
-        photo_ops::add_photo_from_path(&db.conn, owner, &path, &Reach::Unconfined).unwrap_err();
+    let err = support::add_dropped_photo(&mut db, owner, &path, &Reach::Unconfined).unwrap_err();
     assert_eq!(err.code, "VALIDATION_ERROR");
     assert_eq!(err.message, "photo.jpg isn't a JPEG or PNG photo.");
     let err =

@@ -217,8 +217,8 @@ generator strips.
   `licenses/texts/objc2/LICENSE-MIT.txt`). Say in `reason` when the text comes
   from a later commit than the checked version, as the `objc2` crates' does.
   For a choice, the notice is under the first allowed alternative that one of
-  the committed texts is a text of (the `zune` crates' repository holds only
-  Zlib's, so they are listed under Zlib).
+  the committed texts is a text of (`dispatch2` declares `Zlib OR Apache-2.0
+  OR MIT` and its committed text is MIT's, so it is listed under MIT).
 
   An exception applies only to a version that ships no text of its own. When
   the package or crate starts shipping one, or declares another license, the

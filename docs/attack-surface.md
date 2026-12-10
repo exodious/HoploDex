@@ -827,6 +827,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     A render helper answers a page with raw pixels:
     does the app check them against the request (`helper_handle.rs`'s `fits_the_request`) before it encodes them,
     and is that all it reads of them, from a render helper a hostile attachment took over too?
+  - The render helper hands a TIFF's JPEG strips to zune-jpeg, with every Extended XMP segment
+    under another name (`render_page`, `without_extended_xmp`), and refuses a strip or tile of more than
+    100 scans (`check_jpeg_scans`).
+    Does a crafted page end within the render limit, and is a render under way ever in the way of
+    a lock, sleep, shutdown or quit?
   - Is the text preview (`text.rs`'s `decode`) bounded by the document's admitted size,
     total over every byte it is given, and inert (control characters replaced),
     and is what it returns only ever shown as a React text child?
@@ -936,6 +941,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     with only the segments decoding needs, each exactly as long as it says (the other APPn and COM left out,
     since zune-jpeg reads some its own way), or a refusal.
     Is that bounded against decompression bombs and decoder bugs?
+    zune-jpeg is handed every Extended XMP segment under another name (`without_extended_xmp`),
+    and a decode runs without the session held (`add_photo_in_session`).
+    Does every decode end, and can any keep a lock, sleep, shutdown or quit from completing?
+    A JPEG of more than 100 scans is refused (`scan_count`, `MAX_JPEG_SCANS`):
+    can zune-jpeg be made to decode more scans than that counts?
+    Since no decode holds the session, are decodes still one at a time (`DECODING`), so their budgets don't add up
+    when a compromised web view calls `add_photo` or `add_photo_from_path` repeatedly?
     Can zune-jpeg read `baseline_copy`'s copy, or a JPEG of 64 megapixels or fewer, other than as that walk does,
     and allocate planes past the budget?
     Should decoding move into the render helper as TIFF did?

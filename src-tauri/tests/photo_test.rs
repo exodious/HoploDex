@@ -8,11 +8,12 @@ use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
+use hoplodex_lib::models::photo::generate_thumbnail;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::sandbox::Reach;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use support::{TestDb, sample_png_bytes};
+use support::{TestDb, jpeg_of_scans, sample_png_bytes};
 
 fn sample_firearm() -> FirearmInput {
     FirearmInput {
@@ -183,14 +184,14 @@ fn rejects_a_file_that_is_neither_jpeg_nor_png() {
 
 #[test]
 fn adds_a_photo_dropped_as_a_file_path() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Range Day.PNG");
     std::fs::write(&path, sample_png_bytes()).unwrap();
 
-    let photo = photo_ops::add_photo_from_path(
-        &db.conn,
+    let photo = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &path,
         &Reach::Unconfined,
@@ -209,14 +210,14 @@ fn adds_a_photo_dropped_as_a_file_path() {
 
 #[test]
 fn a_dropped_path_that_is_not_a_photo_is_rejected() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("receipt.pdf");
     std::fs::write(&path, b"%PDF-1.4").unwrap();
 
-    let err = photo_ops::add_photo_from_path(
-        &db.conn,
+    let err = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &path,
         &Reach::Unconfined,
@@ -228,12 +229,12 @@ fn a_dropped_path_that_is_not_a_photo_is_rejected() {
 
 #[test]
 fn a_dropped_path_that_no_longer_exists_is_reported() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
 
-    let err = photo_ops::add_photo_from_path(
-        &db.conn,
+    let err = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &dir.path().join("gone.png"),
         &Reach::Unconfined,
@@ -296,19 +297,15 @@ fn an_accessorys_first_photo_becomes_its_thumbnail() {
 
 #[test]
 fn an_accessory_photo_dropped_as_a_file_path_becomes_its_thumbnail() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let id = create_accessory(&db, "A-1");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Scope.PNG");
     std::fs::write(&path, sample_png_bytes()).unwrap();
 
-    let photo = photo_ops::add_photo_from_path(
-        &db.conn,
-        RecordRef::Accessory(id),
-        &path,
-        &Reach::Unconfined,
-    )
-    .unwrap();
+    let photo =
+        support::add_dropped_photo(&mut db, RecordRef::Accessory(id), &path, &Reach::Unconfined)
+            .unwrap();
 
     assert_eq!(photo.owner, RecordRef::Accessory(id));
     assert_eq!(photo.original_filename, "Scope.PNG");
@@ -479,7 +476,7 @@ fn fill_with_photos(db: &TestDb, owner: RecordRef) {
 
 #[test]
 fn a_firearm_with_50_photos_refuses_another_and_stores_nothing() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let owner = RecordRef::Firearm(firearm.id);
     fill_with_photos(&db, owner);
@@ -495,8 +492,7 @@ fn a_firearm_with_50_photos_refuses_another_and_stores_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("dropped.png");
     std::fs::write(&path, sample_png_bytes()).unwrap();
-    let err =
-        photo_ops::add_photo_from_path(&db.conn, owner, &path, &Reach::Unconfined).unwrap_err();
+    let err = support::add_dropped_photo(&mut db, owner, &path, &Reach::Unconfined).unwrap_err();
     assert_eq!(err.code, "ATTACHMENT_LIMIT_REACHED");
     assert_eq!(count(&db, "photos"), 50);
 }
@@ -903,4 +899,153 @@ fn ordinary_jpegs_are_added_and_shown_as_before() {
         .execute("UPDATE photos SET original_bytes = ?1 WHERE id = ?2", (&progressive, photo.id))
         .unwrap();
     assert_eq!(photo_ops::get_photo_original(&db.conn, photo.id).unwrap(), progressive);
+}
+
+/// code scanning alert untrusted-images/cwe-835/src-tauri/src/models/photo.rs#generate_thumbnail:
+/// a progressive JPEG whose closing `FF D9` is a restart marker `FF D0` looped
+/// forever in zune-jpeg 0.4. Its decode now returns, whatever it returns.
+#[test]
+fn a_progressive_jpeg_ending_in_a_restart_marker_does_not_hang() {
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
+    jpeg.extend([1; 64]);
+    // One 8 x 8 progressive gray frame, a DC table whose one code (`0`) is a
+    // difference of nothing, and a DC scan of that one bit.
+    jpeg.extend([0xFF, 0xC2, 0x00, 0x0B, 8, 0, 8, 0, 8, 1, 1, 0x11, 0]);
+    jpeg.extend([0xFF, 0xC4, 0x00, 0x14, 0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    jpeg.extend([0xFF, 0xDA, 0x00, 0x08, 1, 1, 0x00, 0, 0, 0, 0x7F, 0xFF, 0xD9]);
+
+    let decodes_in_time = |bytes: Vec<u8>| {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(generate_thumbnail("dc.jpg", &bytes).map(drop)));
+        wait.recv_timeout(std::time::Duration::from_secs(20)).expect("the decode returns")
+    };
+    decodes_in_time(jpeg.clone()).expect("the whole file decodes");
+    *jpeg.last_mut().unwrap() = 0xD0;
+    // Refused or shown as far as it got: only returning is the point.
+    let _ = decodes_in_time(jpeg);
+}
+
+/// A JPEG is decoded in at most 100 scans (the owner's decision, 2026-12-09):
+/// each can cost a pass, and zune-jpeg caps them for a progressive one only.
+#[test]
+fn a_jpeg_of_more_than_100_scans_is_refused_and_nothing_is_stored() {
+    let db = TestDb::new();
+    let owner = RecordRef::Firearm(
+        firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap().id,
+    );
+
+    let err =
+        photo_ops::add_photo(&db.conn, owner, &jpeg_of_scans(3, 101), "scans.jpg").unwrap_err();
+    assert_eq!(err.code, "VALIDATION_ERROR");
+    assert_eq!(err.message, "Could not decode the image file.");
+    assert!(photo_ops::list_photos(&db.conn, owner).unwrap().is_empty());
+
+    generate_thumbnail("scans.jpg", &jpeg_of_scans(3, 100)).expect("100 scans are read");
+}
+
+/// Ten scans, as ImageMagick writes a progressive JPEG (`-interlace Plane`).
+#[test]
+fn an_ordinary_progressive_jpeg_is_still_read() {
+    let jpeg: &[u8] = include_bytes!("fixtures/progressive.jpg");
+    generate_thumbnail("progressive.jpg", jpeg).expect("a progressive JPEG loads");
+}
+
+/// The scans are those of the picture: what follows its end (a motion photo's
+/// video, a second picture) isn't counted.
+#[test]
+fn what_follows_a_jpegs_end_is_not_counted_as_scans() {
+    let mut jpeg = jpeg_of_scans(3, 3);
+    jpeg.extend([0xFF, 0xDA].repeat(500));
+    generate_thumbnail("motion.jpg", &jpeg).expect("the trailer is no scan");
+}
+
+/// zune-jpeg passes over a restart marker between two segments by a length,
+/// so the end of picture after one here is inside what it skips: the scans
+/// past it still count.
+#[test]
+fn an_end_marker_zune_jpeg_skips_hides_no_scans() {
+    let mut jpeg = jpeg_of_scans(3, 101);
+    // After the first scan: an empty comment, then RST0 over an end marker.
+    let second_scan = jpeg.windows(2).enumerate().filter(|(_, w)| w == &[0xFF, 0xDA]).nth(1);
+    let at = second_scan.unwrap().0;
+    jpeg.splice(at..at, [0xFF, 0xFE, 0x00, 0x02, 0xFF, 0xD0, 0x00, 0x04, 0xFF, 0xD9]);
+
+    let err = generate_thumbnail("hidden.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
+}
+
+/// zune-jpeg reads an APP0 of length 6 one byte past its end, so it takes
+/// what follows differently than the segment lengths say: an end of picture
+/// found after one, before or after the first scan, hides no scans.
+#[test]
+fn scans_behind_an_app0_of_length_6_are_counted() {
+    const APP0: &[u8] = b"\xFF\xE0\x00\x06ABCD";
+    // Before the first scan, a scan and an end that are inside a comment to a
+    // reader that took the `FF` after the APP0.
+    let before = [APP0, b"\xFF\xDA\x00\x06\xFF\xFE\x00\x04\xFF\xD9"].concat();
+    // After it, an end of picture whose `FF` such a reader takes.
+    let after = [APP0, b"\xFF\xD9"].concat();
+    for (name, scan, inserted) in [("before", 0, before), ("after", 1, after)] {
+        let mut jpeg = jpeg_of_scans(3, 101);
+        let at = jpeg.windows(2).enumerate().filter(|(_, w)| w == &[0xFF, 0xDA]).nth(scan);
+        let at = at.unwrap().0;
+        jpeg.splice(at..at, inserted);
+
+        let err = generate_thumbnail("hidden.jpg", &jpeg).expect_err(name);
+        assert_eq!(err.message, "Could not decode the image file.", "{name}");
+    }
+}
+
+/// Over 64 megapixels the decoder is handed a copy without the APPn segments,
+/// so its scans are counted too: here an APP5 says it is `ht` bytes long, and
+/// where the Extended XMP name is spoiled it ends after 116, at a scan and an
+/// end of picture that would be all there is to count.
+#[test]
+fn a_large_jpegs_scans_are_counted_as_decoded() {
+    let mut picture = jpeg_of_scans(1, 101);
+    let frame = picture.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+    picture[frame + 5..frame + 9].copy_from_slice(&[0x20, 0x01, 0x20, 0x00]);
+    let first_scan = picture.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE5];
+    jpeg.extend(b"http://ns.adobe.com/xmp/extension/\0");
+    jpeg.resize(4 + 0x74, 0);
+    jpeg.extend(&picture[frame..first_scan + 10]);
+    jpeg.extend([0xFF, 0xD9]);
+    jpeg.resize(4 + usize::from(u16::from_be_bytes(*b"ht")), 0);
+    jpeg.extend(&picture[2..]);
+
+    let err = generate_thumbnail("large.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
+}
+
+/// A JPEG that is little but Extended XMP segments, which zune-jpeg 0.5 would
+/// go back over after each one (minutes at this size), is read at once: it
+/// never sees them.
+#[test]
+fn a_jpeg_full_of_extended_xmp_segments_is_read_at_once() {
+    let jpeg = support::full_of_extended_xmp(&crafted_jpeg(false, 0xC0, 16, 16, false), 8 << 20);
+
+    let started = std::time::Instant::now();
+    let _ = generate_thumbnail("xmp.jpg", &jpeg);
+    let took = started.elapsed();
+    assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+}
+
+/// The copy zune-jpeg reads differs from the photo where the name of an
+/// Extended XMP segment sits, even across a segment's length: the frame is
+/// still checked in the photo itself. Here an APP5 says it is `ht` (26,740)
+/// bytes long: after that many is a 128 megapixel frame, and in the spoiled
+/// copy (116 bytes) a small photo.
+#[test]
+fn a_segment_length_that_spells_the_xmp_name_is_still_judged_as_stored() {
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE5];
+    jpeg.extend(b"http://ns.adobe.com/xmp/extension/\0");
+    jpeg.resize(4 + 0x74, 0);
+    jpeg.extend(&crafted_jpeg(false, 0xC0, 16, 16, false)[2..]);
+    jpeg.resize(4 + usize::from(u16::from_be_bytes(*b"ht")), 0);
+    jpeg.extend(&crafted_jpeg(true, 0xC0, 16_000, 8_000, false)[2..]);
+
+    let err = generate_thumbnail("two.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
 }
