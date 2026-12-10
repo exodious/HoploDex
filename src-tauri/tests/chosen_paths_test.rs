@@ -124,6 +124,20 @@ impl World {
 /// the photo is not added.
 #[test]
 fn a_lock_completes_while_a_photo_is_being_decoded() {
+    // `DECODING` is the process's, and under `cargo test` another test's
+    // decode would end the wait below early: run alone in a child process.
+    const CHILD: &str = "HOPLODEX_TEST_DECODING_ALONE";
+    if std::env::var_os(CHILD).is_none() {
+        let name = "chosen_paths_test::a_lock_completes_while_a_photo_is_being_decoded";
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
     let world = World::new();
     // Flat, so it is small on disk; 64 million pixels take far longer to
     // decode and shrink than the lock below takes to get the session.
