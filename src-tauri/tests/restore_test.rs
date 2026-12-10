@@ -28,6 +28,7 @@ use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::sandbox::Reach;
+use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::scoped::Target;
 use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use rusqlite::Connection;
@@ -721,6 +722,7 @@ fn issue_62_a_recent_entry_located_onto_another_file_does_not_authorize_it() {
     fs::write(&stranger, b"precious").unwrap();
     // The web view re-points Mine's entry, cached id and folder included,
     // at a file of its choosing.
+    world.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, stranger.clone()).unwrap();
     databases::locate_database(
         &world.session,
         &world.machine,
@@ -746,6 +748,7 @@ fn issue_62_a_located_database_is_restorable_once_it_has_opened_there() {
     world.close();
     let moved = world.dir.path().join("Moved.hoplodex");
     fs::rename(world.path(), &moved).unwrap();
+    world.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, moved.clone()).unwrap();
     databases::locate_database(
         &world.session,
         &world.machine,
@@ -1301,6 +1304,7 @@ fn check_backup_with_a_database_path_applies_the_damaged_restores_authorization(
     assert!(outside.field_errors.unwrap().contains_key("backupPath"));
 
     // An entry the web view re-located is refused until it has opened there.
+    world.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, stranger.clone()).unwrap();
     databases::locate_database(
         &world.session,
         &world.machine,

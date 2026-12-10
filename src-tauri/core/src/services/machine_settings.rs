@@ -80,6 +80,19 @@ pub struct RecentEntry {
     /// damaged restore won't replace it (SECURITY: issue #62).
     #[serde(default)]
     pub located: bool,
+    /// Set with `located` when the user picked the new path in the file
+    /// chooser Rust opened. Versions before this took a path the page named.
+    #[serde(default)]
+    pub picked: bool,
+}
+
+impl RecentEntry {
+    /// Whether the page may have named `path`, so nothing looks it up: a
+    /// look-up can contact a host named in the path (code scanning alert
+    /// paths/cwe-73/src-tauri/src/session/grants.rs#is_server_or_device).
+    pub fn may_be_page_named(&self) -> bool {
+        self.located && !self.picked
+    }
 }
 
 /// The backups this computer made of the database `database_id` at
@@ -438,6 +451,7 @@ impl MachineSettings {
                     passphrase_saved,
                     left_modified_at: None,
                     located: false,
+                    picked: false,
                 },
             );
         });
@@ -469,6 +483,7 @@ impl MachineSettings {
                     passphrase_saved: false,
                     left_modified_at: None,
                     located: false,
+                    picked: false,
                 },
             );
         });
@@ -569,6 +584,12 @@ impl MachineSettings {
         self.lock().recent_databases.iter().find(|entry| entry.path == path).cloned()
     }
 
+    /// [`recent_entry`](Self::recent_entry), for a path the page names: only
+    /// one that may be looked up.
+    pub fn listed_entry(&self, path: &Path) -> Option<RecentEntry> {
+        self.recent_entry(path).filter(|entry| !entry.may_be_page_named())
+    }
+
     /// Removes `path` from the recent list, returning the entry that was
     /// there. The database file is never touched (003 FR-012).
     pub fn remove_recent(&self, path: &Path) -> Option<RecentEntry> {
@@ -608,8 +629,8 @@ impl MachineSettings {
         });
     }
 
-    /// Points the recent entry for `path` at `new_path`, where the user found
-    /// the file, keeping everything else about it but the time it was left
+    /// Points the recent entry for `path` at `new_path`, which the user picked
+    /// as where the file is, keeping everything else about it but the time it was left
     /// (003 FR-012, FR-040), and marks it `located` until it next opens. An entry
     /// already at `new_path` is merged away, since entries are identified by
     /// path. `None` when `path` isn't in the list.
@@ -625,6 +646,7 @@ impl MachineSettings {
             // The file found may be a copy, with a time of its own.
             entry.left_modified_at = None;
             entry.located = true;
+            entry.picked = true;
             file.recent_databases.retain(|other| other.path != new_path);
             let index = index.min(file.recent_databases.len());
             file.recent_databases.insert(index, entry.clone());

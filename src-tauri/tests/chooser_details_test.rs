@@ -16,7 +16,8 @@ use hoplodex_lib::models::database::{BackupSummary, CloseReason, RecentDatabase}
 use hoplodex_lib::services::backups;
 use hoplodex_lib::services::machine_settings::{self, MachineSettings};
 use hoplodex_lib::services::sandbox::Reach;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::grants::PickKind;
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use support::{other_machine, passphrase, test_session};
 use tempfile::TempDir;
 
@@ -190,6 +191,7 @@ fn a_located_file_starts_with_the_time_unknown() {
     let found = world.dir.path().join("found.hoplodex");
     fs::rename(world.path(), &found).unwrap();
 
+    world.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, found.clone()).unwrap();
     ops::locate_database(
         &world.session,
         &world.machine,

@@ -40,7 +40,7 @@ pub mod ops {
     };
     use crate::services::review_dates::ReviewPeriods;
     use crate::services::sandbox::{Need, Reach};
-    use crate::session::grants::{PickKind, is_server_or_device, not_a_local_path, not_picked};
+    use crate::session::grants::{PickKind, not_picked};
     use crate::session::operations::Operations;
     use crate::session::scoped::Target;
     use crate::session::{OpenDatabase, Session, SessionId};
@@ -66,9 +66,11 @@ pub mod ops {
     /// the file, so the row says so instead of "not found"), and otherwise with
     /// its backups and whether it changed after this computer left it
     /// (003 FR-040). Only file names and times are read: nothing is decrypted.
+    /// A path the page may have named is shown unavailable, without a look.
     fn recent_database(entry: RecentEntry, reach: &Reach) -> RecentDatabase {
-        let out_of_reach = reach.check(&entry.path, Need::DatabaseFolder).is_err();
-        let available = !out_of_reach && entry.path.is_file();
+        let unlooked = entry.may_be_page_named();
+        let out_of_reach = !unlooked && reach.check(&entry.path, Need::DatabaseFolder).is_err();
+        let available = !unlooked && !out_of_reach && entry.path.is_file();
         let backups = match (&entry.database_id, &entry.backup_folder) {
             (Some(id), Some(folder)) if available => backup_summary(&entry.path, folder, id),
             _ => None,
@@ -452,7 +454,7 @@ pub mod ops {
         remember: bool,
         take_over: bool,
     ) -> Result<DatabaseStatus, CommandError> {
-        let picked = picked_server_path(session, machine, path)?;
+        let picked = picked_unlisted_path(session, machine, path)?;
         let located = machine.recent_entry(Path::new(path)).is_some_and(|entry| entry.located);
         let result = if use_saved && !take_over && !located {
             open_database(session, machine, path, Unlock::Saved, false, session.reach())
@@ -467,34 +469,31 @@ pub mod ops {
         result
     }
 
-    /// Lets a database path the page names through unless it names a server
-    /// or a device: such a path is taken only from the recent list, which Rust
-    /// keeps, or as the user's own pick in `choose_database_file`, which this
-    /// takes (and returns the token of, to put back if the open fails). The
-    /// refusal comes before anything looks at the path.
-    fn picked_server_path(
+    /// Lets a database path the page names through only when Rust holds it:
+    /// on the recent list, or as the user's own pick in `choose_database_file`,
+    /// which this takes (and returns the token of, to put back if the open
+    /// fails). The refusal comes before anything looks at the path.
+    fn picked_unlisted_path(
         session: &Session,
         machine: &MachineSettings,
         path: &str,
     ) -> Result<Option<String>, CommandError> {
-        if known_location(machine, path).is_ok() {
+        if machine.listed_entry(Path::new(path)).is_some() {
             return Ok(None);
         }
-        session
-            .take_pick_at(SessionId::NONE, PickKind::DatabaseFile, Path::new(path))
-            .map(Some)
-            .map_err(|_| not_a_local_path())
+        session.take_pick_at(SessionId::NONE, PickKind::DatabaseFile, Path::new(path)).map(Some)
     }
 
-    /// Refuses a database path the page names that names a server or a
-    /// device (`\\server\share`, `\\?\`, `\\.\`, `\??\`) unless it is on the
-    /// recent list, which takes such a path only from the user's own pick.
+    /// Refuses a database path the page names that isn't on the recent list.
     pub fn known_location(machine: &MachineSettings, path: &str) -> Result<(), CommandError> {
-        let path = Path::new(path);
-        if !is_server_or_device(path) || machine.recent_entry(path).is_some() {
+        if machine.listed_entry(Path::new(path)).is_some() {
             return Ok(());
         }
-        Err(not_a_local_path())
+        Err(CommandError::validation(
+            "That database isn't in the recent list.",
+            [("databasePath".to_owned(), "That database isn't in the recent list.".to_owned())]
+                .into(),
+        ))
     }
 
     /// [`create_database_typed`] in the folder the user picked in
@@ -849,10 +848,9 @@ pub mod ops {
     }
 
     /// Points an unavailable recent entry at where the user found its file
-    /// (003 FR-012), keeping everything else about it. A `new_path` that names
-    /// a server or a device is taken only as the user's own pick in
-    /// `choose_database_file`, which this takes, and is refused before
-    /// anything looks at it otherwise.
+    /// (003 FR-012), keeping everything else about it. `new_path` is taken
+    /// only as the user's own pick in `choose_database_file`, which this
+    /// takes, and is refused before anything looks at it otherwise.
     pub fn locate_database(
         session: &Session,
         machine: &MachineSettings,
@@ -861,11 +859,7 @@ pub mod ops {
         reach: &Reach,
     ) -> Result<RecentDatabase, CommandError> {
         let new_path = Path::new(new_path);
-        if is_server_or_device(new_path) {
-            session
-                .take_pick_at(SessionId::NONE, PickKind::DatabaseFile, new_path)
-                .map_err(|_| not_a_local_path())?;
-        }
+        session.take_pick_at(SessionId::NONE, PickKind::DatabaseFile, new_path)?;
         let new_path = reach.check(new_path, Need::DatabaseFolder)?;
         machine
             .locate_recent(Path::new(path), &new_path)

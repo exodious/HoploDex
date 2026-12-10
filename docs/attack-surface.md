@@ -297,13 +297,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## paths: filesystem locations from the web view
 
-- **Code:** `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/import_export.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/file_swap.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/attachments.rs`; `src-tauri/core/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/core/src/session/grants.rs`; `src-tauri/core/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/core/src/services/chooser.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/core/src/services/consent.rs` (`ConsentRequest::NetworkExport`); `src-tauri/src/services/consent.rs` (`DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/core/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`
+- **Code:** `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/import_export.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/file_swap.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/attachments.rs`; `src-tauri/core/src/services/machine_settings.rs` (`listed_entry`, `may_be_page_named`); `src-tauri/core/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/core/src/session/grants.rs`; `src-tauri/core/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/core/src/services/chooser.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/core/src/services/consent.rs` (`ConsentRequest::NetworkExport`); `src-tauri/src/services/consent.rs` (`DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/core/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`
 - **Ask:**
   - Does "Choose a database file…" in the Import dialog (032,
     `choose_import_database_file`) open the OS's chooser from Rust
     (`PickKind::ImportDatabase`) and hold the pick under the session and its kind,
     so `open_import_source` reads no file but one in this computer's recent list
-    (which `locate_database` can re-point at another local file,
+    (which `locate_database` can re-point only at a file the user picked,
     so a re-located entry's saved passphrase is never tried) or the user's own pick,
     taken once and put back after a refused open, and is a pick of another session or kind,
     or any other path, `NOT_FOUND`?
@@ -354,55 +354,25 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     on Windows the script refuses when HoploDex's settings folder exists for the user and deletes only one it made?
     Is no drop recorded until the refusal is installed, on every OS,
     so a refusal that can't be installed leaves files to the button rather than drops unfiltered?
-  - A location the page names that names a server or a device (`grants::is_server_or_device`:
-    `\\server\share`, `\\?\`, `\\.\`, `\??\` and their forward-slash spellings,
-    and on macOS and Linux a path under the automounter's `/net`, or macOS's `/Network` (also under the data volume,
-    `/System/Volumes/Data`), or under an automount map that mounts by name,
-    read from the mount table at each check (`mounts_by_name`; Linux:
-    `/proc/self/mountinfo`'s autofs mounts marked `indirect`, such as `/smb` or a wildcard map,
-    every `afs` mount (kAFS and OpenAFS, whose dynamic root looks a cell up through DNS by the name looked up;
-    the table doesn't say whether the root is dynamic),
-    and FUSE mounts whose subtype is a by-name automounter (`FUSE_BY_NAME`:
-    `fuse.afuse`, `fuse.smbnetfs`), while `direct` maps, `x-systemd.automount`,
-    mounted shares and every other FUSE mount (the document portal's `fuse.portal`, sshfs, rclone, gocryptfs,
-    Cryptomator) stay allowed; macOS:
-    `getfsstat` with `MNT_NOWAIT`, every autofs map but `-static`, the fstab entries',
-    since the list can't tell an indirect map from a direct one,
-    so an administrator's direct map is refused for a page-named path too, every `afs` mount, and a macFUSE (`macfuse`,
-    `osxfuse`) mount whose source is FUSE's default there,
-    a `FUSE_BY_NAME` program's name alone or followed by `@` and the device (`afuse@macfuse0`);
-    a map is told by its spelling before the walk looks it up,
-    and by the device its own folder is on once the walk looks at it,
-    so a spelling the volume folds differently is told too;
-    a table that can't be read leaves only `/net` and `/Network`),
-    judged both as written with `.` and `..` taken out and as the system looks it up,
-    following its links (`/proc/self/root`, `/Volumes/Macintosh HD`) without looking inside the automounted folder,
-    the folder it sits in told by its device and inode as well as its spelling, on macOS ignoring case,
-    on macOS a path through the root's `/.vol`, `/.nofollow` or `/.resolve`,
-    and on Linux a link under another process's `/proc/<pid>/`,
-    which the system follows to a folder that may be in another mount namespace;
-    a path at or past `PATH_MAX`, which the system can't look up but a name made from it could,
-    is refused without a walk) is taken only from what Rust holds:
-    the recent list (`databases::ops::known_location`), which takes such a path only from a pick,
-    a `choose_database_file` pick for `open_database` and `locate_database`'s `newPath`, or,
-    for `check_backup`'s `backupPath`, the database's own backup folder;
+  - A database or backup path the page names is looked up only when Rust already holds it,
+    since a look-up can contact a host named in the path (a server share, `/net`, an automounter, AFS),
+    and no check of the path's spelling or of the mount table can tell them all:
+    the recent list (`databases::ops::known_location`, `MachineSettings::listed_entry`),
+    a `choose_database_file` pick for `open_database` and for every `locate_database` `newPath`,
+    and the database's own backup folder for `check_backup`'s `backupPath`;
     `open_restore_source` (031) takes a path only from a file directly in that folder or a `PickKind::BackupFile` pick,
     and `open_import_source` (032) only from this computer's recent list or a `PickKind::ImportDatabase` pick,
     so no other path reaches `Reach::check`.
-    Which commands apply it, or hold the path another way (`open_database`, `locate_database`, `list_backups`,
-    `check_backup`, `restore_backup`, `open_restore_source`, `open_import_source`),
+    A recent entry that was re-located by a version that took a path the page named
+    (`located` without `picked`, `RecentEntry::may_be_page_named`) is listed as unavailable without a look,
+    and is no source for `known_location` or `open_import_source`, until the user picks it again.
+    Which commands apply this (`open_database`, `locate_database`, `list_backups`,
+    `check_backup`, `restore_backup`, `open_restore_source`, `open_import_source`, `get_chooser_state`),
+    does any command or launch step look up a recent entry's path without `may_be_page_named`,
     and does any other command take a location the page names?
-    Is the refusal made before anything but the check's own lookups looks at the path,
-    so no name is resolved and no server is reached?
-    On macOS and Linux the check reads each name of a page-named path with `lstat`,
-    and each link with `readlink` (`looks_up_automount`), up to `MAX_LINKS`, never a name inside an automounted folder:
-    can those lookups reach a server themselves (a direct automount point,
-    such as a direct autofs map or a systemd `x-systemd.automount`, an indirect map the mount table doesn't list,
-    or a network or FUSE mount already on the path),
-    can reading the mount table look inside a mounted folder or ask a server, hang,
-    or let the page tell from the answer whether a file or link exists?
-    Does the spelling check miss a form Windows treats as a server or device path,
-    or a spelling macOS or Linux resolves into an automounted folder?
+    Is the refusal made by comparing what Rust holds with what the page sent,
+    before anything looks at the path, so no name is resolved and no server is reached?
+    Can the page get a path onto the recent list, or into the pick store, that the user didn't choose?
   - A spreadsheet export to a folder that may be on another computer (a blank import spreadsheet,
     which holds nothing of the collection, asks nothing; 015 FR-008;
     nor does an export to a new database, which writes only an encrypted file, 037) (`disk_space::is_on_network`:
@@ -1208,7 +1178,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## unsafe-ffi: unsafe Rust and platform FFI
 
-- **Code:** (every backend file with `unsafe`) `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/core/src/db/cipher.rs`; `src-tauri/core/src/db/raw_file.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/core/src/services/disk_space.rs`; `src-tauri/core/src/services/helper/confine.rs`; `src-tauri/core/src/services/helper/job.rs`; `src-tauri/core/src/services/preview/helper.rs`; `src-tauri/core/src/services/sandbox.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/core/src/session/grants.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/drops/linux.rs`; `src-tauri/src/drops/macos.rs`; `src-tauri/src/drops/windows.rs`; `src-tauri/src/pinch.rs`; `src-tauri/src/platform/core_dumps.rs`; `src-tauri/src/platform/macos.rs`; `src-tauri/src/platform/windows.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/passphrase_dialog/native/appkit.rs`; `src-tauri/src/services/passphrase_dialog/native/gtk.rs`; `src-tauri/src/services/passphrase_dialog/native/win32.rs`; `src-tauri/src/services/preview/availability.rs`; `src-tauri/src/services/preview/sandbox_probe.rs`; `src-tauri/src/services/preview/surface/linux.rs`; `src-tauri/src/services/preview/surface/macos.rs`; `src-tauri/src/services/preview/surface/windows.rs`; `src-tauri/src/window_controls/macos.rs`; `src-tauri/src/window_controls/windows.rs`
+- **Code:** (every backend file with `unsafe`) `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/core/src/db/cipher.rs`; `src-tauri/core/src/db/raw_file.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/core/src/services/disk_space.rs`; `src-tauri/core/src/services/helper/confine.rs`; `src-tauri/core/src/services/helper/job.rs`; `src-tauri/core/src/services/preview/helper.rs`; `src-tauri/core/src/services/sandbox.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/src/drops/linux.rs`; `src-tauri/src/drops/macos.rs`; `src-tauri/src/drops/windows.rs`; `src-tauri/src/pinch.rs`; `src-tauri/src/platform/core_dumps.rs`; `src-tauri/src/platform/macos.rs`; `src-tauri/src/platform/windows.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/passphrase_dialog/native/appkit.rs`; `src-tauri/src/services/passphrase_dialog/native/gtk.rs`; `src-tauri/src/services/passphrase_dialog/native/win32.rs`; `src-tauri/src/services/preview/availability.rs`; `src-tauri/src/services/preview/sandbox_probe.rs`; `src-tauri/src/services/preview/surface/linux.rs`; `src-tauri/src/services/preview/surface/macos.rs`; `src-tauri/src/services/preview/surface/windows.rs`; `src-tauri/src/window_controls/macos.rs`; `src-tauri/src/window_controls/windows.rs`
 - **Ask:**
   - Does each `unsafe` block's `SAFETY` comment hold?
     Does the global allocator (`allocator.rs`) only pass `System` the caller's layout,
@@ -1233,12 +1203,6 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and can a value another process planted (any heap word that points into the image) pass `ours`?
   - Does `disk_space::on_network` pass `statfs` (Linux, macOS) a NUL-terminated path and read the struct only after a 0,
     and `GetDriveTypeW` (Windows) a NUL-terminated root that outlives the call?
-  - Does `grants::read_mounts_by_name` (macOS) pass `getfsstat` a size in bytes no larger than its `Vec`'s capacity,
-    set the length only after a count of 0 or more, to at most that capacity,
-    and read each `statfs` name field only up to its NUL or the field's end?
-    Does its `transmute` of `libc::fsid_t` to `[i32; 2]` match that type's size and layout on every macOS target the app builds for,
-    and is the first value the `st_dev` of files on that mount,
-    as its `SAFETY` comment says and `on_map_by_name` relies on?
   - Is `set_var` called only before any thread starts?
 
 ## build-ci: what can change what ships, or the repository
