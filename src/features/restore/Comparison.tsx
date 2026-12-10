@@ -96,9 +96,13 @@ export function Comparison({
             </Button>
           </div>
           <table className="hd-table hd-restore-table">
+            <colgroup>
+              <col className="hd-col--select" />
+              <col span={3} />
+            </colgroup>
             <thead>
               <tr>
-                <th scope="col">
+                <th scope="col" className="hd-col--select">
                   <span className="hd-sr-only">Restore</span>
                 </th>
                 <th scope="col">Field</th>
@@ -109,7 +113,7 @@ export function Comparison({
             <tbody>
               {rows.map((row) => (
                 <tr key={row.key}>
-                  <td>
+                  <td className="hd-col--select">
                     <Checkbox
                       hideLabel
                       label={`Restore ${row.label}`}
