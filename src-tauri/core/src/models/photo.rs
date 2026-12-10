@@ -95,9 +95,6 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     if jpeg && jpeg_frame(original_bytes) != Some((width, height)) {
         return Err(undecodable());
     }
-    if jpeg && scan_count(&readable) > MAX_JPEG_SCANS {
-        return Err(undecodable());
-    }
     let pixels = u64::from(width) * u64::from(height);
     if pixels > MAX_PHOTO_PIXELS {
         return Err(too_large());
@@ -105,6 +102,10 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     if jpeg && pixels > MAX_PLANAR_JPEG_PIXELS {
         copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
         bytes = &copy;
+    }
+    // The photo's own, and what is decoded: either may differ from the other.
+    if jpeg && scan_count(original_bytes).max(scan_count(bytes)) > MAX_JPEG_SCANS {
+        return Err(undecodable());
     }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PHOTO_SIDE);
@@ -142,9 +143,8 @@ pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {
 
 /// How many scans zune-jpeg may find in `jpeg`: every `FF DA` up to the end of
 /// its picture, so that none it decodes is missed. What follows that end (a
-/// motion photo's video, a second picture) is not counted. Past the first
-/// scan, a segment zune-jpeg might not pass over as this does leaves the whole
-/// file counted.
+/// motion photo's video, a second picture) is not counted. A segment zune-jpeg
+/// might not pass over as this does leaves the whole file counted.
 pub(crate) fn scan_count(jpeg: &[u8]) -> usize {
     let (mut at, mut end) = (2, jpeg.len());
     // Whether a scan has begun, and whether this is its data.
@@ -165,13 +165,14 @@ pub(crate) fn scan_count(jpeg: &[u8]) -> usize {
                 // zune-jpeg passes over these by their length wherever they
                 // are, and over any other before the first scan.
                 let sized = matches!(marker, 0xC4 | 0xDA | 0xDB | 0xDD | 0xE0..=0xEF | 0xFE);
-                if scanned && !sized {
+                let length =
+                    jpeg.get(at + 2..at + 4).map_or(0, |l| u16::from_be_bytes([l[0], l[1]]));
+                // It reads an APP0 of length 6 one byte past its end.
+                if (scanned && !sized) || (marker == 0xE0 && length == 6) {
                     break;
                 }
                 in_scan = marker == 0xDA;
                 scanned |= in_scan;
-                let length =
-                    jpeg.get(at + 2..at + 4).map_or(0, |l| u16::from_be_bytes([l[0], l[1]]));
                 at += 2 + usize::from(length);
             }
         }

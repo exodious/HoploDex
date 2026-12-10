@@ -974,6 +974,51 @@ fn an_end_marker_zune_jpeg_skips_hides_no_scans() {
     assert_eq!(err.message, "Could not decode the image file.");
 }
 
+/// zune-jpeg reads an APP0 of length 6 one byte past its end, so it takes
+/// what follows differently than the segment lengths say: an end of picture
+/// found after one, before or after the first scan, hides no scans.
+#[test]
+fn scans_behind_an_app0_of_length_6_are_counted() {
+    const APP0: &[u8] = b"\xFF\xE0\x00\x06ABCD";
+    // Before the first scan, a scan and an end that are inside a comment to a
+    // reader that took the `FF` after the APP0.
+    let before = [APP0, b"\xFF\xDA\x00\x06\xFF\xFE\x00\x04\xFF\xD9"].concat();
+    // After it, an end of picture whose `FF` such a reader takes.
+    let after = [APP0, b"\xFF\xD9"].concat();
+    for (name, scan, inserted) in [("before", 0, before), ("after", 1, after)] {
+        let mut jpeg = jpeg_of_scans(3, 101);
+        let at = jpeg.windows(2).enumerate().filter(|(_, w)| w == &[0xFF, 0xDA]).nth(scan);
+        let at = at.unwrap().0;
+        jpeg.splice(at..at, inserted);
+
+        let err = generate_thumbnail("hidden.jpg", &jpeg).expect_err(name);
+        assert_eq!(err.message, "Could not decode the image file.", "{name}");
+    }
+}
+
+/// Over 64 megapixels the decoder is handed a copy without the APPn segments,
+/// so its scans are counted too: here an APP5 says it is `ht` bytes long, and
+/// where the Extended XMP name is spoiled it ends after 116, at a scan and an
+/// end of picture that would be all there is to count.
+#[test]
+fn a_large_jpegs_scans_are_counted_as_decoded() {
+    let mut picture = jpeg_of_scans(1, 101);
+    let frame = picture.windows(2).position(|w| w == [0xFF, 0xC0]).unwrap();
+    picture[frame + 5..frame + 9].copy_from_slice(&[0x20, 0x01, 0x20, 0x00]);
+    let first_scan = picture.windows(2).position(|w| w == [0xFF, 0xDA]).unwrap();
+
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE5];
+    jpeg.extend(b"http://ns.adobe.com/xmp/extension/\0");
+    jpeg.resize(4 + 0x74, 0);
+    jpeg.extend(&picture[frame..first_scan + 10]);
+    jpeg.extend([0xFF, 0xD9]);
+    jpeg.resize(4 + usize::from(u16::from_be_bytes(*b"ht")), 0);
+    jpeg.extend(&picture[2..]);
+
+    let err = generate_thumbnail("large.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
+}
+
 /// A JPEG that is little but Extended XMP segments, which zune-jpeg 0.5 would
 /// go back over after each one (minutes at this size), is read at once: it
 /// never sees them.
