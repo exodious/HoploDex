@@ -431,8 +431,6 @@ artifacts.
   passed on Linux, macOS and Windows, so it stands and the owned-window
   fallback is not needed.
 
-  _Amended 2026-12-09: on Windows the arguments also resolve no name (`--host-resolver-rules`), since the proxy alone didn't stop WebRTC's lookups, and the main window gets the same switches or has WebRTC off ([startup and platform](../../docs/architecture/startup-and-platform.md), `crash_reports::proxy_args`)._
-
 ## 5. Keeping the surface unprivileged: the app ACL manifest
 
 - **Decision**: `build.rs` gives `tauri_build` an app manifest
@@ -475,6 +473,8 @@ artifacts.
   | Proxy to the **tripwire**, a port HoploDex holds | `proxy_url`; loopback goes through it (wry's empty bypass list) | `proxy_url` (Tauri's `macos-proxy` feature); loopback **bypasses** it, so the filter is the layer that matters | browser arguments `--proxy-server=…` and `--proxy-bypass-list=<-loopback>`: **the layer that covers Edge's viewer frames**, which the filter can't see |
   | WebRTC | off by default and absent; set off explicitly | off through WebKit SPI (`-[WKPreferences _setPeerConnectionEnabled:]`), checked at startup (§7) | `--webrtc-ip-handling-policy=disable_non_proxied_udp` |
   | Navigation | `on_navigation` allows only the surface's current URL, `about:blank`, and on Linux `webkit-pdfjs-viewer:`; `on_new_window` denies | same | same |
+
+  _Amended 2026-12-09: on Windows the arguments also resolve no name (`--host-resolver-rules`), since the proxy alone didn't stop WebRTC's lookups, and the main window gets the same switches or has WebRTC off ([startup and platform](../../docs/architecture/startup-and-platform.md), `crash_reports::proxy_args`)._
 
   _Amended 2026-10-09 (#73): the table is the PDF surface's. The main
   window now has a native navigation allowlist of its own
