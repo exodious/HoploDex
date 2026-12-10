@@ -530,6 +530,46 @@ fn a_stop_saves_nothing() {
     assert_eq!(count(&world, "firearms"), 0);
 }
 
+// 003 FR-037, 032 FR-016: a check stops between a record's photos too, and
+// says it was the check that stopped.
+#[test]
+fn a_check_stops_within_a_record() {
+    use hoplodex_lib::services::import_db::apply::{RunMode, run};
+
+    let world = World::new();
+    let other = Other::make(&world, "Two", &other_passphrase(), |conn| {
+        let id = seed::firearm(conn, "Aaa", "One", "1");
+        seed::photo(conn, RecordRef::Firearm(id), "a.png");
+        seed::photo(conn, RecordRef::Firearm(id), "b.png");
+    });
+    let source = open_typed(&world, &other).source_id;
+    let choices =
+        [choice(Kind::Firearm, backup_id(&world, source, Kind::Firearm, "Aaa"), How::New)];
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+
+    // Not as it is planned, started or about to be saved: only at a photo.
+    let stopped = world
+        .session
+        .trial_open(world.id(), |open| {
+            let source = open.restore_sources.get(source)?.conn();
+            Ok(run(
+                &open.conn,
+                source,
+                &choices,
+                &ImportAnswers::default(),
+                RunMode::Check,
+                "2026-12-01",
+                &|| calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) >= 3,
+            )
+            .err())
+        })
+        .unwrap();
+
+    let stopped = stopped.expect("the check ran to its end");
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    assert_eq!(stopped.details.unwrap()["operation"], "checkImport");
+}
+
 // 032 FR-015, FR-020, SC-002: after every list, check and apply, a refused one
 // included, the other file's length, time and bytes are the same, and the open
 // database's passphrase and settings and the other's are as they were.

@@ -1020,6 +1020,10 @@ describe("DatabaseChooser after a lock (003 US6, contracts/ui-databases.md §1, 
       "The computer went to sleep while an import was running, so it was stopped. 3 rows were imported before it stopped, and 1 matching row wasn't decided. Import the file again to decide them; rows already imported will be found as matches. 2 mounted-on cells couldn't be applied, so those rows were imported unmounted; import the file again to see why.",
     ],
     [
+      { kind: "operationStopped", databasePath: main.path, operation: "checkImport" } as const,
+      "The check of an import was stopped. Nothing was imported, and “Main collection” is unchanged.",
+    ],
+    [
       {
         kind: "operationStopped",
         databasePath: main.path,

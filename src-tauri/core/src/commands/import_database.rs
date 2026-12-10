@@ -79,7 +79,9 @@ pub mod ops {
 
     /// Plans the import without saving anything: the policy questions, what
     /// replacing would change, what arrives unmounted, what is refused and the
-    /// notes (032 FR-014; 032 contracts/tauri-commands.md).
+    /// notes (032 FR-014; 032 contracts/tauri-commands.md). Runs as the
+    /// operation `CheckImport`, which every lock, sleep and shutdown stops
+    /// (003 FR-037, 031 FR-029, 032 FR-016).
     pub fn check_import(
         session: &Session,
         id: SessionId,
@@ -87,7 +89,15 @@ pub mod ops {
         choices: &[ImportChoice],
         answers: &ImportAnswers,
     ) -> Result<ImportCheck, CommandError> {
+        let operation = session.operations().begin(OperationKind::CheckImport, None)?;
+        // A lock stops it rather than waiting for it: it has nothing to save.
+        operation.set_stops_with_session();
         session.trial_open(id, |open| {
+            // Before the source, which the same screen lock or sleep closes.
+            if operation.is_canceled() {
+                let kind = OperationKind::CheckImport;
+                return Err(CommandError::operation_stopped(kind, None, None));
+            }
             let source = open.restore_sources.get(source_id)?.conn();
             let today = crate::services::review_dates::day(crate::services::review_dates::today());
             let ran = import_apply::run(
@@ -97,7 +107,7 @@ pub mod ops {
                 answers,
                 RunMode::Check,
                 &today,
-                &|| false,
+                &|| operation.is_canceled(),
             )?;
             Ok(ran.check)
         })

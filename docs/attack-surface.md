@@ -206,7 +206,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     check or apply behind?
     Does `list_import_records` take its `limit` and `kind` as the page gives them and read no photo or document bytes;
     does `check_import` write nothing (it runs the apply's code in a savepoint it rolls back,
-    through `Session::trial_open`, which leaves the saved version alone);
+    through `Session::trial_open`, which leaves the saved version alone), and do every lock, sleep and shutdown
+    stop it (the operation `CheckImport`) rather than wait for it;
     and does `apply_import` recompute the check, refuse an unanswered policy question,
     a refusal in the check (changing nothing, naming the record) and a replacement without `confirmed`,
     and name every record by its row in the source, never by an identifier the page chose?

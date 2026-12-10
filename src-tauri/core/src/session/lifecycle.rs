@@ -301,6 +301,17 @@ pub fn close_normal(
     machine: &MachineSettings,
     reason: CloseReason,
 ) -> Result<CloseOutcome, CommandError> {
+    close_after(session, id, machine, reason, None)
+}
+
+/// [`close_normal`], told of the operation a lock already stopped.
+fn close_after(
+    session: &Session,
+    id: SessionId,
+    machine: &MachineSettings,
+    reason: CloseReason,
+    stopped_before: Option<StoppedOperation>,
+) -> Result<CloseOutcome, CommandError> {
     log::debug!("closing the database: {reason:?}");
     // Without the mutex, so a close that is certainly late changes nothing
     // of `closing`; `take` compares again under the mutex.
@@ -318,11 +329,11 @@ pub fn close_normal(
     // A backup still being opened to restore records from holds its key and
     // a copy: it stops before the close goes on, and its operation ends
     // before the close's own backup needs the slot (031 FR-029). So does an
-    // export to a new database (037 FR-013).
+    // export to a new database (037 FR-013) and an import's check (032 FR-016).
     let stopped =
         session.stop_restore_source_open().or_else(|| session.operations().stop_with_session());
-    if let Some(stopped) = stopped {
-        session.operations().wait_ended(&stopped, IMMEDIATE_WAIT);
+    if let Some(stopped) = &stopped {
+        session.operations().wait_ended(stopped, IMMEDIATE_WAIT);
     }
     let Some(mut open) = session.take(id) else {
         finish_closing(session);
@@ -357,6 +368,15 @@ pub fn close_normal(
             database_path: open.path.to_string_lossy().into_owned(),
             idle_minutes: (reason == CloseReason::Idle).then_some(open.lock_settings.idle_minutes),
         });
+        // An immediate close that stopped it too says so itself.
+        let reported =
+            session.closing().immediate.as_ref().is_some_and(|close| close.stopped.is_some());
+        if let Some(check) =
+            stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
+            && !reported
+        {
+            events.notice(stopped_notice(&open.path, &check));
+        }
     }
     events.emit("session:closing", json!({ "reason": reason, "sessionId": session_id }));
 
@@ -461,11 +481,23 @@ pub fn lock(
     reason: CloseReason,
     draft: Option<Draft>,
 ) -> Result<CloseOutcome, CommandError> {
+    lock_after(session, id, machine, reason, draft, None)
+}
+
+/// [`lock`], told of the operation already stopped to read the draft.
+fn lock_after(
+    session: &Session,
+    id: SessionId,
+    machine: &MachineSettings,
+    reason: CloseReason,
+    draft: Option<Draft>,
+    mut stopped: Option<StoppedOperation>,
+) -> Result<CloseOutcome, CommandError> {
     log::debug!("locking the database: {reason:?}");
     if let Some(draft) = draft {
         if session.current_id() == id {
             // The draft's write waits for what holds the session (037 FR-013).
-            session.operations().stop_with_session();
+            stopped = session.operations().stop_with_session().or(stopped);
         }
         let saved_at = backups::utc_text(&session.clock().now());
         let kept = session.write_housekeeping(id, |conn| {
@@ -489,7 +521,7 @@ pub fn lock(
             }
         }
     }
-    close_normal(session, id, machine, reason)
+    close_after(session, id, machine, reason, stopped)
 }
 
 /// Locks with the draft the frontend last staged: the idle lock and the
@@ -503,9 +535,9 @@ pub fn lock_with_staged(
     // Whatever is open: the backend starts this lock on its own.
     let id = session.current_id();
     // Reading the draft waits for what holds the session (037 FR-013).
-    session.operations().stop_with_session();
+    let stopped = session.operations().stop_with_session();
     let draft = session.inspect_mut(id, |open| Ok(open.staged_draft.take()))?;
-    lock(session, id, machine, reason, draft)
+    lock_after(session, id, machine, reason, draft, stopped)
 }
 
 /// The immediate close, at sleep or shutdown (003 FR-037, FR-039; 003 data-model.md
@@ -726,7 +758,7 @@ pub fn will_sleep(session: &Session, machine: &MachineSettings) {
     if closing || idle_lock_on || upgrading {
         close_immediate(session, machine, CloseReason::Sleep);
     } else {
-        // An export to a new database stops at every sleep (037 FR-013).
+        // An export (037 FR-013) or an import's check (032 FR-016) stops at every sleep.
         session.operations().stop_with_session();
     }
 }
@@ -749,6 +781,9 @@ pub fn screen_locked(session: &Session, machine: &MachineSettings) {
     if lock_on_screen_lock {
         // Refused only when nothing is open any more.
         lock_with_staged(session, machine, CloseReason::ScreenLocked).ok();
+    } else {
+        // The database stays open, but the check's source is closing (031 FR-029).
+        session.operations().stop_kind(OperationKind::CheckImport);
     }
 }
 

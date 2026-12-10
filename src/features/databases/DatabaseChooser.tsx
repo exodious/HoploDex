@@ -124,6 +124,7 @@ const STOPPED_OPERATION: Record<OperationKind, string> = {
   deleteBackups: "the deletion of its backups",
   moveBackups: "the move of its backups",
   upgrade: "an upgrade",
+  checkImport: "the check of an import",
 };
 
 /** "<n> are still in <folder>, and HoploDex no longer manages them there." */
@@ -133,6 +134,10 @@ function stillIn(count: number, folder: string) {
 }
 
 function stoppedText(notice: Extract<ChooserNotice, { kind: "operationStopped" }>, name: string) {
+  // A screen lock stops a check too, so no cause is named (032 FR-016).
+  if (notice.operation === "checkImport") {
+    return `The check of an import was stopped. Nothing was imported, and ${name} is unchanged.`;
+  }
   if (notice.operation === "deleteBackups") {
     return `The computer went to sleep while the backups of ${name} were being deleted, so it was stopped. ${notice.deletedCount ?? 0} were deleted; the rest are still there. You can delete them in its Database settings.`;
   }

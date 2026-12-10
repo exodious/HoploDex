@@ -24,7 +24,9 @@ export type OperationKind =
   | "deleteBackups"
   | "moveBackups"
   /** The backup made before an upgrade (009 contracts/tauri-commands.md). */
-  | "upgrade";
+  | "upgrade"
+  /** Checking what an import would do (032 contracts/tauri-commands.md). */
+  | "checkImport";
 
 export interface RecentDatabase {
   path: string;

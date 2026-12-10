@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { FormEvent, ReactNode } from "react";
 import { useSessionScope } from "../session/sessionScope";
 import { withIdlePaused } from "../session/useIdleActivity";
@@ -283,6 +283,7 @@ const SNAPPED_FIELD_LABELS: Partial<Record<SnappedValue["field"], string>> = {
 type ImportSource = "spreadsheet" | "database";
 
 const CLOSED_NOTE = "The database was closed. Open it again to continue.";
+const CHECK_STOPPED_NOTE = `The check was stopped, so nothing was imported. ${CLOSED_NOTE}`;
 
 /** "Import from": a spreadsheet's files, or another HoploDex database (032
  * FR-001, contracts/ui.md "Import dialog"). */
@@ -328,6 +329,8 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     setNote(null);
   }
 
+  const checking = useRef(false);
+
   // Every source is closed with this window or when the user goes back to
   // spreadsheets (032 FR-005), and by a lock or sleep, which the backend
   // announces.
@@ -335,7 +338,8 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
     if (!open || source !== "database") return;
     const stop = restoreService.onRestoreSourcesClosed(() => {
       setOpened(null);
-      setNote(CLOSED_NOTE);
+      setNote(checking.current ? CHECK_STOPPED_NOTE : CLOSED_NOTE);
+      checking.current = false;
     });
     return () => {
       stop();
@@ -375,7 +379,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
       {source === "spreadsheet" ? (
         <ImportFlow onClose={() => onOpenChange(false)} sourceChoice={choice} />
       ) : opened ? (
-        <ImportSelection source={opened} onClose={() => onOpenChange(false)} />
+        <ImportSelection source={opened} onClose={() => onOpenChange(false)} checking={checking} />
       ) : (
         <ImportDatabaseList sourceChoice={choice} note={note} onOpened={setOpened} />
       )}
