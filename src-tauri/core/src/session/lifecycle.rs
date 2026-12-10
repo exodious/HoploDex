@@ -396,10 +396,13 @@ fn close_after(
     events.emit("session:closing", json!({ "reason": reason, "sessionId": session_id }));
 
     // A sleep or a shutdown never starts a rebuild.
-    let rebuilt = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
-        None
+    let (rebuilt, unwanted) = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
+        (None, None)
     } else {
-        rebuild::prepare(session, &open, check == FingerprintCheck::Same)
+        match rebuild::prepare(session, &open, check == FingerprintCheck::Same) {
+            Ok(new) => (new, None),
+            Err(new) => (None, Some(new)),
+        }
     };
     // The file as this close leaves it, for the replacement to check.
     let mut ours = None;
@@ -409,14 +412,15 @@ fn close_after(
     } else {
         let now = session.clock().now();
         let source = if rebuilt.is_some() { services_rebuild::COPY_C } else { c"main" };
-        let outcome = backup_at_close(session, machine, &open, now.clone(), source);
+        let copy_waits = rebuilt.is_some() || unwanted.is_some();
+        let outcome = backup_at_close(session, machine, &open, now.clone(), source, copy_waits);
         if session.closing().immediate.is_some() {
-            if let Some(new) = &rebuilt {
-                rebuild::discard(&open, new);
-            }
             // A sleep or shutdown stopped the backup: the rest of the close
             // is immediate, and was already announced.
             finish_immediately(session, machine, open);
+            if let Some(new) = rebuilt.or(unwanted) {
+                rebuild::remove(&new);
+            }
             finish_closing(session);
             return Ok(outcome);
         }
@@ -426,7 +430,7 @@ fn close_after(
         let made = (outcome.backup == BackupOutcome::Made).then(|| backups::utc_text(&now));
         let unchanged = open.fingerprint.check(&open.path) == FingerprintCheck::Same;
         let finished = finish_record(&open, "main", made.as_deref());
-        if let Some(new) = &rebuilt {
+        if rebuilt.is_some() {
             let copy_finished = finish_record(&open, services_rebuild::COPY, made.as_deref())
                 .and_then(|()| services_rebuild::detach(&open.conn));
             match copy_finished {
@@ -454,6 +458,9 @@ fn close_after(
     // The connection is closed, so the new copy can take the file's place.
     if let Some(new) = rebuilt {
         rebuild::replace(session, &path, &new, ours);
+    }
+    if let Some(new) = unwanted {
+        rebuild::remove(&new);
     }
     session.clear_opened_documents();
     session.set_last_closed(&path);
@@ -882,6 +889,7 @@ fn backup_at_close(
     open: &OpenDatabase,
     now: jiff::ZonedDateTime,
     source: &CStr,
+    copy_waits: bool,
 ) -> CloseOutcome {
     log::debug!("deciding on a backup at close");
     let state = open.conn.query_row(
@@ -930,9 +938,8 @@ fn backup_at_close(
         );
         return backup_failed(session, open, BackupFailureReason::Io);
     };
-    // A quit also stops a backup of the rebuilt copy, so the copy is removed
-    // before the app exits.
-    let from_copy = source == services_rebuild::COPY_C;
+    // A quit also stops a backup while a new copy is on disk, so the copy is
+    // removed before the app exits.
     let events = session.events();
     let mut progress = |processed: u64, total: u64| {
         events.emit(
@@ -958,7 +965,7 @@ fn backup_at_close(
             make_folder: location == "default",
             now,
             kind: BackupKind::Regular,
-            cancel: &|| operation.is_canceled() || (from_copy && session.abandons_rebuild()),
+            cancel: &|| operation.is_canceled() || (copy_waits && session.abandons_rebuild()),
             progress: &mut progress,
         },
     );

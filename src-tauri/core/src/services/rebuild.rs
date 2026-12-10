@@ -52,18 +52,31 @@ pub fn write_copy(conn: &Connection, to: &Path) -> rusqlite::Result<()> {
 
 /// Whether the copy at `copy` is sound and complete: every page
 /// authenticates, SQLite's check passes, and every table has as many rows as
-/// the database on `conn`, which is idle meanwhile.
-pub fn is_sound_copy(conn: &Connection, copy: &Path) -> rusqlite::Result<bool> {
+/// the database on `conn`, which is idle meanwhile. `stopped` is asked between
+/// those steps, and `true` gives up with `false`.
+pub fn is_sound_copy(
+    conn: &Connection,
+    copy: &Path,
+    stopped: &dyn Fn() -> bool,
+) -> rusqlite::Result<bool> {
     attach(conn, copy)?;
     let sound = (|| {
         // It returns a row for each page that fails, and none when all pass.
         let page_failed =
             conn.prepare("PRAGMA fresh.cipher_integrity_check")?.query([])?.next()?.is_some();
+        if stopped() {
+            return Ok(false);
+        }
         let integrity: String =
             conn.query_row("PRAGMA fresh.integrity_check", [], |row| row.get(0))?;
-        Ok(!page_failed
-            && integrity == "ok"
-            && row_counts(conn, COPY)? == row_counts(conn, "main")?)
+        if stopped() {
+            return Ok(false);
+        }
+        let found = row_counts(conn, COPY)?;
+        if stopped() {
+            return Ok(false);
+        }
+        Ok(!page_failed && integrity == "ok" && found == row_counts(conn, "main")?)
     })();
     let detached = detach(conn);
     sound.and_then(|sound| detached.map(|()| sound))

@@ -1,7 +1,9 @@
 //! Issue #417: the switch to incremental reclaim at a restore of an older
 //! backup, a quit while a close is rewriting the file or backing up its new
-//! copy, and a file changed under a close's rewrite.
+//! copy, a shutdown while it checks the copy, and a file changed under a
+//! close's rewrite.
 
+use std::cell::Cell;
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -14,13 +16,16 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::services::machine_settings::MachineSettings;
+use hoplodex_lib::services::rebuild;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::session::scoped::Target;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
-use crate::support::{self, ManualClock, TestEvents, firearm, passphrase, peek, test_session_at};
+use crate::support::{
+    self, ManualClock, TestDb, TestEvents, firearm, passphrase, peek, test_session_at,
+};
 
 struct World {
     dir: TempDir,
@@ -78,7 +83,9 @@ impl World {
     fn leftovers(&self) -> Vec<String> {
         [self.dir.path().to_path_buf(), self.dir.path().join("HoploDex backups")]
             .iter()
-            .flat_map(|folder| fs::read_dir(folder).unwrap())
+            // A shutdown makes no backup, so there may be no backups folder.
+            .filter_map(|folder| fs::read_dir(folder).ok())
+            .flatten()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
             .filter(|name| {
                 name.contains(".new") || name.ends_with(".old") || name.ends_with(".partial")
@@ -241,6 +248,71 @@ fn a_file_changed_under_the_rewrite_is_kept_and_the_chooser_says_so() {
 
     assert_eq!(world.leftovers(), Vec::<String>::new());
     assert!(world.rebuild_due());
-    let notices = world.events.notices();
+    let notices = world.events.payloads("notice");
     assert!(notices.iter().any(|n| n["kind"] == "rebuildFailed"), "{notices:?}");
+}
+
+#[test]
+fn a_shutdown_while_the_copy_is_checked_removes_it_and_leaves_the_rewrite_due() {
+    let world = World::new();
+    world.delete_a_firearm();
+
+    let shutter = Arc::new(Mutex::new(None));
+    let (session, machine, slot, fired) = (
+        Arc::clone(&world.session),
+        Arc::clone(&world.machine),
+        Arc::clone(&shutter),
+        AtomicBool::new(false),
+    );
+    world.events.on_event(move |event, payload| {
+        if event != "rebuild:progress"
+            || payload["phase"] != "checking"
+            || fired.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        let (closing, machine) = (Arc::clone(&session), Arc::clone(&machine));
+        *slot.lock().unwrap() =
+            Some(thread::spawn(move || lifecycle::will_shut_down(&closing, &machine)));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session.closing_immediately() {
+            assert!(Instant::now() < deadline, "the shutdown never came");
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+
+    world.close();
+    shutter.lock().unwrap().take().expect("the shutdown came").join().unwrap();
+
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+    assert!(world.rebuild_due(), "a stopped rewrite stays due");
+    assert!(
+        world.events.payloads("rebuild:progress").iter().all(|p| p["phase"] != "replacing"),
+        "the file must be left as it was"
+    );
+}
+
+#[test]
+fn a_copy_check_gives_up_between_any_two_of_its_steps() {
+    let db = TestDb::new();
+    let dir = TempDir::new().unwrap();
+    let copy = dir.path().join("copy.hoplodex");
+    rebuild::write_copy(&db.conn, &copy).unwrap();
+
+    let asked = Cell::new(0);
+    let check = |stop_at: u32| {
+        asked.set(0);
+        rebuild::is_sound_copy(&db.conn, &copy, &|| {
+            asked.set(asked.get() + 1);
+            asked.get() == stop_at
+        })
+        .unwrap()
+    };
+    assert!(check(0), "a sound copy that nothing stops passes");
+    let steps = asked.get();
+    assert!(steps >= 3, "page, structure and row-count checks are separate steps");
+    for stop_at in 1..=steps {
+        assert!(!check(stop_at));
+        assert_eq!(asked.get(), stop_at, "no step runs after the stop");
+    }
 }
