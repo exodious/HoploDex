@@ -122,6 +122,8 @@ Adding a photo holds the session twice, to check the record before the decode
 and to store it after, never through it (`photos::ops::add_photo_in_session`):
 a lock, sleep, shutdown or quit doesn't wait for a decode, and an add whose
 session ended meanwhile is `DATABASE_CLOSED`.
+The second hold stores it only if the record there still has the `uid` read at
+the start, since a deleted record's id goes to the next one made.
 Decodes run one at a time (`photos::ops::DECODING`), since their memory would
 otherwise add up.
 

@@ -129,11 +129,23 @@ pub mod ops {
                 |row| row.get(0),
             )
             .map_err(CommandError::from_db)?;
-        if exists {
-            Ok(())
-        } else {
-            Err(CommandError::not_found(format!("No {} was found with that id.", owner.noun())))
-        }
+        if exists { Ok(()) } else { Err(no_owner(owner)) }
+    }
+
+    fn no_owner(owner: RecordRef) -> CommandError {
+        CommandError::not_found(format!("No {} was found with that id.", owner.noun()))
+    }
+
+    /// The owner's `uid`, which unlike its id is never a later record's.
+    fn owner_uid(conn: &Connection, owner: RecordRef) -> Result<String, CommandError> {
+        conn.query_row(
+            &format!("SELECT uid FROM {} WHERE id = :id", owner.table()),
+            named_params! { ":id": owner.id() },
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(CommandError::from_db)?
+        .ok_or_else(|| no_owner(owner))
     }
 
     /// The owner's photos without their originals.
@@ -214,13 +226,31 @@ pub mod ops {
         file_bytes: &[u8],
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
+        let uid = session.read(id, |conn| owner_uid(conn, owner))?;
+        add_photo_to(session, id, owner, &uid, file_bytes, original_filename)
+    }
+
+    /// The rest of [`add_photo_in_session`], for the record whose `uid` was
+    /// read before anything that takes time.
+    fn add_photo_to(
+        session: &Session,
+        id: SessionId,
+        owner: RecordRef,
+        uid: &str,
+        file_bytes: &[u8],
+        original_filename: &str,
+    ) -> Result<PhotoSummary, CommandError> {
         session.read(id, |conn| admit_photo(conn, owner, file_bytes.len() as u64))?;
         let photo = {
             let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
             decode_photo(file_bytes, original_filename)?
         };
         session.write(id, |conn| {
-            // Again: the record may have gone or filled up meanwhile.
+            // Again: meanwhile the record may have filled up, or gone, and its
+            // id been taken by another.
+            if owner_uid(conn, owner)? != uid {
+                return Err(no_owner(owner));
+            }
             admit_photo(conn, owner, file_bytes.len() as u64)?;
             insert_photo(conn, owner, file_bytes, photo)
         })
@@ -326,12 +356,13 @@ pub mod ops {
     ) -> Result<PhotoSummary, CommandError> {
         let path = session.take_drop(id, path)?;
         let path = reach.check(&path, Need::AttachPhoto)?;
+        let uid = session.read(id, |conn| owner_uid(conn, owner))?;
         let file = read_attachment_file(
             &path,
             |size| session.read(id, |conn| admit_photo(conn, owner, size)),
             |name, head| photo_type(&safe_basename(name, "photo"), head).map(drop),
         )?;
-        add_photo_in_session(session, id, owner, &file.bytes, &file.filename)
+        add_photo_to(session, id, owner, &uid, &file.bytes, &file.filename)
     }
 
     /// Makes `photo_id` the owner's thumbnail; a photo of a different owner

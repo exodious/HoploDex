@@ -161,6 +161,46 @@ fn photos_are_decoded_one_at_a_time() {
     });
 }
 
+/// A record deleted while a photo for it is on its way leaves its id to the
+/// next one made, which the photo is not for.
+#[test]
+fn a_photo_does_not_land_on_a_record_that_took_its_records_id() {
+    let world = World::new();
+    let path = world.file("side.png", &sample_png_bytes());
+    world.session.record_drop(vec![path.clone()]);
+    let another = photo_ops::DECODING.lock().unwrap();
+
+    std::thread::scope(|scope| {
+        let dropped = scope.spawn(|| world.add_photo(&path));
+        let picked = scope.spawn(|| {
+            photo_ops::add_photo_in_session(
+                &world.session,
+                world.id(),
+                world.owner,
+                &sample_png_bytes(),
+                "side.png",
+            )
+        });
+        // Both have looked their record up, and wait to decode.
+        std::thread::sleep(std::time::Duration::from_millis(500));
+        world
+            .session
+            .write(world.id(), |conn| {
+                let RecordRef::Firearm(id) = world.owner else { unreachable!() };
+                firearm_ops::delete_firearm(conn, id, true)?;
+                let new = firearm("Ruger", "10/22", "XYZ789");
+                let new = firearm_ops::create_firearm(conn, &new, false, None)?;
+                assert_eq!(new.id, id, "the id was not taken again");
+                Ok(())
+            })
+            .unwrap();
+        drop(another);
+        assert_eq!(dropped.join().unwrap().unwrap_err().code, "NOT_FOUND");
+        assert_eq!(picked.join().unwrap().unwrap_err().code, "NOT_FOUND");
+    });
+    assert_eq!(world.photos(), 0);
+}
+
 /// The fixed refusal, which says nothing about the file.
 fn refused(result: Result<impl std::fmt::Debug, CommandError>) -> String {
     let err = result.unwrap_err();
