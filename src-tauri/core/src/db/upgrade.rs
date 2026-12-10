@@ -474,7 +474,11 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;
 CREATE TRIGGER photos_marks_backup_due_after_update AFTER UPDATE ON photos
 BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;
 CREATE TRIGGER photos_marks_backup_due_after_delete AFTER DELETE ON photos
-BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;",
+BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;
+CREATE TRIGGER photos_marks_rebuild_due AFTER DELETE ON photos
+BEGIN
+    UPDATE app_state SET rebuild_due = 1;
+END;",
     );
 
     /// A rebuild of `disposition_history` that adds a required unique

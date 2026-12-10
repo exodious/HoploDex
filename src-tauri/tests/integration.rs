@@ -14,6 +14,7 @@
 
 #[path = "support/preview_support.rs"]
 mod preview_support;
+mod rebuild_edge_test;
 mod sheets;
 mod support;
 

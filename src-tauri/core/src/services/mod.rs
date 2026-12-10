@@ -21,6 +21,7 @@ pub mod mounts;
 pub mod passphrase;
 pub mod passphrase_dialog;
 pub mod preview;
+pub mod rebuild;
 pub mod record_id;
 pub mod registration;
 pub mod restore;

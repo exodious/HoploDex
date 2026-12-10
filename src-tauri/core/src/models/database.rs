@@ -49,6 +49,8 @@ text_enum!(OperationKind {
     ImportRecords => "importRecords",
     // 032: checking what that import would do, which saves nothing.
     CheckImport => "checkImport",
+    // #417: the copy and check a close or lock makes after a delete.
+    Rebuild => "rebuild",
 });
 
 text_enum!(DraftKind {
@@ -110,6 +112,8 @@ text_enum!(NoteKind {
 text_enum!(RestorePhase {
     Copying => "copying",
     Checking => "checking",
+    // #417: switching the restored copy to incremental reclaim, with bytes.
+    Rewriting => "rewriting",
     Upgrading => "upgrading",
     SavingCurrent => "savingCurrent",
     Replacing => "replacing",
@@ -118,6 +122,8 @@ text_enum!(RestorePhase {
 // The phases of `upgrade:progress` (009 contracts/tauri-commands.md "Events").
 text_enum!(UpgradePhase {
     BackingUp => "backingUp",
+    // #417: switching the file to incremental reclaim, with bytes.
+    Rewriting => "rewriting",
     Upgrading => "upgrading",
 });
 
@@ -251,6 +257,11 @@ pub enum ChooserNotice {
         /// use".
         #[serde(default, skip_serializing_if = "Option::is_none")]
         idle_minutes: Option<i64>,
+    },
+    /// #417: a close couldn't rebuild the file, so what was deleted is still
+    /// to be cleared from it.
+    RebuildFailed {
+        database_path: String,
     },
     OperationStopped {
         database_path: String,

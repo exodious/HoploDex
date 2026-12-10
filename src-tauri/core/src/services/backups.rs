@@ -5,6 +5,7 @@
 //! through [`make_backup`]. [`move_backups`] takes them to a new location
 //! when it changes (003 FR-026, research.md §22).
 
+use std::ffi::CStr;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -823,8 +824,15 @@ pub struct BackupJob<'a> {
 /// under its own name and stamp ([`BackupKind`]), and reaches the test points
 /// of 009 research.md §14 (`BeforeBackup`, `DuringCopy`, `AtStamp`,
 /// `BeforeRename`).
-pub fn make_backup(
+pub fn make_backup(machine: &MachineSettings, job: BackupJob) -> Result<PathBuf, BackupFailure> {
+    make_backup_of(machine, c"main", job)
+}
+
+/// [`make_backup`] of the file attached to the job's connection as `source`:
+/// the copy a close rebuilt (#417).
+pub fn make_backup_of(
     machine: &MachineSettings,
+    source: &CStr,
     mut job: BackupJob,
 ) -> Result<PathBuf, BackupFailure> {
     log::debug!("backing up {}", crate::logging::place(job.database_path));
@@ -845,7 +853,7 @@ pub fn make_backup(
     );
     check_location(job.folder, job.make_folder, job.need, job.reach)
         .map_err(BackupFailure::Location)?;
-    let source = RawFile::of(job.conn).map_err(BackupFailure::Io)?;
+    let source = RawFile::of_schema(job.conn, source).map_err(BackupFailure::Io)?;
     let len = source.size().map_err(BackupFailure::Io)?;
     disk_space::check_room_for_copy(len, job.folder).map_err(BackupFailure::InsufficientSpace)?;
 

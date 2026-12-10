@@ -2,6 +2,7 @@
 //! transitions"). The commands in `commands::databases` are thin wrappers
 //! over these, and the tests call them directly.
 
+use std::ffi::CStr;
 use std::io;
 use std::path::Path;
 use std::time::Duration;
@@ -20,13 +21,14 @@ use crate::services::backups::{self, BackupFailure, BackupJob, BackupKind, Due};
 use crate::services::file_swap;
 use crate::services::machine_settings::{self, MachineSettings};
 use crate::services::passphrase::Passphrase;
+use crate::services::rebuild as services_rebuild;
 use crate::services::sandbox::Need;
 use crate::services::suggestions;
-use crate::session::fingerprint::FingerprintCheck;
+use crate::session::fingerprint::{FileFingerprint, FingerprintCheck};
 use crate::session::operations::StoppedOperation;
 use crate::session::{
     ImmediateClose, LockGeneration, OpenDatabase, Session, SessionId, SessionInner, pending,
-    upgrade,
+    rebuild, upgrade,
 };
 
 /// How long a sleep or shutdown waits for a close already under way, or
@@ -194,7 +196,16 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
-    if session.is_open() {
+    let closing_under_way = {
+        let mut closing = session.closing();
+        closing.quitting = closing.normal.is_some();
+        closing.quitting
+    };
+    if closing_under_way {
+        // A rebuild stops, removing its copy (#417), and the close finishes.
+        session.operations().stop_kind(OperationKind::Rebuild);
+        session.wait_closed(IMMEDIATE_WAIT);
+    } else if session.is_open() {
         // It can only fail when nothing is open any more.
         close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
     }
@@ -292,6 +303,10 @@ fn take_backup_stamp(conn: &Connection) -> Result<Option<OpenedBackupNote>, Comm
 /// marker stays, which is this computer's own and so is cleared at the next
 /// open here.
 ///
+/// After a delete the file is first rebuilt, the backup is made from the new
+/// copy, and the copy replaces the file once the connection has closed
+/// (#417; [`rebuild`]).
+///
 /// A sleep or shutdown during the backup turns it into an immediate close
 /// from there (003 FR-037, FR-038): the backup is stopped, its changes stay
 /// waiting, and this thread finishes the close as [`close_immediate`] would.
@@ -380,12 +395,25 @@ fn close_after(
     }
     events.emit("session:closing", json!({ "reason": reason, "sessionId": session_id }));
 
+    // A sleep or a shutdown never starts a rebuild.
+    let rebuilt = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
+        None
+    } else {
+        rebuild::prepare(session, &open, check == FingerprintCheck::Same)
+    };
+    // The file as this close leaves it, for the replacement to check.
+    let mut ours = None;
+
     let outcome = if check == FingerprintCheck::Unreachable {
         backup_failed(session, &open, BackupFailureReason::DatabaseUnreachable)
     } else {
         let now = session.clock().now();
-        let outcome = backup_at_close(session, machine, &open, now.clone());
+        let source = if rebuilt.is_some() { services_rebuild::COPY_C } else { c"main" };
+        let outcome = backup_at_close(session, machine, &open, now.clone(), source);
         if session.closing().immediate.is_some() {
+            if let Some(new) = &rebuilt {
+                rebuild::discard(&open, new);
+            }
             // A sleep or shutdown stopped the backup: the rest of the close
             // is immediate, and was already announced.
             finish_immediately(session, machine, open);
@@ -394,21 +422,27 @@ fn close_after(
         }
         // Housekeeping, in one transaction: the backup record when a backup
         // was made, and this computer no longer having the database open.
-        let made = outcome.backup == BackupOutcome::Made;
-        let finished = open.conn.unchecked_transaction().and_then(|tx| {
-            if made {
-                tx.execute(
-                    "UPDATE app_state SET changes_waiting = 0, last_backup_at = ?1",
-                    [backups::utc_text(&now)],
-                )?;
+        // The same in the new copy, which is about to become the file.
+        let made = (outcome.backup == BackupOutcome::Made).then(|| backups::utc_text(&now));
+        let unchanged = open.fingerprint.check(&open.path) == FingerprintCheck::Same;
+        let finished = finish_record(&open, "main", made.as_deref());
+        if let Some(new) = &rebuilt {
+            let copy_finished = finish_record(&open, services_rebuild::COPY, made.as_deref())
+                .and_then(|()| services_rebuild::detach(&open.conn));
+            match copy_finished {
+                Ok(()) => {
+                    ours = FileFingerprint::capture(&open.path).ok().filter(|_| unchanged);
+                }
+                Err(err) => {
+                    log::error!(
+                        "could not finish the new copy of {}: {}",
+                        crate::logging::place(&open.path),
+                        crate::logging::db_error(&err)
+                    );
+                    rebuild::discard(&open, new);
+                }
             }
-            tx.execute(
-                "UPDATE app_state
-                 SET open_machine_id = NULL, open_machine_name = NULL, open_since = NULL",
-                [],
-            )?;
-            tx.commit()
-        });
+        }
         if let Err(err) = finished {
             log::error!(
                 "could not finish closing {}: {}",
@@ -420,6 +454,10 @@ fn close_after(
     };
     let path = open.path.clone();
     drop(open);
+    // The connection is closed, so the new copy can take the file's place.
+    if let Some(new) = rebuilt.filter(|new| new.exists()) {
+        rebuild::replace(session, &path, &new, ours);
+    }
     session.clear_opened_documents();
     session.set_last_closed(&path);
     leave(machine, &path, check == FingerprintCheck::Same);
@@ -437,6 +475,26 @@ fn close_after(
         );
     }
     Ok(outcome)
+}
+
+/// This computer no longer has the database in `schema` open, and, when the
+/// close made a backup at `made`, its changes are no longer waiting for one.
+fn finish_record(open: &OpenDatabase, schema: &str, made: Option<&str>) -> rusqlite::Result<()> {
+    let tx = open.conn.unchecked_transaction()?;
+    if let Some(made) = made {
+        tx.execute(
+            &format!("UPDATE {schema}.app_state SET changes_waiting = 0, last_backup_at = ?1"),
+            [made],
+        )?;
+    }
+    tx.execute(
+        &format!(
+            "UPDATE {schema}.app_state
+             SET open_machine_id = NULL, open_machine_name = NULL, open_since = NULL"
+        ),
+        [],
+    )?;
+    tx.commit()
 }
 
 /// The locks (003 FR-033).
@@ -460,6 +518,7 @@ fn finish_closing(session: &Session) -> bool {
         closing.normal = None;
         closing.normal_id = SessionId::NONE;
         closing.immediate = None;
+        closing.quitting = false;
     }
     session.closing_changed();
     began
@@ -688,7 +747,10 @@ fn report_stopped(session: &Session) -> bool {
         Some(immediate) => (immediate.path.clone(), immediate.stopped.clone()),
         None => return false,
     };
-    let Some(stopped) = stopped else { return true };
+    // A stopped rebuild is silent: it stays due, and the close goes on.
+    let Some(stopped) = stopped.filter(|stopped| stopped.kind() != OperationKind::Rebuild) else {
+        return true;
+    };
     if !session.operations().wait_ended(&stopped, IMMEDIATE_WAIT) {
         log::warn!("the stopped {} is still unwinding", stopped.kind().as_str());
     }
@@ -822,6 +884,7 @@ fn backup_at_close(
     machine: &MachineSettings,
     open: &OpenDatabase,
     now: jiff::ZonedDateTime,
+    source: &CStr,
 ) -> CloseOutcome {
     log::debug!("deciding on a backup at close");
     let state = open.conn.query_row(
@@ -881,8 +944,9 @@ fn backup_at_close(
             }),
         );
     };
-    let made = backups::make_backup(
+    let made = backups::make_backup_of(
         machine,
+        source,
         BackupJob {
             conn: &open.conn,
             database_path: &open.path,

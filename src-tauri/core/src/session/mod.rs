@@ -11,6 +11,7 @@ pub mod idle;
 pub mod lifecycle;
 pub mod operations;
 pub mod pending;
+mod rebuild;
 pub mod scoped;
 pub mod upgrade;
 
@@ -415,6 +416,9 @@ pub(crate) struct Closing {
     pub(crate) normal_id: SessionId,
     /// An immediate close has begun (003 FR-037's step 1) and not finished.
     pub(crate) immediate: Option<ImmediateClose>,
+    /// A quit came while that normal close was under way, so it starts or
+    /// finishes no rebuild (#417).
+    pub(crate) quitting: bool,
 }
 
 /// An immediate close, from its first step to its last.
@@ -824,6 +828,13 @@ impl SessionInner {
             })
             .expect("session mutex poisoned");
         !waited.timed_out()
+    }
+
+    /// A sleep, shutdown or quit came during the close under way, which
+    /// then leaves the file as it is (#417).
+    pub(crate) fn abandons_rebuild(&self) -> bool {
+        let closing = self.closing();
+        closing.immediate.is_some() || closing.quitting
     }
 
     /// An immediate close has begun and not finished.

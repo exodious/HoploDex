@@ -26,7 +26,9 @@ export type OperationKind =
   /** The backup made before an upgrade (009 contracts/tauri-commands.md). */
   | "upgrade"
   /** Checking what an import would do (032 contracts/tauri-commands.md). */
-  | "checkImport";
+  | "checkImport"
+  /** The copy and check a close or lock makes after a delete (#417). */
+  | "rebuild";
 
 export interface RecentDatabase {
   path: string;
@@ -91,6 +93,9 @@ export type ChooserNotice =
         | "outOfReach";
     }
   | { kind: "takenOver"; databasePath: string }
+  /** A close couldn't rebuild the file, so what was deleted is still to be
+   * cleared from it (#417). */
+  | { kind: "rebuildFailed"; databasePath: string }
   /** The troubleshooting log is on by the version's default (013 FR-020). */
   | { kind: "troubleshootingLog" };
 
@@ -347,10 +352,20 @@ export interface BackupProgress {
   showNow: boolean;
 }
 
-/** `restore:progress` (003 contracts/tauri-commands.md). `checking` and
- * `replacing` are indeterminate, with `total: 0`. */
+/** `restore:progress` (003 contracts/tauri-commands.md). `checking`,
+ * `upgrading` and `replacing` are indeterminate, with `total: 0`. `rewriting`
+ * is the copy of an older database being rewritten (#417). */
 export interface RestoreProgress {
-  phase: "copying" | "checking" | "upgrading" | "savingCurrent" | "replacing";
+  phase: "copying" | "checking" | "rewriting" | "upgrading" | "savingCurrent" | "replacing";
+  processed: number;
+  total: number;
+}
+
+/** `rebuild:progress`, while a close or lock rewrites the file after a delete
+ * (#417): bytes while copying; `checking` and `replacing` are indeterminate,
+ * with `total: 0`. */
+export interface RebuildProgress {
+  phase: "copying" | "checking" | "replacing";
   processed: number;
   total: number;
 }
@@ -391,7 +406,9 @@ export type LockSettingsInput = CollectionSettings["lock"];
  * made before an upgrade, then the upgrade's steps. `upgrading` is sent once
  * with `processed = total = 0` and again after each step. */
 export interface UpgradeProgress {
-  phase: "backingUp" | "upgrading";
+  /** `rewriting`: an older database is rewritten so that deleting is fast
+   * (#417). */
+  phase: "backingUp" | "rewriting" | "upgrading";
   processed: number;
   total: number;
   /** The backup is expected to take over a second: show the dialog at once. */

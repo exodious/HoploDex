@@ -304,6 +304,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): f
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): served while pending changes are unresolved or resuming, leaving them as they were; the pending changes dialog offers it too (FR-017)._
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): after a delete, a normal close or lock first rewrites the file, emitting `rebuild:progress`; the backup is made from the new copy, which then replaces the file ([commands and the session](../../../docs/architecture/commands-and-session.md))._
+
 ### `lock_database`
 - **Input**: `{ draft: Draft | null }` → **Output**: `CloseOutcome`
 - "Lock now" (FR-033, FR-035). No confirmation. The draft, if any, becomes pending changes, and then the same normal close runs with `reason: "lockedByUser"`. The idle and screen-lock locks run the same procedure from the backend, using the staged draft.

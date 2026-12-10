@@ -22,6 +22,7 @@ import "./databases.css";
 const PHASES: Record<RestoreProgress["phase"], string> = {
   copying: "Copying the backup…",
   checking: "Checking the backup…",
+  rewriting: "Rewriting the restored copy so that deleting is fast…",
   upgrading: "Upgrading the restored copy…",
   savingCurrent: "Backing up the current database…",
   replacing: "Replacing the database…",
