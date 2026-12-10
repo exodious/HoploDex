@@ -1,5 +1,6 @@
 //! Issue #417: the switch to incremental reclaim at a restore of an older
-//! backup, and a quit while a close is rewriting the file.
+//! backup, a quit while a close is rewriting the file or backing up its new
+//! copy, and a file changed under a close's rewrite.
 
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -58,6 +59,31 @@ impl World {
                     .map(|created| created.id)
             })
             .unwrap()
+    }
+
+    fn delete_a_firearm(&self) {
+        let doomed = self.add_firearm("Q2");
+        self.session
+            .write(self.session.current_id(), |conn| {
+                firearms::delete_firearm(conn, doomed, true).map(|_| ())
+            })
+            .unwrap();
+    }
+
+    fn rebuild_due(&self) -> bool {
+        peek(&self.path()).query_row("SELECT rebuild_due FROM app_state", [], |r| r.get(0)).unwrap()
+    }
+
+    /// Replaced, unfinished or partial files beside the database or its backups.
+    fn leftovers(&self) -> Vec<String> {
+        [self.dir.path().to_path_buf(), self.dir.path().join("HoploDex backups")]
+            .iter()
+            .flat_map(|folder| fs::read_dir(folder).unwrap())
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .filter(|name| {
+                name.contains(".new") || name.ends_with(".old") || name.ends_with(".partial")
+            })
+            .collect()
     }
 
     fn close(&self) {
@@ -134,13 +160,7 @@ fn restoring_a_backup_from_before_the_switch_switches_it() {
 #[test]
 fn a_quit_during_a_rewrite_stops_it_and_waits_for_the_close() {
     let world = World::new();
-    let doomed = world.add_firearm("Q2");
-    world
-        .session
-        .write(world.session.current_id(), |conn| {
-            firearms::delete_firearm(conn, doomed, true).map(|_| ())
-        })
-        .unwrap();
+    world.delete_a_firearm();
 
     // At the copy's first progress, quits from another thread, as the app does
     // while the closing screen is up.
@@ -167,16 +187,60 @@ fn a_quit_during_a_rewrite_stops_it_and_waits_for_the_close() {
     world.close();
     quitter.lock().unwrap().take().expect("the quit came").join().unwrap();
 
-    let leftovers: Vec<String> = fs::read_dir(world.dir.path())
-        .unwrap()
-        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-        .filter(|name| name.contains(".new") || name.ends_with(".old"))
-        .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
-    let due: bool = peek(&world.path())
-        .query_row("SELECT rebuild_due FROM app_state", [], |r| r.get(0))
-        .unwrap();
-    assert!(due, "a stopped rewrite stays due");
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+    assert!(world.rebuild_due(), "a stopped rewrite stays due");
     let phases: Vec<serde_json::Value> = world.events.payloads("rebuild:progress");
     assert!(phases.iter().all(|p| p["phase"] == "copying"), "{phases:?}");
+}
+
+#[test]
+fn a_quit_during_the_backup_of_the_new_copy_removes_the_copy() {
+    let world = World::new();
+    world.delete_a_firearm();
+
+    let quitter = Arc::new(Mutex::new(None));
+    let (session, machine, slot, fired) = (
+        Arc::clone(&world.session),
+        Arc::clone(&world.machine),
+        Arc::clone(&quitter),
+        AtomicBool::new(false),
+    );
+    world.events.on_event(move |event, _| {
+        if event != "backup:progress" || fired.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let (quitting, machine) = (Arc::clone(&session), Arc::clone(&machine));
+        *slot.lock().unwrap() = Some(thread::spawn(move || lifecycle::quit(&quitting, &machine)));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session.abandons_rebuild() {
+            assert!(Instant::now() < deadline, "the quit never came");
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+
+    world.close();
+    quitter.lock().unwrap().take().expect("the quit came").join().unwrap();
+
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+    assert!(world.rebuild_due(), "a stopped rewrite stays due");
+}
+
+#[test]
+fn a_file_changed_under_the_rewrite_is_kept_and_the_chooser_says_so() {
+    let world = World::new();
+    world.delete_a_firearm();
+
+    let (path, fired) = (world.path(), AtomicBool::new(false));
+    world.events.on_event(move |event, _| {
+        if event == "backup:progress" && !fired.swap(true, Ordering::SeqCst) {
+            let file = fs::File::options().write(true).open(&path).unwrap();
+            file.set_modified(std::time::SystemTime::UNIX_EPOCH).unwrap();
+        }
+    });
+    world.close();
+
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+    assert!(world.rebuild_due());
+    let notices = world.events.notices();
+    assert!(notices.iter().any(|n| n["kind"] == "rebuildFailed"), "{notices:?}");
 }

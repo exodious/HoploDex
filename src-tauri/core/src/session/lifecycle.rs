@@ -433,14 +433,11 @@ fn close_after(
                 Ok(()) => {
                     ours = FileFingerprint::capture(&open.path).ok().filter(|_| unchanged);
                 }
-                Err(err) => {
-                    log::error!(
-                        "could not finish the new copy of {}: {}",
-                        crate::logging::place(&open.path),
-                        crate::logging::db_error(&err)
-                    );
-                    rebuild::discard(&open, new);
-                }
+                Err(err) => log::error!(
+                    "could not finish the new copy of {}: {}",
+                    crate::logging::place(&open.path),
+                    crate::logging::db_error(&err)
+                ),
             }
         }
         if let Err(err) = finished {
@@ -455,7 +452,7 @@ fn close_after(
     let path = open.path.clone();
     drop(open);
     // The connection is closed, so the new copy can take the file's place.
-    if let Some(new) = rebuilt.filter(|new| new.exists()) {
+    if let Some(new) = rebuilt {
         rebuild::replace(session, &path, &new, ours);
     }
     session.clear_opened_documents();
@@ -933,6 +930,9 @@ fn backup_at_close(
         );
         return backup_failed(session, open, BackupFailureReason::Io);
     };
+    // A quit also stops a backup of the rebuilt copy, so the copy is removed
+    // before the app exits.
+    let from_copy = source == services_rebuild::COPY_C;
     let events = session.events();
     let mut progress = |processed: u64, total: u64| {
         events.emit(
@@ -958,7 +958,7 @@ fn backup_at_close(
             make_folder: location == "default",
             now,
             kind: BackupKind::Regular,
-            cancel: &|| operation.is_canceled(),
+            cancel: &|| operation.is_canceled() || (from_copy && session.abandons_rebuild()),
             progress: &mut progress,
         },
     );

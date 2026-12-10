@@ -832,7 +832,7 @@ impl SessionInner {
 
     /// A sleep, shutdown or quit came during the close under way, which
     /// then leaves the file as it is (#417).
-    pub(crate) fn abandons_rebuild(&self) -> bool {
+    pub fn abandons_rebuild(&self) -> bool {
         let closing = self.closing();
         closing.immediate.is_some() || closing.quitting
     }

@@ -239,6 +239,18 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
     expect(onOpenChange).toHaveBeenCalledWith(false);
   });
 
+  it("shows the rewrite's progress as a share, not as bytes (issue 417)", async () => {
+    const { session } = renderDialog();
+    vi.mocked(session.restoreBackup).mockReturnValue(new Promise<void>(() => {}));
+
+    await restore();
+    act(() =>
+      sendProgress({ phase: "rewriting", processed: 1_300_000_000, total: 2_600_000_000 }),
+    );
+
+    expect(screen.getByText("50%")).toBeInTheDocument();
+  });
+
   it("shows each phase's progress and can't be dismissed while it runs", async () => {
     let finish: () => void = () => {};
     const { session, onOpenChange } = renderDialog();

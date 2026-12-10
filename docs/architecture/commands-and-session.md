@@ -144,10 +144,12 @@ overwrites the old one. `rebuild:progress`
 `{ phase: copying | checking | replacing, processed, total }` drives the closing
 screen. The copy and check are the `rebuild` operation: a sleep or shutdown
 stops it, as a quit during the close does, which then waits for the close to
-end; a sleep or shutdown never starts one. A stopped rewrite leaves the file as
-it was and stays due. One that fails (no room, a copy that fails its checks, a
-refused replacement) does too, and the chooser says so. The key stays in memory
-until the close ends.
+end; a sleep or shutdown never starts one. A quit also stops a backup being made
+from the copy, which stays due like any skipped backup. A stopped rewrite leaves
+the file as it was and stays due. One that fails (no room, the file out of reach
+or changed, a copy that fails its checks or can't be finished, a refused
+replacement) does too, and the chooser says so. The key stays in memory until
+the close ends.
 
 `session/scoped.rs`'s `ScopedSession` (taken from a request by the app's
 `ipc::ScopedSession`) is the `Session` state plus the id the

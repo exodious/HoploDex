@@ -261,7 +261,14 @@ function RestoreForm({
           value={progress}
           label="Restore progress"
           formatAmount={formatBytes}
-          caption={progress && progress.total === 0 ? "" : undefined}
+          caption={
+            progress && progress.total === 0
+              ? ""
+              : // Not bytes of anything the user knows, so a share (#417).
+                progress?.phase === "rewriting"
+                ? `${Math.round((progress.processed / progress.total) * 100)}%`
+                : undefined
+          }
         />
       </div>
     );

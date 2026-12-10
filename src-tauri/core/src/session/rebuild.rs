@@ -126,8 +126,7 @@ pub(crate) fn prepare(session: &Session, open: &OpenDatabase, reachable: bool) -
     }
 }
 
-/// Detaches the copy [`prepare`] made and removes it: the close goes on with
-/// the file as it is.
+/// Detaches the copy [`prepare`] made and removes it, at a sleep or shutdown.
 pub(crate) fn discard(open: &OpenDatabase, new: &Path) {
     if let Err(err) = rebuild::detach(&open.conn) {
         log::warn!("could not detach the new copy: {}", crate::logging::db_error(&err));
@@ -137,7 +136,7 @@ pub(crate) fn discard(open: &OpenDatabase, new: &Path) {
 
 /// Replaces the file at `path`, whose connection is closed, with the copy at
 /// `new`, unless the rebuild is abandoned meanwhile or the file is no longer
-/// as `ours` found it.
+/// as `ours` found it. `ours` is `None` for a copy that couldn't be finished.
 pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<FileFingerprint>) {
     let still_ours = ours.is_some_and(|ours| ours.check(path) == FingerprintCheck::Same);
     if still_ours && !session.abandons_rebuild() {
@@ -145,6 +144,9 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
     }
     if !still_ours || session.abandons_rebuild() {
         remove(new);
+        if !session.abandons_rebuild() {
+            failed(session, path);
+        }
         return;
     }
     match file_swap::replace(path) {
