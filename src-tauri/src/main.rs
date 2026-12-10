@@ -162,6 +162,9 @@ fn end_web_processes(app: &AppHandle) {
 /// Brings the main window to the front when HoploDex is started again
 /// (#231), restoring it if it was minimized. A second instance's arguments
 /// are ignored.
+///
+/// `get_window`, since `get_webview_window` finds nothing while the PDF
+/// preview's child web view is in the window.
 fn show_main_window(app: &AppHandle) {
     let Some(window) = app.get_window(MAIN_WINDOW) else {
         return;
