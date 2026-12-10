@@ -107,6 +107,9 @@ attachment storage, secure delete,
   path, whose record stays at the old one),
 - `file_swap` (atomic file replacement; `finish_interrupted` runs before every
   open and `remove_leftovers` once the passphrase has opened it),
+- `rebuild` (#417: the copy-and-check rewrite a close makes after a delete, and
+  the one-time `switch_in_place` to incremental reclaim;
+  [the database](database.md)),
 - `scratch` (scratch files are created exclusively, removed only by what created
   them, and recovered or cleaned only when `is_plain_file`: #63) and
   `disk_space`;
