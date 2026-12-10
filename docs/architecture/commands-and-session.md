@@ -196,7 +196,9 @@ runs in `write_open` as the operation `ImportRecords` and refuses at the first
 refusal, naming the record. A check holds the session as long as an apply does but
 has nothing to save, so it registers as `CheckImport` with `set_stops_with_session`:
 every lock, sleep and shutdown stops it, as does a screen lock that leaves the
-database open, and a lock that closes the database tells the chooser it was stopped. See
+database open, and a lock that closes the database tells the chooser it was stopped.
+The idle clock is paused while a check runs, as for any operation, so the idle time
+starts once it ends. See
 [specs/032-import-databases/research.md](../../specs/032-import-databases/research.md).
 
 ## Exporting records to a new database (037)
