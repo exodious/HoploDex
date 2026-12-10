@@ -21,6 +21,11 @@ foreground rights). A build without the guard fails every one of those: its
 second copy runs `setup()`, which deletes the files, opens a window of its own
 and keeps running.
 
+On Windows the window must also have its web view when it is first seen (#410):
+the app shows it only once it is built, so a visible window is a started one.
+Shown earlier, a second launch finds no window to bring forward, and minimizing
+it stops the app from starting.
+
 Linux, on a virtual display (Xvfb, libX11, dbus-daemon and python3). The app
 gets a private session bus and throwaway HOME and XDG_* folders, never the
 real ones:
@@ -69,9 +74,9 @@ PLANTED = [
     ("opened-documents", "1", "single-instance-check.pdf"),
 ]
 READY_SECONDS = 90
-# Tauri maps the window before it registers it with the app, and a hand-off in
-# between finds no window to bring forward; nothing outside the app shows when
-# start-up is done, so the check gives it this long.
+# Linux: GTK maps the window before start-up is done, and nothing outside the
+# app shows when it is, so the check gives it this long. Windows needs no wait:
+# the app shows its window only once it is built (#410).
 SETTLE_SECONDS = 5
 HAND_OFF_SECONDS = 30
 FRONT_SECONDS = 10
@@ -171,6 +176,10 @@ class X11:
         self.x11.XSync(self.dpy, False)
         return not self.in_front(window)
 
+    def started(self, window):
+        time.sleep(SETTLE_SECONDS)
+        return None
+
     def in_front(self, window):
         focus, revert = self.c_ulong(), self.c_int()
         self.x11.XGetInputFocus(self.dpy, self.byref(focus), self.byref(revert))
@@ -202,6 +211,8 @@ class Win32:
         user32.ShowWindow.argtypes = [wintypes.HWND, ctypes.c_int]
         user32.FindWindowW.argtypes = [wintypes.LPCWSTR, wintypes.LPCWSTR]
         user32.FindWindowW.restype = wintypes.HWND
+        user32.EnumChildWindows.argtypes = [wintypes.HWND, self.proc, wintypes.LPARAM]
+        user32.GetClassNameW.argtypes = [wintypes.HWND, wintypes.LPWSTR, ctypes.c_int]
         self.user32 = user32
 
     def windows(self):
@@ -220,6 +231,24 @@ class Win32:
     def running(self):
         """The plugin's hidden window: a HoploDex is running in this session."""
         return bool(self.user32.FindWindowW(f"{IDENTIFIER}-sic", f"{IDENTIFIER}-siw"))
+
+    def has_web_view(self, window):
+        """Whether WebView2's window is inside it: the controller exists."""
+        classes = []
+
+        def each(hwnd, _):
+            text = ctypes.create_unicode_buffer(256)
+            self.user32.GetClassNameW(hwnd, text, 256)
+            classes.append(text.value)
+            return True
+
+        self.user32.EnumChildWindows(window, self.proc(each), 0)
+        return any(name.startswith("Chrome_WidgetWin") for name in classes)
+
+    def started(self, window):
+        if self.has_web_view(window):
+            return None
+        return "the first copy's window was visible before its web view existed"
 
     def move_away(self, window):
         self.user32.ShowWindow(window, self.SW_MINIMIZE)
@@ -320,13 +349,16 @@ def check(desktop, command, env, cache, logs):
     first = start(command, env, first_log)
     second = None
     try:
-        windows = wait_for(lambda: first.poll() is not None or desktop.windows(), READY_SECONDS)
+        # Polled fast: a window shown before it is built must be seen unbuilt.
+        windows = wait_for(lambda: first.poll() is not None or desktop.windows(), READY_SECONDS, 0.01)
         if first.poll() is not None:
             return [f"the first copy exited at start ({first.returncode}); see first.log"]
         if not windows:
             return [f"the first copy's window didn't appear in {READY_SECONDS} s"]
         window = windows[0]
-        time.sleep(SETTLE_SECONDS)
+        unready = desktop.started(window)
+        if unready:
+            return [unready]
         # Start-up has cleared the folders before it builds the window.
         planted = []
         for parts in PLANTED:

@@ -52,6 +52,7 @@ mod feature_guards_test;
 mod file_swap_test;
 mod firearm_lifecycle_test;
 mod fts_search_test;
+mod hand_off_test;
 mod human_seed_coverage_test;
 mod identification_test;
 mod identity_uniqueness_test;
