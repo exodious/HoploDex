@@ -151,7 +151,7 @@ const spdxOf = (license) =>
 /**
  * Whether the package or crate in `item.folder` ships a text for its license.
  * An exception is for the version that doesn't; another version of the same
- * name (`zune-core` 0.5 beside 0.4) uses its own files.
+ * name uses its own files.
  */
 function shipsOwnText(item, declared, chosen, label) {
   if (!existsSync(item.folder)) return false;
