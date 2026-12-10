@@ -184,14 +184,14 @@ fn rejects_a_file_that_is_neither_jpeg_nor_png() {
 
 #[test]
 fn adds_a_photo_dropped_as_a_file_path() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Range Day.PNG");
     std::fs::write(&path, sample_png_bytes()).unwrap();
 
-    let photo = photo_ops::add_photo_from_path(
-        &db.conn,
+    let photo = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &path,
         &Reach::Unconfined,
@@ -210,14 +210,14 @@ fn adds_a_photo_dropped_as_a_file_path() {
 
 #[test]
 fn a_dropped_path_that_is_not_a_photo_is_rejected() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("receipt.pdf");
     std::fs::write(&path, b"%PDF-1.4").unwrap();
 
-    let err = photo_ops::add_photo_from_path(
-        &db.conn,
+    let err = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &path,
         &Reach::Unconfined,
@@ -229,12 +229,12 @@ fn a_dropped_path_that_is_not_a_photo_is_rejected() {
 
 #[test]
 fn a_dropped_path_that_no_longer_exists_is_reported() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let dir = tempfile::tempdir().unwrap();
 
-    let err = photo_ops::add_photo_from_path(
-        &db.conn,
+    let err = support::add_dropped_photo(
+        &mut db,
         RecordRef::Firearm(firearm.id),
         &dir.path().join("gone.png"),
         &Reach::Unconfined,
@@ -297,19 +297,15 @@ fn an_accessorys_first_photo_becomes_its_thumbnail() {
 
 #[test]
 fn an_accessory_photo_dropped_as_a_file_path_becomes_its_thumbnail() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let id = create_accessory(&db, "A-1");
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("Scope.PNG");
     std::fs::write(&path, sample_png_bytes()).unwrap();
 
-    let photo = photo_ops::add_photo_from_path(
-        &db.conn,
-        RecordRef::Accessory(id),
-        &path,
-        &Reach::Unconfined,
-    )
-    .unwrap();
+    let photo =
+        support::add_dropped_photo(&mut db, RecordRef::Accessory(id), &path, &Reach::Unconfined)
+            .unwrap();
 
     assert_eq!(photo.owner, RecordRef::Accessory(id));
     assert_eq!(photo.original_filename, "Scope.PNG");
@@ -480,7 +476,7 @@ fn fill_with_photos(db: &TestDb, owner: RecordRef) {
 
 #[test]
 fn a_firearm_with_50_photos_refuses_another_and_stores_nothing() {
-    let db = TestDb::new();
+    let mut db = TestDb::new();
     let firearm = firearm_ops::create_firearm(&db.conn, &sample_firearm(), false, None).unwrap();
     let owner = RecordRef::Firearm(firearm.id);
     fill_with_photos(&db, owner);
@@ -496,8 +492,7 @@ fn a_firearm_with_50_photos_refuses_another_and_stores_nothing() {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("dropped.png");
     std::fs::write(&path, sample_png_bytes()).unwrap();
-    let err =
-        photo_ops::add_photo_from_path(&db.conn, owner, &path, &Reach::Unconfined).unwrap_err();
+    let err = support::add_dropped_photo(&mut db, owner, &path, &Reach::Unconfined).unwrap_err();
     assert_eq!(err.code, "ATTACHMENT_LIMIT_REACHED");
     assert_eq!(count(&db, "photos"), 50);
 }
@@ -935,27 +930,28 @@ fn a_progressive_jpeg_ending_in_a_restart_marker_does_not_hang() {
 /// never sees them.
 #[test]
 fn a_jpeg_full_of_extended_xmp_segments_is_read_at_once() {
-    let mut jpeg = vec![0xFF, 0xD8];
-    let name = b"http://ns.adobe.com/xmp/extension/\0";
-    // A segment's GUID, total size (never reached), offset and one byte of data.
-    let length = u16::try_from(2 + name.len() + 41).unwrap();
-    for offset in 0.. {
-        if jpeg.len() >= 8 << 20 {
-            break;
-        }
-        jpeg.extend([0xFF, 0xE1]);
-        jpeg.extend(length.to_be_bytes());
-        jpeg.extend(name);
-        jpeg.extend([b'a'; 32]);
-        jpeg.extend(u32::MAX.to_be_bytes());
-        jpeg.extend(u32::to_be_bytes(offset));
-        jpeg.push(0);
-    }
-    // Then an ordinary photo's own segments.
-    jpeg.extend(&crafted_jpeg(false, 0xC0, 16, 16, false)[2..]);
+    let jpeg = support::full_of_extended_xmp(&crafted_jpeg(false, 0xC0, 16, 16, false), 8 << 20);
 
     let started = std::time::Instant::now();
     let _ = generate_thumbnail("xmp.jpg", &jpeg);
     let took = started.elapsed();
     assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+}
+
+/// The copy zune-jpeg reads differs from the photo where the name of an
+/// Extended XMP segment sits, even across a segment's length: the frame is
+/// still checked in the photo itself. Here an APP5 says it is `ht` (26,740)
+/// bytes long: after that many is a 128 megapixel frame, and in the spoiled
+/// copy (116 bytes) a small photo.
+#[test]
+fn a_segment_length_that_spells_the_xmp_name_is_still_judged_as_stored() {
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xE5];
+    jpeg.extend(b"http://ns.adobe.com/xmp/extension/\0");
+    jpeg.resize(4 + 0x74, 0);
+    jpeg.extend(&crafted_jpeg(false, 0xC0, 16, 16, false)[2..]);
+    jpeg.resize(4 + usize::from(u16::from_be_bytes(*b"ht")), 0);
+    jpeg.extend(&crafted_jpeg(true, 0xC0, 16_000, 8_000, false)[2..]);
+
+    let err = generate_thumbnail("two.jpg", &jpeg).unwrap_err();
+    assert_eq!(err.message, "Could not decode the image file.");
 }

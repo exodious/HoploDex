@@ -282,6 +282,52 @@ fn each_crafted_tiff_fails_cleanly_and_the_session_stays_usable() {
     }
 }
 
+/// A one-page gray TIFF whose one strip is `jpeg` (compression 7).
+fn jpeg_tiff(width: u32, height: u32, jpeg: &[u8]) -> Vec<u8> {
+    let entries: [(u16, u16, u32); 9] = [
+        (256, 4, width),
+        (257, 4, height),
+        (258, 3, 8),
+        (259, 3, 7),
+        (262, 3, 1),
+        (273, 4, 8 + 2 + 9 * 12 + 4),
+        (277, 3, 1),
+        (278, 4, height),
+        (279, 4, jpeg.len() as u32),
+    ];
+    let mut tiff = b"II*\0\x08\0\0\0".to_vec();
+    tiff.extend((entries.len() as u16).to_le_bytes());
+    for (tag, kind, value) in entries {
+        tiff.extend(tag.to_le_bytes());
+        tiff.extend(kind.to_le_bytes());
+        tiff.extend(1u32.to_le_bytes());
+        tiff.extend(value.to_le_bytes());
+    }
+    tiff.extend([0; 4]);
+    tiff.extend(jpeg);
+    tiff
+}
+
+/// code scanning alert untrusted-images/cwe-835/src-tauri/src/models/photo.rs#generate_thumbnail,
+/// the same decoder in the render helper: a JPEG strip that is little but
+/// Extended XMP segments, which would take minutes to read, renders well
+/// within the helper's 10 s.
+#[test]
+fn a_jpeg_page_full_of_extended_xmp_segments_renders() {
+    let _serial = serial();
+    let world = Fixture::new();
+    let mut jpeg = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::GrayImage::new(16, 16))
+        .unwrap();
+    let bytes = jpeg_tiff(16, 16, &support::full_of_extended_xmp(&jpeg, 16 << 20));
+    let id = world.add("scan.tif", &bytes);
+    let preview_id = Fixture::id_of(&world.open_ok(id));
+
+    let png = render(&world, preview_id, 0, 16).expect("the page renders");
+    assert_eq!(png_size(&png), (16, 16));
+}
+
 // --- Closing at once (007 spec.md Edge Cases, "A large document") --------------------
 
 /// A valid TIFF of 4096 x 7680 pixels, made once: the largest a connection

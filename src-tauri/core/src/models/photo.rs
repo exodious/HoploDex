@@ -75,9 +75,11 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         _ => undecodable(),
     };
     let jpeg = original_bytes.starts_with(b"\xFF\xD8\xFF");
-    let original: Cow<[u8]> =
+    // What zune-jpeg reads. The checks of the frame and the segments read the
+    // original, which is what the page is shown.
+    let readable: Cow<[u8]> =
         if jpeg { without_extended_xmp(original_bytes) } else { original_bytes.into() };
-    let mut bytes = &*original;
+    let mut bytes = &*readable;
     let copy;
     // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
     // the same frame.
@@ -85,7 +87,7 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     // A JPEG is refused unless the frame zune-jpeg reads is the one a strict
     // walk of its segments finds, which is also the one the page's decoder
     // reads, so the limits below judge the frame that is shown.
-    if jpeg && jpeg_frame(&original) != Some((width, height)) {
+    if jpeg && jpeg_frame(original_bytes) != Some((width, height)) {
         return Err(undecodable());
     }
     let pixels = u64::from(width) * u64::from(height);
@@ -93,7 +95,7 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         return Err(too_large());
     }
     if jpeg && pixels > MAX_PLANAR_JPEG_PIXELS {
-        copy = baseline_copy(&original).ok_or_else(too_large)?;
+        copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
         bytes = &copy;
     }
     let mut limits = Limits::default();
@@ -112,15 +114,17 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     Ok(bytes)
 }
 
-/// `jpeg` with the name of every Extended XMP segment spoiled, so that
-/// zune-jpeg skips them: 0.5 goes back over all it has kept after each marker,
-/// which a photo full of them makes take minutes. No thumbnail needs them, and
-/// the stored photo is the original.
-fn without_extended_xmp(jpeg: &[u8]) -> Cow<'_, [u8]> {
+/// `file` (a JPEG, or a TIFF that may hold JPEG strips) with the name of every
+/// Extended XMP segment spoiled, so that zune-jpeg skips them: 0.5 goes back
+/// over all it has kept after each marker, which a file full of them makes take
+/// minutes. No picture of it needs them, and the stored file is the original.
+/// A byte of the copy can differ where the name is no segment's, so a check of
+/// the file's structure reads the original.
+pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {
     const NAME: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
-    let mut copy = Cow::Borrowed(jpeg);
+    let mut copy = Cow::Borrowed(file);
     let mut at = 0;
-    while let Some(found) = jpeg[at..].windows(NAME.len()).position(|w| w == NAME) {
+    while let Some(found) = file[at..].windows(NAME.len()).position(|w| w == NAME) {
         at += found;
         copy.to_mut()[at] = 0;
         at += NAME.len();

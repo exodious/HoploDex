@@ -19,6 +19,7 @@ use tiff::decoder::{Decoder, DecodingResult, Limits};
 
 use super::PageSize;
 use super::helper_protocol::Pixels;
+use crate::models::photo::without_extended_xmp;
 
 /// The DPI of a page that doesn't say (007 research.md §11).
 const DEFAULT_DPI: f64 = 200.0;
@@ -416,8 +417,10 @@ pub fn render_page(bytes: &[u8], page: u32, width_px: u32) -> Result<Pixels, Str
     let mut limits = Limits::default();
     limits.decoding_buffer_size = MAX_DECODED_BYTES;
     limits.intermediate_buffer_size = MAX_DECODED_BYTES / 4;
+    // The `tiff` crate hands a JPEG strip to zune-jpeg.
+    let bytes = without_extended_xmp(bytes);
     let mut decoder =
-        Decoder::new(Cursor::new(bytes)).map_err(|e| e.to_string())?.with_limits(limits);
+        Decoder::new(Cursor::new(&*bytes)).map_err(|e| e.to_string())?.with_limits(limits);
     decoder.seek_to_image(page as usize).map_err(|e| e.to_string())?;
     let (width, height) = decoder.dimensions().map_err(|e| e.to_string())?;
     let color = decoder.colortype().map_err(|e| e.to_string())?;

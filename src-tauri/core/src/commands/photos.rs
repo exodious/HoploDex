@@ -9,8 +9,7 @@ use crate::models::photo::{
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
 use crate::services::attachments::{
-    AttachmentFile, read_attachment_file, require_room, require_size, require_total_room,
-    safe_basename,
+    read_attachment_file, require_room, require_size, require_total_room, safe_basename,
 };
 use crate::services::sandbox::{Need, Reach};
 use crate::session::{Session, SessionId};
@@ -300,38 +299,15 @@ pub mod ops {
         Ok(())
     }
 
-    /// `add_photo` for a file already on disk — a photo dropped onto the
-    /// window arrives as a path, not as bytes.
+    /// `add_photo` for a file dropped onto the main window in session `id`,
+    /// which arrives as a path, not as bytes: a path the user didn't drop there
+    /// moments ago is refused with a fixed `VALIDATION_ERROR` before reach or
+    /// the file is looked at, and a drop is added once (code scanning alert
+    /// `paths/cwe-73` on `add_document_from_path`).
     ///
     /// Inside a Flatpak a file that can't be seen and lies outside reach is
     /// refused with `LOCATION_OUT_OF_REACH` before it is read, for the file
     /// chooser and a drop alike (011 FR-007, 011 US1-5).
-    pub fn add_photo_from_path(
-        conn: &Connection,
-        owner: RecordRef,
-        path: &std::path::Path,
-        reach: &Reach,
-    ) -> Result<PhotoSummary, CommandError> {
-        let file = read_photo_file(path, reach, |size| admit_photo(conn, owner, size))?;
-        add_photo(conn, owner, &file.bytes, &file.filename)
-    }
-
-    fn read_photo_file(
-        path: &std::path::Path,
-        reach: &Reach,
-        admit: impl FnOnce(u64) -> Result<(), CommandError>,
-    ) -> Result<AttachmentFile, CommandError> {
-        let path = reach.check(path, Need::AttachPhoto)?;
-        read_attachment_file(&path, admit, |name, head| {
-            photo_type(&safe_basename(name, "photo"), head).map(drop)
-        })
-    }
-
-    /// [`add_photo_from_path`] for a file dropped onto the main window in
-    /// session `id`: a path the user didn't drop there moments ago is refused
-    /// with a fixed `VALIDATION_ERROR` before reach or the file is looked at,
-    /// and a drop is added once (code scanning alert `paths/cwe-73` on
-    /// `add_document_from_path`).
     pub fn add_dropped_photo(
         session: &Session,
         id: SessionId,
@@ -340,9 +316,12 @@ pub mod ops {
         reach: &Reach,
     ) -> Result<PhotoSummary, CommandError> {
         let path = session.take_drop(id, path)?;
-        let file = read_photo_file(&path, reach, |size| {
-            session.read(id, |conn| admit_photo(conn, owner, size))
-        })?;
+        let path = reach.check(&path, Need::AttachPhoto)?;
+        let file = read_attachment_file(
+            &path,
+            |size| session.read(id, |conn| admit_photo(conn, owner, size)),
+            |name, head| photo_type(&safe_basename(name, "photo"), head).map(drop),
+        )?;
         add_photo_in_session(session, id, owner, &file.bytes, &file.filename)
     }
 

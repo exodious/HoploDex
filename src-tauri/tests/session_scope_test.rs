@@ -692,38 +692,31 @@ fn with_colliding_ids_a_late_add_after_a_switch_writes_nothing_to_the_other_data
     let (a, b, ids) = colliding_worlds(&world);
     let owner = RecordRef::Firearm(ids.firearm);
     let files = TempDir::new().unwrap();
-    let photo = files.path().join("late.png");
-    fs::write(&photo, sample_png_bytes()).unwrap();
     let document = files.path().join("late.txt");
     fs::write(&document, b"late").unwrap();
 
     let before = world.footprint(b);
-    let late_photo = world
-        .session
-        .write(a, |conn| photos::add_photo_from_path(conn, owner, &photo, &Reach::Unconfined));
+    let png = sample_png_bytes();
+    let late_photo = photos::add_photo_in_session(&world.session, a, owner, &png, "late.png");
     assert_eq!(late_photo.unwrap_err().code, "DATABASE_CLOSED");
     let late_document = world.session.write(a, |conn| {
         documents::add_document_from_path(conn, owner, &document, &Reach::Unconfined)
     });
     assert_eq!(late_document.unwrap_err().code, "DATABASE_CLOSED");
-    let late_accessory = world.session.write(a, |conn| {
-        photos::add_photo_from_path(
-            conn,
-            RecordRef::Accessory(ids.accessory),
-            &photo,
-            &Reach::Unconfined,
-        )
-    });
+    let late_accessory = photos::add_photo_in_session(
+        &world.session,
+        a,
+        RecordRef::Accessory(ids.accessory),
+        &png,
+        "late.png",
+    );
     assert_eq!(late_accessory.unwrap_err().code, "DATABASE_CLOSED");
 
     assert_eq!(world.footprint(b), before, "B's rows and change tracking are as they were");
     let kept = world.session.read(b, |conn| photos::list_photos(conn, owner)).unwrap();
     assert_eq!(kept.len(), 1);
     // The control: B's own session adds.
-    world
-        .session
-        .write(b, |conn| photos::add_photo_from_path(conn, owner, &photo, &Reach::Unconfined))
-        .unwrap();
+    photos::add_photo_in_session(&world.session, b, owner, &png, "late.png").unwrap();
     assert_eq!(world.footprint(b).photos, before.photos + 1);
 }
 

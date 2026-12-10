@@ -817,6 +817,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     A render helper answers a page with raw pixels:
     does the app check them against the request (`helper_handle.rs`'s `fits_the_request`) before it encodes them,
     and is that all it reads of them, from a render helper a hostile attachment took over too?
+  - The render helper hands a TIFF's JPEG strips to zune-jpeg, with every Extended XMP segment
+    under another name (`render_page`, `without_extended_xmp`).
+    Does a crafted page end within the render limit, and is a render under way ever in the way of
+    a lock, sleep, shutdown or quit?
   - Is the text preview (`text.rs`'s `decode`) bounded by the document's admitted size,
     total over every byte it is given, and inert (control characters replaced),
     and is what it returns only ever shown as a React text child?

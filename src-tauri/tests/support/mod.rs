@@ -7,16 +7,20 @@ pub mod private_bus;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use hoplodex_lib::commands::CommandError;
+use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::ChooserNotice;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
+use hoplodex_lib::models::photo::PhotoSummary;
+use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::machine_settings::MachineIdentity;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::FIREARM_COLUMNS;
 use hoplodex_lib::session::clock::Clock;
-use hoplodex_lib::session::{Session, SessionEvents};
+use hoplodex_lib::session::{OpenDatabase, Session, SessionEvents};
 use rusqlite::Connection;
 use tempfile::TempDir;
 
@@ -602,4 +606,47 @@ pub fn assert_stored_times_read_back(conn: &Connection) -> TimesChecked {
         }
     }
     checked
+}
+
+/// `jpeg` with Extended XMP segments before its own, up to `size` bytes in
+/// all: each a GUID, a total size never reached, an offset and one byte of
+/// data. zune-jpeg 0.5 goes back over all it has kept after each marker.
+#[allow(dead_code)]
+pub fn full_of_extended_xmp(jpeg: &[u8], size: usize) -> Vec<u8> {
+    let name = b"http://ns.adobe.com/xmp/extension/\0";
+    let length = u16::try_from(2 + name.len() + 41).unwrap();
+    let mut full = jpeg[..2].to_vec();
+    for offset in 0u32.. {
+        if full.len() >= size {
+            break;
+        }
+        full.extend([0xFF, 0xE1]);
+        full.extend(length.to_be_bytes());
+        full.extend(name);
+        full.extend([b'a'; 32]);
+        full.extend(u32::MAX.to_be_bytes());
+        full.extend(offset.to_be_bytes());
+        full.push(0);
+    }
+    full.extend(&jpeg[2..]);
+    full
+}
+
+/// A photo dropped onto the window and added as the app adds it
+/// (`add_dropped_photo`), in a session over `db`'s open database.
+#[allow(dead_code)]
+pub fn add_dropped_photo(
+    db: &mut TestDb,
+    owner: RecordRef,
+    path: &Path,
+    reach: &Reach,
+) -> Result<PhotoSummary, CommandError> {
+    let conn = std::mem::replace(&mut db.conn, Connection::open_in_memory().unwrap());
+    let session = Session::default();
+    session.install(OpenDatabase::new(conn, &db.path()).unwrap());
+    let id = session.current_id();
+    session.record_drop(vec![path.to_owned()]);
+    let added = photo_ops::add_dropped_photo(&session, id, owner, path, reach);
+    db.conn = session.take(id).expect("still open").conn;
+    added
 }

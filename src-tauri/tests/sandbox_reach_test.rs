@@ -32,8 +32,8 @@
 //!   &OperationGuard, session_is_current, progress, &Reach)` (the only op that
 //!   takes an import file's path, so it is where "`import_collection`" checks
 //!   each file: `import_collection` itself takes tables already read);
-//! - `photo_ops::add_photo_from_path(&Connection, RecordRef, &Path, &Reach)` and
-//!   `document_ops::add_document_from_path(&Connection, RecordRef, &Path,
+//! - `photo_ops::add_dropped_photo(&Session, SessionId, RecordRef, &Path, &Reach)`
+//!   and `document_ops::add_document_from_path(&Connection, RecordRef, &Path,
 //!   &Reach)`.
 //!
 //! Unchanged signatures, which take the `Reach` from the `Session` they are given
@@ -1050,11 +1050,11 @@ fn db_with_a_record() -> (TestDb, RecordRef) {
 #[test]
 fn a_dropped_photo_that_would_be_on_the_host_is_refused_and_nothing_is_attached() {
     let world = World::new();
-    let (db, owner) = db_with_a_record();
+    let (mut db, owner) = db_with_a_record();
     let before = world.listing();
 
-    let refused = photo_ops::add_photo_from_path(
-        &db.conn,
+    let refused = support::add_dropped_photo(
+        &mut db,
         owner,
         &world.outside().join("dropped.png"),
         &world.reach,
@@ -1078,11 +1078,11 @@ fn a_dropped_photo_that_would_be_on_the_host_is_refused_and_nothing_is_attached(
 #[test]
 fn a_photo_in_the_read_only_grant_is_attached() {
     let world = World::new();
-    let (db, owner) = db_with_a_record();
+    let (mut db, owner) = db_with_a_record();
     let file = world.ro().join("range day.png");
     fs::write(&file, sample_png_bytes()).unwrap();
 
-    let photo = photo_ops::add_photo_from_path(&db.conn, owner, &file, &world.reach).unwrap();
+    let photo = support::add_dropped_photo(&mut db, owner, &file, &world.reach).unwrap();
 
     assert_eq!(photo.original_filename, "range day.png");
     assert_eq!(photo_ops::list_photos(&db.conn, owner).unwrap().len(), 1);
@@ -1128,12 +1128,12 @@ fn a_document_that_would_be_on_the_host_is_refused_and_one_in_the_read_only_gran
 #[test]
 fn a_photo_outside_the_grants_is_refused_even_where_the_sandbox_can_see_it() {
     let world = World::new();
-    let (db, owner) = db_with_a_record();
+    let (mut db, owner) = db_with_a_record();
     let file = world.outside().join("visible.png");
     fs::write(&file, sample_png_bytes()).unwrap();
     let before = world.listing();
 
-    let refused = photo_ops::add_photo_from_path(&db.conn, owner, &file, &world.reach).unwrap_err();
+    let refused = support::add_dropped_photo(&mut db, owner, &file, &world.reach).unwrap_err();
 
     assert_out_of_reach(&refused, &world.outside());
     assert!(photo_ops::list_photos(&db.conn, owner).unwrap().is_empty(), "no row added");
@@ -1631,10 +1631,9 @@ fn unconfined_every_location_is_within_reach_and_nothing_changes() {
     )
     .unwrap_err();
     assert_ne!(err.code, "LOCATION_OUT_OF_REACH", "{err:?}");
-    let (db, owner) = db_with_a_record();
-    let err =
-        photo_ops::add_photo_from_path(&db.conn, owner, &world.outside().join("gone.png"), &reach)
-            .unwrap_err();
+    let (mut db, owner) = db_with_a_record();
+    let err = support::add_dropped_photo(&mut db, owner, &world.outside().join("gone.png"), &reach)
+        .unwrap_err();
     assert_eq!(err.code, "NOT_FOUND", "{err:?}");
     let err = document_ops::add_document_from_path(
         &db.conn,
