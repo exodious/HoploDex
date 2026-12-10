@@ -95,7 +95,7 @@ export type ChooserNotice =
   | { kind: "takenOver"; databasePath: string }
   /** A close couldn't rebuild the file, so what was deleted is still to be
    * cleared from it (#417). */
-  | { kind: "rebuildFailed"; databasePath: string }
+  | { kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }
   /** The troubleshooting log is on by the version's default (013 FR-020). */
   | { kind: "troubleshootingLog" };
 

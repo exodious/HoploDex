@@ -1,4 +1,4 @@
-//! Issue #414: a delete returns only the freed pages, and a close or lock after
+//! Issue #417: a delete returns only the freed pages, and a close or lock after
 //! a delete rebuilds the file, so what was deleted leaves it. Real SQLCipher
 //! files, no mocks.
 //!

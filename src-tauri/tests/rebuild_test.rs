@@ -1,4 +1,4 @@
-//! Issue #414: the rebuilt copy holds nothing that was deleted, and a database
+//! Issue #417: the rebuilt copy holds nothing that was deleted, and a database
 //! an earlier release made is switched to incremental reclaim as it upgrades.
 //! A program of its own: the stored release database is keyed with the pinned
 //! KDF, which a `test-kdf` build can choose only for a whole process.

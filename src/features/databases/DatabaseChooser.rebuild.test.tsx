@@ -9,7 +9,7 @@ import type { ChooserState } from "./types";
 vi.mock("./databasesService");
 vi.mock("@tauri-apps/api/event", () => ({ listen: () => Promise.resolve(() => {}) }));
 
-// Issue #414: when a close can't rebuild the file, the chooser says so. Written
+// Issue #417: when a close can't rebuild the file, the chooser says so. Written
 // before the code: it assumes the `rebuildFailed` notice.
 
 const PATH = "/home/sam/Documents/HoploDex/Main collection.hoplodex";

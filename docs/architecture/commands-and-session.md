@@ -136,6 +136,10 @@ a passphrase change keeps it), sent to the frontend as
 A close or lock of a database with `rebuild_due` set rewrites its file
 (#417, `session/rebuild.rs`). The session has already let go of the database,
 so no command reaches it, and the decrypted document copies are deleted first.
+Before it starts, the database's volume must have room for the copy, plus the
+close's backup when one is due and goes to the same volume; otherwise there is
+no rewrite that time, the backup is made from the file as it is, and the chooser
+says the disk is nearly full (`rebuildFailed` with `diskNearlyFull`).
 The copy is a `sqlcipher_export` into `.<file>.new`, attached with no `KEY`
 clause, so it takes the open database's key and salt and the backend needs no
 passphrase; it is checked there, the close's backup is made from it, and once
@@ -145,11 +149,12 @@ overwrites the old one. `rebuild:progress`
 screen. The copy and check are the `rebuild` operation: a sleep or shutdown
 stops it, as a quit during the close does, which then waits for the close to
 end; a sleep or shutdown never starts one. The check gives up between its steps
-once the rewrite is abandoned. An unwanted copy is overwritten only after the
-connection has closed, so the key never waits on it, except at a quit, which
-removes it before the close's backup. A quit also stops a backup made while a
-new copy is still on disk; it stays due like any skipped backup. A stopped
-rewrite leaves the file as it was and stays due. One that fails (no room, the file out of reach
+once the rewrite is abandoned. At a sleep or shutdown the unfinished copy is
+overwritten only after the connection has closed, so the key never waits on it;
+any other copy that isn't wanted is removed before the close's backup. A quit
+also stops a backup being made from the copy; it stays due like any skipped
+backup. A stopped rewrite leaves the file as it was and stays due. One that
+fails (no room, the file out of reach
 or changed, a copy that fails its checks or can't be finished, a refused
 replacement) does too, and the chooser says so. The key stays in memory until
 the close ends.

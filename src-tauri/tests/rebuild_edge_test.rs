@@ -1,7 +1,8 @@
 //! Issue #417: the switch to incremental reclaim at a restore of an older
 //! backup, a quit while a close is rewriting the file or backing up its new
-//! copy, a shutdown while it checks the copy, and a file changed under a
-//! close's rewrite.
+//! copy, a shutdown while it checks the copy, a file changed under a close's
+//! rewrite, a copy that fails its checks, and a disk too full for the copy and
+//! the backup.
 
 use std::cell::Cell;
 use std::fs;
@@ -15,6 +16,7 @@ use hoplodex_lib::commands::backups::ops as backups;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::CloseReason;
+use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::rebuild;
 use hoplodex_lib::services::sandbox::Reach;
@@ -315,4 +317,64 @@ fn a_copy_check_gives_up_between_any_two_of_its_steps() {
         assert!(!check(stop_at));
         assert_eq!(asked.get(), stop_at, "no step runs after the stop");
     }
+}
+
+#[test]
+fn a_copy_that_fails_its_checks_is_removed_before_the_backup() {
+    let world = World::new();
+    world.delete_a_firearm();
+
+    let new = world.dir.path().join(".Mine.hoplodex.new");
+    let copy_at_backup = Arc::new(AtomicBool::new(false));
+    let (copy, seen) = (new.clone(), Arc::clone(&copy_at_backup));
+    world.events.on_event(move |event, payload| {
+        if event == "rebuild:progress" && payload["phase"] == "checking" {
+            let mut bytes = fs::read(&copy).unwrap();
+            let middle = bytes.len() / 2;
+            bytes[middle..middle + 64].iter_mut().for_each(|b| *b ^= 0xff);
+            fs::write(&copy, bytes).unwrap();
+        }
+        if event == "backup:progress" && copy.exists() {
+            seen.store(true, Ordering::SeqCst);
+        }
+    });
+    world.close();
+
+    assert!(!world.events.payloads("backup:progress").is_empty(), "a backup was made");
+    assert!(!copy_at_backup.load(Ordering::SeqCst), "the failed copy held its space");
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+    assert!(world.rebuild_due());
+    let notices = world.events.payloads("notice");
+    assert!(
+        notices.iter().any(|n| n["kind"] == "rebuildFailed" && n["diskNearlyFull"] == false),
+        "{notices:?}"
+    );
+}
+
+#[test]
+fn with_room_for_the_copy_but_not_the_backup_too_only_the_backup_is_made() {
+    let world = World::new();
+    world.delete_a_firearm();
+    let len = fs::metadata(world.path()).unwrap().len();
+
+    let space = disk_space::testing::fake_available_space(move |_| Some(len * 3 / 2));
+    world.close();
+    drop(space);
+
+    assert!(world.events.payloads("rebuild:progress").is_empty(), "no rewrite");
+    assert!(world.rebuild_due());
+    let backups: Vec<PathBuf> = fs::read_dir(world.dir.path().join("HoploDex backups"))
+        .unwrap()
+        .map(|e| e.unwrap().path())
+        .collect();
+    assert_eq!(backups.len(), 1, "{backups:?}");
+    let from_the_old_file: bool =
+        peek(&backups[0]).query_row("SELECT rebuild_due FROM app_state", [], |r| r.get(0)).unwrap();
+    assert!(from_the_old_file, "the backup is of the file as it was");
+    let notices = world.events.payloads("notice");
+    assert!(notices.iter().all(|n| n["kind"] != "backupFailed"), "{notices:?}");
+    assert!(
+        notices.iter().any(|n| n["kind"] == "rebuildFailed" && n["diskNearlyFull"] == true),
+        "{notices:?}"
+    );
 }

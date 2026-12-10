@@ -31,22 +31,26 @@ fn emit(session: &Session, phase: &str, processed: u64, total: u64) {
 }
 
 /// The chooser says deleted items couldn't be cleared, and will be next time.
-fn failed(session: &Session, path: &Path) {
+fn failed(session: &Session, path: &Path, disk_nearly_full: bool) {
     session.events().notice(ChooserNotice::RebuildFailed {
         database_path: path.to_string_lossy().into_owned(),
+        disk_nearly_full,
     });
 }
 
 /// Writes and checks the new copy, if a rebuild is due, leaving it attached to
 /// `open`'s connection as [`rebuild::COPY`]. `Ok(None)` when none is due, or
 /// none could be made, and the close goes on with the file as it is. `Err` is
-/// an unwanted copy, for the caller to [`remove`] once the connection is
-/// closed, so that the key never waits on the overwrite. A quit's is removed
-/// here, before the close's backup.
+/// the copy a sleep or shutdown left, for the caller to [`remove`] once the
+/// connection is closed, so that the key never waits on the overwrite.
+///
+/// `backup_folder` is where the close's backup goes, when one is due: on the
+/// database's volume, there must be room for it and the copy together.
 pub(crate) fn prepare(
     session: &Session,
     open: &OpenDatabase,
     reachable: bool,
+    backup_folder: impl FnOnce() -> Option<PathBuf>,
 ) -> Result<Option<PathBuf>, PathBuf> {
     let due: rusqlite::Result<bool> =
         open.conn.query_row("SELECT rebuild_due FROM app_state", [], |row| row.get(0));
@@ -65,7 +69,25 @@ pub(crate) fn prepare(
         return Ok(None);
     }
     if !reachable {
-        failed(session, &open.path);
+        failed(session, &open.path, false);
+        return Ok(None);
+    }
+    let folder = open.path.parent().unwrap_or(Path::new(""));
+    // A length that can't be read fails the copy below.
+    let total = rebuild::database_len(&open.conn).unwrap_or(0);
+    let backup_folder = backup_folder();
+    let mut copies = vec![(folder, total)];
+    copies.extend(backup_folder.as_deref().map(|backup| (backup, total)));
+    // A backup on another volume that is short of room is the backup's to say.
+    if let Err(short) = disk_space::check_room(&copies)
+        && short.path == folder
+    {
+        log::warn!(
+            "no room to rebuild {}: {} bytes free",
+            crate::logging::place(&open.path),
+            short.bytes_available
+        );
+        failed(session, &open.path, true);
         return Ok(None);
     }
     // Decrypted copies go before the rewrite, not after it.
@@ -74,7 +96,7 @@ pub(crate) fn prepare(
         session.operations().begin(OperationKind::Rebuild, Some(open.conn.get_interrupt_handle()));
     let Ok(operation) = operation else {
         log::error!("another operation was running at a close with a rebuild due");
-        failed(session, &open.path);
+        failed(session, &open.path, false);
         return Ok(None);
     };
     let abandoned = || operation.is_canceled() || session.abandons_rebuild();
@@ -84,11 +106,7 @@ pub(crate) fn prepare(
 
     let made = (|| -> Result<(), String> {
         let db = |err: rusqlite::Error| crate::logging::db_error(&err).to_string();
-        let total = rebuild::database_len(&open.conn).map_err(db)?;
         emit(session, "copying", 0, total);
-        let folder = open.path.parent().unwrap_or(Path::new(""));
-        disk_space::check_room_for_copy(total, folder)
-            .map_err(|short| format!("{} bytes free", short.bytes_available))?;
         // Created exclusively (#63): what is already at that name is not ours.
         scratch::create(&new).map_err(|err| err.to_string())?;
         let prepared = (|| {
@@ -122,10 +140,10 @@ pub(crate) fn prepare(
             rebuild::attach(&open.conn, &new).map_err(db)
         })();
         if prepared.is_err() {
-            if session.abandons_rebuild() && !session.closing_immediately() {
-                remove(&new);
-            } else {
+            if session.closing_immediately() {
                 unwanted = true;
+            } else {
+                remove(&new);
             }
         }
         prepared
@@ -136,7 +154,7 @@ pub(crate) fn prepare(
             // Stopped: the close says what stopped it, if anything does.
             if !abandoned() {
                 log::error!("could not rebuild {}: {why}", crate::logging::place(&open.path));
-                failed(session, &open.path);
+                failed(session, &open.path, false);
             }
             if unwanted { Err(new) } else { Ok(None) }
         }
@@ -154,7 +172,7 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
     if !still_ours || session.abandons_rebuild() {
         remove(new);
         if !session.abandons_rebuild() {
-            failed(session, path);
+            failed(session, path, false);
         }
         return;
     }
@@ -169,7 +187,7 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
         Ok(_) => {}
         Err(err) => {
             log::error!("could not replace {}: {}", crate::logging::place(path), err.code);
-            failed(session, path);
+            failed(session, path, false);
         }
     }
 }

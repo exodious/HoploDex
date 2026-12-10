@@ -6,7 +6,7 @@ import type { UpgradeProgress } from "./types";
 
 vi.mock("./databasesService");
 
-// Issue #414: the rewrite that switches an older database as it upgrades has
+// Issue #417: the rewrite that switches an older database as it upgrades has
 // real progress and can't be stopped. Written before the code: it assumes the
 // `rewriting` phase of `upgrade:progress`.
 

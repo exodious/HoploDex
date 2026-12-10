@@ -666,6 +666,10 @@ describe("DatabaseChooser (003 US2)", () => {
       "“Main collection” was taken over on another computer, so HoploDex stopped saving to it here and closed it.",
     ],
     [
+      { kind: "rebuildFailed", databasePath: main.path, diskNearlyFull: true } as const,
+      "“Main collection” was closed, but deleted items couldn't be cleared from its file because the disk is nearly full. HoploDex will try again at the next close.",
+    ],
+    [
       { kind: "backupFailed", databasePath: main.path, reason: "databaseUnreachable" } as const,
       "“Main collection” was not backed up: its file could not be reached. Its changes will be backed up at the next close.",
     ],

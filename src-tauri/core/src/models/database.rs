@@ -262,6 +262,8 @@ pub enum ChooserNotice {
     /// to be cleared from it.
     RebuildFailed {
         database_path: String,
+        #[serde(default)]
+        disk_nearly_full: bool,
     },
     OperationStopped {
         database_path: String,

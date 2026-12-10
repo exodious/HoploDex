@@ -4,7 +4,7 @@
 
 use std::ffi::CStr;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
@@ -399,7 +399,11 @@ fn close_after(
     let (rebuilt, unwanted) = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
         (None, None)
     } else {
-        match rebuild::prepare(session, &open, check == FingerprintCheck::Same) {
+        let backup_folder = || {
+            let plan = backup_plan(machine, &open, &session.clock().now()).ok()?;
+            (plan.due == Due::Yes).then_some(plan.folder)
+        };
+        match rebuild::prepare(session, &open, check == FingerprintCheck::Same, backup_folder) {
             Ok(new) => (new, None),
             Err(new) => (None, Some(new)),
         }
@@ -412,8 +416,7 @@ fn close_after(
     } else {
         let now = session.clock().now();
         let source = if rebuilt.is_some() { services_rebuild::COPY_C } else { c"main" };
-        let copy_waits = rebuilt.is_some() || unwanted.is_some();
-        let outcome = backup_at_close(session, machine, &open, now.clone(), source, copy_waits);
+        let outcome = backup_at_close(session, machine, &open, now.clone(), source);
         if session.closing().immediate.is_some() {
             // A sleep or shutdown stopped the backup: the rest of the close
             // is immediate, and was already announced.
@@ -458,9 +461,6 @@ fn close_after(
     // The connection is closed, so the new copy can take the file's place.
     if let Some(new) = rebuilt {
         rebuild::replace(session, &path, &new, ours);
-    }
-    if let Some(new) = unwanted {
-        rebuild::remove(&new);
     }
     session.clear_opened_documents();
     session.set_last_closed(&path);
@@ -879,20 +879,22 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     lock_with_staged(session, machine, CloseReason::Idle).is_ok()
 }
 
-/// The backup step of a normal close (003 FR-025, FR-027): made only when due,
-/// reporting `backup:progress`, and skippable through the operations
-/// registry. A failure is reported in the chooser and leaves the changes
-/// waiting for the next close.
-fn backup_at_close(
-    session: &Session,
+/// Whether a close's backup is due (003 FR-025), where it goes and how many
+/// are kept there.
+struct BackupPlan {
+    due: Due,
+    folder: PathBuf,
+    /// The folder is the default one, made if missing.
+    make_folder: bool,
+    keep: i64,
+}
+
+fn backup_plan(
     machine: &MachineSettings,
     open: &OpenDatabase,
-    now: jiff::ZonedDateTime,
-    source: &CStr,
-    copy_waits: bool,
-) -> CloseOutcome {
-    log::debug!("deciding on a backup at close");
-    let state = open.conn.query_row(
+    now: &jiff::ZonedDateTime,
+) -> rusqlite::Result<BackupPlan> {
+    let (changes_waiting, last_backup_at, enabled, keep, location) = open.conn.query_row(
         "SELECT a.changes_waiting, a.last_backup_at, s.backups_enabled, s.backup_keep_count,
                 s.backup_location
          FROM app_state a, collection_settings s",
@@ -906,9 +908,32 @@ fn backup_at_close(
                 row.get::<_, String>(4)?,
             ))
         },
-    );
-    let (changes_waiting, last_backup_at, enabled, keep, location) = match state {
-        Ok(state) => state,
+    )?;
+    let location = machine.backup_location(&open.database_id, &location);
+    let folder = backups::resolve_folder(&open.path, location);
+    let kept_from = |today| backups::has_backup_made_on(&folder, &open.database_id, today);
+    let due = backups::is_due(enabled, changes_waiting, last_backup_at.as_deref(), now, kept_from);
+    Ok(BackupPlan { due, make_folder: location == "default", folder, keep })
+}
+
+/// The backup step of a normal close (003 FR-025, FR-027): made only when due,
+/// reporting `backup:progress`, and skippable through the operations
+/// registry. A failure is reported in the chooser and leaves the changes
+/// waiting for the next close.
+fn backup_at_close(
+    session: &Session,
+    machine: &MachineSettings,
+    open: &OpenDatabase,
+    now: jiff::ZonedDateTime,
+    source: &CStr,
+) -> CloseOutcome {
+    log::debug!("deciding on a backup at close");
+    // A sleep or shutdown came first: it starts no backup (003 FR-037).
+    if session.closing_immediately() {
+        return CloseOutcome::backup(BackupOutcome::Skipped);
+    }
+    let plan = match backup_plan(machine, open, &now) {
+        Ok(plan) => plan,
         Err(err) => {
             log::error!(
                 "could not read the backup record of {}: {}",
@@ -918,14 +943,7 @@ fn backup_at_close(
             return backup_failed(session, open, BackupFailureReason::Io);
         }
     };
-    // A sleep or shutdown came first: it starts no backup (003 FR-037).
-    if session.closing_immediately() {
-        return CloseOutcome::backup(BackupOutcome::Skipped);
-    }
-    let location = machine.backup_location(&open.database_id, &location);
-    let folder = backups::resolve_folder(&open.path, location);
-    let kept_from = |today| backups::has_backup_made_on(&folder, &open.database_id, today);
-    match backups::is_due(enabled, changes_waiting, last_backup_at.as_deref(), &now, kept_from) {
+    match plan.due {
         Due::Off => return CloseOutcome::backup(BackupOutcome::Off),
         Due::NothingChanged => return CloseOutcome::backup(BackupOutcome::NotDue),
         Due::AlreadyToday => return CloseOutcome::backup(BackupOutcome::AlreadyToday),
@@ -938,8 +956,9 @@ fn backup_at_close(
         );
         return backup_failed(session, open, BackupFailureReason::Io);
     };
-    // A quit also stops a backup while a new copy is on disk, so the copy is
-    // removed before the app exits.
+    // A quit also stops a backup of the rebuilt copy, so the copy is removed
+    // before the app exits.
+    let from_copy = source == services_rebuild::COPY_C;
     let events = session.events();
     let mut progress = |processed: u64, total: u64| {
         events.emit(
@@ -959,20 +978,20 @@ fn backup_at_close(
             database_path: &open.path,
             name: &open.name,
             database_id: &open.database_id,
-            folder: &folder,
+            folder: &plan.folder,
             reach: session.reach(),
             need: Need::BackupFolder,
-            make_folder: location == "default",
+            make_folder: plan.make_folder,
             now,
             kind: BackupKind::Regular,
-            cancel: &|| operation.is_canceled() || (copy_waits && session.abandons_rebuild()),
+            cancel: &|| operation.is_canceled() || (from_copy && session.abandons_rebuild()),
             progress: &mut progress,
         },
     );
     match made {
         Ok(_) => {
-            let keep = usize::try_from(keep).unwrap_or(1);
-            backups::rotate(machine, &open.path, &folder, &open.database_id, keep, None);
+            let keep = usize::try_from(plan.keep).unwrap_or(1);
+            backups::rotate(machine, &open.path, &plan.folder, &open.database_id, keep, None);
             CloseOutcome::backup(BackupOutcome::Made)
         }
         Err(BackupFailure::Stopped) => CloseOutcome::backup(BackupOutcome::Skipped),

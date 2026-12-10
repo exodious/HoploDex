@@ -6,7 +6,7 @@ import * as sessionService from "./sessionService";
 
 vi.mock("./sessionService");
 
-// Issue #414: the rebuild a close or lock makes after a delete says what it is
+// Issue #417: the rebuild a close or lock makes after a delete says what it is
 // doing and never looks hung. Written before the code: it assumes
 // `sessionService.onRebuildProgress`, for `rebuild:progress`.
 
