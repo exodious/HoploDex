@@ -277,6 +277,11 @@ path = "tests/integration.rs"
 name = "import_reader_test"
 path = "tests/import_reader_test.rs"
 
+# #414: the stored release database needs the pinned KDF for the whole process.
+[[test]]
+name = "rebuild_test"
+path = "tests/rebuild_test.rs"
+
 # Release-only and `#[ignore]`d (docs/development/testing.md), run by name with
 # `cargo test --release --test <name>`: each stays a program of its own, so
 # that command doesn't build every other test in release as well.
