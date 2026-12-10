@@ -35,6 +35,7 @@ import {
   unlock,
   waitForChooser,
   waitForCollection,
+  dialogHeightWhenOpened,
 } from "../support/ui";
 import { appPid, killApp, launchApp, relaunchApp, waitForAppToQuit } from "../support/app";
 import { logOnByDefault, repoRoot } from "../support/build";
@@ -1083,6 +1084,16 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     await pressEscape();
     await $('[role="dialog"]').waitForExist({ reverse: true });
     expect(await focusedButton()).toBe("About HoploDex");
+  });
+
+  it("opens as tall as it stays once its notices have loaded (#400)", async () => {
+    const { first, settled } = await dialogHeightWhenOpened(
+      () => clickButton("About HoploDex", { settles: false }),
+      { slow: "notices.json" },
+    );
+    expect(first).toBe(settled);
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
   it("opens from the database menu without reading or writing the database or machine.json, and Ctrl/⌘+L locks with it open (010 US1-2, SC-005)", async () => {

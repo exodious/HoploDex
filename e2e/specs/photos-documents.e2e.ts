@@ -28,6 +28,11 @@ import {
   settle,
   switchDatabase,
   windowIsFullScreen,
+  clickEl,
+  dialogHeightWhenOpened,
+  holdBack,
+  unlock,
+  E2E_PASSPHRASE,
 } from "../support/ui";
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createAccessory } from "../support/accessories";
@@ -419,6 +424,91 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
     expect(seen.ipcRequests.length).toBeGreaterThan(0);
     expect(seen.rejected).toEqual([]);
     expect(seen.warnings.filter((w) => w.includes("IPC custom protocol failed"))).toEqual([]);
+  });
+
+  it("opens a photo's viewer at the size it keeps once the full photo is drawn (#400)", async () => {
+    // The journeys above relaunched the app, which comes up at the chooser.
+    if (await $("button=Open…").isExisting()) await unlock(E2E_PASSPHRASE);
+    await goTo("Collection");
+    await addFirearm({
+      make: "InsE2EViewer",
+      model: "400",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "VIEWER-1",
+    });
+    // Larger than its thumbnail, so the viewer would grow as the original replaced it.
+    const base64 = await browser.execute(() => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 900 });
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await attachFile('input[aria-label="Add photos"]', {
+      name: "wide.png",
+      type: "image/png",
+      base64,
+    });
+    await $('button[aria-label="View wide.png"]').waitForExist();
+
+    const { first, settled } = await dialogHeightWhenOpened(
+      () => clickEl('button[aria-label="View wide.png"]', { settles: false }),
+      { slow: "get_photo_original" },
+    );
+    expect(first).toBe(settled);
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+  });
+
+  it("keeps the viewer's size while the next or previous photo loads (#400)", async () => {
+    // Another large photo, of a different shape from the one above.
+    const base64 = await browser.execute(() => {
+      const canvas = Object.assign(document.createElement("canvas"), { width: 1200, height: 600 });
+      return canvas.toDataURL("image/png").split(",")[1];
+    });
+    await attachFile('input[aria-label="Add photos"]', {
+      name: "flat.png",
+      type: "image/png",
+      base64,
+    });
+    await $('button[aria-label="View flat.png"]').waitForExist();
+    await clickEl('button[aria-label="View wide.png"]');
+
+    const height = () =>
+      browser.execute(() => document.querySelector<HTMLElement>('[role="dialog"]')!.offsetHeight);
+    const drawn = (alt: string) =>
+      browser.waitUntil(
+        () =>
+          browser.execute((wanted: string) => {
+            const img = document.querySelector<HTMLImageElement>(`img[alt="${wanted}"]`);
+            return Boolean(img?.complete && img.src.startsWith("blob:"));
+          }, alt),
+        { timeoutMsg: `${alt} was never drawn` },
+      );
+    // The height once the blurred thumbnail stands in for the original.
+    const heightWhileLoading = async (button: string) => {
+      await clickEl(`button[aria-label="${button}"]`, { settles: false });
+      await browser.waitUntil(() =>
+        browser.execute(() =>
+          Boolean(document.querySelector<HTMLImageElement>(".hd-viewer__image--loading")?.complete),
+        ),
+      );
+      return height();
+    };
+
+    await drawn("Photo 1 of 2");
+    const wide = await height();
+    await holdBack("get_photo_original", 1500, 2);
+    expect(await heightWhileLoading("Next photo")).toBe(wide);
+    expect(await heightWhileLoading("Previous photo")).toBe(wide);
+    await drawn("Photo 1 of 2");
+
+    await clickEl('button[aria-label="Next photo"]');
+    await drawn("Photo 2 of 2");
+    expect(await height()).toBeLessThan(wide);
+
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    // Back at the chooser, as the journeys above left the app.
+    await switchDatabase();
   });
 });
 

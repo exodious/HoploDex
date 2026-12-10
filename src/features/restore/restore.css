@@ -1,5 +1,6 @@
 /* Restoring records from a backup (031). Built on the shared table, banner and
  * field classes; only what is specific to a comparison is here. */
+
 .hd-restore-compare {
   /* Apart from the buttons above: "Choose all" opens the comparison. */
   margin-top: var(--space-3, 12px);

@@ -783,6 +783,12 @@
   animation: hd-dialog-in 180ms var(--ease-out);
 }
 
+/* Something it shows is still being read (`DialogLoading`): the dialog is held
+   at the start of its entrance, unseen, until it has its full size (#400). */
+.hd-dialog__content:has([data-dialog-loading]) {
+  animation-play-state: paused;
+}
+
 .hd-dialog__content:focus {
   outline: none;
 }
@@ -793,6 +799,20 @@
 
 .hd-dialog__content--lg {
   width: min(820px, calc(100vw - 32px));
+}
+
+.hd-dialog__content--tall {
+  height: 520px;
+}
+
+/* The `max-height` above, always reached: a list to choose from needs it. */
+.hd-dialog__content--window {
+  height: calc(100vh - 48px);
+}
+
+/* A list that scrolls itself keeps its height; the body scrolls instead. */
+.hd-dialog__content--tall .hd-dialog__body > * {
+  flex-shrink: 0;
 }
 
 /* In a short window (below 480 CSS px, the smallest window from 125% zoom,

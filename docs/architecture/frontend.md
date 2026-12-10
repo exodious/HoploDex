@@ -93,9 +93,17 @@ from `index.ts` (`Menu.tsx` also has radio items, used by the collection's
 grouping menu); `Combobox.tsx` is the shared suggestion list.
 
 A dialog is centered, so one that reads data after it opens grows and moves
-(#116): it opens through `useShownOnceLoaded` (its result is the dialog's
-`open`) once the data is in, as `ExportDialog`, `PolicyDeleteDialog` and
-`RestoreBackupDialog` do.
+(#116, #400). Content that is still reading renders `DialogLoading`, which
+holds the shared dialog unseen (its entrance paused, in `components.css`) until
+the data is in, or for 400 ms. The photo viewer, already on screen, instead
+holds its frame's height from Next or Previous until that original is drawn. A
+dialog that reads before it can render its content opens through
+`useShownOnceLoaded` instead (its result is the dialog's `open`), as
+`ExportDialog`, `PolicyDeleteDialog`, `DeleteLocationDialog` and
+`RestoreBackupDialog` do. A dialog whose steps read in place passes `tall`
+instead, for one height with long content scrolling inside: the Restore records
+window (`hd-dialog__content--tall`), and, with `tall="window"`, the full window
+height for Import while its source is another database.
 
 `features/accessories/` holds the Accessories page, `AccessoryForm` and
 `AccessoryRecordPage`; `features/mounts/` is shared by both record pages and
@@ -318,7 +326,9 @@ a backup, then the list of deleted records or one record's comparison),
 `Comparison` (the Field, Now, In the backup table, photos, documents, mounts and
 the insurance question) and `restoreService.ts`. A record's or policy's page opens
 it for that record; the Database menu opens it for what was deleted. It keeps its
-choices in component state only, so closing it, a lock or a switch loses them.
+choices in component state only, so closing it, a lock or a switch loses them. The
+window is 520px tall in every view (less in a shorter window), so it doesn't move or
+resize as they change; a longer one scrolls inside (#400).
 
 `features/import-export/` also holds 032's import from another database, in the same
 Import dialog: `ImportDialog` opens with "Import from" (Spreadsheet files or Another

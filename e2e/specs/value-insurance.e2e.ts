@@ -365,8 +365,9 @@ describe("Issue #116 - Dialogs that load their content open at the size they kee
     await assignCoverage({ policyName: "InsE2E Dialog Rider", amountDollars: "500" });
     await goTo("Insurance");
 
-    const { first, settled } = await dialogHeightWhenOpened(() =>
-      clickInPolicyCard("InsE2E Dialog Rider", "Delete InsE2E Dialog Rider"),
+    const { first, settled } = await dialogHeightWhenOpened(
+      () => clickInPolicyCard("InsE2E Dialog Rider", "Delete InsE2E Dialog Rider"),
+      { slow: "get_policy_deletion_impact" },
     );
 
     expect(first).toBe(settled);

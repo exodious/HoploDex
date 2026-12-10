@@ -350,8 +350,9 @@ describe("Issue #116 - Export dialog shifts up a few pixels after it appears", (
   ] as const) {
     it(`opens as tall as it stays once its counts arrive, for ${name} (#116)`, async () => {
       await search(term);
-      const { first, settled } = await dialogHeightWhenOpened(() =>
-        clickButton("Export", { settles: false }),
+      const { first, settled } = await dialogHeightWhenOpened(
+        () => clickButton("Export", { settles: false }),
+        { slow: "get_export_scope" },
       );
       expect(first).toBe(settled);
       await clickButton("Cancel");
@@ -1440,6 +1441,33 @@ describe("032 US1 - Copy records from another database", () => {
       timeout: 15000,
       timeoutMsg: "the other database never opened after the retry",
     });
+    await clickButton("Cancel");
+  });
+
+  it("keeps one height from the list of databases to the records (#400)", async () => {
+    const height = () =>
+      browser.execute(() => document.querySelector<HTMLElement>('[role="dialog"]')!.offsetHeight);
+    await clickButton("Import");
+    await clickEl('input[type="radio"][value="database"]');
+    await $(".hd-restore-backups").waitForExist();
+    const listing = await height();
+    // All the window allows, so there is room to choose records.
+    expect(listing).toBe(await browser.execute(() => window.innerHeight - 48));
+    answerPassphrase(E2E_PASSPHRASE);
+    await clickButton("Open");
+    await $(".hd-checklist").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "the other database never opened",
+    });
+    await settle();
+    expect(await height()).toBe(listing);
+    // The dialog's fixed height scrolls its body, and doesn't squeeze the list.
+    expect(
+      await browser.execute(() => {
+        const list = document.querySelector(".hd-checklist")!;
+        return list.scrollHeight - list.clientHeight;
+      }),
+    ).toBe(0);
     await clickButton("Cancel");
   });
 });

@@ -15,6 +15,7 @@ import {
   UNREADABLE,
   useCloseGuard,
   useToast,
+  DialogLoading,
 } from "../../components";
 import type { FieldChange } from "../../components";
 import { firstRefusedField, focusFormField } from "../../lib/formFocus";
@@ -894,6 +895,7 @@ function BackupActions({
           Delete all backups…
         </Button>
       </div>
+      <DialogLoading when={count === null} />
       {count === 0 && !result && <p className="hd-field__hint">There are no backups yet.</p>}
       {result && (
         <p className="hd-field__hint" role="status">

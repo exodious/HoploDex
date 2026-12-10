@@ -28,7 +28,7 @@ export { ChoiceCards } from "./ChoiceCards";
 export type { ChoiceCardsProps, ChoiceCard } from "./ChoiceCards";
 export { Disclosure } from "./Disclosure";
 export type { DisclosureProps } from "./Disclosure";
-export { Dialog } from "./Dialog";
+export { Dialog, DialogLoading } from "./Dialog";
 export { placeFocus } from "./placeFocus";
 export type { DialogProps } from "./Dialog";
 export { LOCK_SHORTCUT, LockContext, useLock } from "./lock";

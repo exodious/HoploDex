@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Button, placeFocus } from "../../components";
+import { Button, DialogLoading, placeFocus } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import {
   getTroubleshootingLog,
@@ -62,7 +62,7 @@ export function TroubleshootingLogSection() {
     );
   }
 
-  if (!log) return null;
+  if (!log) return <DialogLoading when />;
   const on = log.state !== "off";
   return (
     <div className="hd-about__log" ref={section}>

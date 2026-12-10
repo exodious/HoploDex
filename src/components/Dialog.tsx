@@ -7,6 +7,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { Icon } from "./Icon";
 import { LOCK_SHORTCUT, useLock } from "./lock";
 import { currentOpener, placeFocus } from "./placeFocus";
+import { useShownOnceLoaded } from "./useShownOnceLoaded";
 import "./components.css";
 
 const FIRST_FIELD = [
@@ -15,6 +16,14 @@ const FIRST_FIELD = [
   ".hd-dialog__body textarea",
   ".hd-dialog__body button:not(:disabled)",
 ].join(", ");
+
+/** Rendered inside a dialog while something it shows is still being read: the
+ * dialog stays unseen until then, so it appears at the size it keeps rather
+ * than moving as it grows (#400, #116). After `LOAD_WAIT_MS` it shows anyway. */
+export function DialogLoading({ when }: { when: boolean }) {
+  const shown = useShownOnceLoaded(true, !when);
+  return shown ? null : <span hidden data-dialog-loading />;
+}
 
 export interface DialogProps {
   open: boolean;
@@ -29,6 +38,10 @@ export interface DialogProps {
    * `.hd-dialog__footer` (inside a `.hd-dialog__form`), keeping the submit
    * button inside the <form> so Enter submits and pending state is local. */
   bare?: boolean;
+  /** One height, whatever it holds (less in a shorter window), for a dialog
+   * whose steps read in place, so none of them moves it (#400). `"window"`
+   * makes that height all the window allows. */
+  tall?: boolean | "window";
   /** `false` while something runs that must not be interrupted: no close
    * button, and Escape or a click outside do nothing. */
   dismissible?: boolean;
@@ -53,6 +66,7 @@ export function Dialog({
   footer,
   size = "md",
   bare = false,
+  tall = false,
   dismissible = true,
   returnFocusTo,
   children,
@@ -100,7 +114,7 @@ export function Dialog({
         <RadixDialog.Overlay className="hd-dialog__overlay" />
         <RadixDialog.Content
           ref={contentRef}
-          className={`hd-dialog__content hd-dialog__content--${size}`}
+          className={`hd-dialog__content hd-dialog__content--${size}${tall ? " hd-dialog__content--tall" : ""}${tall === "window" ? " hd-dialog__content--window" : ""}`}
           // Radix wires aria-describedby to the Description automatically;
           // opting out explicitly when there is none silences its warning.
           {...(description ? {} : { "aria-describedby": undefined })}
