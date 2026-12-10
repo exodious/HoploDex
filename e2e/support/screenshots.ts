@@ -121,7 +121,8 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
     await document.fonts.ready;
   });
 
-  let resized = false;
+  // Grown from the window's own size, so a shot at 800 wide stays 800 wide.
+  let before: { width: number; height: number } | undefined;
   if (options.fullPage) {
     const extra = await browser.execute(() => {
       let most = document.documentElement.scrollHeight - document.documentElement.clientHeight;
@@ -135,8 +136,10 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
     });
     if (extra > 0) {
       const grow = Math.ceil((extra * SCREENSHOT_ZOOM) / 100);
-      await resizeWindow(SCREENSHOT_WINDOW.width, Math.min(SCREENSHOT_WINDOW.height + grow, 4000));
-      resized = true;
+      // WebDriver reports 0x0 until the session's first real resize.
+      const size = await browser.getWindowSize();
+      before = size.width ? size : SCREENSHOT_WINDOW;
+      await resizeWindow(before.width, Math.min(before.height + grow, 4000));
     }
   }
 
@@ -153,9 +156,7 @@ export async function shot(name: string, options: { fullPage?: boolean } = {}) {
     await browser.saveScreenshot(path.join(outDir, `${name}.png`));
   }
 
-  if (resized) {
-    await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
-  }
+  if (before) await resizeWindow(before.width, before.height);
   await browser.execute(() => document.getElementById("hd-screenshot-freeze")?.remove());
 }
 
