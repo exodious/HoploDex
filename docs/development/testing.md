@@ -125,9 +125,11 @@ cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-taur
 
 **The single-instance check** (#274) tests #231's guard, which only a shipped
 Linux or Windows build has (E2E and debug builds leave it out, and macOS has
-none). `scripts/single-instance-check.py` starts the release binary, gives it
-5 s to finish starting (Tauri shows the window before it can bring it forward),
-plants a file in each folder start-up clears (`main-webview`,
+none). `scripts/single-instance-check.py` starts the release binary and waits
+for it to finish starting: on Linux it gives it 5 s after the window appears
+(GTK shows it first), and on Windows, where the app shows its window only once
+it is built, it fails if the window is visible before its web view exists
+(#410). Then it plants a file in each folder start-up clears (`main-webview`,
 `preview-webview2` and `opened-documents` in the app's cache directory), moves
 the window out of the way and starts the binary again. It fails unless the
 second copy exits with 0 within 30 s, the first is still running with one

@@ -20,6 +20,7 @@ use hoplodex_lib::commands::documents::{
 use hoplodex_lib::commands::preview::{AppSurfaces, PreviewEnv};
 use hoplodex_lib::db;
 use hoplodex_lib::drops;
+use hoplodex_lib::hand_off::HandOff;
 use hoplodex_lib::ipc::AppEvents;
 use hoplodex_lib::models::appearance::Zoom;
 #[cfg(unix)]
@@ -161,9 +162,11 @@ fn end_web_processes(app: &AppHandle) {
 /// Brings the main window to the front when HoploDex is started again
 /// (#231), restoring it if it was minimized. A second instance's arguments
 /// are ignored.
-#[cfg(not(any(feature = "e2e", debug_assertions)))]
+///
+/// `get_window`, since `get_webview_window` finds nothing while the PDF
+/// preview's child web view is in the window.
 fn show_main_window(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(MAIN_WINDOW) else {
+    let Some(window) = app.get_window(MAIN_WINDOW) else {
         return;
     };
     for result in [window.unminimize(), window.show(), window.set_focus()] {
@@ -352,9 +355,16 @@ fn main() {
     // (`RunEvent::Reopen` below). Only a release build has it, so
     // `scripts/single-instance-check.py` tests it there: CI runs it on the
     // Linux, Windows and Flatpak builds (#274).
+    //
+    // A second start can hand off while the first is still starting: it is
+    // held until `setup` has the window ready (#410).
+    let builder = builder.manage(HandOff::default());
     #[cfg(not(any(feature = "e2e", debug_assertions, target_os = "macos")))]
-    let builder = builder
-        .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main_window(app)));
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| {
+        if app.state::<HandOff>().arrived() {
+            show_main_window(app);
+        }
+    }));
     // Inside the Flatpak, the web process the portal starts doesn't inherit
     // the app's core limit; each page load of either web view lowers it
     // (#166).
@@ -646,7 +656,11 @@ fn main() {
                 .general_autofill_enabled(false)
                 .title("HoploDex")
                 .inner_size(1200.0, 800.0)
-                .min_inner_size(800.0, 600.0);
+                .min_inner_size(800.0, 600.0)
+                // Windows: hidden until start-up is done (#410). Minimizing
+                // the window while WebView2 is being created in it fails that
+                // creation, and with it the start.
+                .visible(!cfg!(windows));
             // No WebRTC (001 FR-021): on Linux WebKitGTK has it off already.
             #[cfg(target_os = "macos")]
             let main = main.with_webview_configuration(main_navigation::web_view_configuration()?);
@@ -692,6 +706,17 @@ fn main() {
                     }
                 }
                 Err(err) => log::error!("the application menu could not be built: {err}"),
+            }
+            #[cfg(windows)]
+            _main.show()?;
+            if app.state::<HandOff>().ready() {
+                show_main_window(app.handle());
+            }
+            if cfg!(windows)
+                && let Some(main) = app.get_webview("main")
+                && let Err(err) = main.set_focus()
+            {
+                log::warn!("could not give the main web view the keyboard focus: {err}");
             }
             Ok(())
         }))
