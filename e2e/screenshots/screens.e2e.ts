@@ -1289,6 +1289,9 @@ for (const theme of ["Light", "Dark"] as const) {
       await clickEl('.hd-restore-table [role="checkbox"]');
       await settle();
       await shot(`122-restore-records-compare-${suffix}`, { fullPage: true });
+      await resizeWindow(800, SCREENSHOT_WINDOW.height);
+      await shot(`124-restore-records-compare-minimum-width-${suffix}`, { fullPage: true });
+      await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
       await clickButton("Restore");
       await $('[role="alertdialog"]').waitForExist();
       await shot(`123-restore-records-confirm-${suffix}`, { fullPage: true });
