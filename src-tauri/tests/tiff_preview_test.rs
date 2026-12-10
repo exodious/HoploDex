@@ -282,25 +282,30 @@ fn each_crafted_tiff_fails_cleanly_and_the_session_stays_usable() {
     }
 }
 
-/// A one-page gray TIFF whose one strip is `jpeg` (compression 7).
-fn jpeg_tiff(width: u32, height: u32, jpeg: &[u8]) -> Vec<u8> {
-    let entries: [(u16, u16, u32); 9] = [
-        (256, 4, width),
-        (257, 4, height),
-        (258, 3, 8),
-        (259, 3, 7),
-        (262, 3, 1),
-        (273, 4, 8 + 2 + 9 * 12 + 4),
-        (277, 3, 1),
-        (278, 4, height),
-        (279, 4, jpeg.len() as u32),
+/// A one-page gray TIFF whose one strip is `jpeg` (compression 7), with
+/// `tables` as its JPEGTables tag.
+fn jpeg_tiff(width: u32, height: u32, jpeg: &[u8], tables: Option<[u8; 2]>) -> Vec<u8> {
+    let mut entries: Vec<(u16, u16, u32, u32)> = vec![
+        (256, 4, 1, width),
+        (257, 4, 1, height),
+        (258, 3, 1, 8),
+        (259, 3, 1, 7),
+        (262, 3, 1, 1),
+        (273, 4, 1, 0),
+        (277, 3, 1, 1),
+        (278, 4, 1, height),
+        (279, 4, 1, jpeg.len() as u32),
     ];
+    if let Some([a, b]) = tables {
+        entries.push((347, 7, 2, u32::from_le_bytes([a, b, 0, 0])));
+    }
+    entries[5].3 = 8 + 2 + entries.len() as u32 * 12 + 4;
     let mut tiff = b"II*\0\x08\0\0\0".to_vec();
     tiff.extend((entries.len() as u16).to_le_bytes());
-    for (tag, kind, value) in entries {
+    for (tag, kind, count, value) in entries {
         tiff.extend(tag.to_le_bytes());
         tiff.extend(kind.to_le_bytes());
-        tiff.extend(1u32.to_le_bytes());
+        tiff.extend(count.to_le_bytes());
         tiff.extend(value.to_le_bytes());
     }
     tiff.extend([0; 4]);
@@ -320,7 +325,7 @@ fn a_jpeg_page_full_of_extended_xmp_segments_renders() {
     image::codecs::jpeg::JpegEncoder::new(&mut jpeg)
         .encode_image(&image::GrayImage::new(16, 16))
         .unwrap();
-    let bytes = jpeg_tiff(16, 16, &support::full_of_extended_xmp(&jpeg, 16 << 20));
+    let bytes = jpeg_tiff(16, 16, &support::full_of_extended_xmp(&jpeg, 16 << 20), None);
     let id = world.add("scan.tif", &bytes);
     let preview_id = Fixture::id_of(&world.open_ok(id));
 
@@ -334,7 +339,31 @@ fn a_jpeg_page_of_more_than_100_scans_fails_to_render() {
     let _serial = serial();
     let world = Fixture::new();
     for (name, scans, renders) in [("most.tif", 100, true), ("more.tif", 101, false)] {
-        let id = world.add(name, &jpeg_tiff(8, 8, &support::jpeg_of_scans(1, scans)));
+        let id = world.add(name, &jpeg_tiff(8, 8, &support::jpeg_of_scans(1, scans), None));
+        let preview_id = Fixture::id_of(&world.open_ok(id));
+        assert_eq!(render(&world, preview_id, 0, 8).is_ok(), renders, "{scans} scans");
+    }
+}
+
+/// With a JPEGTables tag the decoder is handed the strip from its third byte,
+/// even when the tables are only the two bytes it drops, so the scans are
+/// counted from there: read from the strip's first byte, the start of picture
+/// takes the comment marker after it for a length, and ends at a scan and an
+/// end of picture inside a comment.
+#[test]
+fn a_jpeg_page_with_two_byte_tables_hides_no_scans() {
+    let _serial = serial();
+    let world = Fixture::new();
+    for (name, scans, renders) in [("few.tif", 3, true), ("many.tif", 101, false)] {
+        // Two bytes the decoder never sees, then comments of 65,000 and 1,000.
+        let mut strip = vec![0, 0, 0xFF, 0xD8, 0xFF, 0xFE, 0xFD, 0xE8];
+        strip.resize(6 + 65_000, 0);
+        strip.extend([0xFF, 0xFE, 0x03, 0xE8]);
+        strip.resize(strip.len() + 998, 0);
+        strip[65_538..65_544].copy_from_slice(&[0xFF, 0xDA, 0x00, 0x02, 0xFF, 0xD9]);
+        strip.extend(&support::jpeg_of_scans(1, scans)[2..]);
+
+        let id = world.add(name, &jpeg_tiff(8, 8, &strip, Some([0xFF, 0xD9])));
         let preview_id = Fixture::id_of(&world.open_ok(id));
         assert_eq!(render(&world, preview_id, 0, 8).is_ok(), renders, "{scans} scans");
     }

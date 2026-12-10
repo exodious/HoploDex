@@ -421,11 +421,7 @@ fn check_jpeg_scans(
     if decoder.find_tag_unsigned::<u16>(Tag::Compression)? != Some(7) {
         return Ok(Ok(()));
     }
-    let mut tables = match decoder.find_tag(Tag::JPEGTables)? {
-        Some(value) => value.into_u8_vec()?,
-        None => Vec::new(),
-    };
-    tables.truncate(tables.len().saturating_sub(2));
+    let tables = decoder.find_tag(Tag::JPEGTables)?.map(|value| value.into_u8_vec()).transpose()?;
     for (offsets, lengths) in
         [(Tag::StripOffsets, Tag::StripByteCounts), (Tag::TileOffsets, Tag::TileByteCounts)]
     {
@@ -439,10 +435,13 @@ fn check_jpeg_scans(
             let start = usize::try_from(offset).unwrap_or(usize::MAX).min(file.len());
             let rest = &file[start..];
             let chunk = &rest[..usize::try_from(length).unwrap_or(usize::MAX).min(rest.len())];
-            let handed: Cow<[u8]> = if tables.is_empty() {
-                chunk.into()
-            } else {
-                [&tables[..], chunk.get(2..).unwrap_or_default()].concat().into()
+            let handed: Cow<[u8]> = match &tables {
+                None => chunk.into(),
+                Some(tables) => {
+                    [&tables[..tables.len().saturating_sub(2)], chunk.get(2..).unwrap_or_default()]
+                        .concat()
+                        .into()
+                }
             };
             if scan_count(&handed) > MAX_JPEG_SCANS {
                 return Ok(Err("a JPEG of too many scans".into()));
