@@ -8,6 +8,7 @@ use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
+use hoplodex_lib::models::photo::generate_thumbnail;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::sandbox::Reach;
 use serde::de::DeserializeOwned;
@@ -903,4 +904,58 @@ fn ordinary_jpegs_are_added_and_shown_as_before() {
         .execute("UPDATE photos SET original_bytes = ?1 WHERE id = ?2", (&progressive, photo.id))
         .unwrap();
     assert_eq!(photo_ops::get_photo_original(&db.conn, photo.id).unwrap(), progressive);
+}
+
+/// code scanning alert untrusted-images/cwe-835/src-tauri/src/models/photo.rs#generate_thumbnail:
+/// a progressive JPEG whose closing `FF D9` is a restart marker `FF D0` looped
+/// forever in zune-jpeg 0.4. Its decode now returns, whatever it returns.
+#[test]
+fn a_progressive_jpeg_ending_in_a_restart_marker_does_not_hang() {
+    let mut jpeg = vec![0xFF, 0xD8, 0xFF, 0xDB, 0x00, 0x43, 0x00];
+    jpeg.extend([1; 64]);
+    // One 8 x 8 progressive gray frame, a DC table whose one code (`0`) is a
+    // difference of nothing, and a DC scan of that one bit.
+    jpeg.extend([0xFF, 0xC2, 0x00, 0x0B, 8, 0, 8, 0, 8, 1, 1, 0x11, 0]);
+    jpeg.extend([0xFF, 0xC4, 0x00, 0x14, 0x00, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    jpeg.extend([0xFF, 0xDA, 0x00, 0x08, 1, 1, 0x00, 0, 0, 0, 0x7F, 0xFF, 0xD9]);
+
+    let decodes_in_time = |bytes: Vec<u8>| {
+        let (done, wait) = std::sync::mpsc::channel();
+        std::thread::spawn(move || done.send(generate_thumbnail("dc.jpg", &bytes).map(drop)));
+        wait.recv_timeout(std::time::Duration::from_secs(20)).expect("the decode returns")
+    };
+    decodes_in_time(jpeg.clone()).expect("the whole file decodes");
+    *jpeg.last_mut().unwrap() = 0xD0;
+    // Refused or shown as far as it got: only returning is the point.
+    let _ = decodes_in_time(jpeg);
+}
+
+/// A JPEG that is little but Extended XMP segments, which zune-jpeg 0.5 would
+/// go back over after each one (minutes at this size), is read at once: it
+/// never sees them.
+#[test]
+fn a_jpeg_full_of_extended_xmp_segments_is_read_at_once() {
+    let mut jpeg = vec![0xFF, 0xD8];
+    let name = b"http://ns.adobe.com/xmp/extension/\0";
+    // A segment's GUID, total size (never reached), offset and one byte of data.
+    let length = u16::try_from(2 + name.len() + 41).unwrap();
+    for offset in 0.. {
+        if jpeg.len() >= 8 << 20 {
+            break;
+        }
+        jpeg.extend([0xFF, 0xE1]);
+        jpeg.extend(length.to_be_bytes());
+        jpeg.extend(name);
+        jpeg.extend([b'a'; 32]);
+        jpeg.extend(u32::MAX.to_be_bytes());
+        jpeg.extend(u32::to_be_bytes(offset));
+        jpeg.push(0);
+    }
+    // Then an ordinary photo's own segments.
+    jpeg.extend(&crafted_jpeg(false, 0xC0, 16, 16, false)[2..]);
+
+    let started = std::time::Instant::now();
+    let _ = generate_thumbnail("xmp.jpg", &jpeg);
+    let took = started.elapsed();
+    assert!(took < std::time::Duration::from_secs(10), "{took:?}");
 }

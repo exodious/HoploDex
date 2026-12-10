@@ -152,28 +152,6 @@
     "reason": "the published crate leaves out its license file"
   },
   {
-    "component": "crate:zune-core",
-    "checkedVersion": "0.4.12",
-    "declared": "MIT OR Apache-2.0 OR Zlib",
-    "texts": [
-      "licenses/texts/zune-image/LICENSE.md.txt",
-      "licenses/texts/zune-image/LICENSE-ZLIB.txt"
-    ],
-    "from": "https://raw.githubusercontent.com/etemesi254/zune-image/f8fbb123d5ed04441e8324a555bfcda0cb1bd28f/LICENSE-ZLIB",
-    "reason": "the published crate leaves out its license file; the repository's own license statement (copyright line) and its only license text, Zlib's, are used, since it holds no MIT or Apache-2.0 text"
-  },
-  {
-    "component": "crate:zune-jpeg",
-    "checkedVersion": "0.4.21",
-    "declared": "MIT OR Apache-2.0 OR Zlib",
-    "texts": [
-      "licenses/texts/zune-image/LICENSE.md.txt",
-      "licenses/texts/zune-image/LICENSE-ZLIB.txt"
-    ],
-    "from": "https://raw.githubusercontent.com/etemesi254/zune-image/fa2c767a01d7d9373911d0bf63e0588553d67e0e/LICENSE-ZLIB",
-    "reason": "the published crate leaves out its license file; the repository's own license statement (copyright line) and its only license text, Zlib's, are used, since it holds no MIT or Apache-2.0 text"
-  },
-  {
     "component": "npm:@tauri-apps/plugin-dialog",
     "checkedVersion": "2.7.2",
     "declared": "MIT OR Apache-2.0",

@@ -25,7 +25,7 @@ use hoplodex_lib::commands::mounts::ops as mount_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::drops;
-use hoplodex_lib::models::database::OperationKind;
+use hoplodex_lib::models::database::{CloseReason, OperationKind};
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::consent::{Consent, ConsentAnswer, ConsentRequest, DialogKindExt};
 use hoplodex_lib::services::machine_settings::MachineSettings;
@@ -33,7 +33,7 @@ use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
 use hoplodex_lib::session::grants::{DROP_LIFETIME, PickKind};
 use hoplodex_lib::session::scoped::Target;
-use hoplodex_lib::session::{OpenDatabase, Session, SessionId};
+use hoplodex_lib::session::{OpenDatabase, Session, SessionId, lifecycle};
 use support::{ManualClock, TestDb, firearm, passphrase, sample_png_bytes, test_machine};
 use tempfile::TempDir;
 
@@ -116,6 +116,32 @@ impl World {
     fn photos(&self) -> usize {
         self.session.read(self.id(), |conn| photo_ops::list_photos(conn, self.owner)).unwrap().len()
     }
+}
+
+/// code scanning alert untrusted-images/cwe-835/src-tauri/src/models/photo.rs#generate_thumbnail:
+/// a photo is decoded without the session held, so a lock (as sleep,
+/// shutdown and quit, which take the same mutex) completes mid-decode, and
+/// the photo is not added.
+#[test]
+fn a_lock_completes_while_a_photo_is_being_decoded() {
+    let world = World::new();
+    // Flat, so it is small on disk; 64 million pixels take far over the
+    // pause below to decode and shrink.
+    let mut png = std::io::Cursor::new(Vec::new());
+    image::RgbImage::new(8_000, 8_000).write_to(&mut png, image::ImageFormat::Png).unwrap();
+    let path = world.file("big.png", &png.into_inner());
+    let config = tempfile::tempdir().unwrap();
+    let machine = MachineSettings::load(config.path()).unwrap();
+    let id = world.id();
+    world.session.record_drop(vec![path.clone()]);
+
+    std::thread::scope(|scope| {
+        let adding = scope.spawn(|| world.add_photo(&path));
+        std::thread::sleep(std::time::Duration::from_millis(100));
+        lifecycle::lock(&world.session, id, &machine, CloseReason::LockedByUser, None).unwrap();
+        // A lock that waited for the decode would find the photo already added.
+        assert_eq!(adding.join().unwrap().unwrap_err().code, "DATABASE_CLOSED");
+    });
 }
 
 /// The fixed refusal, which says nothing about the file.

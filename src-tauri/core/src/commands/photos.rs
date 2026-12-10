@@ -9,7 +9,8 @@ use crate::models::photo::{
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
 use crate::services::attachments::{
-    read_attachment_file, require_room, require_size, require_total_room, safe_basename,
+    AttachmentFile, read_attachment_file, require_room, require_size, require_total_room,
+    safe_basename,
 };
 use crate::services::sandbox::{Need, Reach};
 use crate::session::{Session, SessionId};
@@ -163,6 +164,26 @@ pub mod ops {
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
+    /// What [`add_photo`] makes of a photo's bytes. It takes no database, so
+    /// that [`add_photo_in_session`] decodes without holding the session.
+    struct DecodedPhoto {
+        filename: String,
+        mime_type: &'static str,
+        thumbnail: Vec<u8>,
+    }
+
+    fn decode_photo(
+        file_bytes: &[u8],
+        original_filename: &str,
+    ) -> Result<DecodedPhoto, CommandError> {
+        // The name comes over IPC. A name is only ever a name: no path in it
+        // (issue #68; the export checks again, for rows made before this).
+        let filename = safe_basename(original_filename, "photo");
+        let mime_type = photo_type(&filename, file_bytes)?;
+        let thumbnail = generate_thumbnail(&filename, file_bytes)?;
+        Ok(DecodedPhoto { filename, mime_type, thumbnail })
+    }
+
     /// The first photo added to a record automatically becomes its
     /// thumbnail (001 FR-008, US4-1; 006 FR-007a). A record
     /// holds at most `MAX_PHOTOS_PER_RECORD` (001 FR-007, amended 2026-10-11).
@@ -173,11 +194,38 @@ pub mod ops {
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
         admit_photo(conn, owner, file_bytes.len() as u64)?;
-        // The name comes over IPC. A name is only ever a name: no path in it
-        // (issue #68; the export checks again, for rows made before this).
-        let original_filename = safe_basename(original_filename, "photo");
-        let mime_type = photo_type(&original_filename, file_bytes)?;
-        let thumbnail_bytes = generate_thumbnail(&original_filename, file_bytes)?;
+        let photo = decode_photo(file_bytes, original_filename)?;
+        insert_photo(conn, owner, file_bytes, photo)
+    }
+
+    /// [`add_photo`] for session `id`, decoding between two holds of the
+    /// session, so that a lock, sleep, shutdown or quit never waits for a
+    /// decode (code scanning alert
+    /// untrusted-images/cwe-835/src-tauri/src/models/photo.rs#generate_thumbnail).
+    pub fn add_photo_in_session(
+        session: &Session,
+        id: SessionId,
+        owner: RecordRef,
+        file_bytes: &[u8],
+        original_filename: &str,
+    ) -> Result<PhotoSummary, CommandError> {
+        session.read(id, |conn| admit_photo(conn, owner, file_bytes.len() as u64))?;
+        let photo = decode_photo(file_bytes, original_filename)?;
+        session.write(id, |conn| {
+            // Again: the record may have gone or filled up meanwhile.
+            admit_photo(conn, owner, file_bytes.len() as u64)?;
+            insert_photo(conn, owner, file_bytes, photo)
+        })
+    }
+
+    fn insert_photo(
+        conn: &Connection,
+        owner: RecordRef,
+        file_bytes: &[u8],
+        photo: DecodedPhoto,
+    ) -> Result<PhotoSummary, CommandError> {
+        let DecodedPhoto { filename: original_filename, mime_type, thumbnail: thumbnail_bytes } =
+            photo;
 
         let next_sort_order: i64 = conn
             .query_row(
@@ -264,13 +312,19 @@ pub mod ops {
         path: &std::path::Path,
         reach: &Reach,
     ) -> Result<PhotoSummary, CommandError> {
-        let path = reach.check(path, Need::AttachPhoto)?;
-        let file = read_attachment_file(
-            &path,
-            |size| admit_photo(conn, owner, size),
-            |name, head| photo_type(&safe_basename(name, "photo"), head).map(drop),
-        )?;
+        let file = read_photo_file(path, reach, |size| admit_photo(conn, owner, size))?;
         add_photo(conn, owner, &file.bytes, &file.filename)
+    }
+
+    fn read_photo_file(
+        path: &std::path::Path,
+        reach: &Reach,
+        admit: impl FnOnce(u64) -> Result<(), CommandError>,
+    ) -> Result<AttachmentFile, CommandError> {
+        let path = reach.check(path, Need::AttachPhoto)?;
+        read_attachment_file(&path, admit, |name, head| {
+            photo_type(&safe_basename(name, "photo"), head).map(drop)
+        })
     }
 
     /// [`add_photo_from_path`] for a file dropped onto the main window in
@@ -286,7 +340,10 @@ pub mod ops {
         reach: &Reach,
     ) -> Result<PhotoSummary, CommandError> {
         let path = session.take_drop(id, path)?;
-        session.write(id, |conn| add_photo_from_path(conn, owner, &path, reach))
+        let file = read_photo_file(&path, reach, |size| {
+            session.read(id, |conn| admit_photo(conn, owner, size))
+        })?;
+        add_photo_in_session(session, id, owner, &file.bytes, &file.filename)
     }
 
     /// Makes `photo_id` the owner's thumbnail; a photo of a different owner

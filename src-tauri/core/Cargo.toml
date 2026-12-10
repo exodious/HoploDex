@@ -38,7 +38,7 @@ thiserror = "2"
 jiff = "1.1"
 getrandom = { version = "0.3", features = ["std"] }
 log = "0.4"
-image = { version = "0.25.6", default-features = false, features = ["jpeg", "png"] }
+image = { version = "0.25.10", default-features = false, features = ["jpeg", "png"] }
 # Passphrase NFC normalization (003 research.md §1).
 unicode-normalization = "0.1.25"
 # The strength hint, worked out in the app process as the passphrase is typed
@@ -56,7 +56,7 @@ zeroize = "1.9"
 # nothing but small parts (007 research.md §2), text decoding (007 research.md §12) and page
 # PNGs (007 research.md §11).
 # Promoted from transitive, at the versions already in Cargo.lock: `zip` is
-# the 9.x `calamine` uses, `png` the 0.17 `image` uses. 9.0.5 is the first
+# the 9.x `calamine` uses, `png` the 0.17 `image` used until 0.25.10. 9.0.5 is the first
 # release with every zip advisory open against 8.x fixed (GHSA-m665-v7pm-7grj).
 zip = { version = "9.0.5", default-features = false, features = ["deflate"] }
 cfb = "0.7.3"

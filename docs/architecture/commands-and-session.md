@@ -118,6 +118,11 @@ otherwise be only when `open_database` finds it on the recent list
 of its own, so a drop is recorded on the main thread without waiting for the
 database's, and `forget_open` empties it.
 
+Adding a photo holds the session twice, to check the record before the decode
+and to store it after, never through it (`photos::ops::add_photo_in_session`):
+a lock, sleep, shutdown or quit doesn't wait for a decode, and an add whose
+session ended meanwhile is `DATABASE_CLOSED`.
+
 Each open, unlock and restore gets a `SessionId` from a counter that only goes
 up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
 a passphrase change keeps it), sent to the frontend as
