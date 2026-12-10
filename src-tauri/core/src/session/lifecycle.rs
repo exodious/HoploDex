@@ -329,7 +329,7 @@ fn close_after(
     // A backup still being opened to restore records from holds its key and
     // a copy: it stops before the close goes on, and its operation ends
     // before the close's own backup needs the slot (031 FR-029). So does an
-    // export to a new database (037 FR-013).
+    // export to a new database (037 FR-013) and an import's check (032 FR-016).
     let stopped =
         session.stop_restore_source_open().or_else(|| session.operations().stop_with_session());
     if let Some(stopped) = &stopped {
@@ -758,7 +758,7 @@ pub fn will_sleep(session: &Session, machine: &MachineSettings) {
     if closing || idle_lock_on || upgrading {
         close_immediate(session, machine, CloseReason::Sleep);
     } else {
-        // An export to a new database stops at every sleep (037 FR-013).
+        // An export (037 FR-013) or an import's check (032 FR-016) stops at every sleep.
         session.operations().stop_with_session();
     }
 }
