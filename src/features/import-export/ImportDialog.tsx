@@ -369,6 +369,7 @@ export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
             : "Copies firearms, accessories and insurance policies, with their photos and documents, from another HoploDex database. Nothing in that database is changed."
       }
       size="lg"
+      tall={source === "database"}
       bare
     >
       {source === "spreadsheet" ? (

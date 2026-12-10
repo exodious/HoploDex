@@ -1,11 +1,6 @@
 /* Restoring records from a backup (031). Built on the shared table, banner and
  * field classes; only what is specific to a comparison is here. */
 
-/* One height from the list of backups to a comparison, so the window never
-   moves or resizes between them (#400); a longer one scrolls inside. */
-.hd-dialog__content:has(.hd-restore) {
-  height: 520px;
-}
 .hd-restore-compare {
   /* Apart from the buttons above: "Choose all" opens the comparison. */
   margin-top: var(--space-3, 12px);

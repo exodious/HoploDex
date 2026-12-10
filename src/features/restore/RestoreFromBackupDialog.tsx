@@ -248,6 +248,7 @@ export function RestoreFromBackupDialog({
         onOpenChange={onOpenChange}
         title={title}
         size="lg"
+        tall
         dismissible={!applying && opening === null}
       >
         <div className="hd-restore">

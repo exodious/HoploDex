@@ -1443,6 +1443,31 @@ describe("032 US1 - Copy records from another database", () => {
     });
     await clickButton("Cancel");
   });
+
+  it("keeps one height from the list of databases to the records (#400)", async () => {
+    const height = () =>
+      browser.execute(() => document.querySelector<HTMLElement>('[role="dialog"]')!.offsetHeight);
+    await clickButton("Import");
+    await clickEl('input[type="radio"][value="database"]');
+    await $(".hd-restore-backups").waitForExist();
+    const listing = await height();
+    answerPassphrase(E2E_PASSPHRASE);
+    await clickButton("Open");
+    await $(".hd-checklist").waitForExist({
+      timeout: 15000,
+      timeoutMsg: "the other database never opened",
+    });
+    await settle();
+    expect(await height()).toBe(listing);
+    // The dialog's fixed height scrolls its body, and doesn't squeeze the list.
+    expect(
+      await browser.execute(() => {
+        const list = document.querySelector(".hd-checklist")!;
+        return list.scrollHeight - list.clientHeight;
+      }),
+    ).toBe(0);
+    await clickButton("Cancel");
+  });
 });
 
 describe("029 US3 - Carry Storage Locations Through the Spreadsheet", () => {

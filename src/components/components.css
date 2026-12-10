@@ -801,6 +801,15 @@
   width: min(820px, calc(100vw - 32px));
 }
 
+.hd-dialog__content--tall {
+  height: 520px;
+}
+
+/* A list that scrolls itself keeps its height; the body scrolls instead. */
+.hd-dialog__content--tall .hd-dialog__body > * {
+  flex-shrink: 0;
+}
+
 /* In a short window (below 480 CSS px, the smallest window from 125% zoom,
    033 FR-008) a question's title and stacked buttons can be taller than the
    window: the dialog then scrolls as a whole. One that fits keeps its title

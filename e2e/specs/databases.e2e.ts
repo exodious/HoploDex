@@ -891,16 +891,6 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     await waitForChooser();
   });
 
-  it("opens as tall as it stays once its notices have loaded (#400)", async () => {
-    const { first, settled } = await dialogHeightWhenOpened(
-      () => clickButton("About HoploDex", { settles: false }),
-      { slow: "notices.json" },
-    );
-    expect(first).toBe(settled);
-    await pressEscape();
-    await $('[role="dialog"]').waitForExist({ reverse: true });
-  });
-
   it("opens from the chooser in one action, with the statements, the version, the source address and every component (010 US1-1, US1-6, SC-001, SC-003, SC-004)", async () => {
     // One action: the chooser's button. The list is timed from the click to
     // the first frame that holds it, the notices' first load included.
@@ -1094,6 +1084,16 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     await pressEscape();
     await $('[role="dialog"]').waitForExist({ reverse: true });
     expect(await focusedButton()).toBe("About HoploDex");
+  });
+
+  it("opens as tall as it stays once its notices have loaded (#400)", async () => {
+    const { first, settled } = await dialogHeightWhenOpened(
+      () => clickButton("About HoploDex", { settles: false }),
+      { slow: "notices.json" },
+    );
+    expect(first).toBe(settled);
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
   });
 
   it("opens from the database menu without reading or writing the database or machine.json, and Ctrl/⌘+L locks with it open (010 US1-2, SC-005)", async () => {
