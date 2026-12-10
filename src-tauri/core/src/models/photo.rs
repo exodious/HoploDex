@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
@@ -52,6 +53,11 @@ pub const MAX_PHOTO_PIXELS: u64 = 512 * 1024 * 1024 / 4;
 /// A larger JPEG is decoded from [`baseline_copy`], or refused.
 const MAX_PLANAR_JPEG_PIXELS: u64 = 64 * 1024 * 1024;
 
+/// The most scans a JPEG may have to be decoded (the owner's decision,
+/// 2026-12-09). Real ones have one, or about ten when progressive; each can
+/// cost a pass, and zune-jpeg caps them for a progressive one only.
+pub(crate) const MAX_JPEG_SCANS: usize = 100;
+
 /// Decodes `original_bytes` and re-encodes a small JPEG thumbnail capped at
 /// `THUMBNAIL_MAX_DIMENSION` on its longest side, generated once at insert
 /// time (001 research.md §4) rather than on every browse render. `name`
@@ -73,9 +79,13 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         ImageError::Limits(_) => too_large(),
         _ => undecodable(),
     };
-    let mut bytes = original_bytes;
-    let copy;
     let jpeg = original_bytes.starts_with(b"\xFF\xD8\xFF");
+    // What zune-jpeg reads. The checks of the frame and the segments read the
+    // original, which is what the page is shown.
+    let readable: Cow<[u8]> =
+        if jpeg { without_extended_xmp(original_bytes) } else { original_bytes.into() };
+    let mut bytes = &*readable;
+    let copy;
     // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
     // the same frame.
     let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
@@ -93,6 +103,10 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         copy = baseline_copy(original_bytes).ok_or_else(too_large)?;
         bytes = &copy;
     }
+    // The photo's own, and what is decoded: either may differ from the other.
+    if jpeg && scan_count(original_bytes).max(scan_count(bytes)) > MAX_JPEG_SCANS {
+        return Err(undecodable());
+    }
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_PHOTO_SIDE);
     limits.max_image_height = Some(MAX_PHOTO_SIDE);
@@ -107,6 +121,63 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
         .encode_image(&thumbnail)
         .map_err(|_| CommandError::new("INTERNAL_ERROR", "Failed to generate a thumbnail."))?;
     Ok(bytes)
+}
+
+/// `file` (a JPEG, or a TIFF that may hold JPEG strips) with the name of every
+/// Extended XMP segment spoiled, so that zune-jpeg skips them: 0.5 goes back
+/// over all it has kept after each marker, which a file full of them makes take
+/// minutes. No picture of it needs them, and the stored file is the original.
+/// A byte of the copy can differ where the name is no segment's, so a check of
+/// the file's structure reads the original.
+pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {
+    const NAME: &[u8] = b"http://ns.adobe.com/xmp/extension/\0";
+    let mut copy = Cow::Borrowed(file);
+    let mut at = 0;
+    while let Some(found) = file[at..].windows(NAME.len()).position(|w| w == NAME) {
+        at += found;
+        copy.to_mut()[at] = 0;
+        at += NAME.len();
+    }
+    copy
+}
+
+/// How many scans zune-jpeg may find in `jpeg`: every `FF DA` up to the end of
+/// its picture, so that none it decodes is missed. What follows that end (a
+/// motion photo's video, a second picture) is not counted. A segment zune-jpeg
+/// might not pass over as this does leaves the whole file counted.
+pub(crate) fn scan_count(jpeg: &[u8]) -> usize {
+    let (mut at, mut end) = (2, jpeg.len());
+    // Whether a scan has begun, and whether this is its data.
+    let (mut scanned, mut in_scan) = (false, false);
+    while let Some(found) = jpeg.get(at..).and_then(|rest| rest.iter().position(|&b| b == 0xFF)) {
+        at += found;
+        let Some(&marker) = jpeg.get(at + 1) else { break };
+        match marker {
+            // A fill byte, then a data byte that is no marker.
+            0xFF => at += 1,
+            0x00 => at += 2,
+            0xD0..=0xD7 if in_scan => at += 2,
+            0xD9 if scanned => {
+                end = at;
+                break;
+            }
+            _ => {
+                // zune-jpeg passes over these by their length wherever they
+                // are, and over any other before the first scan.
+                let sized = matches!(marker, 0xC4 | 0xDA | 0xDB | 0xDD | 0xE0..=0xEF | 0xFE);
+                let length =
+                    jpeg.get(at + 2..at + 4).map_or(0, |l| u16::from_be_bytes([l[0], l[1]]));
+                // It reads an APP0 of length 6 one byte past its end.
+                if (scanned && !sized) || (marker == 0xE0 && length == 6) {
+                    break;
+                }
+                in_scan = marker == 0xDA;
+                scanned |= in_scan;
+                at += 2 + usize::from(length);
+            }
+        }
+    }
+    jpeg[..end].windows(2).filter(|pair| *pair == [0xFF, 0xDA]).count()
 }
 
 /// Refuses a stored photo whose header says it has more than
@@ -170,7 +241,7 @@ fn jpeg_frame(jpeg: &[u8]) -> Option<(u32, u32)> {
     }
 }
 
-/// A copy of `jpeg` that zune-jpeg 0.4 decodes without coefficient planes,
+/// A copy of `jpeg` that zune-jpeg 0.5 decodes without coefficient planes,
 /// or `None`. It holds only what decoding needs, each segment exactly as
 /// long as it says: the tables (DQT, DHT, DRI), Adobe's 14-byte APP14, one
 /// baseline or extended sequential frame (SOF0, SOF1), and a first scan
@@ -335,7 +406,7 @@ mod tests {
     use super::baseline_copy;
 
     const SOI: [u8; 2] = [0xFF, 0xD8];
-    /// An APP0 of length 6, which zune-jpeg 0.4 reads one byte past.
+    /// An APP0 of length 6, which zune-jpeg 0.5 reads one byte past.
     const APP0: [u8; 8] = [0xFF, 0xE0, 0x00, 0x06, b'J', b'F', b'I', b'F'];
     /// A COM whose body is a scan of one component, as one hides a marker.
     const HIDDEN_SCAN: [u8; 14] =

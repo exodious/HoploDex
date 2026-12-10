@@ -323,6 +323,8 @@ _Amended 2026-11-04: `ATTACHMENT_TOO_LARGE` when the photo is over 15 MiB ("A ph
 
 _Amended 2026-11-23 (code scanning alert untrusted-images/cwe-789/src-tauri/src/models/photo.rs#generate_thumbnail): `VALIDATION_ERROR` naming the photo ("photo.jpg has more pixels than HoploDex reads.") for a photo over 16,384 pixels on a side, a JPEG over 64 megapixels (67,108,864 pixels) unless it is a baseline one with a single first scan of every component and headers HoploDex reads exactly (a progressive or multi-scan one never is), or any photo whose decoded pixels would pass the `image` crate's 512 MiB budget; nothing is stored ([spec FR-007](../spec.md)). The same applies to `add_photo_from_path`._
 
+_Amended 2026-12-09: `VALIDATION_ERROR` ("Could not decode the image file.") for a JPEG of more than 100 scans; nothing is stored. The same applies to `add_photo_from_path`._
+
 - **Input**: `firearmId: number`, `fileBytes: Uint8Array`, `originalFilename: string`, `mimeType: string`.
 - **Output**: `Photo` (with generated `thumbnailBytes`). First photo added
   to a firearm automatically becomes `thumbnail_photo_id` (FR-008).

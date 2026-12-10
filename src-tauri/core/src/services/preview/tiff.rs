@@ -14,11 +14,13 @@ use std::borrow::Cow;
 use std::collections::HashSet;
 use std::io::Cursor;
 
-use tiff::ColorType;
 use tiff::decoder::{Decoder, DecodingResult, Limits};
+use tiff::tags::Tag;
+use tiff::{ColorType, TiffResult};
 
 use super::PageSize;
 use super::helper_protocol::Pixels;
+use crate::models::photo::{MAX_JPEG_SCANS, scan_count, without_extended_xmp};
 
 /// The DPI of a page that doesn't say (007 research.md §11).
 const DEFAULT_DPI: f64 = 200.0;
@@ -408,6 +410,47 @@ pub fn encode_png(
     Ok(png_bytes)
 }
 
+/// Refuses a page with a JPEG strip or tile of more than [`MAX_JPEG_SCANS`]
+/// scans, as a JPEG photo is, counted in what zune-jpeg is handed: the page's
+/// shared tables, then the chunk.
+fn check_jpeg_scans(
+    decoder: &mut Decoder<Cursor<&[u8]>>,
+    file: &[u8],
+) -> TiffResult<Result<(), String>> {
+    // 7 is the one JPEG compression the `tiff` crate decodes.
+    if decoder.find_tag_unsigned::<u16>(Tag::Compression)? != Some(7) {
+        return Ok(Ok(()));
+    }
+    let tables = decoder.find_tag(Tag::JPEGTables)?.map(|value| value.into_u8_vec()).transpose()?;
+    for (offsets, lengths) in
+        [(Tag::StripOffsets, Tag::StripByteCounts), (Tag::TileOffsets, Tag::TileByteCounts)]
+    {
+        let (Some(offsets), Some(lengths)) =
+            (decoder.find_tag(offsets)?, decoder.find_tag(lengths)?)
+        else {
+            continue;
+        };
+        for (offset, length) in offsets.into_u64_vec()?.into_iter().zip(lengths.into_u64_vec()?) {
+            // As much of the chunk as the file holds.
+            let start = usize::try_from(offset).unwrap_or(usize::MAX).min(file.len());
+            let rest = &file[start..];
+            let chunk = &rest[..usize::try_from(length).unwrap_or(usize::MAX).min(rest.len())];
+            let handed: Cow<[u8]> = match &tables {
+                None => chunk.into(),
+                Some(tables) => {
+                    [&tables[..tables.len().saturating_sub(2)], chunk.get(2..).unwrap_or_default()]
+                        .concat()
+                        .into()
+                }
+            };
+            if scan_count(&handed) > MAX_JPEG_SCANS {
+                return Ok(Err("a JPEG of too many scans".into()));
+            }
+        }
+    }
+    Ok(Ok(()))
+}
+
 /// Renders page `page` (0-based) as pixels, at most `width_px` wide
 /// ([`output_size`]). `Err` is this page failing: an unsupported compression,
 /// photometric or layout, damaged data, or a page too large to decode or, one
@@ -416,14 +459,17 @@ pub fn render_page(bytes: &[u8], page: u32, width_px: u32) -> Result<Pixels, Str
     let mut limits = Limits::default();
     limits.decoding_buffer_size = MAX_DECODED_BYTES;
     limits.intermediate_buffer_size = MAX_DECODED_BYTES / 4;
+    // The `tiff` crate hands a JPEG strip to zune-jpeg.
+    let bytes = without_extended_xmp(bytes);
     let mut decoder =
-        Decoder::new(Cursor::new(bytes)).map_err(|e| e.to_string())?.with_limits(limits);
+        Decoder::new(Cursor::new(&*bytes)).map_err(|e| e.to_string())?.with_limits(limits);
     decoder.seek_to_image(page as usize).map_err(|e| e.to_string())?;
     let (width, height) = decoder.dimensions().map_err(|e| e.to_string())?;
     let color = decoder.colortype().map_err(|e| e.to_string())?;
     if width == 0 || height == 0 {
         return Err("an empty page".into());
     }
+    check_jpeg_scans(&mut decoder, &bytes).map_err(|e| e.to_string())??;
     let data = decoder.read_image().map_err(|e| e.to_string())?;
     let raster = to_raster(&data, color, width as usize, height as usize)?;
     let (out_width, out_height) = output_size((width, height), width_px);

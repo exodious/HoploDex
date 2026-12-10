@@ -32,7 +32,7 @@ pub async fn add_photo(
     original_filename: String,
     session: ScopedSession,
 ) -> Result<PhotoSummary, CommandError> {
-    session.write(|conn| ops::add_photo(conn, owner, &file_bytes, &original_filename))
+    ops::add_photo_in_session(&session.session, session.id, owner, &file_bytes, &original_filename)
 }
 
 /// Adds a photo dropped onto the window, by the path the drop delivered; only
