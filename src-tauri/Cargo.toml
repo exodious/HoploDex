@@ -380,8 +380,8 @@ opt-level = 3
 # The image, SQLite and spreadsheet-writing crates, for the same reason (#77):
 # the import and human-seed tests spent most of their time decoding and
 # encoding images and encrypting pages at opt-level 0. `png` is in the tree
-# twice (`image` and `tiff` pull different versions), so each is named with its
-# version.
+# twice (`image` and HoploDex pull different versions), so each is named with
+# its version.
 [profile.dev.package.image]
 opt-level = 3
 [profile.dev.package.zune-jpeg]

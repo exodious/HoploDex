@@ -478,6 +478,10 @@ Rejected by FR-009.
     are allowed". That is accepted: the crates are used under their stated
     licenses, as the objc2 project reasons (using them needs Xcode, whose
     license the builder has agreed to). The notices don't change._
+  - _Amended 2026-12-09: the `zune` exceptions are gone: the `zune-core` and
+    `zune-jpeg` versions now in the tree ship their own license texts. The
+    current entries are in
+    [`licenses/exceptions.json`](../../licenses/exceptions.json)._
   - **A choice whose preferred license has no text** (`brotli-decompressor`:
     `BSD-3-Clause/MIT`, ships BSD-3-Clause's text; `dunce`: `CC0-1.0 OR MIT-0
     OR Apache-2.0`, ships CC0's) is not an exception. The notice names the
