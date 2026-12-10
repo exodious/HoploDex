@@ -237,7 +237,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/preview/availability.rs` (`webkit_switches::peer_connection_off`); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `proxy_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -258,6 +258,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     elsewhere through the same launcher as an opened document, or `tauri-plugin-opener`'s `open_url` on Windows.
   - In release builds, are dev tools, reload, history, print, save, find and view-source off,
     and is only the context-menu allowlist left?
+  - Can the main window send nothing over WebRTC, which neither the CSP nor any navigation filter governs
+    (001 FR-021, SC-008)? WebKitGTK has it off; on macOS `main_navigation::web_view_configuration` turns it off
+    before the web view exists and keeps the data store non-persistent;
+    on Windows, where it can't be removed, `main_browser_args` leaves it no route
+    (a dead proxy with loopback sent to it, no UDP around the proxy, no name resolution,
+    with the dev server excepted only in a development run).
+    `e2e/specs/browser-controls.e2e.ts` stands in loopback listeners for a STUN server, a TURN server and a peer.
   - Does `src/` have no HTML sink (`dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`) outside tests?
     Is everything the page shows from a database (what the page, an import or an attachment stored),
     an attached file's name or `notices.json` (its `program` block, the build's commit, included) rendered as text?
@@ -284,8 +291,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     taking a wheel only while Ctrl (⌘ on macOS) is really held?
   - On Windows, the main window's WebView2 environment is HoploDex's own (`crash_reports::web_view_environment`):
     is it the one the main window actually uses, with its own data folder,
-    and are its browser arguments (`main_browser_args`) only wry's defaults and the autoplay policy,
-    with nothing that loosens the web view (a debugging port, a switch that turns off a protection)?
+    and are its browser arguments (`main_browser_args`) only wry's defaults, the autoplay policy
+    and the no-network switches above, with nothing that loosens the web view (a debugging port, a switch that turns off a protection)?
 - **Accepted** ([008 research.md §22](../specs/008-hardening-batch/research.md)):
   - macOS's menu hook may miss items AppKit adds later (Writing Tools, Services).
   - macOS's context-menu AutoFill item, which AppKit adds, is kept (owner's decision).

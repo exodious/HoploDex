@@ -1,5 +1,7 @@
 import { randomBytes } from "node:crypto";
+import dgram from "node:dgram";
 import fs from "node:fs";
+import net from "node:net";
 import os from "node:os";
 import path from "node:path";
 import {
@@ -136,6 +138,75 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
   before(async () => {
     await createDatabase({ folder, name: "Controls" });
     await addFirearm(firearm);
+  });
+
+  /**
+   * 001 FR-021 and SC-008: WebRTC is outside the CSP, the navigation filters and
+   * consent, so a compromised page must not be able to use it to send anything.
+   * A STUN server, a TURN server and a peer are stood in for by loopback
+   * listeners. macOS and Linux have no `RTCPeerConnection` at all; WebView2
+   * can't remove it, so there nothing may arrive.
+   */
+  it("sends nothing over WebRTC: no STUN server, TURN server or peer", async () => {
+    const arrived: string[] = [];
+    const udp = dgram.createSocket("udp4");
+    udp.on("message", () => arrived.push("UDP"));
+    const tcp = net.createServer((socket) => {
+      arrived.push("TCP");
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => udp.bind(0, "127.0.0.1", resolve));
+    await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
+    try {
+      const result = await browser.execute(
+        async (udpPort: number, tcpPort: number) => {
+          if (typeof RTCPeerConnection !== "function") return "absent";
+          const pc = new RTCPeerConnection({
+            iceServers: [
+              { urls: `stun:127.0.0.1:${udpPort}` },
+              {
+                urls: `turn:127.0.0.1:${tcpPort}?transport=tcp`,
+                username: "u",
+                credential: "c",
+              },
+            ],
+          });
+          pc.createDataChannel("x");
+          await pc.setLocalDescription();
+          // A made-up peer, reachable over TCP and UDP.
+          const sdp = [
+            "v=0",
+            "o=- 1 2 IN IP4 127.0.0.1",
+            "s=-",
+            "t=0 0",
+            "a=group:BUNDLE 0",
+            "m=application 9 UDP/DTLS/SCTP webrtc-datachannel",
+            "c=IN IP4 0.0.0.0",
+            "a=ice-ufrag:abcd",
+            "a=ice-pwd:abcdefghijklmnopqrstuvwx",
+            `a=fingerprint:sha-256 ${Array(32).fill("AB").join(":")}`,
+            "a=setup:active",
+            "a=mid:0",
+            "a=sctp-port:5000",
+            `a=candidate:1 1 tcp 1518280447 127.0.0.1 ${tcpPort} typ host tcptype passive`,
+            `a=candidate:2 1 udp 2122260223 127.0.0.1 ${udpPort} typ host`,
+            "",
+          ].join("\r\n");
+          await pc.setRemoteDescription({ type: "answer", sdp });
+          // STUN and the connectivity checks start at once and repeat.
+          await new Promise((resolve) => setTimeout(resolve, 5000));
+          pc.close();
+          return "ran";
+        },
+        udp.address().port,
+        (tcp.address() as net.AddressInfo).port,
+      );
+      expect(result).toBe(process.platform === "win32" ? "ran" : "absent");
+      expect([...new Set(arrived)]).toEqual([]);
+    } finally {
+      udp.close();
+      tcp.close();
+    }
   });
 
   // Code scanning alert webview-config/cwe-1188: wry's default download handler

@@ -93,6 +93,14 @@ persistent store under `~/Library/WebKit/<identifier>` and its caches under
 color mode, layout and slideshow options come from `machine.json` in an initialization script
 (`window.__HOPLODEX_APPEARANCE__`) and go back through `set_appearance` (code
 scanning alerts `plaintext-lifetime/cwe-922` and `webview-config/cwe-1188`).
+The main web view can send nothing over WebRTC, which the CSP and the
+navigation allowlist don't govern (001 FR-021): WebKitGTK has it off already;
+on macOS the window is built from `main_navigation::web_view_configuration`,
+with WebKit's peer-connection switch off (and the non-persistent data store,
+which wry takes from the configuration, not from `incognito`); WebView2 can't
+remove it, so there the browser arguments (`crash_reports::main_browser_args`)
+give the window a proxy where nothing answers, a resolver that resolves no
+name and no UDP around the proxy.
 The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
 `Webview::set_zoom` as soon as it is built; the `zoom` command steps it
 (`commands/appearance.rs`). Tauri's own zoom hotkeys stay off. A trackpad
