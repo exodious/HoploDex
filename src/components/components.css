@@ -805,6 +805,11 @@
   height: 520px;
 }
 
+/* The `max-height` above, always reached: a list to choose from needs it. */
+.hd-dialog__content--window {
+  height: calc(100vh - 48px);
+}
+
 /* A list that scrolls itself keeps its height; the body scrolls instead. */
 .hd-dialog__content--tall .hd-dialog__body > * {
   flex-shrink: 0;

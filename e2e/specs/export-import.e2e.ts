@@ -1451,6 +1451,8 @@ describe("032 US1 - Copy records from another database", () => {
     await clickEl('input[type="radio"][value="database"]');
     await $(".hd-restore-backups").waitForExist();
     const listing = await height();
+    // All the window allows, so there is room to choose records.
+    expect(listing).toBe(await browser.execute(() => window.innerHeight - 48));
     answerPassphrase(E2E_PASSPHRASE);
     await clickButton("Open");
     await $(".hd-checklist").waitForExist({

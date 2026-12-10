@@ -39,8 +39,9 @@ export interface DialogProps {
    * button inside the <form> so Enter submits and pending state is local. */
   bare?: boolean;
   /** One height, whatever it holds (less in a shorter window), for a dialog
-   * whose steps read in place, so none of them moves it (#400). */
-  tall?: boolean;
+   * whose steps read in place, so none of them moves it (#400). `"window"`
+   * makes that height all the window allows. */
+  tall?: boolean | "window";
   /** `false` while something runs that must not be interrupted: no close
    * button, and Escape or a click outside do nothing. */
   dismissible?: boolean;
@@ -113,7 +114,7 @@ export function Dialog({
         <RadixDialog.Overlay className="hd-dialog__overlay" />
         <RadixDialog.Content
           ref={contentRef}
-          className={`hd-dialog__content hd-dialog__content--${size}${tall ? " hd-dialog__content--tall" : ""}`}
+          className={`hd-dialog__content hd-dialog__content--${size}${tall ? " hd-dialog__content--tall" : ""}${tall === "window" ? " hd-dialog__content--window" : ""}`}
           // Radix wires aria-describedby to the Description automatically;
           // opting out explicitly when there is none silences its warning.
           {...(description ? {} : { "aria-describedby": undefined })}

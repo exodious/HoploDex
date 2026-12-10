@@ -101,9 +101,9 @@ dialog that reads before it can render its content opens through
 `useShownOnceLoaded` instead (its result is the dialog's `open`), as
 `ExportDialog`, `PolicyDeleteDialog`, `DeleteLocationDialog` and
 `RestoreBackupDialog` do. A dialog whose steps read in place passes `tall`
-instead, for one height (`hd-dialog__content--tall`) with long content
-scrolling inside: the Restore records window, and Import while its source is
-another database.
+instead, for one height with long content scrolling inside: the Restore records
+window (`hd-dialog__content--tall`), and, with `tall="window"`, the full window
+height for Import while its source is another database.
 
 `features/accessories/` holds the Accessories page, `AccessoryForm` and
 `AccessoryRecordPage`; `features/mounts/` is shared by both record pages and
