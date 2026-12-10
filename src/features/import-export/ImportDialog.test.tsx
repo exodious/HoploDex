@@ -1814,4 +1814,41 @@ describe("ImportDialog: Another HoploDex database (032 FR-001)", () => {
     setOpen(false);
     expect(restoreService.closeRestoreSources).toHaveBeenCalledTimes(2);
   });
+
+  it("says a running check was stopped when the backend closes the sources", async () => {
+    const user = userEvent.setup();
+    let closed: (reason: string) => void = () => {};
+    vi.mocked(restoreService.onRestoreSourcesClosed).mockImplementation((handler) => {
+      closed = handler;
+      return () => {};
+    });
+    vi.mocked(importDatabaseService.listImportRecords).mockResolvedValue({
+      counts: { firearms: 1, accessories: 0, policies: 0 },
+      total: 1,
+      rows: [
+        {
+          kind: "firearm",
+          backupId: 5,
+          label: "Beretta 92",
+          status: "new",
+          photoCount: 0,
+          documentCount: 0,
+          items: [],
+        },
+      ],
+    } as never);
+    vi.mocked(importDatabaseService.checkImport).mockReturnValue(new Promise(() => {}));
+    renderDialog();
+    await showDatabases(user);
+    await screen.findByRole("group", { name: /Databases on this computer/ });
+    await user.click(screen.getByRole("button", { name: "Open" }));
+    await user.click(await screen.findByRole("checkbox", { name: /Beretta 92/ }));
+    await user.click(screen.getByRole("button", { name: "Import 1 record" }));
+
+    act(() => closed("screen-lock"));
+
+    expect(
+      await screen.findByText(/The check was stopped, so nothing was imported\./),
+    ).toBeInTheDocument();
+  });
 });

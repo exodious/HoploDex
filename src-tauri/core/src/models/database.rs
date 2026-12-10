@@ -47,6 +47,8 @@ text_enum!(OperationKind {
     RestoreRecords => "restoreRecords",
     // 032: applying an import of records from another database.
     ImportRecords => "importRecords",
+    // 032: checking what that import would do, which saves nothing.
+    CheckImport => "checkImport",
 });
 
 text_enum!(DraftKind {

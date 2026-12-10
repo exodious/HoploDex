@@ -104,12 +104,14 @@ export interface ImportSelectionProps {
   source: RestoreSourceInfo;
   /** Closes the dialog, which closes the sources. */
   onClose: () => void;
+  /** Set while a check runs, and left set when it is stopped. */
+  checking?: { current: boolean };
 }
 
 /** The other database's records as a searchable checklist, then the policies
  * step and the confirmation, then the import (032 FR-006 to FR-012). What is
  * ticked is kept by record across searches, the switch and the filter. */
-export function ImportSelection({ source, onClose }: ImportSelectionProps) {
+export function ImportSelection({ source, onClose, checking }: ImportSelectionProps) {
   const scope = useSessionScope();
   const notify = useToast();
   const collection = useCollection();
@@ -230,11 +232,13 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
     setError(null);
     setRefusals([]);
     try {
+      if (checking) checking.current = true;
       const checked = await importDatabaseService.checkImport(
         scope,
         source.sourceId,
         buildChoices(),
       );
+      if (checking) checking.current = false;
       if (checked.refusals.length > 0) {
         setRefusals(checked.refusals);
         return;
@@ -244,6 +248,9 @@ export function ImportSelection({ source, onClose }: ImportSelectionProps) {
       else if (checked.replaces.length > 0) setConfirming(true);
       else await apply(checked, false);
     } catch (e) {
+      // A stopped check stays marked for the note its closing source brings.
+      const stopped = e instanceof CommandFailure && e.code === "OPERATION_STOPPED";
+      if (checking && !stopped) checking.current = false;
       setError(failureText(e));
     } finally {
       setBusy(false);

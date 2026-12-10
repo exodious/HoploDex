@@ -193,7 +193,10 @@ and `apply_import` run `services/import_db/apply.rs::run`, which plans the batch
 savepoint, each record in a nested one: a check rolls everything back
 (`Session::trial_open`, which neither saves nor takes the saved version), an apply
 runs in `write_open` as the operation `ImportRecords` and refuses at the first
-refusal, naming the record. See
+refusal, naming the record. A check holds the session as long as an apply does but
+has nothing to save, so it registers as `CheckImport` with `set_stops_with_session`:
+every lock, sleep and shutdown stops it, as does a screen lock that leaves the
+database open, and a lock that closes the database tells the chooser it was stopped. See
 [specs/032-import-databases/research.md](../../specs/032-import-databases/research.md).
 
 ## Exporting records to a new database (037)

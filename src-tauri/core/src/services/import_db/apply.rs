@@ -69,8 +69,12 @@ fn invalid(message: impl Into<String>) -> CommandError {
     CommandError::validation(message, Default::default())
 }
 
-fn stopped() -> CommandError {
-    CommandError::operation_stopped(OperationKind::ImportRecords, None, None)
+fn stopped(mode: RunMode) -> CommandError {
+    let operation = match mode {
+        RunMode::Check => OperationKind::CheckImport,
+        _ => OperationKind::ImportRecords,
+    };
+    CommandError::operation_stopped(operation, None, None)
 }
 
 /// A choice with what the source says about it.
@@ -118,12 +122,13 @@ fn plan_items(
     source: &Connection,
     choices: &[ImportChoice],
     mode: RunMode,
+    stop: &dyn Fn() -> bool,
 ) -> Result<Vec<Item>, CommandError> {
     let mut seen = HashSet::new();
     let mut items = Vec::new();
     for choice in choices {
-        if matches!(mode, RunMode::Export(stop) if stop()) {
-            return Err(stopped());
+        if stop() {
+            return Err(stopped(mode));
         }
         if !seen.insert((choice.kind, choice.backup_id)) {
             return Err(invalid("The same record is chosen twice."));
@@ -268,7 +273,12 @@ impl Run<'_> {
         }
     }
 
-    fn one(&mut self, item: &Item, cancel: &dyn Fn() -> bool) -> Result<(), CommandError> {
+    fn one(
+        &mut self,
+        item: &Item,
+        cancel: &dyn Fn() -> bool,
+        stop: &dyn Fn() -> bool,
+    ) -> Result<(), CommandError> {
         let ImportChoice { kind, backup_id, how } = item.choice;
         let resolver = self.resolver;
         let resolve = |kind: Kind, uid: &str| resolver.resolve(kind, uid);
@@ -361,12 +371,8 @@ impl Run<'_> {
                 .collect();
         }
         if cancel() {
-            return Err(stopped());
+            return Err(stopped(self.mode));
         }
-        let stop: &dyn Fn() -> bool = match self.mode {
-            RunMode::Export(stop) => stop,
-            _ => &|| false,
-        };
         let ran = apply_with(self.conn, self.source, &plan, &chosen, &answers, stop, &resolve)?;
         if how == How::AddAsNew
             && let Some(uid) = uid_of(self.source, kind, backup_id)?
@@ -541,7 +547,13 @@ pub fn run(
     today: &str,
     cancel: &dyn Fn() -> bool,
 ) -> Result<Ran, CommandError> {
-    let items = plan_items(conn, source, choices, mode)?;
+    // Asked as each record is planned and before each of its photos and
+    // documents. An export's `cancel` also counts its progress, so it brings its own.
+    let stop = match mode {
+        RunMode::Export(stop) => stop,
+        _ => cancel,
+    };
+    let items = plan_items(conn, source, choices, mode, stop)?;
     let resolver = Resolver { conn, source, added: RefCell::new(HashMap::new()) };
     let mut run = Run {
         conn,
@@ -557,11 +569,12 @@ pub fn run(
     let body = |run: &mut Run| -> Result<(), CommandError> {
         for item in &items {
             if cancel() {
-                return Err(stopped());
+                return Err(stopped(mode));
             }
             // A refused record leaves nothing of itself; in a check the rest go on.
-            match mounts::atomically(conn, || run.one(item, cancel)) {
-                Err(err) if err.code == "OPERATION_STOPPED" => return Err(err),
+            match mounts::atomically(conn, || run.one(item, cancel, stop)) {
+                // Named for this run: a record's copy reports a stop as a restore's.
+                Err(err) if err.code == "OPERATION_STOPPED" => return Err(stopped(mode)),
                 Err(err)
                     if matches!(mode, RunMode::Check) && err.code != "CONFIRMATION_REQUIRED" =>
                 {
