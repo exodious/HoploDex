@@ -242,6 +242,19 @@ fn a_backup_outside_the_databases_backup_folder_is_refused_before_its_passphrase
     world.close();
     world.create("Other");
     let id = world.session.current_id();
+    // A backup is made only at a close after a change.
+    world
+        .session
+        .write(id, |conn| {
+            hoplodex_lib::commands::firearms::ops::create_firearm(
+                conn,
+                &support::firearm("Colt", "Python", "A1"),
+                false,
+                None,
+            )
+            .map(|_| ())
+        })
+        .unwrap();
     let database_id = world.session.inspect(id, |open| Ok(open.database_id.clone())).unwrap();
     world.close();
     let (opened, _) = world.open_requested(&world.path("Other"), false);
