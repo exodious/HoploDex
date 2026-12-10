@@ -13,7 +13,15 @@ plugin's setup and exits there, before `setup()` wipes the web views' data
 folders, and the running instance asks for its main window to come to the
 front (`show_main_window`); a Wayland compositor that blocks focus stealing
 may show a notice instead, since the plugin doesn't pass on the launcher's
-activation token. On Linux it is the session bus name
+activation token.
+
+A second start can hand off while the first is still starting: `hand_off`
+holds it, and `setup()` brings the window forward once it can be (#410). On
+Windows the main window is also built hidden and shown at the end of `setup()`:
+shown earlier, minimizing it while WebView2 was being created in it failed that
+creation, and with it the start. Linux and macOS show it as it is built.
+
+On Linux it is the session bus name
 `io.github.exodious.HoploDex.SingleInstance`, which the Flatpak may own as its
 app id's own; on Windows a named mutex. macOS builds leave the plugin out and
 have no single-instance channel: macOS reuses the running app when it is

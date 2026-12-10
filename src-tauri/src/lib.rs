@@ -45,6 +45,7 @@ pub mod app_dirs;
 pub mod commands;
 pub mod commands_list;
 pub mod drops;
+pub mod hand_off;
 pub mod ipc;
 pub mod pinch;
 pub mod platform;

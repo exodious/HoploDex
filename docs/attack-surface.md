@@ -1065,7 +1065,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## single-instance: one running instance
 
-- **Code:** `src-tauri/src/main.rs` (the `tauri_plugin_single_instance` plugin, `show_main_window`, the `RunEvent::Reopen` arm and `setup()`'s start-up sweeps); `src-tauri/Cargo.toml` (`tauri-plugin-single-instance`); `scripts/single-instance-check.py`; `scripts/flatpak/single-instance-check.sh`
+- **Code:** `src-tauri/src/main.rs` (the `tauri_plugin_single_instance` plugin, `show_main_window`, the `RunEvent::Reopen` arm and `setup()`'s start-up sweeps); `src-tauri/src/hand_off.rs`; `src-tauri/Cargo.toml` (`tauri-plugin-single-instance`); `scripts/single-instance-check.py`; `scripts/flatpak/single-instance-check.sh`
 - **Ask:**
   - Does a second start exit in the plugin's setup,
     before anything at start-up touches a web view's data folder (the main web view folder's `secure_delete_dir`,
@@ -1078,6 +1078,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and delete only those two, and does its Flatpak wrapper refuse anywhere but the dev container or an opted-in runner?
   - Does the running instance ignore what a second start sends (its arguments and working folder),
     and only ask for the main window to come to the front?
+    A second start that hands off while the first is still starting is only held until the window can be brought forward (`hand_off`, #410).
     (A Wayland compositor that blocks focus stealing may show a notice instead,
     since the plugin doesn't pass on the launcher's activation token.)
   - Who can reach each OS's channel,
