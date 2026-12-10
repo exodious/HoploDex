@@ -237,7 +237,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `WRY_DEFAULT_ARGS`); `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/preview/availability.rs` (`webkit_switches::peer_connection_off`); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `main_proxy`, `proxy_args`, `WRY_DEFAULT_ARGS`); `src-tauri/core/src/services/preview/tripwire.rs`; `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -258,6 +258,15 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     elsewhere through the same launcher as an opened document, or `tauri-plugin-opener`'s `open_url` on Windows.
   - In release builds, are dev tools, reload, history, print, save, find and view-source off,
     and is only the context-menu allowlist left?
+  - Can the main window send nothing over WebRTC, which neither the CSP nor any navigation filter governs
+    (001 FR-021, SC-008)? WebKitGTK has it off; on macOS `main_navigation::web_view_configuration` turns it off
+    before the web view exists and keeps the data store non-persistent;
+    on Windows, where it can't be removed, `main_browser_args` leaves it no route
+    (a proxy that answers nothing, on a port of the app's own, with loopback sent to it,
+    no UDP around the proxy, no name resolution, with the dev server excepted only in a development run)?
+    Does the app hold that port for the whole run (`crash_reports::main_proxy`), so no other program can listen there
+    (`127.0.0.1:9` only if none can be bound, and in an `e2e` build, where the #73 spec listens)?
+    `e2e/specs/browser-controls.e2e.ts` stands in loopback listeners for a STUN server, a TURN server and a peer.
   - Does `src/` have no HTML sink (`dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`) outside tests?
     Is everything the page shows from a database (what the page, an import or an attachment stored),
     an attached file's name or `notices.json` (its `program` block, the build's commit, included) rendered as text?
@@ -284,8 +293,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     taking a wheel only while Ctrl (⌘ on macOS) is really held?
   - On Windows, the main window's WebView2 environment is HoploDex's own (`crash_reports::web_view_environment`):
     is it the one the main window actually uses, with its own data folder,
-    and are its browser arguments (`main_browser_args`) only wry's defaults and the autoplay policy,
-    with nothing that loosens the web view (a debugging port, a switch that turns off a protection)?
+    and are its browser arguments (`main_browser_args`) only wry's defaults, the autoplay policy
+    and the no-network switches above, with nothing that loosens the web view (a debugging port, a switch that turns off a protection)?
 - **Accepted** ([008 research.md §22](../specs/008-hardening-batch/research.md)):
   - macOS's menu hook may miss items AppKit adds later (Writing Tools, Services).
   - macOS's context-menu AutoFill item, which AppKit adds, is kept (owner's decision).
@@ -293,6 +302,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Look-ups without a menu are verified only by manual check M1.
   - On Linux and Windows, only the page's guard stops the mouse's side buttons.
   - Linux's `Custom` spelling items are unverified.
+  - On a macOS WebKit without the WebRTC switch, the main window warns and still opens, with WebRTC on
+    (owner's decision, [007 research.md §6](../specs/007-document-preview/research.md)).
 - **Rerun:** the window controls check on each OS.
 
 ## paths: filesystem locations from the web view
@@ -592,7 +603,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## plaintext-lifetime: secure deletion, locking and what outlives a session
 
-- **Code:** `src-tauri/core/src/services/restore/**`; `src-tauri/core/src/services/import_db/**`; `src-tauri/core/src/services/export_db.rs`; `src-tauri/core/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/storage_locations.rs`; `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/core/src/session/mod.rs` (`close_restore_sources`); `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/core/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/core/src/db/migrations/0006_review_dates.sql` and `src-tauri/core/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/core/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/core/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/core/src/models/appearance.rs`; `src-tauri/core/src/session/lifecycle.rs`; `src-tauri/core/src/session/operations.rs` (`stop_with_session`, `set_exiting`); `src-tauri/core/src/session/idle.rs`; `src-tauri/core/src/session/clock.rs`; `src-tauri/core/src/session/pending.rs`; `src-tauri/core/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src-tauri/core/src/platform.rs`; `src/features/session/**`; `src/components/Toast.tsx`
+- **Code:** `src-tauri/core/src/services/restore/**`; `src-tauri/core/src/services/import_db/**`; `src-tauri/core/src/services/export_db.rs`; `src-tauri/core/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/storage_locations.rs`; `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/core/src/session/mod.rs` (`close_restore_sources`); `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/core/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`); `src-tauri/core/src/db/migrations/0006_review_dates.sql` and `src-tauri/core/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/core/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/core/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/main_navigation.rs` (`web_view_configuration`'s data store, macOS); `src-tauri/core/src/models/appearance.rs`; `src-tauri/core/src/session/lifecycle.rs`; `src-tauri/core/src/session/operations.rs` (`stop_with_session`, `set_exiting`); `src-tauri/core/src/session/idle.rs`; `src-tauri/core/src/session/clock.rs`; `src-tauri/core/src/session/pending.rs`; `src-tauri/core/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src-tauri/core/src/platform.rs`; `src/features/session/**`; `src/components/Toast.tsx`
 - **Ask:**
   - Is a deleted record's text gone from the file,
     the search indexes and the journal (`src-tauri/tests/deletion_wipe_test.rs`)?
@@ -669,6 +680,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     so what it kept under `~/Library/WebKit/<bundle id>` and WebKit's caches under `~/Library/Caches/<bundle id>/WebKit` are securely deleted at every start too
     (`main.rs`, `app_dirs::earlier_webkit_folders`),
     and the same spec checks on macOS that a file planted in each is gone after the next start.
+  - On macOS the main window's store is the one `main_navigation::web_view_configuration` sets,
+    since wry keeps a given configuration's store whatever `incognito` says:
+    is it still `nonPersistentDataStore`, and is that configuration the one the window is built from?
   - Is every block Rust frees zeroed first, in the app and both helpers, by a wipe the optimizer can't drop,
     and an old block on `realloc` too (`allocator.rs`)?
   - Is every block SQLite frees (decrypted pages and row values among them) filled with random bytes first,
@@ -769,11 +783,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## document-preview: the PDF surface, TIFF and text preview
 
-- **Code:** `src-tauri/core/src/services/preview/**`; `src-tauri/src/services/preview/**`; `src-tauri/src/main.rs` (the `hdpreview` scheme's registration: the web view label it passes to `protocol_handler::handle`, and the thread each answer is given on); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`); `src-tauri/core/src/commands/preview.rs`; `src-tauri/src/commands/preview.rs`; `src/features/media/DocumentPreview.tsx`; `src/features/media/PreviewSurface.tsx`; `src-tauri/examples/pdf_surface_check.rs`; `src-tauri/examples/pdf_surface_dns.c`; `scripts/pdf-surface-check.sh`; `scripts/macos/pdf-surface-check.sh`; `scripts/windows/pdf-surface-check.ps1`
+- **Code:** `src-tauri/core/src/services/preview/**`; `src-tauri/src/services/preview/**`; `src-tauri/src/main.rs` (the `hdpreview` scheme's registration: the web view label it passes to `protocol_handler::handle`, and the thread each answer is given on); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `proxy_args`); `src-tauri/core/src/commands/preview.rs`; `src-tauri/src/commands/preview.rs`; `src/features/media/DocumentPreview.tsx`; `src/features/media/PreviewSurface.tsx`; `src-tauri/examples/pdf_surface_check.rs`; `src-tauri/examples/pdf_surface_dns.c`; `scripts/pdf-surface-check.sh`; `scripts/macos/pdf-surface-check.sh`; `scripts/windows/pdf-surface-check.ps1`
 - **Ask** (007 research.md §4 to §8, §11):
   - Does the surface have no network, no disk and no running code?
     On Windows, does the environment HoploDex builds for it
     (`surface/windows.rs`'s `customize`) carry all of `browser_args` and the surface's own data folder?
+    Do those arguments (`proxy_args`) keep WebRTC to the proxy and resolve no name,
+    so a STUN, TURN or peer host name looks nothing up? The Windows surface check reads Chromium's network log for lookups.
   - Is the `hdpreview` token one-time, and refused to every web view but the preview's?
   - On macOS, are the WebKit SPI switches (`webkit_switches`) and their startup check,
     the watch and the `pdfPreviewHold` in place?

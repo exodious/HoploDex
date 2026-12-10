@@ -61,6 +61,33 @@ pub fn navigation_allowed(origins: &[Url], target: &Url) -> bool {
     })
 }
 
+/// The main window's WebKit configuration, with WebRTC off: it would send
+/// whatever a compromised page can read to a server of its choosing, past the
+/// CSP and the navigation allowlist (001 FR-021, SC-008). Its data store is
+/// the non-persistent one, set here because wry keeps the store of a
+/// configuration it is given, whatever `incognito` says.
+#[cfg(target_os = "macos")]
+pub fn web_view_configuration()
+-> Result<objc2::rc::Retained<objc2_web_kit::WKWebViewConfiguration>, &'static str> {
+    use objc2_web_kit::{WKWebViewConfiguration, WKWebsiteDataStore};
+
+    let mtm = objc2::MainThreadMarker::new().ok_or("not on the main thread")?;
+    // SAFETY: a fresh configuration, not yet any web view's.
+    let config = unsafe { WKWebViewConfiguration::new(mtm) };
+    // SAFETY: as above.
+    unsafe { config.setWebsiteDataStore(&WKWebsiteDataStore::nonPersistentDataStore(mtm)) };
+    // A WebKit without the switch still opens the app: refusing to would shut
+    // the user out of their records. The E2E spec fails on such a WebKit.
+    // SAFETY: as above.
+    let preferences = unsafe { config.preferences() };
+    if let Err(why) =
+        crate::services::preview::availability::webkit_switches::peer_connection_off(&preferences)
+    {
+        log::warn!("WebRTC could not be turned off in the main window: {why}");
+    }
+    Ok(config)
+}
+
 /// How long `refuse_foreign_documents` waits for the web view to be set up.
 /// From `setup()`, on the main thread, it is done before `with_webview`
 /// returns; this is for a call from elsewhere.

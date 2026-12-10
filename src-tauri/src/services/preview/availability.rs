@@ -52,6 +52,27 @@ pub(crate) mod webkit_switches {
     /// WebKit's name for the HUD's feature flag.
     const HUD_FEATURE: &str = "PDFPluginHUDEnabled";
 
+    /// Turns WebRTC off in `prefs` and reads it back (also the main window's,
+    /// `main_navigation::web_view_configuration`).
+    pub(crate) fn peer_connection_off(prefs: &WKPreferences) -> Result<(), &'static str> {
+        // SAFETY: each selector is checked with `respondsToSelector:` before
+        // it is sent, with the argument and return types WebKit declares.
+        unsafe {
+            let responds = |selector| -> bool { msg_send![prefs, respondsToSelector: selector] };
+            if !responds(sel!(_setPeerConnectionEnabled:))
+                || !responds(sel!(_peerConnectionEnabled))
+            {
+                return Err("this WebKit has no switch for WebRTC");
+            }
+            let _: () = msg_send![prefs, _setPeerConnectionEnabled: false];
+            let on: bool = msg_send![prefs, _peerConnectionEnabled];
+            if on {
+                return Err("WebKit's WebRTC switch didn't hold");
+            }
+        }
+        Ok(())
+    }
+
     /// Turns the PDF HUD (Open in Preview, Download) and WebRTC off in
     /// `prefs`, and reads both back. Any SPI that is missing, any feature
     /// that isn't listed, or a switch that doesn't read back as off is an
@@ -71,8 +92,6 @@ pub(crate) mod webkit_switches {
                 (class_lists_features, "+[WKPreferences _features]"),
                 (instance_responds(sel!(_setEnabled:forFeature:)), "_setEnabled:forFeature:"),
                 (instance_responds(sel!(_isEnabledForFeature:)), "_isEnabledForFeature:"),
-                (instance_responds(sel!(_setPeerConnectionEnabled:)), "_setPeerConnectionEnabled:"),
-                (instance_responds(sel!(_peerConnectionEnabled)), "_peerConnectionEnabled"),
             ] {
                 if !ok {
                     return Err(format!("this WebKit has no {name}"));
@@ -90,14 +109,11 @@ pub(crate) mod webkit_switches {
             if !leave_hud_on {
                 let _: () = msg_send![prefs, _setEnabled: false, forFeature: &*hud];
             }
-            let _: () = msg_send![prefs, _setPeerConnectionEnabled: false];
             let hud_on: bool = !leave_hud_on && msg_send![prefs, _isEnabledForFeature: &*hud];
-            let rtc_on: bool = msg_send![prefs, _peerConnectionEnabled];
-            if hud_on || rtc_on {
-                return Err(format!(
-                    "WebKit's switches didn't hold (PDF HUD on: {hud_on}, WebRTC on: {rtc_on})"
-                ));
+            if hud_on {
+                return Err("WebKit's PDF HUD switch didn't hold".into());
             }
+            peer_connection_off(prefs)?;
         }
         Ok(())
     }

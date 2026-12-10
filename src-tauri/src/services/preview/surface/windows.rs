@@ -37,7 +37,7 @@ use windows_sys::Win32::{
 };
 
 use super::{Hooks, Rect};
-use crate::services::crash_reports::{WRY_DEFAULT_ARGS, web_view_environment};
+use crate::services::crash_reports::{WRY_DEFAULT_ARGS, proxy_args, web_view_environment};
 
 /// How long `attach` waits for the main thread to set the web view up.
 const ATTACH_TIMEOUT: Duration = Duration::from_secs(10);
@@ -55,7 +55,8 @@ const VK_F6: u32 = 0x75;
 
 /// The surface's browser arguments, in full (007 research.md §6): wry's defaults,
 /// the proxy (which also takes loopback, and is the layer that covers Edge's
-/// viewer frames, which the filter can't see) and WebRTC kept to the proxy.
+/// viewer frames, which the filter can't see), WebRTC kept to the proxy and
+/// no name resolved (`proxy_args`).
 /// `proxy_url` itself is not used, since wry would add it only to arguments
 /// nobody gave.
 fn browser_args(proxy_url: &Url) -> String {
@@ -64,10 +65,7 @@ fn browser_args(proxy_url: &Url) -> String {
         proxy_url.host_str().unwrap_or("127.0.0.1"),
         proxy_url.port_or_known_default().unwrap_or(80)
     );
-    format!(
-        "{WRY_DEFAULT_ARGS} --proxy-server=http://{proxy} --proxy-bypass-list=<-loopback> \
-         --webrtc-ip-handling-policy=disable_non_proxied_udp"
-    )
+    format!("{WRY_DEFAULT_ARGS} {}", proxy_args(&proxy))
 }
 
 /// What the surface may request: its own document (`document`, the one URL
@@ -374,6 +372,7 @@ mod tests {
         assert!(args.contains("--proxy-server=http://127.0.0.1:4242 "));
         assert!(args.contains("--proxy-bypass-list=<-loopback>"));
         assert!(args.contains("--webrtc-ip-handling-policy=disable_non_proxied_udp"));
+        assert!(args.contains("--host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE 127.0.0.1\""));
     }
 
     #[test]

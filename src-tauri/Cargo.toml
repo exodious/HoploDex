@@ -187,6 +187,7 @@ objc2-web-kit = { version = "0.3.2", default-features = false, features = [
     "WKUserContentController",
     "WKWebView",
     "WKWebViewConfiguration",
+    "WKWebsiteDataStore",
 ] }
 # `proxy_url` on macOS (007 research.md §6); macOS 14 and later, and the minimum
 # is 26.

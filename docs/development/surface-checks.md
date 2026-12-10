@@ -11,8 +11,9 @@ differently, so one script per OS builds `src-tauri/examples/pdf_surface_check.r
 it with real input. It shows hostile, truncated, bit-flipped and 10 MB PDFs,
 probes what a frame can reach (network, IPC, commands), clicks every toolbar and
 context-menu item and presses the viewer's shortcuts, and fails if anything
-reached the network, a command or the disk. It prints the 10 MB PDF's time to
-first paint. Run it on every OS before a pull request that touches
+reached the network, a command or the disk. On Windows it also reads Chromium's
+network log and fails if the surface looked up a name. It prints the 10 MB
+PDF's time to first paint. Run it on every OS before a pull request that touches
 `services/preview/surface/`, the core's `services/preview/surface.rs` or the
 viewer's page area, and whenever the web view engine is updated (Tauri, wry,
 WebKitGTK, WebView2):

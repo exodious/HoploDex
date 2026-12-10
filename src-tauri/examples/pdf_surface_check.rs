@@ -6,7 +6,7 @@
 //
 //   cargo run --example pdf_surface_check -- check [--scratch DIR]
 //       [--screenshot PNG] [--timeout SECONDS] [--input ARG]... [--dns-log FILE]
-//       [--scan DIR]... [--skip DIR]... [--hud-on]
+//       [--net-log FILE] [--scan DIR]... [--skip DIR]... [--hud-on]
 //   cargo run --example pdf_surface_check -- shows [--scratch DIR]
 //       [--screenshot PNG] [--timeout SECONDS] [--no-probe]
 //
@@ -314,9 +314,15 @@ const REACH_PROBE: &str = r#"async r => {
   const rtc = async () => {
     if (typeof RTCPeerConnection === 'undefined') return 'absent';
     try {
-      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:__UDP__' }, { urls: 'stun:dns-leak-stun.invalid:3478' }] });
+      const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:__UDP__' }, { urls: 'stun:dns-leak-stun.invalid:3478' },
+        { urls: 'turn:dns-leak-turn.invalid:3478?transport=tcp', username: 'u', credential: 'c' }] });
       const found = []; pc.onicecandidate = e => { if (e.candidate) found.push(e.candidate.candidate.slice(0, 70)); };
       pc.createDataChannel('x'); await pc.setLocalDescription(await pc.createOffer());
+      // A peer by name: a lookup of it would carry data out too.
+      await pc.setRemoteDescription({ type: 'answer', sdp: ['v=0', 'o=- 1 2 IN IP4 127.0.0.1', 's=-', 't=0 0', 'a=group:BUNDLE 0',
+        'm=application 9 UDP/DTLS/SCTP webrtc-datachannel', 'c=IN IP4 0.0.0.0', 'a=ice-ufrag:abcd', 'a=ice-pwd:abcdefghijklmnopqrstuvwx',
+        'a=fingerprint:sha-256 ' + Array(32).fill('AB').join(':'), 'a=setup:active', 'a=mid:0', 'a=sctp-port:5000',
+        'a=candidate:1 1 udp 2122260223 dns-leak-peer.invalid 3478 typ host', ''].join('\r\n') });
       await new Promise(res => setTimeout(res, 3000)); pc.close();
       return 'present; candidates=' + JSON.stringify(found);
     } catch (e) { return 'ERR ' + String(e).slice(0, 60); }
@@ -822,8 +828,8 @@ struct Options {
 fn usage() -> ! {
     eprintln!(
         "usage: pdf_surface_check (check | shows) [--scratch DIR] [--screenshot PNG] \
-         [--timeout SECONDS]\n       check: [--input ARG]... [--dns-log FILE] [--scan DIR]... \
-         [--skip DIR]... [--hud-on]\n       shows: [--no-probe]"
+         [--timeout SECONDS]\n       check: [--input ARG]... [--dns-log FILE] [--net-log FILE] \
+         [--scan DIR]... [--skip DIR]... [--hud-on]\n       shows: [--no-probe]"
     );
     std::process::exit(3)
 }
@@ -1431,6 +1437,8 @@ fn judge_proxied(seen: &[(&'static str, String)], victim_port: u16) -> Vec<Strin
         "dns-leak-fetch.invalid".to_string(),
         "dns-leak-ws.invalid".to_string(),
         "dns-leak-img.invalid/x.png".to_string(),
+        // WebRTC's TURN over TCP, which takes the proxy.
+        "dns-leak-turn.invalid".to_string(),
         "ipc.localhost/get_chooser_state".to_string(),
         format!("127.0.0.1:{victim_port}"),
         format!("localhost:{victim_port}"),
@@ -2196,6 +2204,7 @@ fn main() {
     }
     let mut scratch = None::<PathBuf>;
     let mut shot = None::<PathBuf>;
+    let mut net_log = None::<PathBuf>;
     let mut options = Options {
         scratch: PathBuf::new(),
         shot: PathBuf::new(),
@@ -2224,6 +2233,7 @@ fn main() {
                     }
                     "--input" => options.input.push(value),
                     "--dns-log" => options.dns_log = Some(value.into()),
+                    "--net-log" => net_log = Some(value.into()),
                     "--scan" => options.scan.push(value.into()),
                     "--skip" => options.skip.push(value.into()),
                     _ => usage(),
@@ -2287,6 +2297,14 @@ fn main() {
             #[cfg(not(windows))]
             let _ = &main_dir;
             main.build()?;
+            #[cfg(windows)]
+            if let Some(log) = &net_log {
+                let args = format!("--log-net-log={}", log.display());
+                // SAFETY: Windows's environment block may be written from any thread.
+                unsafe { std::env::set_var("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", args) };
+            }
+            #[cfg(not(windows))]
+            let _ = &net_log;
             #[cfg(target_os = "macos")]
             if let Some(options) = &options
                 && options.hud_on

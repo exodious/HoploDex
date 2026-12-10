@@ -474,6 +474,10 @@ artifacts.
   | WebRTC | off by default and absent; set off explicitly | off through WebKit SPI (`-[WKPreferences _setPeerConnectionEnabled:]`), checked at startup (§7) | `--webrtc-ip-handling-policy=disable_non_proxied_udp` |
   | Navigation | `on_navigation` allows only the surface's current URL, `about:blank`, and on Linux `webkit-pdfjs-viewer:`; `on_new_window` denies | same | same |
 
+  _Amended 2026-12-09: on Windows the arguments also resolve no name (`--host-resolver-rules`), since the proxy alone didn't stop WebRTC's lookups, and the main window gets the same switches or has WebRTC off ([startup and platform](../../docs/architecture/startup-and-platform.md), `crash_reports::proxy_args`)._
+
+  _Amended 2026-12-10: on a macOS WebKit without the WebRTC switch, the main window logs a warning and still opens, since refusing would shut the user out of their records; the surface still refuses (owner's decision)._
+
   _Amended 2026-10-09 (#73): the table is the PDF surface's. The main
   window now has a native navigation allowlist of its own
   (`services::main_navigation`, wired in `main.rs`'s `setup()`):

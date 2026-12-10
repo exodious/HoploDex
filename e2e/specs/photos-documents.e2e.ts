@@ -308,8 +308,17 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
       res.setHeader("content-type", "text/html");
       res.end("<!doctype html><title>elsewhere</title><p>not the app</p>");
     });
+    const proxy = http.createServer((req, res) => {
+      if (req.url?.includes("/leak")) requests.push(req.url);
+      res.destroy();
+    });
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
     try {
+      if (process.platform === "win32") {
+        await new Promise<void>((resolve, reject) =>
+          proxy.once("error", reject).listen(9, "127.0.0.1", resolve),
+        );
+      }
       const { port } = server.address() as AddressInfo;
       // Each way names itself in the URL, so a failure says which got out.
       const target = (way: string) => `http://127.0.0.1:${port}/leak?records=secret&way=${way}`;
@@ -371,6 +380,8 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
       // waits for it.
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      proxy.closeAllConnections();
+      await new Promise<void>((resolve) => proxy.close(() => resolve()));
     }
   });
 
