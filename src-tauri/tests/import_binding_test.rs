@@ -184,7 +184,8 @@ fn a_replaced_record_is_not_touched(action: &str) {
     a.session
         .write(a.session.current_id(), |conn| {
             firearm_ops::delete_firearm(conn, original, true)?;
-            Ok(rewind_record_numbers(conn, "firearms"))
+            rewind_record_numbers(conn, "firearms");
+            Ok(())
         })
         .unwrap();
     let replacement = make(&a.session, "Colt", "Python", "P1", "the replacement");

@@ -40,7 +40,10 @@ fn delete_place(world: &World, id: i64) {
 fn rewind(world: &World, table: &str) {
     world
         .session
-        .write(world.id(), |conn| Ok(support::rewind_record_numbers(conn, table)))
+        .write(world.id(), |conn| {
+            support::rewind_record_numbers(conn, table);
+            Ok(())
+        })
         .unwrap();
 }
 
