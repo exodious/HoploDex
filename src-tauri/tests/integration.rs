@@ -38,6 +38,7 @@ mod chooser_details_test;
 mod chosen_paths_test;
 mod collection_sort_test;
 mod core_dumps_test;
+mod core_features_test;
 mod csp_test;
 mod database_open_test;
 mod deletion_wipe_test;
