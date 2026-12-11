@@ -95,6 +95,7 @@ impl World {
         });
         lifecycle::create(&world.session, &world.machine, &world.path(), &passphrase()).unwrap();
         world.write(|conn| {
+            support::answer_photo_storage(conn);
             for serial in ["K1", "K2"] {
                 let id = firearms::create_firearm(
                     conn,
