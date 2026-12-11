@@ -21,6 +21,7 @@ use crate::services::backups::{
 };
 use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
+use crate::services::rebuild;
 use crate::services::sandbox::Need;
 use crate::session::{
     AwaitingBackupStamp, AwaitingGeneration, AwaitingUpgrade, OpenDatabase, Session, SessionId,
@@ -287,8 +288,24 @@ pub fn upgrade_database(
         }
     };
 
-    // 5. The upgrade. From here it can't be stopped by the user.
+    // 5. The upgrade. From here it can't be stopped by the user. An older
+    // database is first switched to incremental reclaim (#417).
     operation.set_user_stoppable(false);
+    let rewritten =
+        rebuild::switch_in_place(&waiting.conn, &waiting.path, &mut |processed, total| {
+            emit(session, UpgradePhase::Rewriting, processed, total, false);
+            if processed == 0 {
+                phase_wait(&|| false);
+            }
+        });
+    if let Err(err) = rewritten {
+        return Err(CommandError::upgrade_error(
+            err.into(),
+            &backup_path,
+            at_backup_location,
+            &waiting.path,
+        ));
+    }
     emit(session, UpgradePhase::Upgrading, 0, 0, false);
     let mut marker = runner::OpenMarker::now(&machine.identity());
     if let Some(stamp) = &waiting.backup_stamp {

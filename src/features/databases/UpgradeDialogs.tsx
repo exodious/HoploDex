@@ -97,11 +97,14 @@ export function UpgradeProgressDialog({ name, onCancel }: UpgradeProgressDialogP
 
   const quoted = `“${name}”`;
   const upgrading = progress !== null && progress.phase === "upgrading" ? progress : null;
-  const line = upgrading
-    ? `Upgrading ${quoted}. This can't be stopped once it has started.`
-    : stopping
-      ? "Stopping…"
-      : `Saving a backup of ${quoted}…`;
+  const rewriting = progress !== null && progress.phase === "rewriting" ? progress : null;
+  const line = rewriting
+    ? `Rewriting ${quoted} so that deleting is fast. This can't be stopped once it has started.`
+    : upgrading
+      ? `Upgrading ${quoted}. This can't be stopped once it has started.`
+      : stopping
+        ? "Stopping…"
+        : `Saving a backup of ${quoted}…`;
 
   return (
     <Dialog
@@ -111,7 +114,7 @@ export function UpgradeProgressDialog({ name, onCancel }: UpgradeProgressDialogP
       size="sm"
       dismissible={false}
       footer={
-        upgrading ? undefined : (
+        upgrading || rewriting ? undefined : (
           <Button
             variant="secondary"
             disabled={stopping}
@@ -129,7 +132,14 @@ export function UpgradeProgressDialog({ name, onCancel }: UpgradeProgressDialogP
         {/* One live region whose text changes, so a screen reader hears the
             change from saving the backup to upgrading. */}
         <p aria-live="polite">{line}</p>
-        {upgrading ? (
+        {rewriting ? (
+          // Not bytes of anything the user knows, so a share (#417).
+          <ProgressBar
+            value={rewriting}
+            label="Rewrite progress"
+            caption={`${Math.round((rewriting.processed / rewriting.total) * 100) || 0}%`}
+          />
+        ) : upgrading ? (
           // A step count only when there is more than one step.
           <ProgressBar
             value={upgrading.total > 1 ? upgrading : null}

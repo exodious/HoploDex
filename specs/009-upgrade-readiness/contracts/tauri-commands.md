@@ -88,6 +88,8 @@ identifiers are in no IPC type (FR-003).
 - **Progress**: `restore:progress` gains the phase `"upgrading"`, between
   `"checking"` and `"savingCurrent"`.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a copy not yet in incremental reclaim mode is first rewritten, in the phase `"rewriting"`, with byte progress._
+
 ### `list_backups` (amended: FR-013)
 
 - Each `BackupInfo` carries `beforeUpgradeTo`.
@@ -140,6 +142,8 @@ _Amended 2026-11-21: **Input**: `{ awaitingId: number; backupFolderToken?: strin
   4. make the backup (`upgrade:progress` phase `backingUp`; cancellable);
   5. upgrade (`upgrade:progress` phase `upgrading`; not cancellable);
   6. open as every open does.
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): before step 5, a database not yet in incremental reclaim mode is rewritten in place (phase `rewriting`, not cancellable); with no room for it, `DISK_FULL`._
 - **Errors**: `DATABASE_CLOSED`, `DATABASE_OPEN_ELSEWHERE`,
   `BACKUP_LOCATION_UNAVAILABLE`, `INSUFFICIENT_SPACE`,
   `UPGRADE_BACKUP_FAILED`, `OPERATION_STOPPED`, `UPGRADE_FAILED`, `DISK_FULL`
@@ -203,6 +207,8 @@ _Amended 2026-11-04: **Input**: `{ backupPath: string; databasePath?: string }`,
 |---|---|---|
 | `upgrade:progress` (new) | `{ phase: "backingUp" \| "upgrading"; processed: number; total: number; showNow: boolean }` | First with nothing done, then after each 1 MiB of the backup. `upgrading` is sent once with `processed = total = 0` and again after each step. `showNow` uses the backup's estimate, as `backup:progress` does (003 SC-005). |
 | `restore:progress` (amended) | phase also `"upgrading"` | while the restored copy is upgraded |
+
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): both events also have the phase `rewriting`, with `processed` and `total` bytes._
 
 ## Process modes and builds
 

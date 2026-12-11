@@ -85,7 +85,22 @@ never changes (`tests/released_migrations_test.rs`), nor does the runner's
 own `schema_migrations` table.
 
 Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
-keys, `secure_delete` and `locking_mode = EXCLUSIVE`.
+keys, `secure_delete`, `locking_mode = EXCLUSIVE` and
+`journal_size_limit = 0`, which empties the journal at each commit, so it keeps
+no copy of what was just deleted (#417).
+
+A database is in `auto_vacuum = INCREMENTAL` mode: set before its first table
+when it is created, and by one in-place `VACUUM`
+(`services::rebuild::switch_in_place`) when an older one upgrades, after the
+backup and before the steps, or when a restore upgrades an older backup. A
+delete then returns only the pages it freed
+(`db::reclaim_freed_space`, `PRAGMA incremental_vacuum` stepped to the end)
+rather than rebuilding the file. That can leave old copies of rows in the
+unused space of pages SQLite rearranged, which `secure_delete` doesn't reach,
+so a delete trigger on each table of things a user enters sets
+`app_state.rebuild_due` (`0012_incremental_reclaim`; a new such table needs
+one), and the next close or lock rewrites the file
+([Commands and the session](commands-and-session.md)).
 
 Four trigram full-text indexes serve the searches: firearms', accessories' and
 document names' (`0002_fts5`; `0007_acquisition_type` makes the first two again

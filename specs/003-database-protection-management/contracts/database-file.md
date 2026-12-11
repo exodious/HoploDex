@@ -37,6 +37,8 @@ _Amended by [spec 009](../../009-upgrade-readiness/contracts/database-file.md): 
   `PRAGMA secure_delete = ON` (001, constitution V) and
   `PRAGMA locking_mode = EXCLUSIVE` (research §2). These are behavior
   settings, not format.
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): also `PRAGMA journal_size_limit = 0`, and the file is in `auto_vacuum = INCREMENTAL` mode ([the database](../../../docs/architecture/database.md))._
 - **(format)** The data-layout version is the set of names in
   `schema_migrations`. A file naming a migration the running build does not
   know is refused, and not modified (FR-014). `PRAGMA user_version` is not
@@ -87,6 +89,8 @@ _Amended by [spec 009](../../009-upgrade-readiness/contracts/database-file.md#ba
 _Amended 2026-11-23: a custom `backup_location` is used only on a computer that recorded the user choosing it for this database; elsewhere backups go to the default folder (code scanning alert paths/cwe-73/src-tauri/src/services/backups.rs#resolve_folder)._
 
 ## Replacing the file (passphrase change, restore)
+
+_Amended 2026-12-10: the rewrite after a delete (#417) replaces the file this way too. Behind a link all three replace the link's target, so the link stays (#420), both cases below are looked for beside the target as well, and the new file keeps the old one's own permissions, its access list included._
 
 Temporary names in the database's folder: `.<file>.new` (the verified copy)
 and `.<file>.old` (the previous content, until securely deleted). A reader

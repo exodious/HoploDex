@@ -14,6 +14,7 @@
 
 #[path = "support/preview_support.rs"]
 mod preview_support;
+mod rebuild_edge_test;
 mod sheets;
 mod support;
 
@@ -69,6 +70,7 @@ mod import_db_sources_test;
 mod import_export_test;
 mod import_matching_test;
 mod import_template_test;
+mod incremental_reclaim_test;
 mod insurance_policy_test;
 mod insurance_status_test;
 mod keyring_test;

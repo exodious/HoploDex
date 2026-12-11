@@ -8,6 +8,7 @@ import type {
   Draft,
   NoteKind,
   OperationKind,
+  RebuildProgress,
   PendingSummary,
 } from "../databases/types";
 
@@ -107,6 +108,11 @@ export function onSessionClosing(handler: (closing: SessionClosing) => void): ()
 /** The backup a close is making, in bytes. */
 export function onBackupProgress(handler: (progress: BackupProgress) => void): () => void {
   return listen<BackupProgress>("backup:progress", handler);
+}
+
+/** The file's rewrite during a close or lock (#417). */
+export function onRebuildProgress(handler: (progress: RebuildProgress) => void): () => void {
+  return listen<RebuildProgress>("rebuild:progress", handler);
 }
 
 /** The database closed, for whatever reason: drop all collection state. */

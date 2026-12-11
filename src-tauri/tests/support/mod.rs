@@ -688,3 +688,30 @@ pub fn add_dropped_photo(
     db.conn = session.take(id).expect("still open").conn;
     added
 }
+
+/// Moves the database at `path` into a folder beside it and leaves a relative
+/// link in its place. Returns the file the link leads to.
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn move_behind_a_link(path: &std::path::Path) -> std::path::PathBuf {
+    let folder = path.parent().unwrap().join("elsewhere");
+    std::fs::create_dir(&folder).unwrap();
+    std::fs::rename(path, folder.join("Real.hoplodex")).unwrap();
+    std::os::unix::fs::symlink("elsewhere/Real.hoplodex", path).unwrap();
+    folder.join("Real.hoplodex")
+}
+
+/// Sets the permission bits of the file `path` leads to, or reads them.
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn set_mode(path: &std::path::Path, mode: u32) {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+}
+
+#[cfg(unix)]
+#[allow(dead_code)]
+pub fn mode(path: &std::path::Path) -> u32 {
+    use std::os::unix::fs::PermissionsExt;
+    std::fs::metadata(path).unwrap().permissions().mode() & 0o777
+}

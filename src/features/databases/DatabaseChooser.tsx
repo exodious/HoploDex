@@ -125,6 +125,8 @@ const STOPPED_OPERATION: Record<OperationKind, string> = {
   moveBackups: "the move of its backups",
   upgrade: "an upgrade",
   checkImport: "the check of an import",
+  // Never in a notice: a stopped rebuild just runs at the next close (#417).
+  rebuild: "a rewrite of the file",
 };
 
 /** "<n> are still in <folder>, and HoploDex no longer manages them there." */
@@ -179,6 +181,8 @@ function noticeText(notice: ChooserNotice): string | null {
         : `HoploDex locked ${name}.`;
     case "takenOver":
       return `${name} was taken over on another computer, so HoploDex stopped saving to it here and closed it.`;
+    case "rebuildFailed":
+      return `${name} was closed, but deleted items couldn't be cleared from its file${notice.diskNearlyFull ? " because the disk is nearly full" : ""}. HoploDex will try again at the next close.`;
     case "backupFailed":
       return `${name} was not backed up: ${BACKUP_FAILURE[notice.reason]}. Its changes will be backed up at the next close.`;
     case "pendingChangesLost":

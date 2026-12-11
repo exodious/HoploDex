@@ -561,6 +561,7 @@ function, `entry_key`, in `services/entry_text.rs`.
   check to a unique custom cartridge, and a test asserts it is gone from
   `suggest_entries` right after the delete (US2-7) and still present after a
   disposal.
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
 - **Pending drafts**: a draft kept at a lock holds the form's unsaved text
   (003 FR-039) in `pending_changes`, which suggestions never read, so an
   unsaved value is not suggested (US2-8).

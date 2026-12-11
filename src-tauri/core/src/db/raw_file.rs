@@ -9,7 +9,7 @@
 //! of an open database goes through the descriptor SQLite already holds. On
 //! Windows the same path avoids the lock bytes a second handle can't read.
 
-use std::ffi::{c_int, c_void};
+use std::ffi::{CStr, c_int, c_void};
 use std::io;
 use std::marker::PhantomData;
 use std::ptr::NonNull;
@@ -28,6 +28,12 @@ impl<'conn> RawFile<'conn> {
     /// The main database file of `conn`, which must not be used from another
     /// thread while this is alive (the session's mutex sees to that).
     pub fn of(conn: &'conn Connection) -> io::Result<Self> {
+        Self::of_schema(conn, c"main")
+    }
+
+    /// [`of`](Self::of) for the file attached to `conn` as `schema`, which must
+    /// stay attached while this is alive.
+    pub fn of_schema(conn: &'conn Connection, schema: &CStr) -> io::Result<Self> {
         let mut file: *mut ffi::sqlite3_file = std::ptr::null_mut();
         // SAFETY: `conn.handle()` is a live connection for `'conn`, and
         // SQLITE_FCNTL_FILE_POINTER writes one `sqlite3_file*` to the
@@ -35,7 +41,7 @@ impl<'conn> RawFile<'conn> {
         let rc = unsafe {
             ffi::sqlite3_file_control(
                 conn.handle(),
-                c"main".as_ptr(),
+                schema.as_ptr(),
                 ffi::SQLITE_FCNTL_FILE_POINTER,
                 (&mut file as *mut *mut ffi::sqlite3_file).cast::<c_void>(),
             )
@@ -54,7 +60,8 @@ impl<'conn> RawFile<'conn> {
     fn methods(&self) -> &ffi::sqlite3_io_methods {
         // SAFETY: `file` and its `pMethods` were checked non-null in `of`,
         // and SQLite keeps both for as long as the connection holds the file
-        // open, which outlives `'conn`.
+        // open, which outlives `'conn` (for an attached schema, as long as it
+        // stays attached: `of_schema`).
         unsafe { &*self.file.as_ref().pMethods }
     }
 

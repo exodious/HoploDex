@@ -12,7 +12,7 @@ The database gains two settings, photo size and the details answer, both empty u
 
 **Primary Dependencies**: `image` for resizing and JPEG encoding; `flate2`, already in the dependency tree, becomes a direct one to inflate a PNG's compressed text and compute chunk checksums
 
-**Storage**: one migration step adds two nullable columns to `collection_settings` ([data-model.md](data-model.md)). The step is `0013_photo_storage`: `0012_incremental_reclaim` belongs to the unmerged work on #417; the number is checked again before the pull request opens
+**Storage**: one migration step adds two nullable columns to `collection_settings` ([data-model.md](data-model.md)). The step is `0013_photo_storage`: `0012_incremental_reclaim` belongs to #417
 
 **Testing**: `cargo nextest` on a real SQLCipher database, Vitest, WebdriverIO E2E
 

@@ -143,6 +143,36 @@ up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
 a passphrase change keeps it), sent to the frontend as
 `DatabaseStatus.sessionId` and in the `session:closing`/`session:closed` events.
 
+A close or lock of a database with `rebuild_due` set rewrites its file
+(#417, `session/rebuild.rs`). The session has already let go of the database,
+so no command reaches it, and the decrypted document copies are deleted first.
+Before it starts, the database's volume must have room for the copy, plus the
+close's backup when one is due and goes to the same volume; otherwise there is
+no rewrite that time, the backup is made from the file as it is, and the chooser
+says the disk is nearly full (`rebuildFailed` with `diskNearlyFull`).
+The copy is a `sqlcipher_export` into `.<file>.new`, attached with no `KEY`
+clause, so it takes the open database's key and salt and the backend needs no
+passphrase; it is checked there, the close's backup is made from it, and once
+the connection has closed `services::file_swap` puts it in the file's place and
+overwrites the old one. For a database reached through a symlink, the file
+rewritten is the link's target (`file_swap::target_of`): the copy goes beside
+it and the link stays, as at a passphrase change and a restore of the open
+database. The new file gets the old one's own permissions, its access list
+included (`services::file_permissions`). `rebuild:progress`
+`{ phase: copying | checking | replacing, processed, total }` drives the closing
+screen. The copy and check are the `rebuild` operation: a sleep or shutdown
+stops it, as a quit during the close does, which then waits for the close to
+end; a sleep or shutdown never starts one. The check gives up between its steps
+once the rewrite is abandoned. At a sleep or shutdown the unfinished copy is
+overwritten only after the connection has closed, so the key never waits on it;
+any other copy that isn't wanted is removed before the close's backup. A quit
+also stops a backup being made from the copy; it stays due like any skipped
+backup. A stopped rewrite leaves the file as it was and stays due. One that
+fails (no room, the file out of reach
+or changed, a copy that fails its checks or can't be finished, a refused
+replacement) does too, and the chooser says so. The key stays in memory until
+the close ends.
+
 `session/scoped.rs`'s `ScopedSession` (taken from a request by the app's
 `ipc::ScopedSession`) is the `Session` state plus the id the
 request named in its `HoploDex-Session` header (a missing or malformed one is

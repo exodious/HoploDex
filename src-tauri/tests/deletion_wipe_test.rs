@@ -843,9 +843,12 @@ fn plaintext_copy(db: &TestDb, scratch: &Path) -> (Connection, std::path::PathBu
     db.conn.query_row("SELECT sqlcipher_export('plain')", [], |_| Ok(())).unwrap();
     db.conn.execute("DETACH DATABASE plain", []).unwrap();
     let conn = Connection::open(&path).unwrap();
-    for (pragma, value) in
-        [("foreign_keys", "ON"), ("secure_delete", "ON"), ("locking_mode", "EXCLUSIVE")]
-    {
+    for (pragma, value) in [
+        ("foreign_keys", "ON"),
+        ("secure_delete", "ON"),
+        ("locking_mode", "EXCLUSIVE"),
+        ("journal_size_limit", "0"),
+    ] {
         conn.pragma_update(None, pragma, value).unwrap();
     }
     (conn, path)

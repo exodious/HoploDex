@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button, placeFocus, ProgressBar } from "../../components";
 import { formatBytes } from "../../lib/bytes";
 import { BrandMark } from "../app/BrandMark";
-import type { BackupProgress } from "../databases/types";
+import type { BackupProgress, RebuildProgress } from "../databases/types";
 import * as sessionService from "./sessionService";
 import "../app/AppShell.css";
 import "../databases/databases.css";
@@ -10,6 +10,13 @@ import "../databases/databases.css";
 /** How long a close runs before a short backup's progress is shown anyway
  * (003 SC-005). */
 const SHOW_AFTER_MS = 1000;
+
+/** What the rewrite after a delete is doing (#417). */
+const REBUILD_PHASES: Record<RebuildProgress["phase"], string> = {
+  copying: "Rewriting the file without deleted items…",
+  checking: "Checking the new copy…",
+  replacing: "Replacing the database…",
+};
 
 export interface ClosingScreenProps {
   /** The database being closed. */
@@ -20,20 +27,28 @@ export interface ClosingScreenProps {
  * (003 contracts/ui-databases.md §5, FR-027). A backup the close makes shows its
  * progress at once when it is expected to take over a second, and otherwise
  * only if the close is still running a second after it began. The backup
- * can be skipped; its changes then wait for the next close. */
+ * can be skipped; its changes then wait for the next close.
+ *
+ * After a delete the file is first rewritten (#417): the screen says what
+ * that is doing, with nothing to press, since it can't be skipped. The backup,
+ * made from the new copy, comes between checking it and replacing the file. */
 export function ClosingScreen({ name }: ClosingScreenProps) {
   const [progress, setProgress] = useState<BackupProgress | null>(null);
+  const [rebuild, setRebuild] = useState<RebuildProgress | null>(null);
   const [late, setLate] = useState(false);
   const [skipping, setSkipping] = useState(false);
   const skip = useRef<HTMLButtonElement>(null);
 
   useEffect(() => sessionService.onBackupProgress(setProgress), []);
+  useEffect(() => sessionService.onRebuildProgress(setRebuild), []);
   useEffect(() => {
     const timer = setTimeout(() => setLate(true), SHOW_AFTER_MS);
     return () => clearTimeout(timer);
   }, []);
 
-  const backingUp = progress !== null && (progress.showNow || late);
+  const replacing = rebuild?.phase === "replacing";
+  const backingUp = !replacing && progress !== null && (progress.showNow || late);
+  const rebuilding = !backingUp && rebuild !== null && late;
   useEffect(() => {
     if (backingUp) placeFocus(skip.current);
   }, [backingUp]);
@@ -73,6 +88,20 @@ export function ClosingScreen({ name }: ClosingScreenProps) {
                 </Button>
                 <p className="hd-closing__note">Its changes will be backed up next time.</p>
               </div>
+            </div>
+          )}
+          {rebuilding && (
+            <div className="hd-closing__backup">
+              <p>{REBUILD_PHASES[rebuild.phase]}</p>
+              <ProgressBar
+                value={rebuild}
+                label="Rebuild progress"
+                formatAmount={formatBytes}
+                caption={rebuild.total === 0 ? "" : undefined}
+              />
+              <p className="hd-closing__note">
+                So deleted details can't be recovered. HoploDex finishes closing when this is done.
+              </p>
             </div>
           )}
         </section>

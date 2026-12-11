@@ -1,5 +1,5 @@
-//! Replacing a database file in one step, for a passphrase change and a
-//! restore (003 research.md §4; 003 contracts/database-file.md "Replacing the
+//! Replacing a database file in one step, for a passphrase change, a restore
+//! and the rewrite after a delete (003 research.md §4; 003 contracts/database-file.md "Replacing the
 //! file"). The connection is closed first: Windows cannot replace an open
 //! file. The verified copy waits at `.<file>.new` in the same folder, and the
 //! previous contents at `.<file>.old` until they are securely deleted. The
@@ -16,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::commands::CommandError;
+use crate::services::file_permissions;
 use crate::services::scratch;
 use crate::services::secure_delete::{self, WipeControl};
 
@@ -52,8 +53,32 @@ fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
 }
 
-/// Replaces `original` with the verified copy at [`new_path`], then securely
-/// deletes the previous contents. The original's data is kept under a second
+/// What `path` leads to through any links, whether or not that file is there:
+/// the file a replacement works on, so that a link to the database stays a
+/// link (#417, #420).
+pub fn target_of(path: &Path) -> PathBuf {
+    let mut target = path.to_owned();
+    // As many links as Linux follows; a loop never opens as a database.
+    for _ in 0..40 {
+        let Ok(next) = fs::read_link(&target) else { break };
+        target = target.parent().unwrap_or(Path::new("")).join(next);
+    }
+    target
+}
+
+/// Gives the copy at `to` the permissions of the file it replaces, which a user
+/// may have tightened. Where they can't be kept (a file system without them),
+/// that is only logged.
+pub fn carry_permissions(from: &Path, to: &Path) {
+    if let Err(err) = file_permissions::carry(from, to) {
+        log::warn!("could not keep the permissions of {}: {err}", crate::logging::place(from));
+    }
+}
+
+/// Replaces the database at `path` with the verified copy, then securely
+/// deletes the previous contents. Behind a link the file replaced is the one it
+/// leads to, `original` below, and the copy is at [`new_path`] of that
+/// ([`target_of`]). The original's data is kept under a second
 /// name (a hard link) while the new copy is renamed over it, which replaces
 /// the directory entry atomically, so the old blocks can then be overwritten
 /// rather than freed unwiped. Without hard links (FAT, some network shares)
@@ -61,21 +86,23 @@ fn exists(path: &Path) -> bool {
 ///
 /// A final rename still refused after about two seconds gives
 /// `REPLACE_FAILED`: the copy is removed and the original is unchanged.
-pub fn replace(original: &Path) -> Result<Replaced, CommandError> {
+pub fn replace(path: &Path) -> Result<Replaced, CommandError> {
+    let original = &target_of(path);
     let new = new_path(original);
     let old = old_path(original);
     if !scratch::is_plain_file(&new) {
         // Not the copy this operation made (it was swapped for a link, say):
         // never move it into the database's place, and never touch it.
         log::error!("{} is not a plain file of ours: not replacing", crate::logging::place(&new));
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
+    carry_permissions(original, &new);
     remove_old(original, &old);
     let linked = !testing::hard_links_disabled() && fs::hard_link(original, &old).is_ok();
     if !linked && let Err(err) = fs::rename(original, &old) {
         log::error!("could not move {} aside: {err}", crate::logging::place(original));
         let _ = secure_delete::secure_delete_file(&new);
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
     if let Err(err) = rename_with_retry(&new, original) {
         log::error!("could not replace {}: {err}", crate::logging::place(original));
@@ -87,7 +114,7 @@ pub fn replace(original: &Path) -> Result<Replaced, CommandError> {
                 crate::logging::place(original)
             );
         }
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
     sync_folder(original);
     let old_removed = !testing::old_copy_kept()
@@ -177,7 +204,10 @@ fn is_regular(path: &Path) -> bool {
 /// with other names at those names is left alone and the open that follows
 /// finds no database. Everything that merely tidies up waits for
 /// [`remove_leftovers`], after the passphrase has opened the database.
+///
+/// Behind a link, the one missing is its target, and the files are beside it.
 pub fn finish_interrupted(path: &Path) {
+    let path = &target_of(path);
     if exists(path) {
         return;
     }
@@ -211,11 +241,20 @@ pub fn finish_interrupted(path: &Path) {
 ///   `.old` goes (unlinked when it is the database under a second name);
 /// - `.new` present: the swap never happened, and the copy goes.
 ///
-/// Both only when they are plain files of ours (#63).
+/// Both only when they are plain files of ours (#63). Behind a link, both are
+/// looked for beside the link and beside its target.
 pub fn remove_leftovers(path: &Path) {
     if !exists(path) {
         return;
     }
+    remove_beside(path);
+    let target = target_of(path);
+    if target != path && exists(&target) {
+        remove_beside(&target);
+    }
+}
+
+fn remove_beside(path: &Path) {
     remove_old(path, &old_path(path));
     let new = new_path(path);
     if !exists(&new) {

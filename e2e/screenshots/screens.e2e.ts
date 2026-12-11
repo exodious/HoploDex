@@ -1403,12 +1403,22 @@ for (const theme of ["Light", "Dark"] as const) {
           .sessionId;
       });
       await emitFromBackend("session:closing", { reason: "closed", sessionId });
+      // #417: the rewrite after a delete, which comes before the backup.
+      await emitFromBackend("rebuild:progress", {
+        phase: "copying",
+        processed: 848_000_000,
+        total: 1_280_000_000,
+      });
+      await $('[role="progressbar"]').waitForExist();
+      await shot(`18-closing-rewrite-${suffix}`);
+      await emitFromBackend("rebuild:progress", { phase: "checking", processed: 0, total: 0 });
+      await shot(`18-closing-checking-${suffix}`);
       await emitFromBackend("backup:progress", {
         processed: 96_000_000,
         total: 212_000_000,
         showNow: true,
       });
-      await $('[role="progressbar"]').waitForExist();
+      await $("button=Skip this backup").waitForExist();
       await shot(`18-closing-backup-${suffix}`);
       // Then a real close, and back to the collection for the next walk.
       void invokeCommand("close_database", { reason: "closed" });
@@ -1950,7 +1960,13 @@ describe("Screenshots: upgrading a database from an earlier version", () => {
     await waitForDialogText(`Saving a backup of “${OLDER}”…`);
     await shotBothThemes("92-upgrade-progress-backing-up");
 
-    // The backup's hold ends before this phase begins.
+    // The backup's hold ends before this phase begins (#417: an older database
+    // is rewritten before its steps).
+    await waitForDialogText(
+      `Rewriting “${OLDER}” so that deleting is fast. This can't be stopped once it has started.`,
+      PHASE_SECONDS * 1000 + 15000,
+    );
+    await shotBothThemes("92-upgrade-progress-rewriting");
     await waitForDialogText(
       `Upgrading “${OLDER}”. This can't be stopped once it has started.`,
       PHASE_SECONDS * 1000 + 15000,

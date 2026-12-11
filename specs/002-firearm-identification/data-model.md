@@ -112,6 +112,8 @@ reversal with nothing changed (the warning until it is confirmed).
 same `DELETE` + `secure_delete` + `VACUUM` path as every other column
 (Constitution V). The FTS triggers remove the indexed copies.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
+
 ### Origin transitions on edit (FR-010)
 
 The form, not the backend, applies these when the origin control changes

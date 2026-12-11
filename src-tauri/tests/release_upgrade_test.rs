@@ -521,6 +521,11 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         //
         // Only indexes change.
         "0011_photo_list_indexes" => {}
+        // #417: no rebuild is due on an upgraded database.
+        "0012_incremental_reclaim" => {
+            let added = expected.app_state.insert("rebuild_due".into(), Cell::Integer(0));
+            assert!(added.is_none());
+        }
         //
         // A rebuild of `photos` that changes a CHECK and recreates the
         // indexes and triggers changes no row.

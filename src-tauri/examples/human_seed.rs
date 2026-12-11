@@ -471,6 +471,10 @@ pub fn seed_sandbox_with(
             "the documents' dates",
         );
     }
+    // #417: something was deleted since the last close, so the first close or
+    // lock rewrites the file, with its progress on screen. After the backups,
+    // which stay as they were.
+    must(main.execute("UPDATE app_state SET rebuild_due = 1", []), "a rebuild due");
     // Opened last, so the chooser selects it. Its backup folder was chosen on
     // this computer, so it is used here.
     machine.set_backup_location_chosen(&database_id(&main), &paths.main_backups.to_string_lossy());
