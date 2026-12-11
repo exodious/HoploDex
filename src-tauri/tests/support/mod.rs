@@ -65,6 +65,19 @@ pub fn one_at_a_time_with_the_real_kdf() -> MutexGuard<'static, ()> {
     ONE_AT_A_TIME.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
 }
 
+/// Answers how `conn`'s database stores photos, full size with every detail,
+/// so that a test which adds photos for another reason is not asked
+/// (040 FR-001). It leaves nothing waiting for a backup, as before it.
+#[allow(dead_code)]
+pub fn answer_photo_storage(conn: &Connection) {
+    let waiting: bool = conn
+        .query_row("SELECT changes_waiting FROM app_state", [], |row| row.get(0))
+        .expect("the change flag");
+    conn.execute("UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'", [])
+        .expect("answering how photos are stored");
+    conn.execute("UPDATE app_state SET changes_waiting = ?1", [waiting]).expect("the change flag");
+}
+
 /// A real, migrated, encrypted SQLCipher database in a temp directory —
 /// never a mock connection, per the constitution's Testing Standards
 /// principle. It is made by the real `db::create_database` with
@@ -86,6 +99,7 @@ impl TestDb {
         let conn =
             db::create_database(&dir.path().join(Self::FILE_NAME), &passphrase(), &test_machine())
                 .expect("failed to create the test database");
+        answer_photo_storage(&conn);
         Self { conn, dir }
     }
 

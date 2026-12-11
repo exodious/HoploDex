@@ -341,6 +341,75 @@ pub struct CollectionSettings {
     pub lock: LockSettings,
     /// 023 FR-013: how old a value or a verification may get.
     pub review: ReviewPeriods,
+    /// 040 FR-008: how added photos are stored.
+    pub photos: PhotoSettings,
+}
+
+/// Whether a photo is stored as added or, over a limit, as a smaller copy
+/// (040 FR-011 to FR-013).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoSize {
+    Full,
+    Smaller,
+}
+
+/// What happens to the details saved inside a photo (040 FR-016 to FR-018).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum PhotoDetails {
+    Keep,
+    RemoveLocation,
+    Remove,
+}
+
+impl PhotoSize {
+    /// The value kept in `collection_settings.photo_size`.
+    pub fn stored(self) -> &'static str {
+        match self {
+            Self::Full => "full",
+            Self::Smaller => "smaller",
+        }
+    }
+
+    pub fn from_stored(value: &str) -> Option<Self> {
+        [Self::Full, Self::Smaller].into_iter().find(|v| v.stored() == value)
+    }
+}
+
+impl PhotoDetails {
+    /// The value kept in `collection_settings.photo_details`.
+    pub fn stored(self) -> &'static str {
+        match self {
+            Self::Keep => "keep",
+            Self::RemoveLocation => "remove_location",
+            Self::Remove => "remove",
+        }
+    }
+
+    pub fn from_stored(value: &str) -> Option<Self> {
+        [Self::Keep, Self::RemoveLocation, Self::Remove].into_iter().find(|v| v.stored() == value)
+    }
+}
+
+/// The two answers, `None` until the user chooses one (040 data-model.md). As
+/// `update_photo_settings`' input, `None` leaves an answer as it is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PhotoSettings {
+    pub size: Option<PhotoSize>,
+    pub details: Option<PhotoDetails>,
+}
+
+pub type PhotoSettingsInput = PhotoSettings;
+
+impl PhotoSettings {
+    /// The answers as `collection_settings` holds them.
+    pub fn from_stored(size: Option<String>, details: Option<String>) -> Self {
+        Self {
+            size: size.as_deref().and_then(PhotoSize::from_stored),
+            details: details.as_deref().and_then(PhotoDetails::from_stored),
+        }
+    }
 }
 
 /// The pending changes a database holds, as the prompt describes them

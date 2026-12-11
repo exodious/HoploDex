@@ -1186,6 +1186,7 @@ impl World {
                     None,
                 )?
                 .id;
+                support::answer_photo_storage(conn);
                 photos::add_photo(
                     conn,
                     RecordRef::Accessory(id),

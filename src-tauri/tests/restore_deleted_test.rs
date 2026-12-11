@@ -66,6 +66,7 @@ fn a_deleted_firearm_comes_back_as_the_same_record() {
     world
         .session
         .write(world.id(), |conn| {
+            support::answer_photo_storage(conn);
             photos::add_photo(conn, RecordRef::Firearm(id), &support::sample_png_bytes(), "a.png")?;
             photos::add_photo(conn, RecordRef::Firearm(id), &support::sample_png_bytes(), "b.png")
         })

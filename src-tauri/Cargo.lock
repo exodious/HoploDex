@@ -1898,6 +1898,7 @@ dependencies = [
  "csv-core",
  "encoding_rs",
  "fax",
+ "flate2",
  "fs4",
  "gethostname",
  "getrandom 0.3.4",

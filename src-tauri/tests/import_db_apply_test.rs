@@ -231,6 +231,7 @@ fn a_refusal_saves_nothing_and_names_the_record() {
     world
         .session
         .write(world.id(), |conn| {
+            support::answer_photo_storage(conn);
             for n in 0..30 {
                 hoplodex_lib::commands::photos::ops::add_photo(
                     conn,
@@ -341,6 +342,7 @@ fn replace_takes_the_fields_and_adds_what_is_missing_and_needs_confirming() {
     world
         .session
         .write(world.id(), |conn| {
+            support::answer_photo_storage(conn);
             hoplodex_lib::commands::photos::ops::add_photo(
                 conn,
                 RecordRef::Firearm(here),

@@ -1,3 +1,4 @@
+use crate::models::database::PhotoSettings;
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
@@ -126,6 +127,17 @@ impl CommandError {
 
     /// The passphrase dialog was canceled, or the system took it down,
     /// before anything was tried (amended 2026-11-04 to 003 FR-007).
+    /// A photo can't be added until the database says how to store it
+    /// (040 FR-001): the answers saved so far, and whether it has photos.
+    pub fn photo_storage_undecided(settings: PhotoSettings, has_photos: bool) -> Self {
+        Self::new("PHOTO_STORAGE_UNDECIDED", "Choose how this database should store photos.")
+            .with_details(Some(json!({
+                "size": settings.size,
+                "details": settings.details,
+                "hasPhotos": has_photos,
+            })))
+    }
+
     pub fn passphrase_canceled() -> Self {
         Self::new("PASSPHRASE_CANCELED", "No passphrase was entered. Nothing has been changed.")
     }

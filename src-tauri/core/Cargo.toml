@@ -65,6 +65,9 @@ cfb = "0.7.3"
 quick-xml = { version = "0.42", features = ["encoding"] }
 encoding_rs = "0.8.35"
 png = "0.17.16"
+# A PNG's compressed text and chunk checksums (040 research.md §5). Promoted
+# from transitive, at the version already in Cargo.lock.
+flate2 = "1"
 # TIFF pages, decoded in the render helper on every OS (007 research.md §11).
 # `fax` is at 0.2, the one `tiff` uses, so the tree has a single copy.
 tiff = "0.11.3"

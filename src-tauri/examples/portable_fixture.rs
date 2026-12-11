@@ -119,6 +119,9 @@ fn main() {
     let passphrase = Passphrase::from_input(PASSPHRASE.to_owned());
     let conn = db::create_database(&path, &passphrase, &machine).expect("creating the fixture");
     let firearm = firearms::create_firearm(&conn, &firearm(), false, None).expect("the firearm");
+    // 040 FR-001: a database answers how it stores photos before it takes one.
+    conn.execute("UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'", [])
+        .expect("how photos are stored");
     photos::add_photo(&conn, RecordRef::Firearm(firearm.id), PHOTO_PNG, PHOTO_NAME)
         .expect("the photo");
     documents::add_document(&conn, RecordRef::Firearm(firearm.id), DOCUMENT, DOCUMENT_NAME)

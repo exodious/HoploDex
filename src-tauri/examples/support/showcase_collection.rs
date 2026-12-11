@@ -41,6 +41,14 @@ const VERIFIED: &str = "2025-10-04";
 
 /// Seeds the showcase collection into `conn`, a new database.
 pub fn seed_showcase(conn: &Connection) {
+    // 040 FR-001: a database answers how it stores photos before it takes one.
+    must(
+        conn.execute(
+            "UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'",
+            [],
+        ),
+        "how the database stores photos",
+    );
     let location = |name: &str, notes: &str| {
         let input = StorageLocationInput { name: name.into(), notes: text(notes) };
         must(location_ops::create_storage_location(conn, &input), name).id

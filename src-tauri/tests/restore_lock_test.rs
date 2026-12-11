@@ -330,6 +330,7 @@ fn a_stopped_apply_leaves_nothing_of_itself() {
     world
         .session
         .write(world.id(), |conn| {
+            support::answer_photo_storage(conn);
             hoplodex_lib::commands::photos::ops::add_photo(
                 conn,
                 hoplodex_lib::models::record::RecordRef::Firearm(id),

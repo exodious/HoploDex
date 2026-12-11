@@ -8,8 +8,8 @@ use crate::models::database::DocumentOpeningChanged;
 use crate::models::database::{
     BackupLocationChoice, BackupSettingsSaved, ChooserState, CloseOutcome, CloseReason,
     CollectionSettings, DatabaseStatus, Draft, ExistingBackupsChoice, IdlePauseReason,
-    LockSettingsInput, NoteKind, PassphraseSaved, PendingAction, PendingResolved, RecentDatabase,
-    RecentRemoved, ReviewSettingsInput,
+    LockSettingsInput, NoteKind, PassphraseSaved, PendingAction, PendingResolved, PhotoDetails,
+    PhotoSettingsInput, PhotoSize, RecentDatabase, RecentRemoved, ReviewSettingsInput,
 };
 use crate::models::document_opening::DocumentOpening;
 use crate::services::chooser::{Chooser, ChosenPath, Pick, choose};
@@ -367,6 +367,22 @@ pub async fn update_review_settings(
         session.id,
         &machine,
         &ReviewSettingsInput { value_months, verification_months },
+    )
+}
+
+/// 040 FR-008 (040 contracts/tauri-commands.md).
+#[tauri::command]
+pub async fn update_photo_settings(
+    size: Option<PhotoSize>,
+    details: Option<PhotoDetails>,
+    session: ScopedSession,
+    machine: State<'_, MachineSettings>,
+) -> Result<CollectionSettings, CommandError> {
+    ops::update_photo_settings(
+        &session.session,
+        session.id,
+        &machine,
+        &PhotoSettingsInput { size, details },
     )
 }
 

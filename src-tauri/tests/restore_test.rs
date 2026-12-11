@@ -105,6 +105,7 @@ impl World {
                     false,
                     None,
                 )?;
+                support::answer_photo_storage(conn);
                 photos::add_photo(
                     conn,
                     RecordRef::Firearm(firearm.id),

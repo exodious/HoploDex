@@ -20,6 +20,7 @@ pub const COMMANDS: &[&str] = &[
     "skip_backup",
     "update_lock_settings",
     "update_review_settings",
+    "update_photo_settings",
     "lock_database",
     "get_document_opening",
     "set_document_opening",

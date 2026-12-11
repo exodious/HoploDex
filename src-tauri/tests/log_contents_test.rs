@@ -357,6 +357,7 @@ fn journey(root: &Path) {
         .write(session.current_id(), |conn| {
             let firearm = firearm_ops::create_firearm(conn, &record, false, None)?;
             let on = RecordRef::Firearm(firearm.id);
+            support::answer_photo_storage(conn);
             photo_ops::add_photo(conn, on, &support::sample_png_bytes(), "PHOTO-PLANTED.png")?;
             document_ops::add_document(conn, on, b"%PDF-1.4 sample", "DOCUMENT-PLANTED.pdf")?;
             // Failures: a document whose name and contents don't match, and a

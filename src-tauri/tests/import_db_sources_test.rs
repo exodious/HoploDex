@@ -430,6 +430,7 @@ pub(crate) mod seed {
     }
 
     pub(crate) fn photo(conn: &rusqlite::Connection, owner: RecordRef, name: &str) {
+        support::answer_photo_storage(conn);
         hoplodex_lib::commands::photos::ops::add_photo(
             conn,
             owner,
