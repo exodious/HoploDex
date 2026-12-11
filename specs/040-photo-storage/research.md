@@ -45,7 +45,7 @@
 
 ## §7 Smaller copies
 
-**Decision**: when a photo is over 3200 px on the long side or its still is over 1.5 MiB: decode under the existing limits, turn it upright, resize to at most 3200 px, put transparency on white, encode as JPEG at quality 85 with the colour profile. Unless the details answer is "Remove all", the camera data (orientation set to upright, without its embedded preview), XMP and IPTC are carried over, with location blanked under "Remove location only"; a PNG's text captions go into a JPEG comment. A smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block (spec FR-018). If the result is no smaller than the still, the still is stored instead, treated as under "Full size".
+**Decision**: when a photo is over 3200 px on the long side or its still is over 1.5 MiB: decode under the existing limits, turn it upright, resize to at most 3200 px, put transparency on white, encode as JPEG at quality 85 with the colour profile. Unless the details answer is "Remove all", the camera data (orientation set to upright, without its embedded preview), XMP and IPTC are carried over, with location blanked under "Remove location only"; a JPEG's comments, or a PNG's text captions, go into one JPEG comment, cut at 65,533 bytes. Also dropped from a copy: a PNG `eXIf` over 65,527 bytes, PNG XMP over 65,504 bytes, XMP that can't be walked and JPEG extended XMP (spec FR-018). A smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block (spec FR-018). If the result is no smaller than the still, the still is stored instead, treated as under "Full size".
 
 A copy keeps the file's name as picked, as a PNG named `.jpg` already does; an export gives the written file the extension of its real type.
 

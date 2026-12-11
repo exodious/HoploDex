@@ -122,6 +122,30 @@ fn a_smaller_copy_of_a_gray_photo_is_gray() {
     assert_eq!(decoder.icc_profile().unwrap(), Some(profile));
 }
 
+/// 040 FR-018.
+#[test]
+fn a_smaller_copy_carries_a_jpegs_comments_in_one_block() {
+    let comment = |text: &[u8]| {
+        let length = u16::try_from(text.len() + 2).unwrap().to_be_bytes();
+        [&[0xFF, 0xFE][..], &length, text].concat()
+    };
+    let mut plain = Vec::new();
+    JpegEncoder::new_with_quality(&mut plain, 100).encode_image(&noise(3300, 40)).unwrap();
+    let long = [b'x'; 65_533];
+    let file = [&plain[..2], &comment(b"FIRSTCOMMENT"), &comment(&long), &plain[2..]].concat();
+    // Both, the second cut where one block is full.
+    let mut joined = [&b"FIRSTCOMMENT\n"[..], &long].concat();
+    joined.truncate(65_533);
+
+    for details in ["keep", "remove_location"] {
+        let copy = stored("smaller", details, &file);
+        assert!(copy.len() < file.len(), "{details}");
+        assert_eq!(count(&copy, &[0xFF, 0xFE]), 1, "{details}");
+        assert_eq!(count(&copy, &comment(&joined)), 1, "{details}");
+    }
+    assert_eq!(count(&stored("smaller", "remove", &file), &[0xFF, 0xFE]), 0);
+}
+
 /// Camera data whose embedded preview says it is far longer than what is there,
 /// the preview holding its own XMP location.
 fn jpeg_with_an_overlong_preview() -> Vec<u8> {

@@ -1235,9 +1235,10 @@ fn is_colour_space(space: &[u8]) -> bool {
 }
 
 /// A JPEG's camera data, XMP and IPTC, which hold its date, camera and
-/// captions, as a copy carries them.
+/// captions, and its comments, as a copy carries them.
 fn jpeg_metadata(still: &[u8]) -> Vec<u8> {
     let mut out = Vec::new();
+    let mut comments = Vec::new();
     for segment in jpeg_walk(still).0 {
         let body = &still[segment.body()];
         match segment.marker {
@@ -1258,10 +1259,24 @@ fn jpeg_metadata(still: &[u8]) -> Vec<u8> {
             0xED if body.starts_with(PHOTOSHOP) => {
                 out.extend_from_slice(&still[segment.range.clone()]);
             }
+            0xFE => comments.push(body),
             _ => {}
         }
     }
+    out.extend(comment_segment(comments.join(&b'\n')));
     out
+}
+
+/// The most one segment holds.
+const MAX_SEGMENT: usize = 65_533;
+
+/// A copy's one comment segment, `text` cut to what it holds.
+fn comment_segment(mut text: Vec<u8>) -> Vec<u8> {
+    if text.is_empty() {
+        return text;
+    }
+    text.truncate(MAX_SEGMENT);
+    jpeg_segment(0xFE, &[&text])
 }
 
 /// Turns the rotation in camera data to upright, and zeros its embedded
@@ -1305,14 +1320,12 @@ const CAPTIONS: [&[u8]; 9] = [
 /// A PNG's camera data and XMP as a copy's JPEG segments, and its captions as
 /// a comment.
 fn png_metadata(still: &[u8]) -> Vec<u8> {
-    // The most one segment holds.
-    const LIMIT: usize = 65_533;
     let mut out = Vec::new();
     let mut captions = Vec::new();
     let mut budget = MAX_INFLATED;
     for chunk in png_walk(still).0 {
         let data = &still[chunk.data()];
-        if &chunk.kind == b"eXIf" && data.len() <= LIMIT - EXIF.len() {
+        if &chunk.kind == b"eXIf" && data.len() <= MAX_SEGMENT - EXIF.len() {
             let mut tiff = data.to_vec();
             upright_tiff(&mut tiff);
             out.extend(jpeg_segment(0xE1, &[EXIF, &tiff]));
@@ -1327,7 +1340,7 @@ fn png_metadata(still: &[u8]) -> Vec<u8> {
             };
             let Some(mut text) = text else { continue };
             if keyword == XMP_KEYWORD {
-                if text.len() <= LIMIT - XMP.len()
+                if text.len() <= MAX_SEGMENT - XMP.len()
                     && let Some(found) = walk_xmp(&text)
                 {
                     for range in found.further {
@@ -1344,9 +1357,6 @@ fn png_metadata(still: &[u8]) -> Vec<u8> {
             }
         }
     }
-    if !captions.is_empty() {
-        captions.truncate(LIMIT);
-        out.extend(jpeg_segment(0xFE, &[&captions]));
-    }
+    out.extend(comment_segment(captions));
     out
 }

@@ -163,7 +163,7 @@ Database settings shows both questions and can change them, or answer them befor
 - **FR-015**: The details answer applies at any size. The colour profile and the upright rotation always stay.
 - **FR-016**: **Remove all** MUST cut out, without re-compressing, location, date and time, camera make, model and serial number, software, author, copyright, captions, the embedded preview, depth map and HDR gain map (the HDR effect is lost). A smaller copy carries none of it.
 - **FR-017**: **Remove location only** MUST blank location where it sits and keep everything else, including date, camera, depth map and HDR gain map. A smaller copy carries date, camera and captions, with location blanked. A PNG compressed text block holding location is removed whole. A camera maker's private data is kept and not searched. Content credentials (C2PA, in a JPEG's APP11/JUMBF boxes or a PNG's `caBX` chunk) can record a location, so they are removed without being searched.
-- **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions. One limit: a smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block.
+- **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions; a JPEG's comments are captions, and go into one comment block. Limits, for any smaller copy that carries these: comment and caption text past 65,533 bytes is dropped; so are a PNG `eXIf` over 65,527 bytes, PNG XMP over 65,504 bytes, XMP that can't be walked and JPEG extended XMP; and a smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block.
 - **FR-019**: A smaller copy never carries an HDR gain map or depth map.
 - **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. The refusal reads "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added." One limit: refuse a photo with more than 8 camera-data directories under **Remove location only**, with the existing can't-remove-the-details message.
 - **FR-023**: One PNG's compressed text blocks MUST be inflated to at most 1 MiB (1,048,576 bytes) in all. Text past that is removed: a block that could hold location is removed under **Remove location only**, and a smaller copy doesn't carry it. A photo stored as it is under **Keep all** is unaffected.
@@ -293,6 +293,10 @@ On a limit for a PNG's compressed text (FR-023), asked at review:
 On camera data in a PNG's hex-encoded text block (FR-018), asked at review:
 
 > Record it as a limit beside FR-018: a smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block.
+
+On a JPEG's comments in a smaller copy (FR-018), asked at review:
+
+> a smaller copy carries a JPEG's comments in one comment block, cut at 65,533 bytes.
 
 On camera data whose values overlap (FR-024), asked at review:
 
