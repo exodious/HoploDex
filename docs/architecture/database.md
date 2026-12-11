@@ -84,6 +84,14 @@ The set of objects is therefore part of the data layout: a released step's SQL
 never changes (`tests/released_migrations_test.rs`), nor does the runner's
 own `schema_migrations` table.
 
+A record's number is never given to a later record (#406, step
+`0014_record_numbers`): `firearms`, `accessories`, `insurance_policies` and
+`storage_locations` are `INTEGER PRIMARY KEY AUTOINCREMENT`, so a command that
+remembers a number across a gap (a batch of photos, one file per step) finds no
+record, not a newer one, once the record is deleted. `photos`,
+`document_attachments`, `disposition_history` and `mounts` still reuse theirs; no
+command holds one of those numbers across a gap.
+
 Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
 keys, `secure_delete`, `locking_mode = EXCLUSIVE` and
 `journal_size_limit = 0`, which empties the journal at each commit, so it keeps
