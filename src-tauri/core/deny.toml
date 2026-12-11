@@ -1,0 +1,37 @@
+# License audit of hoplodex-core's own dependency tree (#424), run by
+# `npm run audit:licenses` beside the app's (../deny.toml). The core is held to
+# a stricter rule than the app, so that it stays reusable under licenses other
+# than GPL: permissive or MPL-2.0 only, never GPL, LGPL or AGPL (constitution,
+# "Licensing"). Build dependencies are checked too, since the C code compiled
+# into the app arrives through one. See docs/development/licenses.md.
+
+[graph]
+all-features = true
+
+[licenses]
+allow = [
+    "0BSD",
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "BSD-2-Clause",
+    "BSD-3-Clause",
+    "BSL-1.0",
+    "CC0-1.0",
+    "ISC",
+    "MIT",
+    "MIT-0",
+    "MPL-2.0",
+    "Unicode-3.0",
+    "Unlicense",
+    "Zlib",
+]
+# The list is the policy, not an inventory of what's in use.
+unused-allowed-license = "allow"
+confidence-threshold = 0.93
+exceptions = [
+    # The crate being checked, not one of its dependencies.
+    { crate = "hoplodex-core", allow = ["GPL-3.0-only"] },
+    # SQLite's public-domain blessing and libtomcrypt's "public domain or
+    # WTFPL", both permissive; ../deny.toml says what is compiled.
+    { crate = "sqlcipher-src", allow = ["blessing", "WTFPL"] },
+]
