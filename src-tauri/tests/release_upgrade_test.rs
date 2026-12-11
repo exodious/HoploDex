@@ -474,23 +474,10 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
             }
         }
         // 406: the four record tables are rebuilt with numbers that are never
-        // reused, every row and number kept; no value changes. The three
-        // rebuilt search indexes' shadow tables hold bytes the test can't know;
-        // `record_numbers_are_never_reused_after_the_upgrade` and the searches
-        // of the main test check what they hold.
-        "0014_record_numbers" => {
-            let index = |name: &&String| {
-                ["firearms_fts_", "accessories_fts_", "insurance_policies_fts_"]
-                    .iter()
-                    .any(|prefix| name.starts_with(prefix))
-            };
-            expected.tables.retain(|name, _| !index(&name));
-            let rebuilt: Vec<&String> = actual.tables.keys().filter(index).collect();
-            assert!(!rebuilt.is_empty(), "the search indexes are missing");
-            for name in rebuilt {
-                expected.tables.insert(name.clone(), actual.tables[name].clone());
-            }
-        }
+        // reused; no row changes, and the search indexes' shadow tables
+        // (firearms_fts_*, accessories_fts_*, insurance_policies_fts_*) must be
+        // byte-identical.
+        "0014_record_numbers" => {}
         // Three indexes are replaced; no row changes.
         "0009_document_indexes" => {}
         // 026 FR-017: every policy gains the three unscheduled settings,
