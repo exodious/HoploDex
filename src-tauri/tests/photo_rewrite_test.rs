@@ -304,3 +304,39 @@ fn long_xmp_names_are_not_copied_each_time_they_apply() {
         assert!(took.as_secs() < 30, "{took:?}");
     }
 }
+
+/// Camera data of `count` empty directories, each leading to the next.
+fn camera_data_of_directories(count: u32) -> Vec<u8> {
+    let mut tiff = b"MM\0*\0\0\0\x08".to_vec();
+    for directory in 1..=count {
+        let next = if directory == count { 0 } else { 8 + 6 * directory };
+        tiff.extend([0, 0]);
+        tiff.extend(next.to_be_bytes());
+    }
+    tiff
+}
+
+/// 040 FR-020: a ninth directory could hold a location that isn't read.
+#[test]
+fn more_than_eight_camera_data_directories_are_refused_under_remove_location() {
+    let eight = png_with_chunk(*b"eXIf", &camera_data_of_directories(8));
+    stored("full", "remove_location", &eight);
+    let nine = png_with_chunk(*b"eXIf", &camera_data_of_directories(9));
+    assert_eq!(stored("full", "keep", &nine), nine);
+
+    let db = TestDb::new();
+    let input = support::firearm("Glock", "19", "PR-9");
+    let owner =
+        RecordRef::Firearm(firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id);
+    db.conn
+        .execute(
+            "UPDATE collection_settings SET photo_size = 'full', photo_details = 'remove_location'",
+            [],
+        )
+        .unwrap();
+    let refused = photo_ops::add_photo(&db.conn, owner, &nine, "photo.png").unwrap_err();
+    assert_eq!(
+        refused.message,
+        "photo.png: HoploDex couldn't remove the details saved inside this photo, so it wasn't added."
+    );
+}

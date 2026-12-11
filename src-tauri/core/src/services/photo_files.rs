@@ -524,8 +524,12 @@ fn blank_tiff(tiff: &mut [u8], depth: u8, budget: &mut usize) -> Result<()> {
     let mut seen = HashSet::new();
     let mut preview = (None, None);
     while let Some(ifd) = directories.pop() {
-        if ifd == 0 || !seen.insert(ifd) || seen.len() > 8 {
+        if ifd == 0 || !seen.insert(ifd) {
             continue;
+        }
+        // One left unread could say where (040 FR-020).
+        if seen.len() > 8 {
+            return Err(Unremovable);
         }
         // The first directory says where the location is, so it must be read.
         let Some(entries) = order.entries(tiff, ifd) else {

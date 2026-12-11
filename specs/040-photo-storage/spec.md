@@ -165,7 +165,7 @@ Database settings shows both questions and can change them, or answer them befor
 - **FR-017**: **Remove location only** MUST blank location where it sits and keep everything else, including date, camera, depth map and HDR gain map. A smaller copy carries date, camera and captions, with location blanked. A PNG compressed text block holding location is removed whole. A camera maker's private data is kept and not searched. Content credentials (C2PA, in a JPEG's APP11/JUMBF boxes or a PNG's `caBX` chunk) can record a location, so they are removed without being searched.
 - **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions. One limit: a smaller copy of a PNG doesn't carry camera data or IPTC kept in a hex-encoded text block.
 - **FR-019**: A smaller copy never carries an HDR gain map or depth map.
-- **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. The refusal reads "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added."
+- **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. The refusal reads "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added." One limit: refuse a photo with more than 8 camera-data directories under **Remove location only**, with the existing can't-remove-the-details message.
 - **FR-023**: One PNG's compressed text blocks MUST be inflated to at most 1 MiB (1,048,576 bytes) in all. Text past that is removed: a block that could hold location is removed under **Remove location only**, and a smaller copy doesn't carry it. A photo stored as it is under **Keep all** is unaffected.
 - **FR-024**: Under **Remove location only**, the value bytes handled in one piece of camera data MUST NOT exceed twice its length; past that the photo is refused as in FR-020.
 
@@ -297,6 +297,10 @@ On camera data in a PNG's hex-encoded text block (FR-018), asked at review:
 On camera data whose values overlap (FR-024), asked at review:
 
 > Use a budget of 2 times the camera data's length; past it, refuse the photo with the existing can't-be-removed-safely message.
+
+On camera data with many directories (FR-020), asked at the security review:
+
+> Refuse a photo with more than 8 camera-data directories under Remove location only, with the existing can't-remove-the-details message.
 
 On content credentials (FR-017, SC-002), decided at review:
 
