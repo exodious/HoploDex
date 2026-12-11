@@ -399,7 +399,7 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // Released steps go here, each with the change it makes to the rows
         // (0001 to 0003 are what the fixtures were made with).
         //
-        // #418: the settings gain both photo answers, unanswered.
+        // 040 FR-008: the settings gain both photo answers, unanswered.
         step if step.ends_with("_photo_storage") => {
             for row in expected.tables.get_mut("collection_settings").unwrap() {
                 row.insert("photo_size".into(), Cell::Null);
@@ -691,7 +691,7 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
     }
 }
 
-/// #418: a database from an earlier release asks both photo questions at the
+/// 040 FR-008: a database from an earlier release asks both photo questions at the
 /// next photo, and its photos are as they were.
 #[test]
 fn a_stored_release_gains_unanswered_photo_settings() {

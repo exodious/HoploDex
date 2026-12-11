@@ -1,4 +1,4 @@
-//! What a database stores of an added photo (#418): the two answers it asks
+//! What a database stores of an added photo (040 US1 to US5): the two answers it asks
 //! for, the details saved inside photos, smaller copies, and videos, which are
 //! never stored. Run against a real temporary SQLCipher database. Every
 //! fixture is built here, so each thing a photo can carry has a marker the
@@ -527,6 +527,7 @@ fn photo_count(db: &TestDb) -> i64 {
 // The two answers
 // ---------------------------------------------------------------------------
 
+/// 040 US1-1, FR-001.
 #[test]
 fn a_photo_is_refused_until_both_questions_are_answered() {
     let db = TestDb::new();
@@ -549,6 +550,7 @@ fn a_photo_is_refused_until_both_questions_are_answered() {
     assert_eq!(photo_count(&db), 1);
 }
 
+/// 040 US1-4, FR-005.
 #[test]
 fn the_refusal_says_the_database_already_has_photos() {
     let (db, owner) = answered("full", "keep");
@@ -562,6 +564,7 @@ fn the_refusal_says_the_database_already_has_photos() {
     assert_eq!(err.details.unwrap()["hasPhotos"], Value::Bool(true));
 }
 
+/// 040 US1-5, US5-3, FR-008.
 #[test]
 fn changing_or_answering_leaves_stored_photos_byte_for_byte() {
     let (db, owner) = answered("full", "keep");
@@ -618,6 +621,7 @@ fn changing_or_answering_leaves_stored_photos_byte_for_byte() {
     drop(dir);
 }
 
+/// 040 US1-2, FR-001.
 #[test]
 fn a_dropped_photo_refused_as_undecided_is_added_once_after_the_answer() {
     let db = TestDb::new();
@@ -652,6 +656,7 @@ fn a_dropped_photo_refused_as_undecided_is_added_once_after_the_answer() {
 // The details saved inside photos
 // ---------------------------------------------------------------------------
 
+/// 040 US3-1, FR-018.
 #[test]
 fn full_size_keep_all_stores_the_file_byte_for_byte() {
     let base = jpeg(&noise(16, 16), 90);
@@ -666,6 +671,7 @@ fn full_size_keep_all_stores_the_file_byte_for_byte() {
     }
 }
 
+/// 040 US3-2, FR-015, FR-016, SC-002.
 #[test]
 fn remove_all_stores_no_details_and_leaves_the_pixels() {
     let extras = Extras { stills: true, ..Extras::default() };
@@ -686,6 +692,7 @@ fn remove_all_stores_no_details_and_leaves_the_pixels() {
     }
 }
 
+/// 040 US3-3, FR-017, SC-002.
 #[test]
 fn remove_location_only_stores_no_location_and_keeps_the_rest() {
     let extras = Extras { stills: true, ..Extras::default() };
@@ -713,6 +720,7 @@ fn remove_location_only_stores_no_location_and_keeps_the_rest() {
     }
 }
 
+/// 040 US3-5, FR-020.
 #[test]
 fn a_photo_whose_location_cannot_be_removed_is_refused() {
     // The camera data points to a location outside itself, so where the
@@ -773,6 +781,7 @@ fn photos_with_a_video(extra: usize) -> Vec<(&'static str, Vec<u8>, Vec<u8>)> {
     ]
 }
 
+/// 040 US4-1, US4-3, FR-009, FR-010, SC-001.
 #[test]
 fn no_video_is_stored_under_any_answer() {
     for (name, still, file) in photos_with_a_video(0) {
@@ -799,6 +808,7 @@ fn no_video_is_stored_under_any_answer() {
     }
 }
 
+/// 040 US4-1, FR-009.
 #[test]
 fn keep_all_stores_the_still_unchanged_when_nothing_notes_the_video() {
     for (name, still, file) in photos_with_a_video(0) {
@@ -808,6 +818,7 @@ fn keep_all_stores_the_still_unchanged_when_nothing_notes_the_video() {
     }
 }
 
+/// 040 US4-2, FR-012.
 #[test]
 fn a_video_does_not_make_a_small_still_be_re_compressed() {
     // The file is over 1.5 MiB only because of the video.
@@ -824,6 +835,7 @@ fn a_video_does_not_make_a_small_still_be_re_compressed() {
 // Photo size
 // ---------------------------------------------------------------------------
 
+/// 040 US2-2, FR-012.
 #[test]
 fn smaller_copies_keeps_a_photo_within_both_limits() {
     for file in [jpeg(&noise(3200, 8), 95), png(&noise(8, 3200))] {
@@ -831,6 +843,7 @@ fn smaller_copies_keeps_a_photo_within_both_limits() {
     }
 }
 
+/// 040 US2-3, FR-013.
 #[test]
 fn smaller_copies_resizes_a_photo_over_3200_px() {
     for (file, expected) in
@@ -872,6 +885,7 @@ fn padded(jpeg: &[u8], length: usize) -> Vec<u8> {
     padded
 }
 
+/// 040 US2-2, US2-3, FR-012.
 #[test]
 fn the_size_limit_is_exactly_1_5_mib() {
     let base = jpeg(&noise(64, 64), 100);
@@ -885,6 +899,7 @@ fn the_size_limit_is_exactly_1_5_mib() {
     assert_eq!(pixels(&out).dimensions(), (64, 64));
 }
 
+/// 040 US2-3, FR-013.
 #[test]
 fn smaller_copies_re_saves_a_png_over_1_5_mib_at_its_pixel_size() {
     let file = png(&noise(800, 800));
@@ -899,6 +914,7 @@ fn smaller_copies_re_saves_a_png_over_1_5_mib_at_its_pixel_size() {
     assert_eq!(pixels(&out).dimensions(), (800, 800));
 }
 
+/// 040 US2-1, FR-011.
 #[test]
 fn full_size_keeps_the_pixels_of_a_photo_over_both_limits() {
     let file = jpeg(&noise(3300, 600), 100);
@@ -906,6 +922,7 @@ fn full_size_keeps_the_pixels_of_a_photo_over_both_limits() {
     assert_eq!(stored("full", "keep", &file), file);
 }
 
+/// 040 US2-3, US2-5, FR-013, FR-021.
 #[test]
 fn a_smaller_copy_and_its_thumbnail_are_upright() {
     // Taken with the camera turned: the file's left is the picture's top.
@@ -928,6 +945,7 @@ fn a_smaller_copy_and_its_thumbnail_are_upright() {
     assert!(is_red(thumbnail.get_pixel(width / 2, height / 8)));
 }
 
+/// 040 US2-5, FR-021.
 #[test]
 fn a_full_size_photos_thumbnail_is_upright() {
     let file = rich_jpeg(&jpeg(&red_then_blue(300, 100), 95), 6, &Extras::default());
@@ -941,6 +959,7 @@ fn a_full_size_photos_thumbnail_is_upright() {
     assert!(is_blue(thumbnail.get_pixel(width / 2, height * 7 / 8)));
 }
 
+/// 040 US3-4, FR-016 to FR-019.
 #[test]
 fn a_smaller_copy_carries_what_the_details_answer_keeps() {
     let extras = Extras { stills: true, ..Extras::default() };
@@ -969,6 +988,7 @@ fn a_smaller_copy_carries_what_the_details_answer_keeps() {
     }
 }
 
+/// 040 US2-3, FR-013.
 #[test]
 fn a_smaller_copy_puts_transparency_on_white() {
     let colour = noise(3300, 20);
@@ -985,6 +1005,7 @@ fn a_smaller_copy_puts_transparency_on_white() {
     assert!(pixels(&out).get_pixel(100, 5).0.iter().all(|&channel| channel > 240));
 }
 
+/// 040 US2-4, FR-013.
 #[test]
 fn a_copy_that_would_not_be_smaller_is_not_stored() {
     // Over 3200 px, but saved so coarsely that a copy would be larger.
@@ -997,6 +1018,7 @@ fn a_copy_that_would_not_be_smaller_is_not_stored() {
     assert_eq!(pixels(&out), pixels(&file));
 }
 
+/// 040 SC-006.
 #[test]
 fn malformed_and_over_pixel_photos_are_still_refused() {
     let mut huge = jpeg(&noise(16, 16), 90);

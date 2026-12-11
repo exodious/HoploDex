@@ -8,7 +8,7 @@ import { SessionScopeContext, createSessionScope } from "../session/sessionScope
 import { PhotoGallery } from "./PhotoGallery";
 import type { PhotoSummary } from "./types";
 
-// #418: the first photo added to a database asks how it should store photos.
+// 040 US1: the first photo added to a database asks how it should store photos.
 // The backend refuses the add until both answers are saved; the page asks,
 // saves and sends the add again. Pinned at the IPC boundary.
 
@@ -109,7 +109,8 @@ beforeEach(() => {
   backend.invoke.mockReset();
 });
 
-describe("PhotoGallery: how the database stores photos (#418)", () => {
+describe("PhotoGallery: how the database stores photos (040 US1)", () => {
+  // 040 US1-1, US1-2, FR-002 to FR-004.
   it("asks once for a batch, saves both answers, then adds every photo", async () => {
     const user = userEvent.setup();
     undecidedBackend();
@@ -142,6 +143,7 @@ describe("PhotoGallery: how the database stores photos (#418)", () => {
     );
   });
 
+  // 040 US1-1, FR-001.
   it("asks for a photo chosen with the file chooser too", async () => {
     const user = userEvent.setup();
     undecidedBackend();
@@ -160,6 +162,7 @@ describe("PhotoGallery: how the database stores photos (#418)", () => {
     expect(calls("add_photo")).toHaveLength(2);
   });
 
+  // 040 US1-3, FR-006.
   it("adds nothing and saves nothing when canceled", async () => {
     const user = userEvent.setup();
     undecidedBackend();
@@ -179,6 +182,7 @@ describe("PhotoGallery: how the database stores photos (#418)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  // 040 FR-005.
   it("doesn't speak of existing photos when the database has none", async () => {
     undecidedBackend();
     await renderGallery();
@@ -190,6 +194,7 @@ describe("PhotoGallery: how the database stores photos (#418)", () => {
     expect(dialog).not.toHaveTextContent(UNCHANGED);
   });
 
+  // 040 US1-4, FR-005.
   it("says existing photos are not changed when the database has some", async () => {
     undecidedBackend({ ...UNANSWERED, hasPhotos: true });
     await renderGallery();
@@ -201,6 +206,7 @@ describe("PhotoGallery: how the database stores photos (#418)", () => {
     expect(dialog).toHaveTextContent(UNCHANGED);
   });
 
+  // 040 US5-2, FR-007.
   it("preselects the one question already answered", async () => {
     const user = userEvent.setup();
     undecidedBackend({ size: null, details: "keep", hasPhotos: false });

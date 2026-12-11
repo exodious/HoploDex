@@ -9,7 +9,7 @@ import { DatabaseSettingsDialog } from "./DatabaseSettingsDialog";
 import * as databasesService from "./databasesService";
 import type { CollectionSettings, DatabaseStatus } from "./types";
 
-// #418: Database settings shows both photo questions, marks the unanswered
+// 040 US5: Database settings shows both photo questions, marks the unanswered
 // ones and can answer them before the first photo.
 
 vi.mock("./databasesService");
@@ -95,7 +95,8 @@ beforeEach(async () => {
     .mockResolvedValue(settings({ size: "smaller", details: null }));
 });
 
-describe("DatabaseSettingsDialog: how the database stores photos (#418)", () => {
+describe("DatabaseSettingsDialog: how the database stores photos (040 US5)", () => {
+  // 040 US5-1, FR-007, FR-008.
   it("marks unanswered questions and saves an answer", async () => {
     const user = userEvent.setup();
     const props = renderSettings({ size: null, details: null });
@@ -119,6 +120,7 @@ describe("DatabaseSettingsDialog: how the database stores photos (#418)", () => 
     });
   });
 
+  // 040 US5-3, FR-007.
   it("shows the saved answers, and enables Save only while one differs", async () => {
     const user = userEvent.setup();
     renderSettings({ size: "full", details: "removeLocation" });
