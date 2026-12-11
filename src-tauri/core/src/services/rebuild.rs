@@ -160,8 +160,9 @@ pub fn switch_in_place(
     if mode == 2 {
         return Ok(());
     }
-    // SQLite writes beside the file a link leads to.
-    let path = &file_swap::target_of(path);
+    // SQLite writes beside the file a link leads to, except on Windows, where
+    // it does not follow the link.
+    let path = &if cfg!(windows) { path.to_owned() } else { file_swap::target_of(path) };
     let len = database_len(conn)?;
     let folder = path.parent().unwrap_or(Path::new(""));
     if disk_space::check_room_for_copy(len, folder).is_err() {

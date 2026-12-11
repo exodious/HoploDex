@@ -16,18 +16,35 @@ mod platform {
     use std::ffi::{CStr, CString};
     use std::io;
     use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
     use std::path::Path;
 
     pub fn carry(from: &Path, to: &Path) -> io::Result<()> {
-        // The bits first: the access list then has the last word.
-        std::fs::set_permissions(to, std::fs::metadata(from)?.permissions())?;
+        let old = std::fs::metadata(from)?;
         let c = |path: &Path| CString::new(path.as_os_str().as_bytes()).map_err(io::Error::other);
-        carry_acl(&c(from)?, &c(to)?)
+        let bits = |mode| std::fs::set_permissions(to, std::fs::Permissions::from_mode(mode));
+        // Closed to the group until its rights are known to land as they
+        // were: the bits speak of the old file's group, and beside an access
+        // list they are its mask, not the group's own rights. A failure below
+        // leaves the group with nothing.
+        bits(old.mode() & !0o070)?;
+        chown(to, None, Some(old.gid()))?;
+        match carry_acl(&c(from)?, &c(to)?) {
+            Ok(true) => Ok(()),
+            Ok(false) => bits(old.mode()),
+            // A file system without access lists has none to lose.
+            Err(err) if err.raw_os_error() == Some(libc::ENOTSUP) => {
+                bits(old.mode())?;
+                Err(err)
+            }
+            Err(err) => Err(err),
+        }
     }
 
     /// The POSIX access list, which Linux keeps in one extended attribute.
+    /// `true` when the old file has one, which then set the group's bits too.
     #[cfg(target_os = "linux")]
-    fn carry_acl(from: &CStr, to: &CStr) -> io::Result<()> {
+    fn carry_acl(from: &CStr, to: &CStr) -> io::Result<bool> {
         const ACL: &CStr = c"system.posix_acl_access";
         // The most an extended attribute holds (XATTR_SIZE_MAX).
         let mut value = vec![0u8; 65536];
@@ -39,7 +56,7 @@ mod platform {
             // SAFETY: as above, with the length just read into the buffer.
             let set =
                 unsafe { libc::setxattr(to.as_ptr(), ACL.as_ptr(), value.as_ptr().cast(), len, 0) };
-            return if set == 0 { Ok(()) } else { Err(io::Error::last_os_error()) };
+            return if set == 0 { Ok(true) } else { Err(io::Error::last_os_error()) };
         }
         let err = io::Error::last_os_error();
         if err.raw_os_error() != Some(libc::ENODATA) {
@@ -48,16 +65,17 @@ mod platform {
         // None of its own: drop one the folder's default gave the copy.
         // SAFETY: both names are NUL-terminated.
         if unsafe { libc::removexattr(to.as_ptr(), ACL.as_ptr()) } == 0 {
-            return Ok(());
+            return Ok(false);
         }
         let err = io::Error::last_os_error();
-        if err.raw_os_error() == Some(libc::ENODATA) { Ok(()) } else { Err(err) }
+        if err.raw_os_error() == Some(libc::ENODATA) { Ok(false) } else { Err(err) }
     }
 
     /// The extended access list. It is declared here since `libc` doesn't bind
-    /// `<sys/acl.h>`; the functions are in the system library.
+    /// `<sys/acl.h>`; the functions are in the system library. Always `false`:
+    /// this list leaves the bits to be set.
     #[cfg(target_os = "macos")]
-    fn carry_acl(from: &CStr, to: &CStr) -> io::Result<()> {
+    fn carry_acl(from: &CStr, to: &CStr) -> io::Result<bool> {
         use std::ffi::{c_char, c_int, c_void};
 
         const ACL_TYPE_EXTENDED: c_int = 0x100;
@@ -85,7 +103,7 @@ mod platform {
         // SAFETY: the name is NUL-terminated and `acl` is a list from the
         // library, not yet freed.
         let set = unsafe { acl_set_file(to.as_ptr(), ACL_TYPE_EXTENDED, acl) };
-        let result = if set == 0 { Ok(()) } else { Err(io::Error::last_os_error()) };
+        let result = if set == 0 { Ok(false) } else { Err(io::Error::last_os_error()) };
         // SAFETY: freed once, and not used again.
         unsafe { acl_free(acl) };
         result

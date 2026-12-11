@@ -395,3 +395,34 @@ mod acl {
             .collect()
     }
 }
+
+/// #420: the group the permission bits speak of comes too, so no other group
+/// gets its rights.
+#[cfg(unix)]
+#[test]
+fn a_replaced_file_keeps_its_group() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+
+    let folder = Folder::new();
+    folder.ready();
+    let original = folder.original();
+    fs::set_permissions(&original, fs::Permissions::from_mode(0o640)).unwrap();
+    let own = fs::metadata(&original).unwrap().gid();
+    // Another group of this user's, or any at all for root.
+    let mut groups = vec![0; 256];
+    // SAFETY: the length is the buffer's.
+    let count = unsafe { libc::getgroups(groups.len() as libc::c_int, groups.as_mut_ptr()) };
+    groups.truncate(usize::try_from(count).unwrap_or(0));
+    groups.push(12345);
+    let Some(group) =
+        groups.into_iter().find(|&g| g != own && chown(&original, None, Some(g)).is_ok())
+    else {
+        eprintln!("this user has no second group: nothing to check");
+        return;
+    };
+
+    file_swap::replace(&original).unwrap();
+
+    let replaced = fs::metadata(&original).unwrap();
+    assert_eq!((replaced.gid(), replaced.mode() & 0o777), (group, 0o640));
+}
