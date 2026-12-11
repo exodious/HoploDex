@@ -159,7 +159,7 @@ pub fn decode_picture(name: &str, original_bytes: &[u8]) -> Result<Picture, Comm
 /// `file` (a JPEG, or a TIFF that may hold JPEG strips) with the name of every
 /// Extended XMP segment spoiled, so that zune-jpeg skips them: 0.5 goes back
 /// over all it has kept after each marker, which a file full of them makes take
-/// minutes. No picture of it needs them, and the stored file is the original.
+/// minutes. No picture of it needs them, and what is stored is never this copy.
 /// A byte of the copy can differ where the name is no segment's, so a check of
 /// the file's structure reads the original.
 pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {
