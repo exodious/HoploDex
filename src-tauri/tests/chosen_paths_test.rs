@@ -124,9 +124,23 @@ impl World {
 /// the photo is not added.
 #[test]
 fn a_lock_completes_while_a_photo_is_being_decoded() {
+    // `DECODING` is the process's, and under `cargo test` another test's
+    // decode would end the wait below early: run alone in a child process.
+    const CHILD: &str = "HOPLODEX_TEST_DECODING_ALONE";
+    if std::env::var_os(CHILD).is_none() {
+        let name = "chosen_paths_test::a_lock_completes_while_a_photo_is_being_decoded";
+        let output = std::process::Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", name])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let said = String::from_utf8_lossy(&output.stdout);
+        assert!(output.status.success() && said.contains("1 passed"), "{said}");
+        return;
+    }
     let world = World::new();
-    // Flat, so it is small on disk; 64 million pixels take far over the
-    // pause below to decode and shrink.
+    // Flat, so it is small on disk; 64 million pixels take far longer to
+    // decode and shrink than the lock below takes to get the session.
     let mut png = std::io::Cursor::new(Vec::new());
     image::RgbImage::new(8_000, 8_000).write_to(&mut png, image::ImageFormat::Png).unwrap();
     let path = world.file("big.png", &png.into_inner());
@@ -137,7 +151,11 @@ fn a_lock_completes_while_a_photo_is_being_decoded() {
 
     std::thread::scope(|scope| {
         let adding = scope.spawn(|| world.add_photo(&path));
-        std::thread::sleep(std::time::Duration::from_millis(100));
+        // Not a fixed pause: a fast machine finishes the decode within one.
+        while photo_ops::DECODING.try_lock().is_ok() {
+            assert!(!adding.is_finished(), "the decode was never seen running");
+            std::thread::yield_now();
+        }
         lifecycle::lock(&world.session, id, &machine, CloseReason::LockedByUser, None).unwrap();
         // A lock that waited for the decode would find the photo already added.
         assert_eq!(adding.join().unwrap().unwrap_err().code, "DATABASE_CLOSED");
