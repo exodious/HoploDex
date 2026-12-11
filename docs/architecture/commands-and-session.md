@@ -96,7 +96,7 @@ An open saves or refreshes the passphrase before that, as on success.
 `session/grants.rs` holds what the user handed the app outside the page, each
 under the session it arrived in: the paths of files dropped onto the main window
 (recorded from the main web view's `DragDrop` event by `drops::register`, kept
-two minutes; a drag that starts in the app is refused, `drops::refuse_app_drags`) and the files and
+two minutes (a drop held for the photo question is renewed once by its answer, below); a drag that starts in the app is refused, `drops::refuse_app_drags`) and the files and
 folders picked in a chooser Rust opened (`services::chooser::choose`), under tokens:
 `choose_import_files`, `choose_export_folder` and `choose_backup_folder` for the
 open session; `choose_database_folder` and `choose_database_file` with nothing
@@ -131,6 +131,10 @@ A database stores no photo until it has said how (040): the first hold reads
 `photo_size` and `photo_details`, and while either is unset the add is
 `PHOTO_STORAGE_UNDECIDED`, a dropped path before its drop is taken, so the page
 can ask, save the answers (`update_photo_settings`) and add the same file again.
+That refusal of a dropped path also holds every drop then fresh in the session
+(`hold_drops`): a held drop outlives its two minutes, unusable once they pass,
+until the save that completes both answers renews it for two more, once
+(`renew_drops`).
 What is stored of a picked file is made between the two holds
 (`services::photo_files`).
 

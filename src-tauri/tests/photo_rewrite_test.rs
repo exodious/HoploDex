@@ -1,0 +1,159 @@
+//! What rewriting a picked photo does with unusual files (040 FR-013, FR-017,
+//! FR-018, FR-023).
+
+use std::io::Cursor;
+
+use crate::support;
+
+use hoplodex_lib::commands::firearms::ops as firearm_ops;
+use hoplodex_lib::commands::photos::ops as photo_ops;
+use hoplodex_lib::models::record::RecordRef;
+use image::codecs::jpeg::JpegEncoder;
+use image::{ColorType, ExtendedColorType, ImageDecoder, ImageEncoder, ImageReader, Rgb, RgbImage};
+use support::TestDb;
+
+/// What a database with these answers stores of `file`.
+fn stored(size: &str, details: &str, file: &[u8]) -> Vec<u8> {
+    let db = TestDb::new();
+    let input = support::firearm("Glock", "19", "PR-1");
+    let owner =
+        RecordRef::Firearm(firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id);
+    db.conn
+        .execute(
+            "UPDATE collection_settings SET photo_size = ?1, photo_details = ?2",
+            (size, details),
+        )
+        .unwrap();
+    let photo = photo_ops::add_photo(&db.conn, owner, file, "photo.jpg").unwrap();
+    photo_ops::get_photo(&db.conn, photo.id).unwrap().original_bytes
+}
+
+fn noise(width: u32, height: u32) -> RgbImage {
+    let mut state = 7_u32;
+    RgbImage::from_fn(width, height, |_, _| {
+        state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+        let [r, g, b, _] = state.to_le_bytes();
+        Rgb([r, g, b])
+    })
+}
+
+fn count(bytes: &[u8], needle: &[u8]) -> usize {
+    bytes.windows(needle.len()).filter(|w| *w == needle).count()
+}
+
+/// A PNG wider than a smaller copy, with 300 compressed XMP blocks that inflate
+/// to 600 KiB each, between two compressed captions.
+fn png_of_long_text() -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 3300, 40);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    let mut text = |keyword: &str, value: String| {
+        let chunk = png::text_metadata::ZTXtChunk::new(keyword, value);
+        writer.write_text_chunk(&chunk).unwrap();
+    };
+    text("Author", "EARLYCAPTION".into());
+    for _ in 0..300 {
+        text("XML:com.adobe.xmp", " ".repeat(600 * 1024));
+    }
+    text("Title", "LATECAPTION".into());
+    writer.write_image_data(noise(3300, 40).as_raw()).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+/// 040 FR-023.
+#[test]
+fn compressed_png_text_past_the_budget_is_removed() {
+    let file = png_of_long_text();
+    assert_eq!(count(&file, b"zTXt"), 302);
+
+    // The first caption and the first block fit; no later block does.
+    let kept = stored("full", "remove_location", &file);
+    assert_eq!(count(&kept, b"zTXt"), 3, "two captions and the one block that fits");
+    assert_eq!(count(&kept, b"XML:com.adobe.xmp"), 1);
+
+    let copy = stored("smaller", "keep", &file);
+    assert_eq!(count(&copy, b"EARLYCAPTION"), 1);
+    assert_eq!(count(&copy, b"LATECAPTION"), 0);
+
+    assert_eq!(stored("full", "keep", &file), file);
+}
+
+/// A JPEG whose multi-picture index (CIPA DC-007) lists one further picture
+/// where there is none.
+fn jpeg_with_a_stale_index() -> Vec<u8> {
+    let mut mp = b"MPF\0MM\0*\0\0\0\x08\0\x01".to_vec();
+    mp.extend([0xB0, 0x02, 0, 7, 0, 0, 0, 32, 0, 0, 0, 26]);
+    mp.extend([0; 4]);
+    mp.extend([0; 16]);
+    for word in [0_u32, 5_000, 900_000, 0] {
+        mp.extend(word.to_be_bytes());
+    }
+    let mut plain = Vec::new();
+    JpegEncoder::new(&mut plain).encode_image(&noise(16, 16)).unwrap();
+    let length = u16::try_from(mp.len() + 2).unwrap().to_be_bytes();
+    [&plain[..2], &[0xFF, 0xE2], &length, &mp, &plain[2..]].concat()
+}
+
+/// 040 FR-018.
+#[test]
+fn keep_all_leaves_an_index_that_points_nowhere_as_it_is() {
+    let file = jpeg_with_a_stale_index();
+    assert_eq!(stored("full", "keep", &file), file);
+}
+
+/// 040 FR-013: a gray profile stays on a gray picture.
+#[test]
+fn a_smaller_copy_of_a_gray_photo_is_gray() {
+    let gray = image::DynamicImage::ImageRgb8(noise(3300, 40)).into_luma8();
+    let profile = b"0123456789abcdefGRAYrest".to_vec();
+    let mut file = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut file, 100);
+    encoder.set_icc_profile(profile.clone()).unwrap();
+    encoder.write_image(gray.as_raw(), 3300, 40, ExtendedColorType::L8).unwrap();
+
+    let copy = stored("smaller", "keep", &file);
+    let mut decoder =
+        ImageReader::new(Cursor::new(&copy)).with_guessed_format().unwrap().into_decoder().unwrap();
+    assert_eq!(decoder.dimensions().0, 3200);
+    assert_eq!(decoder.color_type(), ColorType::L8);
+    assert_eq!(decoder.icc_profile().unwrap(), Some(profile));
+}
+
+/// Camera data whose embedded preview says it is far longer than what is there,
+/// the preview holding its own XMP location.
+fn jpeg_with_an_overlong_preview() -> Vec<u8> {
+    let segment = |payload: &[u8]| {
+        let length = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
+        [&[0xFF, 0xE1][..], &length, payload].concat()
+    };
+    let packet = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" \
+        xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:GPSLatitude=\"PREVIEWPLACE\"/>";
+    let preview = [&[0xFF, 0xD8][..], &segment(packet), &[0xFF, 0xD9]].concat();
+    // An empty first directory, then the preview's, with its offset and length.
+    let mut tiff = b"MM\0*\0\0\0\x08\0\0\0\0\0\x0E\0\x02".to_vec();
+    for (tag, value) in [(0x0201_u16, 44_u32), (0x0202, 100_000)] {
+        tiff.extend(tag.to_be_bytes());
+        tiff.extend([0, 4, 0, 0, 0, 1]);
+        tiff.extend(value.to_be_bytes());
+    }
+    tiff.extend([0; 4]);
+    tiff.extend(preview);
+    let mut plain = Vec::new();
+    JpegEncoder::new_with_quality(&mut plain, 100).encode_image(&noise(3300, 40)).unwrap();
+    let exif = segment(&[&b"Exif\0\0"[..], &tiff].concat());
+    [&plain[..2], &exif, &plain[2..]].concat()
+}
+
+/// 040 SC-002.
+#[test]
+fn a_preview_longer_than_it_says_still_loses_its_location() {
+    let file = jpeg_with_an_overlong_preview();
+    assert_eq!(count(&file, b"PREVIEWPLACE"), 1);
+    for size in ["full", "smaller"] {
+        let kept = stored(size, "remove_location", &file);
+        assert_eq!(count(&kept, b"PREVIEWPLACE"), 0, "{size}");
+    }
+}

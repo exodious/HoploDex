@@ -125,8 +125,6 @@ impl CommandError {
         .with_details((!details.is_empty()).then_some(Value::Object(details)))
     }
 
-    /// The passphrase dialog was canceled, or the system took it down,
-    /// before anything was tried (amended 2026-11-04 to 003 FR-007).
     /// A photo can't be added until the database says how to store it
     /// (040 FR-001): the answers saved so far, and whether it has photos.
     pub fn photo_storage_undecided(settings: PhotoSettings, has_photos: bool) -> Self {
@@ -138,6 +136,8 @@ impl CommandError {
             })))
     }
 
+    /// The passphrase dialog was canceled, or the system took it down,
+    /// before anything was tried (amended 2026-11-04 to 003 FR-007).
     pub fn passphrase_canceled() -> Self {
         Self::new("PASSPHRASE_CANCELED", "No passphrase was entered. Nothing has been changed.")
     }

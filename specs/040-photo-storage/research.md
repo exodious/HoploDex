@@ -12,7 +12,7 @@
 
 **Decision**: the backend refuses an add with `PHOTO_STORAGE_UNDECIDED`, whose details carry the two answers as saved and whether the database has photos. The page shows the dialog, saves both answers with `update_photo_settings`, and sends the refused add again, then the rest of the batch.
 
-**Rationale**: the backend enforces that nothing is stored before the answers (spec FR-001). One refusal carries all the dialog needs, so no command only reads them. A dropped path is checked for the answers before its drop is taken, so the same drop can be added afterwards. A chosen file's owner, limits and type are checked first, so a file that can't be added doesn't raise the question.
+**Rationale**: the backend enforces that nothing is stored before the answers (spec FR-001). One refusal carries all the dialog needs, so no command only reads them. A dropped path is checked for the answers before its drop is taken, so the same drop can be added afterwards. That refusal holds the session's fresh drops, and saving the second answer renews them once for another two minutes, since the question can stay open longer than a drop lives. A chosen file's owner, limits and type are checked first, so a file that can't be added doesn't raise the question.
 
 **Alternatives**: the page reading the settings before each add (rejected: the rule would live only in the page).
 
@@ -35,6 +35,7 @@
 - **Remove all**: kept are the chunks that draw the picture (header, palette, image data, transparency, colour and gamma, physical size, animation) and, when turned, camera data holding only the orientation.
 - **Remove location only**: the `eXIf` chunk's GPS directory and uncompressed XMP are blanked as in §4, and the chunk's checksum redone. A compressed text chunk that holds location is removed whole; it is inflated, in memory and bounded, only to see whether it does. A hex-encoded profile in a text chunk is blanked where it sits.
 - Data after the end chunk is dropped under every answer.
+- Compressed text is inflated out of one budget of 1 MiB (1,048,576 bytes) a file, so that many blocks, each a thousandth of what it inflates to, can't exhaust a low-memory machine (spec FR-023). The owner: "Use a 1 MiB total budget for compressed text in one PNG; text past it is removed." Only blocks that could hold location are searched, and only XMP and captions are read for a smaller copy.
 
 ## §6 Videos and attached stills
 

@@ -14,6 +14,7 @@ use std::sync::Arc;
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::accessories::ops as accessory_ops;
 use hoplodex_lib::commands::backups::ops as backup_ops;
+use hoplodex_lib::commands::databases::ops as database_ops;
 use hoplodex_lib::commands::documents::ops as document_ops;
 use hoplodex_lib::commands::firearms::ListFirearmsInput;
 use hoplodex_lib::commands::firearms::ops as firearm_ops;
@@ -276,6 +277,39 @@ fn a_drop_goes_stale() {
     world.clock.advance(DROP_LIFETIME + jiff::SignedDuration::from_secs(1));
     refused(world.add_document(&receipt));
     assert_eq!(world.documents(), 0);
+}
+
+/// 040 US1-2: the question can stay open longer than a drop lives.
+#[test]
+fn a_photo_question_answered_late_adds_each_dropped_photo_once() {
+    let world = World::new();
+    let first = world.file("left.png", &sample_png_bytes());
+    let second = world.file("right.png", &sample_png_bytes());
+    world
+        .session
+        .write(world.id(), |conn| {
+            conn.execute(
+                "UPDATE collection_settings SET photo_size = NULL, photo_details = NULL",
+                [],
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    world.session.record_drop(vec![first.clone(), second.clone()]);
+    assert_eq!(world.add_photo(&first).unwrap_err().code, "PHOTO_STORAGE_UNDECIDED");
+
+    world.clock.advance(DROP_LIFETIME + DROP_LIFETIME);
+    let config = tempfile::tempdir().unwrap();
+    let machine = MachineSettings::load(config.path()).unwrap();
+    let input = serde_json::from_value(serde_json::json!({ "size": "full", "details": "keep" }));
+    database_ops::update_photo_settings(&world.session, world.id(), &machine, &input.unwrap())
+        .unwrap();
+
+    world.add_photo(&first).unwrap();
+    world.add_photo(&second).unwrap();
+    refused(world.add_photo(&first));
+    assert_eq!(world.photos(), 2);
 }
 
 #[test]

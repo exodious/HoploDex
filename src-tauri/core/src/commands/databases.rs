@@ -16,6 +16,7 @@ pub mod ops {
     use crate::commands::CommandError;
     use crate::commands::backups::ops::delete_backups_in;
     use crate::commands::documents::ops::IdlePause;
+    use crate::commands::photos::ops::require_photo_answers;
     use crate::db;
     use crate::models::database::DocumentOpeningChanged;
     use crate::models::database::{
@@ -1353,7 +1354,8 @@ pub mod ops {
         machine: &MachineSettings,
         input: &PhotoSettingsInput,
     ) -> Result<CollectionSettings, CommandError> {
-        session.write(id, |conn| {
+        let answered = session.write(id, |conn| {
+            let undecided = require_photo_answers(conn).is_err();
             conn.execute(
                 "UPDATE collection_settings
                  SET photo_size = COALESCE(?1, photo_size),
@@ -1363,9 +1365,12 @@ pub mod ops {
                     input.details.map(PhotoDetails::stored)
                 ],
             )
-            .map(|_| ())
-            .map_err(CommandError::from_db)
+            .map_err(CommandError::from_db)?;
+            Ok(undecided && require_photo_answers(conn).is_ok())
         })?;
+        if answered {
+            session.renew_drops(id);
+        }
         session.inspect(id, |open| collection_settings(machine, open, session.reach()))
     }
 

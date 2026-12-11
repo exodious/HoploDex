@@ -333,7 +333,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and is a pick of another session or kind refused?
   - `add_photo_from_path` and `add_document_from_path` read only a path the main web view's native `DragDrop` event
     (`on_webview_event`, `drops::record`) recorded in `session::grants` for the open session,
-    at most two minutes before, once;
+    at most two minutes before, once (a drop held when an unanswered photo question refused an add
+    is renewed for two more minutes, once, by the `update_photo_settings` that completes both answers, 040;
+    can any other call renew or keep one usable?);
     `import_collection`, `export_collection` and `save_import_template` take only tokens for what the user picked in the chooser Rust opened
     (`choose_import_files`, `choose_export_folder`), held for the session and used up by an import,
     export or saved blank spreadsheet that finishes, or by an import that fails or is stopped after saving rows;
@@ -935,7 +937,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     its JPEG segments or PNG chunks are walked, EXIF, XMP, IPTC and Photoshop blocks are read for the location,
     compressed PNG text is inflated, and a video or further picture after the first is cut.
     Is every length and offset a checked slice, every loop and recursion bounded (IFD chains, MPF entries,
-    XML depth, inflated size), and can any input make it read past a segment, run without end or allocate
+    XML depth, inflated size, 1 MiB for all of one PNG's compressed text), and can any input make it read past a segment, run without end or allocate
     without bound? Is location that is announced but can't be followed a refusal, never stored as picked,
     and can a location or a video be hidden where the walk doesn't look
     (a second block, extended XMP, text chunks, bytes after the picture)?

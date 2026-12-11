@@ -166,6 +166,7 @@ Database settings shows both questions and can change them, or answer them befor
 - **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions.
 - **FR-019**: A smaller copy never carries an HDR gain map or depth map.
 - **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. The refusal reads "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added."
+- **FR-023**: One PNG's compressed text blocks MUST be inflated to at most 1 MiB (1,048,576 bytes) in all. Text past that is removed: a block that could hold location is removed under **Remove location only**, and a smaller copy doesn't carry it. A photo stored as it is under **Keep all** is unaffected.
 
 **Thumbnails**
 
@@ -283,3 +284,7 @@ On Cancel:
 On the Database settings wording and the refusal message (FR-007, FR-020), asked while planning:
 
 > Use the proposed refusal message, the Photos heading, and keep both lines under the questions.
+
+On a limit for a PNG's compressed text (FR-023), asked at review:
+
+> Use a 1 MiB total budget for compressed text in one PNG; text past it is removed.

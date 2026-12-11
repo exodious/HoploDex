@@ -37,9 +37,10 @@ pub const MAX_COPY_BYTES: usize = 1_572_864;
 
 const COPY_QUALITY: u8 = 85;
 
-/// What a compressed PNG text block may inflate to when it is searched for
-/// location; a longer one is taken to hold it.
-const MAX_INFLATED: u64 = 16 * 1024 * 1024;
+/// What one PNG's compressed text may inflate to, all of it together. A block
+/// past that is taken to hold location, and a copy doesn't carry it
+/// (040 FR-023).
+const MAX_INFLATED: usize = 1_048_576;
 
 const PNG_SIGNATURE: &[u8] = b"\x89PNG\r\n\x1a\n";
 const EXIF: &[u8] = b"Exif\0\0";
@@ -271,14 +272,17 @@ fn jpeg_still(file: &[u8], details: PhotoDetails) -> Result<Still> {
     }
 
     // The index, rewritten only where what it says is no longer so.
-    if let Some((base, entries)) = mp_entries(file, &segments) {
+    if bytes.len() < file.len()
+        && let Some((base, entries)) = mp_entries(file, &segments)
+    {
         for entry in entries {
             let (offset, size) = match starts.get(&entry.start) {
                 Some(&new) => {
                     let length = stills[&entry.start];
-                    let kept = file
-                        .get(entry.start + length..entry.start.saturating_add(entry.size))
-                        .is_some_and(all_zero);
+                    let kept = entry.size <= length
+                        || file
+                            .get(entry.start + length..entry.start.saturating_add(entry.size))
+                            .is_some_and(all_zero);
                     (new - base, if kept { entry.size } else { length })
                 }
                 None => (0, 0),
@@ -541,7 +545,7 @@ fn blank_tiff(tiff: &mut [u8], depth: u8) -> Result<()> {
     }
     if let (Some(start), Some(length)) = preview
         && depth == 0
-        && let Some(preview) = tiff.get_mut(start..start.saturating_add(length))
+        && let Some(preview) = tiff.get_mut(start..start.saturating_add(length).min(tiff.len()))
         && preview.starts_with(b"\xFF\xD8\xFF")
     {
         for segment in jpeg_walk(preview).0 {
@@ -954,10 +958,18 @@ fn text_chunk(kind: &[u8; 4], data: &[u8]) -> Option<(Vec<u8>, bool, usize)> {
     }
 }
 
-fn inflate(compressed: &[u8]) -> Option<Vec<u8>> {
+/// `compressed` inflated, out of `budget`; `None` when it is longer than what
+/// is left, or can't be inflated.
+fn inflate(compressed: &[u8], budget: &mut usize) -> Option<Vec<u8>> {
+    if *budget == 0 {
+        return None;
+    }
     let mut out = Vec::new();
-    flate2::read::ZlibDecoder::new(compressed).take(MAX_INFLATED + 1).read_to_end(&mut out).ok()?;
-    (out.len() as u64 <= MAX_INFLATED).then_some(out)
+    let read =
+        flate2::read::ZlibDecoder::new(compressed).take(*budget as u64 + 1).read_to_end(&mut out);
+    let fits = out.len() <= *budget;
+    *budget = budget.saturating_sub(out.len());
+    (read.is_ok() && fits).then_some(out)
 }
 
 /// A hex profile as ImageMagick writes one in a text chunk ("Raw profile type
@@ -1023,7 +1035,12 @@ fn blank_text(keyword: &[u8], text: &mut [u8], location: bool) -> Result<()> {
 
 /// A chunk as it is stored with its details kept or its location removed;
 /// `None` leaves it out.
-fn png_blank<'a>(file: &'a [u8], chunk: &Chunk, location: bool) -> Result<Option<Cow<'a, [u8]>>> {
+fn png_blank<'a>(
+    file: &'a [u8],
+    chunk: &Chunk,
+    location: bool,
+    budget: &mut usize,
+) -> Result<Option<Cow<'a, [u8]>>> {
     let whole = &file[chunk.range.clone()];
     let mut data = file[chunk.data()].to_vec();
     match &chunk.kind {
@@ -1043,7 +1060,7 @@ fn png_blank<'a>(file: &'a [u8], chunk: &Chunk, location: bool) -> Result<Option
                     && (keyword == XMP_KEYWORD
                         || keyword.starts_with(b"Raw profile type ")
                         || contains(&keyword.to_ascii_lowercase(), b"gps"))
-                    && inflate(&data[at..]).is_none_or(|text| {
+                    && inflate(&data[at..], budget).is_none_or(|text| {
                         let mut blanked = text.clone();
                         blank_text(&keyword, &mut blanked, true).is_err() || blanked != text
                     });
@@ -1071,6 +1088,7 @@ fn png_still(file: &[u8], details: PhotoDetails) -> Result<Still> {
     let trailing = if all_zero(&file[end..]) { &file[end..] } else { &[] };
     let picked_len = end + trailing.len();
     let mut bytes = PNG_SIGNATURE.to_vec();
+    let mut budget = MAX_INFLATED;
     for chunk in &chunks {
         if details == PhotoDetails::Remove {
             if chunk.kind == *b"eXIf" {
@@ -1083,7 +1101,7 @@ fn png_still(file: &[u8], details: PhotoDetails) -> Result<Still> {
                 bytes.extend_from_slice(&file[chunk.range.clone()]);
             }
         } else if let Some(stored) =
-            png_blank(file, chunk, details == PhotoDetails::RemoveLocation)?
+            png_blank(file, chunk, details == PhotoDetails::RemoveLocation, &mut budget)?
         {
             bytes.extend_from_slice(&stored);
         }
@@ -1144,7 +1162,7 @@ pub fn smaller_copy(
         // JPEG carries a profile of any size HoploDex accepts.
         let _ = encoder.set_icc_profile(icc);
     }
-    encoder.encode_image(&flat)?;
+    flat.write_with_encoder(encoder)?;
 
     if details != PhotoDetails::Remove {
         let metadata = if still.starts_with(PNG_SIGNATURE) {
@@ -1209,7 +1227,7 @@ fn upright_tiff(tiff: &mut [u8]) {
         let value =
             |tag| entries.iter().find(|e| e.tag == tag).and_then(|e| order.u32(tiff, e.at + 8));
         if let (Some(start), Some(length)) = (value(0x0201), value(0x0202))
-            && let Some(preview) = tiff.get_mut(start..start.saturating_add(length))
+            && let Some(preview) = tiff.get_mut(start..start.saturating_add(length).min(tiff.len()))
         {
             preview.fill(0);
         }
@@ -1238,6 +1256,7 @@ fn png_metadata(still: &[u8]) -> Vec<u8> {
     const LIMIT: usize = 65_533;
     let mut out = Vec::new();
     let mut captions = Vec::new();
+    let mut budget = MAX_INFLATED;
     for chunk in png_walk(still).0 {
         let data = &still[chunk.data()];
         if &chunk.kind == b"eXIf" && data.len() <= LIMIT - EXIF.len() {
@@ -1245,16 +1264,25 @@ fn png_metadata(still: &[u8]) -> Vec<u8> {
             upright_tiff(&mut tiff);
             out.extend(jpeg_segment(0xE1, &[EXIF, &tiff]));
         } else if let Some((keyword, compressed, at)) = text_chunk(&chunk.kind, data) {
-            let text = if compressed { inflate(&data[at..]) } else { Some(data[at..].to_vec()) };
+            if keyword != XMP_KEYWORD && !CAPTIONS.contains(&keyword.as_slice()) {
+                continue;
+            }
+            let text = if compressed {
+                inflate(&data[at..], &mut budget)
+            } else {
+                Some(data[at..].to_vec())
+            };
             let Some(mut text) = text else { continue };
-            if keyword == XMP_KEYWORD && text.len() <= LIMIT - XMP.len() {
-                if let Some(found) = walk_xmp(&text) {
+            if keyword == XMP_KEYWORD {
+                if text.len() <= LIMIT - XMP.len()
+                    && let Some(found) = walk_xmp(&text)
+                {
                     for range in found.further {
                         text[range].fill(b' ');
                     }
                     out.extend(jpeg_segment(0xE1, &[XMP, &text]));
                 }
-            } else if CAPTIONS.contains(&keyword.as_slice()) {
+            } else {
                 // Writing to a `Vec` can't fail.
                 let _ = captions.write_all(&keyword);
                 captions.extend_from_slice(b": ");

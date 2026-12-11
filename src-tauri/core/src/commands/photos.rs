@@ -424,7 +424,12 @@ pub mod ops {
     ) -> Result<PhotoSummary, CommandError> {
         // Before the drop is taken, so that the same drop is added once the
         // question is answered (040 research.md §2).
-        session.read(id, |conn| require_photo_answers(conn).map(drop))?;
+        if let Err(refused) = session.read(id, |conn| require_photo_answers(conn).map(drop)) {
+            if refused.code == "PHOTO_STORAGE_UNDECIDED" {
+                session.hold_drops(id);
+            }
+            return Err(refused);
+        }
         let path = session.take_drop(id, path)?;
         let path = reach.check(&path, Need::AttachPhoto)?;
         let uid = session.read(id, |conn| owner_uid(conn, owner))?;
