@@ -31,7 +31,7 @@ use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::record_id;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::types::Value;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use sha2::{Digest, Sha256};
 use support::{ManualClock, TestDb, one_at_a_time_with_the_real_kdf as one_at_a_time};
 use tempfile::TempDir;
@@ -824,17 +824,24 @@ fn record_numbers_are_never_reused_after_the_upgrade() {
                         "{}: {table} can still reuse a number",
                         release.version
                     );
-                    let highest: i64 = conn
+                    // An empty table has no row, so its sequence holds 0.
+                    let highest: Option<i64> = conn
                         .query_row(&format!("SELECT max(id) FROM {table}"), [], |r| r.get(0))
                         .unwrap();
-                    let kept: i64 = conn
+                    let kept: Option<i64> = conn
                         .query_row(
                             "SELECT seq FROM sqlite_sequence WHERE name = ?1",
                             [table],
                             |r| r.get(0),
                         )
+                        .optional()
                         .unwrap();
-                    assert_eq!(kept, highest, "{}: {table}'s highest number", release.version);
+                    assert_eq!(
+                        kept,
+                        Some(highest.unwrap_or(0)),
+                        "{}: {table}'s highest number",
+                        release.version
+                    );
                 }
                 // A record made now, and another after the newest is deleted.
                 let serial = format!("AFTER-{}", release.version);
