@@ -20,6 +20,6 @@ Inputs and the `PhotoSummary` output are unchanged. What is stored is what the a
 | Code | When |
 |---|---|
 | `PHOTO_STORAGE_UNDECIDED` | either answer is not chosen. Nothing is stored. `details`: `{ size, details, hasPhotos }`, the answers as saved and whether any record has a photo |
-| `VALIDATION_ERROR` | also: the location or details the answer removes can't be removed safely; nothing is stored. [NEEDS CLARIFICATION: its message, spec FR-020] |
+| `VALIDATION_ERROR` | also: the location or details the answer removes can't be removed safely; nothing is stored. Message: "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added." |
 
 `add_photo` checks the owner, the limits and the type first, then the answers. `add_photo_from_path` checks the answers before the drop is taken, so a drop refused for them can be added once they are saved; the other checks follow as before.

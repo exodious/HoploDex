@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -33,4 +33,4 @@
 
 - The content is the spec the owner approved on 2026-12-10; this folder adds Spec Kit's structure to it.
 - File formats (JPEG, PNG) and the 3200 px, quality 85, 1.5 MiB and 15 MiB limits are what the user is told, not implementation.
-- Two [NEEDS CLARIFICATION] markers are the owner's to answer (FR-007, FR-020): wording the approved spec doesn't give. Neither changes behavior or any approved test.
+- The owner answered the two wording questions (FR-007, FR-020); the answer is quoted under Source Request.

@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-10
 
-**Status**: Approved on 2026-12-10; two points of wording are open (FR-007, FR-020)
+**Status**: Approved on 2026-12-10
 
 **Input**: GitHub issue #418, "Ask how photos are stored and what details they keep, the first time one is added". The issue and the owner's decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
 
@@ -143,7 +143,7 @@ Database settings shows both questions and can change them, or answer them befor
 
 **Database settings**
 
-- **FR-007**: Database settings MUST show both questions with the same options and no "Ask". They can be answered there before the first photo. A question not yet answered shows "Not chosen yet" and dashed option borders. If only one was answered there, the question dialog opens with that one already selected. [NEEDS CLARIFICATION: the heading these two questions sit under in Database settings, and whether the two lines the approved mockups show under them are wanted ("Choose here, or HoploDex asks when you add the next photo." while unanswered; "Applies to photos added from now on. Photos already stored aren’t changed." once answered)]
+- **FR-007**: Database settings MUST show both questions with the same options and no "Ask". They can be answered there before the first photo. A question not yet answered shows "Not chosen yet" and dashed option borders. If only one was answered there, the question dialog opens with that one already selected. The two sit under the heading "Photos". While a question is unanswered the line "Choose here, or HoploDex asks when you add the next photo." shows; once answered, "Applies to photos added from now on. Photos already stored aren’t changed."
 - **FR-008**: The answers MUST be saved in the database and used for every later photo. A database from an earlier version starts with neither. Changing them counts toward the next backup. A change applies to photos added afterwards; photos already stored are never changed.
 
 **Videos**
@@ -165,7 +165,7 @@ Database settings shows both questions and can change them, or answer them befor
 - **FR-017**: **Remove location only** MUST blank location where it sits and keep everything else, including date, camera, depth map and HDR gain map. A smaller copy carries date, camera and captions, with location blanked. A PNG compressed text block holding location is removed whole. A camera maker's private data is kept and not searched.
 - **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions.
 - **FR-019**: A smaller copy never carries an HDR gain map or depth map.
-- **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. [NEEDS CLARIFICATION: the message shown when a photo is refused for this]
+- **FR-020**: A file whose location or details can't be removed safely MUST be refused, never stored with them. The refusal reads "{name}: HoploDex couldn't remove the details saved inside this photo, so it wasn't added."
 
 **Thumbnails**
 
@@ -279,3 +279,7 @@ On Database settings:
 On Cancel:
 
 > cancel should cancel the add photo operation not a way to not answer the question
+
+On the Database settings wording and the refusal message (FR-007, FR-020), asked while planning:
+
+> Use the proposed refusal message, the Photos heading, and keep both lines under the questions.

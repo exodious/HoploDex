@@ -11,7 +11,7 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T003 [P] `src/features/media/PhotoStorageQuestion.test.tsx` (new): the question for a batch, the chooser, Cancel, existing photos, one answer preselected (US1)
 - [x] T004 [P] `src/features/databases/DatabaseSettingsDialog.photos.test.tsx` (new): unanswered questions marked, answered, Save only on a change (US5)
 
-**Checkpoint**: the owner has approved the tests.
+**Checkpoint**: the owner has approved the tests (2026-12-10).
 
 ## Phase 2: Foundational
 
@@ -39,7 +39,7 @@ Tests are written first and fail before their implementation (constitution II). 
 
 - [ ] T016 [US3] `photo_files.rs`: walk JPEG segments; "Remove all" and "Remove location only" with refusal where it can't be done safely (research.md §4)
 - [ ] T017 [US3] `photo_files.rs`: the same for PNG chunks (research.md §5)
-- [ ] T018 [US3] The refusal's message, as the owner words it (FR-020)
+- [ ] T018 [US3] The refusal's message (FR-020)
 
 ## Phase 6: User Story 4 - Never Store a Video (P1)
 
@@ -47,7 +47,7 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 7: User Story 5 - Change the Answers in Database Settings (P2)
 
-- [ ] T020 [US5] `src/features/databases/DatabaseSettingsDialog.tsx`: both questions under the heading the owner chooses (FR-007), "Not chosen yet" and dashed borders, changed marks and revert as the other settings, saved with Save
+- [ ] T020 [US5] `src/features/databases/DatabaseSettingsDialog.tsx`: both questions under the heading "Photos" with the line below each (FR-007), "Not chosen yet" and dashed borders, changed marks and revert as the other settings, saved with Save
 
 ## Phase 8: Journeys, documents and checks
 
