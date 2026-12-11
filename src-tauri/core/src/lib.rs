@@ -7,6 +7,9 @@
 //! [`services::passphrase_dialog::PassphraseDialog`],
 //! [`services::preview::SurfaceFactory`] and [`commands::documents::Opener`]),
 //! and re-exports these modules under its own paths.
+//!
+//! What only the desktop app uses is behind the `desktop` feature, on by
+//! default (Cargo.toml says what), so the core also builds without it.
 
 /// This build's version, the one in the app's `Cargo.toml`, `tauri.conf.json`
 /// and `package.json` (`tests/app_version_test.rs` keeps them equal). It is

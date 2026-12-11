@@ -29,7 +29,7 @@
 //! two in unpacked bytes against the sizes the archive declares.
 
 use std::cell::Cell;
-use std::io::{self, BufWriter, Cursor, Read, Seek, SeekFrom, Write};
+use std::io::{self, Cursor, Read, Seek, SeekFrom, Write};
 use std::rc::Rc;
 
 use calamine::{Data, DataRef, ExcelDateTime, Reader, Xlsx, XlsxError};
@@ -39,13 +39,17 @@ use super::frames::{
     BATCH_SOFT_BYTES, Format, FromHelper, MAX_BATCH_ROWS, ToHelper, read_to_helper,
     write_from_helper, write_rows,
 };
+#[cfg(feature = "desktop")]
+use super::limits::HELPER_MEMORY_BYTES;
 use super::limits::{
-    HELPER_MEMORY_BYTES, ImportLimit, MAX_CELL_CHARS, MAX_CELLS, MAX_COLUMNS, MAX_FILE_BYTES,
-    MAX_ROWS, MAX_SHARED_STRINGS, MAX_SHEETS, MAX_TOTAL_TEXT_BYTES, MAX_UNPACKED_BYTES,
-    MAX_ZIP_ENTRIES,
+    ImportLimit, MAX_CELL_CHARS, MAX_CELLS, MAX_COLUMNS, MAX_FILE_BYTES, MAX_ROWS,
+    MAX_SHARED_STRINGS, MAX_SHEETS, MAX_TOTAL_TEXT_BYTES, MAX_UNPACKED_BYTES, MAX_ZIP_ENTRIES,
 };
+#[cfg(feature = "desktop")]
 use crate::services::helper::confine;
 use crate::services::review_dates;
+#[cfg(feature = "desktop")]
+use std::io::BufWriter;
 
 /// What the app starts its helper with.
 pub const ARGUMENT: &str = "--import-helper";
@@ -53,6 +57,7 @@ pub const ARGUMENT: &str = "--import-helper";
 /// Runs the helper to its end and exits the process: `args` are the
 /// process's arguments after the program name, the first being
 /// [`ARGUMENT`]. It never returns to the app's own start-up path.
+#[cfg(feature = "desktop")]
 pub fn run(args: &[String]) -> ! {
     // Nothing a panic says is wanted anywhere, and stderr is discarded. On
     // Windows the panic also ends the process at once, before abort's

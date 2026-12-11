@@ -9,10 +9,14 @@
 //! Nothing a document says is written anywhere else: stderr is discarded by
 //! the parent and the helper writes nothing to it.
 
+#[cfg(feature = "desktop")]
 use std::io::{self, BufReader, BufWriter, Write};
 
+#[cfg(feature = "desktop")]
 use super::helper_protocol::{Request, Response, read_request, write_response};
+#[cfg(feature = "desktop")]
 use super::tiff;
+#[cfg(feature = "desktop")]
 use crate::services::helper::confine;
 
 /// What the app starts its helper with.
@@ -25,6 +29,7 @@ pub const MEMORY_LIMIT: usize = 2 * 1024 * 1024 * 1024;
 /// Runs the helper to its end and exits the process: `args` are the
 /// process's arguments after the program name, the first being
 /// [`ARGUMENT`]. It never returns to the app's own start-up path.
+#[cfg(feature = "desktop")]
 pub fn run(args: &[String]) -> ! {
     // Nothing a panic says is wanted anywhere, and stderr is discarded. On
     // Windows the panic also ends the process at once, before abort's
@@ -49,6 +54,7 @@ pub fn run(args: &[String]) -> ! {
 }
 
 /// The main loop: one `Load`, then renders, until the parent closes the pipe.
+#[cfg(feature = "desktop")]
 fn serve() -> io::Result<()> {
     let mut input = BufReader::new(io::stdin().lock());
     let mut output = BufWriter::new(io::stdout().lock());
@@ -88,7 +94,7 @@ fn serve() -> io::Result<()> {
 /// only way to look inside a confined process from outside
 /// (tests/tiff_helper_test.rs), so it is compiled into debug and test builds
 /// only: a release binary has no such mode.
-#[cfg(debug_assertions)]
+#[cfg(all(debug_assertions, feature = "desktop"))]
 mod self_check {
     use std::fs::File;
     use std::net::{Ipv4Addr, SocketAddr, TcpStream};

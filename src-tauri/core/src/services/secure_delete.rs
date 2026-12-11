@@ -178,7 +178,7 @@ fn platform_discard(file: &File, len: u64) -> io::Result<()> {
     if rc == 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 fn platform_discard(file: &File, len: u64) -> io::Result<()> {
     use std::os::fd::AsRawFd;
     let hole = libc::fpunchhole_t {
@@ -220,7 +220,7 @@ fn platform_discard(file: &File, len: u64) -> io::Result<()> {
     if ok != 0 { Ok(()) } else { Err(io::Error::last_os_error()) }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "android", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_os = "android", target_vendor = "apple", windows)))]
 fn platform_discard(_file: &File, _len: u64) -> io::Result<()> {
     Err(io::Error::from(io::ErrorKind::Unsupported))
 }

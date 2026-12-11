@@ -74,7 +74,7 @@ mod platform {
     /// The extended access list. It is declared here since `libc` doesn't bind
     /// `<sys/acl.h>`; the functions are in the system library. Always `false`:
     /// this list leaves the bits to be set.
-    #[cfg(target_os = "macos")]
+    #[cfg(target_vendor = "apple")]
     fn carry_acl(from: &CStr, to: &CStr) -> io::Result<bool> {
         use std::ffi::{c_char, c_int, c_void};
 

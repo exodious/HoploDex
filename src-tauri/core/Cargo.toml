@@ -12,6 +12,12 @@ license = "GPL-3.0-only"
 # names turn these on, and its src/lib.rs refuses the test-only ones in a
 # shipped build (only a crate with tauri-build knows what that is).
 [features]
+default = ["desktop"]
+# What only the desktop app uses: the OS's keyring store, the Flatpak's
+# portals, and the helper processes' confinement and entry points. Without it
+# the core builds with none of them, and saved passphrases go to the store the
+# calling program sets in `keyring-core`.
+desktop = ["dep:keyring", "dep:landlock", "dep:oo7", "dep:zbus"]
 mock-keyring = []
 e2e = ["mock-keyring"]
 flatpak-check = ["e2e"]
@@ -23,7 +29,7 @@ upgrade-test-steps = []
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "limits"] }
-keyring = "4"
+keyring = { version = "4", optional = true }
 # Always built: the Flatpak's store (services/keyring/portal.rs) implements its
 # traits, and every `Entry` the app uses is its `Entry` (011 research.md §7).
 keyring-core = "1"
@@ -84,15 +90,15 @@ url = "2"
 libc = "0.2.189"
 
 [target.'cfg(target_os = "linux")'.dependencies]
-zbus = "5.18"
+zbus = { version = "5.18", optional = true }
 # Saved passphrases inside a Flatpak, through the Secret portal (011 FR-006,
 # research.md §7): the portal's per-app secret and oo7's file keyring, nothing of
 # the Secret Service. Pure Rust (RustCrypto), no C; `async-std`, not `tokio`,
 # which would turn `zbus/tokio` on for the whole graph. Never
 # `oo7::Keyring::new()`, which falls back to the Secret Service.
-oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"] }
+oo7 = { version = "0.6", default-features = false, features = ["async-std", "native_crypto"], optional = true }
 # The render helper's confinement (007 research.md §11).
-landlock = "0.4.7"
+landlock = { version = "0.4.7", optional = true }
 
 [target.'cfg(windows)'.dependencies]
 # File identity for the take-over check (003 research.md §6). Unix uses `stat`

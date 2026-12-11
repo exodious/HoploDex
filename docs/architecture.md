@@ -14,7 +14,10 @@ The app (`src-tauri/src/`) has the `#[tauri::command]` functions, startup, the
 platform code and the desktop implementations of the core's traits (file
 chooser, consent, passphrase dialog, session events, preview surface). It
 re-exports the core's modules under the same paths, so a module named below may
-have a part in each.
+have a part in each. The core's `desktop` feature, on by default, holds what only
+the app uses (the OS keyring store, the Flatpak's portals, and the helper
+processes' confinement and entry points); CI also lints and tests the core
+without it.
 
 | To change | Read | Old section name |
 |---|---|---|

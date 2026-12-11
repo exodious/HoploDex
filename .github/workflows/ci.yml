@@ -119,6 +119,13 @@ jobs:
       - name: nextest
         if: steps.scope.outputs.run == 'true'
         run: cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast
+      # The core on its own, without its default `desktop` feature: nothing
+      # else here builds it that way.
+      - name: Core without the desktop feature
+        if: steps.scope.outputs.run == 'true'
+        run: |
+          cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -p hoplodex-core --no-default-features --features test-kdf -- -D warnings
+          cargo nextest run --manifest-path src-tauri/Cargo.toml -p hoplodex-core --no-default-features --features test-kdf --no-fail-fast
       # The app's real keyring store, not the stand-in (#36): it writes throwaway
       # entries to a private gnome-keyring of its own, and is opt-in anywhere else
       # (docs/development/testing.md, "The OS keyring").

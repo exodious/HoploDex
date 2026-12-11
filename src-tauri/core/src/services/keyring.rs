@@ -11,8 +11,12 @@
 //!
 //! Inside a Flatpak the entries are kept through the Secret portal instead of
 //! the Secret Service, with the same names (011 FR-006; [`portal`]).
+//!
+//! Without the `desktop` feature the core has no store of its own: it uses the
+//! one the calling program set in `keyring-core`, and with none set the
+//! keyring is unavailable.
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub mod portal;
 
 use std::sync::OnceLock;
@@ -66,7 +70,7 @@ enum Backend {
     },
     /// Inside a Flatpak: the Secret portal's store, never the Secret Service
     /// (011 FR-006).
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
     Portal(portal::Store),
 }
 
@@ -80,7 +84,7 @@ impl Keyring {
     /// (011 FR-006); anywhere else [`system`](Self::system). An E2E build with
     /// the in-memory keyring keeps it whatever `reach` says.
     pub fn for_reach(reach: &Reach) -> Self {
-        #[cfg(target_os = "linux")]
+        #[cfg(all(target_os = "linux", feature = "desktop"))]
         if reach.is_flatpak() && !cfg!(mock_keyring) {
             return match portal::default_keyring_file() {
                 Some(file) => Self::portal(file, std::sync::Arc::new(portal::DesktopPortal)),
@@ -97,7 +101,7 @@ impl Keyring {
     /// The Secret portal's store over the keyring file `file`, asking `secret`
     /// for the app's secret. [`for_reach`](Self::for_reach) is the way in the
     /// app; a test gives its own file and secret.
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
     pub fn portal(
         file: std::path::PathBuf,
         secret: std::sync::Arc<dyn portal::SecretPortal>,
@@ -146,7 +150,7 @@ impl Keyring {
             },
             // Never by reading an entry: that asks the portal for the app's
             // secret, which makes it on the first call and may prompt.
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", feature = "desktop"))]
             Backend::Portal(store) => store.is_available(),
         })
     }
@@ -205,7 +209,7 @@ impl Keyring {
         debug_assert!(user.starts_with(USER_PREFIX));
         match &self.backend {
             Backend::Off => Err(KeyringError::NoDefaultStore),
-            #[cfg(target_os = "linux")]
+            #[cfg(all(target_os = "linux", feature = "desktop"))]
             Backend::Portal(store) => {
                 keyring_core::api::CredentialStoreApi::build(store, SERVICE, user, None)
             }
@@ -228,7 +232,12 @@ fn user_for(database_id: &str) -> String {
     format!("{USER_PREFIX}{database_id}")
 }
 
-#[cfg(not(mock_keyring))]
+#[cfg(all(not(mock_keyring), not(feature = "desktop")))]
+fn system_entry(user: &str) -> Result<Entry, KeyringError> {
+    Entry::new(SERVICE, user)
+}
+
+#[cfg(all(not(mock_keyring), feature = "desktop"))]
 fn system_entry(user: &str) -> Result<Entry, KeyringError> {
     // The first call makes the OS store the default one.
     ::keyring::Entry::new(SERVICE, user).map(|entry| entry.inner)

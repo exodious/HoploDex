@@ -88,7 +88,8 @@ attachment storage, secure delete,
   one chosen here earlier and brought back by a restore still is; choosing
   the default forgets none),
 - `keyring` (saved passphrases: every `Entry` is keyring-core's; outside a
-  Flatpak the `keyring` crate's OS store, and inside one (011)
+  Flatpak the `keyring` crate's OS store (without the core's `desktop` feature,
+  whatever store the calling program set in `keyring-core`), and inside one (011)
   `keyring/portal.rs`'s `Store`, a keyring-core store over oo7's file keyring at
   `$XDG_DATA_HOME/keyrings/default.keyring` keyed by the Secret portal's per-app
   secret, chosen by `Keyring::for_reach(&Reach)`; never the Secret Service and
