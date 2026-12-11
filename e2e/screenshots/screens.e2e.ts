@@ -23,7 +23,10 @@ import {
   toggle,
 } from "../support/ui";
 import {
+  addFirearm,
   chooseMenuItem,
+  createDatabase,
+  dropFiles,
   confirmTakeOver,
   invokeCommand,
   requestQuit,
@@ -2166,6 +2169,41 @@ describe("Screenshots: the import report with policy rows", () => {
       await shot(`105-import-report-policies-${theme.toLowerCase()}`, { fullPage: true });
     }
     await closeDialog();
+    await chooseTheme("Light");
+  });
+});
+
+// 040: a database that hasn't said how it stores photos. The seeded ones have,
+// so it needs a new one: Database settings with nothing chosen, and the
+// question the first dropped photo asks. Canceled, so nothing is added.
+describe("Screenshots: how photos are stored", () => {
+  it("Database settings unanswered, and the question before the first photo", async () => {
+    await switchDatabase();
+    await createDatabase({ name: "New collection" });
+    await addFirearm({
+      make: "Ruger",
+      model: "10/22",
+      caliber: ".22 LR",
+      type: "Rifle",
+      serial: "NEW-1",
+    });
+    const photo = path.join(scratchDocuments(), "first-photo.jpg");
+    fs.copyFileSync(
+      path.join(repoRoot, "src-tauri", "examples", "seed-photos", "glock-19-gen3.jpg"),
+      photo,
+    );
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      const suffix = theme.toLowerCase();
+      await chooseMenuItem("button.hd-db-menu", "Database settings…");
+      await $('[role="dialog"]').waitForExist();
+      await shot(`142-settings-photos-unanswered-${suffix}`, { fullPage: true });
+      await closeDialog();
+      await dropFiles([photo]);
+      await $('[role="dialog"]').waitForExist();
+      await shot(`143-photo-storage-question-${suffix}`);
+      await closeDialog();
+    }
     await chooseTheme("Light");
   });
 });
