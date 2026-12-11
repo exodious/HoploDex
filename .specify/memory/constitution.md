@@ -1,24 +1,19 @@
 <!--
 Sync Impact Report
-Version change: 1.7.0 → 1.8.0
-Bump rationale: MINOR. Materially changed guidance on review: the rule now
-states the practice the repository's rules enforce. No principle is removed.
-Modified principles:
-  - I. Code Quality: "Every change MUST go through peer review — self-merges
-    are not permitted" becomes: every change is reviewed by the maintainer,
-    who merges each pull request, and no change reaches the main branch
-    without passing the required checks. The main branch's ruleset requires
-    no approving review, and the maintainer merges pull requests written with
-    AI assistance after the required checks and the per-PR AI security review.
+Version change: 1.8.0 → 1.9.0
+Bump rationale: MINOR. Materially expanded guidance on licensing: a stricter
+rule for the shared core library. No principle is removed or redefined.
+Modified principles: none
 Modified sections:
-  - Development Workflow & Quality Gates: "at least one peer review" becomes
-    the maintainer's review, and the Markdown-only exemption keeps that review.
-  - Governance: an amendment needs the maintainer's review before merge.
+  - Licensing: hoplodex-core's shipped dependencies are permissively licensed
+    or MPL-2.0, never GPL, LGPL or AGPL. The rule for everything else the
+    application ships is unchanged.
 Added sections: none
 Removed sections: none
 Templates requiring updates:
-  - .specify/templates/*: ✅ no change (none names peer review)
-  - docs/attack-surface.md: ✅ "peer review" becomes the maintainer's review
+  - .specify/templates/*: ✅ no change (none states the license rule)
+  - docs/development/licenses.md: ✅ describes the core's check
+  - docs/attack-surface.md: ✅ lists src-tauri/core/deny.toml
 Follow-up TODOs: none
 -->
 
@@ -164,10 +159,13 @@ checked by the license audit. This covers what the audit tools cannot see:
 C code compiled inside a dependency, the crypto library the database links or
 ships with, and bundled artwork, fonts, and data files, whose source and
 license MUST be recorded before they are added. Development-only dependencies
-that are not distributed are exempt. A license acceptable only for particular
-packages (for example, a font license for fonts shipped as separate files)
-MUST be recorded as an exception scoped to those packages, with the reason.
-Every release MUST carry the copyright and license notices that its
+that are not distributed are exempt. The shared core library, `hoplodex-core`,
+is held to a stricter rule: every dependency shipped in it MUST be permissively
+licensed (such as MIT, Apache-2.0 or BSD) or MPL-2.0, never GPL, LGPL or AGPL,
+so that it stays reusable under licenses other than GPL. A license acceptable
+only for particular packages (for example, a font license for fonts shipped as
+separate files) MUST be recorded as an exception scoped to those packages, with
+the reason. Every release MUST carry the copyright and license notices that its
 dependencies' licenses require.
 
 ## Development Workflow & Quality Gates
@@ -255,4 +253,4 @@ request MUST be checked against this constitution during review; unjustified
 complexity or violations MUST be resolved or explicitly documented before
 merge.
 
-**Version**: 1.8.0 | **Ratified**: 2026-07-20 | **Last Amended**: 2026-11-26
+**Version**: 1.9.0 | **Ratified**: 2026-07-20 | **Last Amended**: 2026-12-11

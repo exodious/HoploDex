@@ -20,15 +20,19 @@ record, with what was checked, how and when, is
 - **Rust**: `cargo deny check licenses`, under `[licenses]` in
   `src-tauri/deny.toml`. It covers every crate for every target platform and
   feature, build and proc-macro crates included.
+- **The core**: a second `cargo deny check licenses`, over `hoplodex-core`'s
+  dependency tree alone, under `src-tauri/core/deny.toml` (see
+  [The core's stricter rule](#the-cores-stricter-rule)).
 - **Notices**: `node scripts/licenses/notices.mjs --check --all-targets` builds
   the third-party notices for Linux, Windows and macOS from any machine and
   fails when one can't be made correctly. It can't read the Windows build's
   OpenSSL version; a Windows build does, from the headers named by the
   variables `libsqlite3-sys` reads (see [License notices](#license-notices)).
 
-The first two use the same allow list of GPLv3-compatible SPDX licenses
-(`ALLOWED` in `scripts/licenses/policy.mjs`, `allow` in `deny.toml`; a test
-fails when the two differ). Before adding a license, check it against the FSF's
+The npm check and the app's Rust check use the same allow list of
+GPLv3-compatible SPDX licenses (`ALLOWED` in `scripts/licenses/policy.mjs`,
+`allow` in `src-tauri/deny.toml`; a test fails when the two differ). Before
+adding a license, check it against the FSF's
 [list of GPL-compatible licenses](https://www.gnu.org/licenses/license-list.html).
 A license that's only acceptable for particular packages goes in `EXCEPTIONS`
 in `policy.mjs`, scoped to those packages or hand-recorded entries, with the
@@ -119,6 +123,19 @@ Compatible doesn't mean there's nothing to do. MIT, BSD, Apache-2.0, ISC and
 OFL all require their copyright and license notices to ship with the app. The
 minified bundle and the stripped release binary don't carry them, so every
 build produces a notices file; see [License notices](#license-notices).
+
+## The core's stricter rule
+
+`hoplodex-core` stays reusable under licenses other than GPL, so what ships in
+it must be permissively licensed or MPL-2.0, never GPL, LGPL or AGPL
+(constitution, "Licensing"). `src-tauri/core/deny.toml` allows the app's list
+without the GPL and LGPL entries, for every target and feature of the core,
+build dependencies included. A crate offering a choice passes when any one
+license offered is allowed. Its only exceptions are the core itself, which is
+GPL-3.0-only, and `sqlcipher-src`; a test holds it to those two.
+
+When this check fails, replace the dependency or ask the maintainer. A license
+the app accepts is not enough here.
 
 ## License notices
 
