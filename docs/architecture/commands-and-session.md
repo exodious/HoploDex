@@ -147,7 +147,8 @@ the connection has closed `services::file_swap` puts it in the file's place and
 overwrites the old one. For a database reached through a symlink, the file
 rewritten is the link's target (`file_swap::target_of`): the copy goes beside
 it and the link stays, as at a passphrase change and a restore of the open
-database. `rebuild:progress`
+database. The new file gets the old one's own permissions, its access list
+included (`services::file_permissions`). `rebuild:progress`
 `{ phase: copying | checking | replacing, processed, total }` drives the closing
 screen. The copy and check are the `rebuild` operation: a sleep or shutdown
 stops it, as a quit during the close does, which then waits for the close to

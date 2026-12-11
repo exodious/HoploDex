@@ -90,7 +90,7 @@ _Amended 2026-11-23: a custom `backup_location` is used only on a computer that 
 
 ## Replacing the file (passphrase change, restore)
 
-_Amended 2026-12-10: the rewrite after a delete (#417) replaces the file this way too. Behind a link all three replace the link's target, so the link stays (#420), both cases below are looked for beside the target as well, and on Unix the new file keeps the old one's permissions._
+_Amended 2026-12-10: the rewrite after a delete (#417) replaces the file this way too. Behind a link all three replace the link's target, so the link stays (#420), both cases below are looked for beside the target as well, and the new file keeps the old one's own permissions, its access list included._
 
 Temporary names in the database's folder: `.<file>.new` (the verified copy)
 and `.<file>.old` (the previous content, until securely deleted). A reader

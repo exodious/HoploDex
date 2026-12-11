@@ -108,7 +108,9 @@ attachment storage, secure delete,
 - `file_swap` (atomic file replacement; `finish_interrupted` runs before every
   open and `remove_leftovers` once the passphrase has opened it, both also
   looking beside a link's target; `replace` follows a link, so the link stays,
-  and on Unix gives the new file the old one's permissions),
+  and gives the new file the old one's permissions),
+- `file_permissions` (#420: the permission bits and ACL on Linux and macOS, the
+  DACL on Windows, carried to a file that replaces a database),
 - `rebuild` (#417: the copy-and-check rewrite a close makes after a delete, and
   the one-time `switch_in_place` to incremental reclaim;
   [the database](database.md)),
