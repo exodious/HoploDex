@@ -532,7 +532,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## key-passphrase: the database key, the passphrase and saved passphrases
 
-- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
+- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
 - **Ask:**
   - Restoring records (031): is a backup's passphrase tried first from the database's saved one (never returned,
     logged or kept) and otherwise typed only in the native dialog, wiped once the backup is open,
@@ -540,6 +540,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Are the cipher settings pinned and unchanged (`CIPHER_SETTINGS`, `src-tauri/tests/portability_test.rs`)?
   - Is every database keyed through `cipher::key` (`sqlite3_key_v2`),
     never `PRAGMA key` or `ATTACH … KEY` with the passphrase, so it never becomes SQL text?
+    The rewrite's copy after a delete (#417) is attached with no `KEY` clause (`services::rebuild::attach`):
+    does SQLCipher then key it with the open database's key and salt, never leaving it plaintext?
   - Is a passphrase typed only into the native dialog (`services::passphrase_dialog`:
     GTK, AppKit's `NSSecureTextField`, Win32 `ES_PASSWORD`), never into the page,
     and is no passphrase an argument or result of any command?
@@ -620,8 +622,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Is a deleted storage location's name and notes (029) gone from the file and the journal,
     now that `delete_storage_location` returns the space (`reclaim_freed_space`) as a record's delete does (#366;
     a location is in no search index), and a renamed one's earlier text gone from the file,
-    where `secure_delete` alone clears it
-    (the journal keeps the page as it was before any edit until a later write overwrites it, a record's edit included)?
+    where `secure_delete` alone clears it,
+    and does `journal_size_limit = 0` empty the journal at each commit (#417),
+    so it keeps no page as it was before an edit, a record's edit included?
   - Since a delete no longer rebuilds the file (#417), does the close or lock that follows one leave nothing deleted
     in it, unused space inside pages included (`src-tauri/tests/rebuild_test.rs`, which reads a plaintext twin's raw
     bytes)?
@@ -752,6 +755,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - A lock of a database with a rewrite due keeps the key in memory until the rewrite finishes
     (about 16 s for a 1.28 GB database); a sleep or shutdown stops it and clears the key
     (the owner's decision, [issue 417](https://github.com/exodious/HoploDex/issues/417)).
+  - With too little room on the database's volume for the rewrite's copy (and the close's backup, when it goes there),
+    the rewrite is skipped and stays due, so the file keeps old copies of deleted text until a later close;
+    the chooser says so (the owner's decision for [issue 417](https://github.com/exodious/HoploDex/issues/417)).
 
 ## document-copies: decrypted copies for another app (001 FR-035)
 
