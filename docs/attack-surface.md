@@ -413,6 +413,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Where it writes, does it create exclusively and follow no symlink or reparse point?
   - Is a target the web view names authorized before it is replaced or removed (#62)?
     Are only files the app created recovered or removed (#63)?
+    The one link followed on purpose is a linked database's (#417): the rewrite after a delete, and the recovery
+    before an open, work beside `file_swap::target_of`. Do they still act only on plain files of ours at
+    `.<file>.new` and `.<file>.old`, and replace only the file the close checked?
     Does a restore of the open database take only a backup carrying that database's id,
     checked by `check_backup` and again in `restore_open` before anything is copied, as the damaged restore's is?
   - Is an attached file's name, or a value the page stored in the database, ever joined to a path (#68)?
