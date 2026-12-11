@@ -18,6 +18,7 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::services::disk_space;
+#[cfg(unix)]
 use hoplodex_lib::services::file_swap;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::rebuild;
