@@ -25,6 +25,7 @@
     "allow-skip-backup",
     "allow-update-lock-settings",
     "allow-update-review-settings",
+    "allow-update-photo-settings",
     "allow-lock-database",
     "allow-get-document-opening",
     "allow-get-troubleshooting-log",

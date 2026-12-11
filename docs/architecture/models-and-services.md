@@ -169,6 +169,11 @@ attachment storage, secure delete,
   GTK's own chooser, which makes no Documents-portal grant, for all but the
   import and the export; an E2E build's `E2eChooser` answers from
   `HOPLODEX_E2E_CHOOSER`'s queue);
+- and for 040 `photo_files` (what is stored of a picked photo: it walks the JPEG
+  segments or PNG chunks, cuts a video and anything else appended that isn't a
+  still picture the file lists (a gain or depth map), blanks or drops the
+  details the database doesn't keep without re-compressing the picture, and
+  makes the smaller copy, the one path that encodes it anew);
 - and for 008 `helper/` (the confinement, Windows job object and AppContainer, framing and
   spawn/kill plumbing that `--render-helper` and `--import-helper` share; the
   memory cap is a parameter) and `import_reader/` (the import reads CSV and XLSX

@@ -97,6 +97,8 @@ mod passphrase_protection_test;
 mod pdf_preview_test;
 mod pending_changes_test;
 mod pending_resume_test;
+mod photo_rewrite_test;
+mod photo_storage_test;
 mod photo_test;
 mod physical_details_test;
 mod policy_deletion_test;

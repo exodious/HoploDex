@@ -26,6 +26,8 @@ import type { DocumentOpening } from "../media/types";
 import * as databasesService from "./databasesService";
 import { folderOf, joinPath } from "./paths";
 import { DatabaseGuideLink } from "./DatabaseGuide";
+import { PhotoStorageChoices } from "./PhotoStorageChoices";
+import { PHOTO_DETAILS, PHOTO_SIZES } from "./photoStorageOptions";
 import { ExistingBackupsDialog } from "./ExistingBackupsDialog";
 import { minutesLabel, unavailableNote } from "./settings";
 import type {
@@ -185,6 +187,8 @@ function SettingsForm({
   const [lock, setLock] = useState(status.settings.lock);
   // 023 FR-013: how old a value or a verification may get.
   const [review, setReview] = useState(status.settings.review);
+  // 040 FR-007: how added photos are stored, unanswered until chosen.
+  const [photos, setPhotos] = useState(status.settings.photos);
   // This computer's keyring is staged like the rest: nothing touches it until Save. The saved
   // state is kept here, so it reads right as soon as Save has changed it.
   const [passphraseSaved, setPassphraseSaved] = useState(status.passphraseSaved);
@@ -267,6 +271,9 @@ function SettingsForm({
     let settings = await databasesService.updateLockSettings(scope, lockInput());
     if (changes.valueMonths || changes.verificationMonths) {
       settings = await databasesService.updateReviewSettings(scope, review);
+    }
+    if (changes.photoSize || changes.photoDetails) {
+      settings = await databasesService.updatePhotoSettings(scope, photos);
     }
     const outcome = backupsSaved.existingBackups;
     if (outcome?.action === "move" && outcome.leftBehind) {
@@ -414,6 +421,8 @@ function SettingsForm({
     onScreenLock: lock.onScreenLock !== savedLock.onScreenLock,
     valueMonths: review.valueMonths !== status.settings.review.valueMonths,
     verificationMonths: review.verificationMonths !== status.settings.review.verificationMonths,
+    photoSize: photos.size !== status.settings.photos.size,
+    photoDetails: photos.details !== status.settings.photos.details,
   };
   const settingsDirty = Object.values(changes).some(Boolean);
   const dirty = settingsDirty || passphraseChoice !== null;
@@ -455,6 +464,17 @@ function SettingsForm({
           ...current,
           verificationMonths: savedReview.verificationMonths,
         })),
+    ),
+  };
+  const savedPhotos = status.settings.photos;
+  const savedLabel = (options: { value: string; label: string }[], value: string | null) =>
+    options.find((option) => option.value === value)?.label ?? "Not chosen yet";
+  const photoChanges = {
+    size: changeFor("photoSize", savedLabel(PHOTO_SIZES, savedPhotos.size), () =>
+      setPhotos((current) => ({ ...current, size: savedPhotos.size })),
+    ),
+    details: changeFor("photoDetails", savedLabel(PHOTO_DETAILS, savedPhotos.details), () =>
+      setPhotos((current) => ({ ...current, details: savedPhotos.details })),
     ),
   };
   const locationChange = changeFor("location", saved.location.path, () => {
@@ -593,6 +613,21 @@ function SettingsForm({
             onChange={setReview}
             changes={reviewChanges}
           />
+          <fieldset className="hd-form-section hd-form-fieldset">
+            <legend className="hd-form-subgroup__title">Photos</legend>
+            <PhotoStorageChoices
+              value={photos}
+              onChange={setPhotos}
+              disabled={saving}
+              changes={photoChanges}
+              markUnchosen
+            />
+            <p className="hd-field__hint">
+              {savedPhotos.size && savedPhotos.details
+                ? "Applies to photos added from now on. Photos already stored aren’t changed."
+                : "Choose here, or HoploDex asks when you add the next photo."}
+            </p>
+          </fieldset>
           <DocumentsSection />
           <ThisComputer
             status={status}

@@ -38,6 +38,7 @@ const status = {
     },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
     review: { valueMonths: 12, verificationMonths: 12 },
+    photos: { size: "full", details: "keep" },
   },
   pendingChanges: null,
   notes: {

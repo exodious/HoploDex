@@ -632,6 +632,10 @@
   border-color: var(--danger);
 }
 
+.hd-choices--unchosen .hd-choice__face {
+  border-style: dashed;
+}
+
 .hd-choice:hover .hd-choice__face {
   border-color: var(--ink-2);
 }

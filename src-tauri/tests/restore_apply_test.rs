@@ -35,6 +35,7 @@ fn add_photo(world: &World, firearm: i64, name: &str) {
     world
         .session
         .write(world.id(), |conn| {
+            support::answer_photo_storage(conn);
             photos::add_photo(conn, RecordRef::Firearm(firearm), &support::sample_png_bytes(), name)
         })
         .unwrap();

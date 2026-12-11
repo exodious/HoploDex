@@ -399,6 +399,13 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // Released steps go here, each with the change it makes to the rows
         // (0001 to 0003 are what the fixtures were made with).
         //
+        // 040 FR-008: the settings gain both photo answers, unanswered.
+        step if step.ends_with("_photo_storage") => {
+            for row in expected.tables.get_mut("collection_settings").unwrap() {
+                row.insert("photo_size".into(), Cell::Null);
+                row.insert("photo_details".into(), Cell::Null);
+            }
+        }
         // 019 FR-008, 019 research.md §2: the rebuild of `document_attachments`
         // gives every document a `policy_id`, NULL, and changes nothing else.
         "0004_policy_documents" => {
@@ -686,6 +693,36 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
         policy_search_index_finds_every_policy(&world, &before, release);
         // 027 US2-2: every recorded Acquired from value is found by search.
         acquisition_index_finds_every_source(&world, &before, release);
+    }
+}
+
+/// 040 FR-008: a database from an earlier release asks both photo questions at the
+/// next photo, and its photos are as they were.
+#[test]
+fn a_stored_release_gains_unanswered_photo_settings() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let world = World::new();
+        let path = world.copy_of(release);
+        let before = picture(&raw_connection(&path, release.passphrase));
+        let id = awaiting_id(&world.open(&path, release).unwrap_err());
+        databases::upgrade_database(&world.session, &world.machine, id, None).unwrap();
+
+        let answers: (Option<String>, Option<String>) = world
+            .session
+            .inspect(world.session.current_id(), |open| {
+                open.conn
+                    .query_row(
+                        "SELECT photo_size, photo_details FROM collection_settings",
+                        [],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .map_err(CommandError::from_db)
+            })
+            .unwrap();
+        assert_eq!(answers, (None, None), "{}", release.version);
+        assert!(!before.tables["photos"].is_empty(), "the fixture has photos");
+        assert_eq!(world.open_picture().tables["photos"], before.tables["photos"]);
     }
 }
 

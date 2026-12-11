@@ -34,6 +34,7 @@ import {
   clickButton,
   chooserSays,
   confirmTakeOver,
+  answerPhotoStorage,
   createDatabase,
   dialogTitled,
   editNotes,
@@ -142,6 +143,7 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   // changes and closing from the dialog are covered below the E2E level.
   it("locks with Ctrl+L while a firearm is being edited, leaving nothing from the collection, and resumes the exact input at the next open", async () => {
     await createDatabase({ folder, name: "Locked" });
+    await answerPhotoStorage();
     await addFirearm(firearm);
     await editNotes("typed before the lock");
 

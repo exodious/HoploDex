@@ -83,6 +83,7 @@ import {
   chooseFolder,
   clickButton,
   clickEl,
+  answerPhotoStorage,
   createDatabase,
   dialogFieldError,
   dialogTitled,
@@ -535,6 +536,7 @@ describe("011 US1 - A Linux User Installs HoploDex as a Flatpak and Keeps Their 
     const photo = path.join(pictures, "range-day.jpg");
     fs.copyFileSync(path.join(SEED_PHOTOS, "glock-19-gen3.jpg"), photo);
 
+    await answerPhotoStorage();
     await openFirearm("FlatpakGlock 19");
     await dropFiles([photo]);
     await browser.waitUntil(

@@ -63,6 +63,7 @@ use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::list_sort::{ListSort, SortBy, SortDirection};
 use hoplodex_lib::commands::mounts::ops as mount_ops;
+use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::commands::review::ops as review;
 use hoplodex_lib::db::upgrade::testing::{self, PHOTOS_REBUILD};
 use hoplodex_lib::models::accessory::AccessoryInput;
@@ -2905,4 +2906,35 @@ fn a_record_of_large_photos_opens_adds_and_compares_within_the_budget() {
         let photo = photo_ops::add_photo(&db.conn, owner, &png, "fiftieth.png").unwrap();
         assert_eq!(photo.sort_order, 49);
     });
+}
+
+/// 040 SC-004: adding a 50 MP photo as a smaller copy, its location removed,
+/// the decode, resize, re-encode and thumbnail included, at 10,000 firearms.
+#[test]
+#[ignore = "release only: see docs/development/testing.md"]
+fn adding_a_50_megapixel_photo_as_a_smaller_copy_completes_within_the_action_budget() {
+    let _alone = one_at_a_time();
+    let db = seeded_firearms();
+    db.conn
+        .execute(
+            "UPDATE collection_settings SET photo_size = 'smaller', photo_details = 'remove_location'",
+            [],
+        )
+        .unwrap();
+    let firearm = RecordRef::Firearm(firearm_ids(&db.conn)[0]);
+
+    // A real photograph enlarged, so the JPEG's detail is a camera's, not noise's or flat color's.
+    let small =
+        image::load_from_memory(include_bytes!("../examples/seed-photos/glock-19-gen3.jpg"))
+            .unwrap();
+    let large = small.resize_exact(8660, 5774, image::imageops::FilterType::CatmullRom).to_rgb8();
+    let mut file = Vec::new();
+    image::codecs::jpeg::JpegEncoder::new_with_quality(&mut file, 92).encode_image(&large).unwrap();
+
+    let started = Instant::now();
+    photo_ops::add_photo(&db.conn, firearm, &file, "fifty.jpg").unwrap();
+    let elapsed = started.elapsed();
+
+    println!("040 SC-004: a {} byte, 50 MP photo added in {}ms", file.len(), elapsed.as_millis());
+    assert!(elapsed.as_millis() < 1_000, "adding a 50 MP photo took {}ms", elapsed.as_millis());
 }

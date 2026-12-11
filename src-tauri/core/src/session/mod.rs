@@ -654,6 +654,19 @@ impl SessionInner {
         self.grants().take_drop(id, path, now)
     }
 
+    /// Keeps the drops of session `id` while the user is asked how to store
+    /// photos (040 research.md §2).
+    pub fn hold_drops(&self, id: SessionId) {
+        let now = self.clock.now().timestamp();
+        self.grants().hold_drops(id, now);
+    }
+
+    /// Gives the held drops of session `id` one more lifetime.
+    pub fn renew_drops(&self, id: SessionId) {
+        let now = self.clock.now().timestamp();
+        self.grants().renew_drops(id, now);
+    }
+
     /// Holds what the user picked in a chooser Rust opened for session `id`,
     /// and returns the token the page answers with.
     pub fn hold_pick(

@@ -419,6 +419,15 @@ pub fn seed_review_dates(conn: &Connection) {
 
 /// `pub` so `tests/human_seed_coverage_test.rs` can run it.
 pub fn seed(conn: &Connection, extra: usize, mode: Images) {
+    // 040 FR-008: full size with every detail, so seeded photos are stored as
+    // their files are.
+    must(
+        conn.execute(
+            "UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'",
+            [],
+        ),
+        "how the database stores photos",
+    );
     let places = seed_locations(conn);
     let policies = seed_policies(conn, &places);
     // 019 FR-013: the Collector Schedule's own paperwork, on its page.

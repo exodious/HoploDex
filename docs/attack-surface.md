@@ -166,6 +166,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `restore_value_date` (036), `confirm_value`'s Undo, change only `value_updated_on` of one record in the open database,
     check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
     so a compromised page can do no more with it than with the form?
+    Does `update_photo_settings` (040) take only the two answers, each one of its enum's values or absent,
+    and can the web view add a photo while either is unset (`add_photo` and `add_photo_from_path` refuse
+    with `PHOTO_STORAGE_UNDECIDED`)? It can set them, as it can the other settings.
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?
   - Do the storage location commands (029) check every argument in Rust:
@@ -309,7 +312,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## paths: filesystem locations from the web view
 
-- **Code:** `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/import_export.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/file_swap.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/attachments.rs`; `src-tauri/core/src/services/machine_settings.rs` (`listed_entry`, `may_be_page_named`); `src-tauri/core/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/core/src/session/grants.rs`; `src-tauri/core/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/core/src/services/chooser.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/core/src/services/consent.rs` (`ConsentRequest::NetworkExport`); `src-tauri/src/services/consent.rs` (`DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/core/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`; `src-tauri/tests/page_paths_test.rs`
+- **Code:** `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/import_export.rs`; `src-tauri/src/commands/import_export.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/src/commands/documents.rs`; `src-tauri/core/src/services/scratch.rs`; `src-tauri/core/src/services/file_swap.rs`; `src-tauri/core/src/services/backups.rs`; `src-tauri/core/src/services/attachments.rs`; `src-tauri/core/src/services/machine_settings.rs` (`listed_entry`, `may_be_page_named`); `src-tauri/core/src/services/sandbox.rs`; `src-tauri/src/app_dirs.rs`; `src-tauri/core/src/session/grants.rs`; `src-tauri/core/src/session/mod.rs` (`record_drop`, `take_drop`, `hold_drops`, `renew_drops`, `hold_pick`, `take_pick`, `take_pick_at`, `put_back_pick`, `is_awaiting`, `forget_open`); `src-tauri/core/src/services/chooser.rs`; `src-tauri/src/services/chooser.rs`; `src-tauri/core/src/services/consent.rs` (`ConsentRequest::NetworkExport`); `src-tauri/src/services/consent.rs` (`DialogConsent`); `src-tauri/src/drops/**`; `src-tauri/src/main.rs` (`drops::register`, `drops::refuse_app_drags`); `src-tauri/examples/drop_check.rs`; `src-tauri/examples/app_drop_check.rs`; `src-tauri/examples/drag_source.swift`; `src-tauri/examples/drag_source.ps1`; `src-tauri/examples/explorer_source.ps1`; `scripts/drop-check.sh`; `scripts/macos/drop-check.sh`; `scripts/windows/drop-check.ps1`; `src/features/media/useFileDrop.ts`; `src/features/import-export/ImportDialog.tsx`; `src/features/import-export/ImportDatabaseList.tsx`; `src/features/import-export/ImportSelection.tsx`; `src/features/import-export/ImportPolicies.tsx`; `src/features/import-export/importDatabaseService.ts`; `src/features/import-export/ExportDialog.tsx`; `src/features/import-export/BlankSpreadsheetDialog.tsx`; `src/features/import-export/ChosenPathField.tsx`; `src/features/databases/CreateDatabaseDialog.tsx`; `src/features/databases/DatabaseSettingsDialog.tsx`; `src/features/databases/UpgradeDialogs.tsx`; `src/features/databases/DatabaseChooser.tsx`; `src-tauri/core/src/services/disk_space.rs` (`is_on_network`); `src-tauri/tests/chosen_paths_test.rs`; `src-tauri/tests/page_paths_test.rs`
 - **Ask:**
   - Does "Choose a database file…" in the Import dialog (032,
     `choose_import_database_file`) open the OS's chooser from Rust
@@ -330,7 +333,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and is a pick of another session or kind refused?
   - `add_photo_from_path` and `add_document_from_path` read only a path the main web view's native `DragDrop` event
     (`on_webview_event`, `drops::record`) recorded in `session::grants` for the open session,
-    at most two minutes before, once;
+    at most two minutes before, once (an add refused for an unanswered photo question holds every drop then fresh
+    in the session, a document's included, and the `update_photo_settings` that completes both answers renews
+    the held ones for two more minutes, once, 040; can any other call renew or keep one usable?);
     `import_collection`, `export_collection` and `save_import_template` take only tokens for what the user picked in the chooser Rust opened
     (`choose_import_files`, `choose_export_folder`), held for the session and used up by an import,
     export or saved blank spreadsheet that finishes, or by an import that fails or is stopped after saving rows;
@@ -930,7 +935,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## untrusted-images: photos
 
-- **Code:** `src-tauri/core/src/models/photo.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/core/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, or into an exported one, 031, 032, 037); `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
+- **Code:** `src-tauri/core/src/models/photo.rs`; `src-tauri/core/src/services/photo_files.rs` (040: rewrites a picked JPEG or PNG and makes smaller copies); `src/features/databases/PhotoStorageChoices.tsx` (040); `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/core/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, or into an exported one, 031, 032, 037); `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
 - **Ask:**
   - JPEG and PNG are decoded in the app's own process, unconfined (`models/photo.rs`,
     and `image` in `src-tauri/core/Cargo.toml`), with the `image` crate's 512 MiB budget for the decoded pixels,
@@ -953,6 +958,15 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Can zune-jpeg read `baseline_copy`'s copy, or a JPEG of 64 megapixels or fewer, other than as that walk does,
     and allocate planes past the budget?
     Should decoding move into the render helper as TIFF did?
+  - Before it is stored, a picked photo is rewritten in the app's own process (040, `services/photo_files.rs`):
+    its JPEG segments or PNG chunks are walked, EXIF, XMP, IPTC and Photoshop blocks are read for the location,
+    compressed PNG text is inflated, and a video, or anything else appended that isn't a listed still picture, is cut.
+    Is every length and offset a checked slice, every loop and recursion bounded (IFD chains, MPF entries,
+    XML depth, inflated size, 1 MiB for all of one PNG's compressed text, camera data's values at twice its length), and can any input make it read past a segment, run without end or allocate
+    without bound? Is location that is announced but can't be followed a refusal, never stored as picked,
+    and can a location or a video be hidden where the walk doesn't look
+    (a second block, extended XMP, text chunks, bytes after the picture)?
+    Is the smaller copy decoded only through the caps below, and does it carry only what the setting keeps?
   - Originals are shown in the main web view, which holds IPC.
     Is the type checked by content, not by name?
   - Does a list of photos, or a thumbnail, read no original (`PhotoSummary::COLUMNS`), so only the photo viewer,
@@ -962,7 +976,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `get_photo_original` read a stored original's header and refuse one over `MAX_PHOTO_PIXELS` (134,217,728,
     512 MiB at 4 bytes a pixel in the web view), or one it can't read,
     before any of it leaves the backend (`check_shown`, which takes a JPEG's size from `jpeg_frame`)?
-  - Is every stored thumbnail one HoploDex made (`generate_thumbnail`, at most `THUMBNAIL_MAX_DIMENSION` a side),
+  - Is every stored thumbnail one HoploDex made (`Picture::thumbnail`, at most `THUMBNAIL_MAX_DIMENSION` a side),
     whatever photo it was made from, and does `get_photo_thumbnail` send the bytes as binary IPC,
     fetched once per photo however many browse tiles show it (`src/features/browse/FirearmThumbnail.tsx`)?
   - Beside the 50-per-owner cap (#98), is every photo and document judged against its byte cap (15 MiB,

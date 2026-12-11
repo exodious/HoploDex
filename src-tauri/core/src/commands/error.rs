@@ -1,3 +1,4 @@
+use crate::models::database::PhotoSettings;
 use std::collections::HashMap;
 use std::io;
 use std::path::Path;
@@ -122,6 +123,17 @@ impl CommandError {
             "The passphrase is incorrect, or this file is not a HoploDex database or is damaged.",
         )
         .with_details((!details.is_empty()).then_some(Value::Object(details)))
+    }
+
+    /// A photo can't be added until the database says how to store it
+    /// (040 FR-001): the answers saved so far, and whether it has photos.
+    pub fn photo_storage_undecided(settings: PhotoSettings, has_photos: bool) -> Self {
+        Self::new("PHOTO_STORAGE_UNDECIDED", "Choose how this database should store photos.")
+            .with_details(Some(json!({
+                "size": settings.size,
+                "details": settings.details,
+                "hasPhotos": has_photos,
+            })))
     }
 
     /// The passphrase dialog was canceled, or the system took it down,

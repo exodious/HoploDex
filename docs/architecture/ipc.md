@@ -17,6 +17,9 @@ recognizes via `CommandError::from_io`; the session adds the database's path
 with `located_at`; unlike `INSUFFICIENT_SPACE`, which is a pre-check's refusal
 with sizes),
 
+- and for 040's photos `PHOTO_STORAGE_UNDECIDED` (the database hasn't chosen how
+  it stores photos, so nothing was added; the page asks and sends the add again,
+  [040 contract](../../specs/040-photo-storage/contracts/tauri-commands.md)),
 - and for 007's preview `PREVIEW_UNSUPPORTED`, `PDF_PREVIEW_UNAVAILABLE`,
   `PREVIEW_DAMAGED`, `PREVIEW_FAILED`, `PREVIEW_PAGE_FAILED`, `PREVIEW_CLOSED`
   and `NO_APP_FOR_DOCUMENT`,

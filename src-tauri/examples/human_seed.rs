@@ -326,7 +326,22 @@ pub fn seed_sandbox_with(
         db::create_database(&paths.shared, &passphrase(), &identity),
         "creating the shared database",
     );
+    // 040 FR-008: its first photos are added full size; the answers it is left
+    // with differ from the main database's.
+    must(
+        shared.execute_batch(
+            "UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'",
+        ),
+        "how the shared database stores photos",
+    );
     let shared_records = seed_shared(&shared);
+    must(
+        shared.execute_batch(
+            "UPDATE collection_settings SET photo_size = 'smaller',
+                                            photo_details = 'remove_location'",
+        ),
+        "the shared database's photo answers",
+    );
     must(
         shared.execute_batch(
             "UPDATE collection_settings SET backups_enabled = 0, idle_lock_enabled = 0,
@@ -403,6 +418,16 @@ pub fn seed_sandbox_with(
         ),
     ];
     for (made_at, kind) in backups_made {
+        // 040 FR-008: the newest backup holds the answers neither database does.
+        if matches!(kind, BackupKind::BeforeUpgrade { .. }) {
+            must(
+                main.execute(
+                    "UPDATE collection_settings SET photo_size = 'smaller', photo_details = 'remove'",
+                    [],
+                ),
+                "the newest backup's photo answers",
+            );
+        }
         must(
             backups::make_backup(
                 &machine,
@@ -424,6 +449,13 @@ pub fn seed_sandbox_with(
             "a backup of the main database",
         );
     }
+    must(
+        main.execute(
+            "UPDATE collection_settings SET photo_size = 'full', photo_details = 'keep'",
+            [],
+        ),
+        "the main database's photo answers",
+    );
     must(
         main.execute(
             "UPDATE app_state SET disk_encryption_note_dismissed = 1, changes_waiting = 0,

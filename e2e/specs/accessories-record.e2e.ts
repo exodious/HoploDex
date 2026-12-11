@@ -3,6 +3,7 @@ import {
   $$,
   attachFile,
   clickButton,
+  answerPhotoStorage,
   createDatabase,
   expect,
   fill,
@@ -63,6 +64,7 @@ describe("006 US1 - Record an Accessory (was us12-accessories-record)", () => {
   });
   before(async () => {
     await createDatabase();
+    await answerPhotoStorage();
   });
 
   it("adds an Optic, schedules it under a policy below its value, adds a photo and edits it, from the keyboard (006 SC-001, US1-1, US1-8)", async () => {

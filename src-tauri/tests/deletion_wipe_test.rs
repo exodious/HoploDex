@@ -39,9 +39,26 @@ fn marker_document() -> Vec<u8> {
 /// A real PNG (so the thumbnail generator accepts it) with the marker
 /// appended after its final chunk, where decoders ignore it.
 fn marker_png() -> Vec<u8> {
-    let mut bytes = sample_png_bytes();
-    bytes.extend(marker_blob());
-    bytes
+    let bytes = sample_png_bytes();
+    // A private chunk before IEND (the last 12 bytes): what follows a
+    // picture's end is not stored (040 FR-010).
+    let body = [b"maRk".as_slice(), &marker_blob()].concat();
+    let mut crc = u32::MAX;
+    for &byte in &body {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0_u32.wrapping_sub(crc & 1));
+        }
+    }
+    let end = bytes.len() - 12;
+    [
+        &bytes[..end],
+        &(body.len() as u32 - 4).to_be_bytes(),
+        &body,
+        &(!crc).to_be_bytes(),
+        &bytes[end..],
+    ]
+    .concat()
 }
 
 fn count_marker(bytes: &[u8]) -> usize {

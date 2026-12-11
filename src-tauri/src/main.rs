@@ -758,6 +758,7 @@ fn main() {
             hoplodex_lib::commands::databases::skip_backup,
             hoplodex_lib::commands::databases::update_lock_settings,
             hoplodex_lib::commands::databases::update_review_settings,
+            hoplodex_lib::commands::databases::update_photo_settings,
             hoplodex_lib::commands::databases::lock_database,
             hoplodex_lib::commands::databases::get_document_opening,
             hoplodex_lib::commands::databases::set_document_opening,

@@ -125,6 +125,13 @@ export interface CollectionSettings {
   lock: { idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean };
   /** 023 FR-013: how old a value or a verification may get, in months. */
   review: ReviewPeriods;
+  photos: PhotoSettings;
+}
+
+/** How added photos are stored (040 FR-008): `null` until chosen. */
+export interface PhotoSettings {
+  size: "full" | "smaller" | null;
+  details: "keep" | "removeLocation" | "remove" | null;
 }
 
 export interface PendingSummary {

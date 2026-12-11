@@ -21,6 +21,7 @@ pub mod machine_settings;
 pub mod mounts;
 pub mod passphrase;
 pub mod passphrase_dialog;
+pub mod photo_files;
 pub mod preview;
 pub mod rebuild;
 pub mod record_id;

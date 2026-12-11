@@ -448,6 +448,7 @@ impl World {
                     &serde_json::from_value(accessory.clone()).unwrap(),
                     None,
                 )?;
+                support::answer_photo_storage(conn);
                 photos::add_photo(
                     conn,
                     RecordRef::Accessory(scope.id),

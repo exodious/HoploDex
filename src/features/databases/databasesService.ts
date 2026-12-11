@@ -11,6 +11,7 @@ import type {
   BackupSettingsSaved,
   ChooserState,
   CollectionSettings,
+  PhotoSettings,
   CountProgress,
   CreateDatabaseInput,
   DatabaseStatus,
@@ -137,6 +138,15 @@ export function updateReviewSettings(
   input: ReviewPeriods,
 ): Promise<CollectionSettings> {
   return scope.invoke<CollectionSettings>("update_review_settings", { ...input });
+}
+
+/** Saves how added photos are stored (040 FR-008); `null` leaves that answer
+ * as it is. */
+export function updatePhotoSettings(
+  scope: SessionScope,
+  input: PhotoSettings,
+): Promise<CollectionSettings> {
+  return scope.invoke<CollectionSettings>("update_photo_settings", { ...input });
 }
 
 /** Notices came for a chooser already showing, such as the operation a

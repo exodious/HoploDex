@@ -16,6 +16,7 @@ pub mod ops {
     use crate::commands::CommandError;
     use crate::commands::backups::ops::delete_backups_in;
     use crate::commands::documents::ops::IdlePause;
+    use crate::commands::photos::ops::require_photo_answers;
     use crate::db;
     use crate::models::database::DocumentOpeningChanged;
     use crate::models::database::{
@@ -28,6 +29,7 @@ pub mod ops {
         UnavailableReason, validate_backup_settings_input, validate_create_database_input,
         validate_create_location, validate_lock_settings_input, validate_review_settings_input,
     };
+    use crate::models::database::{PhotoDetails, PhotoSettings, PhotoSettingsInput, PhotoSize};
     use crate::models::document_opening::DocumentOpening;
     use crate::services::backups::{self, LocationProblem, MoveJob};
     use crate::services::consent::display_name;
@@ -918,7 +920,7 @@ pub mod ops {
             .query_row(
                 "SELECT backups_enabled, backup_keep_count, backup_location, idle_lock_enabled,
                     idle_lock_minutes, lock_on_screen_lock, value_review_months,
-                    verification_review_months
+                    verification_review_months, photo_size, photo_details
              FROM collection_settings",
                 [],
                 |row| {
@@ -956,6 +958,7 @@ pub mod ops {
                             value_months: row.get(6)?,
                             verification_months: row.get(7)?,
                         },
+                        photos: PhotoSettings::from_stored(row.get(8)?, row.get(9)?),
                     })
                 },
             )
@@ -1340,6 +1343,34 @@ pub mod ops {
             .map(|_| ())
             .map_err(CommandError::from_db)
         })?;
+        session.inspect(id, |open| collection_settings(machine, open, session.reach()))
+    }
+
+    /// Saves how added photos are stored (040 FR-008), a change to the
+    /// collection. An answer that is `None` stays as it is.
+    pub fn update_photo_settings(
+        session: &Session,
+        id: SessionId,
+        machine: &MachineSettings,
+        input: &PhotoSettingsInput,
+    ) -> Result<CollectionSettings, CommandError> {
+        let answered = session.write(id, |conn| {
+            let undecided = require_photo_answers(conn).is_err();
+            conn.execute(
+                "UPDATE collection_settings
+                 SET photo_size = COALESCE(?1, photo_size),
+                     photo_details = COALESCE(?2, photo_details)",
+                rusqlite::params![
+                    input.size.map(PhotoSize::stored),
+                    input.details.map(PhotoDetails::stored)
+                ],
+            )
+            .map_err(CommandError::from_db)?;
+            Ok(undecided && require_photo_answers(conn).is_ok())
+        })?;
+        if answered {
+            session.renew_drops(id);
+        }
         session.inspect(id, |open| collection_settings(machine, open, session.reach()))
     }
 

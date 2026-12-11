@@ -2,7 +2,8 @@ use std::borrow::Cow;
 use std::io::Cursor;
 
 use image::codecs::jpeg::JpegEncoder;
-use image::{ImageError, ImageReader, Limits};
+use image::metadata::Orientation;
+use image::{DynamicImage, ImageDecoder, ImageError, ImageReader, Limits};
 use rusqlite::Row;
 use serde::Serialize;
 
@@ -58,11 +59,37 @@ const MAX_PLANAR_JPEG_PIXELS: u64 = 64 * 1024 * 1024;
 /// cost a pass, and zune-jpeg caps them for a progressive one only.
 pub(crate) const MAX_JPEG_SCANS: usize = 100;
 
-/// Decodes `original_bytes` and re-encodes a small JPEG thumbnail capped at
-/// `THUMBNAIL_MAX_DIMENSION` on its longest side, generated once at insert
-/// time (001 research.md §4) rather than on every browse render. `name`
-/// names the photo in a refusal, as `photo_type`'s does.
+/// A decoded photo as the file holds it, how its camera data says to turn it,
+/// and its colour profile.
+pub struct Picture {
+    pub image: DynamicImage,
+    pub orientation: Orientation,
+    pub icc: Option<Vec<u8>>,
+}
+
+impl Picture {
+    /// A small JPEG capped at `THUMBNAIL_MAX_DIMENSION` on its longest side,
+    /// upright (040 FR-021), generated once at insert time (001 research.md §4)
+    /// rather than on every browse render.
+    pub fn thumbnail(&self) -> Result<Vec<u8>, CommandError> {
+        let mut thumbnail = self.image.thumbnail(THUMBNAIL_MAX_DIMENSION, THUMBNAIL_MAX_DIMENSION);
+        thumbnail.apply_orientation(self.orientation);
+        let mut bytes = Vec::new();
+        JpegEncoder::new_with_quality(&mut bytes, 80)
+            .encode_image(&thumbnail)
+            .map_err(|_| CommandError::new("INTERNAL_ERROR", "Failed to generate a thumbnail."))?;
+        Ok(bytes)
+    }
+}
+
+/// [`Picture::thumbnail`] of `original_bytes`.
 pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, CommandError> {
+    decode_picture(name, original_bytes)?.thumbnail()
+}
+
+/// Decodes `original_bytes` within HoploDex's limits. `name` names the photo in
+/// a refusal, as `photo_type`'s does.
+pub fn decode_picture(name: &str, original_bytes: &[u8]) -> Result<Picture, CommandError> {
     let reader = |bytes| {
         ImageReader::new(Cursor::new(bytes))
             .with_guessed_format()
@@ -88,7 +115,15 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     let copy;
     // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
     // the same frame.
-    let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
+    let ((width, height), icc, orientation) = {
+        let mut header = reader(bytes)?.into_decoder().map_err(decode_failed)?;
+        (
+            header.dimensions(),
+            header.icc_profile().ok().flatten(),
+            // Unreadable camera data leaves the picture as it is.
+            header.orientation().unwrap_or(Orientation::NoTransforms),
+        )
+    };
     // A JPEG is refused unless the frame zune-jpeg reads is the one a strict
     // walk of its segments finds, which is also the one the page's decoder
     // reads, so the limits below judge the frame that is shown.
@@ -111,22 +146,20 @@ pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, 
     limits.max_image_width = Some(MAX_PHOTO_SIDE);
     limits.max_image_height = Some(MAX_PHOTO_SIDE);
     let mut reader = reader(bytes)?;
-    reader.limits(limits);
-    let image = reader.decode().map_err(decode_failed)?;
-
-    let thumbnail = image.thumbnail(THUMBNAIL_MAX_DIMENSION, THUMBNAIL_MAX_DIMENSION);
-
-    let mut bytes = Vec::new();
-    JpegEncoder::new_with_quality(&mut bytes, 80)
-        .encode_image(&thumbnail)
-        .map_err(|_| CommandError::new("INTERNAL_ERROR", "Failed to generate a thumbnail."))?;
-    Ok(bytes)
+    reader.limits(limits.clone());
+    let mut decoder = reader.into_decoder().map_err(decode_failed)?;
+    // As `ImageReader::decode` does: the picture's own buffer counts toward the
+    // limit.
+    limits.reserve(decoder.total_bytes()).map_err(decode_failed)?;
+    decoder.set_limits(limits).map_err(decode_failed)?;
+    let image = DynamicImage::from_decoder(decoder).map_err(decode_failed)?;
+    Ok(Picture { image, orientation, icc })
 }
 
 /// `file` (a JPEG, or a TIFF that may hold JPEG strips) with the name of every
 /// Extended XMP segment spoiled, so that zune-jpeg skips them: 0.5 goes back
 /// over all it has kept after each marker, which a file full of them makes take
-/// minutes. No picture of it needs them, and the stored file is the original.
+/// minutes. No picture of it needs them, and what is stored is never this copy.
 /// A byte of the copy can differ where the name is no segment's, so a check of
 /// the file's structure reads the original.
 pub(crate) fn without_extended_xmp(file: &[u8]) -> Cow<'_, [u8]> {

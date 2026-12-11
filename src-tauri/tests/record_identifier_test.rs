@@ -462,6 +462,7 @@ fn identifiers(conn: &Connection) -> Vec<(String, i64, String)> {
 }
 
 fn add_photo(conn: &Connection, owner: RecordRef) -> PhotoSummary {
+    support::answer_photo_storage(conn);
     photo_ops::add_photo(conn, owner, &sample_png_bytes(), "front.png").unwrap()
 }
 

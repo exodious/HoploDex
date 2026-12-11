@@ -585,6 +585,7 @@ impl World {
                     None,
                 )?
                 .id;
+                support::answer_photo_storage(conn);
                 let photo = photos::add_photo(
                     conn,
                     RecordRef::Firearm(firearm),

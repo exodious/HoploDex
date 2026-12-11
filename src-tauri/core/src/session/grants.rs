@@ -19,7 +19,8 @@ use crate::commands::CommandError;
 
 /// How long a dropped file stays attachable. The page attaches each drop as
 /// it arrives, one file after another, so this only has to outlast a drop of
-/// many large files.
+/// many large files. A drop that waits for the photo question is renewed once
+/// by its answer (040 research.md §2).
 pub const DROP_LIFETIME: SignedDuration = SignedDuration::from_mins(2);
 
 /// The most dropped files held at once; the oldest go first. A drop of more
@@ -60,6 +61,15 @@ struct Dropped {
     session: SessionId,
     path: PathBuf,
     at: Timestamp,
+    /// Kept past its lifetime, unusable, until [`Grants::renew_drops`].
+    held: bool,
+}
+
+impl Dropped {
+    fn fresh(&self, now: Timestamp) -> bool {
+        // A clock set back counts as stale too.
+        self.at <= now && now - self.at <= DROP_LIFETIME
+    }
 }
 
 struct Picked {
@@ -96,7 +106,12 @@ impl Grants {
     /// Records the files of one drop for `session`, which is the open one.
     pub fn record_drop(&mut self, session: SessionId, paths: Vec<PathBuf>, now: Timestamp) {
         self.forget_stale(now);
-        self.drops.extend(paths.into_iter().map(|path| Dropped { session, path, at: now }));
+        self.drops.extend(paths.into_iter().map(|path| Dropped {
+            session,
+            path,
+            at: now,
+            held: false,
+        }));
         let over = self.drops.len().saturating_sub(MAX_DROPS);
         self.drops.drain(..over);
     }
@@ -109,8 +124,25 @@ impl Grants {
         now: Timestamp,
     ) -> Result<PathBuf, CommandError> {
         self.forget_stale(now);
-        let found = self.drops.iter().position(|d| d.session == session && d.path == path);
+        let found =
+            self.drops.iter().position(|d| d.session == session && d.path == path && d.fresh(now));
         found.map(|at| self.drops.remove(at).path).ok_or_else(not_dropped)
+    }
+
+    /// Keeps `session`'s fresh drops for a question the user is being asked.
+    pub fn hold_drops(&mut self, session: SessionId, now: Timestamp) {
+        self.forget_stale(now);
+        for drop in self.drops.iter_mut().filter(|d| d.session == session) {
+            drop.held = true;
+        }
+    }
+
+    /// The question is answered: each held drop gets one more lifetime.
+    pub fn renew_drops(&mut self, session: SessionId, now: Timestamp) {
+        for drop in self.drops.iter_mut().filter(|d| d.session == session && d.held) {
+            drop.at = now;
+            drop.held = false;
+        }
     }
 
     /// Holds a chooser answer for `session` under a new token.
@@ -162,12 +194,11 @@ impl Grants {
         self.picks.clear();
     }
 
-    /// Forgets the drops past their lifetime. Another session's are left to
+    /// Forgets the drops past their lifetime that aren't held. Another session's are left to
     /// [`clear`](Self::clear), so a late call from an ended session can't
     /// forget the open one's.
     fn forget_stale(&mut self, now: Timestamp) {
-        // A clock set back counts as stale too.
-        self.drops.retain(|d| d.at <= now && now - d.at <= DROP_LIFETIME);
+        self.drops.retain(|d| d.held || d.fresh(now));
     }
 }
 
@@ -206,6 +237,22 @@ mod tests {
         // A clock set back is no way to keep one.
         grants.record_drop(id(1), vec!["/a/z.pdf".into()], at(100));
         assert!(grants.take_drop(id(1), Path::new("/a/z.pdf"), at(99)).is_err());
+    }
+
+    #[test]
+    fn a_held_drop_is_renewed_once_by_the_answer() {
+        let mut grants = Grants::default();
+        let paths = vec!["/a/x.jpg".into(), "/a/y.jpg".into(), "/a/z.jpg".into()];
+        grants.record_drop(id(1), paths, at(0));
+        grants.hold_drops(id(1), at(1));
+        let limit = DROP_LIFETIME.as_secs();
+        let late = 3 * limit;
+        assert!(grants.take_drop(id(1), Path::new("/a/x.jpg"), at(late)).is_err());
+        grants.renew_drops(id(1), at(late));
+        assert!(grants.take_drop(id(1), Path::new("/a/x.jpg"), at(late + limit)).is_ok());
+        assert!(grants.take_drop(id(1), Path::new("/a/x.jpg"), at(late + limit)).is_err());
+        grants.renew_drops(id(1), at(late + limit));
+        assert!(grants.take_drop(id(1), Path::new("/a/y.jpg"), at(late + limit + 1)).is_err());
     }
 
     #[test]

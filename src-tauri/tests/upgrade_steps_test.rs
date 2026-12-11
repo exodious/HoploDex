@@ -692,6 +692,7 @@ fn rebuildable_database() -> (TempDir, std::path::PathBuf) {
         None,
     )
     .unwrap();
+    support::answer_photo_storage(&conn);
     for (owner, name) in [
         (RecordRef::Firearm(colt.id), "front.png"),
         (RecordRef::Firearm(colt.id), "back.png"),

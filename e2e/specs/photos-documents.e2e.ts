@@ -28,6 +28,7 @@ import {
   settle,
   switchDatabase,
   windowIsFullScreen,
+  chooseMenuItem,
   clickEl,
   dialogHeightWhenOpened,
   holdBack,
@@ -36,7 +37,7 @@ import {
 } from "../support/ui";
 import { openFirearm, rowThumbnail } from "../support/ui";
 import { createAccessory } from "../support/accessories";
-import { createDatabase } from "../support/ui";
+import { answerPhotoStorage, createDatabase } from "../support/ui";
 import { relaunchApp } from "../support/app";
 import { chooseRowAction, closeViewer, openDocument } from "../support/documentPreview";
 import { shot } from "../support/screenshots";
@@ -77,6 +78,7 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
   // Each spec's session starts at the chooser with no databases (wdio.conf.ts).
   before(async () => {
     await createDatabase();
+    await answerPhotoStorage();
   });
 
   // 001 US4-1 and US4-4 as one journey: the document is attached to the record
@@ -686,6 +688,7 @@ describe("021 US1 - See Which Firearms Still Need Photos", () => {
   before(async () => {
     await switchDatabase();
     await createDatabase({ name: "Photo filter" });
+    await answerPhotoStorage();
     await addFirearm({
       make: "E2EPhotoFilter",
       model: "Shot",
@@ -1089,6 +1092,7 @@ describe("030 US1 - Watch the Collection as a Slideshow", () => {
   before(async () => {
     await switchDatabase();
     await createDatabase({ name: "Slideshow" });
+    await answerPhotoStorage();
     for (const [model, serial] of [
       ["First", "SS-SERIAL-1"],
       ["Second", "SS-SERIAL-2"],
@@ -1230,5 +1234,48 @@ describe("030 US4 - Include Accessory Photos", () => {
     await photoOnScreen();
     await clickButton("Close");
     await expect($("h1=Collection")).toBeDisplayed();
+  });
+});
+
+// 040 US1: one journey. The refusals, Cancel, the batch and the settings'
+// states are Rust and Vitest (photo_storage_test.rs, PhotoStorageQuestion.test.tsx,
+// DatabaseSettingsDialog.photos.test.tsx).
+describe("040 US1 - Choose How the Database Stores Photos", () => {
+  before(async () => {
+    await switchDatabase();
+    await createDatabase({ name: "Photo storage" });
+    await addFirearm({
+      make: "E2EPhotoStorage",
+      model: "One",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "PS-1",
+    });
+  });
+
+  it("asks before the first photo, stores it with the answers and shows them in Database settings (040 US1-1, US5-3)", async () => {
+    const photo = path.join(scratchDocuments(), "first-photo.png");
+    fs.writeFileSync(photo, Buffer.from(SAMPLE_PNG_BASE64, "base64"));
+    await dropFiles([photo]);
+
+    const dialog = await $('[role="dialog"]');
+    await dialog.waitForExist({ timeout: 8000 });
+    await expect(dialog.$("h2=How should this database store photos?")).toExist();
+    await expect($(".hd-photo")).not.toExist();
+    await clickEl("span=Smaller copies");
+    await clickEl("span=Remove location only");
+    await clickButton("Add photo");
+    await $(".hd-photo").waitForExist({ timeout: 8000 });
+
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await expect($('input[type="radio"][value="smaller"]')).toBeChecked();
+    await expect($('input[type="radio"][value="removeLocation"]')).toBeChecked();
+    await clickEl("span=Keep all");
+    await clickButton("Save");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await expect($('input[type="radio"][value="keep"]')).toBeChecked();
+    await clickButton("Cancel");
   });
 });

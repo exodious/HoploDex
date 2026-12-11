@@ -3,14 +3,16 @@ use serde::Serialize;
 
 use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
+use crate::models::database::{PhotoDetails, PhotoSettings, PhotoSize};
 use crate::models::photo::{
-    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, generate_thumbnail, photo_type,
+    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, decode_picture, photo_type,
 };
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
 use crate::services::attachments::{
     read_attachment_file, require_room, require_size, require_total_room, safe_basename,
 };
+use crate::services::photo_files::{self, MAX_COPY_BYTES, MAX_COPY_SIDE};
 use crate::services::sandbox::{Need, Reach};
 use crate::session::{Session, SessionId};
 
@@ -176,24 +178,81 @@ pub mod ops {
         rows.collect::<Result<Vec<_>, _>>().map_err(CommandError::from_db)
     }
 
-    /// What [`add_photo`] makes of a photo's bytes. It takes no database, so
-    /// that [`add_photo_in_session`] decodes without holding the session.
+    /// What [`add_photo`] makes of a picked file: what is stored of it. It
+    /// takes no database, so that [`add_photo_in_session`] decodes without
+    /// holding the session.
     struct DecodedPhoto {
         filename: String,
         mime_type: &'static str,
+        bytes: Vec<u8>,
         thumbnail: Vec<u8>,
     }
 
+    /// The database's answers on how to store a photo, or
+    /// `PHOTO_STORAGE_UNDECIDED` while either isn't chosen (040 FR-001).
+    pub fn require_photo_answers(
+        conn: &Connection,
+    ) -> Result<(PhotoSize, PhotoDetails), CommandError> {
+        let (settings, has_photos) = conn
+            .query_row(
+                "SELECT photo_size, photo_details, EXISTS (SELECT 1 FROM photos)
+                 FROM collection_settings",
+                [],
+                |row| Ok((PhotoSettings::from_stored(row.get(0)?, row.get(1)?), row.get(2)?)),
+            )
+            .map_err(CommandError::from_db)?;
+        match (settings.size, settings.details) {
+            (Some(size), Some(details)) => Ok((size, details)),
+            _ => Err(CommandError::photo_storage_undecided(settings, has_photos)),
+        }
+    }
+
+    /// The name and type of a picked file. The name comes over IPC, and is only
+    /// ever a name: no path in it (issue #68; the export checks again, for rows
+    /// made before this).
+    fn name_and_type(
+        file_bytes: &[u8],
+        original_filename: &str,
+    ) -> Result<(String, &'static str), CommandError> {
+        let filename = safe_basename(original_filename, "photo");
+        let mime_type = photo_type(&filename, file_bytes)?;
+        Ok((filename, mime_type))
+    }
+
+    /// What the answers make of the file (040 FR-009 to FR-020), and its
+    /// thumbnail. Everything left out is only ever in memory (040 FR-022).
     fn decode_photo(
         file_bytes: &[u8],
         original_filename: &str,
+        (size, details): (PhotoSize, PhotoDetails),
     ) -> Result<DecodedPhoto, CommandError> {
-        // The name comes over IPC. A name is only ever a name: no path in it
-        // (issue #68; the export checks again, for rows made before this).
-        let filename = safe_basename(original_filename, "photo");
-        let mime_type = photo_type(&filename, file_bytes)?;
-        let thumbnail = generate_thumbnail(&filename, file_bytes)?;
-        Ok(DecodedPhoto { filename, mime_type, thumbnail })
+        let (filename, mut mime_type) = name_and_type(file_bytes, original_filename)?;
+        // Decoding the file as picked applies the limits to it, before
+        // anything walks it.
+        let picture = decode_picture(&filename, file_bytes)?;
+        let thumbnail = picture.thumbnail()?;
+        let still = photo_files::still(file_bytes, details).map_err(|_| {
+            CommandError::new(
+                "VALIDATION_ERROR",
+                format!(
+                    "{filename}: HoploDex couldn't remove the details saved inside this photo, \
+                     so it wasn't added."
+                ),
+            )
+        })?;
+        let mut bytes = still.bytes;
+        let over = picture.image.width().max(picture.image.height()) > MAX_COPY_SIDE
+            || still.picked_len > MAX_COPY_BYTES;
+        if size == PhotoSize::Smaller && over {
+            let copy = photo_files::smaller_copy(&bytes, picture, details).map_err(|_| {
+                CommandError::new("INTERNAL_ERROR", "Failed to make a smaller copy of the photo.")
+            })?;
+            if copy.len() < bytes.len() {
+                bytes = copy;
+                mime_type = "image/jpeg";
+            }
+        }
+        Ok(DecodedPhoto { filename, mime_type, bytes, thumbnail })
     }
 
     /// The first photo added to a record automatically becomes its
@@ -206,8 +265,10 @@ pub mod ops {
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
         admit_photo(conn, owner, file_bytes.len() as u64)?;
-        let photo = decode_photo(file_bytes, original_filename)?;
-        insert_photo(conn, owner, file_bytes, photo)
+        name_and_type(file_bytes, original_filename)?;
+        let answers = require_photo_answers(conn)?;
+        let photo = decode_photo(file_bytes, original_filename, answers)?;
+        insert_photo(conn, owner, photo)
     }
 
     /// Held through each decode of [`add_photo_in_session`], so that they run
@@ -240,10 +301,14 @@ pub mod ops {
         file_bytes: &[u8],
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
-        session.read(id, |conn| admit_photo(conn, owner, file_bytes.len() as u64))?;
+        let answers = session.read(id, |conn| {
+            admit_photo(conn, owner, file_bytes.len() as u64)?;
+            name_and_type(file_bytes, original_filename)?;
+            require_photo_answers(conn)
+        })?;
         let photo = {
             let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
-            decode_photo(file_bytes, original_filename)?
+            decode_photo(file_bytes, original_filename, answers)?
         };
         session.write(id, |conn| {
             // Again: meanwhile the record may have filled up, or gone, and its
@@ -252,18 +317,21 @@ pub mod ops {
                 return Err(no_owner(owner));
             }
             admit_photo(conn, owner, file_bytes.len() as u64)?;
-            insert_photo(conn, owner, file_bytes, photo)
+            insert_photo(conn, owner, photo)
         })
     }
 
     fn insert_photo(
         conn: &Connection,
         owner: RecordRef,
-        file_bytes: &[u8],
         photo: DecodedPhoto,
     ) -> Result<PhotoSummary, CommandError> {
-        let DecodedPhoto { filename: original_filename, mime_type, thumbnail: thumbnail_bytes } =
-            photo;
+        let DecodedPhoto {
+            filename: original_filename,
+            mime_type,
+            bytes,
+            thumbnail: thumbnail_bytes,
+        } = photo;
 
         let next_sort_order: i64 = conn
             .query_row(
@@ -287,7 +355,7 @@ pub mod ops {
                 ":uid": crate::services::record_id::generate(),
                 ":firearm_id": firearm_id,
                 ":accessory_id": accessory_id,
-                ":original_bytes": file_bytes,
+                ":original_bytes": bytes,
                 ":original_filename": original_filename,
                 ":mime_type": mime_type,
                 ":thumbnail_bytes": thumbnail_bytes,
@@ -354,6 +422,14 @@ pub mod ops {
         path: &std::path::Path,
         reach: &Reach,
     ) -> Result<PhotoSummary, CommandError> {
+        // Before the drop is taken, so that the same drop is added once the
+        // question is answered (040 research.md §2).
+        if let Err(refused) = session.read(id, |conn| require_photo_answers(conn).map(drop)) {
+            if refused.code == "PHOTO_STORAGE_UNDECIDED" {
+                session.hold_drops(id);
+            }
+            return Err(refused);
+        }
         let path = session.take_drop(id, path)?;
         let path = reach.check(&path, Need::AttachPhoto)?;
         let uid = session.read(id, |conn| owner_uid(conn, owner))?;
