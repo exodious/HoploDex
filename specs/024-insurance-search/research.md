@@ -28,6 +28,8 @@
 
 **Rationale**: FTS5 keeps a deleted row's words in its segments until they are merged (004 research.md §14), so every policy delete now leaves words to clear. Its cost, a `VACUUM`, is the one a firearm delete already pays and 019's timing already covers for a policy.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
+
 ## §5. The page
 
 **Decision**: the query is `AppShell` state, passed to `InsurancePage` as the other pages get their browse state, so it lasts while the database is open. The page fetches the matches when the debounced query or the collection's `revision` changes, keeps the matching ids with the query they answer, and filters the store's policies by them. The results line quotes that query, so it always describes the cards shown. Until the first answer for a search, typing leaves every card listed; coming back to the page with a search on lists none, so the full list doesn't flash.

@@ -44,6 +44,8 @@ The step is added to `db::MIGRATIONS`. `released.txt` gets its line when a relea
 
 _Amended by [spec 024](../024-insurance-search/research.md): the policy's own words are now in a search index, so every policy delete reclaims, with or without documents (§4)._
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
+
 ## §5 Search (owner's D3 A)
 
 **Decision**: No change. `list_firearms` and `list_accessories` map a matched document back through `firearm_id` / `accessory_id`. A policy's document has both NULL, so it can't bring up any record (FR-009). The work is a test in `fts_search_test.rs`: a policy document named with a word no record has finds nothing, in both searches, at both query lengths (FTS and the short-query `LIKE` path). The names index still takes a policy's document's name, because its triggers are table-wide, so a later search on the Insurance page (#290) can map it through `policy_id` with no schema change.
