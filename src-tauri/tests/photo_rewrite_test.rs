@@ -194,3 +194,93 @@ fn a_very_large_baseline_jpeg_is_stored_upright_with_its_profile() {
             .unwrap();
     assert!(thumbnail.height() > thumbnail.width());
 }
+
+/// A small PNG with one more chunk.
+fn png_with_chunk(kind: [u8; 4], data: &[u8]) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut encoder = png::Encoder::new(&mut out, 8, 8);
+    encoder.set_color(png::ColorType::Rgb);
+    encoder.set_depth(png::BitDepth::Eight);
+    let mut writer = encoder.write_header().unwrap();
+    writer.write_chunk(png::chunk::ChunkType(kind), data).unwrap();
+    writer.write_image_data(noise(8, 8).as_raw()).unwrap();
+    writer.finish().unwrap();
+    out
+}
+
+/// Camera data whose directory at 8, or whose location directory, has 100
+/// values that are all the same 1000 bytes.
+fn camera_data_with_shared_values(in_location_directory: bool) -> Vec<u8> {
+    let entry = |tag: u16, kind: u16, count: u32, value: u32| {
+        let mut out = [tag.to_be_bytes(), kind.to_be_bytes()].concat();
+        out.extend(count.to_be_bytes());
+        out.extend(value.to_be_bytes());
+        out
+    };
+    let mut tiff = b"MM\0*\0\0\0\x08".to_vec();
+    let mut tag = 700;
+    if in_location_directory {
+        tiff.extend([0, 1]);
+        tiff.extend(entry(0x8825, 4, 1, 26));
+        tiff.extend([0; 4]);
+        tag = 2;
+    }
+    let value = u32::try_from(tiff.len() + 2 + 100 * 12 + 4).unwrap();
+    tiff.extend(100_u16.to_be_bytes());
+    for _ in 0..100 {
+        tiff.extend(entry(tag, 1, 1000, value));
+    }
+    tiff.extend([0; 4]);
+    tiff.extend([b' '; 1000]);
+    tiff
+}
+
+/// 040 FR-024.
+#[test]
+fn camera_data_pointing_at_the_same_bytes_over_and_over_is_refused() {
+    for in_location_directory in [false, true] {
+        let file = png_with_chunk(*b"eXIf", &camera_data_with_shared_values(in_location_directory));
+        let db = TestDb::new();
+        let input = support::firearm("Glock", "19", "PR-3");
+        let owner = RecordRef::Firearm(
+            firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id,
+        );
+        db.conn
+            .execute(
+                "UPDATE collection_settings
+                 SET photo_size = 'full', photo_details = 'remove_location'",
+                [],
+            )
+            .unwrap();
+        let refused = photo_ops::add_photo(&db.conn, owner, &file, "photo.png").unwrap_err();
+        assert_eq!(
+            refused.message,
+            "photo.png: HoploDex couldn't remove the details saved inside this photo, so it wasn't added.",
+            "{in_location_directory}"
+        );
+    }
+}
+
+/// 040 FR-017, SC-002.
+#[test]
+fn content_credentials_are_removed_with_the_location() {
+    // A JUMBF box in APP11: identifier, instance, sequence, length and type.
+    let boxed = b"JP\0\x01\0\0\0\x01\0\0\0\x14jumbCREDENTIALPLACE";
+    let mut plain = Vec::new();
+    JpegEncoder::new(&mut plain).encode_image(&noise(16, 16)).unwrap();
+    let length = u16::try_from(boxed.len() + 2).unwrap().to_be_bytes();
+    let jpeg = [&plain[..2], &[0xFF, 0xEB], &length, boxed, &plain[2..]].concat();
+    let png = png_with_chunk(*b"caBX", b"CREDENTIALPLACE");
+
+    for file in [jpeg, png] {
+        assert_eq!(count(&file, b"CREDENTIALPLACE"), 1);
+        let kept = stored("full", "remove_location", &file);
+        assert_eq!(count(&kept, b"CREDENTIALPLACE"), 0);
+        assert_eq!(count(&kept, b"jumb") + count(&kept, b"caBX"), 0);
+        assert_eq!(
+            image::load_from_memory(&kept).unwrap().to_rgb8(),
+            image::load_from_memory(&file).unwrap().to_rgb8()
+        );
+        assert_eq!(stored("full", "keep", &file), file);
+    }
+}

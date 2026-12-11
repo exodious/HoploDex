@@ -27,13 +27,13 @@
 ## §4 JPEG
 
 - **Remove all**: kept are the segments that draw the picture (JFIF's APP0 without its thumbnail, the ICC profile, Adobe's APP14, the coding tables, frames and scans) and, when the picture is turned, camera data holding only the orientation.
-- **Remove location only**: blanked in place, so no offset moves: the camera data's GPS directory (its entries and the values they point to); XMP's GPS properties and its city, state, country and location properties; IPTC's content location, city, sub-location, state and country datasets. Each attached still is treated the same way. Comments and the camera maker's private data are kept.
+- **Remove location only**: blanked in place, so no offset moves: the camera data's GPS directory (its entries and the values they point to); XMP's GPS properties and its city, state, country and location properties; IPTC's content location, city, sub-location, state and country datasets. Each attached still is treated the same way. Comments and the camera maker's private data are kept. APP11 JUMBF boxes, where content credentials (C2PA) are kept, are zeroed whole without being searched, so that no offset moves.
 - **Refused**: a location that is announced but can't be followed (a directory or value outside its segment), or XMP that mentions location and can't be walked (spec FR-020).
 
 ## §5 PNG
 
 - **Remove all**: kept are the chunks that draw the picture (header, palette, image data, transparency, colour and gamma, physical size, animation) and, when turned, camera data holding only the orientation.
-- **Remove location only**: the `eXIf` chunk's GPS directory and uncompressed XMP are blanked as in §4, and the chunk's checksum redone. A compressed text chunk that holds location is removed whole; it is inflated, in memory and bounded, only to see whether it does. A hex-encoded profile in a text chunk is blanked where it sits.
+- **Remove location only**: the `eXIf` chunk's GPS directory and uncompressed XMP are blanked as in §4, and the chunk's checksum redone. A compressed text chunk that holds location is removed whole; it is inflated, in memory and bounded, only to see whether it does. A hex-encoded profile in a text chunk is blanked where it sits. The content credentials' `caBX` chunk is left out without being searched.
 - Data after the end chunk is dropped under every answer.
 - Compressed text is inflated out of one budget of 1 MiB (1,048,576 bytes) a file, so that many blocks, each a thousandth of what it inflates to, can't exhaust a low-memory machine (spec FR-023). The owner: "Use a 1 MiB total budget for compressed text in one PNG; text past it is removed." Only blocks that could hold location are searched, and only XMP and captions are read for a smaller copy.
 
@@ -61,7 +61,7 @@ Measured 2026-12-10 on the Linux dev container, a 50 MP photo stored as a smalle
 
 ## §10 Safety
 
-The module reads untrusted bytes in the app process. It runs after the owner, size (15 MiB) and type checks, uses no `unsafe`, indexes through checked slices, follows each offset only inside its segment, and visits each directory once. A structure it can't walk is refused, not copied through, when the answer requires something removed. Pixel limits and the scan cap apply before any decode, as today.
+The module reads untrusted bytes in the app process. It runs after the owner, size (15 MiB) and type checks, uses no `unsafe`, indexes through checked slices, follows each offset only inside its segment, and visits each directory once. A structure it can't walk is refused, not copied through, when the answer requires something removed. Camera data's entries can all point at the same bytes, so the values handled are budgeted at twice its length, nested blocks included, and past that the photo is refused (spec FR-024). The owner: "Use a budget of 2 times the camera data's length; past it, refuse the photo with the existing can't-be-removed-safely message." Only the first list of further pictures in a multi-picture index is read. Pixel limits and the scan cap apply before any decode, as today.
 
 ## §11 Limits
 

@@ -148,6 +148,8 @@ _Amended 2026-11-23: `path` is resolved as this computer uses the stored locatio
 
 _Amended by [spec 023](../../023-value-and-audit-dates/contracts/tauri-commands.md): `CollectionSettings` also takes `review: { valueMonths: number; verificationMonths: number }`._
 
+_Amended by [spec 040](../../040-photo-storage/contracts/tauri-commands.md#collectionsettings-amended-003-contractstauri-commandsmd): `CollectionSettings` also takes `photos: PhotoSettings`._
+
 type PendingSummary = {
   formVersion: number;  // the frontend offers Resume only for a form version it knows
   kind: "firearm" | "policy";

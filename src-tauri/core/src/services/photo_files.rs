@@ -202,6 +202,7 @@ fn mp_entries(file: &[u8], segments: &[Segment]) -> Option<(usize, Vec<MpEntry>)
                 big: order.big,
             });
         }
+        break;
     }
     Some((base, entries))
 }
@@ -362,6 +363,12 @@ fn jpeg_segment(marker: u8, parts: &[&[u8]]) -> Vec<u8> {
     out
 }
 
+/// An APP11 box of the kind content credentials (C2PA) are kept in, which can
+/// say where, and is blanked whole (040 FR-017).
+fn is_jumbf(body: &[u8]) -> bool {
+    body.starts_with(b"JP") && body.get(12..16) == Some(b"jumb")
+}
+
 /// Blanks, in the picture `jpeg`, the note that a video follows and, under
 /// "Remove location only", every location. Nothing moves.
 fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
@@ -376,7 +383,9 @@ fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
         let body = &jpeg[range.clone()];
         match segment.marker {
             0xE1 if body.starts_with(EXIF) && location => {
-                blank_tiff(&mut jpeg[range.start + EXIF.len()..range.end], 0)?;
+                let tiff = range.start + EXIF.len()..range.end;
+                let mut budget = 2 * tiff.len();
+                blank_tiff(&mut jpeg[tiff], 0, &mut budget)?;
             }
             0xE1 if body.starts_with(XMP) => {
                 blank_xmp(&mut jpeg[range.start + XMP.len()..range.end], location)?;
@@ -397,6 +406,7 @@ fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
             0xED if body.starts_with(PHOTOSHOP) && location => {
                 photoshop.push(range.start + PHOTOSHOP.len()..range.end);
             }
+            0xEB if location && is_jumbf(body) => jpeg[range].fill(0),
             _ => {}
         }
     }
@@ -407,7 +417,10 @@ fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
     for ranges in guids.values() {
         blank_split(jpeg, ranges, |packet| blank_xmp(packet, true))?;
     }
-    blank_split(jpeg, &photoshop, blank_photoshop)
+    blank_split(jpeg, &photoshop, |data| {
+        let mut budget = 2 * data.len();
+        blank_photoshop(data, &mut budget)
+    })
 }
 
 /// Runs `blank` over the bytes of `ranges` put together, and puts them back.
@@ -501,8 +514,10 @@ struct Entry {
 
 /// Blanks every location in camera data: the GPS directory, with the values it
 /// points to, XMP and IPTC kept in a tag, and the embedded preview's own.
-/// `depth` is how many previews deep this is.
-fn blank_tiff(tiff: &mut [u8], depth: u8) -> Result<()> {
+/// `depth` is how many previews deep this is. `budget` is what may still be
+/// read of values, which a crafted file can point at the same bytes over and
+/// over: twice the length of the camera data (040 FR-024).
+fn blank_tiff(tiff: &mut [u8], depth: u8, budget: &mut usize) -> Result<()> {
     let order = Order::of(tiff).ok_or(Unremovable)?;
     let first = order.u32(tiff, 4).ok_or(Unremovable)?;
     let mut directories = vec![first];
@@ -525,18 +540,19 @@ fn blank_tiff(tiff: &mut [u8], depth: u8) -> Result<()> {
             match entry.tag {
                 0x8825 => {
                     let at = order.u32(tiff, entry.at + 8).ok_or(Unremovable)?;
-                    blank_gps(tiff, order, at)?;
+                    blank_gps(tiff, order, at, budget)?;
                 }
                 0x8769 => directories.extend(order.u32(tiff, entry.at + 8)),
                 0x0201 => preview.0 = order.u32(tiff, entry.at + 8),
                 0x0202 => preview.1 = order.u32(tiff, entry.at + 8),
                 700 | 33723 | 34377 => {
                     let value = order.value(tiff, entry).ok_or(Unremovable)?;
+                    spend(budget, value.len())?;
                     let value = &mut tiff[value];
                     match entry.tag {
                         700 => blank_xmp(value, true)?,
                         33723 => blank_iptc(value)?,
-                        _ => blank_photoshop(value)?,
+                        _ => blank_photoshop(value, budget)?,
                     }
                 }
                 _ => {}
@@ -551,24 +567,33 @@ fn blank_tiff(tiff: &mut [u8], depth: u8) -> Result<()> {
         for segment in jpeg_walk(preview).0 {
             let range = segment.body();
             if segment.marker == 0xE1 && preview[range.clone()].starts_with(EXIF) {
-                blank_tiff(&mut preview[range.start + EXIF.len()..range.end], 1)?;
+                blank_tiff(&mut preview[range.start + EXIF.len()..range.end], 1, budget)?;
             } else if segment.marker == 0xE1 && preview[range.clone()].starts_with(XMP) {
                 blank_xmp(&mut preview[range.start + XMP.len()..range.end], true)?;
+            } else if segment.marker == 0xEB && is_jumbf(&preview[range.clone()]) {
+                preview[range].fill(0);
             }
         }
     }
     Ok(())
 }
 
+fn spend(budget: &mut usize, bytes: usize) -> Result<()> {
+    *budget = budget.checked_sub(bytes).ok_or(Unremovable)?;
+    Ok(())
+}
+
 /// Empties the GPS directory at `ifd`: zeros over it and its values.
-fn blank_gps(tiff: &mut [u8], order: Order, ifd: usize) -> Result<()> {
+fn blank_gps(tiff: &mut [u8], order: Order, ifd: usize, budget: &mut usize) -> Result<()> {
     if ifd == 0 {
         return Ok(());
     }
     let entries = order.entries(tiff, ifd).ok_or(Unremovable)?;
     let mut ranges = Vec::new();
     for entry in &entries {
-        ranges.push(order.value(tiff, entry).ok_or(Unremovable)?);
+        let value = order.value(tiff, entry).ok_or(Unremovable)?;
+        spend(budget, value.len())?;
+        ranges.push(value);
     }
     let end = ifd + 2 + entries.len() * 12;
     ranges.push(ifd..(end + 4).min(tiff.len()));
@@ -609,7 +634,7 @@ fn blank_iptc(data: &mut [u8]) -> Result<()> {
 }
 
 /// Blanks location in Photoshop's image resources: IPTC, camera data and XMP.
-fn blank_photoshop(data: &mut [u8]) -> Result<()> {
+fn blank_photoshop(data: &mut [u8], budget: &mut usize) -> Result<()> {
     let mut at = 0;
     while data.get(at..at + 4) == Some(b"8BIM") {
         let id = be16(data, at + 4).ok_or(Unremovable)?;
@@ -622,7 +647,7 @@ fn blank_photoshop(data: &mut [u8]) -> Result<()> {
         let value = data.get_mut(start..end).ok_or(Unremovable)?;
         match id {
             0x0404 => blank_iptc(value)?,
-            0x0422 | 0x0423 => blank_tiff(value, 1)?,
+            0x0422 | 0x0423 => blank_tiff(value, 1, budget)?,
             0x0424 => blank_xmp(value, true)?,
             _ => {}
         }
@@ -995,14 +1020,15 @@ fn blank_hex_profile(text: &mut [u8]) -> Result<()> {
         };
         bytes.push((high * 16 + low) as u8);
     }
+    let mut budget = 2 * bytes.len();
     if bytes.starts_with(EXIF) {
-        blank_tiff(&mut bytes[EXIF.len()..], 1)?;
+        blank_tiff(&mut bytes[EXIF.len()..], 1, &mut budget)?;
     } else if bytes.starts_with(b"MM\0*") || bytes.starts_with(b"II*\0") {
-        blank_tiff(&mut bytes, 1)?;
+        blank_tiff(&mut bytes, 1, &mut budget)?;
     } else if bytes.starts_with(b"8BIM") {
-        blank_photoshop(&mut bytes)?;
+        blank_photoshop(&mut bytes, &mut budget)?;
     } else if bytes.starts_with(PHOTOSHOP) {
-        blank_photoshop(&mut bytes[PHOTOSHOP.len()..])?;
+        blank_photoshop(&mut bytes[PHOTOSHOP.len()..], &mut budget)?;
     } else if bytes.starts_with(b"\x1c") {
         blank_iptc(&mut bytes)?;
     } else if bytes.starts_with(XMP) {
@@ -1044,7 +1070,12 @@ fn png_blank<'a>(
     let whole = &file[chunk.range.clone()];
     let mut data = file[chunk.data()].to_vec();
     match &chunk.kind {
-        b"eXIf" if location => blank_tiff(&mut data, 0)?,
+        b"eXIf" if location => {
+            let mut budget = 2 * data.len();
+            blank_tiff(&mut data, 0, &mut budget)?;
+        }
+        // Content credentials, which can say where (040 FR-017).
+        b"caBX" if location => return Ok(None),
         b"tEXt" | b"zTXt" | b"iTXt" => {
             let Some((keyword, compressed, at)) = text_chunk(&chunk.kind, &data) else {
                 return if location && mentions_location(&data) {

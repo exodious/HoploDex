@@ -937,7 +937,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     its JPEG segments or PNG chunks are walked, EXIF, XMP, IPTC and Photoshop blocks are read for the location,
     compressed PNG text is inflated, and a video or further picture after the first is cut.
     Is every length and offset a checked slice, every loop and recursion bounded (IFD chains, MPF entries,
-    XML depth, inflated size, 1 MiB for all of one PNG's compressed text), and can any input make it read past a segment, run without end or allocate
+    XML depth, inflated size, 1 MiB for all of one PNG's compressed text, camera data's values at twice its length), and can any input make it read past a segment, run without end or allocate
     without bound? Is location that is announced but can't be followed a refusal, never stored as picked,
     and can a location or a video be hidden where the walk doesn't look
     (a second block, extended XMP, text chunks, bytes after the picture)?
