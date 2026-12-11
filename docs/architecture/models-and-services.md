@@ -32,9 +32,10 @@ together, or a policy's documents, which only the backend holds;
 ## `services/`
 
 `photo_files` makes what is stored of a picked photo (040): it walks the JPEG
-segments or PNG chunks, cuts a video or further picture after the first, blanks
-or drops the details the database doesn't keep without re-compressing the
-picture, and makes the smaller copy, the one path that encodes it anew.
+segments or PNG chunks, cuts a video and anything else appended that isn't a
+still picture the file lists (a gain or depth map), blanks or drops the details
+the database doesn't keep without re-compressing the picture, and makes the
+smaller copy, the one path that encodes it anew.
 
 `services/` holds pure/domain logic: spreadsheet import/export
 (`FIREARM_COLUMNS`, `ACCESSORY_COLUMNS`, `POLICY_COLUMNS` and

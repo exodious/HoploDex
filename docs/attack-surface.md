@@ -935,7 +935,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Should decoding move into the render helper as TIFF did?
   - Before it is stored, a picked photo is rewritten in the app's own process (040, `services/photo_files.rs`):
     its JPEG segments or PNG chunks are walked, EXIF, XMP, IPTC and Photoshop blocks are read for the location,
-    compressed PNG text is inflated, and a video or further picture after the first is cut.
+    compressed PNG text is inflated, and a video, or anything else appended that isn't a listed still picture, is cut.
     Is every length and offset a checked slice, every loop and recursion bounded (IFD chains, MPF entries,
     XML depth, inflated size, 1 MiB for all of one PNG's compressed text, camera data's values at twice its length), and can any input make it read past a segment, run without end or allocate
     without bound? Is location that is announced but can't be followed a refusal, never stored as picked,
@@ -951,7 +951,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `get_photo_original` read a stored original's header and refuse one over `MAX_PHOTO_PIXELS` (134,217,728,
     512 MiB at 4 bytes a pixel in the web view), or one it can't read,
     before any of it leaves the backend (`check_shown`, which takes a JPEG's size from `jpeg_frame`)?
-  - Is every stored thumbnail one HoploDex made (`generate_thumbnail`, at most `THUMBNAIL_MAX_DIMENSION` a side),
+  - Is every stored thumbnail one HoploDex made (`Picture::thumbnail`, at most `THUMBNAIL_MAX_DIMENSION` a side),
     whatever photo it was made from, and does `get_photo_thumbnail` send the bytes as binary IPC,
     fetched once per photo however many browse tiles show it (`src/features/browse/FirearmThumbnail.tsx`)?
   - Beside the 50-per-owner cap (#98), is every photo and document judged against its byte cap (15 MiB,

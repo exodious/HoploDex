@@ -191,6 +191,8 @@ _Amended by [spec 006](../006-accessory-links/data-model.md#entity-photo-documen
 
 _Amended 2026-10-11: an owner has at most 50 photos (`MAX_PHOTOS_PER_RECORD`, [spec FR-007](spec.md)), checked by `add_photo` before the row is inserted._
 
+_Amended by [spec 040](../040-photo-storage/data-model.md#photos-unchanged): `original_bytes` and `mime_type` hold what the database's two photo answers make of the picked file, which may be a smaller JPEG copy._
+
 | Field | Type | Notes |
 |---|---|---|
 | `id` | INTEGER PK | |
