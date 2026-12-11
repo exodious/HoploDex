@@ -378,3 +378,25 @@ fn with_room_for_the_copy_but_not_the_backup_too_only_the_backup_is_made() {
         "{notices:?}"
     );
 }
+
+/// The copy that replaces the file is written with the pinned cipher settings,
+/// not SQLCipher's defaults, as every attached database is.
+#[test]
+fn the_attached_copy_has_the_pinned_cipher_settings() {
+    let world = World::new();
+    let copy = world.dir.path().join("copy.hoplodex");
+    world
+        .session
+        .write(world.session.current_id(), |conn| {
+            rebuild::attach(conn, &copy).unwrap();
+            for (name, _) in db::cipher::CIPHER_SETTINGS {
+                let read = |schema: &str| -> String {
+                    conn.query_row(&format!("PRAGMA {schema}.{name}"), [], |r| r.get(0)).unwrap()
+                };
+                assert_eq!(read("fresh"), read("main"), "{name}");
+            }
+            rebuild::detach(conn).unwrap();
+            Ok(())
+        })
+        .unwrap();
+}

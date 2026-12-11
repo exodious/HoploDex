@@ -15,6 +15,7 @@ use std::time::Duration;
 
 use rusqlite::{Connection, ffi};
 
+use crate::db::cipher;
 use crate::services::{disk_space, secure_delete};
 
 /// The schema name the copy is attached under.
@@ -43,7 +44,8 @@ pub fn remove_copy(new: &Path) {
 /// and the copy opens with the database's own.
 pub fn attach(conn: &Connection, copy: &Path) -> rusqlite::Result<()> {
     let copy = copy.to_str().ok_or_else(|| rusqlite::Error::InvalidPath(copy.to_owned()))?;
-    conn.execute("ATTACH DATABASE ?1 AS fresh", [copy]).map(|_| ())
+    conn.execute("ATTACH DATABASE ?1 AS fresh", [copy])?;
+    cipher::apply_cipher_settings(conn, COPY)
 }
 
 pub fn detach(conn: &Connection) -> rusqlite::Result<()> {
