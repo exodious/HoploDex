@@ -30,8 +30,9 @@ record, with what was checked, how and when, is
   variables `libsqlite3-sys` reads (see [License notices](#license-notices)).
 
 The npm check and the app's Rust check use the same allow list of
-GPLv3-compatible SPDX licenses (`ALLOWED` in `scripts/licenses/policy.mjs`, `allow` in `deny.toml`; a test
-fails when the two differ). Before adding a license, check it against the FSF's
+GPLv3-compatible SPDX licenses (`ALLOWED` in `scripts/licenses/policy.mjs`,
+`allow` in `src-tauri/deny.toml`; a test fails when the two differ). Before
+adding a license, check it against the FSF's
 [list of GPL-compatible licenses](https://www.gnu.org/licenses/license-list.html).
 A license that's only acceptable for particular packages goes in `EXCEPTIONS`
 in `policy.mjs`, scoped to those packages or hand-recorded entries, with the
