@@ -11,8 +11,8 @@ import { ALLOWED, EXCEPTIONS, isAllowed, PREFERENCE, WITHDRAWN } from "./policy.
 const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
 /** The `allow` array of deny.toml's `[licenses]`, read without a TOML library. */
-function denyAllow(): string[] {
-  const toml = readFileSync(path.join(repoRoot, "src-tauri/deny.toml"), "utf8");
+function denyAllow(file = "src-tauri/deny.toml"): string[] {
+  const toml = readFileSync(path.join(repoRoot, file), "utf8");
   const section = /^\[licenses\]\s*$([\s\S]*?)(?=^\[|(?![\s\S]))/m.exec(toml);
   const array = section && /^allow\s*=\s*\[([\s\S]*?)\]/m.exec(section[1]);
   if (!array) throw new Error("deny.toml has no [licenses] allow list");
@@ -28,6 +28,47 @@ describe("010 research.md §9 - the allow list is in step with deny.toml", () =>
       missingFromScript: [],
       missingFromDeny: [],
     });
+  });
+});
+
+const CORE_DENY = "src-tauri/core/deny.toml";
+
+/** The core's deny.toml without its comments. */
+function coreDeny(): string {
+  return readFileSync(path.join(repoRoot, CORE_DENY), "utf8").replace(/#.*$/gm, "");
+}
+
+describe("#424 - hoplodex-core's dependencies are permissive or MPL-2.0", () => {
+  it("allows no GPL, LGPL or AGPL license, and nothing the app's list lacks", () => {
+    const core = denyAllow(CORE_DENY);
+    expect(core.filter((id) => /^(A|L)?GPL-/.test(id))).toEqual([]);
+    expect(core.filter((id) => !ALLOWED.has(id))).toEqual([]);
+  });
+
+  it("excepts only hoplodex-core's own license and sqlcipher-src", () => {
+    const toml = coreDeny();
+    // Every way to write an exception names its crate (or, in older forms, `name`).
+    const crates = [...toml.matchAll(/\b(?:crate|name)\s*=\s*"([^"]+)"/g)].map((m) => m[1]);
+    expect(crates.sort()).toEqual(["hoplodex-core", "sqlcipher-src"]);
+    const allowed = (crate: string) => {
+      const entry = new RegExp(`"${crate}"\\s*,\\s*allow\\s*=\\s*\\[([^\\]]*)\\]`).exec(toml);
+      return entry && [...entry[1].matchAll(/"([^"]+)"/g)].map((m) => m[1]).sort();
+    };
+    expect(allowed("hoplodex-core")).toEqual(["GPL-3.0-only"]);
+    expect(allowed("sqlcipher-src")).toEqual(["WTFPL", "blessing"]);
+  });
+
+  it("checks every target and feature, build dependencies included", () => {
+    const toml = coreDeny();
+    expect(toml).toMatch(/^all-features\s*=\s*true\s*$/m);
+    expect(toml).not.toMatch(/^\s*(exclude|exclude-dev|targets|include-build|private)\b/m);
+  });
+
+  it("is run by npm run audit:licenses", () => {
+    const { scripts } = JSON.parse(readFileSync(path.join(repoRoot, "package.json"), "utf8"));
+    expect(scripts["audit:licenses"]).toContain(
+      `cargo deny --manifest-path src-tauri/core/Cargo.toml --config ${CORE_DENY} check licenses`,
+    );
   });
 });
 
