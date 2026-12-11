@@ -82,11 +82,7 @@ pub(crate) fn prepare(
     if let Err(short) = disk_space::check_room(&copies)
         && short.path == folder
     {
-        log::warn!(
-            "no room to rebuild {}: {} bytes free",
-            crate::logging::place(&open.path),
-            short.bytes_available
-        );
+        log::warn!("no room to rebuild {}", crate::logging::place(&open.path));
         failed(session, &open.path, true);
         return Ok(None);
     }

@@ -164,12 +164,8 @@ pub fn switch_in_place(
     let path = &file_swap::target_of(path);
     let len = database_len(conn)?;
     let folder = path.parent().unwrap_or(Path::new(""));
-    if let Err(short) = disk_space::check_room_for_copy(len, folder) {
-        log::error!(
-            "no room to rewrite {}: {} bytes free",
-            crate::logging::place(path),
-            short.bytes_available
-        );
+    if disk_space::check_room_for_copy(len, folder).is_err() {
+        log::error!("no room to rewrite {}", crate::logging::place(path));
         return Err(rusqlite::Error::SqliteFailure(ffi::Error::new(ffi::SQLITE_FULL), None));
     }
     let total = len * 2;
