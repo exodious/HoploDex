@@ -55,6 +55,8 @@ When **Upgrade** is chosen, the question closes and a `Dialog` titled
 - **Accessibility**: the phase line is a live region (`aria-live="polite"`),
   so a screen reader hears the change from saving to upgrading.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a database not yet in incremental reclaim mode has a phase between the two, `rewriting`: the line "Rewriting <name> so that deleting is fast. This can't be stopped once it has started.", a `ProgressBar` with a percentage, and no buttons._
+
 ## 3. The backup can't be saved at its location (FR-012)
 
 On `BACKUP_LOCATION_UNAVAILABLE`, `INSUFFICIENT_SPACE` or
@@ -141,6 +143,9 @@ It is shown with the existing restored note, which comes first.
   is restored. The backup itself stays as it is, and earlier versions can
   still open it." Confirming sends `restore_backup` with `upgrade: true`.
 - **Progress** gains the phase line "Upgrading the restored copy…".
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): and, before it, "Rewriting the restored copy so that deleting is fast…", with a percentage, for a copy not yet in incremental reclaim mode._
+
 - **`UPGRADE_FAILED`** is shown above the footer, with the dialog left open:
   "The backup couldn't be upgraded for this version, so nothing was restored.
   The database is as it was, and a backup of it was saved before the restore

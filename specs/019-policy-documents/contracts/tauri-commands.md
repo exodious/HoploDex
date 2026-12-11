@@ -53,6 +53,8 @@ The policy's documents are deleted in the same transaction (cascade). When there
 
 _Amended by [spec 024](../../024-insurance-search/contracts/tauri-commands.md#delete_insurance_policy-amended-behavior): the space is reclaimed after every policy delete, with or without documents, since the policy's own words are in a search index too._
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../../docs/architecture/database.md))._
+
 ## Search and export
 
 `list_firearms`, `list_accessories` and `export_collection` are unchanged (019 FR-009, FR-010). A policy's document never makes a firearm or an accessory match, and export writes no documents yet (#291).

@@ -298,6 +298,8 @@ in §1, because every later decision feeds it.
   records directly mounted on it, from the detail's `mounted` list, because
   those are the ones left unmounted. Records further down stay on their own
   hosts (FR-015, US3-5, US3-9).
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
 - **Rationale**: Constitution V and SC-006. `deletion_wipe_test.rs` gains an
   accessory with a unique serial number, note, photo and document, and an
   accessory host with items, and checks the raw file for none of those
@@ -629,6 +631,8 @@ budget:
 
 `delete_*` keeps 001's `VACUUM` reclaim. Its time is a property of the
 database's size, which this feature doesn't change materially.
+
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
 
 ## 23. Things checked that need no decision
 

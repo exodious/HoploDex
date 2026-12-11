@@ -125,6 +125,7 @@ collection data, top-bar tabs or counts are shown.
     settings will open when you open <name>."
   - taken over: "<name> was taken over on another computer, so HoploDex
     stopped saving to it here and closed it."
+  - _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)):_ rewrite failed: "<name> was closed, but deleted items couldn't be cleared from its file. HoploDex will try again at the next close.", with " because the disk is nearly full" after "file" when that is why.
 - **Recent databases** list, most recent first. Each row shows the name
   (large), the folder (secondary text, middle-truncated with the full path in
   a tooltip and the accessible name), and "Opens without a passphrase on this
@@ -303,6 +304,8 @@ determinate `ProgressBar` (bytes; `aria-valuenow`), and a **Skip this
 backup** button (secondary) with the note "Its changes will be backed up
 next time." The lock or quit waits for it (FR-027). The panel appears
 within 100 ms of the close starting.
+
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): after a delete the screen first shows the file's rewrite, with a progress bar and no button, and shows it again while the new copy replaces the file ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
 ## 6. Unsaved changes when quitting (FR-010, US2-4a)
 

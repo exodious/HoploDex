@@ -37,6 +37,8 @@ _Amended by [spec 009](../../009-upgrade-readiness/contracts/database-file.md): 
   `PRAGMA secure_delete = ON` (001, constitution V) and
   `PRAGMA locking_mode = EXCLUSIVE` (research §2). These are behavior
   settings, not format.
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): also `PRAGMA journal_size_limit = 0`, and the file is in `auto_vacuum = INCREMENTAL` mode ([the database](../../../docs/architecture/database.md))._
 - **(format)** The data-layout version is the set of names in
   `schema_migrations`. A file naming a migration the running build does not
   know is refused, and not modified (FR-014). `PRAGMA user_version` is not

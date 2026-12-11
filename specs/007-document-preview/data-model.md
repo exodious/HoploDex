@@ -95,6 +95,9 @@ _Amended by [spec 019](../019-policy-documents/data-model.md#entity-document-doc
   `accessories_fts` **and** `document_names_fts` (`'optimize'`) before
   `VACUUM`. `delete_document` now calls it (research.md §19), so a deleted
   filename leaves no FTS segment behind (`deletion_wipe_test.rs`).
+
+  _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
+
 - **Backups**: no backup-due trigger, since an FTS table's writes follow a
   `document_attachments` write, which already marks a backup due.
 - **Seeding**: `human_seed_coverage_test.rs` treats `document_names_fts`

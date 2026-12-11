@@ -31,6 +31,8 @@ CHECK ((firearm_id IS NOT NULL) + (accessory_id IS NOT NULL) + (policy_id IS NOT
 - **Deleted**: one at a time, or with its owner (cascade).
 - After any deletion, `reclaim_deleted_record` merges the names index and vacuums the file.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../docs/architecture/database.md))._
+
 ## Entity: Insurance policy (`insurance_policies`, unchanged)
 
 No column changes. A policy now owns 0 to 50 documents. Its documents are deleted with it.
