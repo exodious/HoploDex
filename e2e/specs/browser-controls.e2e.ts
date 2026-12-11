@@ -209,6 +209,38 @@ describe("008 US3 - No Browser Controls in the Main Window (was us15-browser-con
     }
   });
 
+  /**
+   * 001 FR-021 and SC-008: a preconnect is outside the CSP too, and needs no
+   * script. WebKit acts on one unless the main window turns it off; WebView2
+   * ignores it. A loopback listener stands in for the server.
+   */
+  it("connects nowhere for a link preconnect", async () => {
+    let connections = 0;
+    const tcp = net.createServer((socket) => {
+      connections += 1;
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => tcp.listen(0, "127.0.0.1", resolve));
+    try {
+      await browser.execute(
+        (port: number) => {
+          const link = document.createElement("link");
+          link.id = "controls-probe-preconnect";
+          link.rel = "preconnect";
+          link.href = `http://127.0.0.1:${port}/`;
+          document.head.append(link);
+        },
+        (tcp.address() as net.AddressInfo).port,
+      );
+      // WebKit connects as soon as the link is in the document.
+      await new Promise((resolve) => setTimeout(resolve, 5000));
+      expect(connections).toBe(0);
+    } finally {
+      await browser.execute(() => document.getElementById("controls-probe-preconnect")?.remove());
+      tcp.close();
+    }
+  });
+
   // Code scanning alert webview-config/cwe-1188: wry's default download handler
   // saved whatever a page's `<a download>` named into Downloads on macOS and
   // Windows, past the navigation handler and consent. Linux's navigation handler
