@@ -325,6 +325,8 @@ _Amended 2026-11-23 (code scanning alert untrusted-images/cwe-789/src-tauri/src/
 
 _Amended 2026-12-09: `VALIDATION_ERROR` ("Could not decode the image file.") for a JPEG of more than 100 scans; nothing is stored. The same applies to `add_photo_from_path`._
 
+_Amended by [spec 040](../../040-photo-storage/contracts/tauri-commands.md): `PHOTO_STORAGE_UNDECIDED` while the database hasn't chosen how it stores photos, and what is stored follows those answers. The same applies to `add_photo_from_path`._
+
 - **Input**: `firearmId: number`, `fileBytes: Uint8Array`, `originalFilename: string`, `mimeType: string`.
 - **Output**: `Photo` (with generated `thumbnailBytes`). First photo added
   to a firearm automatically becomes `thumbnail_photo_id` (FR-008).

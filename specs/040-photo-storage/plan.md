@@ -10,7 +10,7 @@ The database gains two settings, photo size and the details answer, both empty u
 
 **Language/Version**: Rust (backend), TypeScript and React 18 (page)
 
-**Primary Dependencies**: none added; `image` for resizing and JPEG encoding, `png` to inflate a compressed text chunk
+**Primary Dependencies**: `image` for resizing and JPEG encoding; `flate2`, already in the dependency tree, becomes a direct one to inflate and recompress a PNG text chunk
 
 **Storage**: one migration step adds two nullable columns to `collection_settings` ([data-model.md](data-model.md)). The step is `0013_photo_storage`: `0012_incremental_reclaim` belongs to the unmerged work on #417; the number is checked again before the pull request opens
 
@@ -26,7 +26,7 @@ The database gains two settings, photo size and the details answer, both empty u
 
 ## Constitution Check
 
-- **Code quality**: the file rewriting is one module beside the photo model; the question reuses `Dialog` and `ChoiceCards`. No new dependency. Pass.
+- **Code quality**: the file rewriting is one module beside the photo model; the question reuses `Dialog` and `ChoiceCards`. No crate new to the build. Pass.
 - **Testing**: the tests are written first and fail ([Test Levels](#test-levels)). Pass.
 - **UX consistency**: shared dialog, radio cards, badge and buttons; one Enter rule (#44): the question is a form with a submit button; the new screens join the screenshot walk. Pass.
 - **Performance**: the only new work is on adding a photo; measured against the 1 s budget in `performance_test.rs`. Pass, subject to that measurement.

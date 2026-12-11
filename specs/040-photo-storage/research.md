@@ -18,7 +18,7 @@
 
 ## §3 Rewriting the files
 
-**Decision**: a small module of our own that walks JPEG segments and PNG chunks, with bounds checks, and cuts or overwrites bytes. No new dependency.
+**Decision**: a small module of our own that walks JPEG segments and PNG chunks, with bounds checks, and cuts or overwrites bytes. No crate new to the build (`flate2`, already in it, inflates a PNG's compressed text).
 
 **Rationale**: removing or blanking details must not re-compress the picture (spec FR-016, FR-017). The crates looked at either only read metadata or don't cover XMP, IPTC and the pictures listed after a JPEG together.
 

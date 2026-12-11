@@ -127,6 +127,12 @@ The second hold stores it only if the record there still has the `uid` read at
 the start, since a deleted record's id goes to the next one made.
 Decodes run one at a time (`photos::ops::DECODING`), since their memory would
 otherwise add up.
+A database stores no photo until it has said how (040): the first hold reads
+`photo_size` and `photo_details`, and while either is unset the add is
+`PHOTO_STORAGE_UNDECIDED`, a dropped path before its drop is taken, so the page
+can ask, save the answers (`update_photo_settings`) and add the same file again.
+What is stored of a picked file is made between the two holds
+(`services::photo_files`).
 
 Each open, unlock and restore gets a `SessionId` from a counter that only goes
 up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
