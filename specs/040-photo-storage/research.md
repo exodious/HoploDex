@@ -56,6 +56,8 @@ A copy keeps the file's name as picked, as a PNG named `.jpg` already does; an e
 
 The new work is one decode (already done for the thumbnail), a resize and a JPEG encode. It runs where decoding runs today: between two holds of the session, one at a time. The resize filter is chosen by measuring a 50 MP photo in `performance_test.rs` against the 1 s budget.
 
+Measured 2026-12-10 on the Linux dev container, a 50 MP photo stored as a smaller copy: 1278 ms at the release profile's `opt-level = "s"`; 1154 ms with a triangle filter; 824 ms with Catmull-Rom and the `image`, `zune-jpeg` and `zune-core` crates at `opt-level = 3`. Catmull-Rom is kept and those three crates are built at 3.
+
 ## §10 Safety
 
 The module reads untrusted bytes in the app process. It runs after the owner, size (15 MiB) and type checks, uses no `unsafe`, indexes through checked slices, follows each offset only inside its segment, and visits each directory once. A structure it can't walk is refused, not copied through, when the answer requires something removed. Pixel limits and the scan cap apply before any decode, as today.

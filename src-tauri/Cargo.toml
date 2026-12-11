@@ -423,6 +423,16 @@ opt-level = 3
 [profile.release.package.fdeflate]
 opt-level = 3
 
+# Adding a photo decodes it and may resize and re-encode it (040 SC-004): a
+# 50 MP photo took 1278 ms at "s" and 824 ms with these three at 3, against
+# the 1 s action budget.
+[profile.release.package.image]
+opt-level = 3
+[profile.release.package.zune-jpeg]
+opt-level = 3
+[profile.release.package.zune-core]
+opt-level = 3
+
 # E2E builds (`cargo build --profile e2e`): the release profile without fat
 # LTO and its single codegen unit, so a backend change relinks in seconds
 # rather than a minute. Keeps `panic = "abort"`, so a panic behaves as in the
