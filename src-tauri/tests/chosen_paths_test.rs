@@ -35,7 +35,9 @@ use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
 use hoplodex_lib::session::grants::{DROP_LIFETIME, PickKind};
 use hoplodex_lib::session::scoped::Target;
 use hoplodex_lib::session::{OpenDatabase, Session, SessionId, lifecycle};
-use support::{ManualClock, TestDb, firearm, passphrase, sample_png_bytes, test_machine};
+use support::{
+    ManualClock, TestDb, firearm, passphrase, rewind_record_numbers, sample_png_bytes, test_machine,
+};
 use tempfile::TempDir;
 
 const PDF: &[u8] = b"%PDF-1.4 a receipt";
@@ -207,9 +209,10 @@ fn a_photo_does_not_land_on_a_record_that_took_its_records_id() {
             .write(world.id(), |conn| {
                 let RecordRef::Firearm(id) = world.owner else { unreachable!() };
                 firearm_ops::delete_firearm(conn, id, true)?;
+                rewind_record_numbers(conn, "firearms");
                 let new = firearm("Ruger", "10/22", "XYZ789");
                 let new = firearm_ops::create_firearm(conn, &new, false, None)?;
-                assert_eq!(new.id, id, "the id was not taken again");
+                assert_eq!(new.id, id, "the id was taken again");
                 Ok(())
             })
             .unwrap();
@@ -892,6 +895,9 @@ fn an_export_leaves_out_a_record_that_took_a_counted_records_id() {
                 firearm_ops::delete_firearm(conn, counted[0], true)?;
                 accessory_ops::delete_accessory(conn, counted[1], true)?;
                 insurance_ops::delete_policy(conn, counted[2], true, None)?;
+                for table in ["firearms", "accessories", "insurance_policies"] {
+                    rewind_record_numbers(conn, table);
+                }
                 Ok(())
             })
             .unwrap();

@@ -454,6 +454,22 @@ pub fn accessory(make: &str, model: &str) -> hoplodex_lib::models::accessory::Ac
     }
 }
 
+/// Lets the next record of `table` take the number of the newest one that was
+/// deleted, as a database from before 406 did: rewinds the table's sequence to
+/// its highest remaining number. Only a test makes the repeat; the app's
+/// tables never do (406). For the tests of the guard on a record's `uid`.
+#[allow(dead_code)]
+pub fn rewind_record_numbers(conn: &Connection, table: &str) {
+    conn.execute(
+        &format!(
+            "UPDATE sqlite_sequence SET seq = (SELECT COALESCE(MAX(id), 0) FROM {table}) \
+             WHERE name = ?1"
+        ),
+        [table],
+    )
+    .unwrap();
+}
+
 /// A valid policy running `start` to `end` (ISO dates); a `limit` makes it
 /// a blanket policy, `None` a schedule-only one.
 #[allow(dead_code)]
