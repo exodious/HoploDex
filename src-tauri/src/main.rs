@@ -661,7 +661,8 @@ fn main() {
                 // the window while WebView2 is being created in it fails that
                 // creation, and with it the start.
                 .visible(!cfg!(windows));
-            // No WebRTC (001 FR-021): on Linux WebKitGTK has it off already.
+            // No WebRTC (001 FR-021): on Linux WebKitGTK has it off already. Link
+            // preconnect is off below on Linux, in the configuration on macOS.
             #[cfg(target_os = "macos")]
             let main = main.with_webview_configuration(main_navigation::web_view_configuration()?);
             #[cfg(windows)]
@@ -675,6 +676,16 @@ fn main() {
             let zoom = app.state::<MachineSettings>().zoom();
             if zoom != Zoom::default() {
                 set_main_zoom(app.handle(), zoom);
+            }
+            // No link preconnect (001 FR-021). On macOS it is off in the
+            // configuration above; a WebKitGTK without the switch only warns.
+            #[cfg(target_os = "linux")]
+            if let Err(err) = _main.with_webview(|platform| {
+                if let Err(why) = main_navigation::link_preconnect_off(&platform.inner()) {
+                    log::warn!("link preconnect could not be turned off in the main window: {why}");
+                }
+            }) {
+                log::warn!("link preconnect could not be turned off in the main window: {err}");
             }
             // A pinch is kept only where the zoom's reset can undo it (033 FR-011).
             if let Some(main) = app.get_webview("main") {

@@ -241,7 +241,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## webview-config: CSP, navigation and browser controls
 
-- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs`; `src-tauri/src/services/preview/availability.rs` (`webkit_switches::peer_connection_off`); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `main_proxy`, `proxy_args`, `WRY_DEFAULT_ARGS`); `src-tauri/core/src/services/preview/tripwire.rs`; `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
+- **Code:** `src-tauri/tauri.conf.json` (`app.security.csp`, `app.security.devCsp`); `src-tauri/tests/csp_test.rs`; `src-tauri/src/main.rs` (the main window, built in `setup()`); `src-tauri/src/app_menu.rs`; `src-tauri/src/services/main_navigation.rs` (`web_view_configuration`, `link_preconnect_off`); `src-tauri/src/services/preview/availability.rs` (`webkit_switches::peer_connection_off`, `webkit_switches::link_preconnect_off`); `src-tauri/src/services/crash_reports.rs` (`web_view_environment`, `main_browser_args`, `main_proxy`, `proxy_args`, `WRY_DEFAULT_ARGS`); `src-tauri/core/src/services/preview/tripwire.rs`; `src-tauri/src/window_controls/**`; `src/features/app/browserControls.ts`; `src/features/app/zoomKeys.ts`; `src-tauri/src/pinch.rs`; `src-tauri/src/commands/appearance.rs` (`zoom`, `step_zoom`, `set_main_zoom`); `src-tauri/core/src/commands/project_pages.rs`; `src-tauri/src/commands/project_pages.rs`; `src/features/app/AboutDialog.tsx` (`ProjectLink`); `src/main.tsx`; `src/features/app/appearance.ts`; `src/components/TextField.tsx`; `src/components/TextArea.tsx`; `src-tauri/examples/window_controls_check.rs`; `scripts/window-controls-check.sh`; `scripts/macos/window-controls-check.sh`; `scripts/windows/window-controls-check.ps1`
 - **Ask:**
   - Is there no `unsafe-inline` or `unsafe-eval` for scripts?
     Is `img-src` held to `'self' data: blob:`, with no `asset:` or `http://asset.localhost`,
@@ -271,6 +271,17 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does the app hold that port for the whole run (`crash_reports::main_proxy`), so no other program can listen there
     (`127.0.0.1:9` only if none can be bound, and in an `e2e` build, where the #73 spec listens)?
     `e2e/specs/browser-controls.e2e.ts` stands in loopback listeners for a STUN server, a TURN server and a peer.
+  - Does the main window connect nowhere for a `<link rel="preconnect">`, which WebKit acts on despite the CSP,
+    whether the link is added by script, is in markup or comes in a `Link` header?
+    On macOS `main_navigation::web_view_configuration` turns WebKit's `LinkPreconnect` feature off
+    (`webkit_switches::link_preconnect_off`) before the web view exists;
+    on Linux `main_navigation::link_preconnect_off`, called from `setup()` right after the window is built,
+    finds the feature by its identifier in WebKitGTK's feature list and turns it off, reading it back,
+    with the functions (WebKitGTK 2.42 and later) looked up by name at run time, so no newer WebKitGTK is required.
+    WebView2 doesn't act on a preconnect.
+    Does `e2e/specs/browser-controls.e2e.ts` listen on loopback and expect no connection,
+    so a WebKit that renames the feature fails the test?
+    (`dns-prefetch` does nothing and `LinkPreconnectEarlyHints` isn't script-reachable.)
   - Does `src/` have no HTML sink (`dangerouslySetInnerHTML`, `innerHTML`, `eval`, `new Function`) outside tests?
     Is everything the page shows from a database (what the page, an import or an attachment stored),
     an attached file's name or `notices.json` (its `program` block, the build's commit, included) rendered as text?
@@ -308,6 +319,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Linux's `Custom` spelling items are unverified.
   - On a macOS WebKit without the WebRTC switch, the main window warns and still opens, with WebRTC on
     (owner's decision, [007 research.md §6](../specs/007-document-preview/research.md)).
+  - Likewise for the `LinkPreconnect` switch, on a macOS WebKit or a WebKitGTK before 2.42 that lacks it:
+    the main window warns and still opens, with preconnect on, and the E2E spec fails there.
 - **Rerun:** the window controls check on each OS.
 
 ## paths: filesystem locations from the web view
@@ -1255,6 +1268,17 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     GTK and WebKitGTK (including `SandboxChooser`'s `FileChooserDialog`, destroyed in its own response handler);
     and libc (Landlock, the seccomp filter, `prctl`, descriptors,
     the `NonNull` in `db/raw_file.rs` from CodeQL alert 68, and `services/rebuild.rs`'s `sqlite3_memory_used`).
+  - `main_navigation::link_preconnect_off` (Linux) looks up seven WebKitGTK functions by name with `dlsym(RTLD_DEFAULT, …)`
+    and `transmute_copy`s each to a hand-written `extern "C"` type
+    (`webkit_settings_get_all_features`, `webkit_feature_list_get_length`, `webkit_feature_list_get`,
+    `webkit_feature_get_identifier`, `webkit_settings_set_feature_enabled`, `webkit_settings_get_feature_enabled`,
+    `webkit_feature_list_unref`).
+    Does each declared signature match WebKitGTK 2.42's (`gsize` as `usize`, `gboolean` as `i32`,
+    a list owned by the caller until `unref`, a feature valid only while the list lives),
+    does a missing symbol return `Err` before any pointer is used,
+    and is `settings` the live main web view's, on the main thread?
+    On macOS, does `webkit_switches::link_preconnect_off` send each SPI selector
+    (`_features`, `_setEnabled:forFeature:`, `_isEnabledForFeature:`) only after `respondsToSelector:`?
   - The drag refusal (`drops`): does Linux's `drag-data-received` emission hook read only the values GLib passes for that signal,
     and write no byte beyond the selection data's own `length` in a buffer GTK owns?
     On macOS, is `performDragOperation:`'s replacement installed once,

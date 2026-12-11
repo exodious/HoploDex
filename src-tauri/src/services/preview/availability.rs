@@ -73,6 +73,44 @@ pub(crate) mod webkit_switches {
         Ok(())
     }
 
+    /// WebKit's name for the link-preconnect feature flag.
+    const LINK_PRECONNECT_FEATURE: &str = "LinkPreconnect";
+
+    /// Turns link preconnect off in `prefs` and reads it back (the main
+    /// window's, `main_navigation::web_view_configuration`): a `<link
+    /// rel="preconnect">` makes WebKit look up and connect to a host the CSP
+    /// doesn't govern (001 FR-021, SC-008).
+    pub(crate) fn link_preconnect_off(prefs: &WKPreferences) -> Result<(), &'static str> {
+        // SAFETY: each selector is checked with `respondsToSelector:` before
+        // it is sent, with the argument and return types WebKit declares.
+        unsafe {
+            let class_lists_features: bool =
+                msg_send![WKPreferences::class(), respondsToSelector: sel!(_features)];
+            let responds = |selector| -> bool { msg_send![prefs, respondsToSelector: selector] };
+            if !class_lists_features
+                || !responds(sel!(_setEnabled:forFeature:))
+                || !responds(sel!(_isEnabledForFeature:))
+            {
+                return Err("this WebKit has no switches for its features");
+            }
+            let features: Retained<NSArray<AnyObject>> =
+                msg_send![WKPreferences::class(), _features];
+            let preconnect = features.iter().find(|feature| {
+                let key: Retained<NSString> = msg_send![&**feature, key];
+                key.to_string() == LINK_PRECONNECT_FEATURE
+            });
+            let Some(preconnect) = preconnect else {
+                return Err("this WebKit lists no LinkPreconnect feature");
+            };
+            let _: () = msg_send![prefs, _setEnabled: false, forFeature: &*preconnect];
+            let on: bool = msg_send![prefs, _isEnabledForFeature: &*preconnect];
+            if on {
+                return Err("WebKit's LinkPreconnect switch didn't hold");
+            }
+        }
+        Ok(())
+    }
+
     /// Turns the PDF HUD (Open in Preview, Download) and WebRTC off in
     /// `prefs`, and reads both back. Any SPI that is missing, any feature
     /// that isn't listed, or a switch that doesn't read back as off is an
