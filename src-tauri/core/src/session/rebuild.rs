@@ -70,7 +70,9 @@ pub(crate) fn prepare(
         failed(session, &open.path, false);
         return Ok(None);
     }
-    let folder = open.path.parent().unwrap_or(Path::new(""));
+    // The copy goes beside the file it replaces, which a link may put elsewhere.
+    let target = file_swap::target_of(&open.path);
+    let folder = target.parent().unwrap_or(Path::new(""));
     // A length that can't be read fails the copy below.
     let total = rebuild::database_len(&open.conn).unwrap_or(0);
     let backup_folder = backup_folder();
@@ -98,7 +100,7 @@ pub(crate) fn prepare(
         return Ok(None);
     };
     let abandoned = || operation.is_canceled() || session.abandons_rebuild();
-    let new = file_swap::new_path(&open.path);
+    let new = file_swap::new_path(&target);
     let interrupt = open.conn.get_interrupt_handle();
     let mut unwanted = false;
 
@@ -174,7 +176,7 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
         }
         return;
     }
-    match file_swap::replace(path) {
+    match file_swap::replace(&file_swap::target_of(path)) {
         Ok(replaced) if !replaced.old_removed => {
             // Removed at the next open (`file_swap::remove_leftovers`).
             log::warn!(

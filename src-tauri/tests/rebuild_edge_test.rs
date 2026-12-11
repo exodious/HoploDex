@@ -17,6 +17,7 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::services::disk_space;
+use hoplodex_lib::services::file_swap;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::rebuild;
 use hoplodex_lib::services::sandbox::Reach;
@@ -399,4 +400,79 @@ fn the_attached_copy_has_the_pinned_cipher_settings() {
             Ok(())
         })
         .unwrap();
+}
+
+/// "Mine" as a link to a file in another folder, closed. Returns that file.
+#[cfg(unix)]
+fn behind_a_link(world: &World) -> PathBuf {
+    world.close();
+    let folder = world.dir.path().join("elsewhere");
+    fs::create_dir(&folder).unwrap();
+    let real = folder.join("Real.hoplodex");
+    fs::rename(world.path(), &real).unwrap();
+    std::os::unix::fs::symlink("elsewhere/Real.hoplodex", world.path()).unwrap();
+    real
+}
+
+#[cfg(unix)]
+fn open_mine(world: &World) {
+    lifecycle::open(&world.session, &world.machine, &world.path(), &passphrase(), false).unwrap();
+}
+
+#[cfg(unix)]
+fn is_a_link(path: &Path) -> bool {
+    fs::symlink_metadata(path).unwrap().file_type().is_symlink()
+}
+
+#[cfg(unix)]
+fn files_in(folder: &Path) -> Vec<String> {
+    let mut names: Vec<String> = fs::read_dir(folder)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+#[cfg(unix)]
+#[test]
+fn a_rewrite_of_a_linked_database_keeps_the_link_and_rewrites_its_target() {
+    let world = World::new();
+    let real = behind_a_link(&world);
+    open_mine(&world);
+    let doomed = world.add_firearm("Q2");
+    world
+        .session
+        .write(world.session.current_id(), |conn| {
+            firearms::delete_firearm(conn, doomed, true).map(|_| ())
+        })
+        .unwrap();
+
+    world.close();
+
+    assert!(is_a_link(&world.path()), "the link became a file of its own");
+    let due: bool =
+        peek(&real).query_row("SELECT rebuild_due FROM app_state", [], |r| r.get(0)).unwrap();
+    assert!(!due, "the link's target was not rewritten");
+    let firearms: i64 =
+        peek(&real).query_row("SELECT count(*) FROM firearms", [], |r| r.get(0)).unwrap();
+    assert_eq!(firearms, 1);
+    assert_eq!(files_in(real.parent().unwrap()), ["Real.hoplodex"]);
+}
+
+/// A replacement without hard links that stopped between its two renames
+/// leaves the link leading nowhere: the open that follows finishes it.
+#[cfg(unix)]
+#[test]
+fn a_half_done_replacement_behind_a_link_is_finished_at_the_next_open() {
+    let world = World::new();
+    let real = behind_a_link(&world);
+    fs::copy(&real, file_swap::new_path(&real)).unwrap();
+    fs::rename(&real, file_swap::old_path(&real)).unwrap();
+
+    open_mine(&world);
+    world.close();
+
+    assert!(is_a_link(&world.path()));
+    assert_eq!(files_in(real.parent().unwrap()), ["Real.hoplodex"]);
 }

@@ -144,7 +144,9 @@ The copy is a `sqlcipher_export` into `.<file>.new`, attached with no `KEY`
 clause, so it takes the open database's key and salt and the backend needs no
 passphrase; it is checked there, the close's backup is made from it, and once
 the connection has closed `services::file_swap` puts it in the file's place and
-overwrites the old one. `rebuild:progress`
+overwrites the old one. For a database reached through a symlink, the file
+rewritten is the link's target (`file_swap::target_of`): the copy goes beside
+it and the link stays. `rebuild:progress`
 `{ phase: copying | checking | replacing, processed, total }` drives the closing
 screen. The copy and check are the `rebuild` operation: a sleep or shutdown
 stops it, as a quit during the close does, which then waits for the close to

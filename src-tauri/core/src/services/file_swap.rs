@@ -1,5 +1,5 @@
-//! Replacing a database file in one step, for a passphrase change and a
-//! restore (003 research.md §4; 003 contracts/database-file.md "Replacing the
+//! Replacing a database file in one step, for a passphrase change, a restore
+//! and the rewrite after a delete (003 research.md §4; 003 contracts/database-file.md "Replacing the
 //! file"). The connection is closed first: Windows cannot replace an open
 //! file. The verified copy waits at `.<file>.new` in the same folder, and the
 //! previous contents at `.<file>.old` until they are securely deleted. The
@@ -50,6 +50,18 @@ pub fn old_path(original: &Path) -> PathBuf {
 
 fn exists(path: &Path) -> bool {
     fs::symlink_metadata(path).is_ok()
+}
+
+/// What `path` leads to through any links, whether or not that file is there:
+/// the database a rewrite replaces, so that a link to it stays a link.
+pub fn target_of(path: &Path) -> PathBuf {
+    let mut target = path.to_owned();
+    // As many links as Linux follows; a loop never opens as a database.
+    for _ in 0..40 {
+        let Ok(next) = fs::read_link(&target) else { break };
+        target = target.parent().unwrap_or(Path::new("")).join(next);
+    }
+    target
 }
 
 /// Replaces `original` with the verified copy at [`new_path`], then securely
@@ -177,7 +189,10 @@ fn is_regular(path: &Path) -> bool {
 /// with other names at those names is left alone and the open that follows
 /// finds no database. Everything that merely tidies up waits for
 /// [`remove_leftovers`], after the passphrase has opened the database.
+///
+/// Behind a link, the one missing is its target, and the files are beside it.
 pub fn finish_interrupted(path: &Path) {
+    let path = &target_of(path);
     if exists(path) {
         return;
     }
@@ -211,11 +226,20 @@ pub fn finish_interrupted(path: &Path) {
 ///   `.old` goes (unlinked when it is the database under a second name);
 /// - `.new` present: the swap never happened, and the copy goes.
 ///
-/// Both only when they are plain files of ours (#63).
+/// Both only when they are plain files of ours (#63). Behind a link, both are
+/// looked for beside the link and beside its target.
 pub fn remove_leftovers(path: &Path) {
     if !exists(path) {
         return;
     }
+    remove_beside(path);
+    let target = target_of(path);
+    if target != path && exists(&target) {
+        remove_beside(&target);
+    }
+}
+
+fn remove_beside(path: &Path) {
     remove_old(path, &old_path(path));
     let new = new_path(path);
     if !exists(&new) {

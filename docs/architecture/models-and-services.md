@@ -106,7 +106,8 @@ attachment storage, secure delete,
   here, and neither is one made before the database was located at a new
   path, whose record stays at the old one),
 - `file_swap` (atomic file replacement; `finish_interrupted` runs before every
-  open and `remove_leftovers` once the passphrase has opened it),
+  open and `remove_leftovers` once the passphrase has opened it; both also look
+beside a link's target, where a rewrite works),
 - `rebuild` (#417: the copy-and-check rewrite a close makes after a delete, and
   the one-time `switch_in_place` to incremental reclaim;
   [the database](database.md)),
