@@ -167,7 +167,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
     so a compromised page can do no more with it than with the form?
     Does `update_photo_settings` (040) take only the two answers, each one of its enum's values or absent,
-    and can the web view add a photo while either is unset (`add_photo` and the two path commands refuse
+    and can the web view add a photo while either is unset (`add_photo` and `add_photo_from_path` refuse
     with `PHOTO_STORAGE_UNDECIDED`)? It can set them, as it can the other settings.
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?

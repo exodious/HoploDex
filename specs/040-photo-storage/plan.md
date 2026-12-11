@@ -10,7 +10,7 @@ The database gains two settings, photo size and the details answer, both empty u
 
 **Language/Version**: Rust (backend), TypeScript and React 18 (page)
 
-**Primary Dependencies**: `image` for resizing and JPEG encoding; `flate2`, already in the dependency tree, becomes a direct one to inflate and recompress a PNG text chunk
+**Primary Dependencies**: `image` for resizing and JPEG encoding; `flate2`, already in the dependency tree, becomes a direct one to inflate a PNG's compressed text and compute chunk checksums
 
 **Storage**: one migration step adds two nullable columns to `collection_settings` ([data-model.md](data-model.md)). The step is `0013_photo_storage`: `0012_incremental_reclaim` belongs to the unmerged work on #417; the number is checked again before the pull request opens
 
