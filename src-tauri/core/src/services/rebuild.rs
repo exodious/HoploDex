@@ -16,7 +16,7 @@ use std::time::Duration;
 use rusqlite::{Connection, ffi};
 
 use crate::db::cipher;
-use crate::services::{disk_space, secure_delete};
+use crate::services::{disk_space, file_swap, secure_delete};
 
 /// The schema name the copy is attached under.
 pub const COPY: &str = "fresh";
@@ -160,6 +160,8 @@ pub fn switch_in_place(
     if mode == 2 {
         return Ok(());
     }
+    // SQLite writes beside the file a link leads to.
+    let path = &file_swap::target_of(path);
     let len = database_len(conn)?;
     let folder = path.parent().unwrap_or(Path::new(""));
     if let Err(short) = disk_space::check_room_for_copy(len, folder) {

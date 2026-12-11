@@ -13,6 +13,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::backups::ops as backups;
+use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::CloseReason;
@@ -475,4 +476,29 @@ fn a_half_done_replacement_behind_a_link_is_finished_at_the_next_open() {
 
     assert!(is_a_link(&world.path()));
     assert_eq!(files_in(real.parent().unwrap()), ["Real.hoplodex"]);
+}
+
+/// The rewrite at an upgrade writes beside the link's target, so it is the
+/// target's folder that needs the room, and its journal that shows progress.
+#[cfg(unix)]
+#[test]
+fn an_upgrade_behind_a_link_needs_room_only_beside_its_target() {
+    let world = World::new();
+    let real = behind_a_link(&world);
+    before_the_switch(&real);
+    let refused =
+        lifecycle::open(&world.session, &world.machine, &world.path(), &passphrase(), false)
+            .unwrap_err();
+    assert_eq!(refused.code, "UPGRADE_NEEDED");
+    let awaiting = refused.details.as_deref().unwrap()["awaitingId"].as_u64().unwrap();
+
+    let links_folder = world.dir.path().to_path_buf();
+    let space =
+        disk_space::testing::fake_available_space(move |dir| (dir == links_folder).then_some(0));
+    databases::upgrade_database(&world.session, &world.machine, awaiting, None).unwrap();
+    drop(space);
+    world.close();
+
+    assert!(is_a_link(&world.path()));
+    assert_eq!(auto_vacuum(&real), 2);
 }
