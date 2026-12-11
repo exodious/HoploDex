@@ -107,10 +107,10 @@ describe("DatabaseSettingsDialog: how the database stores photos (040 US5)", () 
         expect(choice).not.toBeChecked();
       }
     }
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute("aria-disabled", "true");
 
     await user.click(radio(/^Smaller copies/));
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute("aria-disabled");
     await user.click(save());
 
     await waitFor(() => expect(props.onSaved).toHaveBeenCalled());
@@ -128,11 +128,11 @@ describe("DatabaseSettingsDialog: how the database stores photos (040 US5)", () 
     expect(radio(/^Full size/)).toBeChecked();
     expect(radio(/^Remove location only/)).toBeChecked();
     expect(screen.queryByText("Not chosen yet")).not.toBeInTheDocument();
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute("aria-disabled", "true");
 
     await user.click(radio(/^Remove all/));
-    expect(save()).toBeEnabled();
+    expect(save()).not.toHaveAttribute("aria-disabled");
     await user.click(radio(/^Remove location only/));
-    expect(save()).toBeDisabled();
+    expect(save()).toHaveAttribute("aria-disabled", "true");
   });
 });
