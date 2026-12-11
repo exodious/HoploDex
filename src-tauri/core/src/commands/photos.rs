@@ -271,9 +271,10 @@ pub mod ops {
         insert_photo(conn, owner, photo)
     }
 
-    /// Held through each decode of [`add_photo_in_session`], so that they run
-    /// one at a time: each may take the whole decode budget, and several at once
-    /// would add up. A lock never takes it.
+    /// Held through each decode of [`add_photo_in_session`], and for a dropped
+    /// photo from before its file is read, so that they run one at a time: each
+    /// may take the whole decode budget, and several at once would add up, as
+    /// would the files held in memory while they wait. A lock never takes it.
     pub static DECODING: Mutex<()> = Mutex::new(());
 
     /// [`add_photo`] for session `id`, decoding between two holds of the
@@ -301,22 +302,46 @@ pub mod ops {
         file_bytes: &[u8],
         original_filename: &str,
     ) -> Result<PhotoSummary, CommandError> {
-        let answers = session.read(id, |conn| {
-            admit_photo(conn, owner, file_bytes.len() as u64)?;
-            name_and_type(file_bytes, original_filename)?;
-            require_photo_answers(conn)
-        })?;
+        let answers = admit(session, id, owner, file_bytes, original_filename)?;
         let photo = {
             let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
             decode_photo(file_bytes, original_filename, answers)?
         };
+        store(session, id, owner, uid, file_bytes.len() as u64, photo)
+    }
+
+    /// What the database's answers are, once the session says the photo may be
+    /// added to the record.
+    fn admit(
+        session: &Session,
+        id: SessionId,
+        owner: RecordRef,
+        file_bytes: &[u8],
+        original_filename: &str,
+    ) -> Result<(PhotoSize, PhotoDetails), CommandError> {
+        session.read(id, |conn| {
+            admit_photo(conn, owner, file_bytes.len() as u64)?;
+            name_and_type(file_bytes, original_filename)?;
+            require_photo_answers(conn)
+        })
+    }
+
+    /// The second hold of the session, which stores `photo`.
+    fn store(
+        session: &Session,
+        id: SessionId,
+        owner: RecordRef,
+        uid: &str,
+        size: u64,
+        photo: DecodedPhoto,
+    ) -> Result<PhotoSummary, CommandError> {
         session.write(id, |conn| {
             // Again: meanwhile the record may have filled up, or gone, and its
             // id been taken by another.
             if owner_uid(conn, owner)? != uid {
                 return Err(no_owner(owner));
             }
-            admit_photo(conn, owner, file_bytes.len() as u64)?;
+            admit_photo(conn, owner, size)?;
             insert_photo(conn, owner, photo)
         })
     }
@@ -433,12 +458,18 @@ pub mod ops {
         let path = session.take_drop(id, path)?;
         let path = reach.check(&path, Need::AttachPhoto)?;
         let uid = session.read(id, |conn| owner_uid(conn, owner))?;
+        // Before the file is read, not only before the decode: the add holds
+        // the file's bytes from the read to the end, and the commands run on
+        // many threads, so adds waiting for the lock would each hold one.
+        let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
         let file = read_attachment_file(
             &path,
             |size| session.read(id, |conn| admit_photo(conn, owner, size)),
             |name, head| photo_type(&safe_basename(name, "photo"), head).map(drop),
         )?;
-        add_photo_to(session, id, owner, &uid, &file.bytes, &file.filename)
+        let answers = admit(session, id, owner, &file.bytes, &file.filename)?;
+        let photo = decode_photo(&file.bytes, &file.filename, answers)?;
+        store(session, id, owner, &uid, file.bytes.len() as u64, photo)
     }
 
     /// Makes `photo_id` the owner's thumbnail; a photo of a different owner

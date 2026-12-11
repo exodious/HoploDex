@@ -126,7 +126,8 @@ session ended meanwhile is `DATABASE_CLOSED`.
 The second hold stores it only if the record there still has the `uid` read at
 the start, since a deleted record's id goes to the next one made.
 Decodes run one at a time (`photos::ops::DECODING`), since their memory would
-otherwise add up. The `add_photo` and `add_photo_from_path` commands run on a
+otherwise add up; a dropped photo takes it before its file is read, so waiting adds don't
+each hold a file. The `add_photo` and `add_photo_from_path` commands run on a
 blocking thread (`spawn_blocking`), so adds waiting for that lock or decoding
 never hold the async threads that `lock_database` and `quit_application` run on.
 A database stores no photo until it has said how (040): the first hold reads

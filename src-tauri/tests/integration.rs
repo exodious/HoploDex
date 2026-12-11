@@ -99,6 +99,7 @@ mod pdf_preview_test;
 mod pending_changes_test;
 mod pending_resume_test;
 mod photo_add_queue_test;
+mod photo_drop_lock_test;
 mod photo_rewrite_test;
 mod photo_storage_test;
 mod photo_test;
