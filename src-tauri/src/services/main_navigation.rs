@@ -61,9 +61,10 @@ pub fn navigation_allowed(origins: &[Url], target: &Url) -> bool {
     })
 }
 
-/// The main window's WebKit configuration, with WebRTC off: it would send
-/// whatever a compromised page can read to a server of its choosing, past the
-/// CSP and the navigation allowlist (001 FR-021, SC-008). Its data store is
+/// The main window's WebKit configuration, with WebRTC and link preconnect
+/// off: either would send whatever a compromised page can read to a server of
+/// its choosing, past the CSP and the navigation allowlist (001 FR-021,
+/// SC-008). Its data store is
 /// the non-persistent one, set here because wry keeps the store of a
 /// configuration it is given, whatever `incognito` says.
 #[cfg(target_os = "macos")]
@@ -85,7 +86,89 @@ pub fn web_view_configuration()
     {
         log::warn!("WebRTC could not be turned off in the main window: {why}");
     }
+    // Likewise: the E2E spec fails on a WebKit that has renamed it.
+    if let Err(why) =
+        crate::services::preview::availability::webkit_switches::link_preconnect_off(&preferences)
+    {
+        log::warn!("link preconnect could not be turned off in the main window: {why}");
+    }
     Ok(config)
+}
+
+/// Turns WebKit's `LinkPreconnect` feature off in the main web view and reads
+/// it back (001 FR-021, SC-008): a `<link rel="preconnect">` makes WebKitGTK
+/// look up and connect to a host of the page's choosing, which the CSP doesn't
+/// govern. The feature is found by its identifier, and the functions
+/// (WebKitGTK 2.42 and later) by name at run time, so an older WebKitGTK only
+/// gets a warning and the package needs no newer one. From `setup()`, right
+/// after the window is built, before the page can run.
+#[cfg(target_os = "linux")]
+pub fn link_preconnect_off(view: &webkit2gtk::WebView) -> Result<(), &'static str> {
+    use std::ffi::{CStr, c_char, c_void};
+    use webkit2gtk::{WebViewExt, glib::translate::ToGlibPtr};
+
+    /// A WebKitGTK function, by name, where this one has it.
+    fn symbol<F: Copy>(name: &CStr) -> Option<F> {
+        assert_eq!(size_of::<F>(), size_of::<*mut c_void>());
+        // SAFETY: a lookup by a NUL-terminated name in the loaded libraries.
+        let found = unsafe { libc::dlsym(libc::RTLD_DEFAULT, name.as_ptr()) };
+        // SAFETY: `F` is the pointer type of the function `name` names.
+        (!found.is_null()).then(|| unsafe { std::mem::transmute_copy(&found) })
+    }
+    type Features = unsafe extern "C" fn() -> *mut c_void;
+    type Length = unsafe extern "C" fn(*mut c_void) -> usize;
+    type At = unsafe extern "C" fn(*mut c_void, usize) -> *mut c_void;
+    type Identifier = unsafe extern "C" fn(*mut c_void) -> *const c_char;
+    type Set = unsafe extern "C" fn(*mut c_void, *mut c_void, i32);
+    type Enabled = unsafe extern "C" fn(*mut c_void, *mut c_void) -> i32;
+    type Unref = unsafe extern "C" fn(*mut c_void);
+
+    const NO_SWITCHES: &str = "this WebKitGTK has no switches for its features";
+    let (
+        Some(all),
+        Some(length),
+        Some(at),
+        Some(identifier),
+        Some(set),
+        Some(enabled),
+        Some(unref),
+    ) = (
+        symbol::<Features>(c"webkit_settings_get_all_features"),
+        symbol::<Length>(c"webkit_feature_list_get_length"),
+        symbol::<At>(c"webkit_feature_list_get"),
+        symbol::<Identifier>(c"webkit_feature_get_identifier"),
+        symbol::<Set>(c"webkit_settings_set_feature_enabled"),
+        symbol::<Enabled>(c"webkit_settings_get_feature_enabled"),
+        symbol::<Unref>(c"webkit_feature_list_unref"),
+    )
+    else {
+        return Err(NO_SWITCHES);
+    };
+    let settings = WebViewExt::settings(view).ok_or("the main web view has no settings")?;
+    let settings: *mut webkit2gtk::ffi::WebKitSettings = settings.to_glib_none().0;
+    let settings: *mut c_void = settings.cast();
+    // SAFETY: the functions are WebKitGTK's, with the signatures above; the
+    // list is ours until `unref`, and the feature is the list's, used before
+    // it; `settings` is the live web view's, on the main thread.
+    unsafe {
+        let list = all();
+        let found = (0..length(list))
+            .map(|i| at(list, i))
+            .find(|&feature| CStr::from_ptr(identifier(feature)).to_bytes() == b"LinkPreconnect");
+        let result = match found {
+            None => Err("this WebKitGTK lists no LinkPreconnect feature"),
+            Some(feature) => {
+                set(settings, feature, 0);
+                if enabled(settings, feature) == 0 {
+                    Ok(())
+                } else {
+                    Err("WebKitGTK's LinkPreconnect switch didn't hold")
+                }
+            }
+        };
+        unref(list);
+        result
+    }
 }
 
 /// How long `refuse_foreign_documents` waits for the web view to be set up.

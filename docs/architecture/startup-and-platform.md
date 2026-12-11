@@ -114,6 +114,13 @@ name and no UDP around the proxy. The proxy is a port the app holds for the run
 (`crash_reports::main_proxy`, a second `preview::tripwire::Tripwire`, which logs
 nothing), so no other program can listen there; if none can be bound, and in an
 `e2e` build, it is `127.0.0.1:9`.
+Nor can it make a connection with a `<link rel="preconnect">`, which WebKit acts on
+despite the CSP: on macOS the same configuration turns WebKit's `LinkPreconnect`
+feature off (`webkit_switches::link_preconnect_off`); on Linux
+`main_navigation::link_preconnect_off` does it through WebKitGTK's feature list,
+by identifier, right after the window is built, with the functions (2.42 and later)
+looked up by name so an older WebKitGTK only logs a warning. WebView2 ignores
+preconnect. `browser-controls.e2e.ts` listens on loopback and expects no connection.
 The main web view's zoom (033), `machine.json`'s `zoom`, is set on it with
 `Webview::set_zoom` as soon as it is built; the `zoom` command steps it
 (`commands/appearance.rs`). Tauri's own zoom hotkeys stay off. A trackpad
