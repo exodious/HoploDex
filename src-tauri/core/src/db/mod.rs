@@ -40,6 +40,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0009_document_indexes", include_str!("migrations/0009_document_indexes.sql")),
     ("0010_storage_locations", include_str!("migrations/0010_storage_locations.sql")),
     ("0011_photo_list_indexes", include_str!("migrations/0011_photo_list_indexes.sql")),
+    ("0012_incremental_reclaim", include_str!("migrations/0012_incremental_reclaim.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe
@@ -177,7 +178,8 @@ pub fn connect(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection> {
 
 /// Keys a fresh connection and sets everything each connection needs,
 /// before its first read: the pinned cipher settings (003 FR-011), foreign keys,
-/// secure deletion (constitution V), and exclusive locking, so a second
+/// secure deletion (constitution V), a journal emptied at each commit, so it
+/// holds no copy of what was just deleted (#417), and exclusive locking, so a second
 /// copy of HoploDex is told "in use" rather than "wrong passphrase"
 /// (003 research.md §2). A busy file is reported at once rather than waited on.
 fn configure(conn: &Connection, passphrase: &Passphrase) -> rusqlite::Result<()> {
@@ -186,6 +188,7 @@ fn configure(conn: &Connection, passphrase: &Passphrase) -> rusqlite::Result<()>
     conn.pragma_update(None, "foreign_keys", "ON")?;
     conn.pragma_update(None, "secure_delete", "ON")?;
     conn.pragma_update(None, "locking_mode", "EXCLUSIVE")?;
+    conn.pragma_update(None, "journal_size_limit", 0)?;
     conn.busy_timeout(Duration::ZERO)
 }
 
@@ -223,6 +226,8 @@ fn initialize(
 ) -> Result<Connection, DbError> {
     let conn = connect(path, OpenFlags::default())?;
     configure(&conn, passphrase)?;
+    // Before the first table: a delete then returns only the pages it freed.
+    conn.pragma_update(None, "auto_vacuum", "INCREMENTAL")?;
     upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {})?;
     // The settings row goes in before `app_state` exists, so its
     // change-tracking trigger finds no backup record to mark: creating a
@@ -574,10 +579,13 @@ fn probe_first_page(
     }
 }
 
-/// Gives the space a delete freed back to the filesystem by rebuilding the
-/// file (`VACUUM`), so a deleted photo, document or storage location (#366)
-/// leaves neither its bytes nor an oversized file behind (Constitution V). Call after the `DELETE`
-/// has committed: `VACUUM` cannot run inside a transaction.
+/// Gives the space a delete freed back to the filesystem
+/// (`PRAGMA incremental_vacuum`), so a deleted photo, document or storage
+/// location (#366) leaves no oversized file behind (Constitution V). Call after
+/// the `DELETE` has committed. Only the freed pages move, not the whole file
+/// (#417); what a delete can leave in the unused space of other pages goes when
+/// the next close or lock rebuilds the file (`app_state.rebuild_due`,
+/// `services::rebuild`).
 ///
 /// The delete itself has already succeeded and `secure_delete` has already
 /// zeroed the content, so a failure here is logged and not reported as a
@@ -614,11 +622,14 @@ pub fn reclaim_deleted_record(conn: &Connection) {
 }
 
 fn reclaim(conn: &Connection) {
-    if let Err(err) = conn.execute_batch("VACUUM") {
-        log::warn!(
-            "could not vacuum the database after a delete: {}",
-            crate::logging::db_error(&err)
-        );
+    // The pragma frees one page for each step, so it is stepped to the end.
+    let freed = conn.prepare("PRAGMA incremental_vacuum").and_then(|mut stmt| {
+        let mut rows = stmt.query([])?;
+        while rows.next()?.is_some() {}
+        Ok(())
+    });
+    if let Err(err) = freed {
+        log::warn!("could not return the space a delete freed: {}", crate::logging::db_error(&err));
     }
 }
 

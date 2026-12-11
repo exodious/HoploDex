@@ -267,6 +267,8 @@ no key derivation or page re-encryption. Its only cost is that it keeps free
 pages, which `secure_delete` has already zeroed and which `reclaim_freed_space`
 (`VACUUM` after deletes) keeps few.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete now returns only the pages it freed (`PRAGMA incremental_vacuum`), and the close or lock that follows rewrites the file ([the database](../../docs/architecture/database.md))._
+
 **Progress for `sqlcipher_export`** (the one-call copy has no progress
 callback, a follow-up from the spec): a monitor thread polls the size of the
 destination file every 100 ms and reports it against the source's

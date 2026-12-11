@@ -675,3 +675,34 @@ fn the_answer_is_camel_case_and_leaves_out_a_path_it_does_not_have() {
         })
     );
 }
+
+/// #420: through a link, the file holding the old passphrase's data is the one
+/// replaced and overwritten, and the new file keeps its permissions.
+#[cfg(unix)]
+#[test]
+fn a_change_through_a_link_replaces_and_wipes_the_file_it_leads_to() {
+    use std::io::Read;
+
+    let world = World::new();
+    world.close();
+    let real = support::move_behind_a_link(&world.path());
+    support::set_mode(&real, 0o600);
+    world.open_with(support::TEST_PASSPHRASE).unwrap();
+    let mut previous = fs::File::open(&real).unwrap();
+
+    let changed = world.change_to_new().unwrap();
+
+    assert!(changed.old_file_removed);
+    assert!(fs::symlink_metadata(world.path()).unwrap().is_symlink(), "the link became a file");
+    let mut left = Vec::new();
+    previous.read_to_end(&mut left).unwrap();
+    assert!(!left.is_empty() && left.iter().all(|&b| b == 0), "the old file was not overwritten");
+    assert_eq!(support::mode(&real), 0o600);
+    let names: Vec<_> =
+        fs::read_dir(real.parent().unwrap()).unwrap().map(|e| e.unwrap().file_name()).collect();
+    world.close();
+    assert_eq!(names.iter().filter(|n| n.to_string_lossy().starts_with('.')).count(), 0);
+    assert!(world.leftovers().is_empty());
+    assert!(world.open_with(support::TEST_PASSPHRASE).is_err());
+    world.open_with(NEW_PASSPHRASE).unwrap();
+}

@@ -127,6 +127,8 @@ type ChooserNotice =
 
 _Amended by [spec 013](../../013-troubleshooting-log/data-model.md): `ChooserNotice` also takes `{ kind: "troubleshootingLog" }`, with no fields._
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): `ChooserNotice` also takes `{ kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }`, and `OperationKind` also takes `"rebuild"` ([commands and the session](../../../docs/architecture/commands-and-session.md))._
+
 type CloseReason =
   "closed" | "switched" | "quit" | "lockedByUser" | "idle" | "screenLocked" | "sleep" | "shutdown" | "takenOver";
 
@@ -303,6 +305,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): f
 - The normal close (FR-010, FR-022, FR-025, FR-032). Emits `session:closing`, then, if a backup runs, `backup:progress`, then `session:closed`. Within the application a database is closed by locking it (`lock_database`); this command remains for the "couldn't be shown" panel (contracts/ui-databases.md §13, research §17).
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): served while pending changes are unresolved or resuming, leaving them as they were; the pending changes dialog offers it too (FR-017)._
+
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): after a delete, a normal close or lock first rewrites the file, emitting `rebuild:progress`; the backup is made from the new copy, which then replaces the file ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
 ### `lock_database`
 - **Input**: `{ draft: Draft | null }` → **Output**: `CloseOutcome`

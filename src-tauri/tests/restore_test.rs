@@ -1547,3 +1547,42 @@ fn restoring_a_newer_backup_is_refused_whether_or_not_it_asks_to_upgrade() {
     assert!(world.leftovers().is_empty());
     assert!(world.session.is_open());
 }
+
+/// #420: a restore through a link replaces and overwrites the file it leads to,
+/// and the new file keeps its permissions.
+#[cfg(unix)]
+#[test]
+fn a_restore_through_a_link_replaces_and_wipes_the_file_it_leads_to() {
+    use std::io::Read;
+
+    let world = World::new();
+    let listed = world.with_two_backups();
+    world.close();
+    let real = support::move_behind_a_link(&world.path());
+    support::set_mode(&real, 0o600);
+    world.open();
+    let mut previous = fs::File::open(&real).unwrap();
+
+    world.restore(&listed[1].path, support::TEST_PASSPHRASE).unwrap();
+
+    assert!(fs::symlink_metadata(world.path()).unwrap().is_symlink(), "the link became a file");
+    let mut left = Vec::new();
+    previous.read_to_end(&mut left).unwrap();
+    assert!(!left.is_empty() && left.iter().all(|&b| b == 0), "the old file was not overwritten");
+    assert_eq!(support::mode(&real), 0o600);
+    world.close();
+    assert_eq!(World::names(real.parent().unwrap()), ["Real.hoplodex"]);
+}
+
+/// #420: so does one into a damaged file's place.
+#[cfg(unix)]
+#[test]
+fn a_damaged_restore_keeps_the_files_permissions() {
+    let world = World::new();
+    let (listed, _, _) = damaged_with_listing(&world);
+    support::set_mode(&world.path(), 0o600);
+
+    world.restore_into(&listed[0].path, &world.path()).unwrap();
+
+    assert_eq!(support::mode(&world.path()), 0o600);
+}

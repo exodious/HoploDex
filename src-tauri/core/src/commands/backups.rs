@@ -6,14 +6,11 @@
 //! when the command returns (003 FR-007).
 
 pub mod ops {
-    use std::collections::{BTreeMap, HashMap};
+    use std::collections::HashMap;
     use std::fs::{self, File};
     use std::io;
     use std::path::{Path, PathBuf};
     use std::sync::MutexGuard;
-    use std::sync::mpsc::{self, RecvTimeoutError};
-    use std::thread;
-    use std::time::Duration;
 
     use rusqlite::{Connection, OpenFlags};
     use serde_json::json;
@@ -35,6 +32,7 @@ pub mod ops {
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step,
     };
+    use crate::services::rebuild::{self, remove_copy};
     use crate::services::sandbox::{Need, Reach};
     use crate::services::scratch;
     use crate::services::secure_delete::{self, WipeControl, Wiped};
@@ -430,16 +428,20 @@ pub mod ops {
         if let Some(upgrade) = upgrade
             && !db::upgrade::steps_due(&conn, new).map_err(CommandError::from_db)?.is_empty()
         {
+            // An older database is first switched to incremental reclaim (#417).
+            let upgrade_failed = |err: db::upgrade::UpgradeError| {
+                CommandError::upgrade_error(err, upgrade.backup, upgrade.at_backup_location, new)
+            };
+            if operation.is_canceled() {
+                return Err(stopped());
+            }
+            rebuild::switch_in_place(&conn, new, &mut |done, total| {
+                progress(events, RestorePhase::Rewriting, done, total)
+            })
+            .map_err(|err| upgrade_failed(err.into()))?;
             progress(events, RestorePhase::Upgrading, 0, 0);
             db::upgrade::upgrade(&conn, &db::upgrade::build_steps(new), None, &mut |_, _| {})
-                .map_err(|err| {
-                    CommandError::upgrade_error(
-                        err,
-                        upgrade.backup,
-                        upgrade.at_backup_location,
-                        new,
-                    )
-                })?;
+                .map_err(upgrade_failed)?;
             upgraded = true;
         }
         drop(conn);
@@ -454,18 +456,6 @@ pub mod ops {
         CommandError::from_io(err, || {
             CommandError::new("INTERNAL_ERROR", "The backup couldn't be copied.")
         })
-    }
-
-    /// Removes a restore's copy, and the journal checking it may leave.
-    fn remove_copy(new: &Path) {
-        if let Err(err) = secure_delete::secure_delete_file(new)
-            && err.kind() != io::ErrorKind::NotFound
-        {
-            log::warn!("could not remove {}: {err}", crate::logging::place(new));
-        }
-        let mut journal = new.as_os_str().to_owned();
-        journal.push("-journal");
-        let _ = fs::remove_file(journal);
     }
 
     fn restore_open(
@@ -487,7 +477,9 @@ pub mod ops {
         let open = slot.as_mut().expect("held open");
         let settings = backup_settings(machine, open)?;
         let path = open.path.clone();
-        let database_folder = path.parent().unwrap_or(Path::new("")).to_owned();
+        // Where the file is replaced, which a link may put elsewhere.
+        let target = file_swap::target_of(&path);
+        let database_folder = target.parent().unwrap_or(Path::new("")).to_owned();
 
         // 1. Before anything is written: the backup location, and room for
         // the restored copy and the "before restoring" backup.
@@ -522,7 +514,7 @@ pub mod ops {
 
         // 2. The restored copy, known good (and, if it needs it, upgraded)
         // before the current database is touched.
-        let new = file_swap::new_path(&path);
+        let new = file_swap::new_path(&target);
         let restored = prepare_restored_copy(
             session,
             &operation,
@@ -832,6 +824,9 @@ pub mod ops {
                 return Err(CommandError::replace_failed(path));
             }
         }
+        if set_aside {
+            file_swap::carry_permissions(kept, new);
+        }
         // Nothing may have appeared at `path` meanwhile, for the rename
         // would replace a file.
         if fs::symlink_metadata(path).is_ok() || fs::rename(new, path).is_err() {
@@ -865,10 +860,6 @@ pub mod ops {
             )
         })
     }
-
-    /// How often the copy's size is reported while `sqlcipher_export` runs,
-    /// which has no progress callback of its own (003 research.md §3).
-    const EXPORT_POLL_EVERY: Duration = Duration::from_millis(100);
 
     /// The new passphrase's field error when it is the current one.
     const SAME_PASSPHRASE: &str = "Choose a passphrase different from the current one.";
@@ -928,11 +919,13 @@ pub mod ops {
         let len = RawFile::of(&open.conn)
             .and_then(|file| file.size())
             .map_err(|err| change_io_failure(&path, &err))?;
-        disk_space::check_room_for_copy(len, path.parent().unwrap_or(Path::new("")))?;
+        // Where the file is replaced, which a link may put elsewhere.
+        let target = file_swap::target_of(&path);
+        disk_space::check_room_for_copy(len, target.parent().unwrap_or(Path::new("")))?;
 
         // The bar gets its total now (003 SC-005): the check below derives a
         // key, which takes longer than the 100 ms feedback budget.
-        let total = export_total(&open.conn)?;
+        let total = rebuild::database_len(&open.conn).map_err(CommandError::from_db)?;
         let events = session.events();
         change_progress(events, "copying", 0, total);
 
@@ -947,7 +940,7 @@ pub mod ops {
             .begin(OperationKind::PassphraseChange, Some(open.conn.get_interrupt_handle()))?;
 
         // 5–7. The copy, stamped and proved sound.
-        let new_copy = file_swap::new_path(&path);
+        let new_copy = file_swap::new_path(&target);
         // The session's connection can't create files, only attach one that
         // exists. Created exclusively (#63): a symlink or file already at
         // that name is not followed, truncated or removed, and the change
@@ -1021,19 +1014,6 @@ pub mod ops {
         })
     }
 
-    /// The size the copy grows to, which `sqlcipher_export` progress is
-    /// measured against.
-    fn export_total(conn: &Connection) -> Result<u64, CommandError> {
-        let total: i64 = conn
-            .query_row(
-                "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
-                [],
-                |row| row.get(0),
-            )
-            .map_err(CommandError::from_db)?;
-        Ok(u64::try_from(total).unwrap_or(0))
-    }
-
     /// Fills the empty `.<file>.new` the caller created, keyed with `new`, by
     /// `sqlcipher_export` into an attachment (003 research.md §3), reporting its
     /// size as it grows, and stamps it: no open marker, no pending changes, and a change waiting
@@ -1060,6 +1040,7 @@ pub mod ops {
 
         let copied = cipher::key(conn, "rekey", new)
             .and_then(|()| cipher::apply_cipher_settings(conn, "rekey"))
+            .and_then(|()| conn.execute_batch("PRAGMA rekey.auto_vacuum = 2"))
             .and_then(|()| {
                 backups::e2e_hold(&|| operation.is_canceled());
                 export_reporting_size(conn, events, new_copy, total)
@@ -1069,7 +1050,7 @@ pub mod ops {
                     "BEGIN;
                      UPDATE rekey.app_state
                      SET open_machine_id = NULL, open_machine_name = NULL, open_since = NULL,
-                         changes_waiting = 1;
+                         changes_waiting = 1, rebuild_due = 0;
                      DELETE FROM rekey.pending_changes;
                      COMMIT;",
                 )
@@ -1090,26 +1071,21 @@ pub mod ops {
     }
 
     /// `SELECT sqlcipher_export('rekey')`, with a thread reporting the size
-    /// of the copy every [`EXPORT_POLL_EVERY`] against `total`: the copy
-    /// only grows, so the bar is honest, if uneven.
+    /// of the copy against `total`: the copy only grows, so the bar is honest,
+    /// if uneven.
     fn export_reporting_size(
         conn: &Connection,
         events: &dyn SessionEvents,
         new_copy: &Path,
         total: u64,
     ) -> rusqlite::Result<()> {
-        let (finished, wait) = mpsc::channel::<()>();
-        thread::scope(|scope| {
-            scope.spawn(move || {
-                while let Err(RecvTimeoutError::Timeout) = wait.recv_timeout(EXPORT_POLL_EVERY) {
-                    let written = fs::metadata(new_copy).map_or(0, |meta| meta.len());
-                    change_progress(events, "copying", written.min(total), total);
-                }
-            });
-            let exported = conn.query_row("SELECT sqlcipher_export('rekey')", [], |_| Ok(()));
-            drop(finished);
-            exported
-        })
+        rebuild::watched(
+            || {
+                let written = fs::metadata(new_copy).map_or(0, |meta| meta.len());
+                change_progress(events, "copying", written.min(total), total);
+            },
+            || conn.query_row("SELECT sqlcipher_export('rekey')", [], |_| Ok(())),
+        )
     }
 
     /// Opens the copy on its own with the new passphrase and proves it sound
@@ -1134,8 +1110,8 @@ pub mod ops {
             log::error!("the copy with the new passphrase failed its checks: {}", err.for_log());
             not_sound()
         })?;
-        let expected = table_row_counts(conn).map_err(CommandError::from_db)?;
-        let found = table_row_counts(&copy).map_err(CommandError::from_db)?;
+        let expected = rebuild::row_counts(conn, "main").map_err(CommandError::from_db)?;
+        let found = rebuild::row_counts(&copy, "main").map_err(CommandError::from_db)?;
         drop(copy);
         if found != expected {
             log::error!("the copy with the new passphrase has other row counts");
@@ -1145,31 +1121,6 @@ pub mod ops {
             return Err(change_stopped());
         }
         Ok(())
-    }
-
-    /// The row count of every table in the main database, the search
-    /// index's shadow tables included. The index itself is left out:
-    /// counting an external-content FTS5 table reads its content table.
-    fn table_row_counts(conn: &Connection) -> rusqlite::Result<BTreeMap<String, i64>> {
-        let tables: Vec<String> = conn
-            .prepare(
-                "SELECT name FROM pragma_table_list
-                 WHERE schema = 'main' AND type IN ('table', 'shadow')",
-            )?
-            .query_map([], |row| row.get(0))?
-            .collect::<rusqlite::Result<_>>()?;
-        tables
-            .into_iter()
-            .map(|table| {
-                let quoted = table.replace('"', "\"\"");
-                let count = conn.query_row(
-                    &format!("SELECT count(*) FROM main.\"{quoted}\""),
-                    [],
-                    |row| row.get(0),
-                )?;
-                Ok((table, count))
-            })
-            .collect()
     }
 
     /// `current` against the open file's first page (003 research.md §1a).

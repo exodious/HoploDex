@@ -234,3 +234,195 @@ fn the_real_free_space_is_measured() {
     assert!(disk_space::available_space(folder.dir.path()).unwrap() > 0);
     assert!(disk_space::check_room_for_copy(1, folder.dir.path()).is_ok());
 }
+
+/// #420: the file that takes a database's place keeps the permissions the user
+/// put on the file itself, its access list included.
+#[test]
+fn the_file_that_takes_a_databases_place_keeps_its_own_permissions() {
+    for case in acl::CASES {
+        let folder = Folder::new();
+        folder.ready();
+        acl::restrict(&folder.original(), case);
+        let before = acl::read(&folder.original());
+        assert_ne!(acl::read(&folder.new_copy()), before, "{case}: the case changes nothing");
+
+        file_swap::replace(&folder.original()).unwrap();
+
+        assert_eq!(acl::read(&folder.original()), before, "{case}");
+        assert_eq!(folder.names(), ["Mine.hoplodex"], "{case}");
+    }
+}
+
+/// #420: a database without an access list of its own doesn't gain the one its
+/// folder gives every new file. (On Windows that list is the file's own.)
+#[cfg(unix)]
+#[test]
+fn a_replaced_file_gains_no_access_list_from_its_folder() {
+    let folder = Folder::new();
+    fs::write(folder.original(), b"old contents").unwrap();
+    let before = acl::read(&folder.original());
+    acl::give_new_files_one(folder.dir.path());
+    fs::write(folder.new_copy(), b"new contents").unwrap();
+    assert_ne!(acl::read(&folder.new_copy()), before, "the folder gives nothing");
+
+    file_swap::replace(&folder.original()).unwrap();
+
+    assert_eq!(acl::read(&folder.original()), before);
+}
+
+/// A POSIX access list, in the kernel's form: version 2, then (tag, rights, id).
+#[cfg(target_os = "linux")]
+mod acl {
+    use std::ffi::{CStr, CString};
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::PermissionsExt;
+    use std::path::Path;
+
+    pub const CASES: [&str; 1] = ["a second user may read"];
+
+    /// user::rw-, user:12345:r--, group::---, mask::r--, other::---
+    fn list() -> Vec<u8> {
+        let mut value = 2u32.to_le_bytes().to_vec();
+        let nobody = u32::MAX;
+        for (tag, rights, id) in
+            [(1u16, 6u16, nobody), (2, 4, 12345), (4, 0, nobody), (16, 4, nobody), (32, 0, nobody)]
+        {
+            value.extend(tag.to_le_bytes());
+            value.extend(rights.to_le_bytes());
+            value.extend(id.to_le_bytes());
+        }
+        value
+    }
+
+    fn c(path: &Path) -> CString {
+        CString::new(path.as_os_str().as_bytes()).unwrap()
+    }
+
+    fn set(path: &Path, name: &CStr) {
+        let value = list();
+        // SAFETY: NUL-terminated names and the value's own length.
+        let set = unsafe {
+            libc::setxattr(c(path).as_ptr(), name.as_ptr(), value.as_ptr().cast(), value.len(), 0)
+        };
+        assert_eq!(set, 0, "{}", std::io::Error::last_os_error());
+    }
+
+    pub fn restrict(path: &Path, _case: &str) {
+        set(path, c"system.posix_acl_access");
+    }
+
+    pub fn give_new_files_one(folder: &Path) {
+        set(folder, c"system.posix_acl_default");
+    }
+
+    /// The permission bits and the access list, empty when there is none.
+    pub fn read(path: &Path) -> (u32, Vec<u8>) {
+        let mut value = vec![0u8; 1024];
+        // SAFETY: NUL-terminated names and the buffer's own length.
+        let len = unsafe {
+            libc::getxattr(
+                c(path).as_ptr(),
+                c"system.posix_acl_access".as_ptr(),
+                value.as_mut_ptr().cast(),
+                value.len(),
+            )
+        };
+        value.truncate(usize::try_from(len).unwrap_or(0));
+        (std::fs::metadata(path).unwrap().permissions().mode() & 0o777, value)
+    }
+}
+
+#[cfg(target_os = "macos")]
+mod acl {
+    use std::path::Path;
+    use std::process::Command;
+
+    pub const CASES: [&str; 1] = ["nobody may read"];
+
+    fn chmod(entry: &str, path: &Path) {
+        assert!(Command::new("chmod").args(["+a", entry]).arg(path).status().unwrap().success());
+    }
+
+    pub fn restrict(path: &Path, _case: &str) {
+        chmod("user:nobody allow read", path);
+    }
+
+    pub fn give_new_files_one(folder: &Path) {
+        chmod("user:nobody allow read,file_inherit", folder);
+    }
+
+    /// The mode and the access list's entries, as `ls -le` prints them.
+    pub fn read(path: &Path) -> (String, Vec<String>) {
+        let out = Command::new("ls").arg("-le").arg(path).output().unwrap();
+        let text = String::from_utf8(out.stdout).unwrap();
+        let mut lines = text.lines();
+        // The first ten characters: a trailing `@` marks extended attributes.
+        let mode = lines.next().unwrap()[..10].to_owned();
+        (mode, lines.map(|line| line.trim().to_owned()).collect())
+    }
+}
+
+#[cfg(windows)]
+mod acl {
+    use std::path::Path;
+    use std::process::Command;
+
+    pub const CASES: [&str; 2] = ["an entry added", "inheritance cut off"];
+
+    fn icacls(path: &Path, args: &[&str]) -> String {
+        let out = Command::new("icacls").arg(path).args(args).output().unwrap();
+        assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stdout));
+        String::from_utf8_lossy(&out.stdout).into_owned()
+    }
+
+    pub fn restrict(path: &Path, case: &str) {
+        if case == "inheritance cut off" {
+            // The folder's entries become the file's own first, so it stays ours.
+            icacls(path, &["/inheritance:d"]);
+        }
+        // Everyone, read.
+        icacls(path, &["/grant", "*S-1-1-0:(R)"]);
+    }
+
+    /// The access list's entries, inherited ones marked `(I)`.
+    pub fn read(path: &Path) -> Vec<String> {
+        let name = path.to_string_lossy().into_owned();
+        icacls(path, &[])
+            .replace(&name, "")
+            .lines()
+            .map(|line| line.trim().to_owned())
+            .filter(|line| line.contains(":("))
+            .collect()
+    }
+}
+
+/// #420: the group the permission bits speak of comes too, so no other group
+/// gets its rights.
+#[cfg(unix)]
+#[test]
+fn a_replaced_file_keeps_its_group() {
+    use std::os::unix::fs::{MetadataExt, PermissionsExt, chown};
+
+    let folder = Folder::new();
+    folder.ready();
+    let original = folder.original();
+    fs::set_permissions(&original, fs::Permissions::from_mode(0o640)).unwrap();
+    let own = fs::metadata(&original).unwrap().gid();
+    // Another group of this user's, or any at all for root.
+    let mut groups = vec![0; 256];
+    // SAFETY: the length is the buffer's.
+    let count = unsafe { libc::getgroups(groups.len() as libc::c_int, groups.as_mut_ptr()) };
+    groups.truncate(usize::try_from(count).unwrap_or(0));
+    groups.push(12345);
+    let Some(group) =
+        groups.into_iter().find(|&g| g != own && chown(&original, None, Some(g)).is_ok())
+    else {
+        eprintln!("this user has no second group: nothing to check");
+        return;
+    };
+
+    file_swap::replace(&original).unwrap();
+
+    let replaced = fs::metadata(&original).unwrap();
+    assert_eq!((replaced.gid(), replaced.mode() & 0o777), (group, 0o640));
+}

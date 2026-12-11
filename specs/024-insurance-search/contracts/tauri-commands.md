@@ -14,6 +14,8 @@ _Amended by [spec 034](../../034-documents-filter/contracts/tauri-commands.md): 
 
 After the commit the search indexes are merged and the file vacuumed on every delete, not only when the policy had documents. Input and output are unchanged.
 
+_Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): a delete no longer runs `VACUUM`; it returns the freed pages, and the next close or lock rewrites the file ([the database](../../../docs/architecture/database.md))._
+
 ## Unchanged
 
 `list_firearms`, `list_accessories` and `export_collection`: a policy's details and documents make no firearm or accessory match.

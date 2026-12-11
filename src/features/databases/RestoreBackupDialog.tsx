@@ -22,6 +22,7 @@ import "./databases.css";
 const PHASES: Record<RestoreProgress["phase"], string> = {
   copying: "Copying the backup…",
   checking: "Checking the backup…",
+  rewriting: "Rewriting the restored copy so that deleting is fast…",
   upgrading: "Upgrading the restored copy…",
   savingCurrent: "Backing up the current database…",
   replacing: "Replacing the database…",
@@ -260,7 +261,14 @@ function RestoreForm({
           value={progress}
           label="Restore progress"
           formatAmount={formatBytes}
-          caption={progress && progress.total === 0 ? "" : undefined}
+          caption={
+            progress && progress.total === 0
+              ? ""
+              : // Not bytes of anything the user knows, so a share (#417).
+                progress?.phase === "rewriting"
+                ? `${Math.round((progress.processed / progress.total) * 100)}%`
+                : undefined
+          }
         />
       </div>
     );

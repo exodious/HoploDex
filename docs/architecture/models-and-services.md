@@ -106,7 +106,14 @@ attachment storage, secure delete,
   here, and neither is one made before the database was located at a new
   path, whose record stays at the old one),
 - `file_swap` (atomic file replacement; `finish_interrupted` runs before every
-  open and `remove_leftovers` once the passphrase has opened it),
+  open and `remove_leftovers` once the passphrase has opened it, both also
+  looking beside a link's target; `replace` follows a link, so the link stays,
+  and gives the new file the old one's permissions),
+- `file_permissions` (#420: the permission bits and ACL on Linux and macOS, the
+  DACL on Windows, carried to a file that replaces a database),
+- `rebuild` (#417: the copy-and-check rewrite a close makes after a delete, and
+  the one-time `switch_in_place` to incremental reclaim;
+  [the database](database.md)),
 - `scratch` (scratch files are created exclusively, removed only by what created
   them, and recovered or cleaned only when `is_plain_file`: #63) and
   `disk_space`;
