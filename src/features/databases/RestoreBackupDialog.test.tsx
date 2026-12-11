@@ -244,9 +244,7 @@ describe("RestoreBackupDialog (003 contracts/ui-databases.md §9)", () => {
     vi.mocked(session.restoreBackup).mockReturnValue(new Promise<void>(() => {}));
 
     await restore();
-    act(() =>
-      sendProgress({ phase: "rewriting", processed: 1_300_000_000, total: 2_600_000_000 }),
-    );
+    act(() => sendProgress({ phase: "rewriting", processed: 1_300_000_000, total: 2_600_000_000 }));
 
     expect(screen.getByText("50%")).toBeInTheDocument();
   });
