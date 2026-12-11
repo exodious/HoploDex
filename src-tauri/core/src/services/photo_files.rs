@@ -721,7 +721,7 @@ struct Found {
 /// An element that has started and not ended.
 struct Open {
     start: usize,
-    namespace: String,
+    namespace: &'static str,
     name: String,
     video: bool,
 }
@@ -771,10 +771,26 @@ fn attributes(tag: &str, at: usize) -> Option<Vec<Attribute<'_>>> {
     }
 }
 
-fn namespace_of(result: &ResolveResult<'_>) -> String {
+/// The namespace, if it is one looked for here, and else "". Never a copy: a
+/// packet can declare one of megabytes and use it on every element.
+fn namespace_of(result: &ResolveResult<'_>) -> &'static str {
+    const KNOWN: [&str; 10] = [
+        PHOTOSHOP_NS,
+        IPTC_CORE_NS,
+        IPTC_EXT_NS,
+        CAMERA_NS,
+        CONTAINER_NS,
+        ITEM_NS,
+        GAIN_MAP_NS,
+        DEPTH_NS,
+        IMAGE_NS,
+        RDF_NS,
+    ];
     match result {
-        ResolveResult::Bound(namespace) => namespace.0.to_owned(),
-        _ => String::new(),
+        ResolveResult::Bound(namespace) => {
+            KNOWN.into_iter().find(|&known| known == namespace.0).unwrap_or_default()
+        }
+        _ => "",
     }
 }
 
@@ -810,11 +826,13 @@ fn walk_xmp(packet: &[u8]) -> Option<Found> {
                         found.flags.push(at..at + 1);
                     }
                     if parent.namespace == ITEM_NS {
-                        let name = parent.name.clone();
+                        // Not a copy of the name, which can be megabytes long
+                        // and have many texts.
+                        let video = parent.name == "Mime" && value.starts_with("video/");
                         if let Some(item) = &mut item {
-                            item.set(&name, value);
+                            item.set(&parent.name, value);
                         }
-                        if name == "Mime" && value.starts_with("video/") {
+                        if video {
                             open.iter_mut().for_each(|o| o.video = true);
                         }
                     }
@@ -830,10 +848,10 @@ fn walk_xmp(packet: &[u8]) -> Option<Found> {
                 if closed.namespace == RDF_NS && closed.name == "li" && closed.video {
                     found.video.push(range.clone());
                 }
-                if is_location(&closed.namespace, &closed.name) {
+                if is_location(closed.namespace, &closed.name) {
                     found.location.push(range.clone());
                 }
-                if is_of_further_pictures(&closed.namespace, &closed.name) {
+                if is_of_further_pictures(closed.namespace, &closed.name) {
                     found.further.push(range);
                 }
                 continue;
@@ -854,10 +872,10 @@ fn walk_xmp(packet: &[u8]) -> Option<Found> {
             let held = text.get(value.clone())?;
             let range = shift + range.start..shift + range.end;
             let value = shift + value.start..shift + value.end;
-            if is_location(&ns, local) {
+            if is_location(ns, local) {
                 found.location.push(range.clone());
             }
-            if is_of_further_pictures(&ns, local) {
+            if is_of_further_pictures(ns, local) {
                 found.further.push(range.clone());
             }
             if ns == CAMERA_NS {
@@ -886,10 +904,10 @@ fn walk_xmp(packet: &[u8]) -> Option<Found> {
                     found.video.push(range.clone());
                 }
             }
-            if is_location(&namespace, &name) {
+            if is_location(namespace, &name) {
                 found.location.push(range.clone());
             }
-            if is_of_further_pictures(&namespace, &name) {
+            if is_of_further_pictures(namespace, &name) {
                 found.further.push(range);
             }
         } else {

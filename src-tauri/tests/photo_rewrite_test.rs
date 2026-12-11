@@ -284,3 +284,23 @@ fn content_credentials_are_removed_with_the_location() {
         assert_eq!(stored("full", "keep", &file), file);
     }
 }
+
+/// A packet can declare a namespace, or name an element, in megabytes and then
+/// refer to it hundreds of thousands of times.
+#[test]
+fn long_xmp_names_are_not_copied_each_time_they_apply() {
+    let long = "n".repeat(4 * 1024 * 1024);
+    let many = |one: &str| one.repeat(800_000);
+    let item = "http://ns.google.com/photos/1.0/container/item/";
+    for packet in [
+        format!("<a xmlns=\"{long}\">{}</a>", many("<b/>")),
+        format!("<i:{long} xmlns:i=\"{item}\">{}</i:{long}>", many("x<b/>")),
+    ] {
+        let text = [b"XML:com.adobe.xmp\0".as_slice(), packet.as_bytes()].concat();
+        let file = png_with_chunk(*b"tEXt", &text);
+        let started = std::time::Instant::now();
+        assert_eq!(stored("full", "keep", &file), file);
+        let took = started.elapsed();
+        assert!(took.as_secs() < 30, "{took:?}");
+    }
+}
