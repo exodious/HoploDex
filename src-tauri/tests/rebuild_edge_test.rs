@@ -169,6 +169,57 @@ fn restoring_a_backup_from_before_the_switch_switches_it() {
 }
 
 #[test]
+fn a_shutdown_before_a_restores_rewrite_stops_it_from_starting() {
+    let world = World::new();
+    world.close();
+    let folder = world.dir.path().join("HoploDex backups");
+    let backup = fs::read_dir(folder).unwrap().next().unwrap().unwrap().path();
+    before_the_switch(&backup);
+    lifecycle::open(&world.session, &world.machine, &world.path(), &passphrase(), false).unwrap();
+
+    let shutter = Arc::new(Mutex::new(None));
+    let (session, machine, slot, fired) = (
+        Arc::clone(&world.session),
+        Arc::clone(&world.machine),
+        Arc::clone(&shutter),
+        AtomicBool::new(false),
+    );
+    world.events.on_event(move |event, payload| {
+        if event != "restore:progress"
+            || payload["phase"] != "checking"
+            || fired.swap(true, Ordering::SeqCst)
+        {
+            return;
+        }
+        let (closing, machine) = (Arc::clone(&session), Arc::clone(&machine));
+        *slot.lock().unwrap() =
+            Some(thread::spawn(move || lifecycle::will_shut_down(&closing, &machine)));
+        let deadline = Instant::now() + Duration::from_secs(10);
+        while !session.operations().is_canceled() {
+            assert!(Instant::now() < deadline, "the shutdown never stopped the restore");
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+
+    let stopped = backups::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.to_string_lossy(),
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        true,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    shutter.lock().unwrap().take().expect("the shutdown came").join().unwrap();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    let phases = world.events.payloads("restore:progress");
+    assert!(phases.iter().all(|p| p["phase"] != "rewriting"), "{phases:?}");
+    assert_eq!(world.leftovers(), Vec::<String>::new());
+}
+
+#[test]
 fn a_quit_during_a_rewrite_stops_it_and_waits_for_the_close() {
     let world = World::new();
     world.delete_a_firearm();

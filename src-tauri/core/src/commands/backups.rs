@@ -432,6 +432,9 @@ pub mod ops {
             let upgrade_failed = |err: db::upgrade::UpgradeError| {
                 CommandError::upgrade_error(err, upgrade.backup, upgrade.at_backup_location, new)
             };
+            if operation.is_canceled() {
+                return Err(stopped());
+            }
             rebuild::switch_in_place(&conn, new, &mut |done, total| {
                 progress(events, RestorePhase::Rewriting, done, total)
             })
