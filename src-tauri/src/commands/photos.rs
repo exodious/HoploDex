@@ -32,7 +32,20 @@ pub async fn add_photo(
     original_filename: String,
     session: ScopedSession,
 ) -> Result<PhotoSummary, CommandError> {
-    ops::add_photo_in_session(&session.session, session.id, owner, &file_bytes, &original_filename)
+    // Waiting for the decode lock and the decode itself take a thread for as
+    // long as they last, so not an async one: a lock or a quit would wait for
+    // it.
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::add_photo_in_session(
+            &session.session,
+            session.id,
+            owner,
+            &file_bytes,
+            &original_filename,
+        )
+    })
+    .await
+    .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not add the photo: {e}")))?
 }
 
 /// Adds a photo dropped onto the window, by the path the drop delivered; only
@@ -44,7 +57,19 @@ pub async fn add_photo_from_path(
     session: ScopedSession,
     reach: State<'_, Arc<Reach>>,
 ) -> Result<PhotoSummary, CommandError> {
-    ops::add_dropped_photo(&session.session, session.id, owner, std::path::Path::new(&path), &reach)
+    // Not on an async thread, as `add_photo`.
+    let reach = Arc::clone(&reach);
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::add_dropped_photo(
+            &session.session,
+            session.id,
+            owner,
+            std::path::Path::new(&path),
+            &reach,
+        )
+    })
+    .await
+    .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not add the photo: {e}")))?
 }
 
 /// Just the small cached thumbnail bytes for one photo — lets browse views
