@@ -157,3 +157,40 @@ fn a_preview_longer_than_it_says_still_loses_its_location() {
         assert_eq!(count(&kept, b"PREVIEWPLACE"), 0, "{size}");
     }
 }
+
+/// 040 FR-013, FR-021: over 64 megapixels the pixels are decoded from a copy
+/// without the camera data and the profile, which still apply.
+#[test]
+fn a_very_large_baseline_jpeg_is_stored_upright_with_its_profile() {
+    let profile = b"0123456789abcdefGRAYrest".to_vec();
+    let mut plain = Vec::new();
+    let mut encoder = JpegEncoder::new_with_quality(&mut plain, 100);
+    encoder.set_icc_profile(profile.clone()).unwrap();
+    encoder.write_image(&vec![128; 16_000 * 4_200], 16_000, 4_200, ExtendedColorType::L8).unwrap();
+    // Camera data holding only orientation 6: turn a quarter clockwise.
+    let exif =
+        b"\xFF\xE1\0\x22Exif\0\0MM\0*\0\0\0\x08\0\x01\x01\x12\0\x03\0\0\0\x01\0\x06\0\0\0\0\0\0";
+    let file = [&plain[..2], exif, &plain[2..]].concat();
+
+    let db = TestDb::new();
+    let input = support::firearm("Glock", "19", "PR-2");
+    let owner =
+        RecordRef::Firearm(firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap().id);
+    db.conn
+        .execute(
+            "UPDATE collection_settings SET photo_size = 'smaller', photo_details = 'keep'",
+            [],
+        )
+        .unwrap();
+    let photo = photo_ops::add_photo(&db.conn, owner, &file, "large.jpg").unwrap();
+
+    let copy = photo_ops::get_photo(&db.conn, photo.id).unwrap().original_bytes;
+    let mut decoder =
+        ImageReader::new(Cursor::new(&copy)).with_guessed_format().unwrap().into_decoder().unwrap();
+    assert_eq!(decoder.dimensions(), (840, 3200));
+    assert_eq!(decoder.icc_profile().unwrap(), Some(profile));
+    let thumbnail =
+        image::load_from_memory(&photo_ops::get_photo_thumbnail(&db.conn, photo.id).unwrap())
+            .unwrap();
+    assert!(thumbnail.height() > thumbnail.width());
+}

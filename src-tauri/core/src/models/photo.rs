@@ -115,7 +115,15 @@ pub fn decode_picture(name: &str, original_bytes: &[u8]) -> Result<Picture, Comm
     let copy;
     // The header alone, as zune-jpeg itself reads a JPEG's: its decode reads
     // the same frame.
-    let (width, height) = reader(bytes)?.into_dimensions().map_err(decode_failed)?;
+    let ((width, height), icc, orientation) = {
+        let mut header = reader(bytes)?.into_decoder().map_err(decode_failed)?;
+        (
+            header.dimensions(),
+            header.icc_profile().ok().flatten(),
+            // Unreadable camera data leaves the picture as it is.
+            header.orientation().unwrap_or(Orientation::NoTransforms),
+        )
+    };
     // A JPEG is refused unless the frame zune-jpeg reads is the one a strict
     // walk of its segments finds, which is also the one the page's decoder
     // reads, so the limits below judge the frame that is shown.
@@ -144,9 +152,6 @@ pub fn decode_picture(name: &str, original_bytes: &[u8]) -> Result<Picture, Comm
     // limit.
     limits.reserve(decoder.total_bytes()).map_err(decode_failed)?;
     decoder.set_limits(limits).map_err(decode_failed)?;
-    let icc = decoder.icc_profile().ok().flatten();
-    // Unreadable camera data leaves the picture as it is.
-    let orientation = decoder.orientation().unwrap_or(Orientation::NoTransforms);
     let image = DynamicImage::from_decoder(decoder).map_err(decode_failed)?;
     Ok(Picture { image, orientation, icc })
 }
