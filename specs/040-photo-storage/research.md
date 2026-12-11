@@ -27,7 +27,7 @@
 ## §4 JPEG
 
 - **Remove all**: kept are the segments that draw the picture (JFIF's APP0 without its thumbnail, the ICC profile, Adobe's APP14, the coding tables, frames and scans) and, when the picture is turned, camera data holding only the orientation.
-- **Remove location only**: blanked in place, so no offset moves: the camera data's GPS directory (its entries and the values they point to); XMP's GPS properties and its city, state, country and location properties; IPTC's content location, city, sub-location, state and country datasets. Each attached still is treated the same way. Comments and the camera maker's private data are kept. APP11 JUMBF boxes, where content credentials (C2PA) are kept, are zeroed whole without being searched, so that no offset moves.
+- **Remove location only**: blanked in place, so no offset moves: the camera data's GPS directory (its entries and the values they point to); XMP's GPS properties and its city, state, country and location properties; IPTC's content location, city, sub-location, state and country datasets. Each attached still is treated the same way, and so is the embedded preview of any camera data, wherever that is carried. Comments and the camera maker's private data are kept. APP11 JUMBF boxes, where content credentials (C2PA) are kept, are zeroed whole without being searched, so that no offset moves.
 - **Refused**: a location that is announced but can't be followed (a directory or value outside its segment), or XMP that mentions location and can't be walked, or camera data with more than 8 directories (spec FR-020).
 
 ## §5 PNG

@@ -146,28 +146,35 @@ fn a_smaller_copy_carries_a_jpegs_comments_in_one_block() {
     assert_eq!(count(&stored("smaller", "remove", &file), &[0xFF, 0xFE]), 0);
 }
 
-/// Camera data whose embedded preview says it is far longer than what is there,
-/// the preview holding its own XMP location.
-fn jpeg_with_an_overlong_preview() -> Vec<u8> {
-    let segment = |payload: &[u8]| {
-        let length = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
-        [&[0xFF, 0xE1][..], &length, payload].concat()
-    };
-    let packet = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" \
-        xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:GPSLatitude=\"PREVIEWPLACE\"/>";
-    let preview = [&[0xFF, 0xD8][..], &segment(packet), &[0xFF, 0xD9]].concat();
+fn segment(marker: u8, payload: &[u8]) -> Vec<u8> {
+    let length = u16::try_from(payload.len() + 2).unwrap().to_be_bytes();
+    [&[0xFF, marker][..], &length, payload].concat()
+}
+
+/// Camera data whose embedded preview, of `segments`, is said to be `length`
+/// long.
+fn camera_data_with_preview(segments: &[u8], length: u32) -> Vec<u8> {
     // An empty first directory, then the preview's, with its offset and length.
     let mut tiff = b"MM\0*\0\0\0\x08\0\0\0\0\0\x0E\0\x02".to_vec();
-    for (tag, value) in [(0x0201_u16, 44_u32), (0x0202, 100_000)] {
+    for (tag, value) in [(0x0201_u16, 44_u32), (0x0202, length)] {
         tiff.extend(tag.to_be_bytes());
         tiff.extend([0, 4, 0, 0, 0, 1]);
         tiff.extend(value.to_be_bytes());
     }
     tiff.extend([0; 4]);
-    tiff.extend(preview);
+    tiff.extend([&[0xFF, 0xD8][..], segments, &[0xFF, 0xD9]].concat());
+    tiff
+}
+
+/// Camera data whose embedded preview says it is far longer than what is there,
+/// the preview holding its own XMP location.
+fn jpeg_with_an_overlong_preview() -> Vec<u8> {
+    let packet = b"http://ns.adobe.com/xap/1.0/\0<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" \
+        xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:GPSLatitude=\"PREVIEWPLACE\"/>";
+    let tiff = camera_data_with_preview(&segment(0xE1, packet), 100_000);
     let mut plain = Vec::new();
     JpegEncoder::new_with_quality(&mut plain, 100).encode_image(&noise(3300, 40)).unwrap();
-    let exif = segment(&[&b"Exif\0\0"[..], &tiff].concat());
+    let exif = segment(0xE1, &[&b"Exif\0\0"[..], &tiff].concat());
     [&plain[..2], &exif, &plain[2..]].concat()
 }
 
@@ -179,6 +186,47 @@ fn a_preview_longer_than_it_says_still_loses_its_location() {
     for size in ["full", "smaller"] {
         let kept = stored(size, "remove_location", &file);
         assert_eq!(count(&kept, b"PREVIEWPLACE"), 0, "{size}");
+    }
+}
+
+/// 040 FR-017, SC-002: a preview's IPTC and extended XMP, in camera data held
+/// directly, in a Photoshop resource or in a PNG's hex profile.
+#[test]
+fn a_previews_iptc_and_extended_xmp_lose_their_location() {
+    // A Photoshop block holding one resource.
+    let photoshop = |id: u16, data: &[u8]| {
+        let length = u32::try_from(data.len()).unwrap().to_be_bytes();
+        let pad = &[0][..data.len() % 2];
+        [b"Photoshop 3.0\x008BIM", &id.to_be_bytes()[..], &[0, 0], &length, data, pad].concat()
+    };
+    let iptc = photoshop(0x0404, b"\x1c\x02\x5a\0\x09IPTCPLACE");
+    let packet = b"<x:xmpmeta xmlns:x=\"adobe:ns:meta/\" \
+        xmlns:exif=\"http://ns.adobe.com/exif/1.0/\" exif:GPSLatitude=\"EXTENDEDPLACE\"/>";
+    let length = u32::try_from(packet.len()).unwrap().to_be_bytes();
+    let extended =
+        [&b"http://ns.adobe.com/xmp/extension/\0"[..], &[b'A'; 32], &length, &[0; 4], packet]
+            .concat();
+    let preview = [segment(0xED, &iptc), segment(0xE1, &extended)].concat();
+    let tiff = camera_data_with_preview(&preview, u32::try_from(preview.len() + 4).unwrap());
+    let exif = [&b"Exif\0\0"[..], &tiff].concat();
+
+    let mut plain = Vec::new();
+    JpegEncoder::new(&mut plain).encode_image(&noise(16, 16)).unwrap();
+    let jpeg = |inserted: Vec<u8>| [&plain[..2], &inserted, &plain[2..]].concat();
+    let hex = |bytes: &[u8]| bytes.iter().map(|b| format!("{b:02x}")).collect::<String>();
+    let profile = format!("Raw profile type exif\0\nexif\n{}\n{}\n", exif.len(), hex(&exif));
+
+    for (file, in_hex) in [
+        (jpeg(segment(0xE1, &exif)), false),
+        (jpeg(segment(0xED, &photoshop(0x0422, &tiff))), false),
+        (png_with_chunk(*b"tEXt", profile.as_bytes()), true),
+    ] {
+        let kept = stored("full", "remove_location", &file);
+        for place in ["IPTCPLACE", "EXTENDEDPLACE"] {
+            let needle = if in_hex { hex(place.as_bytes()) } else { place.into() };
+            assert_eq!(count(&file, needle.as_bytes()), 1, "{place}");
+            assert_eq!(count(&kept, needle.as_bytes()), 0, "{place}");
+        }
     }
 }
 

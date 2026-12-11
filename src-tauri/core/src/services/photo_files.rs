@@ -266,10 +266,10 @@ fn jpeg_still(file: &[u8], details: PhotoDetails) -> Result<Still> {
         return Ok(Still { bytes: jpeg_without_details(file, &segments), picked_len });
     }
 
-    jpeg_blank(&mut bytes[..end], details)?;
+    jpeg_blank(&mut bytes[..end], details, 0, None)?;
     for (start, &new) in &starts {
         let length = stills[start];
-        jpeg_blank(&mut bytes[new..new + length], details)?;
+        jpeg_blank(&mut bytes[new..new + length], details, 0, None)?;
     }
 
     // The index, rewritten only where what it says is no longer so.
@@ -371,7 +371,12 @@ fn is_jumbf(body: &[u8]) -> bool {
 
 /// Blanks, in the picture `jpeg`, the note that a video follows and, under
 /// "Remove location only", every location. Nothing moves.
-fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
+fn jpeg_blank(
+    jpeg: &mut [u8],
+    details: PhotoDetails,
+    depth: u8,
+    mut outer: Option<&mut usize>,
+) -> Result<()> {
     let location = details == PhotoDetails::RemoveLocation;
     let (segments, _) = jpeg_walk(jpeg);
     // Extended XMP and Photoshop data may be split over several segments, so
@@ -384,8 +389,8 @@ fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
         match segment.marker {
             0xE1 if body.starts_with(EXIF) && location => {
                 let tiff = range.start + EXIF.len()..range.end;
-                let mut budget = 2 * tiff.len();
-                blank_tiff(&mut jpeg[tiff], 0, &mut budget)?;
+                let mut own = 2 * tiff.len();
+                blank_tiff(&mut jpeg[tiff], depth, outer.as_deref_mut().unwrap_or(&mut own))?;
             }
             0xE1 if body.starts_with(XMP) => {
                 blank_xmp(&mut jpeg[range.start + XMP.len()..range.end], location)?;
@@ -418,8 +423,8 @@ fn jpeg_blank(jpeg: &mut [u8], details: PhotoDetails) -> Result<()> {
         blank_split(jpeg, ranges, |packet| blank_xmp(packet, true))?;
     }
     blank_split(jpeg, &photoshop, |data| {
-        let mut budget = 2 * data.len();
-        blank_photoshop(data, &mut budget)
+        let mut own = 2 * data.len();
+        blank_photoshop(data, depth, outer.unwrap_or(&mut own))
     })
 }
 
@@ -556,7 +561,7 @@ fn blank_tiff(tiff: &mut [u8], depth: u8, budget: &mut usize) -> Result<()> {
                     match entry.tag {
                         700 => blank_xmp(value, true)?,
                         33723 => blank_iptc(value)?,
-                        _ => blank_photoshop(value, budget)?,
+                        _ => blank_photoshop(value, depth, budget)?,
                     }
                 }
                 _ => {}
@@ -568,16 +573,7 @@ fn blank_tiff(tiff: &mut [u8], depth: u8, budget: &mut usize) -> Result<()> {
         && let Some(preview) = tiff.get_mut(start..start.saturating_add(length).min(tiff.len()))
         && preview.starts_with(b"\xFF\xD8\xFF")
     {
-        for segment in jpeg_walk(preview).0 {
-            let range = segment.body();
-            if segment.marker == 0xE1 && preview[range.clone()].starts_with(EXIF) {
-                blank_tiff(&mut preview[range.start + EXIF.len()..range.end], 1, budget)?;
-            } else if segment.marker == 0xE1 && preview[range.clone()].starts_with(XMP) {
-                blank_xmp(&mut preview[range.start + XMP.len()..range.end], true)?;
-            } else if segment.marker == 0xEB && is_jumbf(&preview[range.clone()]) {
-                preview[range].fill(0);
-            }
-        }
+        jpeg_blank(preview, PhotoDetails::RemoveLocation, 1, Some(budget))?;
     }
     Ok(())
 }
@@ -638,7 +634,7 @@ fn blank_iptc(data: &mut [u8]) -> Result<()> {
 }
 
 /// Blanks location in Photoshop's image resources: IPTC, camera data and XMP.
-fn blank_photoshop(data: &mut [u8], budget: &mut usize) -> Result<()> {
+fn blank_photoshop(data: &mut [u8], depth: u8, budget: &mut usize) -> Result<()> {
     let mut at = 0;
     while data.get(at..at + 4) == Some(b"8BIM") {
         let id = be16(data, at + 4).ok_or(Unremovable)?;
@@ -651,7 +647,7 @@ fn blank_photoshop(data: &mut [u8], budget: &mut usize) -> Result<()> {
         let value = data.get_mut(start..end).ok_or(Unremovable)?;
         match id {
             0x0404 => blank_iptc(value)?,
-            0x0422 | 0x0423 => blank_tiff(value, 1, budget)?,
+            0x0422 | 0x0423 => blank_tiff(value, depth, budget)?,
             0x0424 => blank_xmp(value, true)?,
             _ => {}
         }
@@ -1044,13 +1040,13 @@ fn blank_hex_profile(text: &mut [u8]) -> Result<()> {
     }
     let mut budget = 2 * bytes.len();
     if bytes.starts_with(EXIF) {
-        blank_tiff(&mut bytes[EXIF.len()..], 1, &mut budget)?;
+        blank_tiff(&mut bytes[EXIF.len()..], 0, &mut budget)?;
     } else if bytes.starts_with(b"MM\0*") || bytes.starts_with(b"II*\0") {
-        blank_tiff(&mut bytes, 1, &mut budget)?;
+        blank_tiff(&mut bytes, 0, &mut budget)?;
     } else if bytes.starts_with(b"8BIM") {
-        blank_photoshop(&mut bytes, &mut budget)?;
+        blank_photoshop(&mut bytes, 0, &mut budget)?;
     } else if bytes.starts_with(PHOTOSHOP) {
-        blank_photoshop(&mut bytes[PHOTOSHOP.len()..], &mut budget)?;
+        blank_photoshop(&mut bytes[PHOTOSHOP.len()..], 0, &mut budget)?;
     } else if bytes.starts_with(b"\x1c") {
         blank_iptc(&mut bytes)?;
     } else if bytes.starts_with(XMP) {
