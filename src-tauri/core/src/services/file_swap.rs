@@ -16,6 +16,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::commands::CommandError;
+use crate::services::file_permissions;
 use crate::services::scratch;
 use crate::services::secure_delete::{self, WipeControl};
 
@@ -66,17 +67,12 @@ pub fn target_of(path: &Path) -> PathBuf {
 }
 
 /// Gives the copy at `to` the permissions of the file it replaces, which a user
-/// may have tightened. A file system that keeps none is only logged. On Windows
-/// a new file takes its folder's, and there is nothing to carry here.
+/// may have tightened. Where they can't be kept (a file system without them),
+/// that is only logged.
 pub fn carry_permissions(from: &Path, to: &Path) {
-    #[cfg(unix)]
-    if let Err(err) =
-        fs::metadata(from).and_then(|meta| fs::set_permissions(to, meta.permissions()))
-    {
+    if let Err(err) = file_permissions::carry(from, to) {
         log::warn!("could not keep the permissions of {}: {err}", crate::logging::place(from));
     }
-    #[cfg(not(unix))]
-    let _ = (from, to);
 }
 
 /// Replaces the database at `path` with the verified copy, then securely
