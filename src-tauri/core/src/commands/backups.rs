@@ -477,7 +477,9 @@ pub mod ops {
         let open = slot.as_mut().expect("held open");
         let settings = backup_settings(machine, open)?;
         let path = open.path.clone();
-        let database_folder = path.parent().unwrap_or(Path::new("")).to_owned();
+        // Where the file is replaced, which a link may put elsewhere.
+        let target = file_swap::target_of(&path);
+        let database_folder = target.parent().unwrap_or(Path::new("")).to_owned();
 
         // 1. Before anything is written: the backup location, and room for
         // the restored copy and the "before restoring" backup.
@@ -512,7 +514,7 @@ pub mod ops {
 
         // 2. The restored copy, known good (and, if it needs it, upgraded)
         // before the current database is touched.
-        let new = file_swap::new_path(&path);
+        let new = file_swap::new_path(&target);
         let restored = prepare_restored_copy(
             session,
             &operation,
@@ -822,6 +824,9 @@ pub mod ops {
                 return Err(CommandError::replace_failed(path));
             }
         }
+        if set_aside {
+            file_swap::carry_permissions(kept, new);
+        }
         // Nothing may have appeared at `path` meanwhile, for the rename
         // would replace a file.
         if fs::symlink_metadata(path).is_ok() || fs::rename(new, path).is_err() {
@@ -914,7 +919,9 @@ pub mod ops {
         let len = RawFile::of(&open.conn)
             .and_then(|file| file.size())
             .map_err(|err| change_io_failure(&path, &err))?;
-        disk_space::check_room_for_copy(len, path.parent().unwrap_or(Path::new("")))?;
+        // Where the file is replaced, which a link may put elsewhere.
+        let target = file_swap::target_of(&path);
+        disk_space::check_room_for_copy(len, target.parent().unwrap_or(Path::new("")))?;
 
         // The bar gets its total now (003 SC-005): the check below derives a
         // key, which takes longer than the 100 ms feedback budget.
@@ -933,7 +940,7 @@ pub mod ops {
             .begin(OperationKind::PassphraseChange, Some(open.conn.get_interrupt_handle()))?;
 
         // 5–7. The copy, stamped and proved sound.
-        let new_copy = file_swap::new_path(&path);
+        let new_copy = file_swap::new_path(&target);
         // The session's connection can't create files, only attach one that
         // exists. Created exclusively (#63): a symlink or file already at
         // that name is not followed, truncated or removed, and the change

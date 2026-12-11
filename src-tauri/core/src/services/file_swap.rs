@@ -53,7 +53,8 @@ fn exists(path: &Path) -> bool {
 }
 
 /// What `path` leads to through any links, whether or not that file is there:
-/// the database a rewrite replaces, so that a link to it stays a link.
+/// the file a replacement works on, so that a link to the database stays a
+/// link (#417, #420).
 pub fn target_of(path: &Path) -> PathBuf {
     let mut target = path.to_owned();
     // As many links as Linux follows; a loop never opens as a database.
@@ -64,8 +65,24 @@ pub fn target_of(path: &Path) -> PathBuf {
     target
 }
 
-/// Replaces `original` with the verified copy at [`new_path`], then securely
-/// deletes the previous contents. The original's data is kept under a second
+/// Gives the copy at `to` the permissions of the file it replaces, which a user
+/// may have tightened. A file system that keeps none is only logged. On Windows
+/// a new file takes its folder's, and there is nothing to carry here.
+pub fn carry_permissions(from: &Path, to: &Path) {
+    #[cfg(unix)]
+    if let Err(err) =
+        fs::metadata(from).and_then(|meta| fs::set_permissions(to, meta.permissions()))
+    {
+        log::warn!("could not keep the permissions of {}: {err}", crate::logging::place(from));
+    }
+    #[cfg(not(unix))]
+    let _ = (from, to);
+}
+
+/// Replaces the database at `path` with the verified copy, then securely
+/// deletes the previous contents. Behind a link the file replaced is the one it
+/// leads to, `original` below, and the copy is at [`new_path`] of that
+/// ([`target_of`]). The original's data is kept under a second
 /// name (a hard link) while the new copy is renamed over it, which replaces
 /// the directory entry atomically, so the old blocks can then be overwritten
 /// rather than freed unwiped. Without hard links (FAT, some network shares)
@@ -73,21 +90,23 @@ pub fn target_of(path: &Path) -> PathBuf {
 ///
 /// A final rename still refused after about two seconds gives
 /// `REPLACE_FAILED`: the copy is removed and the original is unchanged.
-pub fn replace(original: &Path) -> Result<Replaced, CommandError> {
+pub fn replace(path: &Path) -> Result<Replaced, CommandError> {
+    let original = &target_of(path);
     let new = new_path(original);
     let old = old_path(original);
     if !scratch::is_plain_file(&new) {
         // Not the copy this operation made (it was swapped for a link, say):
         // never move it into the database's place, and never touch it.
         log::error!("{} is not a plain file of ours: not replacing", crate::logging::place(&new));
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
+    carry_permissions(original, &new);
     remove_old(original, &old);
     let linked = !testing::hard_links_disabled() && fs::hard_link(original, &old).is_ok();
     if !linked && let Err(err) = fs::rename(original, &old) {
         log::error!("could not move {} aside: {err}", crate::logging::place(original));
         let _ = secure_delete::secure_delete_file(&new);
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
     if let Err(err) = rename_with_retry(&new, original) {
         log::error!("could not replace {}: {err}", crate::logging::place(original));
@@ -99,7 +118,7 @@ pub fn replace(original: &Path) -> Result<Replaced, CommandError> {
                 crate::logging::place(original)
             );
         }
-        return Err(CommandError::replace_failed(original));
+        return Err(CommandError::replace_failed(path));
     }
     sync_folder(original);
     let old_removed = !testing::old_copy_kept()

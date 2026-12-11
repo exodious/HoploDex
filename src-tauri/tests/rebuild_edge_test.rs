@@ -459,12 +459,7 @@ fn the_attached_copy_has_the_pinned_cipher_settings() {
 #[cfg(unix)]
 fn behind_a_link(world: &World) -> PathBuf {
     world.close();
-    let folder = world.dir.path().join("elsewhere");
-    fs::create_dir(&folder).unwrap();
-    let real = folder.join("Real.hoplodex");
-    fs::rename(world.path(), &real).unwrap();
-    std::os::unix::fs::symlink("elsewhere/Real.hoplodex", world.path()).unwrap();
-    real
+    crate::support::move_behind_a_link(&world.path())
 }
 
 #[cfg(unix)]
@@ -492,6 +487,7 @@ fn files_in(folder: &Path) -> Vec<String> {
 fn a_rewrite_of_a_linked_database_keeps_the_link_and_rewrites_its_target() {
     let world = World::new();
     let real = behind_a_link(&world);
+    crate::support::set_mode(&real, 0o600);
     open_mine(&world);
     let doomed = world.add_firearm("Q2");
     world
@@ -504,6 +500,7 @@ fn a_rewrite_of_a_linked_database_keeps_the_link_and_rewrites_its_target() {
     world.close();
 
     assert!(is_a_link(&world.path()), "the link became a file of its own");
+    assert_eq!(crate::support::mode(&real), 0o600);
     let due: bool =
         peek(&real).query_row("SELECT rebuild_due FROM app_state", [], |r| r.get(0)).unwrap();
     assert!(!due, "the link's target was not rewritten");

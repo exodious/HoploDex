@@ -172,7 +172,7 @@ pub(crate) fn replace(session: &Session, path: &Path, new: &Path, ours: Option<F
         }
         return;
     }
-    match file_swap::replace(&file_swap::target_of(path)) {
+    match file_swap::replace(path) {
         Ok(replaced) if !replaced.old_removed => {
             // Removed at the next open (`file_swap::remove_leftovers`).
             log::warn!(
