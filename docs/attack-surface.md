@@ -1264,6 +1264,17 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     GTK and WebKitGTK (including `SandboxChooser`'s `FileChooserDialog`, destroyed in its own response handler);
     and libc (Landlock, the seccomp filter, `prctl`, descriptors,
     the `NonNull` in `db/raw_file.rs` from CodeQL alert 68, and `services/rebuild.rs`'s `sqlite3_memory_used`).
+  - `main_navigation::link_preconnect_off` (Linux) looks up seven WebKitGTK functions by name with `dlsym(RTLD_DEFAULT, …)`
+    and `transmute_copy`s each to a hand-written `extern "C"` type
+    (`webkit_settings_get_all_features`, `webkit_feature_list_get_length`, `webkit_feature_list_get`,
+    `webkit_feature_get_identifier`, `webkit_settings_set_feature_enabled`, `webkit_settings_get_feature_enabled`,
+    `webkit_feature_list_unref`).
+    Does each declared signature match WebKitGTK 2.42's (`gsize` as `usize`, `gboolean` as `i32`,
+    a list owned by the caller until `unref`, a feature valid only while the list lives),
+    does a missing symbol return `Err` before any pointer is used,
+    and is `settings` the live main web view's, on the main thread?
+    On macOS, does `webkit_switches::link_preconnect_off` send each SPI selector
+    (`_features`, `_setEnabled:forFeature:`, `_isEnabledForFeature:`) only after `respondsToSelector:`?
   - The drag refusal (`drops`): does Linux's `drag-data-received` emission hook read only the values GLib passes for that signal,
     and write no byte beyond the selection data's own `length` in a buffer GTK owns?
     On macOS, is `performDragOperation:`'s replacement installed once,
