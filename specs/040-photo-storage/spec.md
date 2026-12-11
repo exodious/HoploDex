@@ -8,7 +8,9 @@
 
 ## Why
 
-Photos are stored exactly as added today. At about 0.6 MiB each, 500 photos take about 0.3 GB instead of 1.28 GB. Photos can also carry the place they were taken, which often reveals the owner's home, and they take it with them when exported.
+Photos are stored exactly as added today. At about 0.6 MiB each, 500 photos take about 0.3 GB instead of 1.28 GB. Photos can also carry the place they were taken, which often reveals the owner's home, and they take it with them when exported. HoploDex shows none of these details itself.
+
+Today a photo with a video appended to it is also stored whole, video included, and exported with it: the add path checks only the first bytes and saves the file's bytes unchanged.
 
 ## Terms
 
@@ -52,6 +54,16 @@ With **Full size** a photo is kept as it is; with **Smaller copies** a large pho
 3. **Given** "Smaller copies", **When** a photo over 3200 px on the long side, or over 1.5 MiB, is added, **Then** a copy of at most 3200 px is stored: JPEG at quality 85, upright, with the colour profile kept and transparency put on white, and the original is stored nowhere.
 4. **Given** "Smaller copies" and a photo over a limit whose copy comes out no smaller, **When** it is added, **Then** the original is kept, with the details answer still applied.
 5. **Given** a photo taken with the camera turned, **When** it is added under either answer, **Then** its thumbnail is upright.
+
+Examples under "Smaller copies":
+
+| Photo added | Within 3200 px? | Within 1.5 MiB? | Stored |
+|---|---|---|---|
+| 12 MP camera photo, 4032×3024, 3 MiB | no | no | a 3200×2400 copy, usually under 1 MiB |
+| PNG screenshot, 3200 px long side, 4 MiB | yes | no | a JPEG copy at the same pixel size |
+| JPEG quality 100, 2000 px, 1.86 MiB (measured) | yes | no | a copy at the same pixel size, 0.33 MiB |
+| JPEG quality 100, 2000 px, 1.49 MiB (measured) | yes | yes | as it is |
+| JPEG saved from a messaging app, 1600×1200, 0.4 MiB | yes | yes | as it is |
 
 ---
 
@@ -149,7 +161,7 @@ Database settings shows both questions and can change them, or answer them befor
 **Details saved inside photos**
 
 - **FR-015**: The details answer applies at any size. The colour profile and the upright rotation always stay.
-- **FR-016**: **Remove all** MUST cut out, without re-compressing, location, date and time, camera make, model and serial number, software, author, copyright, captions, the embedded preview, depth map and HDR gain map. A smaller copy carries none of it.
+- **FR-016**: **Remove all** MUST cut out, without re-compressing, location, date and time, camera make, model and serial number, software, author, copyright, captions, the embedded preview, depth map and HDR gain map (the HDR effect is lost). A smaller copy carries none of it.
 - **FR-017**: **Remove location only** MUST blank location where it sits and keep everything else, including date, camera, depth map and HDR gain map. A smaller copy carries date, camera and captions, with location blanked. A PNG compressed text block holding location is removed whole. A camera maker's private data is kept and not searched.
 - **FR-018**: **Keep all** MUST store the file byte for byte, apart from any video. A smaller copy carries date, camera, location and captions.
 - **FR-019**: A smaller copy never carries an HDR gain map or depth map.
