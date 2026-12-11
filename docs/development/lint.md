@@ -6,6 +6,7 @@ _Part of the [development docs](../../DEVELOPMENT.md)._
 cargo fmt --check --manifest-path src-tauri/Cargo.toml
 cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml --features test-kdf -- -D warnings
 cargo clippy --lib --bins --examples --manifest-path src-tauri/Cargo.toml -- -D warnings   # the build without the test hooks
+cargo clippy --all-targets --manifest-path src-tauri/Cargo.toml -p hoplodex-core --no-default-features --features test-kdf -- -D warnings   # the core without `desktop`
 npm run lint             # eslint, --max-warnings 0
 npm run format:check     # prettier
 ```

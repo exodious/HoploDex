@@ -176,7 +176,7 @@ fn on_network(dir: &Path) -> bool {
     network_kind(kind as u32)
 }
 
-#[cfg(target_os = "macos")]
+#[cfg(target_vendor = "apple")]
 fn on_network(dir: &Path) -> bool {
     use std::os::unix::ffi::OsStrExt;
     let Ok(path) = std::ffi::CString::new(dir.as_os_str().as_bytes()) else { return false };
@@ -210,7 +210,7 @@ fn on_network(dir: &Path) -> bool {
     unsafe { GetDriveTypeW(root.as_ptr()) == DRIVE_REMOTE }
 }
 
-#[cfg(not(any(target_os = "linux", target_os = "macos", windows)))]
+#[cfg(not(any(target_os = "linux", target_vendor = "apple", windows)))]
 fn on_network(_dir: &Path) -> bool {
     false
 }

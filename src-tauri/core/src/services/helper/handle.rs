@@ -17,6 +17,7 @@ use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use std::thread;
 use std::time::Duration;
 
+#[cfg(feature = "desktop")]
 use super::confine;
 
 /// A started helper: a `Child`, or on Windows the process together with the
@@ -151,6 +152,7 @@ impl HelperProcess {
         mode_argument: &'static str,
         memory_limit: usize,
     ) -> io::Result<Arc<Self>> {
+        #[cfg(feature = "desktop")]
         confine::log_support_once();
         let (child, stdin, stdout) = start_on_spawner(exe, mode_argument, memory_limit)
             .inspect_err(|err| log::error!("could not start {mode_argument}: {err}"))?;

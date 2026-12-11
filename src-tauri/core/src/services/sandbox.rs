@@ -719,12 +719,12 @@ fn portal_document(path: &Path, runtime_dir: Option<&Path>) -> Option<String> {
 /// The app's [`HostPaths`] (Linux): the Documents portal's `GetHostPaths`
 /// over the session bus, then the file's `user.document-portal.host-path`
 /// extended attribute where the portal is older (011 research.md §5).
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub struct PortalHostPaths {
     connection: std::sync::OnceLock<Option<zbus::blocking::Connection>>,
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 impl PortalHostPaths {
     pub fn new() -> Self {
         Self { connection: std::sync::OnceLock::new() }
@@ -773,14 +773,14 @@ impl PortalHostPaths {
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 impl Default for PortalHostPaths {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 impl HostPaths for PortalHostPaths {
     fn host_path(&self, portal_path: &Path) -> Option<PathBuf> {
         // The portal's answer and the attribute are both for the document's
@@ -793,7 +793,7 @@ impl HostPaths for PortalHostPaths {
 }
 
 /// The file's `user.document-portal.host-path` extended attribute.
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 fn host_path_attribute(portal_path: &Path) -> Option<PathBuf> {
     use std::ffi::{CString, OsStr};
     use std::os::unix::ffi::OsStrExt;

@@ -900,7 +900,7 @@ fn write_atomically(path: &Path, file: &MachineFile) -> io::Result<()> {
 /// computer would recognize it.
 fn host_display_name() -> String {
     let host = gethostname::gethostname().to_string_lossy().into_owned();
-    let host = if cfg!(target_os = "macos") {
+    let host = if cfg!(target_vendor = "apple") {
         host.strip_suffix(".local").unwrap_or(&host).to_owned()
     } else {
         host

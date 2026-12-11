@@ -271,7 +271,7 @@ pub fn db_error(err: &rusqlite::Error) -> String {
 
 /// What a line may say about a D-Bus error: its name, not its message, which can
 /// name a file (013 FR-016, FR-025).
-#[cfg(target_os = "linux")]
+#[cfg(all(target_os = "linux", feature = "desktop"))]
 pub fn portal_error(err: &zbus::Error) -> String {
     match err {
         zbus::Error::MethodError(name, _, _) => name.to_string(),
@@ -625,7 +625,7 @@ mod tests {
         assert_eq!(line, "Data error at line 1, column 15");
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(all(target_os = "linux", feature = "desktop"))]
     #[test]
     fn a_portal_error_is_logged_by_its_name_alone() {
         let failed = zbus::fdo::Error::Failed("the file is PLANTED".to_owned());
