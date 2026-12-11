@@ -166,6 +166,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does `restore_value_date` (036), `confirm_value`'s Undo, change only `value_updated_on` of one record in the open database,
     check its day as a form's date is (no future day, `YYYY-MM-DD`) and refuse a day for a record with no estimated value,
     so a compromised page can do no more with it than with the form?
+    Does `update_photo_settings` (040) take only the two answers, each one of its enum's values or absent,
+    and can the web view add a photo while either is unset (`add_photo` and the two path commands refuse
+    with `PHOTO_STORAGE_UNDECIDED`)? It can set them, as it can the other settings.
     Does `update_review_settings` take only its two periods, each one of `review_dates::PERIOD_MONTHS`' six,
     and change nothing else?
   - Do the storage location commands (029) check every argument in Rust:
@@ -905,7 +908,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## untrusted-images: photos
 
-- **Code:** `src-tauri/core/src/models/photo.rs`; `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/core/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, or into an exported one, 031, 032, 037); `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
+- **Code:** `src-tauri/core/src/models/photo.rs`; `src-tauri/core/src/services/photo_files.rs` (040: rewrites a picked JPEG or PNG and makes smaller copies); `src/features/databases/PhotoStorageChoices.tsx` (040); `src-tauri/core/src/commands/photos.rs`; `src-tauri/src/commands/photos.rs`; `src-tauri/core/src/services/attachments.rs`; `src/features/media/**`; `src/features/browse/FirearmThumbnail.tsx`; `src/features/firearms/FirearmRecordPage.tsx` (`PlateFigure`, the record pages' plate, which shows the designated photo's original); `src/features/slideshow/**` (030: shows every included photo's original, and draws it on a canvas to choose the caption's color); `src/features/restore/Comparison.tsx` (031: a backup's stored thumbnail); `src-tauri/core/src/services/restore/apply.rs` (`apply_with`: the caps on a photo or document copied from a backup or another database, or into an exported one, 031, 032, 037); `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs` (`get_restore_thumbnail`, 031)
 - **Ask:**
   - JPEG and PNG are decoded in the app's own process, unconfined (`models/photo.rs`,
     and `image` in `src-tauri/core/Cargo.toml`), with the `image` crate's 512 MiB budget for the decoded pixels,
@@ -928,6 +931,15 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Can zune-jpeg read `baseline_copy`'s copy, or a JPEG of 64 megapixels or fewer, other than as that walk does,
     and allocate planes past the budget?
     Should decoding move into the render helper as TIFF did?
+  - Before it is stored, a picked photo is rewritten in the app's own process (040, `services/photo_files.rs`):
+    its JPEG segments or PNG chunks are walked, EXIF, XMP, IPTC and Photoshop blocks are read for the location,
+    compressed PNG text is inflated, and a video or further picture after the first is cut.
+    Is every length and offset a checked slice, every loop and recursion bounded (IFD chains, MPF entries,
+    XML depth, inflated size), and can any input make it read past a segment, run without end or allocate
+    without bound? Is location that is announced but can't be followed a refusal, never stored as picked,
+    and can a location or a video be hidden where the walk doesn't look
+    (a second block, extended XMP, text chunks, bytes after the picture)?
+    Is the smaller copy decoded only through the caps below, and does it carry only what the setting keeps?
   - Originals are shown in the main web view, which holds IPC.
     Is the type checked by content, not by name?
   - Does a list of photos, or a thumbnail, read no original (`PhotoSummary::COLUMNS`), so only the photo viewer,

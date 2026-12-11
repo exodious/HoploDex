@@ -45,6 +45,7 @@ function settings(location: CollectionSettings["backups"]["location"]): Collecti
     backups: { enabled: true, keepCount: 5, location },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
     review: { valueMonths: 12, verificationMonths: 12 },
+    photos: { size: "full", details: "keep" },
   };
 }
 
@@ -913,6 +914,8 @@ describe("DatabaseSettingsDialog: Locking (003 contracts/ui-databases.md §7, FR
       "Backups",
       "Locking",
       "Reviews",
+      // 040 FR-007: the database's photo answers, after Reviews.
+      "Photos",
       "Documents",
       "This computer",
     ]);
@@ -1361,8 +1364,8 @@ describe("DatabaseSettingsDialog: Documents (007 contracts/ui-document-preview.m
     const legends = screen
       .getAllByRole("group")
       .map((section) => section.querySelector("legend")?.textContent);
-    // Locking, then 023's Reviews: both the database's.
-    expect(legends.indexOf("Documents")).toBe(legends.indexOf("Reviews") + 1);
+    // Locking, 023's Reviews, then 040's Photos: all the database's.
+    expect(legends.indexOf("Documents")).toBe(legends.indexOf("Photos") + 1);
     expect(legends.indexOf("This computer")).toBe(legends.indexOf("Documents") + 1);
     expect(documents()).toHaveTextContent(
       "Applies to every database on this computer. Saved for this computer as soon as you choose.",

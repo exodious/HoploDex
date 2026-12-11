@@ -1006,6 +1006,12 @@ export async function createDatabase({
   await waitForCollection();
 }
 
+/** Answers how the open database stores photos, so that adding one doesn't ask
+ * (040 FR-001): for specs about something else. */
+export async function answerPhotoStorage() {
+  await invokeCommand("update_photo_settings", { size: "full", details: "keep" });
+}
+
 /** Presses **Open…** on the chooser's selected database, with `passphrase`
  * queued for the native dialog it shows, without waiting for the outcome.
  * More than one answer is tried in turn, as the dialog asks again after a

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { useSessionScope } from "../session/sessionScope";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
@@ -7,7 +7,11 @@ import { bytesToDataUrl, fileToByteArray } from "../../lib/bytes";
 import { formatDate } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
 import type { RecordRef } from "../mounts/types";
+import * as databasesService from "../databases/databasesService";
+import { SessionContext } from "../session/sessionStore";
 import * as mediaService from "./mediaService";
+import { PhotoStorageQuestion } from "./PhotoStorageQuestion";
+import type { PhotoStorageRefusal } from "./PhotoStorageQuestion";
 import type { PhotoSummary } from "./types";
 import { fileName, isPhotoPath } from "./filePaths";
 import { useFileDrop } from "./useFileDrop";
@@ -52,6 +56,12 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
   const [adding, setAdding] = useState(0);
   const [viewing, setViewing] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<PhotoSummary | null>(null);
+  const [question, setQuestion] = useState<{
+    refusal: PhotoStorageRefusal;
+    answer: (saved: boolean) => void;
+  } | null>(null);
+  // Absent in this component's own tests.
+  const session = useContext(SessionContext);
   const inputRef = useRef<HTMLInputElement>(null);
   // The system's file chooser gives the window no input while it is open
   // (003 research.md §15).
@@ -73,6 +83,20 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [owner.kind, owner.id]);
 
+  /** Asks how the database stores photos; `false` when canceled (040 FR-001,
+   * FR-006). */
+  function ask(refusal: PhotoStorageRefusal) {
+    return new Promise<boolean>((resolve) =>
+      setQuestion({
+        refusal,
+        answer: (saved) => {
+          setQuestion(null);
+          resolve(saved);
+        },
+      }),
+    );
+  }
+
   /** Adds each photo in turn, carrying on past one that fails so a bad file
    * doesn't cost the rest of a batch. A batch stops at the scope's end (008 FR-002,
    * 008 research.md §5): what was added stays added, and nothing more is sent. It
@@ -88,7 +112,14 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
     for (const [index, { name, add }] of pending.entries()) {
       if (scope.ended) break;
       try {
-        await add();
+        try {
+          await add();
+        } catch (e) {
+          if (!(e instanceof CommandFailure && e.code === "PHOTO_STORAGE_UNDECIDED")) throw e;
+          // Nothing was stored. Asked once: the rest of the batch finds the answers saved.
+          if (!(await ask(e.details as unknown as PhotoStorageRefusal)) || scope.ended) break;
+          await add();
+        }
         added += 1;
       } catch (e) {
         if (scope.ended) break;
@@ -264,6 +295,19 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
         <div className="hd-dropzone-overlay" aria-hidden>
           {full ? note : "Drop to add photos"}
         </div>
+      )}
+
+      {question && (
+        <PhotoStorageQuestion
+          refusal={question.refusal}
+          onSave={async (settings) => {
+            await databasesService.updatePhotoSettings(scope, settings);
+            // Database settings reads its answers from the session's status.
+            await session?.refreshStatus();
+            question.answer(true);
+          }}
+          onCancel={() => question.answer(false)}
+        />
       )}
 
       {photos && viewing != null && photos[viewing] && (

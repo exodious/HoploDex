@@ -27,6 +27,7 @@ const SAVED: BackupSettingsSaved = {
     },
     lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
     review: { valueMonths: 12, verificationMonths: 12 },
+    photos: { size: "full", details: "keep" },
   },
   existingBackups: { action: "move", movedCount: 3, leftBehind: null },
 };

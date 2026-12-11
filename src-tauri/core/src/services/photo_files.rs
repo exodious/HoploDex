@@ -1,11 +1,11 @@
 //! What of a picked photo is stored (040 FR-009 to FR-020). The file's own
 //! JPEG segments or PNG chunks are walked, and bytes are cut or overwritten
 //! where they sit, so no picture is re-compressed (040 research.md §3 to §6).
-//! Only a smaller copy is encoded anew (§7).
+//! Only a smaller copy is encoded anew (040 research.md §7).
 //!
 //! The bytes are untrusted: every read is a checked slice, an offset is
 //! followed only inside its own segment, and what location is announced but
-//! can't be followed refuses the photo (§10).
+//! can't be followed refuses the photo (040 research.md §10).
 
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashSet};
