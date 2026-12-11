@@ -113,6 +113,7 @@ mod preview_text_test;
 mod project_pages_test;
 mod query_plan_test;
 mod record_identifier_test;
+mod record_numbers_test;
 mod registration_test;
 mod released_migrations_test;
 mod restore_apply_test;
