@@ -14,7 +14,9 @@ use hoplodex_lib::commands::import_export::{
 };
 use hoplodex_lib::db;
 use hoplodex_lib::session::{OpenDatabase, Session};
-use support::{TestDb, csv_file, csv_firearm, firearm, passphrase, test_machine};
+use support::{
+    TestDb, csv_file, csv_firearm, firearm, passphrase, rewind_record_numbers, test_machine,
+};
 use tempfile::TempDir;
 
 /// A session with a database open, and where its file is.
@@ -180,7 +182,11 @@ fn a_replaced_record_is_not_touched(action: &str) {
     let import = import_conflict(&a.session, &scratch);
 
     a.session
-        .write(a.session.current_id(), |conn| firearm_ops::delete_firearm(conn, original, true))
+        .write(a.session.current_id(), |conn| {
+            firearm_ops::delete_firearm(conn, original, true)?;
+            rewind_record_numbers(conn, "firearms");
+            Ok(())
+        })
         .unwrap();
     let replacement = make(&a.session, "Colt", "Python", "P1", "the replacement");
     assert_eq!(replacement, original, "the new record reuses the numeric id");

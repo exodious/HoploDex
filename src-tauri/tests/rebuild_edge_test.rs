@@ -110,29 +110,51 @@ impl World {
     }
 }
 
-/// Makes the closed database at `path` as an earlier release left one: without
-/// the step that added incremental reclaim, and in its old reclaim mode.
+/// Makes the closed database at `path` as an earlier release left one: made by
+/// the steps before the one that added incremental reclaim (and, since the step
+/// after it rebuilds tables and drops its triggers, before that one too), in
+/// its old reclaim mode, holding what `path` held. Only the tables the worlds
+/// here fill are copied.
 fn before_the_switch(path: &Path) {
-    let conn = Connection::open(path).unwrap();
-    conn.pragma_update(None, "key", support::TEST_PASSPHRASE).unwrap();
-    db::cipher::apply_cipher_settings(&conn, "main").unwrap();
-    for table in [
-        "firearms",
-        "accessories",
-        "photos",
-        "document_attachments",
-        "insurance_policies",
-        "storage_locations",
-    ] {
-        conn.execute_batch(&format!("DROP TRIGGER {table}_marks_rebuild_due")).unwrap();
+    let steps: Vec<(&str, &str)> = db::MIGRATIONS
+        .iter()
+        .filter(|(name, _)| !["0012_incremental_reclaim", "0014_record_numbers"].contains(name))
+        .copied()
+        .collect();
+    let open = |file: &Path| {
+        let conn = Connection::open(file).unwrap();
+        conn.pragma_update(None, "key", support::TEST_PASSPHRASE).unwrap();
+        db::cipher::apply_cipher_settings(&conn, "main").unwrap();
+        conn
+    };
+    let earlier = path.with_extension("earlier");
+    let (conn, source) = (open(&earlier), open(path));
+    db::upgrade::upgrade(&conn, &steps, None, &mut |_, _| {}).unwrap();
+    // `app_state` last: copying a firearm marks a backup due in it.
+    for table in ["collection_settings", "firearms", "app_state"] {
+        let columns: Vec<String> = conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let names = columns.join(", ");
+        let marks = vec!["?"; columns.len()].join(", ");
+        let mut rows = source.prepare(&format!("SELECT {names} FROM {table}")).unwrap();
+        let mut rows = rows.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let values: Vec<rusqlite::types::Value> =
+                (0..columns.len()).map(|i| row.get(i).unwrap()).collect();
+            conn.execute(
+                &format!("INSERT INTO {table} ({names}) VALUES ({marks})"),
+                rusqlite::params_from_iter(values),
+            )
+            .unwrap();
+        }
     }
-    conn.execute_batch(
-        "ALTER TABLE app_state DROP COLUMN rebuild_due;
-         DELETE FROM schema_migrations WHERE name = '0012_incremental_reclaim';
-         PRAGMA auto_vacuum = 0;
-         VACUUM;",
-    )
-    .unwrap();
+    drop((conn, source));
+    fs::rename(&earlier, path).unwrap();
 }
 
 fn auto_vacuum(path: &Path) -> i64 {

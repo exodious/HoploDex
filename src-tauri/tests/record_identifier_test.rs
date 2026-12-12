@@ -34,7 +34,9 @@ use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
 use hoplodex_lib::session::scoped::Target;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::Connection;
-use support::{ManualClock, TestDb, passphrase, peek, sample_png_bytes, test_session_at};
+use support::{
+    ManualClock, TestDb, passphrase, peek, rewind_record_numbers, sample_png_bytes, test_session_at,
+};
 use tempfile::TempDir;
 
 /// The shape 006 FR-019 gives, checked without a regex dependency.
@@ -180,6 +182,7 @@ fn a_firearm_created_with_a_reused_id_gets_a_new_identifier() {
     let first = create(&db, "A1");
     let doomed = create(&db, "B2");
     ops::delete_firearm(&db.conn, doomed.id, true).unwrap();
+    rewind_record_numbers(&db.conn, "firearms");
 
     let replacement = create(&db, "C3");
 
@@ -301,6 +304,7 @@ fn an_accessory_created_with_a_reused_id_gets_a_new_identifier() {
     let first = create_accessory(&db);
     let doomed = create_accessory(&db);
     accessory_ops::delete_accessory(&db.conn, doomed.id, true).unwrap();
+    rewind_record_numbers(&db.conn, "accessories");
 
     let replacement = create_accessory(&db);
 
@@ -816,6 +820,7 @@ fn a_new_record_after_deleting_the_newest_gets_a_new_identifier() {
     insurance::delete_policy(&db.conn, doomed_policy.id, true, None).unwrap();
     photo_ops::delete_photo(&db.conn, doomed_photo.id, true).unwrap();
     document_ops::delete_document(&db.conn, doomed_document.id, true).unwrap();
+    rewind_record_numbers(&db.conn, "insurance_policies");
     policy("Third");
     add_photo(&db.conn, owner);
     add_document(&db.conn, owner);

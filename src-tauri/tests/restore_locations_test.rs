@@ -35,6 +35,18 @@ fn delete_place(world: &World, id: i64) {
         .unwrap();
 }
 
+/// Lets the next record of `table` take the number just freed, as a database
+/// from before 406 did.
+fn rewind(world: &World, table: &str) {
+    world
+        .session
+        .write(world.id(), |conn| {
+            support::rewind_record_numbers(conn, table);
+            Ok(())
+        })
+        .unwrap();
+}
+
 fn put_at(world: &World, firearm: i64, place: Option<i64>) {
     world.edit(firearm, |f| f.storage_location_id = place);
 }
@@ -157,8 +169,9 @@ fn a_reused_integer_id_never_puts_a_record_in_another_location() {
     let backup = world.backup(1);
     world.session.write(world.id(), |conn| firearms::delete_firearm(conn, id, true)).unwrap();
     delete_place(&world, home);
+    rewind(&world, "storage_locations");
     let cabin = place(&world, "Cabin");
-    assert_eq!(cabin, home, "SQLite hands the freed integer id out again");
+    assert_eq!(cabin, home, "the freed integer id is handed out again");
 
     let (back, comparison) = bring_back_firearm(&world, &backup);
     let notes = comparison.notes;
@@ -254,8 +267,9 @@ fn a_reused_integer_id_never_limits_a_policy_to_another_location() {
     let backup = world.backup(1);
     delete_policy(&world, id);
     delete_place(&world, home);
+    rewind(&world, "storage_locations");
     let cabin = place(&world, "Cabin");
-    assert_eq!(cabin, home, "SQLite hands the freed integer id out again");
+    assert_eq!(cabin, home, "the freed integer id is handed out again");
 
     bring_back_policy(&world, &backup);
     let back = the_only_policy(&world);

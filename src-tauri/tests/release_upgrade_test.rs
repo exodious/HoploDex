@@ -24,14 +24,14 @@ use hoplodex_lib::commands::firearms::{ListFirearmsInput, ops as firearms};
 use hoplodex_lib::commands::insurance::ops as insurance;
 use hoplodex_lib::db;
 use hoplodex_lib::db::cipher::CIPHER_SETTINGS;
-use hoplodex_lib::db::upgrade::testing;
+use hoplodex_lib::db::upgrade::{self, UpgradeError, testing};
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::record_id;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::types::Value;
-use rusqlite::{Connection, OpenFlags};
+use rusqlite::{Connection, OpenFlags, OptionalExtension};
 use sha2::{Digest, Sha256};
 use support::{ManualClock, TestDb, one_at_a_time_with_the_real_kdf as one_at_a_time};
 use tempfile::TempDir;
@@ -473,6 +473,11 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
                 expected.tables.insert(name.clone(), actual.tables[name].clone());
             }
         }
+        // 406: the four record tables are rebuilt with numbers that are never
+        // reused; no row changes, and the search indexes' shadow tables
+        // (firearms_fts_*, accessories_fts_*, insurance_policies_fts_*) must be
+        // byte-identical.
+        "0014_record_numbers" => {}
         // Three indexes are replaced; no row changes.
         "0009_document_indexes" => {}
         // 026 FR-017: every policy gains the three unscheduled settings,
@@ -693,6 +698,182 @@ fn a_stored_release_upgrades_with_every_value_and_a_backup_first() {
         policy_search_index_finds_every_policy(&world, &before, release);
         // 027 US2-2: every recorded Acquired from value is found by search.
         acquisition_index_finds_every_source(&world, &before, release);
+    }
+}
+
+/// The four tables whose numbers are never reused (406).
+const NUMBERED: [&str; 4] = ["firearms", "accessories", "insurance_policies", "storage_locations"];
+
+/// The name and table of every index and trigger on the four numbered tables,
+/// which a rebuild has to make again.
+fn objects_of_numbered_tables(conn: &Connection) -> Vec<String> {
+    let tables = NUMBERED.map(|table| format!("'{table}'")).join(", ");
+    conn.prepare(&format!(
+        "SELECT type || ' ' || name || ' on ' || tbl_name FROM sqlite_schema
+         WHERE type IN ('index', 'trigger') AND tbl_name IN ({tables})
+           AND name NOT LIKE 'sqlite_autoindex_%'
+         ORDER BY type, name"
+    ))
+    .unwrap()
+    .query_map([], |row| row.get(0))
+    .unwrap()
+    .map(Result::unwrap)
+    .collect()
+}
+
+/// `path` open for writing with the release's key, as an upgrade needs it.
+fn writable_connection(path: &Path, passphrase: &str) -> Connection {
+    let conn = Connection::open(path).unwrap();
+    conn.pragma_update(None, "key", passphrase).unwrap();
+    for (name, value) in CIPHER_SETTINGS {
+        conn.pragma_update(None, name, value).unwrap();
+    }
+    conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+    conn
+}
+
+/// How many steps are due before `0014_record_numbers` on a database that has
+/// applied `applied`; it is one of them.
+fn steps_due_before_record_numbers(release: &Release, applied: &[String]) -> usize {
+    let due: Vec<&str> = db::MIGRATIONS
+        .iter()
+        .map(|(name, _)| *name)
+        .filter(|name| !applied.iter().any(|a| a == name))
+        .collect();
+    due.iter()
+        .position(|name| *name == "0014_record_numbers")
+        .unwrap_or_else(|| panic!("{}: 0014_record_numbers isn't a step due", release.version))
+}
+
+/// What [`objects_of_numbered_tables`] reads in a copy of the release's database
+/// just before `0014_record_numbers` runs, with every step due before it applied:
+/// what that step must make again.
+fn objects_before_record_numbers(release: &Release) -> Vec<String> {
+    let dir = TempDir::new().unwrap();
+    let path = dir.path().join("Older.hoplodex");
+    fs::copy(fixture_path(release), &path).unwrap();
+    let conn = writable_connection(&path, release.passphrase);
+    let before = steps_due_before_record_numbers(release, &migration_names(&conn));
+    if before == 0 {
+        return objects_of_numbered_tables(&conn);
+    }
+    let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    let kept = seen.clone();
+    let point = testing::Point::AfterStep(before);
+    let _scope = testing::scope(dir.path())
+        .at_point(point, move |conn| *kept.lock().unwrap() = objects_of_numbered_tables(conn))
+        .fail_at(point);
+    let _ = upgrade::upgrade(&conn, &upgrade::build_steps(&path), None, &mut |_, _| {});
+    let seen = seen.lock().unwrap().clone();
+    assert!(!seen.is_empty(), "{}: nothing was read before the step", release.version);
+    seen
+}
+
+/// 406, 406 testing.md tests 3 and 4: after the upgrade of each stored release
+/// database the four tables are `AUTOINCREMENT` and keep the highest number
+/// each held, they have every index and trigger they had, and a new record
+/// gets a number no earlier record had, also after the newest is deleted.
+/// (That every row, photo, document and link is as it was, and that search
+/// finds each record, is the main test's, through the `0014_record_numbers`
+/// entry of `declared_change`.)
+#[test]
+fn record_numbers_are_never_reused_after_the_upgrade() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let world = World::new();
+        let before_objects = objects_before_record_numbers(release);
+        assert!(!before_objects.is_empty(), "the database has indexes and triggers to keep");
+
+        let path = world.copy_of(release);
+        let refused = world.open(&path, release).expect_err("steps are due, so it must ask");
+        databases::upgrade_database(&world.session, &world.machine, awaiting_id(&refused), None)
+            .unwrap_or_else(|err| panic!("{}: the upgrade failed: {err:?}", release.version));
+        let id = world.session.current_id();
+
+        world
+            .session
+            .inspect(id, |open| {
+                let conn = &open.conn;
+                assert_eq!(
+                    objects_of_numbered_tables(conn),
+                    before_objects,
+                    "{}: an index or trigger was lost or added",
+                    release.version
+                );
+                for table in NUMBERED {
+                    let sql: String = conn
+                        .query_row("SELECT sql FROM sqlite_schema WHERE name = ?1", [table], |r| {
+                            r.get(0)
+                        })
+                        .unwrap();
+                    assert!(
+                        sql.to_uppercase().contains("AUTOINCREMENT"),
+                        "{}: {table} can still reuse a number",
+                        release.version
+                    );
+                    // An empty table has no row, so its sequence holds 0.
+                    let highest: Option<i64> = conn
+                        .query_row(&format!("SELECT max(id) FROM {table}"), [], |r| r.get(0))
+                        .unwrap();
+                    let kept: Option<i64> = conn
+                        .query_row(
+                            "SELECT seq FROM sqlite_sequence WHERE name = ?1",
+                            [table],
+                            |r| r.get(0),
+                        )
+                        .optional()
+                        .unwrap();
+                    assert_eq!(
+                        kept,
+                        Some(highest.unwrap_or(0)),
+                        "{}: {table}'s highest number",
+                        release.version
+                    );
+                }
+                // A record made now, and another after the newest is deleted.
+                let serial = format!("AFTER-{}", release.version);
+                let first = firearms::create_firearm(
+                    conn,
+                    &support::firearm("Ruger", "10/22", &serial),
+                    false,
+                    None,
+                )?
+                .id;
+                firearms::delete_firearm(conn, first, true)?;
+                let second = firearms::create_firearm(
+                    conn,
+                    &support::firearm("Ruger", "10/22", &format!("{serial}-2")),
+                    false,
+                    None,
+                )?
+                .id;
+                assert!(second > first, "{}: {first} was given out again", release.version);
+                Ok(())
+            })
+            .unwrap();
+    }
+}
+
+/// 406 testing.md test 5: the step that fails after it has copied the rows
+/// leaves the database as it was: no table rebuilt, no number lost.
+#[test]
+fn a_failure_after_the_record_numbers_step_leaves_the_database_as_it_was() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let world = World::new();
+        let path = world.copy_of(release);
+        let conn = writable_connection(&path, release.passphrase);
+        let before = (schema(&conn), read_tables(&conn));
+        let applied = migration_names(&conn);
+        let position = steps_due_before_record_numbers(release, &applied);
+
+        let _scope =
+            testing::scope(world.dir.path()).fail_at(testing::Point::AfterStep(position + 1));
+        let result = upgrade::upgrade(&conn, &upgrade::build_steps(&path), None, &mut |_, _| {});
+        assert!(matches!(result, Err(UpgradeError::Injected(_))), "{result:?}");
+
+        assert_eq!((schema(&conn), read_tables(&conn)), before, "{}", release.version);
+        assert_eq!(migration_names(&conn), applied, "{}: a step row was kept", release.version);
     }
 }
 
