@@ -417,6 +417,59 @@ pub fn seed_review_dates(conn: &Connection) {
     }
 }
 
+/// 406: a record of each kind that is added and deleted before anything else,
+/// so the numbers the seeded records get start after the deleted ones, as in a
+/// collection where something was deleted: a number is never given twice.
+pub fn seed_numbering(conn: &Connection) {
+    let firearm = must(
+        firearm_ops::create_firearm(
+            conn,
+            &base("Seed", "Deleted", "GONE-1", "9mm", HANDGUN),
+            false,
+            None,
+        ),
+        "a firearm to delete",
+    );
+    must(firearm_ops::delete_firearm(conn, firearm.id, true), "deleting it");
+    let accessory = must(
+        accessory_ops::create_accessory(conn, &bare_accessory(KIND_OPTIC, "Seed", "Deleted"), None),
+        "an accessory to delete",
+    );
+    must(accessory_ops::delete_accessory(conn, accessory.id, true), "deleting it");
+    let policy = must(
+        insurance_ops::create_policy(
+            conn,
+            &InsurancePolicyInput {
+                name: "Deleted policy".into(),
+                policy_number: "GONE-1".into(),
+                insurance_company: "Seed".into(),
+                company_contact: None,
+                agent_name: None,
+                agent_contact: None,
+                notes: None,
+                blanket_coverage_limit: None,
+                limit_per_record: None,
+                mounted_accessories_share_limit: None,
+                covers_unattached_accessories: None,
+                covers_every_storage_location: None,
+                storage_location_ids: Vec::new(),
+                effective_start_date: day(-30),
+                effective_end_date: day(30),
+            },
+        ),
+        "a policy to delete",
+    );
+    must(insurance_ops::delete_policy(conn, policy.id, true, None), "deleting it");
+    let location = must(
+        location_ops::create_storage_location(
+            conn,
+            &StorageLocationInput { name: "Deleted place".into(), notes: None },
+        ),
+        "a location to delete",
+    );
+    must(location_ops::delete_storage_location(conn, location.id, None), "deleting it");
+}
+
 /// `pub` so `tests/human_seed_coverage_test.rs` can run it.
 pub fn seed(conn: &Connection, extra: usize, mode: Images) {
     // 040 FR-008: full size with every detail, so seeded photos are stored as
@@ -428,6 +481,7 @@ pub fn seed(conn: &Connection, extra: usize, mode: Images) {
         ),
         "how the database stores photos",
     );
+    seed_numbering(conn);
     let places = seed_locations(conn);
     let policies = seed_policies(conn, &places);
     // 019 FR-013: the Collector Schedule's own paperwork, on its page.
