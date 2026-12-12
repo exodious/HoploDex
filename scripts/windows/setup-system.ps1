@@ -384,17 +384,11 @@ if (Test-Command node) {
     }
     Write-Host "Found Node.js $found."
 } else {
-    # OpenJS.NodeJS.LTS follows whichever release is LTS, so pick the newest 24.x.
-    $versions = @(winget show --id OpenJS.NodeJS.LTS --exact --versions --source winget `
-        --accept-source-agreements --disable-interactivity |
-        Where-Object { $_ -match "^\s*$NodeMajor\.\d+\.\d+\s*$" } |
-        ForEach-Object { [version]$_.Trim() } |
-        Sort-Object -Descending)
-    if (-not $versions) { throw "winget lists no Node.js $NodeMajor.x release." }
-    Install-WingetPackage 'OpenJS.NodeJS.LTS' @('--version', $versions[0].ToString())
+    # winget has a package per release line: this one holds only 24.x.
+    Install-WingetPackage "OpenJS.NodeJS.$NodeMajor"
 }
-# Keep "winget upgrade --all" from moving to the next LTS.
-Invoke-Checked winget @('pin', 'add', '--id', 'OpenJS.NodeJS.LTS', '--exact',
+# Keep "winget upgrade --all" from moving to another release.
+Invoke-Checked winget @('pin', 'add', '--id', "OpenJS.NodeJS.$NodeMajor", '--exact',
     '--version', "$NodeMajor.*", '--force', '--accept-source-agreements',
     '--disable-interactivity') | Out-Null
 

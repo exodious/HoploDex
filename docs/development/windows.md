@@ -41,9 +41,9 @@ What they install, to set it up by hand instead:
   (`Microsoft.VisualStudio.2022.BuildTools`). The GNU toolchain
   (`x86_64-pc-windows-gnu`) doesn't: the OpenSSL below is built with MSVC.
 - **Git** (`winget install --id Git.Git -e --scope machine`).
-- **Node.js 24 LTS.** `OpenJS.NodeJS.LTS` follows whichever release is LTS,
-  so install a 24.x with `--version` and keep it there with
-  `winget pin add --id OpenJS.NodeJS.LTS --version 24.*`.
+- **Node.js 24 LTS.** winget has a package per release line, so install the
+  one that holds only 24.x (`winget install --id OpenJS.NodeJS.24 -e`) and keep
+  it there with `winget pin add --id OpenJS.NodeJS.24 --version 24.*`.
 - **Python 3.13**, the dev container's version, for all users and on the
   machine `PATH`, with the `py` launcher:
   `winget install --id Python.Python.3.13 -e --scope machine --override "/quiet InstallAllUsers=1 PrependPath=1 Include_launcher=1 InstallLauncherAllUsers=1 Include_test=0"`.
