@@ -293,10 +293,15 @@ function Enable-UserAnimations {
         param($hive)
         $key = "$hive\Control Panel\Desktop"
         $ErrorActionPreference = 'Continue'
-        $query = reg query $key /v UserPreferencesMask
+        # A profile with no desktop sign-in yet can have no mask of its own (seen
+        # on Server 2025 after only SSH), so start from the system's default.
+        $query = reg query $key /v UserPreferencesMask 2>$null
+        if ($LASTEXITCODE -ne 0) {
+            $query = reg query 'HKU\.DEFAULT\Control Panel\Desktop' /v UserPreferencesMask
+        }
         $ErrorActionPreference = 'Stop'
         if ($LASTEXITCODE -ne 0 -or "$query" -notmatch 'REG_BINARY\s+([0-9A-Fa-f]+)') {
-            throw "No UserPreferencesMask in $key."
+            throw "No UserPreferencesMask in $key or HKU\.DEFAULT."
         }
         $hex = $Matches[1]
         $mask = [byte[]](0..($hex.Length / 2 - 1) | ForEach-Object { [Convert]::ToByte($hex.Substring($_ * 2, 2), 16) })
