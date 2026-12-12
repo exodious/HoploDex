@@ -18,10 +18,8 @@ app-defined function, and it reads only the layout it starts from. Changing a
 column or a `CHECK` is a rebuild of the table, in SQLite's order: `CREATE TABLE
 new_x`, `INSERT INTO new_x … SELECT … FROM x`, `DROP TABLE x`, `ALTER TABLE new_x
 RENAME TO x`, then every index, trigger and full-text trigger of `x` again.
-Never rename `x` away first. A trigger of another table (or of `x`) that names a
-table being rebuilt makes the rename fail while that table is dropped, so drop
-those triggers first and make them again at the end (`0014_record_numbers`).
-A table the app names its records by is `AUTOINCREMENT` (#406): a new such table
+Never rename `x` away first, and drop any trigger that names `x` before the
+rebuild (`db/migrations/README.md`). A table the app names its records by is `AUTOINCREMENT` (#406): a new such table
 is declared that way. A new required unique value (a `uid`) is filled
 with the version 4 expression in `db/migrations/README.md`. That file has the
 rules and a worked example. What an older layout must keep, because the open

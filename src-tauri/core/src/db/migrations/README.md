@@ -46,6 +46,10 @@ rebuilt, in the order SQLite documents:
 5. create every index, trigger and full-text trigger of `x` again, as the
    earlier steps wrote them (`DROP TABLE` took them with it).
 
+A trigger of another table that names `x` (or `x`'s own) makes the rename fail
+while `x` is dropped, since SQLite checks every trigger on a rename. Drop those
+triggers before step 1 and make them again at the end (`0014_record_numbers`).
+
 **Never rename `x` away first** (`ALTER TABLE x RENAME TO old_x`): since SQLite
 3.26 that rewrites the other tables' foreign keys to follow the old name, and
 they would end up pointing at a table that is then dropped.
