@@ -40,6 +40,7 @@ the per-PR review and the maintainer's review catch that.
 - A compromised main web view.
 - Hostile files the user attaches: documents (office files, spreadsheets, PDFs, TIFFs, text) and photos.
   An attachment stays hostile after it is stored, each time the app reads, previews, opens or exports it again.
+- Files in linked copies' exchange folder (041), written by anyone who can reach the folder.
 - Other local processes running as the same user, where the app claims to resist them:
   wherever an entry's **Ask** names another process, a file, folder or link it could plant, or an environment variable,
   argument or launcher it could set (for example the WebDriver, which only an `e2e` build carries;
@@ -1078,6 +1079,35 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   the lock held while the upgrade question is open; the restored-from backup rotating out; case folding only for A to Z;
   a backup opened directly becoming its own database.
   These are integrity limits; reassess whether any is a security issue.
+
+## linked-copies: changes files between linked copies (041)
+
+- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
+- **Ask:**
+  - Is only the header, with any key replacement, read before the signature is checked,
+    and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
+    Are the header's counts and lengths checked against the file, and a link, folder or other non-regular file refused?
+  - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file
+    that changes a collection, crashes or hangs a read, uses up memory or disk,
+    or makes a write or a secure delete reach outside the folder?
+  - Is each file's database keyed with its own random key, locked to each recipient
+    and bound to the link, writer, number and file id, so it can't be moved to another file?
+    Is any private key, or a waiting file's key, ever in a changes file or a new copy?
+  - Is a key replacement taken only when signed by the replaced and the new signing key, once for a set of keys,
+    and is a second, different one reported and held (FR-038, FR-039)?
+  - Before a copy accepts a new, moved or removed copy, is nothing locked to it, applied from it, written or applied (FR-030, FR-036)?
+    Are a removed copy's files refused, and are files it could read written again under new keys?
+  - Does applying save only through the app's own save rules, in one savepoint that a refusal rolls back whole,
+    and can a file do more than the app's own editing could? Names another copy gives are text to show as text.
+  - Does an open refuse another installation's linked copy before anything is written, a move being the only way across?
+  - Is the database of a file built beside the collection, never in the shared folder, and securely deleted?
+    Is a changes file securely deleted once no copy needs it, and all of them when the last copy unlinks (FR-033)?
+  - Do logs stay free of copy names, record text and identifiers?
+- **Accepted** ([041 spec, "Threat model and attack surface"](../specs/041-copy-changes/spec.md#threat-model-and-attack-surface),
+  the owner's approval): whoever holds a linked copy and its passphrase can act as that copy until it is removed;
+  removal takes nothing back that was already read; a false replacement of a new copy's first keys shows only when
+  the real copy opens; anyone who reaches the folder sees identifiers, public keys, file numbers and sizes.
+  Secure deletion is best effort where the folder keeps versions ([041 spec, "Deleted is gone"](../specs/041-copy-changes/spec.md#deleted-is-gone)).
 
 ## flatpak: the Flatpak sandbox and its portals
 

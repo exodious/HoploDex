@@ -286,7 +286,7 @@ const CLEAR: &str = "DELETE FROM link_change; DELETE FROM link_applied; DELETE F
      DELETE FROM link_file;";
 
 /// Replaces this copy's keys and says so, signed by the old and the new ones
-/// (FR-038). The receiving key replaced is kept until every copy has applied a
+/// (041 FR-038). The receiving key replaced is kept until every copy has applied a
 /// file that carried the new one.
 fn replace_keys(conn: &Connection, me: &Me, reason: u8) -> Result<()> {
     let (sign, sign_public) = format::new_sign_keys().map_err(|_| internal())?;
@@ -327,8 +327,8 @@ fn replace_keys(conn: &Connection, me: &Me, reason: u8) -> Result<()> {
 }
 
 /// What opening a database does for linked copies: a backup opened as a
-/// collection of its own is unlinked (FR-008), a new copy replaces its keys at
-/// its first opening (FR-027), and a linked copy starts recording (FR-009).
+/// collection of its own is unlinked (041 FR-008), a new copy replaces its keys at
+/// its first opening (041 FR-027), and a linked copy starts recording (041 FR-009).
 pub(crate) fn opened(conn: &Connection, machine: &MachineIdentity) -> Result<()> {
     if !sql(has_link_tables(conn))? {
         return Ok(());
@@ -352,7 +352,7 @@ pub(crate) fn opened(conn: &Connection, machine: &MachineIdentity) -> Result<()>
     sql(record::install(conn))
 }
 
-/// Takes a linked copy to this installation, with its unsent changes (FR-007).
+/// Takes a linked copy to this installation, with its unsent changes (041 FR-007).
 pub fn move_here(path: &Path, passphrase: &Passphrase, machine: &MachineIdentity) -> Result<()> {
     let conn = open_to_move(path, passphrase).map_err(CommandError::from)?;
     let me = linked(&conn)?;
@@ -437,7 +437,7 @@ fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBu
 
 /// A copy put back from an old backup moves past the numbers the others have
 /// already had from it, or they would take its next file for one applied
-/// before (FR-023). Their confirmations say how far they got.
+/// before (041 FR-023). Their confirmations say how far they got.
 fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> Result<()> {
     let had = reading.files.iter().filter_map(|f| f.payload.applied.get(&me.copy).copied()).max();
     let had = had.unwrap_or(0) as i64;
@@ -446,8 +446,8 @@ fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> 
 }
 
 /// Writes a changes file when there is something to say: changes, notices, new
-/// keys or applied changes not yet confirmed (FR-014), and the key supplements
-/// due (FR-040). Also deletes what every copy has had. Returns the new files.
+/// keys or applied changes not yet confirmed (041 FR-014), and the key supplements
+/// due (041 FR-040). Also deletes what every copy has had. Returns the new files.
 pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
     let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
     require_answered(conn, &me)?;
@@ -455,7 +455,7 @@ pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
 }
 
 /// Makes a linked copy of the collection at `destination`, turning the link on
-/// if it is off (FR-002, FR-003). Returns the new copy's id.
+/// if it is off (041 FR-002, FR-003). Returns the new copy's id.
 pub fn make_copy(
     conn: &Connection,
     machine: &MachineIdentity,
@@ -691,13 +691,13 @@ fn apply_waiting(
 }
 
 /// Applies every ready file in one transaction, through the app's save rules
-/// (FR-021). A refusal saves nothing and leaves the files.
+/// (041 FR-021). A refusal saves nothing and leaves the files.
 pub fn apply(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
     apply_waiting(conn, folder, choices, true)
 }
 
 /// Applies the choices and rolls everything back, to report what the save rules
-/// would refuse (FR-020). A conflict with no choice keeps what is here.
+/// would refuse (041 FR-020). A conflict with no choice keeps what is here.
 pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
     let me = linked(conn)?;
     let mut all = choices.clone();
@@ -714,7 +714,7 @@ pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice
 }
 
 /// Gives up on a file that is gone for good, so what follows it can apply
-/// (FR-023).
+/// (041 FR-023).
 pub fn give_up(conn: &Connection, copy_id: &str, number: u64) -> Result<()> {
     linked(conn)?;
     state::set_applied(conn, copy_id, number, state::NO_FILE_ID)
@@ -740,8 +740,8 @@ pub fn copies(conn: &Connection) -> Result<Vec<LinkedCopy>> {
     Ok(copies)
 }
 
-/// What other copies did, with whether each waits for an answer (FR-035,
-/// FR-036).
+/// What other copies did, with whether each waits for an answer (041 FR-035,
+/// 041 FR-036).
 pub fn notices(conn: &Connection) -> Result<Vec<Notice>> {
     let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
     let all = state::notices(conn)?;
@@ -773,7 +773,7 @@ pub fn notices(conn: &Connection) -> Result<Vec<Notice>> {
 }
 
 /// Removes `copy` from the link, with the copies it made that were never
-/// opened, and writes again what it could read (FR-029, FR-031).
+/// opened, and writes again what it could read (041 FR-029, FR-031).
 fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
     let copies = state::copies(conn)?;
     if copy == me.copy || !copies.contains_key(copy) {
@@ -825,7 +825,7 @@ pub fn remove_copy(conn: &Connection, folder: &Path, copy_id: &str) -> Result<()
     tell(conn, &me, folder)
 }
 
-/// Answers a notice (FR-030, FR-036, FR-039).
+/// Answers a notice (041 FR-030, FR-036, 041 FR-039).
 pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer) -> Result<()> {
     let me = linked(conn)?;
     let all = state::notices(conn)?;
@@ -846,7 +846,7 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
     };
     let mark = if answer == Answer::Accept { "accept" } else { "remove" };
     match answer {
-        // Neither set of keys can be kept (FR-039).
+        // Neither set of keys can be kept (041 FR-039).
         Answer::Accept if tampering => {
             return Err(CommandError::new(
                 "LINK_TAMPERING",
@@ -900,7 +900,7 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
     Ok(())
 }
 
-/// Stops this copy's linking (FR-025): its waiting files stay for the others,
+/// Stops this copy's linking (041 FR-025): its waiting files stay for the others,
 /// with a last one saying it has left; the last linked copy deletes them all.
 pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
     let Some(me) = state::me(conn)? else { return Ok(()) };
@@ -969,7 +969,7 @@ fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
 }
 
 /// What the other collection holds that differs from, or is missing in, this
-/// one. Nothing is listed for what only this one holds (FR-024).
+/// one. Nothing is listed for what only this one holds (041 FR-024).
 fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
     let uids = |conn: &Connection, table: &str| -> Result<Vec<String>> {
         sql(conn
@@ -1008,7 +1008,7 @@ fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
 }
 
 /// Compares another copy's collection file with this one, as restore compares a
-/// backup (FR-024).
+/// backup (041 FR-024).
 pub fn compare_copy(
     conn: &Connection,
     other_path: &Path,

@@ -367,7 +367,7 @@ fn confirmations(conn: &Connection, me: &Me) -> Result<i64> {
 }
 
 /// Writes a changes file when there is something to say. `records` is off for
-/// the last file of a copy that leaves, which holds none (FR-025).
+/// the last file of a copy that leaves, which holds none (041 FR-025).
 pub fn changes(
     conn: &Connection,
     me: &Me,
@@ -461,7 +461,7 @@ fn supplied(found: &[Found], copy: &CopyRow) -> BTreeSet<(format::Id, u64, forma
 }
 
 /// Writes a key supplement for each copy that can't open a waiting file of this
-/// one, or of a copy that left (FR-040).
+/// one, or of a copy that left (041 FR-040).
 pub fn supplements(
     conn: &Connection,
     me: &Me,
@@ -680,7 +680,7 @@ fn prune(conn: &Connection, me: &Me, current: &[CopyRow], found: &[Found]) -> Re
 }
 
 /// After a removal: the removed copy's files go, and what it could read of this
-/// copy's is written again under new keys (FR-029, FR-031).
+/// copy's is written again under new keys (041 FR-029, FR-031).
 pub fn reissue(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> Result<()> {
     let found = headers(folder, me)?;
     let removed_id = format::id_bytes(removed);

@@ -23,6 +23,10 @@
 //!   with [`OLDER_PASSPHRASE`], not [`PASSPHRASE`]), listed first in the
 //!   recent list, for trying the upgrade at open (009 quickstart.md S1).
 //!
+//! Beside them, in `<dir>/Linked/` and not in the recent list, is "Linked
+//! collection" (041, `support/linked_collection.rs`), with other linked copies
+//! of it and changes waiting.
+//!
 //! It writes only into a directory it created, checked by
 //! `support/sandbox.rs`, never to the real data, config or documents
 //! directory, and never touches the keyring (constitution 1.2.0).
@@ -66,6 +70,8 @@ use jiff::tz::TimeZone;
 use jiff::{SignedDuration, ToSpan, ZonedDateTime};
 use rusqlite::Connection;
 
+#[path = "support/linked_collection.rs"]
+mod linked_collection;
 #[path = "support/main_collection.rs"]
 mod main_collection;
 #[path = "support/sandbox.rs"]
@@ -258,6 +264,8 @@ pub struct SandboxPaths {
     pub config: PathBuf,
     /// "Older collection", in a folder of its own (`--older`).
     pub older: PathBuf,
+    /// "Linked collection" (041), in a folder of its own.
+    pub linked: PathBuf,
 }
 
 impl SandboxPaths {
@@ -270,6 +278,7 @@ impl SandboxPaths {
             main_backups: dir.join("Backups"),
             config: dir.join("config").join(APP_IDENTIFIER),
             older: dir.join("Older").join(format!("{OLDER_NAME}.hoplodex")),
+            linked: dir.join("Linked").join("Linked collection.hoplodex"),
         }
     }
 
@@ -282,6 +291,7 @@ impl SandboxPaths {
         }
         let _ = std::fs::remove_dir_all(&self.main_backups);
         let _ = std::fs::remove_dir_all(self.older.parent().unwrap_or(&self.older));
+        let _ = std::fs::remove_dir_all(self.linked.parent().unwrap_or(&self.linked));
         let _ = std::fs::remove_dir_all(self.databases.join("HoploDex backups"));
         let _ = std::fs::remove_file(self.config.join("machine.json"));
     }
@@ -319,6 +329,7 @@ pub fn seed_sandbox_with(
     must(std::fs::create_dir_all(&paths.databases), "the databases folder");
     let machine = must(MachineSettings::load(&paths.config), "machine.json");
     let identity = machine.identity();
+    linked_collection::seed(&paths.linked, &identity);
 
     // "Shared collection": open on another computer, with changes waiting
     // and a locked edit kept as pending changes.

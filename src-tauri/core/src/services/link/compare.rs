@@ -281,7 +281,7 @@ fn position(ready: &[usize], file: usize) -> usize {
 }
 
 /// Copies that have applied all of each other's changes and hold nothing unsent
-/// must hold the same (FR-022).
+/// must hold the same (041 FR-022).
 pub fn mismatches(conn: &Connection, me: &Me, reading: &Reading) -> Result<Vec<Problem>> {
     let copies = state::copies(conn)?;
     let applied = state::applied(conn)?;

@@ -1,7 +1,7 @@
 //! Reading what waits in the folder (041 "How a reader takes a file"): names,
 //! headers, key replacements, signatures, and only then the database; what each
 //! file says about copies and notices; and the order the files apply in
-//! (FR-016).
+//! (041 FR-016).
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::Path;
@@ -66,7 +66,7 @@ pub struct Reading {
 }
 
 /// Opens the database in `path`, keyed with a file's own key, reading an older
-/// layout through this temporary copy (FR-021).
+/// layout through this temporary copy (041 FR-021).
 pub fn open_database(path: &Path, passphrase: &Passphrase) -> Option<Connection> {
     let conn = db::check_copy(path, passphrase).ok()?;
     if !upgrade::steps_due(&conn, path).ok()?.is_empty() {
@@ -159,7 +159,7 @@ fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> 
     let others: Vec<&NoticeRow> = known.iter().filter(|n| notice.contradicts(n)).collect();
     if !others.is_empty() {
         // A second replacement of the same keys: both wait for an answer, and
-        // both are passed on again (FR-039).
+        // both are passed on again (041 FR-039).
         for other in others {
             state::set_answer(conn, &other.id, None)?;
         }
@@ -452,7 +452,7 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
                 reader.reading.refused.push((found.name, RefusalReason::OtherLink));
             }
             Ok(found) => {
-                // Another copy is using this one's name or keys (FR-039).
+                // Another copy is using this one's name or keys (041 FR-039).
                 if found.writer == me.copy {
                     left_out |= !signers.iter().any(|key| found.signed_by(key));
                     continue;
@@ -501,7 +501,7 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     Ok(reading)
 }
 
-/// Numbers that went backwards or repeated (FR-023).
+/// Numbers that went backwards or repeated (041 FR-023).
 fn check_numbering(conn: &Connection, reading: &mut Reading) -> Result<()> {
     let applied = state::applied(conn)?;
     let mut wrong = BTreeSet::new();
@@ -527,7 +527,7 @@ fn check_numbering(conn: &Connection, reading: &mut Reading) -> Result<()> {
 }
 
 /// Which files apply now, and in what order: each after its writer's previous
-/// one and after what its writer had applied (FR-016).
+/// one and after what its writer had applied (041 FR-016).
 fn order(conn: &Connection, me: &Me, reading: &mut Reading) -> Result<()> {
     let copies = state::copies(conn)?;
     reading.positions =
