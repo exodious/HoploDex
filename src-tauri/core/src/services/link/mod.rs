@@ -534,10 +534,18 @@ fn add_copy(
     };
     notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
     notice.set_id();
-    let others =
-        state::copies(conn)?.into_values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
+    let copies = state::copies(conn)?;
+    let others = copies.values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
+    // With no other copy to tell, the unsent marks go unless a waiting file
+    // hasn't seen them. A collection only now linked has no files to read.
+    let unneeded = !others
+        && (copies.len() == 1
+            || within(conn, false, || {
+                write::least_seen(conn, me, &read::read(conn, me, folder)?)
+            })?
+            .is_none());
     within(conn, true, || {
-        if !others {
+        if unneeded {
             sql(conn.execute(
                 "DELETE FROM link_change WHERE copy_id = ?1 AND number IS NULL",
                 [&me.copy],

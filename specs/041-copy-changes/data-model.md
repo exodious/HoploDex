@@ -55,8 +55,12 @@ trigger that writes them. Recording uses temporary triggers that
   first; a location name, nickname or serial number being given up is set aside
   before any save; a refused save is tried again while any other goes through; records
   being remounted all come off before any goes on.
-- **A copy with no other linked copy drops its unsent marks when it makes one.**
-  The new copy starts with those values, and nobody else waits for them.
+- **A copy's own mark is kept while a waiting file hasn't seen it**, whether
+  that file's writer is linked or has left, so the change is listed as a
+  conflict (041 FR-017, FR-026). Otherwise it goes once every other linked copy
+  has confirmed it.
+- **A copy with no other linked copy drops its unsent marks when it makes one**,
+  unless such a file waits. The new copy starts with those values.
 - **A new copy keeps the moves its maker accepted**, so what was signed before
   one still verifies.
 - **Moves accepted out of order** never take a copy's keys back: the listed keys

@@ -658,11 +658,35 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
             folder::delete(&file.path);
         }
     }
-    prune(conn, me, &current, found)
+    prune(conn, me, &current, reading, found)
 }
 
-fn prune(conn: &Connection, me: &Me, current: &[CopyRow], found: &[Found]) -> Result<()> {
-    let confirmed = current.iter().map(|c| c.confirmed).min().unwrap_or(i64::MAX as u64);
+/// How far the writers of the files still to apply here had applied this copy's,
+/// at the least. A ready file with no changes can overwrite nothing.
+pub fn least_seen(conn: &Connection, me: &Me, reading: &Reading) -> Result<Option<u64>> {
+    let applied = state::applied(conn)?;
+    Ok(reading
+        .files
+        .iter()
+        .enumerate()
+        .filter(|(i, file)| {
+            let done = applied.get(&file.found.writer).map_or(0, |(number, _)| *number);
+            file.found.position() > done
+                && !(file.payload.changes.is_empty() && reading.ready.contains(i))
+        })
+        .map(|(_, file)| file.payload.applied.get(&me.copy).copied().unwrap_or(0))
+        .min())
+}
+
+fn prune(
+    conn: &Connection,
+    me: &Me,
+    current: &[CopyRow],
+    reading: &Reading,
+    found: &[Found],
+) -> Result<()> {
+    let confirmed = current.iter().map(|c| c.confirmed).chain(least_seen(conn, me, reading)?).min();
+    let confirmed = confirmed.unwrap_or(i64::MAX as u64);
     sql(conn.execute(
         "DELETE FROM link_change WHERE copy_id = ?1 AND number <= ?2",
         params![me.copy, confirmed as i64],

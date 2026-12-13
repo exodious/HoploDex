@@ -1429,3 +1429,68 @@ fn nothing_is_taken_from_a_copy_until_the_report_is_answered() {
         "on the new copy"
     );
 }
+
+// --- An edit waiting from a copy that left ---------------------------------------
+
+/// `b` edits the notes, without having seen the others' edit, and leaves.
+fn edit_then_leave(b: &Node, folder: &Folder, uid: &str) {
+    set_notes(b, uid, "on the copy that left");
+    write(b, folder);
+    link::unlink(b.conn(), folder.path()).unwrap();
+}
+
+fn assert_notes_conflict(node: &Node, folder: &Folder, uid: &str) {
+    let found = compare(node, folder);
+    let status = change(&found, uid, "notes").map(|change| change.status);
+    assert_eq!(status, Some(Status::Conflict), "{:?}", found.changes);
+}
+
+fn notes_of(node: &Node, uid: &str) -> String {
+    text(node.conn(), &format!("SELECT notes FROM firearms WHERE uid = '{uid}'"))
+}
+
+// 041 FR-017, FR-026: making a copy keeps what a waiting file hasn't seen.
+#[test]
+fn a_new_copy_made_while_a_left_copys_edit_waits_overwrites_nothing() {
+    let (folder, a, b, uid) = linked_pair();
+    set_notes(&a, &uid, "here");
+    let left = b.id();
+    edit_then_leave(&b, &folder, &uid);
+    compare(&a, &folder);
+    assert_eq!(state_of(&a, &left), CopyState::Left);
+    let c = a.make_copy(&folder, 3, "Otter desktop");
+    assert_notes_conflict(&a, &folder, &uid);
+    write(&a, &folder);
+    let found = compare(&c, &folder);
+    apply(&c, &folder, &choose_conflicts(&found, Choice::Mine));
+    assert_eq!(notes_of(&c, &uid), "here");
+}
+
+// 041 FR-017, FR-026: a sent mark stays while a left copy's file hasn't seen it.
+#[test]
+fn writing_before_applying_a_left_copys_edit_keeps_the_conflict() {
+    let (folder, a, b, uid) = linked_pair();
+    set_notes(&a, &uid, "here");
+    write(&a, &folder);
+    edit_then_leave(&b, &folder, &uid);
+    write(&a, &folder);
+    assert_notes_conflict(&a, &folder, &uid);
+
+    apply(&a, &folder, &choose_conflicts(&compare(&a, &folder), Choice::Mine));
+    write(&a, &folder);
+    write(&a, &folder);
+    assert_eq!(count(a.conn(), "link_change"), 0);
+}
+
+// 041 FR-017, FR-026: the same when another copy has confirmed the mark.
+#[test]
+fn a_third_copys_confirmation_leaves_the_conflict_with_a_left_copy() {
+    let (folder, a, b, c, uid) = linked_trio();
+    set_notes(&a, &uid, "here");
+    write(&a, &folder);
+    take_turn(&c, &folder);
+    take_turn(&a, &folder);
+    edit_then_leave(&b, &folder, &uid);
+    write(&a, &folder);
+    assert_notes_conflict(&a, &folder, &uid);
+}
