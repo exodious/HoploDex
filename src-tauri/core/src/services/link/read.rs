@@ -137,8 +137,32 @@ fn keys_of(copies: &BTreeMap<String, CopyRow>, notices: &[NoticeRow], copy: &str
     (sign, pairs)
 }
 
+/// The signing keys `copy` signs with now: the one listed for it, and those
+/// replacing it.
+fn current_signers(
+    copies: &BTreeMap<String, CopyRow>,
+    notices: &[NoticeRow],
+    copy: &str,
+) -> BTreeSet<Vec<u8>> {
+    let mut keys: BTreeSet<Vec<u8>> =
+        copies.get(copy).map(|c| c.sign_public.clone()).into_iter().collect();
+    loop {
+        let before = keys.len();
+        for n in notices.iter().filter(|n| n.about == copy) {
+            if let (Some(old), Some(new)) = (&n.old_sign, &n.sign_public)
+                && keys.contains(old)
+            {
+                keys.insert(new.clone());
+            }
+        }
+        if keys.len() == before {
+            return keys;
+        }
+    }
+}
+
 /// Takes a key replacement, from a header or a relayed notice. False when it
-/// is not signed by both keys, or replaces keys this copy never knew.
+/// is not signed by both keys, or is of this copy's own.
 fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> Result<bool> {
     let mut notice = NoticeRow::of_replacement(copy, r);
     let known = state::notices(conn)?;
@@ -152,8 +176,8 @@ fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> 
         return Ok(false);
     }
     if !pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec())) {
-        // A copy made since knows only the new keys.
-        return Ok(pairs.contains(&(r.new_sign.to_vec(), r.new_receive.to_vec())));
+        // A copy made since knows only the new keys. Nothing is taken from it.
+        return Ok(true);
     }
     notice.received_at = Some(state::now());
     let others: Vec<&NoticeRow> = known.iter().filter(|n| notice.contradicts(n)).collect();
@@ -177,7 +201,7 @@ fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> 
 
 /// Takes one notice another copy passed on, if its signature is by the copy it
 /// says did it.
-fn take_notice(conn: &Connection, me: &Me, passed: &NoticeRow) -> Result<()> {
+fn take_notice(conn: &Connection, me: &Me, writer: &str, passed: &NoticeRow) -> Result<()> {
     if matches!(passed.kind.as_str(), "opened" | "moved") {
         if let Some(r) = passed.replacement() {
             take_replacement(conn, me, &passed.about, &r)?;
@@ -192,7 +216,13 @@ fn take_notice(conn: &Connection, me: &Me, passed: &NoticeRow) -> Result<()> {
     if known.iter().any(|n| n.id == notice.id) || by.state == CopyState::Removed {
         return Ok(());
     }
-    let (signers, _) = keys_of(&copies, &known, &notice.by);
+    // Another copy passes on only what is signed with the keys in use; a copy's
+    // own file also holds what it signed before it moved.
+    let signers = if notice.by == writer {
+        keys_of(&copies, &known, writer).0
+    } else {
+        current_signers(&copies, &known, &notice.by)
+    };
     let message = notice.message(&me.link);
     if !signers.iter().any(|key| format::verify(key, &message, &notice.signature)) {
         return Ok(());
@@ -257,7 +287,7 @@ fn take_news(conn: &Connection, me: &Me, file: &File) -> Result<()> {
         _ => 2,
     });
     for notice in &notices {
-        take_notice(conn, me, notice)?;
+        take_notice(conn, me, writer, notice)?;
     }
     // A copy says when it was opened and moved, and where it belongs; names
     // and dates of the others fill what is missing here.
@@ -311,29 +341,28 @@ impl Reader<'_> {
         Ok(Took::Done)
     }
 
-    /// Whether the signature is by the writer's keys, as the file says they
-    /// stand.
+    /// Whether the signature is by the writer's keys as they stand here.
     fn signed(&self, found: &Found, others: &[Found]) -> Result<bool> {
-        if let Some(newest) = found.header.replacements.last() {
-            return Ok(found.signed_by(&newest.new_sign));
-        }
         let copies = state::copies(self.conn)?;
-        let Some(copy) = copies.get(&found.writer) else { return Ok(false) };
-        if found.signed_by(&copy.sign_public) {
+        let known = state::notices(self.conn)?;
+        let current = current_signers(&copies, &known, &found.writer);
+        let by_current = |file: &Found| current.iter().any(|key| file.signed_by(key));
+        if by_current(found) {
             return Ok(true);
         }
-        // Written before the writer replaced its keys: only with a later file
-        // that carries the replacement beside it.
-        let known = state::notices(self.conn)?;
-        Ok(known.iter().filter(|n| n.about == found.writer).any(|n| {
+        // Written before the writer moved: only with a later file that carries
+        // that move beside it. A new copy writes nothing with its first keys.
+        Ok(known.iter().filter(|n| n.about == found.writer && n.kind == "moved").any(|n| {
             n.old_sign.as_deref().is_some_and(|old| found.signed_by(old))
                 && others.iter().any(|later| {
                     later.writer == found.writer
                         && later.number() > found.number()
-                        && later.header.replacements.iter().any(|r| {
-                            n.old_sign.as_deref() == Some(&r.old_sign[..])
-                                && later.signed_by(&r.new_sign)
-                        })
+                        && later
+                            .header
+                            .replacements
+                            .iter()
+                            .any(|r| NoticeRow::of_replacement(&found.writer, r).id == n.id)
+                        && by_current(later)
                 })
         }))
     }

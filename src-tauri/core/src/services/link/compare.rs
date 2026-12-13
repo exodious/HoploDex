@@ -181,7 +181,10 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             Some((false, i)) => {
                 if here {
                     let conflict = own.unseen(kind, uid, &[], seen(i))
-                        || own.attached_unseen(conn, kind, uid, seen(i))?;
+                        || own.attached_unseen(conn, kind, uid, seen(i))?
+                        || values::pointing_at(conn, kind, uid)?.iter().any(|(k, u, group)| {
+                            own.unseen(k, u, &[group.as_str(), "added"], seen(i))
+                        });
                     items.push(item(kind, uid, "deleted", i, Act::Delete, status(conflict)));
                 }
             }
@@ -245,13 +248,15 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         if !added {
             if here {
                 let owner = owner_of(conn, kind, uid)?;
+                // With its owner's delete it goes or stays as the owner does.
                 let with_owner = owner.is_some_and(|(owner_kind, owner)| {
                     items
                         .iter()
                         .any(|x| x.act == Act::Delete && x.kind == owner_kind && x.uid == owner)
                 });
-                let status = (!with_owner).then_some(Status::Change);
-                items.push(item(kind, uid, "deleted", i, Act::Delete, status));
+                if !with_owner {
+                    items.push(item(kind, uid, "deleted", i, Act::Delete, Some(Status::Change)));
+                }
             }
             continue;
         }

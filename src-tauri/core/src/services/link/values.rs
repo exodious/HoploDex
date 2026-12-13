@@ -70,6 +70,44 @@ pub fn host(conn: &Connection, kind: &str, id: i64) -> Result<Option<(&'static s
     Ok(Some((kind, uid)))
 }
 
+/// What points at a thing, each as its kind, identifier and the field group
+/// that says so: the records in a place or on a policy, the policies applying at
+/// a place, the items mounted on a record.
+pub fn pointing_at(
+    conn: &Connection,
+    kind: &str,
+    uid: &str,
+) -> Result<Vec<(String, String, String)>> {
+    let in_records = |column: &str, group: &str| {
+        format!(
+            "SELECT 'firearm', uid, '{group}' FROM firearms WHERE {column} = ?1
+             UNION ALL SELECT 'accessory', uid, '{group}' FROM accessories WHERE {column} = ?1"
+        )
+    };
+    let query = match kind {
+        "location" => format!(
+            "{} UNION ALL SELECT 'policy', p.uid, 'blanket'
+             FROM insurance_policy_storage_locations s
+             JOIN insurance_policies p ON p.id = s.policy_id
+             WHERE s.storage_location_id = ?1",
+            in_records("storage_location_id", "storageLocation")
+        ),
+        "policy" => in_records("insurance_policy_id", "coverage"),
+        "firearm" | "accessory" => format!(
+            "SELECT iif(m.item_firearm_id IS NOT NULL, 'firearm', 'accessory'),
+                    coalesce((SELECT uid FROM firearms WHERE id = m.item_firearm_id),
+                             (SELECT uid FROM accessories WHERE id = m.item_accessory_id)),
+                    'mount'
+             FROM mounts m WHERE m.host_{kind}_id = ?1"
+        ),
+        _ => return Ok(Vec::new()),
+    };
+    let Some(id) = id_of(conn, kind, uid)? else { return Ok(Vec::new()) };
+    sql(conn.prepare(&query).and_then(|mut stmt| {
+        stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+    }))
+}
+
 /// A record's past dispositions, in one order whatever their rows'.
 pub fn history(conn: &Connection, kind: &str, id: i64) -> Result<serde_json::Value> {
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };

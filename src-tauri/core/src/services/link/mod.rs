@@ -274,14 +274,16 @@ pub(crate) fn is_elsewhere(conn: &Connection, machine: &MachineIdentity) -> rusq
         Some(Some(installation)) => installation != machine.id,
         // A new copy goes to the first installation that has none of the link.
         Some(None) => conn.query_row(
-            "SELECT EXISTS (SELECT 1 FROM link_copy WHERE installation_id = ?1)",
+            "SELECT EXISTS (SELECT 1 FROM link_copy
+                            WHERE installation_id = ?1 AND state = 'linked')",
             [&machine.id],
             |r| r.get(0),
         )?,
     })
 }
 
-const CLEAR: &str = "DELETE FROM link_change; DELETE FROM link_applied; DELETE FROM link_copy;
+pub(crate) const CLEAR: &str =
+    "DELETE FROM link_change; DELETE FROM link_applied; DELETE FROM link_copy;
      DELETE FROM link_notice; DELETE FROM link_fingerprint; DELETE FROM link_self;
      DELETE FROM link_file;";
 
@@ -429,6 +431,7 @@ fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBu
     let found = write::headers(folder, me)?;
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
+    write::reissue(conn, me, folder)?;
     let found = write::headers(folder, me)?;
     let mut written = write::supplements(conn, me, folder, &reading, &found)?;
     written.extend(write::changes(conn, me, folder, &reading, true)?);
@@ -449,6 +452,7 @@ fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> 
 /// keys or applied changes not yet confirmed (041 FR-014), and the key supplements
 /// due (041 FR-040). Also deletes what every copy has had. Returns the new files.
 pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    folder::sweep_scratch(conn);
     let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
     require_answered(conn, &me)?;
     write_changes(conn, &me, folder)
@@ -474,11 +478,38 @@ pub fn make_copy(
     crate::services::disk_space::check_room_for_copy(size, parent).map_err(|short| {
         CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
     })?;
-    let me = match state::me(conn)? {
-        Some(me) => me,
-        None => link_up(conn, machine, this_name)?,
-    };
-    require_answered(conn, &me)?;
+    // Claimed first: this connection doesn't create files, an existing one is
+    // never written, and a place that can't be written leaves nothing behind.
+    crate::services::scratch::create(destination).map_err(|e| folder::io_error(&e))?;
+    let made = (|| {
+        let linking = state::me(conn)?.is_none();
+        let me = match state::me(conn)? {
+            Some(me) => me,
+            None => link_up(conn, machine, this_name)?,
+        };
+        let made = add_copy(conn, &me, passphrase, destination, folder, new_name);
+        if linking && made.is_err() {
+            forget_link(conn).ok();
+        }
+        made
+    })();
+    if made.is_err() {
+        folder::delete(destination);
+    }
+    made
+}
+
+/// Lists a new copy, tells the others and writes it to the claimed
+/// `destination`, taking it back if any of that fails.
+fn add_copy(
+    conn: &Connection,
+    me: &Me,
+    passphrase: &Passphrase,
+    destination: &Path,
+    folder: &Path,
+    new_name: &str,
+) -> Result<String> {
+    require_answered(conn, me)?;
     sql(record::install(conn))?;
 
     let (row, sign, receive) = new_copy(new_name, Some(&me.copy))?;
@@ -501,29 +532,43 @@ pub fn make_copy(
         state::add_copy(conn, &row)?;
         state::add_notice(conn, &notice)
     })?;
-    // The others are told first, so the new copy starts with all that was sent.
-    if others {
-        write_changes(conn, &me, folder)?;
+    let written = (|| {
+        // The others are told first, so the new copy starts with all that was
+        // sent.
+        if others {
+            write_changes(conn, me, folder)?;
+        }
+        sql(conn.execute(
+            "UPDATE link_copy SET confirmed_number = (SELECT last_number FROM link_self)
+             WHERE copy_id = ?1",
+            [&row.id],
+        ))?;
+        sql(crate::services::rebuild::write_copy(conn, destination))?;
+        prepare_copy(destination, passphrase, me, &row.id, &sign, &receive)
+    })();
+    if written.is_err() {
+        take_back(conn, me, folder, &row.id, &notice.id).ok();
     }
-    sql(conn.execute(
-        "UPDATE link_copy SET confirmed_number = (SELECT last_number FROM link_self)
-         WHERE copy_id = ?1",
-        [&row.id],
-    ))?;
+    written.map(|()| row.id)
+}
 
-    // Claimed first: this connection doesn't create files, and an existing one
-    // is never written.
-    crate::services::scratch::create(destination).map_err(|e| folder::io_error(&e))?;
-    let copied = sql(crate::services::rebuild::write_copy(conn, destination));
-    if copied.is_err() {
-        folder::delete(destination);
+/// Undoes listing a new copy that couldn't be made: forgotten when the others
+/// haven't been told of it, removed when they have.
+fn take_back(conn: &Connection, me: &Me, folder: &Path, copy: &str, notice: &str) -> Result<()> {
+    if state::notices(conn)?.iter().any(|n| n.id == notice && n.sent_in().is_some()) {
+        return remove(conn, me, folder, copy);
     }
-    copied?;
-    let prepared = prepare_copy(destination, passphrase, &me, &row.id, &sign, &receive);
-    if prepared.is_err() {
-        folder::delete(destination);
-    }
-    prepared.map(|()| row.id)
+    within(conn, true, || {
+        sql(conn.execute("DELETE FROM link_notice WHERE id = ?1", [notice]))?;
+        sql(conn.execute("DELETE FROM link_copy WHERE copy_id = ?1", [copy]))?;
+        Ok(())
+    })
+}
+
+/// Forgets the link: its tables, and the recording.
+fn forget_link(conn: &Connection) -> Result<()> {
+    within(conn, true, || sql(conn.execute_batch(CLEAR)))?;
+    sql(record::remove(conn))
 }
 
 /// Makes the collection just copied to `path` the new copy.
@@ -772,21 +817,27 @@ pub fn notices(conn: &Connection) -> Result<Vec<Notice>> {
         .collect())
 }
 
+/// `copy`, and the copies it made that were never opened, which are removed
+/// with it (041 FR-030).
+fn removed_with(conn: &Connection, me: &Me, copy: &str) -> Result<Vec<String>> {
+    let mut gone = vec![copy.to_owned()];
+    gone.extend(
+        state::copies(conn)?
+            .into_values()
+            .filter(|c| c.made_by.as_deref() == Some(copy) && c.first_opened_at.is_none())
+            .filter(|c| c.id != me.copy)
+            .map(|c| c.id),
+    );
+    Ok(gone)
+}
+
 /// Removes `copy` from the link, with the copies it made that were never
 /// opened, and writes again what it could read (041 FR-029, FR-031).
 fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
-    let copies = state::copies(conn)?;
-    if copy == me.copy || !copies.contains_key(copy) {
+    if copy == me.copy || !state::copies(conn)?.contains_key(copy) {
         return Err(CommandError::not_found("That copy isn't another linked copy."));
     }
-    let mut gone = vec![copy.to_owned()];
-    gone.extend(
-        copies
-            .values()
-            .filter(|c| c.made_by.as_deref() == Some(copy) && c.first_opened_at.is_none())
-            .filter(|c| c.id != me.copy)
-            .map(|c| c.id.clone()),
-    );
+    let gone = removed_with(conn, me, copy)?;
     within(conn, true, || {
         for copy in &gone {
             state::set_state(conn, copy, CopyState::Removed)?;
@@ -804,10 +855,7 @@ fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
         }
         Ok(())
     })?;
-    for copy in &gone {
-        write::reissue(conn, me, folder, copy)?;
-    }
-    Ok(())
+    write::reissue(conn, me, folder)
 }
 
 /// Writes now what a removal or an unlinking has to tell, unless a question
@@ -870,14 +918,16 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
                         ))?;
                     }
                     "removed" => {
-                        state::set_state(conn, &notice.about, CopyState::Removed)?;
+                        for copy in removed_with(conn, &me, &notice.about)? {
+                            state::set_state(conn, &copy, CopyState::Removed)?;
+                        }
                     }
                     _ => {}
                 }
                 state::set_answer(conn, &notice.id, Some(mark))
             })?;
             if removal {
-                write::reissue(conn, &me, folder, &notice.about)?;
+                write::reissue(conn, &me, folder)?;
             }
         }
         Answer::Remove | Answer::RemoveWithMaker => {
@@ -918,12 +968,16 @@ pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
         notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
         notice.set_id();
         state::add_notice(conn, &notice)?;
-        write_changes_leaving(conn, &me, folder)?;
+        let left = write_changes_leaving(conn, &me, folder);
+        if left.is_err() {
+            sql(conn.execute("DELETE FROM link_notice WHERE id = ?1", [&notice.id]))?;
+        }
+        left?;
     } else {
         write::delete_all(conn, &me, folder)?;
     }
-    within(conn, true, || sql(conn.execute_batch(CLEAR)))?;
-    sql(record::remove(conn))?;
+    folder::sweep_scratch(conn);
+    forget_link(conn)?;
     db::reclaim_deleted_record(conn);
     Ok(())
 }
@@ -936,6 +990,7 @@ fn write_changes_leaving(conn: &Connection, me: &Me, folder: &Path) -> Result<()
     let found = write::headers(folder, me)?;
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
+    write::reissue(conn, me, folder)?;
     let found = write::headers(folder, me)?;
     write::supplements(conn, me, folder, &reading, &found)?;
     write::changes(conn, me, folder, &reading, false)?;

@@ -6,7 +6,7 @@ what was settled while building that the spec leaves open.
 
 ## Migration `0015_linked_copies.sql`
 
-Nine tables, all empty until a collection is linked: `link_change` (`WITHOUT
+Seven tables, all empty until a collection is linked: `link_change` (`WITHOUT
 ROWID`, one row per changed thing and field group), `link_applied`, `link_copy`,
 `link_notice`, `link_fingerprint`, `link_self`, `link_file`. The schema has no
 trigger that writes them. Recording uses temporary triggers that
@@ -28,6 +28,22 @@ trigger that writes them. Recording uses temporary triggers that
 - **The last file of a leaving copy carries no records** (FR-025), so what it had
   not yet written is not sent. A screen that wants it sent writes first, then
   unlinks.
+- **A signature is checked with the keys the writer has now.** A key a move
+  replaced is taken only for a file beside a later one that carries that move and
+  is signed with the new keys, and for the notices in the writer's own file. A
+  new copy writes nothing with its first keys, so they are never taken once
+  replaced.
+- **A waiting file's key is kept until the file is deleted**, whatever folder a
+  write is given.
+- **Every write finishes a removal's re-issue** that an unavailable folder or a
+  full disk stopped.
+- **Choosing to delete a policy over newly scheduled records unschedules them.**
+  Choosing to keep a deleted thing also sends what points at it again.
+- **A new copy or an unlinking that fails is taken back.** A new copy the others
+  were already told of is removed instead.
+- **Working databases** are built beside the collection as
+  `.link-<database id>-<16 hex>.hoplodex` and securely deleted after use. The
+  next write or unlinking deletes any a stopped process left.
 - **A trial run keeps what is here for a conflict with no choice**, so it can run
   before every conflict is answered.
 

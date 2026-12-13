@@ -1082,10 +1082,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## linked-copies: changes files between linked copies (041)
 
-- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
+- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
 - **Ask:**
   - Is only the header, with any key replacement, read before the signature is checked,
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
+    Is a replaced signing key refused, but for what a moved copy wrote before its move?
     Are the header's counts and lengths checked against the file and its 16 MiB cap,
     and a link, folder or other non-regular file refused?
   - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file
@@ -1103,7 +1104,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Does applying save only through the app's own save rules, in one savepoint that a refusal rolls back whole,
     and can a file do more than the app's own editing could? Names another copy gives are text to show as text.
   - Does an open refuse another installation's linked copy before anything is written, a move being the only way across?
-  - Is the database of a file built beside the collection, never in the shared folder, and securely deleted?
+  - Is the database of a file built beside the collection, never in the shared folder, and securely deleted,
+    one a stopped process left included?
     Is a changes file securely deleted once no copy needs it, and all of them when the last copy unlinks (FR-033)?
   - Do logs stay free of copy names, record text and identifiers?
 - **Accepted** ([041 spec, "Threat model and attack surface"](../specs/041-copy-changes/spec.md#threat-model-and-attack-surface),

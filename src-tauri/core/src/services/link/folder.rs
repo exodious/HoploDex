@@ -181,9 +181,28 @@ pub struct Scratch(pub PathBuf);
 impl Scratch {
     /// A new name in the folder of the database open on `conn`.
     pub fn beside(conn: &rusqlite::Connection) -> Result<Scratch> {
-        let dir = conn.path().and_then(|p| Path::new(p).parent()).ok_or_else(super::damaged)?;
+        let (dir, prefix) = scratch_names(conn)?;
         let random = crate::db::random_hex(8).map_err(|_| super::internal())?;
-        Ok(Scratch(dir.join(format!(".link-{random}.hoplodex"))))
+        Ok(Scratch(dir.join(format!("{prefix}{random}.hoplodex"))))
+    }
+}
+
+/// Where this collection's working files go, and how their names begin, which
+/// tells them from those of another collection in the same folder.
+fn scratch_names(conn: &rusqlite::Connection) -> Result<(&Path, String)> {
+    let dir = conn.path().and_then(|p| Path::new(p).parent()).ok_or_else(super::damaged)?;
+    let id = crate::db::read_database_id(conn)?;
+    Ok((dir, format!(".link-{id}-")))
+}
+
+/// Securely deletes the working files a stopped process left. They hold record
+/// text. Best effort: what can't be listed is left.
+pub fn sweep_scratch(conn: &rusqlite::Connection) {
+    let Ok((dir, prefix)) = scratch_names(conn) else { return };
+    let Ok(found) = names(dir) else { return };
+    // A journal sorts after its database, and goes first, overwritten.
+    for name in found.iter().rev().filter(|name| name.starts_with(&prefix)) {
+        delete(&dir.join(name));
     }
 }
 

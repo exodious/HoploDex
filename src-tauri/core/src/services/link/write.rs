@@ -307,11 +307,7 @@ fn build(
     notices: &[NoticeRow],
 ) -> Result<()> {
     let passphrase = raw_passphrase(key);
-    let made = crate::db::create_exchange(path, &passphrase).map_err(|err| {
-        log::error!("a changes file's database: {err}");
-        super::internal()
-    })?;
-    drop(made);
+    drop(crate::db::create_exchange(path, &passphrase)?);
     let path = path.to_str().ok_or_else(super::damaged)?;
     // The file's own random key, bound rather than written into the statement.
     sql(conn.execute("ATTACH DATABASE ?1 AS payload KEY ?2", [path, passphrase.as_str()]))?;
@@ -593,15 +589,9 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
     let copies = state::copies(conn)?;
     let mut gone = BTreeSet::new();
 
-    // This copy's own files.
-    let waiting = own_waiting(conn, me, found)?;
-    let in_folder: BTreeSet<u64> = waiting.iter().map(|(f, _)| f.number()).collect();
-    for own in state::own_files(conn, &me.copy)? {
-        if !in_folder.contains(&own.number) {
-            forget_file(conn, me, own.number)?;
-        }
-    }
-    for (file, own) in &waiting {
+    // This copy's own files. A key is kept until its file is deleted: the
+    // folder given may not be the one that holds it (041 FR-040).
+    for (file, own) in &own_waiting(conn, me, found)? {
         if current.iter().all(|c| c.confirmed >= own.position()) {
             folder::delete(&file.path);
             forget_file(conn, me, own.number)?;
@@ -680,8 +670,16 @@ fn prune(conn: &Connection, me: &Me, current: &[CopyRow], found: &[Found]) -> Re
 }
 
 /// After a removal: the removed copy's files go, and what it could read of this
-/// copy's is written again under new keys (041 FR-029, FR-031).
-pub fn reissue(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> Result<()> {
+/// copy's is written again under new keys (041 FR-029, FR-031). Every write
+/// runs it again, finishing what an unavailable folder stopped.
+pub fn reissue(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
+    for copy in state::copies(conn)?.into_values().filter(|c| c.state == CopyState::Removed) {
+        reissue_without(conn, me, folder, &copy.id)?;
+    }
+    Ok(())
+}
+
+fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> Result<()> {
     let found = headers(folder, me)?;
     let removed_id = format::id_bytes(removed);
     for file in found.iter().filter(|f| f.writer == removed) {
@@ -711,7 +709,11 @@ pub fn reissue(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> Resu
             continue;
         }
         let database = Scratch::beside(conn)?;
-        folder::extract_database(&file, &database.0).map_err(|_| super::damaged())?;
+        // A file damaged in the folder must not stop every later write.
+        if folder::extract_database(&file, &database.0).is_err() {
+            log::warn!("a waiting changes file couldn't be read to write it again");
+            continue;
+        }
         let key: Key = format::random().map_err(|_| super::internal())?;
         {
             let inner = super::read::open_database(&database.0, &raw_passphrase(&own.key))

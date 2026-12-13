@@ -13,6 +13,7 @@ use super::compare::{Act, Item, is_attachment, owner_of};
 use super::read::File;
 use super::state::{Me, sql};
 use super::values::{self, record_ref};
+use crate::commands::insurance::ScheduledFirearmsAction;
 use crate::commands::storage_locations::ops as locations;
 use crate::commands::{CommandError, accessories, documents, firearms, insurance, photos};
 use crate::models::accessory::AccessoryInput;
@@ -330,7 +331,13 @@ fn main_photo(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> 
             named_params! { ":uid": photo, ":id": id },
         ))?;
     }
-    sql(conn.execute(&first_photo_sql(table, column), named_params! { ":id": id }))?;
+    first_photo(conn, kind, id)
+}
+
+fn first_photo(conn: &Connection, kind: &str, id: i64) -> Result<()> {
+    let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };
+    let query = first_photo_sql(values::table(kind), column);
+    sql(conn.execute(&query, named_params! { ":id": id }))?;
     Ok(())
 }
 
@@ -387,12 +394,17 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
             return Ok(false);
         }
         let Some(id) = values::id_of(conn, &item.kind, &item.uid)? else { return Ok(false) };
+        // Chosen over what was scheduled on it here since: that is unscheduled.
+        let unschedule = (item.status == Some(super::Status::Conflict))
+            .then_some(ScheduledFirearmsAction::Unschedule { confirm_unschedule: Some(true) });
         let result = match item.kind.as_str() {
             "firearm" => firearms::ops::delete_firearm(conn, id, true).map(drop),
             "accessory" => accessories::ops::delete_accessory(conn, id, true).map(drop),
             "photo" => photos::ops::delete_photo(conn, id, true).map(drop),
             "document" => documents::ops::delete_document(conn, id, true).map(drop),
-            "policy" => insurance::ops::delete_policy(conn, id, true, None).map(drop),
+            "policy" => {
+                insurance::ops::delete_policy(conn, id, true, unschedule.as_ref()).map(drop)
+            }
             _ => locations::delete_storage_location(conn, id, None).map(drop),
         };
         named(result, conn, &item.kind, &item.uid)?;
@@ -455,7 +467,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         }
         named(mount(conn, source, &item.kind, &item.uid), conn, &item.kind, &item.uid)?;
     }
-    let mut owners = BTreeSet::new();
+    let mut photographed = BTreeSet::new();
     for item in acts(Act::Add).filter(|i| is_attachment(&i.kind)) {
         let source = sources[item.source];
         let owner = owner_of(source, &item.kind, &item.uid)?;
@@ -463,19 +475,22 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         if let Some((kind, uid)) = owner {
             named(result, conn, &kind, &uid)?;
             if item.kind == "photo" {
-                owners.insert((kind, uid, item.source));
+                photographed.insert((kind, uid));
             }
         }
     }
     for item in records("mainPhoto") {
-        owners.insert((item.kind.clone(), item.uid.clone(), item.source));
-    }
-    for (kind, uid, source) in owners {
-        let source = sources[source];
-        if values::id_of(conn, &kind, &uid)?.is_some()
-            && values::id_of(source, &kind, &uid)?.is_some()
+        let source = sources[item.source];
+        if values::id_of(conn, &item.kind, &item.uid)?.is_some()
+            && values::id_of(source, &item.kind, &item.uid)?.is_some()
         {
-            main_photo(conn, source, &kind, &uid)?;
+            main_photo(conn, source, &item.kind, &item.uid)?;
+        }
+    }
+    // A photo taken on its own is the main one only where there was none.
+    for (kind, uid) in photographed {
+        if let Some(id) = values::id_of(conn, &kind, &uid)? {
+            first_photo(conn, &kind, id)?;
         }
     }
     for item in records("dispositionHistory") {
@@ -508,6 +523,9 @@ pub fn mark_own(conn: &Connection, me: &Me, kind: &str, uid: &str, group: &str) 
 /// The other copy has less of a record than this one: send it what belongs to
 /// it.
 fn mark_belongings(conn: &Connection, me: &Me, kind: &str, uid: &str) -> Result<()> {
+    for (pointing_kind, pointing, group) in values::pointing_at(conn, kind, uid)? {
+        mark_own(conn, me, &pointing_kind, &pointing, &group)?;
+    }
     if !matches!(kind, "firearm" | "accessory" | "policy") {
         return Ok(());
     }

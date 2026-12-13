@@ -335,6 +335,10 @@ fn run(
                      backup_before_upgrade_to = NULL",
                 [database_id],
             )?;
+            // A database of its own is not a linked copy (041 FR-008).
+            if table_exists(conn, "link_self")? {
+                conn.execute_batch(crate::services::link::CLEAR)?;
+            }
         }
     }
 
