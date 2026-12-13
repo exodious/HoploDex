@@ -31,6 +31,13 @@ trigger that writes them. Recording uses temporary triggers that
 - **A trial run keeps what is here for a conflict with no choice**, so it can run
   before every conflict is answered.
 
+## Limit
+
+A file's header is read before its signature can be checked, so one over
+**16 MiB** is refused as damaged without being read (the owner's decision,
+2026-12-13). A header is a few kilobytes with ten copies; only a key supplement
+naming about 139,000 waiting files would reach it.
+
 ## Numbering check
 
 `Problem::Numbering` (FR-023) is raised for a file that repeats an applied number

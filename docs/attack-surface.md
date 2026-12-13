@@ -1086,7 +1086,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 - **Ask:**
   - Is only the header, with any key replacement, read before the signature is checked,
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
-    Are the header's counts and lengths checked against the file, and a link, folder or other non-regular file refused?
+    Are the header's counts and lengths checked against the file and its 16 MiB cap,
+    and a link, folder or other non-regular file refused?
   - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file
     that changes a collection, crashes or hangs a read, uses up memory or disk,
     or makes a write or a secure delete reach outside the folder?

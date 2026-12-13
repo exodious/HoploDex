@@ -17,6 +17,9 @@ pub const MAGIC: &[u8; 8] = b"HOPLOCHG";
 pub const VERSION: u16 = 1;
 pub const PREAMBLE: usize = 14;
 pub const SIGNATURE: usize = 64;
+/// The longest header read (041 FR-013): it is read before its signature can be
+/// checked. About 139,000 waiting files in one key supplement fill it.
+pub const HEADER_MAX: u64 = 16 * 1024 * 1024;
 
 /// A file key or a secret key.
 pub type Key = [u8; 32];

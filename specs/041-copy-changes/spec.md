@@ -80,6 +80,8 @@ preamble (14 bytes) | header (header length) | signature (64) | database (databa
 | format version | number, 2 | `1`; a higher one is refused |
 | header length | number, 4 | bytes of header that follow |
 
+_Amended 2026-12-13: a header over 16 MiB is refused as damaged before it is read (the owner's decision; [data-model.md](./data-model.md#limit))._
+
 **Header, fixed part**
 
 | Field | Type, size | Purpose |

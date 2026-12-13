@@ -120,7 +120,7 @@ fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
     }
     let length = u32::from_be_bytes([signed[10], signed[11], signed[12], signed[13]]) as u64;
     let fixed = (PREAMBLE + SIGNATURE) as u64;
-    if length > meta.len().saturating_sub(fixed) {
+    if length > format::HEADER_MAX || length > meta.len().saturating_sub(fixed) {
         return Err(damaged);
     }
     signed.extend(read_exact(&mut file, length as usize).ok_or(damaged)?);
@@ -261,4 +261,48 @@ pub fn measure(path: &Path) -> Result<(u64, [u8; 32])> {
     File::open(path)
         .and_then(|mut file| copy_hashing(&mut file, &mut io::sink()))
         .map_err(|e| io_error(&e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::services::link::format::Entry;
+
+    #[test]
+    fn a_header_over_the_cap_is_refused_as_damaged() {
+        let dir = tempfile::TempDir::new().unwrap();
+        // A well-formed supplement: only its header's length can refuse it.
+        let read = |entries: usize| {
+            let entry = Entry {
+                writer: [1; 16],
+                number: 1,
+                file_id: [2; 16],
+                encapsulated: [3; 32],
+                locked: [4; 48],
+            };
+            let header = Header {
+                link: [5; 16],
+                writer: [6; 16],
+                file_id: [7; 16],
+                number: 1,
+                previous_number: 0,
+                previous_id: [0; 16],
+                reissues: 0,
+                replacements: Vec::new(),
+                body: Body::Supplement {
+                    recipient: [8; 16],
+                    recipient_key: [9; 32],
+                    entries: vec![entry; entries],
+                },
+            };
+            let path = dir.path().join("supplement");
+            let mut bytes = header.encode();
+            bytes.extend([0; SIGNATURE]);
+            fs::write(&path, bytes).unwrap();
+            read_header(&path).map(|_| ())
+        };
+        let fits = (format::HEADER_MAX as usize - 1024) / 120;
+        assert_eq!(read(fits), Ok(()));
+        assert_eq!(read(fits + 1024), Err(RefusalReason::Damaged));
+    }
 }
