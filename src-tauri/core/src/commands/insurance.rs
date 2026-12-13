@@ -153,25 +153,32 @@ pub mod ops {
         Ok(())
     }
 
-    /// Replaces the locations a policy is limited to with the input's.
+    /// Replaces the locations a policy is limited to with the input's. Only
+    /// what differs is written: a linked collection records each row's change
+    /// (041 FR-010).
     fn save_locations(
         conn: &Connection,
         policy_id: i64,
         input: &InsurancePolicyInput,
     ) -> Result<(), CommandError> {
+        let wanted: &[i64] = if input.covers_every_storage_location == Some(false) {
+            &input.storage_location_ids
+        } else {
+            &[]
+        };
         conn.execute(
-            "DELETE FROM insurance_policy_storage_locations WHERE policy_id = :id",
-            named_params! { ":id": policy_id },
+            "DELETE FROM insurance_policy_storage_locations
+             WHERE policy_id = :id
+               AND storage_location_id NOT IN (SELECT value FROM json_each(:wanted))",
+            named_params! { ":id": policy_id, ":wanted": serde_json::json!(wanted).to_string() },
         )
         .map_err(CommandError::from_db)?;
-        if input.covers_every_storage_location != Some(false) {
-            return Ok(());
-        }
-        for location in input.storage_location_ids.iter().collect::<std::collections::BTreeSet<_>>()
-        {
+        for location in wanted {
             conn.execute(
                 "INSERT INTO insurance_policy_storage_locations (policy_id, storage_location_id)
-                 VALUES (:policy, :location)",
+                 SELECT :policy, :location WHERE NOT EXISTS (
+                     SELECT 1 FROM insurance_policy_storage_locations
+                     WHERE policy_id = :policy AND storage_location_id = :location)",
                 named_params! { ":policy": policy_id, ":location": location },
             )
             .map_err(CommandError::from_db)?;
@@ -660,81 +667,90 @@ pub mod ops {
         let impact = get_policy_deletion_impact(conn, id)?;
         let active = impact.scheduled_counts;
 
-        let tx = conn.unchecked_transaction().map_err(CommandError::from_db)?;
-        let (mut moved_count, mut unscheduled_count) = (0, 0);
-        match resolution {
-            None if active.total() > 0 => {
-                return Err(CommandError::new(
-                    "POLICY_HAS_FIREARMS",
-                    format!(
-                        "This policy still covers {}. Move them to another policy, or leave \
-                         them unscheduled, before deleting it.",
-                        active.describe()
-                    ),
-                ));
-            }
-            Some(ScheduledFirearmsAction::Move { target_policy_id }) => {
-                if *target_policy_id == id || get_policy(conn, *target_policy_id).is_err() {
+        // A savepoint, so applying another copy's delete can hold it too.
+        let (moved_count, unscheduled_count) = crate::services::mounts::atomically(conn, || {
+            let (mut moved_count, mut unscheduled_count) = (0, 0);
+            match resolution {
+                None if active.total() > 0 => {
                     return Err(CommandError::new(
-                        "VALIDATION_ERROR",
-                        format!("Choose another existing policy to move the {} to.", active.noun()),
-                    ));
-                }
-                for table in ["firearms", "accessories"] {
-                    moved_count += conn
-                        .execute(
-                            &format!(
-                                "UPDATE {table} SET insurance_policy_id = :target,
-                                    updated_at = datetime('now')
-                                 WHERE insurance_policy_id = :id"
-                            ),
-                            named_params! { ":target": target_policy_id, ":id": id },
-                        )
-                        .map_err(CommandError::from_db)?;
-                }
-            }
-            resolution => {
-                if let Some(ScheduledFirearmsAction::Unschedule { confirm_unschedule }) = resolution
-                    && !impact.is_expired
-                    && active.total() > 0
-                    && *confirm_unschedule != Some(true)
-                {
-                    let outcome = match impact.unschedule_outcome {
-                        "blanket" => "left to the unscheduled coverage in force",
-                        "mixed" => {
-                            "left to the unscheduled coverage in force where it applies, and \
-                             otherwise uninsured"
-                        }
-                        _ => "uninsured",
-                    };
-                    return Err(CommandError::new(
-                        "VALIDATION_ERROR",
+                        "POLICY_HAS_FIREARMS",
                         format!(
-                            "Leaving {} unscheduled removes their scheduled coverage; they \
-                             would be {outcome}. Confirm to continue.",
+                            "This policy still covers {}. Move them to another policy, or leave \
+                         them unscheduled, before deleting it.",
                             active.describe()
                         ),
                     ));
                 }
-                for table in ["firearms", "accessories"] {
-                    unscheduled_count += conn
-                        .execute(
-                            &format!(
-                                "UPDATE {table} SET insurance_policy_id = NULL,
+                Some(ScheduledFirearmsAction::Move { target_policy_id }) => {
+                    if *target_policy_id == id || get_policy(conn, *target_policy_id).is_err() {
+                        return Err(CommandError::new(
+                            "VALIDATION_ERROR",
+                            format!(
+                                "Choose another existing policy to move the {} to.",
+                                active.noun()
+                            ),
+                        ));
+                    }
+                    for table in ["firearms", "accessories"] {
+                        moved_count += conn
+                            .execute(
+                                &format!(
+                                    "UPDATE {table} SET insurance_policy_id = :target,
+                                    updated_at = datetime('now')
+                                 WHERE insurance_policy_id = :id"
+                                ),
+                                named_params! { ":target": target_policy_id, ":id": id },
+                            )
+                            .map_err(CommandError::from_db)?;
+                    }
+                }
+                resolution => {
+                    if let Some(ScheduledFirearmsAction::Unschedule { confirm_unschedule }) =
+                        resolution
+                        && !impact.is_expired
+                        && active.total() > 0
+                        && *confirm_unschedule != Some(true)
+                    {
+                        let outcome = match impact.unschedule_outcome {
+                            "blanket" => "left to the unscheduled coverage in force",
+                            "mixed" => {
+                                "left to the unscheduled coverage in force where it applies, and \
+                             otherwise uninsured"
+                            }
+                            _ => "uninsured",
+                        };
+                        return Err(CommandError::new(
+                            "VALIDATION_ERROR",
+                            format!(
+                                "Leaving {} unscheduled removes their scheduled coverage; they \
+                             would be {outcome}. Confirm to continue.",
+                                active.describe()
+                            ),
+                        ));
+                    }
+                    for table in ["firearms", "accessories"] {
+                        unscheduled_count += conn
+                            .execute(
+                                &format!(
+                                    "UPDATE {table} SET insurance_policy_id = NULL,
                                     scheduled_coverage_amount = NULL, updated_at = datetime('now')
                                  WHERE insurance_policy_id = :id"
-                            ),
-                            named_params! { ":id": id },
-                        )
-                        .map_err(CommandError::from_db)?;
+                                ),
+                                named_params! { ":id": id },
+                            )
+                            .map_err(CommandError::from_db)?;
+                    }
                 }
             }
-        }
 
-        // ON DELETE CASCADE takes the policy's documents with it (019 FR-005).
-        conn.execute("DELETE FROM insurance_policies WHERE id = :id", named_params! { ":id": id })
+            // ON DELETE CASCADE takes the policy's documents with it (019 FR-005).
+            conn.execute(
+                "DELETE FROM insurance_policies WHERE id = :id",
+                named_params! { ":id": id },
+            )
             .map_err(CommandError::from_db)?;
-        tx.commit().map_err(CommandError::from_db)?;
+            Ok((moved_count, unscheduled_count))
+        })?;
         // Its words were in the policy search index, and its documents' names
         // in the document-names index: merge them and return the space,
         // leaving none of them behind, as deleting a firearm does

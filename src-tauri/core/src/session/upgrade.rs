@@ -354,6 +354,7 @@ pub fn upgrade_database(
         // it): the upgraded one is not put in its place.
         return Err(CommandError::database_closed());
     }
+    crate::services::link::opened(&conn, &machine.identity())?;
     let mut open: OpenDatabase = lifecycle::prepare(machine, conn, &path)?;
     open.notes.opened_backup = backup_stamp.map(|stamp| stamp.note);
     open.notes.upgraded = Some(UpgradedNote {

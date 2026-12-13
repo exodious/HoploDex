@@ -1,0 +1,1026 @@
+//! Linked copies of a collection (041): two or more databases kept in step
+//! through encrypted changes files in a folder they share.
+//!
+//! Turning the link on is the consent to record: from then on every save is
+//! noted in `link_change` (`record.rs`), written to a changes file when asked
+//! (`write.rs`), read and compared on another copy (`read.rs`, `compare.rs`)
+//! and taken through the app's own save rules (`apply.rs`).
+
+mod apply;
+mod compare;
+mod folder;
+mod format;
+mod read;
+mod record;
+mod state;
+mod values;
+mod write;
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+
+use rusqlite::{Connection, OptionalExtension, params};
+use serde::Serialize;
+
+use crate::commands::CommandError;
+use crate::db::{self, OpenError};
+use crate::services::machine_settings::MachineIdentity;
+use crate::services::passphrase::Passphrase;
+pub use testing::Step;
+
+use self::compare::{Act, Item};
+use self::folder::Scratch;
+use self::state::{CopyRow, Me, NoticeRow, sql};
+
+type Result<T> = std::result::Result<T, CommandError>;
+
+/// How a listed item stands against this copy.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Change,
+    Conflict,
+}
+
+/// What the user chose for a listed item.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Choice {
+    Theirs,
+    Mine,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Change {
+    /// What [`apply`]'s choices name.
+    pub key: String,
+    pub kind: String,
+    pub uid: String,
+    pub field_group: String,
+    /// The copy that says so.
+    pub from: String,
+    pub status: Status,
+}
+
+/// Why a file waits.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum WaitReason {
+    Predecessor,
+    Key,
+}
+
+/// Why a file is not read at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum RefusalReason {
+    Damaged,
+    Signature,
+    OtherLink,
+    Newer,
+}
+
+/// Something wrong between the copies.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Problem {
+    /// Everything is exchanged and the two don't hold the same.
+    Mismatch { copy: String },
+    /// A file number went backwards or repeated.
+    Numbering { copy: String },
+    /// A copy's keys were replaced twice.
+    Tampering { copy: String },
+    /// Another copy is using this one's name or keys.
+    LeftOut,
+}
+
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Comparison {
+    pub changes: Vec<Change>,
+    pub held: Vec<(String, WaitReason)>,
+    pub refused: Vec<(String, RefusalReason)>,
+    pub problems: Vec<Problem>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum NoticeKind {
+    Made,
+    Opened,
+    Moved,
+    Removed,
+    Left,
+    Tampering,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Notice {
+    pub id: String,
+    pub kind: NoticeKind,
+    pub about: String,
+    pub by: String,
+    pub name: Option<String>,
+    pub at: String,
+    pub received_at: String,
+    pub needs_answer: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answer {
+    Accept,
+    /// Removes the copy; for a removal, the sender.
+    Remove,
+    RemoveWithMaker,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum CopyState {
+    Linked,
+    Left,
+    Removed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkedCopy {
+    pub id: String,
+    pub name: String,
+    pub made_by: Option<String>,
+    pub made_at: String,
+    pub first_opened_at: Option<String>,
+    pub moved_at: Option<String>,
+    pub heard_at: Option<String>,
+    pub state: CopyState,
+}
+
+/// Places for tests to stop a write or an apply.
+#[doc(hidden)]
+pub mod testing {
+    use std::cell::Cell;
+
+    use super::Result;
+
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Step {
+        NumberTaken,
+        TempWritten,
+        Renamed,
+        BeforeApplyCommit,
+    }
+
+    thread_local! {
+        static FAIL: Cell<Option<Step>> = const { Cell::new(None) };
+    }
+
+    pub struct Stop(());
+
+    impl Drop for Stop {
+        fn drop(&mut self) {
+            FAIL.set(None);
+        }
+    }
+
+    pub fn fail_at(step: Step) -> Stop {
+        FAIL.set(Some(step));
+        Stop(())
+    }
+
+    pub(super) fn check(step: Step) -> Result<()> {
+        if FAIL.get() == Some(step) {
+            return Err(super::internal());
+        }
+        Ok(())
+    }
+}
+
+fn internal() -> CommandError {
+    CommandError::new("INTERNAL_ERROR", "The linked copies couldn't be worked on.")
+}
+
+fn damaged() -> CommandError {
+    CommandError::new("LINK_DAMAGED", "Something a linked copy holds couldn't be read.")
+}
+
+fn not_linked() -> CommandError {
+    CommandError::new("LINK_NOT_LINKED", "This collection has no linked copies.")
+}
+
+fn unanswered() -> CommandError {
+    CommandError::new(
+        "LINK_NOTICE_UNANSWERED",
+        "Answer what the linked copies report before anything else.",
+    )
+}
+
+fn linked(conn: &Connection) -> Result<Me> {
+    state::me(conn)?.ok_or_else(not_linked)
+}
+
+fn require_answered(conn: &Connection, me: &Me) -> Result<()> {
+    if state::unanswered(conn, &me.copy)? {
+        return Err(unanswered());
+    }
+    Ok(())
+}
+
+/// Runs `body` in a savepoint, keeping what it did only when `keep` and it
+/// succeeded.
+fn within<T>(conn: &Connection, keep: bool, body: impl FnOnce() -> Result<T>) -> Result<T> {
+    sql(conn.execute_batch("SAVEPOINT hd_link"))?;
+    let result = body();
+    let end = if keep && result.is_ok() {
+        "RELEASE hd_link"
+    } else {
+        "ROLLBACK TO hd_link; RELEASE hd_link"
+    };
+    let ended = sql(conn.execute_batch(end));
+    result.and_then(|value| ended.map(|()| value))
+}
+
+// -- Opening ------------------------------------------------------------------
+
+fn has_link_tables(conn: &Connection) -> rusqlite::Result<bool> {
+    conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sqlite_schema WHERE type = 'table' AND name = 'link_self')",
+        [],
+        |r| r.get(0),
+    )
+}
+
+fn is_backup(conn: &Connection) -> rusqlite::Result<bool> {
+    let stamp: Option<Option<String>> =
+        conn.query_row("SELECT backup_made_at FROM app_state", [], |r| r.get(0)).optional()?;
+    Ok(stamp.flatten().is_some())
+}
+
+/// Whether this is a linked copy that belongs to another installation (041
+/// FR-006). Reads only, before anything is written.
+pub(crate) fn is_elsewhere(conn: &Connection, machine: &MachineIdentity) -> rusqlite::Result<bool> {
+    if !has_link_tables(conn)? || is_backup(conn)? {
+        return Ok(false);
+    }
+    let own: Option<Option<String>> = conn
+        .query_row(
+            "SELECT c.installation_id FROM link_self s JOIN link_copy c ON c.copy_id = s.copy_id",
+            [],
+            |r| r.get(0),
+        )
+        .optional()?;
+    Ok(match own {
+        None => false,
+        Some(Some(installation)) => installation != machine.id,
+        // A new copy goes to the first installation that has none of the link.
+        Some(None) => conn.query_row(
+            "SELECT EXISTS (SELECT 1 FROM link_copy WHERE installation_id = ?1)",
+            [&machine.id],
+            |r| r.get(0),
+        )?,
+    })
+}
+
+const CLEAR: &str = "DELETE FROM link_change; DELETE FROM link_applied; DELETE FROM link_copy;
+     DELETE FROM link_notice; DELETE FROM link_fingerprint; DELETE FROM link_self;
+     DELETE FROM link_file;";
+
+/// Replaces this copy's keys and says so, signed by the old and the new ones
+/// (FR-038). The receiving key replaced is kept until every copy has applied a
+/// file that carried the new one.
+fn replace_keys(conn: &Connection, me: &Me, reason: u8) -> Result<()> {
+    let (sign, sign_public) = format::new_sign_keys().map_err(|_| internal())?;
+    let (receive, receive_public) = format::new_receive_keys().map_err(|_| internal())?;
+    let mut replacement = format::Replacement {
+        reason,
+        time: state::seconds(&state::now()),
+        old_sign: me.sign_public(),
+        old_receive: format::receive_public(&me.receive).ok_or_else(damaged)?,
+        new_sign: sign_public,
+        new_receive: receive_public,
+        old_signature: [0; 64],
+        new_signature: [0; 64],
+    };
+    let message = replacement.message(&me.link, &me.id);
+    replacement.old_signature = format::sign(&me.sign, &message);
+    replacement.new_signature = format::sign(&sign, &message);
+    let mut notice = NoticeRow::of_replacement(&me.copy, &replacement);
+    notice.answer = Some("own".into());
+    state::add_notice(conn, &notice)?;
+    sql(
+        conn.execute("UPDATE link_self SET sign_secret = ?1, receive_secret = ?2", [sign, receive])
+    )?;
+    sql(conn.execute(
+        "UPDATE link_copy SET sign_public = ?1, receive_public = ?2 WHERE copy_id = ?3",
+        params![sign_public, receive_public, me.copy],
+    ))?;
+    state::keep_file(
+        conn,
+        &me.copy,
+        &state::OwnFile {
+            number: 0,
+            file_id: state::NO_FILE_ID.into(),
+            key: me.receive,
+            reissues: 0,
+        },
+    )
+}
+
+/// What opening a database does for linked copies: a backup opened as a
+/// collection of its own is unlinked (FR-008), a new copy replaces its keys at
+/// its first opening (FR-027), and a linked copy starts recording (FR-009).
+pub(crate) fn opened(conn: &Connection, machine: &MachineIdentity) -> Result<()> {
+    if !sql(has_link_tables(conn))? {
+        return Ok(());
+    }
+    if sql(is_backup(conn))? {
+        return within(conn, true, || sql(conn.execute_batch(CLEAR)));
+    }
+    let Some(me) = state::me(conn)? else { return Ok(()) };
+    let first = state::copies(conn)?.get(&me.copy).is_some_and(|c| c.installation_id.is_none());
+    if first {
+        within(conn, true, || {
+            replace_keys(conn, &me, format::FIRST_OPENING)?;
+            sql(conn.execute(
+                "UPDATE link_copy SET installation_id = ?1, first_opened_at = ?2
+                 WHERE copy_id = ?3",
+                params![machine.id, state::now(), me.copy],
+            ))?;
+            Ok(())
+        })?;
+    }
+    sql(record::install(conn))
+}
+
+/// Takes a linked copy to this installation, with its unsent changes (FR-007).
+pub fn move_here(path: &Path, passphrase: &Passphrase, machine: &MachineIdentity) -> Result<()> {
+    let conn = open_to_move(path, passphrase).map_err(CommandError::from)?;
+    let me = linked(&conn)?;
+    within(&conn, true, || {
+        replace_keys(&conn, &me, format::MOVE)?;
+        sql(conn.execute(
+            "UPDATE link_copy SET installation_id = ?1, moved_at = ?2 WHERE copy_id = ?3",
+            params![machine.id, state::now(), me.copy],
+        ))?;
+        Ok(())
+    })?;
+    sql(db::clear_open_marker(&conn))
+}
+
+fn open_to_move(
+    path: &Path,
+    passphrase: &Passphrase,
+) -> std::result::Result<Connection, OpenError> {
+    if !path.is_file() {
+        return Err(OpenError::NotFound { path: path.to_owned() });
+    }
+    db::check_copy(path, passphrase)
+}
+
+// -- Linking ------------------------------------------------------------------
+
+/// A new identity and its keys, as a row of the list of copies.
+fn new_copy(name: &str, made_by: Option<&str>) -> Result<(CopyRow, format::Key, format::Key)> {
+    let id = format::random::<16>().map_err(|_| internal())?;
+    let (sign, sign_public) = format::new_sign_keys().map_err(|_| internal())?;
+    let (receive, receive_public) = format::new_receive_keys().map_err(|_| internal())?;
+    let row = CopyRow {
+        id: format::id_text(&id),
+        name: name.to_owned(),
+        made_by: made_by.map(str::to_owned),
+        made_at: state::now(),
+        first_opened_at: None,
+        moved_at: None,
+        sign_public: sign_public.to_vec(),
+        receive_public: receive_public.to_vec(),
+        installation_id: None,
+        state: CopyState::Linked,
+        confirmed: 0,
+        heard_at: None,
+    };
+    Ok((row, sign, receive))
+}
+
+/// Turns the link on for an unlinked collection, this copy being its first.
+fn link_up(conn: &Connection, machine: &MachineIdentity, name: &str) -> Result<Me> {
+    let (mut row, sign, receive) = new_copy(name, None)?;
+    row.installation_id = Some(machine.id.clone());
+    row.first_opened_at = Some(row.made_at.clone());
+    let link = format::random::<16>().map_err(|_| internal())?;
+    within(conn, true, || {
+        state::add_copy(conn, &row)?;
+        sql(conn.execute(
+            "INSERT INTO link_self (link_id, copy_id, sign_secret, receive_secret, next_number,
+                 last_number)
+             VALUES (?1, ?2, ?3, ?4, 1, 0)",
+            params![format::id_text(&link), row.id, sign, receive],
+        ))?;
+        Ok(())
+    })?;
+    linked(conn)
+}
+
+/// Reads the folder and writes what there is to say.
+fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBuf>> {
+    let reading = within(conn, true, || read::read(conn, me, folder))?;
+    require_answered(conn, me)?;
+    write::sweep(folder, me)?;
+    let found = write::headers(folder, me)?;
+    write::adopt(conn, me, &found)?;
+    write::tidy(conn, me, &reading, &found)?;
+    let found = write::headers(folder, me)?;
+    let mut written = write::supplements(conn, me, folder, &reading, &found)?;
+    written.extend(write::changes(conn, me, folder, &reading, true)?);
+    Ok(written)
+}
+
+/// Writes a changes file when there is something to say: changes, notices, new
+/// keys or applied changes not yet confirmed (FR-014), and the key supplements
+/// due (FR-040). Also deletes what every copy has had. Returns the new files.
+pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
+    require_answered(conn, &me)?;
+    write_changes(conn, &me, folder)
+}
+
+/// Makes a linked copy of the collection at `destination`, turning the link on
+/// if it is off (FR-002, FR-003). Returns the new copy's id.
+pub fn make_copy(
+    conn: &Connection,
+    machine: &MachineIdentity,
+    passphrase: &Passphrase,
+    destination: &Path,
+    folder: &Path,
+    this_name: &str,
+    new_name: &str,
+) -> Result<String> {
+    let exists = || CommandError::new("LINK_COPY_EXISTS", "A file is already there.");
+    if destination.exists() {
+        return Err(exists());
+    }
+    let size = conn.path().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
+    let parent = destination.parent().unwrap_or(Path::new("."));
+    crate::services::disk_space::check_room_for_copy(size, parent).map_err(|short| {
+        CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
+    })?;
+    let me = match state::me(conn)? {
+        Some(me) => me,
+        None => link_up(conn, machine, this_name)?,
+    };
+    require_answered(conn, &me)?;
+    sql(record::install(conn))?;
+
+    let (row, sign, receive) = new_copy(new_name, Some(&me.copy))?;
+    let mut notice = NoticeRow {
+        kind: "made".into(),
+        about: row.id.clone(),
+        by: me.copy.clone(),
+        at: row.made_at.clone(),
+        name: Some(row.name.clone()),
+        sign_public: Some(row.sign_public.clone()),
+        receive_public: Some(row.receive_public.clone()),
+        answer: Some("own".into()),
+        ..NoticeRow::default()
+    };
+    notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
+    notice.set_id();
+    let others =
+        state::copies(conn)?.into_values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
+    within(conn, true, || {
+        state::add_copy(conn, &row)?;
+        state::add_notice(conn, &notice)
+    })?;
+    // The others are told first, so the new copy starts with all that was sent.
+    if others {
+        write_changes(conn, &me, folder)?;
+    }
+    sql(conn.execute(
+        "UPDATE link_copy SET confirmed_number = (SELECT last_number FROM link_self)
+         WHERE copy_id = ?1",
+        [&row.id],
+    ))?;
+
+    // Claimed first: this connection doesn't create files, and an existing one
+    // is never written.
+    crate::services::scratch::create(destination).map_err(|e| folder::io_error(&e))?;
+    let copied = sql(crate::services::rebuild::write_copy(conn, destination));
+    if copied.is_err() {
+        folder::delete(destination);
+    }
+    copied?;
+    let prepared = prepare_copy(destination, passphrase, &me, &row.id, &sign, &receive);
+    if prepared.is_err() {
+        folder::delete(destination);
+    }
+    prepared.map(|()| row.id)
+}
+
+/// Makes the collection just copied to `path` the new copy.
+fn prepare_copy(
+    path: &Path,
+    passphrase: &Passphrase,
+    maker: &Me,
+    copy: &str,
+    sign: &format::Key,
+    receive: &format::Key,
+) -> Result<()> {
+    let conn = db::check_copy(path, passphrase).map_err(CommandError::from)?;
+    let (last, last_id): (i64, Option<String>) =
+        sql(conn.query_row("SELECT last_number, last_file_id FROM link_self", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        }))?;
+    within(&conn, true, || {
+        sql(conn.execute_batch(
+            "DELETE FROM link_change; DELETE FROM link_file; DELETE FROM link_notice;
+             DELETE FROM link_fingerprint;
+             UPDATE link_copy SET confirmed_number = NULL, heard_at = NULL;
+             DELETE FROM pending_changes;",
+        ))?;
+        sql(conn.execute(
+            "UPDATE link_self SET copy_id = ?1, sign_secret = ?2, receive_secret = ?3,
+                 next_number = 1, last_number = 0, last_file_id = NULL",
+            params![copy, sign, receive],
+        ))?;
+        if last > 0 {
+            let id = last_id.as_deref().unwrap_or(state::NO_FILE_ID);
+            state::set_applied(&conn, &maker.copy, last as u64, id)?;
+        }
+        let database_id = db::random_hex(16).map_err(|_| internal())?;
+        sql(conn.execute(
+            "UPDATE app_state SET database_id = ?1, open_machine_id = NULL,
+                 open_machine_name = NULL, open_since = NULL, backup_made_at = NULL,
+                 changes_waiting = 0",
+            [database_id],
+        ))?;
+        Ok(())
+    })
+}
+
+// -- Reading ------------------------------------------------------------------
+
+/// Lists what the waiting files say against what is here, and keeps what they
+/// tell of the copies.
+pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
+    let Some(me) = state::me(conn)? else { return Ok(Comparison::default()) };
+    within(conn, true, || {
+        let reading = read::read(conn, &me, folder)?;
+        let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
+        let changes = items
+            .iter()
+            .filter_map(|item| item.change(&reading.files[item.source].found.writer))
+            .collect();
+        let mut problems = compare::mismatches(conn, &me, &reading)?;
+        problems.extend(reading.problems);
+        let notices = state::notices(conn)?;
+        let tampered: BTreeSet<&str> = notices
+            .iter()
+            .filter(|n| state::needs_answer(n, &notices, &me.copy))
+            .filter(|n| state::is_tampering(n, &notices))
+            .map(|n| n.about.as_str())
+            .collect();
+        problems
+            .extend(tampered.into_iter().map(|copy| Problem::Tampering { copy: copy.to_owned() }));
+        Ok(Comparison { changes, held: reading.held, refused: reading.refused, problems })
+    })
+}
+
+/// Whether an item is taken, given the choices: every conflict needs one.
+fn taken(item: &Item, choices: &BTreeMap<String, Choice>) -> bool {
+    match item.status {
+        None => true,
+        Some(Status::Change) => choices.get(&item.key()) != Some(&Choice::Mine),
+        Some(Status::Conflict) => choices.get(&item.key()) == Some(&Choice::Theirs),
+    }
+}
+
+fn require_choices(items: &[Item], choices: &BTreeMap<String, Choice>) -> Result<()> {
+    let open =
+        items.iter().any(|i| i.status == Some(Status::Conflict) && !choices.contains_key(&i.key()));
+    if open {
+        return Err(CommandError::new("LINK_CHOICE_NEEDED", "Choose for every conflict."));
+    }
+    Ok(())
+}
+
+/// Notes that every ready file is applied, and what its writer has applied of
+/// this copy's.
+fn note_applied(conn: &Connection, me: &Me, reading: &read::Reading) -> Result<()> {
+    for &i in &reading.ready {
+        let file = &reading.files[i];
+        let found = &file.found;
+        let id =
+            if found.header.reissues == 0 { found.file_id() } else { state::NO_FILE_ID.into() };
+        state::set_applied(conn, &found.writer, found.position(), &id)?;
+        if file.payload.carries_something(found) {
+            state::keep_file(
+                conn,
+                &found.writer,
+                &state::OwnFile {
+                    number: found.number(),
+                    file_id: String::new(),
+                    key: [0; 32],
+                    reissues: 0,
+                },
+            )?;
+        }
+    }
+    for file in &reading.files {
+        let seen = file.payload.applied.get(&me.copy).copied().unwrap_or(0);
+        sql(conn.execute(
+            "UPDATE link_copy SET confirmed_number = max(coalesce(confirmed_number, 0), ?2)
+             WHERE copy_id = ?1",
+            params![file.found.writer, seen as i64],
+        ))?;
+    }
+    // The key replaced is needed until every copy has had the new one.
+    let carried = state::notices(conn)?
+        .iter()
+        .filter(|n| n.about == me.copy && n.by == me.copy)
+        .filter_map(NoticeRow::sent_in)
+        .max();
+    if let Some(number) = carried {
+        let confirmed = state::copies(conn)?
+            .values()
+            .filter(|c| c.id != me.copy && c.state == CopyState::Linked)
+            .all(|c| c.confirmed >= number);
+        if confirmed {
+            sql(conn.execute("DELETE FROM link_file WHERE writer = ?1 AND number = 0", [&me.copy]))?;
+        }
+    }
+    Ok(())
+}
+
+fn apply_waiting(
+    conn: &Connection,
+    folder: &Path,
+    choices: &BTreeMap<String, Choice>,
+    keep: bool,
+) -> Result<()> {
+    let me = linked(conn)?;
+    require_answered(conn, &me)?;
+    let deleted = within(conn, keep, || {
+        let reading = read::read(conn, &me, folder)?;
+        require_answered(conn, &me)?;
+        let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
+        require_choices(&items, choices)?;
+        let sources: Vec<&Connection> = reading.files.iter().map(|f| &f.payload.conn).collect();
+        let chosen: Vec<&Item> = items.iter().filter(|i| taken(i, choices)).collect();
+        let deleted = apply::perform(conn, &sources, &chosen)?;
+        apply::mark(conn, &me, &reading.files, &items, &|i| taken(i, choices))?;
+        note_applied(conn, &me, &reading)?;
+        if keep {
+            testing::check(Step::BeforeApplyCommit)?;
+        }
+        Ok(deleted)
+    })?;
+    if keep && deleted {
+        db::reclaim_deleted_record(conn);
+    }
+    Ok(())
+}
+
+/// Applies every ready file in one transaction, through the app's save rules
+/// (FR-021). A refusal saves nothing and leaves the files.
+pub fn apply(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
+    apply_waiting(conn, folder, choices, true)
+}
+
+/// Applies the choices and rolls everything back, to report what the save rules
+/// would refuse (FR-020). A conflict with no choice keeps what is here.
+pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
+    let me = linked(conn)?;
+    let mut all = choices.clone();
+    within(conn, false, || {
+        let reading = read::read(conn, &me, folder)?;
+        for item in compare::items(conn, &me, &reading.files, &reading.ready)? {
+            if item.status == Some(Status::Conflict) {
+                all.entry(item.key()).or_insert(Choice::Mine);
+            }
+        }
+        Ok(())
+    })?;
+    apply_waiting(conn, folder, &all, false)
+}
+
+/// Gives up on a file that is gone for good, so what follows it can apply
+/// (FR-023).
+pub fn give_up(conn: &Connection, copy_id: &str, number: u64) -> Result<()> {
+    linked(conn)?;
+    state::set_applied(conn, copy_id, number, state::NO_FILE_ID)
+}
+
+// -- Copies and notices ---------------------------------------------------------
+
+pub fn copies(conn: &Connection) -> Result<Vec<LinkedCopy>> {
+    let mut copies: Vec<LinkedCopy> = state::copies(conn)?
+        .into_values()
+        .map(|c| LinkedCopy {
+            id: c.id,
+            name: c.name,
+            made_by: c.made_by,
+            made_at: c.made_at,
+            first_opened_at: c.first_opened_at,
+            moved_at: c.moved_at,
+            heard_at: c.heard_at,
+            state: c.state,
+        })
+        .collect();
+    copies.sort_by(|a, b| (&a.made_at, &a.id).cmp(&(&b.made_at, &b.id)));
+    Ok(copies)
+}
+
+/// What other copies did, with whether each waits for an answer (FR-035,
+/// FR-036).
+pub fn notices(conn: &Connection) -> Result<Vec<Notice>> {
+    let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
+    let all = state::notices(conn)?;
+    let copies = state::copies(conn)?;
+    Ok(all
+        .iter()
+        .filter(|n| n.received_at.is_some())
+        .map(|n| Notice {
+            id: n.id.clone(),
+            kind: if state::is_tampering(n, &all) {
+                NoticeKind::Tampering
+            } else {
+                match n.kind.as_str() {
+                    "made" => NoticeKind::Made,
+                    "opened" => NoticeKind::Opened,
+                    "moved" => NoticeKind::Moved,
+                    "removed" => NoticeKind::Removed,
+                    _ => NoticeKind::Left,
+                }
+            },
+            about: n.about.clone(),
+            by: n.by.clone(),
+            name: n.name.clone().or_else(|| copies.get(&n.about).map(|c| c.name.clone())),
+            at: n.at.clone(),
+            received_at: n.received_at.clone().unwrap_or_default(),
+            needs_answer: state::needs_answer(n, &all, &me.copy),
+        })
+        .collect())
+}
+
+/// Removes `copy` from the link, with the copies it made that were never
+/// opened, and writes again what it could read (FR-029, FR-031).
+fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
+    let copies = state::copies(conn)?;
+    if copy == me.copy || !copies.contains_key(copy) {
+        return Err(CommandError::not_found("That copy isn't another linked copy."));
+    }
+    let mut gone = vec![copy.to_owned()];
+    gone.extend(
+        copies
+            .values()
+            .filter(|c| c.made_by.as_deref() == Some(copy) && c.first_opened_at.is_none())
+            .filter(|c| c.id != me.copy)
+            .map(|c| c.id.clone()),
+    );
+    within(conn, true, || {
+        for copy in &gone {
+            state::set_state(conn, copy, CopyState::Removed)?;
+            let mut notice = NoticeRow {
+                kind: "removed".into(),
+                about: copy.clone(),
+                by: me.copy.clone(),
+                at: state::now(),
+                answer: Some("own".into()),
+                ..NoticeRow::default()
+            };
+            notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
+            notice.set_id();
+            state::add_notice(conn, &notice)?;
+        }
+        Ok(())
+    })?;
+    for copy in &gone {
+        write::reissue(conn, me, folder, copy)?;
+    }
+    Ok(())
+}
+
+/// Writes now what a removal or an unlinking has to tell, unless a question
+/// still waits.
+fn tell(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
+    if state::unanswered(conn, &me.copy)? {
+        return Ok(());
+    }
+    write_changes(conn, me, folder).map(drop)
+}
+
+pub fn remove_copy(conn: &Connection, folder: &Path, copy_id: &str) -> Result<()> {
+    let me = linked(conn)?;
+    remove(conn, &me, folder, copy_id)?;
+    tell(conn, &me, folder)
+}
+
+/// Answers a notice (FR-030, FR-036, FR-039).
+pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer) -> Result<()> {
+    let me = linked(conn)?;
+    let all = state::notices(conn)?;
+    let Some(notice) = all.iter().find(|n| n.id == notice_id) else {
+        return Err(CommandError::not_found("That report isn't there."));
+    };
+    if !state::needs_answer(notice, &all, &me.copy) {
+        return Ok(());
+    }
+    let tampering = state::is_tampering(notice, &all);
+    let removal = notice.kind == "removed" && !tampering;
+    // A removal not trusted turns against who sent it.
+    let target = if removal { &notice.by } else { &notice.about };
+    let answered: Vec<&NoticeRow> = if tampering {
+        all.iter().filter(|n| n.about == notice.about && state::is_tampering(n, &all)).collect()
+    } else {
+        vec![notice]
+    };
+    let mark = if answer == Answer::Accept { "accept" } else { "remove" };
+    match answer {
+        // Neither set of keys can be kept (FR-039).
+        Answer::Accept if tampering => {
+            return Err(CommandError::new(
+                "LINK_TAMPERING",
+                "Which keys are real can't be told. Remove the copy.",
+            ));
+        }
+        Answer::Accept => {
+            within(conn, true, || {
+                match notice.kind.as_str() {
+                    "moved" => {
+                        sql(conn.execute(
+                            "UPDATE link_copy SET sign_public = ?2, receive_public = ?3,
+                                 moved_at = ?4
+                             WHERE copy_id = ?1",
+                            params![
+                                notice.about,
+                                notice.sign_public,
+                                notice.receive_public,
+                                notice.at
+                            ],
+                        ))?;
+                    }
+                    "removed" => {
+                        state::set_state(conn, &notice.about, CopyState::Removed)?;
+                    }
+                    _ => {}
+                }
+                state::set_answer(conn, &notice.id, Some(mark))
+            })?;
+            if removal {
+                write::reissue(conn, &me, folder, &notice.about)?;
+            }
+        }
+        Answer::Remove | Answer::RemoveWithMaker => {
+            let maker = state::copies(conn)?.get(target).and_then(|c| c.made_by.clone());
+            within(conn, true, || {
+                for notice in &answered {
+                    state::set_answer(conn, &notice.id, Some(mark))?;
+                }
+                Ok(())
+            })?;
+            remove(conn, &me, folder, target)?;
+            if answer == Answer::RemoveWithMaker
+                && let Some(maker) = maker.filter(|maker| *maker != me.copy)
+            {
+                remove(conn, &me, folder, &maker)?;
+            }
+            tell(conn, &me, folder)?;
+        }
+    }
+    Ok(())
+}
+
+/// Stops this copy's linking (FR-025): its waiting files stay for the others,
+/// with a last one saying it has left; the last linked copy deletes them all.
+pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
+    let Some(me) = state::me(conn)? else { return Ok(()) };
+    let others =
+        state::copies(conn)?.into_values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
+    if others {
+        let mut notice = NoticeRow {
+            kind: "left".into(),
+            about: me.copy.clone(),
+            by: me.copy.clone(),
+            at: state::now(),
+            answer: Some("own".into()),
+            ..NoticeRow::default()
+        };
+        notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
+        notice.set_id();
+        state::add_notice(conn, &notice)?;
+        write_changes_leaving(conn, &me, folder)?;
+    } else {
+        write::delete_all(conn, &me, folder)?;
+    }
+    within(conn, true, || sql(conn.execute_batch(CLEAR)))?;
+    sql(record::remove(conn))?;
+    db::reclaim_deleted_record(conn);
+    Ok(())
+}
+
+/// The last file of a copy that leaves: written whatever waits for an answer,
+/// since nothing here will answer it.
+fn write_changes_leaving(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
+    let reading = within(conn, true, || read::read(conn, me, folder))?;
+    write::sweep(folder, me)?;
+    let found = write::headers(folder, me)?;
+    write::adopt(conn, me, &found)?;
+    write::tidy(conn, me, &reading, &found)?;
+    let found = write::headers(folder, me)?;
+    write::supplements(conn, me, folder, &reading, &found)?;
+    write::changes(conn, me, folder, &reading, false)?;
+    Ok(())
+}
+
+// -- Whole copies -------------------------------------------------------------
+
+fn open_other(
+    conn: &Connection,
+    path: &Path,
+    passphrase: &Passphrase,
+) -> Result<(Connection, Scratch)> {
+    let copy = Scratch::beside(conn)?;
+    std::fs::copy(path, &copy.0).map_err(|e| folder::io_error(&e))?;
+    let other = read::open_database(&copy.0, passphrase).ok_or_else(|| {
+        CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened.")
+    })?;
+    Ok((other, copy))
+}
+
+fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
+    Item {
+        kind: kind.into(),
+        uid: uid.into(),
+        group: group.into(),
+        source: 0,
+        act,
+        status: Some(Status::Change),
+    }
+}
+
+/// What the other collection holds that differs from, or is missing in, this
+/// one. Nothing is listed for what only this one holds (FR-024).
+fn differences(conn: &Connection, other: &Connection) -> Result<Vec<Item>> {
+    let uids = |conn: &Connection, table: &str| -> Result<Vec<String>> {
+        sql(conn
+            .prepare(&format!("SELECT uid FROM {table} ORDER BY uid"))
+            .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect()))
+    };
+    let mut items = Vec::new();
+    for (table, kind) in record::RECORD_TABLES {
+        for uid in uids(other, table)? {
+            if !apply::exists(conn, kind, &uid)? {
+                items.push(item(kind, &uid, "added", Act::Add));
+                continue;
+            }
+            let mut groups: Vec<&str> =
+                record::columns(table).into_iter().map(|(group, _)| group).collect();
+            if matches!(kind, "firearm" | "accessory") {
+                groups.extend(["mount", "dispositionHistory"]);
+            }
+            for group in groups {
+                if values::group(other, kind, &uid, group)?
+                    != values::group(conn, kind, &uid, group)?
+                {
+                    items.push(item(kind, &uid, group, Act::Group));
+                }
+            }
+        }
+    }
+    for kind in ["photo", "document"] {
+        for uid in uids(other, values::table(kind))? {
+            if !apply::exists(conn, kind, &uid)? {
+                items.push(item(kind, &uid, "added", Act::Add));
+            }
+        }
+    }
+    Ok(items)
+}
+
+/// Compares another copy's collection file with this one, as restore compares a
+/// backup (FR-024).
+pub fn compare_copy(
+    conn: &Connection,
+    other_path: &Path,
+    passphrase: &Passphrase,
+) -> Result<Comparison> {
+    let (other, _file) = open_other(conn, other_path, passphrase)?;
+    let changes = differences(conn, &other)?.iter().filter_map(|i| i.change("")).collect();
+    Ok(Comparison { changes, ..Comparison::default() })
+}
+
+/// Takes what was chosen from another copy's collection file, as changes of
+/// this copy's own.
+pub fn apply_copy(
+    conn: &Connection,
+    other_path: &Path,
+    passphrase: &Passphrase,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<()> {
+    let (other, _file) = open_other(conn, other_path, passphrase)?;
+    within(conn, true, || {
+        let items = differences(conn, &other)?;
+        let chosen: Vec<&Item> =
+            items.iter().filter(|i| choices.get(&i.key()) == Some(&Choice::Theirs)).collect();
+        apply::perform(conn, &[&other], &chosen).map(drop)
+    })
+}

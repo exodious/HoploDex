@@ -83,6 +83,13 @@ fax = "0.2.7"
 # in Cargo.lock.
 http = "1"
 url = "2"
+# Linked copies (041 research.md): a changes file is signed by the copy that
+# wrote it (Ed25519) and its database's key is locked to each other copy (HPKE,
+# RFC 9180: X25519, HKDF-SHA256, ChaCha20-Poly1305). `sha2` is already in the
+# graph through both; used directly for the database's hash and the fingerprint.
+ed25519-dalek = "=3.0.0"
+hpke = { version = "=0.15.2", default-features = false, features = ["alloc", "getrandom", "x25519", "chacha"] }
+sha2 = "0.11.3"
 
 # Promoted from transitive, at the version already in Cargo.lock: asking the
 # storage to discard a securely deleted file's blocks (003 research.md §12).

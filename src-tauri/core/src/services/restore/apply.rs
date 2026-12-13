@@ -531,7 +531,7 @@ fn change_policy(
     Ok(())
 }
 
-fn copy_photo(
+pub(crate) fn copy_photo(
     conn: &Connection,
     source: &Connection,
     backup_photo: i64,
@@ -579,7 +579,7 @@ fn copy_photo(
     Ok((source_uid, uid))
 }
 
-fn copy_document(
+pub(crate) fn copy_document(
     conn: &Connection,
     source: &Connection,
     backup_document: i64,

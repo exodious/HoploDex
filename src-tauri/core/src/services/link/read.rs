@@ -1,0 +1,579 @@
+//! Reading what waits in the folder (041 "How a reader takes a file"): names,
+//! headers, key replacements, signatures, and only then the database; what each
+//! file says about copies and notices; and the order the files apply in
+//! (FR-016).
+
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::path::Path;
+
+use rusqlite::Connection;
+
+use super::folder::{self, Found, Scratch};
+use super::format::{self, Body, Id, Key, Replacement};
+use super::state::{self, CopyRow, Me, NoticeRow, sql};
+use super::{CopyState, Problem, RefusalReason, Result, WaitReason};
+use crate::db::{self, upgrade};
+use crate::services::passphrase::Passphrase;
+
+/// One row of a file's `link_change`.
+#[derive(Debug, Clone)]
+pub struct ChangeRow {
+    pub kind: String,
+    pub uid: String,
+    pub group: String,
+}
+
+/// A file's decrypted database.
+pub struct Payload {
+    // Before `_file`: the connection closes before the file is deleted.
+    pub conn: Connection,
+    _file: Scratch,
+    pub changes: Vec<ChangeRow>,
+    pub applied: BTreeMap<String, u64>,
+    pub notices: Vec<NoticeRow>,
+    pub copies: BTreeMap<String, CopyRow>,
+    pub fingerprint: Option<Vec<u8>>,
+}
+
+impl Payload {
+    /// Whether applying it is something its writer waits to hear.
+    pub fn carries_something(&self, found: &Found) -> bool {
+        !self.changes.is_empty()
+            || !self.notices.is_empty()
+            || !found.header.replacements.is_empty()
+    }
+}
+
+/// A changes file of another copy, verified and opened.
+pub struct File {
+    pub found: Found,
+    pub payload: Payload,
+    /// The database's key, to open it for a copy that was not among its
+    /// recipients.
+    pub key: Key,
+}
+
+#[derive(Default)]
+pub struct Reading {
+    pub files: Vec<File>,
+    /// Indexes into `files` of those to apply now, in order.
+    pub ready: Vec<usize>,
+    /// Where each writer's sequence stands once `ready` is applied.
+    pub positions: BTreeMap<String, u64>,
+    pub refused: Vec<(String, RefusalReason)>,
+    pub held: Vec<(String, WaitReason)>,
+    pub problems: Vec<Problem>,
+}
+
+/// Opens the database in `path`, keyed with a file's own key, reading an older
+/// layout through this temporary copy (FR-021).
+pub fn open_database(path: &Path, passphrase: &Passphrase) -> Option<Connection> {
+    let conn = db::check_copy(path, passphrase).ok()?;
+    if !upgrade::steps_due(&conn, path).ok()?.is_empty() {
+        upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {}).ok()?;
+    }
+    Some(conn)
+}
+
+/// A raw database key as SQLCipher takes it.
+pub fn raw_passphrase(key: &Key) -> Passphrase {
+    let hex: String = key.iter().map(|b| format!("{b:02x}")).collect();
+    Passphrase::from_input(format!("x'{hex}'"))
+}
+
+fn open_payload(
+    conn: &Connection,
+    found: &Found,
+    key: &Key,
+) -> std::result::Result<Payload, RefusalReason> {
+    let file = Scratch::beside(conn).map_err(|_| RefusalReason::Damaged)?;
+    folder::extract_database(found, &file.0)?;
+    let inner = open_database(&file.0, &raw_passphrase(key)).ok_or(RefusalReason::Damaged)?;
+    read_payload(inner, file).map_err(|_| RefusalReason::Damaged)
+}
+
+fn read_payload(conn: Connection, file: Scratch) -> Result<Payload> {
+    let changes = sql(conn.prepare("SELECT kind, uid, field_group FROM link_change").and_then(
+        |mut stmt| {
+            stmt.query_map([], |r| {
+                Ok(ChangeRow { kind: r.get(0)?, uid: r.get(1)?, group: r.get(2)? })
+            })?
+            .collect()
+        },
+    ))?;
+    let applied = state::applied(&conn)?.into_iter().map(|(c, (n, _))| (c, n)).collect();
+    let notices = state::notices(&conn)?;
+    let copies = state::copies(&conn)?;
+    let fingerprint =
+        sql(conn.prepare("SELECT sha256 FROM link_fingerprint").and_then(|mut stmt| {
+            stmt.query_map([], |r| r.get::<_, Vec<u8>>(0))?.collect::<rusqlite::Result<Vec<_>>>()
+        }))?
+        .pop();
+    Ok(Payload { conn, _file: file, changes, applied, notices, copies, fingerprint })
+}
+
+/// Signing keys, and signing and receiving keys as pairs.
+type Keys = (BTreeSet<Vec<u8>>, BTreeSet<(Vec<u8>, Vec<u8>)>);
+
+/// The keys this copy knows `copy` has had.
+fn keys_of(copies: &BTreeMap<String, CopyRow>, notices: &[NoticeRow], copy: &str) -> Keys {
+    let mut sign = BTreeSet::new();
+    let mut pairs = BTreeSet::new();
+    let mut add = |s: &[u8], r: &[u8]| {
+        sign.insert(s.to_vec());
+        pairs.insert((s.to_vec(), r.to_vec()));
+    };
+    if let Some(c) = copies.get(copy) {
+        add(&c.sign_public, &c.receive_public);
+    }
+    for n in notices.iter().filter(|n| n.about == copy) {
+        if let (Some(s), Some(r)) = (&n.old_sign, &n.old_receive) {
+            add(s, r);
+        }
+        if let (Some(s), Some(r)) = (&n.sign_public, &n.receive_public) {
+            add(s, r);
+        }
+    }
+    (sign, pairs)
+}
+
+/// Takes a key replacement, from a header or a relayed notice. False when it
+/// is not signed by both keys, or replaces keys this copy never knew.
+fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> Result<bool> {
+    let mut notice = NoticeRow::of_replacement(copy, r);
+    let known = state::notices(conn)?;
+    if known.iter().any(|n| n.id == notice.id) {
+        return Ok(true);
+    }
+    let Some(writer) = format::id_bytes(copy) else { return Ok(false) };
+    let copies = state::copies(conn)?;
+    let (_, pairs) = keys_of(&copies, &known, copy);
+    if copy == me.copy || !r.verifies(&me.link, &writer) {
+        return Ok(false);
+    }
+    if !pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec())) {
+        // A copy made since knows only the new keys.
+        return Ok(pairs.contains(&(r.new_sign.to_vec(), r.new_receive.to_vec())));
+    }
+    notice.received_at = Some(state::now());
+    let others: Vec<&NoticeRow> = known.iter().filter(|n| notice.contradicts(n)).collect();
+    if !others.is_empty() {
+        // A second replacement of the same keys: both wait for an answer, and
+        // both are passed on again (FR-039).
+        for other in others {
+            state::set_answer(conn, &other.id, None)?;
+        }
+    } else if r.reason == format::FIRST_OPENING {
+        notice.answer = Some("auto".into());
+        sql(conn.execute(
+            "UPDATE link_copy SET sign_public = ?2, receive_public = ?3, first_opened_at = ?4
+             WHERE copy_id = ?1",
+            rusqlite::params![copy, r.new_sign, r.new_receive, notice.at],
+        ))?;
+    }
+    state::add_notice(conn, &notice)?;
+    Ok(true)
+}
+
+/// Takes one notice another copy passed on, if its signature is by the copy it
+/// says did it.
+fn take_notice(conn: &Connection, me: &Me, passed: &NoticeRow) -> Result<()> {
+    if matches!(passed.kind.as_str(), "opened" | "moved") {
+        if let Some(r) = passed.replacement() {
+            take_replacement(conn, me, &passed.about, &r)?;
+        }
+        return Ok(());
+    }
+    let mut notice = NoticeRow { answer: None, ..passed.clone() };
+    notice.set_id();
+    let known = state::notices(conn)?;
+    let copies = state::copies(conn)?;
+    let (Some(by), true) = (copies.get(&notice.by), notice.by != me.copy) else { return Ok(()) };
+    if known.iter().any(|n| n.id == notice.id) || by.state == CopyState::Removed {
+        return Ok(());
+    }
+    let (signers, _) = keys_of(&copies, &known, &notice.by);
+    let message = notice.message(&me.link);
+    if !signers.iter().any(|key| format::verify(key, &message, &notice.signature)) {
+        return Ok(());
+    }
+    notice.received_at = Some(state::now());
+    match notice.kind.as_str() {
+        "made" => {
+            if copies.contains_key(&notice.about) {
+                notice.answer = Some("auto".into());
+            } else {
+                let (Some(sign), Some(receive)) = (&notice.sign_public, &notice.receive_public)
+                else {
+                    return Ok(());
+                };
+                if sign.len() != 32
+                    || receive.len() != 32
+                    || format::id_bytes(&notice.about).is_none()
+                {
+                    return Ok(());
+                }
+                state::add_copy(
+                    conn,
+                    &CopyRow {
+                        id: notice.about.clone(),
+                        name: notice.name.clone().unwrap_or_default(),
+                        made_by: Some(notice.by.clone()),
+                        made_at: notice.at.clone(),
+                        first_opened_at: None,
+                        moved_at: None,
+                        sign_public: sign.clone(),
+                        receive_public: receive.clone(),
+                        installation_id: None,
+                        state: CopyState::Linked,
+                        confirmed: 0,
+                        heard_at: None,
+                    },
+                )?;
+            }
+        }
+        "removed" => {
+            let gone = copies.get(&notice.about).is_some_and(|c| c.state == CopyState::Removed);
+            if gone || notice.about == me.copy {
+                notice.answer = Some("auto".into());
+            }
+        }
+        "left" if notice.about == notice.by => {
+            state::set_state(conn, &notice.about, CopyState::Left)?;
+            notice.answer = Some("auto".into());
+        }
+        _ => return Ok(()),
+    }
+    state::add_notice(conn, &notice)
+}
+
+/// What a verified file says about the copies.
+fn take_news(conn: &Connection, me: &Me, file: &File) -> Result<()> {
+    let writer = &file.found.writer;
+    let mut notices = file.payload.notices.clone();
+    notices.sort_by_key(|n| match n.kind.as_str() {
+        "made" => 0,
+        "opened" | "moved" => 1,
+        _ => 2,
+    });
+    for notice in &notices {
+        take_notice(conn, me, notice)?;
+    }
+    // A copy says when it was opened and moved, and where it belongs; names
+    // and dates of the others fill what is missing here.
+    for theirs in file.payload.copies.values() {
+        let own = theirs.id == *writer;
+        sql(conn.execute(
+            "UPDATE link_copy SET
+                 first_opened_at = coalesce(first_opened_at, ?2),
+                 moved_at = CASE WHEN ?4 THEN coalesce(?3, moved_at) ELSE coalesce(moved_at, ?3) END,
+                 installation_id = CASE WHEN ?4 THEN coalesce(?5, installation_id)
+                                        ELSE coalesce(installation_id, ?5) END
+             WHERE copy_id = ?1",
+            rusqlite::params![
+                theirs.id,
+                theirs.first_opened_at,
+                theirs.moved_at,
+                own,
+                theirs.installation_id
+            ],
+        ))?;
+    }
+    sql(conn.execute(
+        "UPDATE link_copy SET heard_at = ?2 WHERE copy_id = ?1",
+        rusqlite::params![writer, state::now()],
+    ))?;
+    Ok(())
+}
+
+enum Took {
+    /// Settled one way or another: not looked at again.
+    Done,
+    /// Waits for its writer to be known or its key to arrive.
+    Later,
+}
+
+/// Keys a supplement gave this copy: by writer, number and file id.
+type Supplied = HashMap<(Id, u64, Id), (Key, [u8; 48])>;
+
+struct Reader<'a> {
+    conn: &'a Connection,
+    me: &'a Me,
+    secrets: Vec<Key>,
+    publics: Vec<Key>,
+    supplied: Supplied,
+    reading: Reading,
+}
+
+impl Reader<'_> {
+    fn refuse(&mut self, found: &Found, why: RefusalReason) -> Result<Took> {
+        self.reading.refused.push((found.name.clone(), why));
+        Ok(Took::Done)
+    }
+
+    /// Whether the signature is by the writer's keys, as the file says they
+    /// stand.
+    fn signed(&self, found: &Found, others: &[Found]) -> Result<bool> {
+        if let Some(newest) = found.header.replacements.last() {
+            return Ok(found.signed_by(&newest.new_sign));
+        }
+        let copies = state::copies(self.conn)?;
+        let Some(copy) = copies.get(&found.writer) else { return Ok(false) };
+        if found.signed_by(&copy.sign_public) {
+            return Ok(true);
+        }
+        // Written before the writer replaced its keys: only with a later file
+        // that carries the replacement beside it.
+        let known = state::notices(self.conn)?;
+        Ok(known.iter().filter(|n| n.about == found.writer).any(|n| {
+            n.old_sign.as_deref().is_some_and(|old| found.signed_by(old))
+                && others.iter().any(|later| {
+                    later.writer == found.writer
+                        && later.number() > found.number()
+                        && later.header.replacements.iter().any(|r| {
+                            n.old_sign.as_deref() == Some(&r.old_sign[..])
+                                && later.signed_by(&r.new_sign)
+                        })
+                })
+        }))
+    }
+
+    /// Takes one file as far as it can: its replacements, then its signature,
+    /// and only then anything else.
+    fn take(&mut self, found: Found, all: &[Found]) -> Result<(Took, Option<Found>)> {
+        let copies = state::copies(self.conn)?;
+        let Some(writer) = copies.get(&found.writer) else {
+            return Ok((Took::Later, Some(found)));
+        };
+        if writer.state == CopyState::Removed {
+            return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+        }
+        for r in &found.header.replacements {
+            if !take_replacement(self.conn, self.me, &found.writer, r)? {
+                return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+            }
+        }
+        if !self.signed(&found, all)? {
+            return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+        }
+        if !found.named_truly {
+            return Ok((self.refuse(&found, RefusalReason::Damaged)?, None));
+        }
+        let notices = state::notices(self.conn)?;
+        if state::held_copies(&notices, &self.me.copy).contains(&found.writer) {
+            let tampering =
+                notices.iter().any(|n| n.about == found.writer && state::is_tampering(n, &notices));
+            if tampering {
+                return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+            }
+            return Ok((Took::Later, Some(found)));
+        }
+        let header = &found.header;
+        let link = header.link;
+        match &header.body {
+            Body::Supplement { recipient, recipient_key, entries } => {
+                if *recipient == self.me.id && self.publics.contains(recipient_key) {
+                    for e in entries {
+                        self.supplied
+                            .insert((e.writer, e.number, e.file_id), (e.encapsulated, e.locked));
+                    }
+                }
+                Ok((Took::Done, None))
+            }
+            Body::Changes { recipients, .. } => {
+                let own = recipients.iter().find(|r| r.copy == self.me.id);
+                let locked = own
+                    .map(|r| (r.encapsulated, r.locked))
+                    .into_iter()
+                    .chain(
+                        self.supplied.get(&(header.writer, header.number, header.file_id)).copied(),
+                    )
+                    .find_map(|(encapsulated, locked)| {
+                        self.secrets.iter().find_map(|secret| {
+                            format::unlock_key(
+                                secret,
+                                &link,
+                                &header.writer,
+                                header.number,
+                                &header.file_id,
+                                &encapsulated,
+                                &locked,
+                            )
+                        })
+                    });
+                let Some(key) = locked else { return Ok((Took::Later, Some(found))) };
+                match open_payload(self.conn, &found, &key) {
+                    Ok(payload) => {
+                        let file = File { found, payload, key };
+                        take_news(self.conn, self.me, &file)?;
+                        self.reading.files.push(file);
+                        Ok((Took::Done, None))
+                    }
+                    Err(why) => Ok((self.refuse(&found, why)?, None)),
+                }
+            }
+        }
+    }
+}
+
+/// The receiving keys this copy has or had, as public halves.
+fn own_publics(secrets: &[Key]) -> Vec<Key> {
+    secrets.iter().filter_map(|s| format::receive_public(s)).collect()
+}
+
+/// The signing keys this copy has or had.
+fn own_signers(me: &Me, notices: &[NoticeRow]) -> Vec<Vec<u8>> {
+    let mut keys = vec![me.sign_public().to_vec()];
+    keys.extend(notices.iter().filter(|n| n.about == me.copy).filter_map(|n| n.old_sign.clone()));
+    keys
+}
+
+/// Reads the folder, keeping what it learns of the copies. The caller decides
+/// whether that is kept.
+pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
+    let secrets = state::receive_secrets(conn, me)?;
+    let publics = own_publics(&secrets);
+    let signers = own_signers(me, &state::notices(conn)?);
+    let mut reader = Reader {
+        conn,
+        me,
+        secrets,
+        publics,
+        supplied: HashMap::new(),
+        reading: Reading::default(),
+    };
+
+    let mut pending = Vec::new();
+    let mut left_out = false;
+    for scanned in folder::scan(folder)? {
+        match scanned {
+            Err(refused) => reader.reading.refused.push(refused),
+            Ok(found) if found.header.link != me.link && found.named_truly => {
+                reader.reading.refused.push((found.name, RefusalReason::OtherLink));
+            }
+            Ok(found) => {
+                // Another copy is using this one's name or keys (FR-039).
+                if found.writer == me.copy {
+                    left_out |= !signers.iter().any(|key| found.signed_by(key));
+                    continue;
+                }
+                if let Body::Changes { recipients, .. } = &found.header.body {
+                    left_out |= recipients
+                        .iter()
+                        .any(|r| r.copy == me.id && !reader.publics.contains(&r.key));
+                }
+                pending.push(found);
+            }
+        }
+    }
+    // Supplements first: they hold keys the others wait for.
+    pending.sort_by_key(|f| (!f.is_supplement(), f.writer.clone(), f.number()));
+    let all = pending.clone();
+    loop {
+        let mut progressed = false;
+        let mut later = Vec::new();
+        for found in pending {
+            match reader.take(found, &all)? {
+                (Took::Done, _) => progressed = true,
+                (Took::Later, Some(found)) => later.push(found),
+                (Took::Later, None) => {}
+            }
+        }
+        pending = later;
+        if !progressed || pending.is_empty() {
+            break;
+        }
+    }
+    let copies = state::copies(conn)?;
+    for found in pending {
+        if copies.contains_key(&found.writer) {
+            reader.reading.held.push((found.name, WaitReason::Key));
+        } else {
+            reader.reading.refused.push((found.name, RefusalReason::Signature));
+        }
+    }
+    let mut reading = reader.reading;
+    if left_out {
+        reading.problems.push(Problem::LeftOut);
+    }
+    check_numbering(conn, &mut reading)?;
+    order(conn, me, &mut reading)?;
+    Ok(reading)
+}
+
+/// Numbers that went backwards or repeated (FR-023).
+fn check_numbering(conn: &Connection, reading: &mut Reading) -> Result<()> {
+    let applied = state::applied(conn)?;
+    let mut wrong = BTreeSet::new();
+    for file in &reading.files {
+        let header = &file.found.header;
+        let Some((position, id)) = applied.get(&file.found.writer) else { continue };
+        if header.reissues != 0 {
+            continue;
+        }
+        let known = id != state::NO_FILE_ID;
+        if (header.number == *position && known && file.found.file_id() != *id)
+            || (header.number > *position && header.previous_number < *position)
+            || (header.previous_number == *position
+                && *position != 0
+                && known
+                && format::id_text(&header.previous_id) != *id)
+        {
+            wrong.insert(file.found.writer.clone());
+        }
+    }
+    reading.problems.extend(wrong.into_iter().map(|copy| Problem::Numbering { copy }));
+    Ok(())
+}
+
+/// Which files apply now, and in what order: each after its writer's previous
+/// one and after what its writer had applied (FR-016).
+fn order(conn: &Connection, me: &Me, reading: &mut Reading) -> Result<()> {
+    let copies = state::copies(conn)?;
+    reading.positions =
+        state::applied(conn)?.into_iter().map(|(copy, (number, _))| (copy, number)).collect();
+    let reissued: BTreeSet<(String, u64)> = reading
+        .files
+        .iter()
+        .filter(|f| f.found.header.reissues != 0)
+        .map(|f| (f.found.writer.clone(), f.found.header.reissues))
+        .collect();
+    let at =
+        |positions: &BTreeMap<String, u64>, copy: &str| positions.get(copy).copied().unwrap_or(0);
+    let mut waiting: Vec<usize> = (0..reading.files.len())
+        .filter(|&i| {
+            let found = &reading.files[i].found;
+            found.position() > at(&reading.positions, &found.writer)
+                // Its re-issue stands in its place.
+                && (found.header.reissues != 0
+                    || !reissued.contains(&(found.writer.clone(), found.number())))
+        })
+        .collect();
+    waiting.sort_by_key(|&i| {
+        let found = &reading.files[i].found;
+        (found.modified, found.writer.clone(), found.number())
+    });
+    loop {
+        let next = waiting.iter().position(|&i| {
+            let file = &reading.files[i];
+            let writer = &file.found.writer;
+            file.found.header.previous_number <= at(&reading.positions, writer)
+                && file.payload.applied.iter().all(|(copy, number)| {
+                    *copy == me.copy
+                        || copy == writer
+                        || copies.get(copy).is_some_and(|c| c.state == CopyState::Removed)
+                        || *number <= at(&reading.positions, copy)
+                })
+        });
+        let Some(next) = next else { break };
+        let i = waiting.remove(next);
+        let found = &reading.files[i].found;
+        let position = at(&reading.positions, &found.writer).max(found.position());
+        reading.positions.insert(found.writer.clone(), position);
+        reading.ready.push(i);
+    }
+    for i in waiting {
+        reading.held.push((reading.files[i].found.name.clone(), WaitReason::Predecessor));
+    }
+    Ok(())
+}
