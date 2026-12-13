@@ -12,6 +12,7 @@
 //! `log_contents_test` (it installs the process-wide logger) stay programs of their
 //! own.
 
+mod linked_copies_support;
 #[path = "support/preview_support.rs"]
 mod preview_support;
 mod rebuild_edge_test;
@@ -76,6 +77,7 @@ mod insurance_policy_test;
 mod insurance_status_test;
 mod keyring_test;
 mod last_saved_version_test;
+mod linked_copies_test;
 mod linux_session_end_test;
 mod linux_session_lock_test;
 mod list_accessories_test;
