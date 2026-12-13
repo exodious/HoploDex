@@ -225,7 +225,7 @@ pub mod ops {
         target: Target<'_>,
     ) -> Result<BackupCheck, CommandError> {
         let checking = checking_backup(session, machine, backup_path, target)?;
-        let inspected = checking.inspect(machine, passphrase)?;
+        let inspected = checking.inspect(session, passphrase)?;
         Ok(BackupCheck { upgrade_to: inspected.upgrade_to })
     }
 
@@ -245,13 +245,14 @@ pub mod ops {
         /// database's own.
         fn inspect(
             &self,
-            machine: &MachineSettings,
+            session: &Session,
             passphrase: &Passphrase,
         ) -> Result<InspectedBackup, CommandError> {
-            let inspected = inspect_backup(machine, &self.backup, passphrase, &self.database_path)?;
+            let inspected = inspect_backup(&self.backup, passphrase, &self.database_path)?;
             if inspected.database_id != self.expected_id {
                 return Err(not_its_backup());
             }
+            refuse_replacing_linked(session, &self.database_path, passphrase)?;
             Ok(inspected)
         }
     }
@@ -281,9 +282,10 @@ pub mod ops {
         let (database_path, expected_id) = match target {
             // Only the open database's own backups replace it (code scanning alert
             // ipc-commands/cwe-639/src-tauri/src/commands/backups.rs#ops.restore_open).
-            Target::Open(id) => {
-                session.inspect(id, |open| Ok((open.path.clone(), open.database_id.clone())))?
-            }
+            Target::Open(id) => session.inspect(id, |open| {
+                refuse_if_linked(&open.conn)?;
+                Ok((open.path.clone(), open.database_id.clone()))
+            })?,
             Target::At(path) => {
                 let path = Path::new(path);
                 let expected = authorize_damaged_restore(machine, &backup, path)?;
@@ -303,6 +305,52 @@ pub mod ops {
         }
     }
 
+    /// Keys a read-only connection and reads from it once.
+    fn open_read_only(path: &Path, passphrase: &Passphrase) -> rusqlite::Result<Connection> {
+        let conn = db::connect(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+        cipher::key(&conn, "main", passphrase)?;
+        cipher::apply_cipher_settings(&conn, "main")?;
+        conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))?;
+        Ok(conn)
+    }
+
+    /// Neither a linked collection nor a backup of one is restored whole (041
+    /// FR-041).
+    fn linked_refusal() -> CommandError {
+        CommandError::new(
+            "LINK_RESTORE_REFUSED",
+            "A linked collection can't be replaced by a backup. Restore records from the backup \
+             instead, or open it on its own as a separate, unlinked collection.",
+        )
+    }
+
+    fn refuse_if_linked(conn: &Connection) -> Result<(), CommandError> {
+        if link::is_linked(conn).map_err(CommandError::from_db)? {
+            return Err(linked_refusal());
+        }
+        Ok(())
+    }
+
+    /// [`refuse_if_linked`] for the database at `path`: read through the
+    /// session when it has that one open, else with the backup's passphrase.
+    /// One that can't be read leaves the backup to decide.
+    fn refuse_replacing_linked(
+        session: &Session,
+        path: &Path,
+        passphrase: &Passphrase,
+    ) -> Result<(), CommandError> {
+        let open = session.inspect(session.current_id(), |open| {
+            Ok((open.path == path).then(|| refuse_if_linked(&open.conn)))
+        });
+        if let Ok(Some(checked)) = open {
+            return checked;
+        }
+        match open_read_only(path, passphrase).and_then(|conn| link::is_linked(&conn)) {
+            Ok(true) => Err(linked_refusal()),
+            _ => Ok(()),
+        }
+    }
+
     /// What a read-only look at a backup found.
     struct InspectedBackup {
         /// The database id stored inside the backup, which is what says
@@ -318,42 +366,25 @@ pub mod ops {
     /// steps due are those of the build for the database it would replace, at
     /// `database_path` (009 research.md §9).
     fn inspect_backup(
-        machine: &MachineSettings,
         backup: &Path,
         passphrase: &Passphrase,
         database_path: &Path,
     ) -> Result<InspectedBackup, CommandError> {
         let checked = (|| {
-            let conn = db::connect(backup, OpenFlags::SQLITE_OPEN_READ_ONLY)
-                .and_then(|conn| {
-                    cipher::key(&conn, "main", passphrase)?;
-                    cipher::apply_cipher_settings(&conn, "main")?;
-                    conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| {
-                        row.get::<_, i64>(0)
-                    })?;
-                    Ok(conn)
-                })
-                .map_err(OpenError::classify)?;
+            let conn = open_read_only(backup, passphrase).map_err(OpenError::classify)?;
             db::check_schema(&conn, database_path)?;
             let database_id = db::read_database_id(&conn)?;
-            if link::belongs_elsewhere(&conn, &machine.identity()).map_err(OpenError::classify)? {
-                return Err(OpenError::LinkedElsewhere);
-            }
+            let linked = link::is_linked(&conn).map_err(OpenError::classify)?;
             let due = db::upgrade::steps_due(&conn, database_path).map_err(OpenError::classify)?;
-            Ok((database_id, !due.is_empty()))
+            Ok((database_id, !due.is_empty(), linked))
         })();
         match checked {
-            Ok((database_id, due)) => Ok(InspectedBackup {
+            Ok((_, _, true)) => Err(linked_refusal()),
+            Ok((database_id, due, false)) => Ok(InspectedBackup {
                 database_id,
                 upgrade_to: due.then(|| crate::APP_VERSION.to_owned()),
             }),
             Err(OpenError::Damaged) => Err(CommandError::database_damaged(false)),
-            Err(OpenError::LinkedElsewhere) => Err(CommandError::new(
-                "DATABASE_LINKED_ELSEWHERE",
-                "This backup is of a linked copy that belonged to another computer when it was \
-                 made, so it can't be restored over this database. You can still open the backup \
-                 on its own, as a collection that isn't linked.",
-            )),
             Err(other) => Err(other.into()),
         }
     }
@@ -490,6 +521,7 @@ pub mod ops {
         let events = session.events();
         let mut slot = hold_still_ours(session, id)?;
         let open = slot.as_mut().expect("held open");
+        refuse_if_linked(&open.conn)?;
         let settings = backup_settings(machine, open)?;
         let path = open.path.clone();
         // Where the file is replaced, which a link may put elsewhere.
@@ -513,7 +545,7 @@ pub mod ops {
         // The bar shows at once (003 SC-005); checking the passphrase derives a
         // key, which takes longer than the 100 ms feedback budget.
         progress(events, RestorePhase::Copying, 0, restored_len);
-        let inspected = inspect_backup(machine, backup, passphrase, &path)?;
+        let inspected = inspect_backup(backup, passphrase, &path)?;
         // Again here, since the page names the backup: only the open
         // database's own replaces it, as `check_backup` said.
         if inspected.database_id != open.database_id {
@@ -742,10 +774,11 @@ pub mod ops {
         // Before anything is closed, too: the backup may need an upgrade the
         // user was not told of, or be another database's.
         let restored_len = backup_len(backup)?;
-        let inspected = inspect_backup(machine, backup, passphrase, path)?;
+        let inspected = inspect_backup(backup, passphrase, path)?;
         if inspected.database_id != expected_id {
             return Err(not_its_backup());
         }
+        refuse_replacing_linked(session, path, passphrase)?;
         if let Some(version) = inspected.upgrade_to.as_deref().filter(|_| !upgrade) {
             return Err(CommandError::upgrade_needed_to_restore(version));
         }
@@ -1272,7 +1305,7 @@ pub mod ops {
         let mut outcome = None;
         let asked =
             passphrase_dialog::ask(session, dialog, bound, &request, |answer| {
-                match checking.inspect(machine, &answer.passphrase) {
+                match checking.inspect(session, &answer.passphrase) {
                     Err(err) if err.code == "PASSPHRASE_INCORRECT" => Step::Retry(Retry {
                         field: Field::Passphrase,
                         message: match &made {

@@ -17,6 +17,7 @@ use hoplodex_lib::db::upgrade::{self, OpenMarker};
 use hoplodex_lib::models::firearm::DispositionType;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
+use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::link::{self, Choice, CopyState, RefusalReason, Status};
 use rusqlite::Connection;
 use sha2::{Digest, Sha256};
@@ -1194,4 +1195,81 @@ fn many_waiting_files_are_read_within_a_low_open_file_limit() {
     assert!(found.refused.is_empty() && found.held.is_empty(), "{:?}", found.refused);
     apply(&b, &folder, &BTreeMap::new());
     assert_eq!(text(b.conn(), "SELECT notes FROM firearms"), "note 59");
+}
+
+// 041 FR-012: a folder without room is told before a file is
+// begun, so no number is used up and nothing is left in it: a changes file, a
+// re-issue and a key supplement alike.
+#[test]
+fn a_folder_without_room_takes_no_number_and_leaves_nothing() {
+    let refused = |node: &Node, folder: &Folder, act: &dyn Fn() -> Option<String>| {
+        let next = "SELECT CAST(next_number AS TEXT) FROM link_self";
+        let (files, number) = (folder.files(), text(node.conn(), next));
+        let short = folder.path().to_owned();
+        let _space =
+            disk_space::testing::fake_available_space(move |dir| (dir == short).then_some(0));
+        assert_eq!(act().as_deref(), Some("INSUFFICIENT_SPACE"));
+        assert!(folder.files().is_subset(&files), "{:?}", folder.files());
+        assert_eq!(text(node.conn(), next), number);
+    };
+    let writing = |node: &Node, folder: &Folder| {
+        link::write(node.conn(), folder.path()).err().map(|e| e.code)
+    };
+
+    let (folder, a, _b, c, gun) = linked_trio();
+    set_notes(&a, &gun, "waiting");
+    refused(&a, &folder, &|| writing(&a, &folder));
+    let original = only(write(&a, &folder));
+    refused(&a, &folder, &|| {
+        link::remove_copy(a.conn(), folder.path(), &c.id()).err().map(|e| e.code)
+    });
+    assert!(folder.files().contains(&original));
+
+    let (folder, a, _b, gun) = linked_pair();
+    let (_dir, unopened) = a.make_unopened(&folder, "Heron", "Otter desktop");
+    set_notes(&a, &gun, "for the new copy");
+    write(&a, &folder);
+    let mut new = Node::file_at(&unopened, 3);
+    new.open();
+    write(&new, &folder);
+    compare(&a, &folder);
+    refused(&a, &folder, &|| writing(&a, &folder));
+    assert!(write(&a, &folder).iter().any(|name| File::read(&folder.file(name)).kind == 1));
+}
+
+// 041 FR-039: a file locked to a key this copy has since replaced is its own
+// doing, not another copy using its name.
+#[test]
+fn a_key_replaced_at_first_opening_raises_no_alarm() {
+    let folder = Folder::new();
+    let a = Node::new(1);
+    let gun = add_firearm(a.conn());
+    let (_dir, unopened) = a.make_unopened(&folder, "Heron", "Zebra laptop");
+    set_notes(&a, &gun, "before the opening");
+    write(&a, &folder);
+    let mut b = Node::file_at(&unopened, 2);
+    b.open();
+    write(&b, &folder);
+    take_turn(&a, &folder);
+    take_turn(&b, &folder);
+    let found = compare(&b, &folder);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+}
+
+// 041 FR-039: a file whose signature fails raises no alarm, whoever it says it
+// locks to.
+#[test]
+fn a_planted_file_raises_no_alarm_about_this_copys_keys() {
+    let (folder, a, b, gun) = linked_pair();
+    set_notes(&a, &gun, "new");
+    let name = only(write(&a, &folder));
+    let file = File::read(&folder.file(&name));
+    let key = file.locked[0].recipient_key;
+    let mut bytes = file.bytes;
+    let at = bytes.windows(32).position(|window| window == key).unwrap();
+    bytes[at] ^= 1;
+    fs::write(folder.file(&name), bytes).unwrap();
+    let found = compare(&b, &folder);
+    assert_eq!(found.refused, [(name, RefusalReason::Signature)]);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
 }

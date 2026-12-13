@@ -1082,7 +1082,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## linked-copies: changes files between linked copies (041)
 
-- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
+- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/src/commands/backups.rs` (no whole restore over a linked collection or of a linked backup); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
 - **Ask:**
   - Is only the header, with any key replacement, read before the signature is checked,
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?

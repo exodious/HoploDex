@@ -49,13 +49,12 @@ fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
 }
 
 /// The next number no file in the folder already has.
-fn take_number(conn: &Connection, me: &Me, folder: &Path) -> Result<u64> {
-    loop {
-        let number = state::take_number(conn)?;
-        if !folder.join(folder::name(&me.copy, number)).exists() {
-            return Ok(number);
-        }
+fn next_number(conn: &Connection, me: &Me, folder: &Path) -> Result<u64> {
+    let mut number = state::next_number(conn)?;
+    while folder.join(folder::name(&me.copy, number)).exists() {
+        number += 1;
     }
+    Ok(number)
 }
 
 struct New<'a> {
@@ -67,7 +66,9 @@ struct New<'a> {
 }
 
 /// Signs a header and writes it, with its database, under a temporary name.
+/// The number is taken only once the folder has room for the file.
 fn write_temporary(
+    conn: &Connection,
     me: &Me,
     folder: &Path,
     new: New<'_>,
@@ -87,6 +88,13 @@ fn write_temporary(
     };
     let signed = header.encode();
     let signature = format::sign(&me.sign, &signed);
+    let database_len = match &header.body {
+        Body::Changes { database_len, .. } => *database_len,
+        Body::Supplement { .. } => 0,
+    };
+    folder::check_room((signed.len() + signature.len()) as u64 + database_len, folder)?;
+    state::take_number(conn, new.number)?;
+    testing::check(Step::NumberTaken)?;
     let name = folder::name(&me.copy, new.number);
     folder::write_temporary(folder, &name, &signed, &signature, database)
 }
@@ -382,8 +390,7 @@ pub fn changes(
     if rows.is_empty() && notices.is_empty() && confirmations(conn, me)? == 0 {
         return Ok(None);
     }
-    let number = take_number(conn, me, folder)?;
-    testing::check(Step::NumberTaken)?;
+    let number = next_number(conn, me, folder)?;
     let key: Key = format::random().map_err(|_| super::internal())?;
     let file_id: format::Id = format::random().map_err(|_| super::internal())?;
     let database = Scratch::beside(conn)?;
@@ -398,7 +405,7 @@ pub fn changes(
         (last.max(0) as u64, last_id.as_deref().and_then(format::id_bytes).unwrap_or_default());
     let replacements = replacements(conn, me)?;
     let new = New { number, file_id, previous, reissues: 0, replacements: &replacements };
-    let temporary = write_temporary(me, folder, new, body, Some(&database.0))?;
+    let temporary = write_temporary(conn, me, folder, new, body, Some(&database.0))?;
     testing::check(Step::TempWritten)?;
     let file_text = format::id_text(&file_id);
     state::keep_file(
@@ -522,7 +529,7 @@ pub fn supplements(
         if entries.is_empty() {
             continue;
         }
-        let number = take_number(conn, me, folder)?;
+        let number = next_number(conn, me, folder)?;
         let replacements = replacements(conn, me)?;
         let new = New {
             number,
@@ -532,7 +539,7 @@ pub fn supplements(
             replacements: &replacements,
         };
         let body = Body::Supplement { recipient: id, recipient_key: public, entries };
-        let temporary = write_temporary(me, folder, new, body, None)?;
+        let temporary = write_temporary(conn, me, folder, new, body, None)?;
         let path = folder.join(folder::name(&me.copy, number));
         folder::publish(&temporary, &path)?;
         written.push(path);
@@ -723,7 +730,7 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
                 .map_err(|_| super::damaged())?;
             sql(inner.pragma_update(None, "rekey", raw_passphrase(&key).as_str()))?;
         }
-        let number = take_number(conn, me, folder)?;
+        let number = next_number(conn, me, folder)?;
         let file_id: format::Id = format::random().map_err(|_| super::internal())?;
         let copies = recipients(conn, me)?;
         let body = changes_body(me, &copies, number, &file_id, &key, &database.0)?;
@@ -735,7 +742,7 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
             reissues: own.position(),
             replacements: &replacements,
         };
-        let temporary = write_temporary(me, folder, new, body, Some(&database.0))?;
+        let temporary = write_temporary(conn, me, folder, new, body, Some(&database.0))?;
         state::keep_file(
             conn,
             &me.copy,

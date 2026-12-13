@@ -258,18 +258,17 @@ fn is_backup(conn: &Connection) -> rusqlite::Result<bool> {
     Ok(stamp.flatten().is_some())
 }
 
+/// Whether the collection has linked copies, a backup of one included (041
+/// FR-041).
+pub(crate) fn is_linked(conn: &Connection) -> rusqlite::Result<bool> {
+    Ok(has_link_tables(conn)?
+        && conn.query_row("SELECT EXISTS (SELECT 1 FROM link_self)", [], |r| r.get(0))?)
+}
+
 /// Whether this is a linked copy that belongs to another installation (041
 /// FR-006). Reads only, before anything is written.
 pub(crate) fn is_elsewhere(conn: &Connection, machine: &MachineIdentity) -> rusqlite::Result<bool> {
-    Ok(belongs_elsewhere(conn, machine)? && !is_backup(conn)?)
-}
-
-/// [`is_elsewhere`] for what a backup would be once restored over a database.
-pub(crate) fn belongs_elsewhere(
-    conn: &Connection,
-    machine: &MachineIdentity,
-) -> rusqlite::Result<bool> {
-    if !has_link_tables(conn)? {
+    if !has_link_tables(conn)? || is_backup(conn)? {
         return Ok(false);
     }
     let own: Option<Option<String>> = conn
@@ -486,9 +485,7 @@ pub fn make_copy(
     }
     let size = conn.path().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
     let parent = destination.parent().unwrap_or(Path::new("."));
-    crate::services::disk_space::check_room_for_copy(size, parent).map_err(|short| {
-        CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
-    })?;
+    folder::check_room(size, parent)?;
     // Claimed first: this connection doesn't create files, an existing one is
     // never written, and a place that can't be written leaves nothing behind.
     crate::services::scratch::create(destination).map_err(|e| folder::io_error(&e))?;

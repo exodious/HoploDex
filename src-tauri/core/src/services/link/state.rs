@@ -433,12 +433,14 @@ pub fn receive_secrets(conn: &Connection, me: &Me) -> Result<Vec<Key>> {
     Ok([Some(me.receive), previous].into_iter().flatten().collect())
 }
 
-/// Takes the next file number; it is never given back (041 FR-012).
-pub fn take_number(conn: &Connection) -> Result<u64> {
-    let number: i64 = sql(conn.query_row(
-        "UPDATE link_self SET next_number = next_number + 1 RETURNING next_number - 1",
-        [],
-        |r| r.get(0),
-    ))?;
+/// The next file number, not yet taken.
+pub fn next_number(conn: &Connection) -> Result<u64> {
+    let number: i64 = sql(conn.query_row("SELECT next_number FROM link_self", [], |r| r.get(0)))?;
     Ok(number as u64)
+}
+
+/// Takes `number`; it is never given back (041 FR-012).
+pub fn take_number(conn: &Connection, number: u64) -> Result<()> {
+    sql(conn.execute("UPDATE link_self SET next_number = ?1 + 1", [number as i64]))?;
+    Ok(())
 }

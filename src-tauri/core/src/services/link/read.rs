@@ -414,6 +414,8 @@ struct Reader<'a> {
     me: &'a Me,
     secrets: Vec<Key>,
     publics: Vec<Key>,
+    receivers: Vec<Vec<u8>>,
+    left_out: bool,
     supplied: Supplied,
     reading: Reading,
 }
@@ -467,6 +469,12 @@ impl Reader<'_> {
         }
         if !self.signed(&found, all)? {
             return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+        }
+        // Another copy is using this one's name or keys (041 FR-039).
+        if let Body::Changes { recipients, .. } = &found.header.body {
+            self.left_out |= recipients.iter().any(|r| {
+                r.copy == self.me.id && !self.receivers.iter().any(|had| had[..] == r.key)
+            });
         }
         if !found.named_truly {
             return Ok((self.refuse(&found, RefusalReason::Damaged)?, None));
@@ -540,23 +548,35 @@ fn own_signers(me: &Me, notices: &[NoticeRow]) -> Vec<Vec<u8>> {
     keys
 }
 
+/// The receiving keys this copy has or had.
+fn own_receivers(me: &Me, secrets: &[Key], notices: &[NoticeRow]) -> Vec<Vec<u8>> {
+    let mut keys: Vec<Vec<u8>> = own_publics(secrets).iter().map(|key| key.to_vec()).collect();
+    keys.extend(
+        notices.iter().filter(|n| n.about == me.copy).filter_map(|n| n.old_receive.clone()),
+    );
+    keys
+}
+
 /// Reads the folder, keeping what it learns of the copies. The caller decides
 /// whether that is kept.
 pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     let secrets = state::receive_secrets(conn, me)?;
     let publics = own_publics(&secrets);
-    let signers = own_signers(me, &state::notices(conn)?);
+    let notices = state::notices(conn)?;
+    let signers = own_signers(me, &notices);
+    let receivers = own_receivers(me, &secrets, &notices);
     let mut reader = Reader {
         conn,
         me,
         secrets,
         publics,
+        receivers,
+        left_out: false,
         supplied: HashMap::new(),
         reading: Reading::default(),
     };
 
     let mut pending = Vec::new();
-    let mut left_out = false;
     for scanned in folder::scan(folder)? {
         match scanned {
             Err(refused) => reader.reading.refused.push(refused),
@@ -566,13 +586,8 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
             Ok(found) => {
                 // Another copy is using this one's name or keys (041 FR-039).
                 if found.writer == me.copy {
-                    left_out |= !signers.iter().any(|key| found.signed_by(key));
+                    reader.left_out |= !signers.iter().any(|key| found.signed_by(key));
                     continue;
-                }
-                if let Body::Changes { recipients, .. } = &found.header.body {
-                    left_out |= recipients
-                        .iter()
-                        .any(|r| r.copy == me.id && !reader.publics.contains(&r.key));
                 }
                 pending.push(found);
             }
@@ -605,7 +620,7 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
         }
     }
     let mut reading = reader.reading;
-    if left_out {
+    if reader.left_out {
         reading.problems.push(Problem::LeftOut);
     }
     check_numbering(conn, &mut reading)?;

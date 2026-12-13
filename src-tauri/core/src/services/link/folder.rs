@@ -178,6 +178,13 @@ pub fn extract_database(
     Ok((hash == *database_hash).then_some(()).ok_or(RefusalReason::Damaged))
 }
 
+/// Refuses to start a file of `len` bytes `dir` has no room for.
+pub fn check_room(len: u64, dir: &Path) -> Result<()> {
+    crate::services::disk_space::check_room_for_copy(len, dir).map_err(|short| {
+        CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
+    })
+}
+
 /// A working file beside the collection, securely deleted when dropped.
 pub struct Scratch(pub PathBuf);
 

@@ -57,9 +57,8 @@ fn receive(node: &Node, folder: &Folder) -> String {
     text(node.conn(), "SELECT notes FROM firearms")
 }
 
-// 041 FR-006: a backup made before a copy moved is not restored over the moved
-// copy, which would no longer open; it opens on its own, and records are still
-// restored from it and sent on.
+// 041 FR-041: a backup made before a copy moved is not restored over the moved
+// copy; it opens on its own, and records are still restored from it and sent on.
 #[test]
 fn a_backup_from_before_a_move_is_not_restored_over_the_moved_copy() {
     let folder = Folder::new();
@@ -105,7 +104,7 @@ fn a_backup_from_before_a_move_is_not_restored_over_the_moved_copy() {
         .code
     };
     let live = fs::read(second.path()).unwrap();
-    assert_eq!(restore(Target::Open(second.id())), "DATABASE_LINKED_ELSEWHERE");
+    assert_eq!(restore(Target::Open(second.id())), "LINK_RESTORE_REFUSED");
     assert_eq!(fs::read(second.path()).unwrap(), live);
 
     let source = second.open_typed(&backup).source_id;
@@ -124,7 +123,7 @@ fn a_backup_from_before_a_move_is_not_restored_over_the_moved_copy() {
     close(&second);
     let live = fs::read(second.path()).unwrap();
     let path = second.path().to_string_lossy().into_owned();
-    assert_eq!(restore(Target::At(&path)), "DATABASE_LINKED_ELSEWHERE");
+    assert_eq!(restore(Target::At(&path)), "LINK_RESTORE_REFUSED");
     assert_eq!(fs::read(second.path()).unwrap(), live);
     open(&second);
 
@@ -165,4 +164,90 @@ fn a_restored_copy_writes_past_the_numbers_the_others_have_had() {
     apply(&b, &folder, &BTreeMap::new());
     let notes: String = b.conn().query_row("SELECT notes FROM firearms", [], |r| r.get(0)).unwrap();
     assert_eq!(notes, "after the restore");
+}
+
+/// The code `backup` is refused with, the database file being left as it was.
+fn refused(world: &World, backup: &str, over_open: bool) -> String {
+    let path = world.path().to_string_lossy().into_owned();
+    let target = || if over_open { Target::Open(world.id()) } else { Target::At(&path) };
+    let before = fs::read(world.path()).ok();
+    let checked = backups_ops::check_backup(
+        &world.session,
+        &world.machine,
+        backup,
+        &support::passphrase(),
+        target(),
+    )
+    .expect_err("the check is refused");
+    let restored = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        backup,
+        &support::passphrase(),
+        target(),
+        false,
+        &Reach::Unconfined,
+    )
+    .expect_err("the restore is refused");
+    assert_eq!(checked.code, restored.code);
+    assert!(fs::read(world.path()).ok() == before, "the database file changed");
+    restored.code
+}
+
+fn newest_backup(world: &World) -> String {
+    backups::list(&world.folder(), &world.database_id()).unwrap().remove(0).path
+}
+
+// 041 FR-041: a linked collection is not replaced by a whole backup, nor is a
+// linked backup restored over anything, over the open database or a closed one.
+#[test]
+fn neither_a_linked_database_nor_a_linked_backup_is_restored_over() {
+    let day = jiff::SignedDuration::from_hours(24);
+    let folder = Folder::new();
+    let world = World::new();
+    world.add_firearm("Colt", "Model", "A1");
+    close(&world);
+    open(&world);
+    let database_id = world.database_id();
+    let unlinked = newest_backup(&world);
+
+    let dir = tempfile::TempDir::new().unwrap();
+    world
+        .session
+        .write(world.id(), |conn| {
+            link::make_copy(
+                conn,
+                &world.machine.identity(),
+                &support::passphrase(),
+                &dir.path().join("Copy.hoplodex"),
+                folder.path(),
+                "Heron",
+                "Zebra laptop",
+            )
+        })
+        .unwrap();
+    set_notes(&world, "linked");
+    world.clock.advance(day);
+    assert_eq!(close(&world), BackupOutcome::Made);
+    let linked = backups::list(&world.folder(), &database_id).unwrap().remove(0).path;
+    assert_ne!(linked, unlinked);
+
+    open(&world);
+    for backup in [&unlinked, &linked] {
+        assert_eq!(refused(&world, backup, true), "LINK_RESTORE_REFUSED");
+        assert_eq!(refused(&world, backup, false), "LINK_RESTORE_REFUSED");
+    }
+    close(&world);
+    for backup in [&unlinked, &linked] {
+        assert_eq!(refused(&world, backup, false), "LINK_RESTORE_REFUSED");
+    }
+
+    open(&world);
+    world.session.write(world.id(), |conn| link::unlink(conn, folder.path())).unwrap();
+    assert_eq!(refused(&world, &linked, true), "LINK_RESTORE_REFUSED");
+    close(&world);
+    assert_eq!(refused(&world, &linked, false), "LINK_RESTORE_REFUSED");
+    fs::remove_file(world.path()).unwrap();
+    assert_eq!(refused(&world, &linked, false), "LINK_RESTORE_REFUSED");
+    assert!(!world.path().exists());
 }
