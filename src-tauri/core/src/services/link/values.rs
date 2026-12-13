@@ -108,6 +108,42 @@ pub fn pointing_at(
     }))
 }
 
+/// What a thing points at, the other direction of [`pointing_at`]: each target
+/// as its kind, identifier and the thing's field group that says so.
+pub fn points_at(
+    conn: &Connection,
+    kind: &str,
+    uid: &str,
+) -> Result<Vec<(String, String, String)>> {
+    let query = match kind {
+        "firearm" | "accessory" => {
+            let table = table(kind);
+            format!(
+                "SELECT 'location', l.uid, 'storageLocation' FROM {table} r
+                 JOIN storage_locations l ON l.id = r.storage_location_id WHERE r.uid = ?1
+                 UNION ALL SELECT 'policy', p.uid, 'coverage' FROM {table} r
+                 JOIN insurance_policies p ON p.id = r.insurance_policy_id WHERE r.uid = ?1"
+            )
+        }
+        "policy" => "SELECT 'location', l.uid, 'blanket' FROM insurance_policy_storage_locations s
+                     JOIN insurance_policies p ON p.id = s.policy_id
+                     JOIN storage_locations l ON l.id = s.storage_location_id WHERE p.uid = ?1"
+            .to_owned(),
+        _ => return Ok(Vec::new()),
+    };
+    let mut targets: Vec<(String, String, String)> =
+        sql(conn.prepare(&query).and_then(|mut stmt| {
+            stmt.query_map([uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
+        }))?;
+    if matches!(kind, "firearm" | "accessory")
+        && let Some(id) = id_of(conn, kind, uid)?
+        && let Some((host_kind, host)) = host(conn, kind, id)?
+    {
+        targets.push((host_kind.to_owned(), host, "mount".to_owned()));
+    }
+    Ok(targets)
+}
+
 /// A record's past dispositions, in one order whatever their rows'.
 pub fn history(conn: &Connection, kind: &str, id: i64) -> Result<serde_json::Value> {
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };

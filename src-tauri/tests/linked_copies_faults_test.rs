@@ -725,3 +725,178 @@ fn a_copy_of_another_computer_says_to_make_one_for_this() {
     assert_eq!(shown.code, "DATABASE_LINKED_ELSEWHERE");
     assert!(shown.message.ends_with("Make a linked copy for this computer instead."));
 }
+
+// --- Pointing at what was deleted ----------------------------------------------
+
+fn number(node: &Node, query: &str) -> i64 {
+    node.conn().query_row(query, [], |r| r.get(0)).unwrap()
+}
+
+fn add_accessory(node: &Node, model: &str) -> (i64, String) {
+    let input = support::accessory("Maker", model);
+    let id = accessories::create_accessory(node.conn(), &input, None).unwrap().id;
+    (id, text(node.conn(), &format!("SELECT uid FROM accessories WHERE id = {id}")))
+}
+
+fn mount_on(node: &Node, accessory: &str, host: RecordRef) {
+    let item = RecordRef::Accessory(id_of(node.conn(), "accessories", accessory));
+    mounts::mount_record(node.conn(), &MountRecordInput { item, host: Some(host) }).unwrap();
+}
+
+/// B has pointed something at `target`, which A has deleted and not yet told of:
+/// A is asked about `target`, and either choice leaves the copies the same.
+fn pointed_at_what_was_deleted(folder: &Folder, a: &Node, b: &Node, target: &str, choice: Choice) {
+    write(b, folder);
+    let found = compare(a, folder);
+    assert_eq!(change(&found, target, "added").map(|c| c.status), Some(Status::Conflict));
+    apply(a, folder, &choose_conflicts(&found, choice));
+    write(a, folder);
+    settle(&[a, b], folder);
+    assert_same(a, b);
+}
+
+// 041 FR-018, FR-019: a location, mount host or policy deleted here, that
+// another copy points something at, is brought back or stays deleted by choice.
+#[test]
+fn a_pointer_at_what_was_deleted_here_is_a_conflict() {
+    for choice in [Choice::Mine, Choice::Theirs] {
+        let kept = i64::from(choice == Choice::Theirs);
+
+        for new in [false, true] {
+            let (folder, a, b, gun) = linked_pair();
+            let place = add_location(&a, "Safe");
+            settle(&[&a, &b], &folder);
+            let here = id_of(b.conn(), "storage_locations", &place);
+            let record = if new {
+                let uid = add_firearm_numbered(&b, "B2");
+                firearm_ref(&b, &uid)
+            } else {
+                firearm_ref(&b, &gun)
+            };
+            locations::move_to_storage_location(b.conn(), &[record], Some(here)).unwrap();
+            let id = id_of(a.conn(), "storage_locations", &place);
+            locations::delete_storage_location(a.conn(), id, None).unwrap();
+            pointed_at_what_was_deleted(&folder, &a, &b, &place, choice);
+            let stored = "SELECT count(*) FROM firearms WHERE storage_location_id IS NOT NULL";
+            assert_eq!(number(&a, stored), kept, "new record: {new}");
+        }
+
+        let (folder, a, b, gun) = linked_pair();
+        let policy = add_policy(&a, "Cover", "2026-01-01", "2027-01-01");
+        settle(&[&a, &b], &folder);
+        let firearm = id_of(b.conn(), "firearms", &gun);
+        let here = id_of(b.conn(), "insurance_policies", &policy);
+        insurance::assign_firearm_coverage(b.conn(), firearm, Some(here), Some(500)).unwrap();
+        let id = id_of(a.conn(), "insurance_policies", &policy);
+        insurance::delete_policy(a.conn(), id, true, None).unwrap();
+        pointed_at_what_was_deleted(&folder, &a, &b, &policy, choice);
+        let scheduled = "SELECT count(*) FROM firearms WHERE insurance_policy_id IS NOT NULL";
+        assert_eq!(number(&a, scheduled), kept);
+
+        for new in [false, true] {
+            let (folder, a, b, gun) = linked_pair();
+            let (_, item) = add_accessory(&a, "Scope");
+            settle(&[&a, &b], &folder);
+            let item = if new { add_accessory(&b, "Light").1 } else { item };
+            mount_on(&b, &item, firearm_ref(&b, &gun));
+            firearms::delete_firearm(a.conn(), id_of(a.conn(), "firearms", &gun), true).unwrap();
+            pointed_at_what_was_deleted(&folder, &a, &b, &gun, choice);
+            assert_eq!(count(a.conn(), "mounts"), kept, "new record: {new}");
+        }
+
+        let (folder, a, b, _) = linked_pair();
+        let safe = add_location(&a, "Safe");
+        let attic = add_location(&a, "Attic");
+        let mut input = support::policy("Cover", "2026-01-01", "2027-01-01", Some(1000));
+        input.covers_every_storage_location = Some(false);
+        input.storage_location_ids = vec![id_of(a.conn(), "storage_locations", &attic)];
+        insurance::create_policy(a.conn(), &input).unwrap();
+        settle(&[&a, &b], &folder);
+        input.storage_location_ids =
+            [&safe, &attic].map(|uid| id_of(b.conn(), "storage_locations", uid)).to_vec();
+        insurance::update_policy(b.conn(), number(&b, "SELECT id FROM insurance_policies"), &input)
+            .unwrap();
+        let id = id_of(a.conn(), "storage_locations", &safe);
+        locations::delete_storage_location(a.conn(), id, None).unwrap();
+        pointed_at_what_was_deleted(&folder, &a, &b, &safe, choice);
+        assert_eq!(count(a.conn(), "insurance_policy_storage_locations"), 1 + kept);
+    }
+}
+
+// 041 FR-019: staying deleted tells the copy that pointed there.
+#[test]
+fn leaving_it_deleted_sends_the_empty_link() {
+    let (folder, a, b, gun) = linked_pair();
+    let place = add_location(&a, "Safe");
+    settle(&[&a, &b], &folder);
+    let here = id_of(b.conn(), "storage_locations", &place);
+    locations::move_to_storage_location(b.conn(), &[firearm_ref(&b, &gun)], Some(here)).unwrap();
+    let id = id_of(a.conn(), "storage_locations", &place);
+    locations::delete_storage_location(a.conn(), id, None).unwrap();
+    write(&b, &folder);
+    let found = compare(&a, &folder);
+    apply(&a, &folder, &choose_conflicts(&found, Choice::Mine));
+    write(&a, &folder);
+    assert!(change(&compare(&b, &folder), &gun, "storageLocation").is_some());
+}
+
+// 041 FR-018: with three copies, the delete may be one taken from another copy,
+// or one that arrives along with the pointer.
+#[test]
+fn a_third_copys_delete_never_empties_a_pointer_unasked() {
+    for heard_first in [true, false] {
+        let (folder, a, b, c, gun) = linked_trio();
+        let place = add_location(&a, "Safe");
+        settle(&[&a, &b, &c], &folder);
+        let id = id_of(a.conn(), "storage_locations", &place);
+        locations::delete_storage_location(a.conn(), id, None).unwrap();
+        write(&a, &folder);
+        if heard_first {
+            take_turn(&c, &folder);
+        }
+        let here = id_of(b.conn(), "storage_locations", &place);
+        locations::move_to_storage_location(b.conn(), &[firearm_ref(&b, &gun)], Some(here))
+            .unwrap();
+        write(&b, &folder);
+        let group = if heard_first { "added" } else { "deleted" };
+        let found = compare(&c, &folder);
+        assert_eq!(change(&found, &place, group).map(|c| c.status), Some(Status::Conflict));
+        let bring_back = if heard_first { Choice::Theirs } else { Choice::Mine };
+        apply(&c, &folder, &choose_conflicts(&found, bring_back));
+        let stored = "SELECT count(*) FROM firearms WHERE storage_location_id IS NOT NULL";
+        assert_eq!(number(&c, stored), 1);
+    }
+}
+
+// 041 FR-018: a mount host brought back is still mounted on what it was on.
+#[test]
+fn a_host_brought_back_keeps_its_own_mount() {
+    let (folder, a, b, _) = linked_pair();
+    let (rail, _) = add_accessory(&a, "Rail");
+    let (_, host) = add_accessory(&a, "Riser");
+    let (_, item) = add_accessory(&a, "Light");
+    mount_on(&a, &host, RecordRef::Accessory(rail));
+    settle(&[&a, &b], &folder);
+    mount_on(&b, &item, RecordRef::Accessory(id_of(b.conn(), "accessories", &host)));
+    let id = id_of(a.conn(), "accessories", &host);
+    accessories::delete_accessory(a.conn(), id, true).unwrap();
+    pointed_at_what_was_deleted(&folder, &a, &b, &host, Choice::Theirs);
+    assert_eq!(count(b.conn(), "mounts"), 2);
+}
+
+// 041 FR-027: a first opening that fails for another reason doesn't call the
+// copy damaged.
+#[test]
+fn a_failed_first_opening_is_not_reported_as_damage() {
+    let (folder, a, _, _) = linked_pair();
+    let (_dir, path) = a.make_unopened(&folder, "Heron", "Target");
+    let open = || {
+        hoplodex_lib::db::open_database(&path, &support::passphrase(), &computer(3), false)
+            .map(drop)
+    };
+    let stop = link::testing::fail_at(link::Step::FirstOpening);
+    let shown = hoplodex_lib::commands::CommandError::from(open().unwrap_err());
+    assert_eq!(shown.code, "INTERNAL_ERROR");
+    drop(stop);
+    open().unwrap();
+}

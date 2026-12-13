@@ -17,6 +17,7 @@ use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+use crate::commands::CommandError;
 use crate::models::rules::MAX_DOCUMENT_BYTES;
 
 use crate::services::machine_settings::MachineIdentity;
@@ -86,6 +87,9 @@ pub enum OpenError {
     LinkedElsewhere,
     #[error("the database is damaged")]
     Damaged,
+    /// Any other failure of a linked copy's part of opening (041 FR-027).
+    #[error("a linked copy couldn't be opened: {}", .0.code)]
+    LinkedCopy(CommandError),
     #[error("database error: {0}")]
     Internal(rusqlite::Error),
 }
@@ -435,7 +439,7 @@ pub fn open_database(
 fn link_opened(conn: &Connection, machine: &MachineIdentity) -> Result<(), OpenError> {
     crate::services::link::opened(conn, machine).map_err(|err| {
         log::error!("a linked copy couldn't be opened: {}", err.code);
-        OpenError::Damaged
+        if err.code == "LINK_DAMAGED" { OpenError::Damaged } else { OpenError::LinkedCopy(err) }
     })
 }
 

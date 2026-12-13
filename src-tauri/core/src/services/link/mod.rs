@@ -169,6 +169,7 @@ pub mod testing {
         TempWritten,
         Renamed,
         BeforeApplyCommit,
+        FirstOpening,
     }
 
     thread_local! {
@@ -343,6 +344,7 @@ pub(crate) fn opened(conn: &Connection, machine: &MachineIdentity) -> Result<()>
     if first {
         within(conn, true, || {
             replace_keys(conn, &me, format::FIRST_OPENING)?;
+            testing::check(Step::FirstOpening)?;
             sql(conn.execute(
                 "UPDATE link_copy SET installation_id = ?1, first_opened_at = ?2
                  WHERE copy_id = ?3",

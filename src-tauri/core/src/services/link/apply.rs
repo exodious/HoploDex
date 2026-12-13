@@ -9,7 +9,7 @@ use rusqlite::{Connection, named_params, params};
 use serde_json::{Map, Value};
 
 use super::Result;
-use super::compare::{Act, Item, is_attachment, owner_of};
+use super::compare::{Act, Item, brought, is_attachment, owner_of};
 use super::read::File;
 use super::state::{Me, sql};
 use super::values::{self, record_ref};
@@ -279,15 +279,12 @@ fn save_location(
 /// off what it is on.
 fn mount(conn: &Connection, source: &Connection, kind: &str, uid: &str, off: bool) -> Result<()> {
     let id = here(conn, kind, uid)?;
-    let theirs = values::host(source, kind, here(source, kind, uid)?)?;
-    let host = match &theirs {
-        Some((host_kind, host)) => match values::id_of(conn, host_kind, host)? {
-            Some(host) => Some(record_ref(host_kind, host)),
-            None => return Ok(()),
-        },
-        None => None,
+    let host = match values::host(source, kind, here(source, kind, uid)?)? {
+        Some((host_kind, host)) if !off => {
+            values::id_of(conn, host_kind, &host)?.map(|host| record_ref(host_kind, host))
+        }
+        _ => None,
     };
-    let host = host.filter(|_| !off);
     let status: String = sql(conn.query_row(
         &format!("SELECT status FROM {} WHERE id = ?1", values::table(kind)),
         [id],
@@ -641,6 +638,15 @@ pub fn mark(
              WHERE kind = ?3 AND uid = ?4 AND (?5 OR field_group = ?6)",
             params![copy, number, kind, uid, whole, item.group],
         ))?;
+    }
+    // What pointed at a thing left gone is saved empty: the others are told.
+    for item in items {
+        let source = &files[item.source].payload.conn;
+        for (kind, uid, group) in brought(source, items, item)? {
+            if !exists(conn, &kind, &uid)? && exists(conn, &item.kind, &item.uid)? {
+                mark_own(conn, me, &item.kind, &item.uid, &group)?;
+            }
+        }
     }
     Ok(())
 }

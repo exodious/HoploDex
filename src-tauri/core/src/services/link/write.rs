@@ -185,15 +185,18 @@ fn fill(
         }
     }
     // The items whose mount is sent, and what they are mounted on.
-    let changed: Vec<(String, String)> = ["firearm", "accessory"]
+    let mut items: Vec<(String, String)> = ["firearm", "accessory"]
         .iter()
         .flat_map(|k| uids[k].iter().map(|uid| ((*k).to_owned(), uid.clone())))
         .collect();
-    for (kind, uid) in changed {
+    while let Some((kind, uid)) = items.pop() {
         let Some(id) = values::id_of(conn, &kind, &uid)? else { continue };
         if let Some((host_kind, host)) = values::host(conn, &kind, id)? {
             mounted.push((kind, id));
-            add(&mut uids, host_kind, &host);
+            // A host not yet in the file brings what it is mounted on too.
+            if uids.get_mut(host_kind).is_some_and(|set| set.insert(host.clone())) {
+                items.push((host_kind.to_owned(), host));
+            }
         }
     }
     let firearms = ids(conn, "firearms", &uids["firearm"])?;

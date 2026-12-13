@@ -752,6 +752,7 @@ impl From<OpenError> for CommandError {
                  this computer instead.",
             ),
             OpenError::Damaged => Self::database_damaged(false),
+            OpenError::LinkedCopy(err) => err,
             OpenError::Internal(err) => Self::from_db(err),
         }
     }

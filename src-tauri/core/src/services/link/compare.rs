@@ -277,7 +277,47 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             items.push(item(kind, uid, "added", i, Act::Add, None));
         }
     }
+
+    // What would point at something deleted here asks about that thing first
+    // (041 FR-018); what it brings back may point further.
+    let mut next = 0;
+    while next < items.len() {
+        let source = items[next].source;
+        for (kind, uid, _) in brought(&files[source].payload.conn, &items, &items[next])? {
+            let about = |x: &Item, act| x.act == act && x.kind == kind && x.uid == uid;
+            if let Some(delete) = items.iter_mut().find(|x| about(x, Act::Delete)) {
+                delete.status = Some(Status::Conflict);
+            } else if !items.iter().any(|x| about(x, Act::Add))
+                && values::id_of(conn, &kind, &uid)?.is_none()
+            {
+                let conflict = Some(Status::Conflict);
+                items.push(item(&kind, &uid, "added", source, Act::Add, conflict));
+            }
+        }
+        next += 1;
+    }
     Ok(items)
+}
+
+/// What taking `item` would point at, as `source` has it: each target's kind
+/// and identifier, and the field group that points.
+pub fn brought(
+    source: &Connection,
+    items: &[Item],
+    item: &Item,
+) -> Result<Vec<(String, String, String)>> {
+    if !matches!(item.act, Act::Group | Act::Add) {
+        return Ok(Vec::new());
+    }
+    let mut targets = values::points_at(source, &item.kind, &item.uid)?;
+    targets.retain(|(_, _, group)| match item.act {
+        Act::Group => *group == item.group,
+        // A later file's word on a group of an added thing stands instead.
+        _ => !items.iter().any(|x| {
+            x.act == Act::Group && x.kind == item.kind && x.uid == item.uid && x.group == *group
+        }),
+    });
+    Ok(targets)
 }
 
 /// Where a file stands in the order they apply.
