@@ -55,6 +55,8 @@ trigger that writes them. Recording uses temporary triggers that
   first; a location name, nickname or serial number being given up is set aside
   before any save; a refused save is tried again while any other goes through; records
   being remounted all come off before any goes on.
+- **A copy with no other linked copy drops its unsent marks when it makes one.**
+  The new copy starts with those values, and nobody else waits for them.
 - **A new copy keeps the moves its maker accepted**, so what was signed before
   one still verifies.
 - **Moves accepted out of order** never take a copy's keys back: the listed keys

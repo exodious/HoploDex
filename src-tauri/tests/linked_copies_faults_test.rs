@@ -1385,3 +1385,47 @@ fn another_copys_supplement_is_not_written_again() {
     assert_eq!(supplied_by(&b), 1);
     assert_eq!(supplied_by(&d), 0);
 }
+
+// 041 FR-002, FR-018: with no other copy waiting, a new copy starts with all
+// that is here, so none of it is sent to it again.
+#[test]
+fn a_sole_copys_unsent_changes_are_not_sent_to_its_new_copy() {
+    let (folder, a, b, uid) = linked_pair();
+    link::unlink(b.conn(), folder.path()).unwrap();
+    take_turn(&a, &folder);
+    assert!(
+        !link::copies(a.conn())
+            .unwrap()
+            .iter()
+            .any(|c| c.id != a.id() && c.state == CopyState::Linked)
+    );
+    set_notes(&a, &uid, "before the copy");
+    let c = a.make_copy(&folder, 3, "Otter desktop");
+    set_notes(&c, &uid, "on the new copy");
+    write(&a, &folder);
+    let found = compare(&c, &folder);
+    assert!(found.changes.iter().all(|change| change.uid != uid), "{:?}", found.changes);
+}
+
+// 041 FR-024, FR-030, FR-036: the whole-copy compare waits for the answers too.
+#[test]
+fn nothing_is_taken_from_a_copy_until_the_report_is_answered() {
+    let (folder, a, b, uid) = linked_pair();
+    let c = a.make_copy(&folder, 3, "Otter desktop");
+    set_notes(&c, &uid, "on the new copy");
+    compare(&b, &folder);
+    let found = link::compare_copy(b.conn(), &c.path, &support::passphrase()).unwrap();
+    let choices: BTreeMap<String, Choice> =
+        found.changes.iter().map(|change| (change.key.clone(), Choice::Theirs)).collect();
+    let before = snapshot(b.conn());
+    let refused = link::apply_copy(b.conn(), &c.path, &support::passphrase(), &choices);
+    assert_eq!(refused.unwrap_err().code, "LINK_NOTICE_UNANSWERED");
+    assert_eq!(snapshot(b.conn()), before);
+
+    accept_all(&b, &folder);
+    link::apply_copy(b.conn(), &c.path, &support::passphrase(), &choices).unwrap();
+    assert_eq!(
+        text(b.conn(), &format!("SELECT notes FROM firearms WHERE uid = '{uid}'")),
+        "on the new copy"
+    );
+}

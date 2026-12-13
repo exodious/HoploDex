@@ -537,6 +537,12 @@ fn add_copy(
     let others =
         state::copies(conn)?.into_values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
     within(conn, true, || {
+        if !others {
+            sql(conn.execute(
+                "DELETE FROM link_change WHERE copy_id = ?1 AND number IS NULL",
+                [&me.copy],
+            ))?;
+        }
         state::add_copy(conn, &row)?;
         state::add_notice(conn, &notice)
     })?;
@@ -1107,6 +1113,10 @@ pub fn apply_copy(
     passphrase: &Passphrase,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
+    let me = state::me(conn)?;
+    if let Some(me) = &me {
+        require_answered(conn, me)?;
+    }
     let (_file, other) = open_other(conn, other_path, passphrase)?;
     let other = Rc::new(other);
     let source = |_| Ok(other.clone());
@@ -1117,9 +1127,9 @@ pub fn apply_copy(
         let chosen: Vec<&Item> =
             items.iter().filter(|i| theirs(i) && !kept.contains(&i.key())).collect();
         apply::perform(conn, &source, &chosen)?;
-        if let Some(me) = state::me(conn)? {
+        if let Some(me) = &me {
             for item in items.iter().filter(|i| theirs(i) && kept.contains(&i.key())) {
-                apply::mark_own(conn, &me, &item.kind, &item.uid, &item.group)?;
+                apply::mark_own(conn, me, &item.kind, &item.uid, &item.group)?;
             }
         }
         Ok(())
