@@ -471,11 +471,17 @@ impl Reader<'_> {
             return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
         }
         // Another copy is using this one's name or keys (041 FR-039).
-        if let Body::Changes { recipients, .. } = &found.header.body {
-            self.left_out |= recipients.iter().any(|r| {
-                r.copy == self.me.id && !self.receivers.iter().any(|had| had[..] == r.key)
-            });
-        }
+        let never_had = |copy: &Id, key: &Key| {
+            *copy == self.me.id && !self.receivers.iter().any(|had| had[..] == key[..])
+        };
+        self.left_out |= match &found.header.body {
+            Body::Changes { recipients, .. } => {
+                recipients.iter().any(|r| never_had(&r.copy, &r.key))
+            }
+            Body::Supplement { recipient, recipient_key, .. } => {
+                never_had(recipient, recipient_key)
+            }
+        };
         if !found.named_truly {
             return Ok((self.refuse(&found, RefusalReason::Damaged)?, None));
         }

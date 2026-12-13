@@ -1273,3 +1273,39 @@ fn a_planted_file_raises_no_alarm_about_this_copys_keys() {
     assert_eq!(found.refused, [(name, RefusalReason::Signature)]);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
 }
+
+// 041 FR-039: whoever opened the new copy first leaves nothing of their own in
+// the folder, but the supplement made for their key is still reported.
+#[test]
+fn a_supplement_for_a_key_this_copy_never_had_raises_the_alarm() {
+    let folder = Folder::new();
+    let a = Node::new(1);
+    let gun = add_firearm(a.conn());
+    let (_dir, unopened) = a.make_unopened(&folder, "Heron", "Zebra laptop");
+    set_notes(&a, &gun, "waiting");
+    write(&a, &folder);
+    let mut other = Node::file_at(&unopened, 3);
+    other.open();
+    let theirs = only(write(&other, &folder));
+    let (supplements, confirmations): (Vec<_>, Vec<_>) =
+        write(&a, &folder).into_iter().partition(|name| File::read(&folder.file(name)).kind == 1);
+    let supplement = only(supplements);
+    for name in confirmations.iter().chain([&theirs]) {
+        fs::remove_file(folder.file(name)).unwrap();
+    }
+
+    let mut real = Node::file_at(&unopened, 2);
+    real.open();
+    let found = compare(&real, &folder);
+    assert!(found.problems.contains(&link::Problem::LeftOut), "{:?}", found.problems);
+
+    let file = File::read(&folder.file(&supplement));
+    let key = file.locked[0].recipient_key;
+    let mut bytes = file.bytes;
+    let at = bytes.windows(32).position(|window| window == key).unwrap();
+    bytes[at] ^= 1;
+    fs::write(folder.file(&supplement), bytes).unwrap();
+    let found = compare(&real, &folder);
+    assert_eq!(found.refused, [(supplement, RefusalReason::Signature)]);
+    assert!(found.problems.is_empty(), "{:?}", found.problems);
+}
