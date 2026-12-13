@@ -448,11 +448,20 @@ fn own_waiting(conn: &Connection, me: &Me, found: &[Found]) -> Result<Vec<(Found
         .collect())
 }
 
-/// What a supplement in the folder opens for `copy` with its present key.
-fn supplied(found: &[Found], copy: &CopyRow) -> BTreeSet<(format::Id, u64, format::Id)> {
+/// What a supplement in the folder opens for `copy` with its present key. One
+/// its copy would refuse, unsigned by a linked copy or renamed, opens nothing.
+fn supplied(
+    found: &[Found],
+    copy: &CopyRow,
+    copies: &BTreeMap<String, CopyRow>,
+) -> BTreeSet<(format::Id, u64, format::Id)> {
     let id = format::id_bytes(&copy.id);
+    let signed = |f: &Found| {
+        copies.values().any(|c| c.state == CopyState::Linked && f.signed_by(&c.sign_public))
+    };
     found
         .iter()
+        .filter(|f| f.named_truly && signed(f))
         .filter_map(|f| match &f.header.body {
             Body::Supplement { recipient, recipient_key, entries }
                 if Some(*recipient) == id && recipient_key[..] == copy.receive_public[..] =>
@@ -492,7 +501,7 @@ pub fn supplements(
         else {
             continue;
         };
-        let already = supplied(found, &copy);
+        let already = supplied(found, &copy, &copies);
         let mut entries = Vec::new();
         for (file, key) in &waiting {
             let header = &file.header;

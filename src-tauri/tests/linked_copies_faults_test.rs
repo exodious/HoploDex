@@ -1309,3 +1309,79 @@ fn a_supplement_for_a_key_this_copy_never_had_raises_the_alarm() {
     assert_eq!(found.refused, [(supplement, RefusalReason::Signature)]);
     assert!(found.problems.is_empty(), "{:?}", found.problems);
 }
+
+// 041 FR-040: a supplement no linked copy signed, or a real one under another
+// name, doesn't stand for the real one.
+#[test]
+fn a_planted_supplement_does_not_stop_the_real_one() {
+    for renamed in [false, true] {
+        let (folder, a, _b, gun) = linked_pair();
+        let (_dir, unopened) = a.make_unopened(&folder, "Heron", "Otter desktop");
+        set_notes(&a, &gun, "for the new copy");
+        write(&a, &folder);
+        let mut new = Node::file_at(&unopened, 3);
+        new.open();
+        write(&new, &folder);
+        compare(&a, &folder);
+        let supplements = || -> Vec<String> {
+            folder
+                .files()
+                .into_iter()
+                .filter(|name| File::read(&folder.file(name)).kind == 1)
+                .collect()
+        };
+        write(&a, &folder);
+        let planted = only(supplements());
+        if renamed {
+            let other = format!("{}-1000.hoplodex-changes", a.id());
+            fs::rename(folder.file(&planted), folder.file(&other)).unwrap();
+        } else {
+            let file = File::read(&folder.file(&planted));
+            let mut bytes = file.bytes;
+            bytes[file.signed_len] ^= 1;
+            fs::write(folder.file(&planted), bytes).unwrap();
+        }
+
+        write(&a, &folder);
+        assert_eq!(supplements().len(), 2, "renamed: {renamed}");
+        write(&a, &folder);
+        assert_eq!(supplements().len(), 2, "written again, renamed: {renamed}");
+        take_turn(&new, &folder);
+        assert_eq!(text(new.conn(), "SELECT notes FROM firearms"), "for the new copy");
+    }
+}
+
+// 041 FR-040: a supplement another linked copy signed counts, so it isn't
+// written twice.
+#[test]
+fn another_copys_supplement_is_not_written_again() {
+    let (folder, a, b, mut c, gun) = linked_trio();
+    let d = a.make_copy(&folder, 4, "Fourth");
+    settle(&[&a, &b, &c, &d], &folder);
+    set_notes(&a, &gun, "before leaving");
+    let waiting = only(write(&a, &folder));
+    let left = a.id();
+    link::unlink(a.conn(), folder.path()).unwrap();
+    c.close();
+    let mut moved = Node::file_at(&c.path, 5);
+    link::move_here(&moved.path, &support::passphrase(), &moved.machine).unwrap();
+    moved.open();
+    write(&moved, &folder);
+
+    let supplied_by = |node: &Node| {
+        let before = folder.files();
+        compare(node, &folder);
+        accept_all(node, &folder);
+        write(node, &folder);
+        folder
+            .files()
+            .difference(&before)
+            .map(|name| File::read(&folder.file(name)))
+            .filter(|file| file.kind == 1)
+            .flat_map(|file| file.locked)
+            .filter(|entry| hex(&entry.writer) == left && entry.number == number_of(&waiting))
+            .count()
+    };
+    assert_eq!(supplied_by(&b), 1);
+    assert_eq!(supplied_by(&d), 0);
+}
