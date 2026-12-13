@@ -261,7 +261,15 @@ fn is_backup(conn: &Connection) -> rusqlite::Result<bool> {
 /// Whether this is a linked copy that belongs to another installation (041
 /// FR-006). Reads only, before anything is written.
 pub(crate) fn is_elsewhere(conn: &Connection, machine: &MachineIdentity) -> rusqlite::Result<bool> {
-    if !has_link_tables(conn)? || is_backup(conn)? {
+    Ok(belongs_elsewhere(conn, machine)? && !is_backup(conn)?)
+}
+
+/// [`is_elsewhere`] for what a backup would be once restored over a database.
+pub(crate) fn belongs_elsewhere(
+    conn: &Connection,
+    machine: &MachineIdentity,
+) -> rusqlite::Result<bool> {
+    if !has_link_tables(conn)? {
         return Ok(false);
     }
     let own: Option<Option<String>> = conn
@@ -1024,12 +1032,12 @@ fn open_other(
     conn: &Connection,
     path: &Path,
     passphrase: &Passphrase,
-) -> Result<(Connection, Scratch)> {
+) -> Result<(Scratch, Connection)> {
     let copy = Scratch::beside(conn)?;
     std::fs::copy(path, &copy.0).map_err(|e| folder::io_error(&e))?;
     let other = read::open_database(&copy.0, passphrase)?
         .map_err(|_| CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened."))?;
-    Ok((other, copy))
+    Ok((copy, other))
 }
 
 fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
@@ -1089,7 +1097,7 @@ pub fn compare_copy(
     other_path: &Path,
     passphrase: &Passphrase,
 ) -> Result<Comparison> {
-    let (other, _file) = open_other(conn, other_path, passphrase)?;
+    let (_file, other) = open_other(conn, other_path, passphrase)?;
     let changes = differences(conn, &other)?.iter().filter_map(|i| i.change("")).collect();
     Ok(Comparison { changes, ..Comparison::default() })
 }
@@ -1102,7 +1110,7 @@ pub fn apply_copy(
     passphrase: &Passphrase,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
-    let (other, _file) = open_other(conn, other_path, passphrase)?;
+    let (_file, other) = open_other(conn, other_path, passphrase)?;
     let other = Rc::new(other);
     let source = |_| Ok(other.clone());
     within(conn, true, || {

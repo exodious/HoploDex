@@ -166,7 +166,7 @@ fn open_payload(
         Ok(inner) => inner,
         Err(why) => return Ok(Err(why)),
     };
-    match read_payload(&inner, file) {
+    match read_payload(file, inner) {
         Ok(payload) => Ok(Ok(payload)),
         Err(err) if err.code == CommandError::DATABASE_UNAVAILABLE || err.code == "DISK_FULL" => {
             Err(err)
@@ -175,7 +175,7 @@ fn open_payload(
     }
 }
 
-fn read_payload(conn: &Connection, database: Scratch) -> Result<Payload> {
+fn read_payload(database: Scratch, conn: Connection) -> Result<Payload> {
     let changes = sql(conn.prepare("SELECT kind, uid, field_group FROM link_change").and_then(
         |mut stmt| {
             stmt.query_map([], |r| {
@@ -184,9 +184,9 @@ fn read_payload(conn: &Connection, database: Scratch) -> Result<Payload> {
             .collect()
         },
     ))?;
-    let applied = state::applied(conn)?.into_iter().map(|(c, (n, _))| (c, n)).collect();
-    let notices = state::notices(conn)?;
-    let copies = state::copies(conn)?;
+    let applied = state::applied(&conn)?.into_iter().map(|(c, (n, _))| (c, n)).collect();
+    let notices = state::notices(&conn)?;
+    let copies = state::copies(&conn)?;
     let fingerprint =
         sql(conn.prepare("SELECT sha256 FROM link_fingerprint").and_then(|mut stmt| {
             stmt.query_map([], |r| r.get::<_, Vec<u8>>(0))?.collect::<rusqlite::Result<Vec<_>>>()

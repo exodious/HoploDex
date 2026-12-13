@@ -1169,16 +1169,27 @@ fn a_working_copy_that_cant_be_made_is_not_reported_as_damage() {
 #[cfg(target_os = "linux")]
 #[test]
 fn many_waiting_files_are_read_within_a_low_open_file_limit() {
+    const CHILD: &str = "HOPLODEX_LOW_FILE_LIMIT_CHILD";
+    if std::env::var_os(CHILD).is_none() {
+        let child = std::process::Command::new("prlimit")
+            .arg("--nofile=48:")
+            .arg(std::env::current_exe().unwrap())
+            .args([
+                "--exact",
+                "linked_copies_faults_test::many_waiting_files_are_read_within_a_low_open_file_limit",
+            ])
+            .env(CHILD, "1")
+            .output()
+            .unwrap();
+        let out = String::from_utf8_lossy(&child.stdout);
+        assert!(child.status.success() && out.contains("1 passed"), "{out}");
+        return;
+    }
     let (folder, a, b, gun) = linked_pair();
     for n in 0..60 {
         set_notes(&a, &gun, &format!("note {n}"));
         write(&a, &folder);
     }
-    let limited = std::process::Command::new("prlimit")
-        .args([&format!("--pid={}", std::process::id()), "--nofile=48:"])
-        .status()
-        .unwrap();
-    assert!(limited.success());
     let found = compare(&b, &folder);
     assert!(found.refused.is_empty() && found.held.is_empty(), "{:?}", found.refused);
     apply(&b, &folder, &BTreeMap::new());

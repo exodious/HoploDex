@@ -87,8 +87,11 @@ own `schema_migrations` table.
 A linked copy (041, step `0015_linked_copies`) belongs to one installation:
 `open_database` refuses it from any other with `OpenError::LinkedElsewhere`,
 before anything is written and with no take-over, and starts recording its
-changes after setting the open marker (`services/link/`). A backup opened as a
-collection of its own is unlinked as it opens,
+changes after setting the open marker (`services/link/`). A whole-database
+restore makes the same check on the backup (`commands/backups.rs`'s
+`inspect_backup`) and refuses it before anything is replaced or closed; a record
+restore never opens the backup as a database, so it is not refused. A backup
+opened as a collection of its own is unlinked as it opens,
 or in the upgrade's transaction when it needs one. `create_exchange` makes the empty
 database inside a changes file, keyed with that file's own random key and
 without an open marker.

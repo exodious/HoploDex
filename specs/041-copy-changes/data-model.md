@@ -93,7 +93,7 @@ older number is not told apart from a file already applied; the fingerprint chec
 
 | Code | When |
 |---|---|
-| `DATABASE_LINKED_ELSEWHERE` | opening a linked copy of another installation |
+| `DATABASE_LINKED_ELSEWHERE` | opening a linked copy of another installation, or restoring a whole backup of one over a database (before anything is replaced) |
 | `LINK_NOT_LINKED` | the collection has no linked copies |
 | `LINK_NOTICE_UNANSWERED` | a report waits for an answer |
 | `LINK_CHOICE_NEEDED` | a conflict has no choice |

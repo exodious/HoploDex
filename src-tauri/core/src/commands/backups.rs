@@ -27,6 +27,7 @@ pub mod ops {
     use crate::services::backups::{self, BackupFailure, BackupJob, BackupKind, CopyError};
     use crate::services::disk_space;
     use crate::services::file_swap;
+    use crate::services::link;
     use crate::services::machine_settings::MachineSettings;
     use crate::services::passphrase::{Passphrase, new_passphrase_problem};
     use crate::services::passphrase_dialog::{
@@ -224,7 +225,7 @@ pub mod ops {
         target: Target<'_>,
     ) -> Result<BackupCheck, CommandError> {
         let checking = checking_backup(session, machine, backup_path, target)?;
-        let inspected = checking.inspect(passphrase)?;
+        let inspected = checking.inspect(machine, passphrase)?;
         Ok(BackupCheck { upgrade_to: inspected.upgrade_to })
     }
 
@@ -242,8 +243,12 @@ pub mod ops {
     impl CheckingBackup {
         /// Opens the backup with `passphrase`, refusing one that isn't the
         /// database's own.
-        fn inspect(&self, passphrase: &Passphrase) -> Result<InspectedBackup, CommandError> {
-            let inspected = inspect_backup(&self.backup, passphrase, &self.database_path)?;
+        fn inspect(
+            &self,
+            machine: &MachineSettings,
+            passphrase: &Passphrase,
+        ) -> Result<InspectedBackup, CommandError> {
+            let inspected = inspect_backup(machine, &self.backup, passphrase, &self.database_path)?;
             if inspected.database_id != self.expected_id {
                 return Err(not_its_backup());
             }
@@ -313,6 +318,7 @@ pub mod ops {
     /// steps due are those of the build for the database it would replace, at
     /// `database_path` (009 research.md §9).
     fn inspect_backup(
+        machine: &MachineSettings,
         backup: &Path,
         passphrase: &Passphrase,
         database_path: &Path,
@@ -330,6 +336,9 @@ pub mod ops {
                 .map_err(OpenError::classify)?;
             db::check_schema(&conn, database_path)?;
             let database_id = db::read_database_id(&conn)?;
+            if link::belongs_elsewhere(&conn, &machine.identity()).map_err(OpenError::classify)? {
+                return Err(OpenError::LinkedElsewhere);
+            }
             let due = db::upgrade::steps_due(&conn, database_path).map_err(OpenError::classify)?;
             Ok((database_id, !due.is_empty()))
         })();
@@ -339,6 +348,12 @@ pub mod ops {
                 upgrade_to: due.then(|| crate::APP_VERSION.to_owned()),
             }),
             Err(OpenError::Damaged) => Err(CommandError::database_damaged(false)),
+            Err(OpenError::LinkedElsewhere) => Err(CommandError::new(
+                "DATABASE_LINKED_ELSEWHERE",
+                "This backup is of a linked copy that belonged to another computer when it was \
+                 made, so it can't be restored over this database. You can still open the backup \
+                 on its own, as a collection that isn't linked.",
+            )),
             Err(other) => Err(other.into()),
         }
     }
@@ -498,7 +513,7 @@ pub mod ops {
         // The bar shows at once (003 SC-005); checking the passphrase derives a
         // key, which takes longer than the 100 ms feedback budget.
         progress(events, RestorePhase::Copying, 0, restored_len);
-        let inspected = inspect_backup(backup, passphrase, &path)?;
+        let inspected = inspect_backup(machine, backup, passphrase, &path)?;
         // Again here, since the page names the backup: only the open
         // database's own replaces it, as `check_backup` said.
         if inspected.database_id != open.database_id {
@@ -727,7 +742,7 @@ pub mod ops {
         // Before anything is closed, too: the backup may need an upgrade the
         // user was not told of, or be another database's.
         let restored_len = backup_len(backup)?;
-        let inspected = inspect_backup(backup, passphrase, path)?;
+        let inspected = inspect_backup(machine, backup, passphrase, path)?;
         if inspected.database_id != expected_id {
             return Err(not_its_backup());
         }
@@ -1257,7 +1272,7 @@ pub mod ops {
         let mut outcome = None;
         let asked =
             passphrase_dialog::ask(session, dialog, bound, &request, |answer| {
-                match checking.inspect(&answer.passphrase) {
+                match checking.inspect(machine, &answer.passphrase) {
                     Err(err) if err.code == "PASSPHRASE_INCORRECT" => Step::Retry(Retry {
                         field: Field::Passphrase,
                         message: match &made {
