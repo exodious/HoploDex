@@ -33,8 +33,8 @@
 # The VM comes from a Cirrus Labs image with Xcode, whose `admin` user (password
 # `admin`, passwordless sudo) is used only to shut the VM down and, during
 # setup, to grow the guest's APFS container over the disk, create the test
-# user, turn off sleep, skip the user's Setup Assistant, log it in
-# automatically at boot, turn off macOS's "bypass the private window picker"
+# user, set its DNS servers, turn off sleep, skip the user's Setup Assistant,
+# log it in automatically at boot, turn off macOS's "bypass the private window picker"
 # question and, where SIP is off, give Terminal and SSH sessions Accessibility
 # and Screen Recording, and Terminal Automation of loginwindow, for
 # session-check's log out. Everything else runs as the test user, with the
@@ -87,9 +87,10 @@
 # swiftc from Xcode's command line tools).
 #
 # The network: the VM runs only on softnet's (tart's --net-softnet), which
-# lets it reach the internet but not the local network, and of the Mac only
-# its address on the VM's private bridge; start refuses when softnet can't
-# start as root without a password. The Mac then
+# lets it reach the internet but not the local network, and nothing it starts,
+# multicast included, reaches the Mac (--net-softnet-block); SSH and VNC from
+# the Mac still work. So setup points its DNS at Quad9 instead of the Mac.
+# start refuses when softnet can't start as root without a password. The Mac
 # needs, once, a sudoers rule for its account naming softnet's Cellar path
 # (start's refusal prints it), which every Homebrew upgrade of softnet
 # changes; see "The VM's network" in docs/development/macos.md.
@@ -199,8 +200,9 @@ need_softnet() {
 
 # Starts the VM with the screen $1 (default $display), with tart's VNC
 # server instead of its window if $2 is vnc, always on softnet's isolated
-# network. A running VM with a different screen or way to see it, or one this
-# script didn't record, or didn't start isolated, is shut down first.
+# network with the Mac blocked. A running VM with a different screen or way to
+# see it, or one this script didn't record, or didn't start that way, is shut
+# down first.
 start_vm() {
   local want="${1:-$display}" mode="${2:-window}"
   mkdir -p "$state"
@@ -209,7 +211,7 @@ start_vm() {
     running)
       [[ "$(cat "$state/display" 2>/dev/null)" == "$want" &&
         "$(vm_mode)" == "$mode" &&
-        "$(cat "$state/network" 2>/dev/null)" == softnet ]] && return 0
+        "$(cat "$state/network" 2>/dev/null)" == softnet-host-blocked ]] && return 0
       ;;
   esac
   need_softnet
@@ -222,12 +224,15 @@ start_vm() {
   # setting it isn't given.
   tart set "$vm" --display "$want" --no-display-refit
   echo "$want" > "$state/display"
-  echo softnet > "$state/network"
+  echo softnet-host-blocked > "$state/network"
   say "starting $vm (log: $state/run.log)"
+  # "out" blocks only what the VM starts (a bare @host would drop its SSH
+  # replies too). @host alone lets multicast (Bonjour) through.
+  local net=(--net-softnet '--net-softnet-block=out @host,out 224.0.0.0/4')
   if [[ $mode == vnc ]]; then
-    nohup tart run "$vm" --net-softnet --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
+    nohup tart run "$vm" "${net[@]}" --vnc-experimental --no-graphics > "$state/run.log" 2>&1 &
   else
-    nohup tart run "$vm" --net-softnet > "$state/run.log" 2>&1 &
+    nohup tart run "$vm" "${net[@]}" > "$state/run.log" 2>&1 &
   fi
 }
 
@@ -411,7 +416,7 @@ cmd_setup() {
   wait_for_ssh admin_ssh admin
   ip="$(vm_ip)"
 
-  say "configuring the VM as admin: user $user, sleep, Setup Assistant, auto-login"
+  say "configuring the VM as admin: user $user, DNS, sleep, Setup Assistant, auto-login"
   {
     printf 'user=%q password=%q pubkey=%q disk_gb=%q\n' \
       "$user" "$(cat "$state/password")" "$(cat "$key.pub")" "$disk_gb"
@@ -457,6 +462,9 @@ touch "$home/.ssh/authorized_keys"
 grep -qxF "$pubkey" "$home/.ssh/authorized_keys" || printf '%s\n' "$pubkey" >> "$home/.ssh/authorized_keys"
 chown "$user":staff "$home/.ssh/authorized_keys"
 chmod 600 "$home/.ssh/authorized_keys"
+
+# Quad9 for DNS: DHCP names the Mac, which the VM can't reach.
+networksetup -setdnsservers Ethernet 9.9.9.9 149.112.112.112
 
 # No sleep: a sleeping or locked screen gives WKWebView no animation frames,
 # and every E2E step times out.

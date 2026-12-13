@@ -298,7 +298,7 @@ jobs:
       # The runner's desktop is 1024x768, too small for the 1200x800 window,
       # and its "Show animations" is off, so WebView2 would report reduced
       # motion (docs/development/windows.md, "E2E on Windows"). SPI_SETCLIENTAREAANIMATION
-      # (0x1043) is the setting setup-system.ps1 turns on for a test machine.
+      # (0x1043) is the setting setup-user.ps1 turns on for a test machine.
       - name: Set the display and turn animations on
         if: steps.scope.outputs.run == 'true'
         shell: pwsh

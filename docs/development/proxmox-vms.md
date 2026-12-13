@@ -109,18 +109,14 @@ a sign-in yet; a VM that doesn't answer is left as it is for the maintainer).
 
 ## A real sleep on Windows and macOS
 
-The Linux VM sleeps for real (above); the others don't:
+The session check puts only the Linux VM to sleep (above):
 
-- **Windows:** every S3 resume of the Windows test VM crashes the guest, so a
-  real sleep isn't part of the check until that's fixed. In December 2026,
-  three suspends from inside the guest (`SetSuspendState`) reached S3 and
-  Proxmox's `status/resume` woke QEMU, but each time Windows bugchecked on
-  resume: twice it rebooted itself, and once it hung until a hard reset. Its
-  event log shows each as an unexpected shutdown (Kernel-Power 41, EventLog
-  6008), with `volmgr` 161 "Dump file creation failed" (BugCheckProgress
-  0x120A0A20), so there is no bugcheck code, and nothing from the display or
-  network drivers. Windows' sleep is covered by the notices E2E sends the
-  running app (`locking.e2e.ts`).
+- **Windows:** a real sleep isn't part of the check. The test VM can sleep with
+  its Proxmox OS type set to Other: after `SetSuspendState` inside the guest and
+  Proxmox's `status/resume`, it resumed cleanly in 2 of 2 runs (December 2026).
+  With the OS type set to Windows 11, every S3 resume crashed the guest.
+  Windows' sleep is covered by the notices E2E sends the running app
+  (`locking.e2e.ts`).
 - **macOS:** no VM can sleep ([macOS](macos.md)).
 
 On both, a real sleep stays a check on real hardware.
