@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rusqlite::{Connection, OptionalExtension};
 
-use super::read::{File, Reading};
+use super::read::{self, File, Reading};
 use super::state::{self, Me, sql};
 use super::{Change, CopyState, Problem, Result, Status, values};
 
@@ -162,6 +162,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
     }
     let own = Own::load(conn, me)?;
+    let sources = read::sources(files);
     let seen = |i: usize| files[i].payload.applied.get(&me.copy).copied().unwrap_or(0);
     let mut items = Vec::new();
     let item = |kind: &str, uid: &str, group: &str, source: usize, act: Act, status| Item {
@@ -198,7 +199,6 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             }
             Some((true, i)) => {
                 items.push(item(kind, uid, "added", i, Act::Kept, None));
-                let source = &files[i].payload.conn;
                 let mut groups: BTreeMap<String, usize> =
                     super::record::columns(values::table(kind))
                         .into_iter()
@@ -212,8 +212,8 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
                 }
                 groups.extend(word.groups.clone());
                 for (group, from) in groups {
-                    let source = if from == i { source } else { &files[from].payload.conn };
-                    if values::group(source, kind, uid, &group)?
+                    let theirs = &*sources(from)?;
+                    if values::group(theirs, kind, uid, &group)?
                         != values::group(conn, kind, uid, &group)?
                     {
                         let conflict = own.unseen(kind, uid, &[&group], seen(from));
@@ -223,7 +223,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             }
             None if here => {
                 for (group, &i) in &word.groups {
-                    let theirs = values::group(&files[i].payload.conn, kind, uid, group)?;
+                    let theirs = values::group(&*sources(i)?, kind, uid, group)?;
                     if theirs.is_some() && theirs != values::group(conn, kind, uid, group)? {
                         let conflict = own.unseen(kind, uid, &[group, "added"], seen(i));
                         items.push(item(kind, uid, group, i, Act::Group, status(conflict)));
@@ -234,7 +234,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
                 // Changed there, deleted here: bring it back or leave it gone.
                 if let Some(&i) = word.groups.values().max_by_key(|&&i| position(ready, i))
                     && own.unseen(kind, uid, &["deleted"], seen(i))
-                    && values::id_of(&files[i].payload.conn, kind, uid)?.is_some()
+                    && values::id_of(&*sources(i)?, kind, uid)?.is_some()
                 {
                     items.push(item(kind, uid, "added", i, Act::Add, Some(Status::Conflict)));
                 }
@@ -263,7 +263,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         if here {
             continue;
         }
-        let source = &files[i].payload.conn;
+        let source = &*sources(i)?;
         let Some((owner_kind, owner)) = owner_of(source, kind, uid)? else { continue };
         let coming =
             items.iter().any(|x| x.act == Act::Add && x.kind == owner_kind && x.uid == owner);
@@ -278,12 +278,39 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
     }
 
+    // A disposal takes mounts off: one made here that its writer hasn't seen
+    // isn't lost without a choice.
+    for x in items.iter_mut().filter(|x| x.act == Act::Group && x.group == "status") {
+        let (kind, uid) = (x.kind.as_str(), x.uid.as_str());
+        let disposed: bool = sql((*sources(x.source)?).query_row(
+            &format!("SELECT status = 'disposed' FROM {} WHERE uid = ?1", values::table(kind)),
+            [uid],
+            |r| r.get(0),
+        ))?;
+        if !disposed {
+            continue;
+        }
+        let seen = seen(x.source);
+        let mounted_here = values::id_of(conn, kind, uid)?
+            .map(|id| values::host(conn, kind, id))
+            .transpose()?
+            .flatten()
+            .is_some();
+        if (mounted_here && own.unseen(kind, uid, &["mount"], seen))
+            || values::pointing_at(conn, kind, uid)?.iter().any(|(k, u, group)| {
+                group == "mount" && own.unseen(k, u, &["mount", "added"], seen)
+            })
+        {
+            x.status = Some(Status::Conflict);
+        }
+    }
+
     // What would point at something deleted here asks about that thing first
     // (041 FR-018); what it brings back may point further.
     let mut next = 0;
     while next < items.len() {
         let source = items[next].source;
-        for (kind, uid, _) in brought(&files[source].payload.conn, &items, &items[next])? {
+        for (kind, uid, _) in brought(&*sources(source)?, &items, &items[next])? {
             let about = |x: &Item, act| x.act == act && x.kind == kind && x.uid == uid;
             if let Some(delete) = items.iter_mut().find(|x| about(x, Act::Delete)) {
                 delete.status = Some(Status::Conflict);

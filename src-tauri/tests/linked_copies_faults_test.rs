@@ -8,16 +8,18 @@ use std::path::Path;
 
 use ed25519_dalek::{Signer, SigningKey};
 use hoplodex_lib::commands::accessories::ops as accessories;
-use hoplodex_lib::commands::firearms::ops as firearms;
+use hoplodex_lib::commands::firearms::{DisposeInput, ops as firearms};
 use hoplodex_lib::commands::insurance::ops as insurance;
 use hoplodex_lib::commands::mounts::{MountRecordInput, ops as mounts};
 use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::db::upgrade::{self, OpenMarker};
+use hoplodex_lib::models::firearm::DispositionType;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::link::{self, Choice, CopyState, RefusalReason, Status};
 use rusqlite::Connection;
+use sha2::{Digest, Sha256};
 
 use crate::linked_copies_support::*;
 use crate::support;
@@ -1030,4 +1032,155 @@ fn a_deleted_host_is_no_longer_pointed_at() {
         settle(&[&a, &b], &folder);
         assert_same(&a, &b);
     }
+}
+
+// --- What a save or a disposal would undo ---------------------------------------
+
+// 041 FR-017: two records that swapped serial numbers apply.
+#[test]
+fn swapped_serial_numbers_apply() {
+    let (folder, a, b, first) = linked_pair();
+    let second = add_firearm_numbered(&a, "A2");
+    settle(&[&a, &b], &folder);
+    for (uid, serial) in [(&first, "spare"), (&second, "A1"), (&first, "A2")] {
+        a.run(&format!("UPDATE firearms SET serial_number = '{serial}' WHERE uid = '{uid}'"));
+    }
+    arrives_whole(&folder, &a, &b);
+}
+
+// 041 FR-019: a main photo not taken is not replaced by another on either copy.
+#[test]
+fn a_main_photo_not_taken_leaves_the_one_here() {
+    let (folder, a, b, gun) = linked_pair();
+    add_photo(&a, &gun);
+    let main = add_photo(&a, &gun);
+    photos::set_thumbnail_photo(a.conn(), firearm_ref(&a, &gun), main).unwrap();
+    settle(&[&a, &b], &folder);
+    let mine = main_photo(&a);
+    let added = add_photo(&b, &gun);
+    photos::set_thumbnail_photo(b.conn(), firearm_ref(&b, &gun), added).unwrap();
+    let theirs = main_photo(&b);
+    write(&b, &folder);
+    let key = change(&compare(&a, &folder), &theirs, "added").unwrap().key.clone();
+    apply(&a, &folder, &BTreeMap::from([(key, Choice::Mine)]));
+    assert_eq!(main_photo(&a), mine);
+    write(&a, &folder);
+    settle(&[&a, &b], &folder);
+    assert_eq!(main_photo(&a), mine);
+    assert_same(&a, &b);
+}
+
+// 041 FR-019: a disposal doesn't take off a mount its writer hasn't seen without
+// a choice, whichever of the two records was disposed of.
+#[test]
+fn a_disposal_over_an_unseen_mount_is_a_conflict() {
+    for host_disposed in [true, false] {
+        let (folder, a, b, gun) = linked_pair();
+        let (_, scope) = add_accessory(&a, "Scope");
+        settle(&[&a, &b], &folder);
+        mount_on(&a, &scope, firearm_ref(&a, &gun));
+        let input = DisposeInput {
+            disposition_type: DispositionType::Sold,
+            recipient: "Saffron Traders".into(),
+            date: "2026-01-02".into(),
+            price: 100,
+            with_mounted: Vec::new(),
+        };
+        let disposed = if host_disposed {
+            firearms::dispose_firearm(b.conn(), id_of(b.conn(), "firearms", &gun), &input).unwrap();
+            &gun
+        } else {
+            let id = id_of(b.conn(), "accessories", &scope);
+            accessories::dispose_accessory(b.conn(), id, &input).unwrap();
+            &scope
+        };
+        write(&b, &folder);
+        let found = compare(&a, &folder);
+        assert_eq!(
+            change(&found, disposed, "status").map(|c| c.status),
+            Some(Status::Conflict),
+            "host disposed: {host_disposed}"
+        );
+        apply(&a, &folder, &choose_conflicts(&found, Choice::Mine));
+        assert_eq!(count(a.conn(), "mounts"), 1);
+        write(&a, &folder);
+        settle(&[&a, &b], &folder);
+        assert_same(&a, &b);
+    }
+}
+
+// --- Reading the folder ---------------------------------------------------------
+
+/// Makes the database in `name` one a newer HoploDex laid out.
+fn lay_out_newer(folder: &Folder, writer: &Node, name: &str) {
+    let file = File::read(&folder.file(name));
+    let key = blob(
+        writer.conn(),
+        &format!(
+            "SELECT file_key FROM link_file WHERE writer = '{}' AND number = {}",
+            writer.id(),
+            file.number
+        ),
+    );
+    let payload = file.database(&key);
+    payload
+        .conn
+        .execute("INSERT INTO schema_migrations VALUES ('9999_newer', '2026-01-01')", [])
+        .unwrap();
+    payload.conn.close().unwrap();
+    let database = fs::read(&payload.path).unwrap();
+    assert!(file.replacements.is_empty());
+    let at = REPLACEMENTS_AT + 4;
+    let mut bytes = file.bytes[..file.signed_len + 64].to_vec();
+    bytes[at..at + 8].copy_from_slice(&(database.len() as u64).to_be_bytes());
+    bytes[at + 8..at + 40].copy_from_slice(&Sha256::digest(&database));
+    bytes.extend(database);
+    resign(&mut bytes, &writer.sign_secret());
+    fs::write(folder.file(name), bytes).unwrap();
+}
+
+// 041 FR-021: a newer layout is told as such, not as damage.
+#[test]
+fn a_newer_database_layout_is_refused_as_newer() {
+    let (folder, a, b, gun) = linked_pair();
+    set_notes(&a, &gun, "new");
+    let name = only(write(&a, &folder));
+    lay_out_newer(&folder, &a, &name);
+    assert_eq!(refused(&b, &folder, &name), Some(RefusalReason::Newer));
+}
+
+// 041 FR-021: a failure on this computer stops the read, so no other file is
+// applied without the one it kept from being read.
+#[cfg(unix)]
+#[test]
+fn a_working_copy_that_cant_be_made_is_not_reported_as_damage() {
+    use std::os::unix::fs::PermissionsExt;
+    let (folder, a, b, gun) = linked_pair();
+    set_notes(&a, &gun, "new");
+    write(&a, &folder);
+    let mode = |mode| fs::set_permissions(b.dir.path(), fs::Permissions::from_mode(mode)).unwrap();
+    mode(0o500);
+    let found = link::compare(b.conn(), folder.path());
+    mode(0o700);
+    assert!(found.is_err(), "{found:?}");
+}
+
+// 041 FR-016: however many files wait, only a few are held open at once.
+#[cfg(target_os = "linux")]
+#[test]
+fn many_waiting_files_are_read_within_a_low_open_file_limit() {
+    let (folder, a, b, gun) = linked_pair();
+    for n in 0..60 {
+        set_notes(&a, &gun, &format!("note {n}"));
+        write(&a, &folder);
+    }
+    let limited = std::process::Command::new("prlimit")
+        .args([&format!("--pid={}", std::process::id()), "--nofile=48:"])
+        .status()
+        .unwrap();
+    assert!(limited.success());
+    let found = compare(&b, &folder);
+    assert!(found.refused.is_empty() && found.held.is_empty(), "{:?}", found.refused);
+    apply(&b, &folder, &BTreeMap::new());
+    assert_eq!(text(b.conn(), "SELECT notes FROM firearms"), "note 59");
 }

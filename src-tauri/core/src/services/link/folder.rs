@@ -163,16 +163,19 @@ pub fn scan(folder: &Path) -> Result<Vec<std::result::Result<Found, (String, Ref
 }
 
 /// Writes a changes file's database to the new file `to`, checking its hash.
-pub fn extract_database(found: &Found, to: &Path) -> std::result::Result<(), RefusalReason> {
-    let damaged = |_| RefusalReason::Damaged;
+pub fn extract_database(
+    found: &Found,
+    to: &Path,
+) -> Result<std::result::Result<(), RefusalReason>> {
     let Body::Changes { database_hash, .. } = &found.header.body else {
-        return Err(RefusalReason::Damaged);
+        return Ok(Err(RefusalReason::Damaged));
     };
-    let mut from = File::open(&found.path).map_err(damaged)?;
-    from.seek(SeekFrom::Start((found.signed.len() + SIGNATURE) as u64)).map_err(damaged)?;
-    let mut out = crate::services::scratch::create(to).map_err(damaged)?;
-    let (_, hash) = copy_hashing(&mut from, &mut out).map_err(damaged)?;
-    (hash == *database_hash).then_some(()).ok_or(RefusalReason::Damaged)
+    let mut from = File::open(&found.path).map_err(|e| io_error(&e))?;
+    from.seek(SeekFrom::Start((found.signed.len() + SIGNATURE) as u64))
+        .map_err(|e| io_error(&e))?;
+    let mut out = crate::services::scratch::create(to).map_err(|e| io_error(&e))?;
+    let (_, hash) = copy_hashing(&mut from, &mut out).map_err(|e| io_error(&e))?;
+    Ok((hash == *database_hash).then_some(()).ok_or(RefusalReason::Damaged))
 }
 
 /// A working file beside the collection, securely deleted when dropped.

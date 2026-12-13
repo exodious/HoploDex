@@ -433,7 +433,6 @@ pub fn open_database(
     Ok(Opened::Ready(conn))
 }
 
-/// Marks the database open on this computer.
 /// Linked copies' part of opening a database (041), which an upgrade does once
 /// it is done.
 fn link_opened(conn: &Connection, machine: &MachineIdentity) -> Result<(), OpenError> {
@@ -443,6 +442,7 @@ fn link_opened(conn: &Connection, machine: &MachineIdentity) -> Result<(), OpenE
     })
 }
 
+/// Marks the database open on this computer.
 fn set_open_marker(conn: &Connection, marker: &upgrade::OpenMarker) -> rusqlite::Result<()> {
     conn.execute(
         "UPDATE app_state SET open_machine_id = ?1, open_machine_name = ?2, open_since = ?3",
@@ -463,6 +463,16 @@ pub fn clear_open_marker(conn: &Connection) -> rusqlite::Result<()> {
     .map(|_| ())
 }
 
+/// Keys a connection to a copy, without the checks [`check_copy`] makes.
+pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result<Connection> {
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    cipher::key(&conn, "main", passphrase)?;
+    cipher::apply_cipher_settings(&conn, "main")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "secure_delete", "ON")?;
+    Ok(conn)
+}
+
 /// Opens a copy that is to replace a database (a restore's, a passphrase
 /// change's) with the passphrase it should have, and proves it sound
 /// before anything is replaced (003 research.md §4): every page's HMAC
@@ -472,15 +482,7 @@ pub fn clear_open_marker(conn: &Connection) -> rusqlite::Result<()> {
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
-    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-        .map_err(OpenError::classify)?;
-    (|| {
-        cipher::key(&conn, "main", passphrase)?;
-        cipher::apply_cipher_settings(&conn, "main")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.pragma_update(None, "secure_delete", "ON")
-    })()
-    .map_err(OpenError::classify)?;
+    let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 

@@ -18,6 +18,7 @@ mod write;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
@@ -723,12 +724,12 @@ fn apply_waiting(
         require_answered(conn, &me)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
         require_choices(&items, choices)?;
-        let sources: Vec<&Connection> = reading.files.iter().map(|f| &f.payload.conn).collect();
+        let sources = read::sources(&reading.files);
         let kept = apply::pointing_at_declined(conn, &sources, &items, &|i| taken(i, choices))?;
         let take = |i: &Item| taken(i, choices) && !kept.contains(&i.key());
         let chosen: Vec<&Item> = items.iter().filter(|i| take(i)).collect();
         let deleted = apply::perform(conn, &sources, &chosen)?;
-        apply::mark(conn, &me, &reading.files, &items, &take)?;
+        apply::mark(conn, &me, &reading.files, &sources, &items, &take)?;
         note_applied(conn, &me, &reading)?;
         if keep {
             testing::check(Step::BeforeApplyCommit)?;
@@ -1026,9 +1027,8 @@ fn open_other(
 ) -> Result<(Connection, Scratch)> {
     let copy = Scratch::beside(conn)?;
     std::fs::copy(path, &copy.0).map_err(|e| folder::io_error(&e))?;
-    let other = read::open_database(&copy.0, passphrase).ok_or_else(|| {
-        CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened.")
-    })?;
+    let other = read::open_database(&copy.0, passphrase)?
+        .map_err(|_| CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened."))?;
     Ok((other, copy))
 }
 
@@ -1103,13 +1103,15 @@ pub fn apply_copy(
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
     let (other, _file) = open_other(conn, other_path, passphrase)?;
+    let other = Rc::new(other);
+    let source = |_| Ok(other.clone());
     within(conn, true, || {
         let items = differences(conn, &other)?;
         let theirs = |i: &Item| choices.get(&i.key()) == Some(&Choice::Theirs);
-        let kept = apply::pointing_at_declined(conn, &[&other], &items, &theirs)?;
+        let kept = apply::pointing_at_declined(conn, &source, &items, &theirs)?;
         let chosen: Vec<&Item> =
             items.iter().filter(|i| theirs(i) && !kept.contains(&i.key())).collect();
-        apply::perform(conn, &[&other], &chosen)?;
+        apply::perform(conn, &source, &chosen)?;
         if let Some(me) = state::me(conn)? {
             for item in items.iter().filter(|i| theirs(i) && kept.contains(&i.key())) {
                 apply::mark_own(conn, &me, &item.kind, &item.uid, &item.group)?;

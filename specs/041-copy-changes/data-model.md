@@ -44,13 +44,16 @@ trigger that writes them. Recording uses temporary triggers that
   policy that the waiting files point at and that is not here, or that they also
   delete, is listed as a conflict. Left deleted, the pointing field group is
   marked here, so the others get the empty value. A file holds a mounted item's
-  whole chain of hosts, so one brought back keeps its own mount.
+  whole chain of hosts, so one brought back keeps its own mount. A main photo
+  that isn't here and isn't taken leaves the one here, which is sent back.
+- **A disposal never takes a mount off unasked.** It is a conflict when a mount
+  made here on the disposed record, or of it, is one its writer hasn't seen.
 - **Choosing to delete a policy over newly scheduled records unschedules them.**
   Choosing to keep a deleted thing also sends what points at it again; a copy
   that chose nothing sends only what belongs to it.
 - **Applying saves in an order the save rules allow.** Deleted policies go
-  first; a location name or nickname being given up is set aside before any
-  save; a refused save is tried again while any other goes through; records
+  first; a location name, nickname or serial number being given up is set aside
+  before any save; a refused save is tried again while any other goes through; records
   being remounted all come off before any goes on.
 - **A new copy keeps the moves its maker accepted**, so what was signed before
   one still verifies.
@@ -61,6 +64,12 @@ trigger that writes them. Recording uses temporary triggers that
 - **Working databases** are built beside the collection as
   `.link-<database id>-<16 hex>.hoplodex` and securely deleted after use. The
   next write or unlinking deletes any a stopped process left.
+- **Waiting files' databases are opened as needed** and at most 16 are held
+  open at once, however many files wait.
+- **A failure on this computer is not damage.** A full or unwritable disk stops
+  the read with an error, so no file is applied without the others. A database
+  layout from a newer HoploDex is refused as newer; damaged means a hash that
+  doesn't match or content that can't be read.
 - **A trial run keeps what is here for a conflict with no choice**, so it can run
   before every conflict is answered.
 

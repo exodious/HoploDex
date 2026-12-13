@@ -3,16 +3,19 @@
 //! file says about copies and notices; and the order the files apply in
 //! (041 FR-016).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::Path;
+use std::rc::Rc;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, ErrorCode};
 
 use super::folder::{self, Found, Scratch};
 use super::format::{self, Body, Id, Key, Replacement};
 use super::state::{self, CopyRow, Me, NoticeRow, sql};
 use super::{CopyState, Problem, RefusalReason, Result, WaitReason};
-use crate::db::{self, upgrade};
+use crate::commands::CommandError;
+use crate::db::{self, OpenError, upgrade};
 use crate::services::passphrase::Passphrase;
 
 /// One row of a file's `link_change`.
@@ -23,11 +26,9 @@ pub struct ChangeRow {
     pub group: String,
 }
 
-/// A file's decrypted database.
+/// What a file's decrypted database holds about the exchange, and the database.
 pub struct Payload {
-    // Before `_file`: the connection closes before the file is deleted.
-    pub conn: Connection,
-    _file: Scratch,
+    database: Scratch,
     pub changes: Vec<ChangeRow>,
     pub applied: BTreeMap<String, u64>,
     pub notices: Vec<NoticeRow>,
@@ -53,6 +54,33 @@ pub struct File {
     pub key: Key,
 }
 
+impl File {
+    fn open(&self) -> Result<Connection> {
+        sql(db::key_copy(&self.payload.database.0, &raw_passphrase(&self.key)))
+    }
+}
+
+/// The database a change is taken from, by its index.
+pub type Source<'a> = dyn Fn(usize) -> Result<Rc<Connection>> + 'a;
+
+/// How many of the waiting files' databases are held open at once.
+const HELD_OPEN: usize = 16;
+
+/// Opens the files' databases as they are asked for, keeping the latest open.
+pub fn sources(files: &[File]) -> impl Fn(usize) -> Result<Rc<Connection>> + '_ {
+    let open = RefCell::new(VecDeque::<(usize, Rc<Connection>)>::new());
+    move |i| {
+        let mut open = open.borrow_mut();
+        let conn = match open.iter().position(|(at, _)| *at == i).and_then(|at| open.remove(at)) {
+            Some((_, conn)) => conn,
+            None => Rc::new(files[i].open()?),
+        };
+        open.push_front((i, conn.clone()));
+        open.truncate(HELD_OPEN);
+        Ok(conn)
+    }
+}
+
 #[derive(Default)]
 pub struct Reading {
     pub files: Vec<File>,
@@ -65,14 +93,58 @@ pub struct Reading {
     pub problems: Vec<Problem>,
 }
 
+/// Whether SQLite failed because of this computer, not what the file holds.
+fn local(err: &rusqlite::Error) -> bool {
+    matches!(
+        err.sqlite_error_code(),
+        Some(
+            ErrorCode::DiskFull
+                | ErrorCode::SystemIoFailure
+                | ErrorCode::CannotOpen
+                | ErrorCode::ReadOnly
+                | ErrorCode::OutOfMemory
+                | ErrorCode::DatabaseBusy
+                | ErrorCode::DatabaseLocked
+        )
+    )
+}
+
+fn unopened(err: rusqlite::Error) -> Result<RefusalReason> {
+    if local(&err) { Err(CommandError::from_db(err)) } else { Ok(RefusalReason::Damaged) }
+}
+
 /// Opens the database in `path`, keyed with a file's own key, reading an older
-/// layout through this temporary copy (041 FR-021).
-pub fn open_database(path: &Path, passphrase: &Passphrase) -> Option<Connection> {
-    let conn = db::check_copy(path, passphrase).ok()?;
-    if !upgrade::steps_due(&conn, path).ok()?.is_empty() {
-        upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {}).ok()?;
+/// layout through this temporary copy (041 FR-021). The inner error is why the
+/// file is refused; the outer one is a failure here.
+pub fn open_database(
+    path: &Path,
+    passphrase: &Passphrase,
+) -> Result<std::result::Result<Connection, RefusalReason>> {
+    let conn = match db::check_copy(path, passphrase) {
+        Ok(conn) => conn,
+        Err(OpenError::NewerVersion) => return Ok(Err(RefusalReason::Newer)),
+        Err(OpenError::InUse) => {
+            return Err(CommandError::new(
+                CommandError::DATABASE_UNAVAILABLE,
+                "HoploDex can't reach the database file.",
+            ));
+        }
+        Err(OpenError::Internal(err)) => return unopened(err).map(Err),
+        Err(_) => return Ok(Err(RefusalReason::Damaged)),
+    };
+    let due = match upgrade::steps_due(&conn, path) {
+        Ok(due) => due,
+        Err(err) => return unopened(err).map(Err),
+    };
+    if !due.is_empty()
+        && let Err(err) = upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {})
+    {
+        return match err.into_sqlite() {
+            Ok(err) => unopened(err).map(Err),
+            Err(_) => Ok(Err(RefusalReason::Damaged)),
+        };
     }
-    Some(conn)
+    Ok(Ok(conn))
 }
 
 /// A raw database key as SQLCipher takes it.
@@ -85,14 +157,25 @@ fn open_payload(
     conn: &Connection,
     found: &Found,
     key: &Key,
-) -> std::result::Result<Payload, RefusalReason> {
-    let file = Scratch::beside(conn).map_err(|_| RefusalReason::Damaged)?;
-    folder::extract_database(found, &file.0)?;
-    let inner = open_database(&file.0, &raw_passphrase(key)).ok_or(RefusalReason::Damaged)?;
-    read_payload(inner, file).map_err(|_| RefusalReason::Damaged)
+) -> Result<std::result::Result<Payload, RefusalReason>> {
+    let file = Scratch::beside(conn)?;
+    if let Err(why) = folder::extract_database(found, &file.0)? {
+        return Ok(Err(why));
+    }
+    let inner = match open_database(&file.0, &raw_passphrase(key))? {
+        Ok(inner) => inner,
+        Err(why) => return Ok(Err(why)),
+    };
+    match read_payload(&inner, file) {
+        Ok(payload) => Ok(Ok(payload)),
+        Err(err) if err.code == CommandError::DATABASE_UNAVAILABLE || err.code == "DISK_FULL" => {
+            Err(err)
+        }
+        Err(_) => Ok(Err(RefusalReason::Damaged)),
+    }
 }
 
-fn read_payload(conn: Connection, file: Scratch) -> Result<Payload> {
+fn read_payload(conn: &Connection, database: Scratch) -> Result<Payload> {
     let changes = sql(conn.prepare("SELECT kind, uid, field_group FROM link_change").and_then(
         |mut stmt| {
             stmt.query_map([], |r| {
@@ -101,15 +184,15 @@ fn read_payload(conn: Connection, file: Scratch) -> Result<Payload> {
             .collect()
         },
     ))?;
-    let applied = state::applied(&conn)?.into_iter().map(|(c, (n, _))| (c, n)).collect();
-    let notices = state::notices(&conn)?;
-    let copies = state::copies(&conn)?;
+    let applied = state::applied(conn)?.into_iter().map(|(c, (n, _))| (c, n)).collect();
+    let notices = state::notices(conn)?;
+    let copies = state::copies(conn)?;
     let fingerprint =
         sql(conn.prepare("SELECT sha256 FROM link_fingerprint").and_then(|mut stmt| {
             stmt.query_map([], |r| r.get::<_, Vec<u8>>(0))?.collect::<rusqlite::Result<Vec<_>>>()
         }))?
         .pop();
-    Ok(Payload { conn, _file: file, changes, applied, notices, copies, fingerprint })
+    Ok(Payload { database, changes, applied, notices, copies, fingerprint })
 }
 
 /// Signing keys, and signing and receiving keys as pairs.
@@ -431,7 +514,7 @@ impl Reader<'_> {
                         })
                     });
                 let Some(key) = locked else { return Ok((Took::Later, Some(found))) };
-                match open_payload(self.conn, &found, &key) {
+                match open_payload(self.conn, &found, &key)? {
                     Ok(payload) => {
                         let file = File { found, payload, key };
                         take_news(self.conn, self.me, &file)?;

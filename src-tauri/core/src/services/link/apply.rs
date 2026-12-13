@@ -10,7 +10,7 @@ use serde_json::{Map, Value};
 
 use super::Result;
 use super::compare::{Act, Item, brought, is_attachment, owner_of};
-use super::read::File;
+use super::read::{File, Source};
 use super::state::{Me, sql};
 use super::values::{self, record_ref};
 use crate::commands::insurance::ScheduledFirearmsAction;
@@ -131,7 +131,7 @@ fn add_record(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> 
 /// Saves the taken groups of one record that is here.
 fn change_record(
     conn: &Connection,
-    sources: &[&Connection],
+    sources: &Source,
     kind: &str,
     uid: &str,
     groups: &[&Item],
@@ -140,7 +140,7 @@ fn change_record(
     let mut map = record_map(conn, kind_of(kind), id)?;
     let mut taken = Vec::new();
     for item in groups {
-        let source = sources[item.source];
+        let source = &*sources(item.source)?;
         let mut theirs = record_map(source, kind_of(kind), here(source, kind, uid)?)?;
         match item.group.as_str() {
             "storageLocation" => {
@@ -175,7 +175,7 @@ fn change_record(
     macro_rules! excuse {
         ($input:ident, $excuse:ident, $get:expr, $($field:ident),*) => {
             for item in groups {
-                let source = sources[item.source];
+                let source = &*sources(item.source)?;
                 let theirs = $get(source, here(source, kind, uid)?)?;
                 $(if $input.$field == theirs.$field { $excuse.$field = theirs.$field.clone(); })*
             }
@@ -212,16 +212,11 @@ fn change_record(
     Ok(())
 }
 
-fn change_policy(
-    conn: &Connection,
-    sources: &[&Connection],
-    uid: &str,
-    groups: &[&Item],
-) -> Result<()> {
+fn change_policy(conn: &Connection, sources: &Source, uid: &str, groups: &[&Item]) -> Result<()> {
     let id = here(conn, "policy", uid)?;
     let mut map = record_map(conn, Kind::Policy, id)?;
     for item in groups {
-        let source = sources[item.source];
+        let source = &*sources(item.source)?;
         let theirs = record_map(source, Kind::Policy, here(source, "policy", uid)?)?;
         let Some(group) = groups_of(Kind::Policy).iter().find(|g| g.name == item.group) else {
             continue;
@@ -248,13 +243,13 @@ fn location_text(conn: &Connection, uid: &str) -> Result<(String, Option<String>
 
 fn save_location(
     conn: &Connection,
-    sources: &[&Connection],
+    sources: &Source,
     uid: &str,
     add: Option<&Item>,
     groups: &[&Item],
 ) -> Result<()> {
     if let Some(item) = add {
-        let (name, notes) = location_text(sources[item.source], uid)?;
+        let (name, notes) = location_text(&*sources(item.source)?, uid)?;
         let input = StorageLocationInput { name, notes };
         locations::create_storage_location_with_uid(conn, &input, Some(uid))?;
     }
@@ -263,7 +258,7 @@ fn save_location(
     }
     let (mut name, mut notes) = location_text(conn, uid)?;
     for item in groups {
-        let theirs = location_text(sources[item.source], uid)?;
+        let theirs = location_text(&*sources(item.source)?, uid)?;
         if item.group == "name" {
             name = theirs.0;
         } else {
@@ -372,7 +367,7 @@ fn history(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Res
 
 /// Performs `items`, in an order each save's rules allow. True when something
 /// was deleted.
-pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> Result<bool> {
+pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<bool> {
     let acts = |act: Act| items.iter().copied().filter(move |i| i.act == act);
     let added: BTreeSet<(&str, &str)> =
         acts(Act::Add).map(|i| (i.kind.as_str(), i.uid.as_str())).collect();
@@ -423,6 +418,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
             _ if item.act == Act::Delete => "name = name || char(1)",
             ("location" | "policy", "name") => "name = name || char(1)",
             ("firearm", "nickname") => "nickname = NULL",
+            ("firearm", "serial") => "serial_number = serial_number || char(1)",
             _ => continue,
         };
         let table = values::table(&item.kind);
@@ -458,7 +454,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
                         if values::id_of(conn, kind, uid)?.is_some() {
                             return Ok(());
                         }
-                        let source = sources[item.source];
+                        let source = &*sources(item.source)?;
                         let result = match kind {
                             "location" => save_location(conn, sources, uid, Some(item), &[]),
                             "policy" => here(source, kind, uid).and_then(|from| {
@@ -498,7 +494,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
     };
     for off in [true, false] {
         for item in records("mount") {
-            let source = sources[item.source];
+            let source = &*sources(item.source)?;
             // An added record that isn't mounted there has nothing to say.
             if item.act == Act::Add
                 && values::host(source, &item.kind, here(source, &item.kind, &item.uid)?)?.is_none()
@@ -511,7 +507,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
     }
     let mut photographed = BTreeSet::new();
     for item in acts(Act::Add).filter(|i| is_attachment(&i.kind)) {
-        let source = sources[item.source];
+        let source = &*sources(item.source)?;
         let owner = owner_of(source, &item.kind, &item.uid)?;
         let result = attach(conn, source, &item.kind, &item.uid);
         if let Some((kind, uid)) = owner {
@@ -522,7 +518,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         }
     }
     for item in records("mainPhoto") {
-        let source = sources[item.source];
+        let source = &*sources(item.source)?;
         if values::id_of(conn, &item.kind, &item.uid)?.is_some()
             && values::id_of(source, &item.kind, &item.uid)?.is_some()
         {
@@ -536,7 +532,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         }
     }
     for item in records("dispositionHistory") {
-        history(conn, sources[item.source], &item.kind, &item.uid)?;
+        history(conn, &*sources(item.source)?, &item.kind, &item.uid)?;
     }
     for item in acts(Act::Delete) {
         deleted |= delete(item, &|kind| kind == "location")?;
@@ -548,7 +544,7 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
 /// new and not taken: they aren't taken either (041 FR-019).
 pub fn pointing_at_declined(
     conn: &Connection,
-    sources: &[&Connection],
+    sources: &Source,
     items: &[Item],
     taken: &dyn Fn(&Item) -> bool,
 ) -> Result<BTreeSet<String>> {
@@ -559,10 +555,21 @@ pub fn pointing_at_declined(
         .collect();
     let mut keys = BTreeSet::new();
     for item in items.iter().filter(|i| i.act == Act::Group) {
-        let targets = brought(sources[item.source], items, item)?;
-        if targets.iter().any(|(kind, uid, _)| declined.contains(&(kind.as_str(), uid.as_str())))
-            && exists(conn, &item.kind, &item.uid)?
+        let source = &*sources(item.source)?;
+        let targets = brought(source, items, item)?;
+        let mut held =
+            targets.iter().any(|(kind, uid, _)| declined.contains(&(kind.as_str(), uid.as_str())));
+        // A main photo that isn't here and isn't being taken can't be set.
+        if item.group == "mainPhoto"
+            && let Some(id) = values::id_of(source, &item.kind, &item.uid)?
+            && let Some(photo) = values::main_photo(source, &item.kind, id)?
         {
+            held |= !exists(conn, "photo", &photo)?
+                && !items
+                    .iter()
+                    .any(|i| i.act == Act::Add && i.kind == "photo" && i.uid == photo && taken(i));
+        }
+        if held && exists(conn, &item.kind, &item.uid)? {
             keys.insert(item.key());
         }
     }
@@ -638,6 +645,7 @@ pub fn mark(
     conn: &Connection,
     me: &Me,
     files: &[File],
+    sources: &Source,
     items: &[Item],
     taken: &dyn Fn(&Item) -> bool,
 ) -> Result<()> {
@@ -666,7 +674,7 @@ pub fn mark(
     }
     // What pointed at a thing left gone is saved empty: the others are told.
     for item in items {
-        let source = &files[item.source].payload.conn;
+        let source = &*sources(item.source)?;
         for (kind, uid, group) in brought(source, items, item)? {
             if !exists(conn, &kind, &uid)? && exists(conn, &item.kind, &item.uid)? {
                 mark_own(conn, me, &item.kind, &item.uid, &group)?;

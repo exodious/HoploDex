@@ -299,7 +299,8 @@ temporary triggers installed each time a linked collection is opened,
 `format.rs` is a file's header, signatures and key locking, `folder.rs` the
 names, temporary files and secure deletes, `write.rs` what a copy sends and when
 a file goes, `read.rs` which waiting files can be taken (the header's signature
-is checked before its database is opened), `compare.rs` the listed changes and
+is checked before its database is opened; the databases are then opened as
+needed, a few at a time), `compare.rs` the listed changes and
 conflicts, and `apply.rs` saves them through the app's own `ops` and 031's
 photo, document and policy copies. `values.rs` reads one field group for
 comparing and the fingerprint, and `state.rs` the link tables. A file's bytes are

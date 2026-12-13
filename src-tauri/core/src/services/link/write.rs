@@ -713,14 +713,14 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
         }
         let database = Scratch::beside(conn)?;
         // A file damaged in the folder must not stop every later write.
-        if folder::extract_database(&file, &database.0).is_err() {
+        if folder::extract_database(&file, &database.0)?.is_err() {
             log::warn!("a waiting changes file couldn't be read to write it again");
             continue;
         }
         let key: Key = format::random().map_err(|_| super::internal())?;
         {
-            let inner = super::read::open_database(&database.0, &raw_passphrase(&own.key))
-                .ok_or_else(super::damaged)?;
+            let inner = super::read::open_database(&database.0, &raw_passphrase(&own.key))?
+                .map_err(|_| super::damaged())?;
             sql(inner.pragma_update(None, "rekey", raw_passphrase(&key).as_str()))?;
         }
         let number = take_number(conn, me, folder)?;
