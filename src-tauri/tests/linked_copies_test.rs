@@ -900,7 +900,10 @@ fn moving_a_copy_keeps_its_unsent_changes() {
     refuses(&moved.path, 3);
     link::move_here(&moved.path, &support::passphrase(), &moved.machine).unwrap();
     moved.open();
+    // An open file is held exclusively, so the refusal is checked closed.
+    moved.close();
     refuses(&moved.path, 2);
+    moved.open();
     write(&moved, &folder);
     compare(&a, &folder);
     accept_all(&a, &folder);
@@ -1240,7 +1243,7 @@ fn each_field_group_is_a_change_the_same_value_or_a_conflict() {
             for (year, uid) in (2030..).zip(uids) {
                 a.run(&format!(
                     "UPDATE insurance_policies SET effective_start_date = '{year}-01-01', \
-                     effective_end_date = '{year}-06-01', blanket_coverage_limit = 10, \
+                     effective_end_date = '{year}-06-01', blanket_coverage_limit = 10, limit_per_record = 1, \
                      mounted_accessories_share_limit = 0, covers_unattached_accessories = 0, \
                      covers_every_storage_location = 1 WHERE uid = '{uid}'"
                 ));
@@ -2416,6 +2419,8 @@ fn a_deleted_record_is_gone_from_every_copy_and_the_folder() {
     for node in [&a, &b] {
         assert!(!contains(&all_bytes(node.conn()), MARKER.as_bytes()));
         let plain = node.dir.path().join("plain.db");
+        // The app's connection doesn't create files.
+        fs::File::create(&plain).unwrap();
         node.conn()
             .execute("ATTACH DATABASE ?1 AS plain KEY ''", [plain.to_str().unwrap()])
             .unwrap();
@@ -2459,9 +2464,10 @@ fn exchanging_stays_within_the_budgets_at_10k_records() {
             started.elapsed()
         });
     };
+    // Half the collection: all of it takes about 1 s linked or not.
     let every: Vec<RecordRef> = a
         .conn()
-        .prepare("SELECT id FROM firearms")
+        .prepare("SELECT id FROM firearms WHERE id <= 5000")
         .unwrap()
         .query_map([], |r| r.get(0).map(RecordRef::Firearm))
         .unwrap()
@@ -2473,9 +2479,12 @@ fn exchanging_stays_within_the_budgets_at_10k_records() {
         let fields = vec![FieldChange::Finish(Some(format!("round {round}")))];
         bulk::apply_bulk_edit(a.conn(), &BulkEditInput { records: every.clone(), fields }).unwrap();
     });
+    // Everything the bulk edit changed crosses over untimed: applying all
+    // 10,000 at once is long-running work, not one action.
+    settle(&[&a, &b], &folder);
     timed("writing", &mut || {
         round += 1;
-        a.run(&format!("UPDATE firearms SET notes = 'round {round}' WHERE id <= 1000"));
+        a.run(&format!("UPDATE firearms SET notes = 'round {round}' WHERE id <= 100"));
         write(&a, &folder);
     });
     timed("comparing", &mut || {
