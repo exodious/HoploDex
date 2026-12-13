@@ -587,8 +587,10 @@ fn prepare_copy(
         }))?;
     within(&conn, true, || {
         sql(conn.execute_batch(
-            "DELETE FROM link_change; DELETE FROM link_file; DELETE FROM link_notice;
-             DELETE FROM link_fingerprint;
+            "DELETE FROM link_change; DELETE FROM link_file; DELETE FROM link_fingerprint;
+             DELETE FROM link_notice WHERE kind <> 'moved'
+                 OR coalesce(answer, '') NOT LIKE 'accept%' AND coalesce(answer, '') NOT LIKE 'own%';
+             UPDATE link_notice SET answer = 'accept sent:0', received_at = NULL;
              UPDATE link_copy SET confirmed_number = NULL, heard_at = NULL;
              DELETE FROM pending_changes;",
         ))?;
@@ -904,19 +906,7 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
         Answer::Accept => {
             within(conn, true, || {
                 match notice.kind.as_str() {
-                    "moved" => {
-                        sql(conn.execute(
-                            "UPDATE link_copy SET sign_public = ?2, receive_public = ?3,
-                                 moved_at = ?4
-                             WHERE copy_id = ?1",
-                            params![
-                                notice.about,
-                                notice.sign_public,
-                                notice.receive_public,
-                                notice.at
-                            ],
-                        ))?;
-                    }
+                    "moved" => advance_keys(conn, &all, notice)?,
                     "removed" => {
                         for copy in removed_with(conn, &me, &notice.about)? {
                             state::set_state(conn, &copy, CopyState::Removed)?;
@@ -946,6 +936,32 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
             }
             tell(conn, &me, folder)?;
         }
+    }
+    Ok(())
+}
+
+/// Takes the keys listed for a copy along the moves accepted of it, `accepted`
+/// now among them: never back to older ones, whatever order they are answered in.
+fn advance_keys(conn: &Connection, all: &[NoticeRow], accepted: &NoticeRow) -> Result<()> {
+    let copy = &accepted.about;
+    let Some(mut listed) = state::copies(conn)?.remove(copy).map(|c| c.sign_public) else {
+        return Ok(());
+    };
+    let moves: Vec<&NoticeRow> = all
+        .iter()
+        .filter(|n| n.about == *copy && n.kind == "moved")
+        .filter(|n| n.id == accepted.id || n.answered() == Some("accept"))
+        .collect();
+    // Each is followed once at most.
+    for _ in &moves {
+        let Some(next) = moves.iter().find(|n| n.old_sign.as_ref() == Some(&listed)) else { break };
+        let Some(sign) = next.sign_public.clone() else { break };
+        sql(conn.execute(
+            "UPDATE link_copy SET sign_public = ?2, receive_public = ?3, moved_at = ?4
+             WHERE copy_id = ?1",
+            params![copy, sign, next.receive_public, next.at],
+        ))?;
+        listed = sign;
     }
     Ok(())
 }

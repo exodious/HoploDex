@@ -38,7 +38,16 @@ trigger that writes them. Recording uses temporary triggers that
 - **Every write finishes a removal's re-issue** that an unavailable folder or a
   full disk stopped.
 - **Choosing to delete a policy over newly scheduled records unschedules them.**
-  Choosing to keep a deleted thing also sends what points at it again.
+  Choosing to keep a deleted thing also sends what points at it again; a copy
+  that chose nothing sends only what belongs to it.
+- **Applying saves in an order the save rules allow.** Deleted policies go
+  first; a location name or nickname being given up is set aside before any
+  save; a refused save is tried again while any other goes through; records
+  being remounted all come off before any goes on.
+- **A new copy keeps the moves its maker accepted**, so what was signed before
+  one still verifies.
+- **Moves accepted out of order** never take a copy's keys back: the listed keys
+  only follow accepted moves forward.
 - **A new copy or an unlinking that fails is taken back.** A new copy the others
   were already told of is removed instead.
 - **Working databases** are built beside the collection as

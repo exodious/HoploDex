@@ -275,8 +275,9 @@ fn save_location(
     Ok(())
 }
 
-/// Puts an item where the source has it mounted.
-fn mount(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Result<()> {
+/// Puts an item where the source has it mounted, or with `off` only takes it
+/// off what it is on.
+fn mount(conn: &Connection, source: &Connection, kind: &str, uid: &str, off: bool) -> Result<()> {
     let id = here(conn, kind, uid)?;
     let theirs = values::host(source, kind, here(source, kind, uid)?)?;
     let host = match &theirs {
@@ -286,6 +287,7 @@ fn mount(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Resul
         },
         None => None,
     };
+    let host = host.filter(|_| !off);
     let status: String = sql(conn.query_row(
         &format!("SELECT status FROM {} WHERE id = ?1", values::table(kind)),
         [id],
@@ -394,17 +396,15 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
             return Ok(false);
         }
         let Some(id) = values::id_of(conn, &item.kind, &item.uid)? else { return Ok(false) };
-        // Chosen over what was scheduled on it here since: that is unscheduled.
-        let unschedule = (item.status == Some(super::Status::Conflict))
-            .then_some(ScheduledFirearmsAction::Unschedule { confirm_unschedule: Some(true) });
+        // What is still scheduled on a policy is moved by the saves below, or
+        // was chosen over: it is unscheduled.
+        let unschedule = ScheduledFirearmsAction::Unschedule { confirm_unschedule: Some(true) };
         let result = match item.kind.as_str() {
             "firearm" => firearms::ops::delete_firearm(conn, id, true).map(drop),
             "accessory" => accessories::ops::delete_accessory(conn, id, true).map(drop),
             "photo" => photos::ops::delete_photo(conn, id, true).map(drop),
             "document" => documents::ops::delete_document(conn, id, true).map(drop),
-            "policy" => {
-                insurance::ops::delete_policy(conn, id, true, unschedule.as_ref()).map(drop)
-            }
+            "policy" => insurance::ops::delete_policy(conn, id, true, Some(&unschedule)).map(drop),
             _ => locations::delete_storage_location(conn, id, None).map(drop),
         };
         named(result, conn, &item.kind, &item.uid)?;
@@ -417,21 +417,27 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         deleted |= delete(item, &is_attachment)?;
     }
 
+    for item in acts(Act::Delete) {
+        deleted |= delete(item, &|kind| kind == "policy")?;
+    }
+    let renamed = groups.values().flatten().copied();
+    for item in acts(Act::Delete).filter(|i| i.kind == "location").chain(renamed) {
+        let aside = match (item.kind.as_str(), item.group.as_str()) {
+            _ if item.act == Act::Delete => "name = name || char(1)",
+            ("location" | "policy", "name") => "name = name || char(1)",
+            ("firearm", "nickname") => "nickname = NULL",
+            _ => continue,
+        };
+        let table = values::table(&item.kind);
+        sql(conn.execute(&format!("UPDATE {table} SET {aside} WHERE uid = ?1"), [&item.uid]))?;
+    }
+
     // Places, then policies, then records: each may point at the one before.
     for kind in ["location", "policy", "firearm", "accessory"] {
-        for item in acts(Act::Add).filter(|i| i.kind == kind) {
-            if values::id_of(conn, kind, &item.uid)?.is_some() {
-                continue;
-            }
-            let source = sources[item.source];
-            let result = match kind {
-                "location" => save_location(conn, sources, &item.uid, Some(item), &[]),
-                "policy" => here(source, kind, &item.uid)
-                    .and_then(|from| restore_policy(conn, source, from, false, false).map(drop)),
-                _ => add_record(conn, source, kind, &item.uid),
-            };
-            named(result, source, kind, &item.uid)?;
-        }
+        let mut waiting: Vec<(&str, Option<&Item>, Vec<&Item>)> = acts(Act::Add)
+            .filter(|i| i.kind == kind)
+            .map(|i| (i.uid.as_str(), Some(i), Vec::new()))
+            .collect();
         for ((_, uid), items) in groups.iter().filter(|((k, _), _)| *k == kind) {
             let saved: Vec<&Item> = items
                 .iter()
@@ -440,15 +446,51 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
                     !matches!(i.group.as_str(), "mount" | "mainPhoto" | "dispositionHistory")
                 })
                 .collect();
-            if saved.is_empty() {
-                continue;
+            if !saved.is_empty() {
+                waiting.push((uid, None, saved));
             }
-            let result = match kind {
-                "location" => save_location(conn, sources, uid, None, &saved),
-                "policy" => change_policy(conn, sources, uid, &saved),
-                _ => change_record(conn, sources, kind, uid, &saved),
-            };
-            named(result, conn, kind, uid)?;
+        }
+        while !waiting.is_empty() {
+            let tried = waiting.len();
+            let mut refused = Vec::new();
+            let mut first = None;
+            for save in waiting {
+                let (uid, add, saved) = &save;
+                let result = mounts::atomically(conn, || match add {
+                    Some(item) => {
+                        if values::id_of(conn, kind, uid)?.is_some() {
+                            return Ok(());
+                        }
+                        let source = sources[item.source];
+                        let result = match kind {
+                            "location" => save_location(conn, sources, uid, Some(item), &[]),
+                            "policy" => here(source, kind, uid).and_then(|from| {
+                                restore_policy(conn, source, from, false, false).map(drop)
+                            }),
+                            _ => add_record(conn, source, kind, uid),
+                        };
+                        named(result, source, kind, uid)
+                    }
+                    None => {
+                        let result = match kind {
+                            "location" => save_location(conn, sources, uid, None, saved),
+                            "policy" => change_policy(conn, sources, uid, saved),
+                            _ => change_record(conn, sources, kind, uid, saved),
+                        };
+                        named(result, conn, kind, uid)
+                    }
+                });
+                if let Err(err) = result {
+                    first.get_or_insert(err);
+                    refused.push(save);
+                }
+            }
+            if let Some(err) = first
+                && refused.len() == tried
+            {
+                return Err(err);
+            }
+            waiting = refused;
         }
     }
 
@@ -457,15 +499,18 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         found.extend(groups.values().flatten().copied().filter(|i| i.group == group));
         found
     };
-    for item in records("mount") {
-        let source = sources[item.source];
-        // An added record that isn't mounted there has nothing to say.
-        if item.act == Act::Add
-            && values::host(source, &item.kind, here(source, &item.kind, &item.uid)?)?.is_none()
-        {
-            continue;
+    for off in [true, false] {
+        for item in records("mount") {
+            let source = sources[item.source];
+            // An added record that isn't mounted there has nothing to say.
+            if item.act == Act::Add
+                && values::host(source, &item.kind, here(source, &item.kind, &item.uid)?)?.is_none()
+            {
+                continue;
+            }
+            let result = mount(conn, source, &item.kind, &item.uid, off);
+            named(result, conn, &item.kind, &item.uid)?;
         }
-        named(mount(conn, source, &item.kind, &item.uid), conn, &item.kind, &item.uid)?;
     }
     let mut photographed = BTreeSet::new();
     for item in acts(Act::Add).filter(|i| is_attachment(&i.kind)) {
@@ -497,9 +542,6 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
         history(conn, sources[item.source], &item.kind, &item.uid)?;
     }
     for item in acts(Act::Delete) {
-        deleted |= delete(item, &|kind| kind == "policy")?;
-    }
-    for item in acts(Act::Delete) {
         deleted |= delete(item, &|kind| kind == "location")?;
     }
     Ok(deleted)
@@ -523,9 +565,6 @@ pub fn mark_own(conn: &Connection, me: &Me, kind: &str, uid: &str, group: &str) 
 /// The other copy has less of a record than this one: send it what belongs to
 /// it.
 fn mark_belongings(conn: &Connection, me: &Me, kind: &str, uid: &str) -> Result<()> {
-    for (pointing_kind, pointing, group) in values::pointing_at(conn, kind, uid)? {
-        mark_own(conn, me, &pointing_kind, &pointing, &group)?;
-    }
     if !matches!(kind, "firearm" | "accessory" | "policy") {
         return Ok(());
     }
@@ -563,6 +602,9 @@ fn keep_mine(conn: &Connection, me: &Me, item: &Item) -> Result<()> {
     }
     if matches!(item.group.as_str(), "added" | "deleted") {
         mark_own(conn, me, kind, uid, "added")?;
+        for (pointing_kind, pointing, group) in values::pointing_at(conn, kind, uid)? {
+            mark_own(conn, me, &pointing_kind, &pointing, &group)?;
+        }
         return mark_belongings(conn, me, kind, uid);
     }
     mark_own(conn, me, kind, uid, &item.group)

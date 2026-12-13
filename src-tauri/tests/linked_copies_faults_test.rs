@@ -464,3 +464,264 @@ fn a_left_over_working_database_is_deleted_at_the_next_write() {
     }
     assert!(other.exists());
 }
+
+// --- Order of saving --------------------------------------------------------------
+
+/// What A did since the two agreed is what B ends with, however it arrives.
+fn arrives_whole(folder: &Folder, a: &Node, b: &Node) {
+    write(a, folder);
+    let found = compare(b, folder);
+    apply(b, folder, &choose_conflicts(&found, Choice::Theirs));
+    assert_same(a, b);
+}
+
+fn add_location(node: &Node, name: &str) -> String {
+    let input = StorageLocationInput { name: name.into(), notes: None };
+    let id = locations::create_storage_location(node.conn(), &input).unwrap().id;
+    text(node.conn(), &format!("SELECT uid FROM storage_locations WHERE id = {id}"))
+}
+
+fn add_policy(node: &Node, name: &str, start: &str, end: &str) -> String {
+    let input = support::policy(name, start, end, Some(1000));
+    let id = insurance::create_policy(node.conn(), &input).unwrap().id;
+    text(node.conn(), &format!("SELECT uid FROM insurance_policies WHERE id = {id}"))
+}
+
+// 041 FR-017: a renewed, replaced or re-created policy applies.
+#[test]
+fn a_policy_that_made_room_for_another_applies() {
+    for way in ["ended early", "deleted", "renamed"] {
+        let (folder, a, b, _) = linked_pair();
+        let old = add_policy(&a, "Home", "2026-01-01", "2027-01-01");
+        settle(&[&a, &b], &folder);
+        let new_name = match way {
+            "ended early" => {
+                a.run("UPDATE insurance_policies SET effective_end_date = '2026-06-01'");
+                "Renewal"
+            }
+            "deleted" => {
+                let id = id_of(a.conn(), "insurance_policies", &old);
+                insurance::delete_policy(a.conn(), id, true, None).unwrap();
+                "Home"
+            }
+            _ => {
+                a.run(
+                    "UPDATE insurance_policies
+                     SET name = 'Old', effective_end_date = '2026-06-01'",
+                );
+                "Home"
+            }
+        };
+        add_policy(&a, new_name, "2026-06-01", "2027-06-01");
+        arrives_whole(&folder, &a, &b);
+    }
+}
+
+// 041 FR-017: names passed from one location to another arrive as they are.
+#[test]
+fn location_names_passed_on_apply() {
+    for way in ["renamed", "deleted", "swapped"] {
+        let (folder, a, b, _) = linked_pair();
+        let home = add_location(&a, "Home");
+        let shed = add_location(&a, "Shed");
+        settle(&[&a, &b], &folder);
+        let rename = |uid: &str, name: &str| {
+            a.run(&format!("UPDATE storage_locations SET name = '{name}' WHERE uid = '{uid}'"));
+        };
+        match way {
+            "renamed" => {
+                rename(&home, "Old home");
+                add_location(&a, "Home");
+            }
+            "deleted" => {
+                let id = id_of(a.conn(), "storage_locations", &home);
+                locations::delete_storage_location(a.conn(), id, None).unwrap();
+                add_location(&a, "Home");
+            }
+            _ => {
+                rename(&home, "Between");
+                rename(&shed, "Home");
+                rename(&home, "Shed");
+            }
+        }
+        arrives_whole(&folder, &a, &b);
+    }
+}
+
+// 041 FR-017: a serial number or nickname given up is free for the next record,
+// new or not.
+#[test]
+fn serials_and_nicknames_passed_on_apply() {
+    let (folder, a, b, first) = linked_pair();
+    let mut guns = vec![first];
+    for n in 2..=8 {
+        let input = support::firearm("Colt", "Model", &format!("A{n}"));
+        let id = firearms::create_firearm(a.conn(), &input, false, None).unwrap().id;
+        guns.push(text(a.conn(), &format!("SELECT uid FROM firearms WHERE id = {id}")));
+    }
+    for (n, uid) in guns.iter().enumerate() {
+        a.run(&format!("UPDATE firearms SET nickname = 'N{n}' WHERE uid = '{uid}'"));
+    }
+    settle(&[&a, &b], &folder);
+    // Each takes the serial number and nickname of the one before it.
+    for (n, uid) in guns.iter().enumerate().rev() {
+        a.run(&format!(
+            "UPDATE firearms SET nickname = NULL, serial_number = 'A{}' WHERE uid = '{uid}';
+             UPDATE firearms SET nickname = 'N{}' WHERE uid = '{uid}'",
+            n + 2,
+            n + 1
+        ));
+    }
+    let mut input = support::firearm("Colt", "Model", "A1");
+    input.nickname = Some("N0".into());
+    firearms::create_firearm(a.conn(), &input, false, None).unwrap();
+    arrives_whole(&folder, &a, &b);
+}
+
+// 041 FR-017: mounts turned the other way round apply.
+#[test]
+fn reversed_mounts_apply() {
+    let (folder, a, b, _) = linked_pair();
+    // Several pairs, since the order they are saved in is by identifier.
+    let pairs: Vec<[i64; 2]> = (0..8)
+        .map(|n| {
+            [0, 1].map(|half| {
+                let input = support::accessory("Maker", &format!("M{n}-{half}"));
+                accessories::create_accessory(a.conn(), &input, None).unwrap().id
+            })
+        })
+        .collect();
+    let mount = |item: i64, host: Option<i64>| {
+        let input = MountRecordInput {
+            item: RecordRef::Accessory(item),
+            host: host.map(RecordRef::Accessory),
+        };
+        mounts::mount_record(a.conn(), &input).unwrap();
+    };
+    for [x, y] in &pairs {
+        mount(*x, Some(*y));
+    }
+    settle(&[&a, &b], &folder);
+    for [x, y] in &pairs {
+        mount(*x, None);
+        mount(*y, Some(*x));
+    }
+    arrives_whole(&folder, &a, &b);
+}
+
+// 041 FR-018: a copy that chose nothing doesn't send again what points at a
+// record another copy kept.
+#[test]
+fn only_the_copy_that_chose_to_keep_sends_pointers_again() {
+    let (folder, a, b, c, first) = linked_trio();
+    let second = add_firearm_numbered(&a, "A2");
+    let safe = add_location(&a, "Safe");
+    let attic = add_location(&a, "Attic");
+    settle(&[&a, &b, &c], &folder);
+    let store = |node: &Node, firearm: &str, place: &str| {
+        let place = id_of(node.conn(), "storage_locations", place);
+        locations::move_to_storage_location(
+            node.conn(),
+            &[firearm_ref(node, firearm)],
+            Some(place),
+        )
+        .unwrap();
+    };
+    let id = id_of(a.conn(), "storage_locations", &safe);
+    locations::delete_storage_location(a.conn(), id, None).unwrap();
+    write(&a, &folder);
+    store(&b, &first, &safe);
+    let found = compare(&b, &folder);
+    apply(&b, &folder, &choose_conflicts(&found, Choice::Mine));
+    write(&b, &folder);
+
+    store(&c, &second, &safe);
+    write(&c, &folder);
+    let found = compare(&c, &folder);
+    apply(&c, &folder, &choose_conflicts(&found, Choice::Theirs));
+    let found = compare(&b, &folder);
+    apply(&b, &folder, &choose_conflicts(&found, Choice::Theirs));
+    store(&b, &second, &attic);
+    write(&c, &folder);
+    assert!(change(&compare(&b, &folder), &second, "storageLocation").is_none());
+}
+
+fn add_firearm_numbered(node: &Node, serial: &str) -> String {
+    let input = support::firearm("Colt", "Model", serial);
+    let id = firearms::create_firearm(node.conn(), &input, false, None).unwrap().id;
+    text(node.conn(), &format!("SELECT uid FROM firearms WHERE id = {id}"))
+}
+
+// --- Moves ------------------------------------------------------------------------
+
+/// The copy at `node`, moved to computer `n`.
+fn moved_to(node: &mut Node, n: u8) -> Node {
+    node.close();
+    let mut moved = Node::file_at(&node.path, n);
+    link::move_here(&moved.path, &support::passphrase(), &moved.machine).unwrap();
+    moved.open();
+    moved
+}
+
+// 041 FR-007, FR-027: a copy made after a move still takes what was written
+// before it.
+#[test]
+fn a_new_copy_knows_the_moves_its_maker_accepted() {
+    let (folder, a, mut b, gun) = linked_pair();
+    set_notes(&b, &gun, "before the move");
+    let waiting = only(write(&b, &folder));
+    let moved = moved_to(&mut b, 3);
+    set_notes(&moved, &gun, "after the move");
+    write(&moved, &folder);
+    compare(&a, &folder);
+    accept_all(&a, &folder);
+    let c = a.make_copy(&folder, 4, "Otter desktop");
+    assert_eq!(refused(&c, &folder, &waiting), None);
+    settle(&[&a, &moved, &c], &folder);
+    assert_same(&moved, &c);
+}
+
+// 041 FR-007, FR-030: two moves accepted newest first leave the newest keys.
+#[test]
+fn moves_accepted_out_of_order_keep_the_newest_keys() {
+    let (folder, a, mut b, gun) = linked_pair();
+    let id = b.id();
+    let mut once = moved_to(&mut b, 3);
+    set_notes(&once, &gun, "once");
+    write(&once, &folder);
+    let twice = moved_to(&mut once, 4);
+    set_notes(&twice, &gun, "twice");
+    write(&twice, &folder);
+    compare(&a, &folder);
+
+    let newest = public_of(&twice.sign_secret());
+    let notice = |comparison: &str| {
+        text(
+            a.conn(),
+            &format!(
+                "SELECT id FROM link_notice WHERE kind = 'moved' AND sign_public {comparison} x'{}'",
+                hex(&newest)
+            ),
+        )
+    };
+    for notice_id in [notice("="), notice("<>")] {
+        link::answer(a.conn(), folder.path(), &notice_id, link::Answer::Accept).unwrap();
+    }
+    let listed =
+        blob(a.conn(), &format!("SELECT sign_public FROM link_copy WHERE copy_id = '{id}'"));
+    assert_eq!(listed, newest);
+}
+
+// 041 FR-006: the refusal says to make a linked copy, and doesn't offer a move.
+#[test]
+fn a_copy_of_another_computer_says_to_make_one_for_this() {
+    let (_folder, _a, mut b, _) = linked_pair();
+    b.close();
+    let refusal =
+        hoplodex_lib::db::open_database(&b.path, &support::passphrase(), &computer(3), false)
+            .map(drop)
+            .unwrap_err();
+    let shown = hoplodex_lib::commands::CommandError::from(refusal);
+    assert_eq!(shown.code, "DATABASE_LINKED_ELSEWHERE");
+    assert!(shown.message.ends_with("Make a linked copy for this computer instead."));
+}

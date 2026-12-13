@@ -748,8 +748,8 @@ impl From<OpenError> for CommandError {
             }
             OpenError::LinkedElsewhere => Self::new(
                 "DATABASE_LINKED_ELSEWHERE",
-                "This is a linked copy that belongs to another computer. Open it there, or move \
-                 it here.",
+                "This is a linked copy that belongs to another computer. Make a linked copy for \
+                 this computer instead.",
             ),
             OpenError::Damaged => Self::database_damaged(false),
             OpenError::Internal(err) => Self::from_db(err),
