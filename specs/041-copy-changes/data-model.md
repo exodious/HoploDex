@@ -1,0 +1,73 @@
+# Data model: linked copies
+
+The bytes of a changes file and what each table holds, in a collection and in a
+file, are set out in [spec.md](./spec.md#changes-file-layout). This file records
+what was settled while building that the spec leaves open.
+
+## Migration `0015_linked_copies.sql`
+
+Nine tables, all empty until a collection is linked: `link_change` (`WITHOUT
+ROWID`, one row per changed thing and field group), `link_applied`, `link_copy`,
+`link_notice`, `link_fingerprint`, `link_self`, `link_file`. The schema has no
+trigger that writes them. Recording uses temporary triggers that
+`services/link/record.rs` creates each time a linked collection is opened.
+
+## Choices made in building
+
+- **`link_file` holds two things beside waiting files' keys.** Its row
+  `(writer = this copy, number = 0)` keeps the receiving key just replaced, until
+  every copy has applied a file that carried the new one. Its rows with another
+  copy as `writer` are files applied here and not yet confirmed to their writer.
+- **A main photo travels as `link_change.ref`.** `thumbnail_photo_id` is a row
+  number, so a file carries it as `NULL`.
+- **Files of different writers that don't wait for one another** are applied in
+  order of the files' modification times.
+- **A notice is passed on once**, and not at all when another copy's waiting file
+  already carries it. `link_notice.answer` ends in ` sent:<number>` once passed
+  on.
+- **The last file of a leaving copy carries no records** (FR-025), so what it had
+  not yet written is not sent. A screen that wants it sent writes first, then
+  unlinks.
+- **A trial run keeps what is here for a conflict with no choice**, so it can run
+  before every conflict is answered.
+
+## Numbering check
+
+`Problem::Numbering` (FR-023) is raised for a file that repeats an applied number
+under another id, or skips past one. A copy put back from an old backup moves
+its next number past what the others' waiting files say they applied, so it is
+reported and what it saves still arrives. When no such file is in the folder, an
+older number is not told apart from a file already applied; the fingerprint check
+(FR-022) then reports the mismatch, and the whole-copy compare (FR-024) recovers.
+
+## Errors
+
+| Code | When |
+|---|---|
+| `DATABASE_LINKED_ELSEWHERE` | opening a linked copy of another installation |
+| `LINK_NOT_LINKED` | the collection has no linked copies |
+| `LINK_NOTICE_UNANSWERED` | a report waits for an answer |
+| `LINK_CHOICE_NEEDED` | a conflict has no choice |
+| `LINK_TAMPERING` | accepting keys that were replaced twice |
+| `LINK_COPY_EXISTS` | a file is already where the new copy would go |
+| `LINK_COPY_UNREADABLE` | the other copy's file can't be opened |
+| `LINK_FOLDER_UNAVAILABLE` | the exchange folder can't be read or written |
+| `LINK_DAMAGED` | something the link holds can't be read |
+
+## Performance at 10,000 items
+
+Measured in the Linux dev container, release build
+(`exchanging_stays_within_the_budgets_at_10k_records`):
+
+| Step | Time |
+|---|---|
+| Bulk edit of 5,000 records while linked | 0.58 s |
+| Writing 100 changed records | 0.20 s |
+| Comparing | 0.09 s |
+| Applying (trial run) | 0.38 s |
+| Fingerprinting | 0.20 s |
+
+Applying 10,000 changed records at once takes about 19 s, about 6 s of it
+recording; it is long-running work like an import, so a screen shows progress. A
+bulk edit of all 10,000 records takes about 1.0 s on this data with or without
+linking.

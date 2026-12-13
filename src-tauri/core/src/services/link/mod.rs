@@ -424,6 +424,7 @@ fn link_up(conn: &Connection, machine: &MachineIdentity, name: &str) -> Result<M
 fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBuf>> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     require_answered(conn, me)?;
+    pass_applied_numbers(conn, me, &reading)?;
     write::sweep(folder, me)?;
     let found = write::headers(folder, me)?;
     write::adopt(conn, me, &found)?;
@@ -432,6 +433,16 @@ fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBu
     let mut written = write::supplements(conn, me, folder, &reading, &found)?;
     written.extend(write::changes(conn, me, folder, &reading, true)?);
     Ok(written)
+}
+
+/// A copy put back from an old backup moves past the numbers the others have
+/// already had from it, or they would take its next file for one applied
+/// before (FR-023). Their confirmations say how far they got.
+fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> Result<()> {
+    let had = reading.files.iter().filter_map(|f| f.payload.applied.get(&me.copy).copied()).max();
+    let had = had.unwrap_or(0) as i64;
+    sql(conn.execute("UPDATE link_self SET next_number = max(next_number, ?1 + 1)", [had]))?;
+    Ok(())
 }
 
 /// Writes a changes file when there is something to say: changes, notices, new
