@@ -60,9 +60,14 @@ pub const RECORD_TABLES: [(&str, &str); 4] = [
 /// An upsert, not `OR REPLACE`: an outer statement's conflict clause would
 /// override that. (`WHERE true` is SQLite's syntax for an upsert after SELECT.)
 fn mark(kind: &str, uid: &str, group: &str) -> String {
+    mark_each(kind, uid, group, "")
+}
+
+/// [`mark`] for each row `join` adds.
+fn mark_each(kind: &str, uid: &str, group: &str, join: &str) -> String {
     format!(
         "INSERT INTO link_change (kind, uid, field_group, copy_id)
-             SELECT {kind}, {uid}, {group}, copy_id FROM link_self WHERE true
+             SELECT {kind}, {uid}, {group}, copy_id FROM link_self {join} WHERE true
              ON CONFLICT (kind, uid, field_group)
              DO UPDATE SET copy_id = excluded.copy_id, number = NULL, ref = NULL;"
     )
@@ -101,6 +106,22 @@ fn triggers() -> Vec<(String, String)> {
                 mark(&kind, "NEW.uid", &format!("'{group}'")),
             );
         }
+    }
+
+    // The cascade takes what is mounted on a deleted host after the host is
+    // gone, so it is recorded before.
+    for (table, host) in [("firearms", "firearm"), ("accessories", "accessory")] {
+        add(
+            format!("{table}_unmounts"),
+            format!("BEFORE DELETE ON main.{table}"),
+            mark_each(
+                "iif(m.item_firearm_id IS NOT NULL, 'firearm', 'accessory')",
+                "coalesce((SELECT uid FROM firearms WHERE id = m.item_firearm_id), \
+                 (SELECT uid FROM accessories WHERE id = m.item_accessory_id))",
+                "'mount'",
+                &format!("JOIN mounts m ON m.host_{host}_id = OLD.id"),
+            ),
+        );
     }
 
     // What hangs off a record is recorded only while the record is there: a

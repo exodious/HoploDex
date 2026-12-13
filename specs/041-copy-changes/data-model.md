@@ -37,7 +37,10 @@ trigger that writes them. Recording uses temporary triggers that
   write is given.
 - **Every write finishes a removal's re-issue** that an unavailable folder or a
   full disk stopped.
-- **A pointer is never emptied without a choice.** A location, mount host or
+- **A pointer is never emptied without a choice.** A change that would point
+  at a new thing not taken is not taken either: what is here stays and is sent
+  back. Something new that pointed there arrives without it. A location, mount
+  host or
   policy that the waiting files point at and that is not here, or that they also
   delete, is listed as a conflict. Left deleted, the pointing field group is
   marked here, so the others get the empty value. A file holds a mounted item's

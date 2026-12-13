@@ -544,6 +544,31 @@ pub fn perform(conn: &Connection, sources: &[&Connection], items: &[&Item]) -> R
     Ok(deleted)
 }
 
+/// The keys of the changes to what is here that would point it at something
+/// new and not taken: they aren't taken either (041 FR-019).
+pub fn pointing_at_declined(
+    conn: &Connection,
+    sources: &[&Connection],
+    items: &[Item],
+    taken: &dyn Fn(&Item) -> bool,
+) -> Result<BTreeSet<String>> {
+    let declined: BTreeSet<(&str, &str)> = items
+        .iter()
+        .filter(|i| i.act == Act::Add && i.status == Some(super::Status::Change) && !taken(i))
+        .map(|i| (i.kind.as_str(), i.uid.as_str()))
+        .collect();
+    let mut keys = BTreeSet::new();
+    for item in items.iter().filter(|i| i.act == Act::Group) {
+        let targets = brought(sources[item.source], items, item)?;
+        if targets.iter().any(|(kind, uid, _)| declined.contains(&(kind.as_str(), uid.as_str())))
+            && exists(conn, &item.kind, &item.uid)?
+        {
+            keys.insert(item.key());
+        }
+    }
+    Ok(keys)
+}
+
 // -- Marks ---------------------------------------------------------------------
 
 /// Marks a change of this copy's own, still to send.

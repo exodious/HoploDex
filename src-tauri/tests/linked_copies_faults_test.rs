@@ -900,3 +900,134 @@ fn a_failed_first_opening_is_not_reported_as_damage() {
     drop(stop);
     open().unwrap();
 }
+
+// --- Pointing at something new and not taken -------------------------------------
+
+/// Where the gun is kept, its policy and amount, what the light is mounted on,
+/// and where the unscheduled coverage applies, by name.
+fn where_things_point(node: &Node) -> String {
+    text(
+        node.conn(),
+        "SELECT concat_ws('|',
+             (SELECT l.name FROM firearms f
+              JOIN storage_locations l ON l.id = f.storage_location_id),
+             (SELECT p.name FROM firearms f
+              JOIN insurance_policies p ON p.id = f.insurance_policy_id),
+             (SELECT scheduled_coverage_amount FROM firearms),
+             (SELECT a.model FROM mounts m JOIN accessories a ON a.id = m.host_accessory_id),
+             (SELECT group_concat(l.name) FROM insurance_policy_storage_locations s
+              JOIN storage_locations l ON l.id = s.storage_location_id))",
+    )
+}
+
+/// A and B agree on where everything points; then B points it all at things new
+/// to A.
+fn pointed_at_new_things() -> (Folder, Node, Node, String) {
+    let (folder, a, b, gun) = linked_pair();
+    let safe = add_location(&a, "Safe");
+    let policy = |node: &Node, name: &str| {
+        let input = support::policy(name, "2026-01-01", "2027-01-01", None);
+        insurance::create_policy(node.conn(), &input).unwrap().id
+    };
+    let old = policy(&a, "Old");
+    let firearm = id_of(a.conn(), "firearms", &gun);
+    insurance::assign_firearm_coverage(a.conn(), firearm, Some(old), Some(100)).unwrap();
+    locations::move_to_storage_location(
+        a.conn(),
+        &[firearm_ref(&a, &gun)],
+        Some(id_of(a.conn(), "storage_locations", &safe)),
+    )
+    .unwrap();
+    let (riser, _) = add_accessory(&a, "Riser");
+    let (_, light) = add_accessory(&a, "Light");
+    mount_on(&a, &light, RecordRef::Accessory(riser));
+    let mut cover = support::policy("Cover", "2026-01-01", "2027-01-01", Some(1000));
+    cover.covers_every_storage_location = Some(false);
+    cover.storage_location_ids = vec![id_of(a.conn(), "storage_locations", &safe)];
+    let cover_id = insurance::create_policy(a.conn(), &cover).unwrap().id;
+    let cover_uid =
+        text(a.conn(), &format!("SELECT uid FROM insurance_policies WHERE id = {cover_id}"));
+    settle(&[&a, &b], &folder);
+
+    let attic = add_location(&b, "Attic");
+    let attic = id_of(b.conn(), "storage_locations", &attic);
+    let new = policy(&b, "New");
+    let firearm = id_of(b.conn(), "firearms", &gun);
+    insurance::assign_firearm_coverage(b.conn(), firearm, Some(new), Some(500)).unwrap();
+    locations::move_to_storage_location(b.conn(), &[firearm_ref(&b, &gun)], Some(attic)).unwrap();
+    let (rail, _) = add_accessory(&b, "Rail");
+    mount_on(&b, &light, RecordRef::Accessory(rail));
+    cover.storage_location_ids = vec![attic];
+    let cover_id = id_of(b.conn(), "insurance_policies", &cover_uid);
+    insurance::update_policy(b.conn(), cover_id, &cover).unwrap();
+    (folder, a, b, gun)
+}
+
+const AS_AGREED: &str = "Safe|Old|100|Riser|Safe";
+
+// 041 FR-019: not taking something new keeps what pointed elsewhere as it was,
+// and the other copy gets that back.
+#[test]
+fn a_new_thing_not_taken_leaves_what_points_as_it_was() {
+    let (folder, a, b, _) = pointed_at_new_things();
+    write(&b, &folder);
+    let found = compare(&a, &folder);
+    let choices = found
+        .changes
+        .iter()
+        .filter(|c| c.field_group == "added")
+        .map(|c| (c.key.clone(), Choice::Mine))
+        .collect();
+    apply(&a, &folder, &choices);
+    assert_eq!(where_things_point(&a), AS_AGREED);
+    write(&a, &folder);
+    settle(&[&a, &b], &folder);
+    assert_same(&a, &b);
+    assert_eq!(where_things_point(&b), AS_AGREED);
+}
+
+// 041 FR-019, FR-024: the same taking from the other copy's collection.
+#[test]
+fn a_new_thing_not_taken_from_a_copy_leaves_what_points_as_it_was() {
+    let (folder, a, b, gun) = pointed_at_new_things();
+    let found = link::compare_copy(a.conn(), &b.path, &support::passphrase()).unwrap();
+    let choices = found
+        .changes
+        .iter()
+        .filter(|c| c.field_group != "added")
+        .map(|c| (c.key.clone(), Choice::Theirs))
+        .collect();
+    link::apply_copy(a.conn(), &b.path, &support::passphrase(), &choices).unwrap();
+    assert_eq!(where_things_point(&a), AS_AGREED);
+    write(&a, &folder);
+    let told = compare(&b, &folder);
+    for group in ["storageLocation", "coverage"] {
+        assert!(change(&told, &gun, group).is_some(), "{group}");
+    }
+}
+
+// --- A deleted mount host --------------------------------------------------------
+
+// 041 FR-009, FR-018: what was mounted on a host since deleted no longer points
+// at it, so the delete asks nothing.
+#[test]
+fn a_deleted_host_is_no_longer_pointed_at() {
+    for new in [false, true] {
+        let (folder, a, b, _) = linked_pair();
+        let (_, riser) = add_accessory(&a, "Riser");
+        let (_, light) = add_accessory(&a, "Light");
+        settle(&[&a, &b], &folder);
+        let host = if new { add_accessory(&b, "Rail").1 } else { riser };
+        let id = id_of(b.conn(), "accessories", &host);
+        mount_on(&b, &light, RecordRef::Accessory(id));
+        write(&b, &folder);
+        accessories::delete_accessory(b.conn(), id, true).unwrap();
+        write(&b, &folder);
+        let found = compare(&a, &folder);
+        assert!(change(&found, &host, "added").is_none());
+        let deleted = change(&found, &host, "deleted").map(|c| c.status);
+        assert_eq!(deleted, (!new).then_some(Status::Change));
+        settle(&[&a, &b], &folder);
+        assert_same(&a, &b);
+    }
+}

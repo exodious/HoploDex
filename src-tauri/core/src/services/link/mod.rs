@@ -724,9 +724,11 @@ fn apply_waiting(
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
         require_choices(&items, choices)?;
         let sources: Vec<&Connection> = reading.files.iter().map(|f| &f.payload.conn).collect();
-        let chosen: Vec<&Item> = items.iter().filter(|i| taken(i, choices)).collect();
+        let kept = apply::pointing_at_declined(conn, &sources, &items, &|i| taken(i, choices))?;
+        let take = |i: &Item| taken(i, choices) && !kept.contains(&i.key());
+        let chosen: Vec<&Item> = items.iter().filter(|i| take(i)).collect();
         let deleted = apply::perform(conn, &sources, &chosen)?;
-        apply::mark(conn, &me, &reading.files, &items, &|i| taken(i, choices))?;
+        apply::mark(conn, &me, &reading.files, &items, &take)?;
         note_applied(conn, &me, &reading)?;
         if keep {
             testing::check(Step::BeforeApplyCommit)?;
@@ -1103,8 +1105,16 @@ pub fn apply_copy(
     let (other, _file) = open_other(conn, other_path, passphrase)?;
     within(conn, true, || {
         let items = differences(conn, &other)?;
+        let theirs = |i: &Item| choices.get(&i.key()) == Some(&Choice::Theirs);
+        let kept = apply::pointing_at_declined(conn, &[&other], &items, &theirs)?;
         let chosen: Vec<&Item> =
-            items.iter().filter(|i| choices.get(&i.key()) == Some(&Choice::Theirs)).collect();
-        apply::perform(conn, &[&other], &chosen).map(drop)
+            items.iter().filter(|i| theirs(i) && !kept.contains(&i.key())).collect();
+        apply::perform(conn, &[&other], &chosen)?;
+        if let Some(me) = state::me(conn)? {
+            for item in items.iter().filter(|i| theirs(i) && kept.contains(&i.key())) {
+                apply::mark_own(conn, &me, &item.kind, &item.uid, &item.group)?;
+            }
+        }
+        Ok(())
     })
 }
