@@ -1093,6 +1093,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Is each file's database keyed with its own random key, locked to each recipient
     and bound to the link, writer, number and file id, so it can't be moved to another file?
     Is any private key, or a waiting file's key, ever in a changes file or a new copy?
+  - A backup of a linked copy holds that copy's keys: is it protected like the database itself,
+    and unlinked when opened as a collection of its own (FR-008)?
   - Is a key replacement taken only when signed by the replaced and the new signing key, once for a set of keys,
     and is a second, different one reported and held (FR-038, FR-039)?
   - Before a copy accepts a new, moved or removed copy, is nothing locked to it, applied from it, written or applied (FR-030, FR-036)?
