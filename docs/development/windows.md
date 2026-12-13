@@ -9,8 +9,8 @@ section, skipping what's already there, so they can be run again:
 ```powershell
 # 1. Once per computer, from an elevated PowerShell; -AutoLogon (test machines) and -GitHubCli optional
 powershell -ExecutionPolicy Bypass -File scripts\windows\setup-system.ps1 -User alice
-# 2. Signed in as that user, from a new PowerShell that isn't elevated;
-#    -ClaudeCode optional
+# 2. Signed in as that user, from a new PowerShell that isn't elevated (with
+#    -AutoLogon, in that user's desktop); -ClaudeCode optional
 powershell -ExecutionPolicy Bypass -File scripts\windows\setup-user.ps1
 ```
 
@@ -119,10 +119,8 @@ What they install, to set it up by hand instead:
   session never locks, blanks or sleeps when idle: display, sleep and
   hibernate timeouts are off, no password on wakeup, no machine
   inactivity limit, and the user's screen saver is off by policy. The
-  user's "Show animations in Windows" is turned on (a bit of
-  `UserPreferencesMask`): Windows Server starts with it off, and WebView2
-  then reports reduced motion, so `databases`' catalog-plate test fails. Both
-  live in the user's own registry, so if they've never signed in, restart (auto-logon signs them in) and run the script again.
+  screen saver policy lives in the user's own registry, so if they've never
+  signed in, restart (auto-logon signs them in) and run the script again.
   Avoid connecting with Remote Desktop as that user before a test run: it
   takes over the console session, which stops drawing once you
   disconnect.
@@ -137,6 +135,11 @@ What they install, to set it up by hand instead:
 - **npm 12:** `npm install --global npm@12`. It lands in `%APPDATA%\npm`,
   and Node's own `npm.cmd` hands off to it, for this account only.
 - **cargo-nextest and cargo-deny:** `cargo install --locked cargo-nextest cargo-deny`.
+- **Windows' animations (auto-logon account only):** "Show animations in
+  Windows" (Settings › Accessibility › Visual effects) is turned on. Windows
+  Server starts with it off, and WebView2 then reports reduced motion, so
+  `databases`' catalog-plate test fails. The script sets it from the user's
+  desktop session; over SSH it only warns.
 
 ## Driving a test machine from Linux, over SSH
 
@@ -200,7 +203,7 @@ grow the window past the bottom of the screen, which Windows allows. So take
 before/after pairs on one platform.
 With Windows' "Show animations in Windows" off (Settings › Accessibility ›
 Visual effects), WebView2 reports reduced motion and `databases`' catalog-plate
-test fails; `setup-system.ps1 -AutoLogon` turns it on.
+test fails; `setup-user.ps1` turns it on for the auto-logon user.
 Windows CI runs the E2E sandboxes on the runner's temp drive (`D:`), so
 `scanRoots` in `document-preview.e2e.ts` no longer scans the `C:` temp folder there.
 A WebDriver screenshot leaves out the PDF surface (a child web view), so where

@@ -18,6 +18,11 @@ It installs, skipping or updating whatever is already there:
   - cargo-nextest and cargo-deny, built from source with --locked.
   - With -ClaudeCode, Claude Code, from its own installer.
 
+On a test machine that signs this account in automatically (setup-system.ps1
+-AutoLogon), it also turns on Windows' animations: with them off, WebView2
+reports reduced motion and the E2E tests of the app's animations fail. Run it
+in that account's desktop, not over SSH.
+
 It checks first that setup-system.ps1 has run: the C++ tools, Git, Node.js
 24 and OPENSSL_DIR.
 
@@ -144,6 +149,38 @@ if ($ClaudeCode) {
         Update-SessionPath
         $claudeBin = Join-Path $env:USERPROFILE '.local\bin'
         if (($env:Path -split ';') -notcontains $claudeBin) { $env:Path = "$claudeBin;$env:Path" }
+    }
+}
+
+# A test machine only, which signs this account in by itself. The setting is
+# the account's own, set from its desktop: one written into its registry before
+# its first desktop sign-in is lost.
+$winlogon = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Winlogon'
+$auto = @{}
+foreach ($name in 'AutoAdminLogon', 'DefaultDomainName', 'DefaultUserName') {
+    $value = $winlogon.PSObject.Properties[$name]
+    $auto[$name] = if ($value) { "$($value.Value)" } else { '' }
+}
+$me = [Security.Principal.WindowsIdentity]::GetCurrent().Name
+if ($auto.AutoAdminLogon -eq '1' -and "$($auto.DefaultDomainName)\$($auto.DefaultUserName)" -eq $me) {
+    Write-Step 'Windows animations'
+    if ((Get-Process -Id $PID).SessionId -eq 0) {
+        Write-Warning ('Animations are NOT set: this session has no desktop (SSH?). ' +
+            "Run this script again in $me's desktop.")
+    } else {
+        Add-Type -Namespace HoploDex -Name Spi -MemberDefinition @'
+[DllImport("user32.dll", SetLastError = true)]
+public static extern bool SystemParametersInfo(uint action, uint param, IntPtr value, uint flags);
+[DllImport("user32.dll", SetLastError = true)]
+public static extern bool SystemParametersInfo(uint action, uint param, ref bool value, uint flags);
+'@
+        # SPI_SETCLIENTAREAANIMATION; SPIF_UPDATEINIFILE saves it to the
+        # profile, SPIF_SENDCHANGE applies it now.
+        [void][HoploDex.Spi]::SystemParametersInfo(0x1043, 0, [IntPtr]1, 3)
+        $on = $false
+        [void][HoploDex.Spi]::SystemParametersInfo(0x1042, 0, [ref]$on, 0)
+        if (-not $on) { throw "Windows' animations are still off." }
+        Write-Host "Windows' animations are on."
     }
 }
 
