@@ -884,8 +884,8 @@ describe("023 US4 - Choose How Old Is Too Old", () => {
     });
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
-    expect(await $("aria/A value is out of date after").getText()).toContain("1 year");
-    await selectOption("A value is out of date after", "2 years");
+    expect(await $("aria/Value out of date after").getText()).toContain("1 year");
+    await selectOption("Value out of date after", "2 years");
     await clickButton("Save");
     await $('[role="dialog"]').waitForExist({ reverse: true });
 

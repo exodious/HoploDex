@@ -34,6 +34,8 @@ The verification date is what the save sends (blank: none), or today from `mark_
 
 These are collection data. Changing them is a change to the collection, as the lock settings are (003 FR-025).
 
+_Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
+
 ## Derived values (never stored)
 
 - **Value cutoff and verification cutoff:** each is `today` less its period in months. chrono clamps Feb 29 to Feb 28 (research.md §5).
