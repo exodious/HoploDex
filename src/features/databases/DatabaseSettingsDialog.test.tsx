@@ -1625,11 +1625,11 @@ describe("DatabaseSettingsDialog: Reviews (023 US4)", () => {
     renderSettings();
     await screen.findByText("There are no backups yet.");
 
-    const value = within(reviews()).getByRole("combobox", { name: "A value is out of date after" });
+    const value = within(reviews()).getByRole("combobox", { name: "Value out of date after" });
     expect(value).toHaveTextContent("1 year");
-    expect(
-      within(reviews()).getByRole("combobox", { name: /^An item is due for a check after/ }),
-    ).toHaveTextContent("1 year");
+    expect(within(reviews()).getByRole("combobox", { name: /^Check due after/ })).toHaveTextContent(
+      "1 year",
+    );
     await user.click(value);
     expect(screen.getAllByRole("option").map((o) => o.textContent)).toEqual([
       "3 months",
@@ -1646,13 +1646,9 @@ describe("DatabaseSettingsDialog: Reviews (023 US4)", () => {
     const props = renderSettings();
     await screen.findByText("There are no backups yet.");
 
-    await user.click(
-      within(reviews()).getByRole("combobox", { name: "A value is out of date after" }),
-    );
+    await user.click(within(reviews()).getByRole("combobox", { name: "Value out of date after" }));
     await user.click(screen.getByRole("option", { name: "2 years" }));
-    await user.click(
-      within(reviews()).getByRole("combobox", { name: /^An item is due for a check after/ }),
-    );
+    await user.click(within(reviews()).getByRole("combobox", { name: /^Check due after/ }));
     await user.click(screen.getByRole("option", { name: "6 months" }));
     expect(within(reviews()).getAllByText("Changed")).toHaveLength(2);
     await user.click(screen.getByRole("button", { name: "Save" }));

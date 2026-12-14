@@ -105,6 +105,8 @@ Once a year the collector checks that everything is in the safe. They filter the
 
 The collector reappraises every two years but checks the safe every six months. In Database settings they set "A value is out of date after" to 2 years and "An item is due for a check after" to 6 months. The Filter menu now reads "Over 2 years ago" under Value updated and "Over 6 months ago" under Last verified, and the Insurance page's line counts values not updated in over 2 years.
 
+_Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
+
 **Why this priority**: The owner's choice: collectors' standards differ.
 
 **Independent Test**: Change each period, and check the Filter menu's wording, which records each filter lists, and the Insurance page's line; reopen the database and check the periods are kept.
@@ -191,6 +193,7 @@ The collector exports their collection, adds appraisal dates in their spreadshee
 **Finding records**
 
 - **FR-013**: Each database MUST keep two periods, set in **Database settings**: "A value is out of date after" and "An item is due for a check after", each one of 3 months, 6 months, 1 year, 2 years, 3 years or 5 years, both 1 year in a new or upgraded database. They are collection settings: they travel with the database, and changing them is a change to the collection, as the lock settings are (003 FR-025).
+  _Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
 - **FR-014**: The Filter menu of each list page (021 FR-001, FR-013) MUST gain two groups, after Photos, each of two choices: **Value updated** (Any, the default; "Over <period> ago") and **Last verified** (Any, the default; "Over <period> ago"), the period being the database's (FR-013) in words ("Over a year ago", "Over 6 months ago", "Over 2 years ago"). The second choice MUST list the records whose date is before that day (Edge Cases) or that have none; under Value updated it MUST leave out records with no estimated value. The menu MUST add nothing else.
 - **FR-015**: These filters MUST behave as 021's: they combine with the search, the grouping and the other filters; count in the Filter button; are cleared by Reset all; narrow the heading's "N of M" and shown value (021 FR-009, FR-010); carry into Export's "Current results" (021 FR-012); are kept while moving between pages and reset each time a database is opened (021 FR-008). A changed period applies to them at once.
 - **FR-016**: The Sort by menu of each list page (022 FR-001, FR-013) MUST gain **Value updated** and **Last verified**, after Last changed, with **Oldest first** as their usual order and Newest first as the other. Records with no date MUST sort as older than any date; under Value updated, records with no estimated value MUST come after all the others in both directions (022 FR-003). Ties follow 022 FR-004.

@@ -50,6 +50,8 @@ Run every command from the repository root, inside the dev container (`scripts/d
 5. Lock the database, open "Main collection" again with `human testing passphrase`, and open Database settings. Expect "5 years" still chosen.
 6. Open "Shared collection" with `human testing passphrase` and Database settings. Expect its own periods, not Main collection's.
 
+_Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
+
 ### M4. The Filter and Sort entries (after 021 and 022)
 
 1. Choose Collection, then Filter → Last verified: Over a year ago. Expect each listed firearm to show "Never verified" or "Verified <date over a year ago>" under its serial number.

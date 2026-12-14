@@ -197,6 +197,8 @@ _Amended 2026-12-06: summaries have no `verificationDue`, and only `list_firearm
   Each offers 3 months, 6 months, 1 year, 2 years, 3 years and 5 years. They are saved with the dialog's Save, as the lock settings are, and show the 014 change markers.
 - After saving, the collection store reloads the lists, so the filters and the Insurance line use the new periods at once (spec US4-3).
 
+_Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
+
 ## §11 The Insurance page's line
 
 **Decision**: `InsurancePage` counts the active summaries with a value and `valueOverdue`, by kind. Under 020's line, it shows "<n firearms and m accessories> have values not updated in over <period>, so these totals may be out of date." in the same muted style. It uses the singular for one ("1 firearm has a value not updated …"). No new command is needed.
