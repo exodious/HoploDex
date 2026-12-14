@@ -678,6 +678,7 @@ fn a_new_copy_knows_the_moves_its_maker_accepted() {
     write(&moved, &folder);
     compare(&a, &folder);
     accept_all(&a, &folder);
+    apply(&a, &folder, &BTreeMap::new());
     let c = a.make_copy(&folder, 4, "Otter desktop");
     assert_eq!(refused(&c, &folder, &waiting), None);
     settle(&[&a, &moved, &c], &folder);
@@ -1449,23 +1450,6 @@ fn notes_of(node: &Node, uid: &str) -> String {
     text(node.conn(), &format!("SELECT notes FROM firearms WHERE uid = '{uid}'"))
 }
 
-// 041 FR-017, FR-026: making a copy keeps what a waiting file hasn't seen.
-#[test]
-fn a_new_copy_made_while_a_left_copys_edit_waits_overwrites_nothing() {
-    let (folder, a, b, uid) = linked_pair();
-    set_notes(&a, &uid, "here");
-    let left = b.id();
-    edit_then_leave(&b, &folder, &uid);
-    compare(&a, &folder);
-    assert_eq!(state_of(&a, &left), CopyState::Left);
-    let c = a.make_copy(&folder, 3, "Otter desktop");
-    assert_notes_conflict(&a, &folder, &uid);
-    write(&a, &folder);
-    let found = compare(&c, &folder);
-    apply(&c, &folder, &choose_conflicts(&found, Choice::Mine));
-    assert_eq!(notes_of(&c, &uid), "here");
-}
-
 // 041 FR-017, FR-026: a sent mark stays while a left copy's file hasn't seen it.
 #[test]
 fn writing_before_applying_a_left_copys_edit_keeps_the_conflict() {
@@ -1493,4 +1477,83 @@ fn a_third_copys_confirmation_leaves_the_conflict_with_a_left_copy() {
     edit_then_leave(&b, &folder, &uid);
     write(&a, &folder);
     assert_notes_conflict(&a, &folder, &uid);
+}
+
+// --- A new copy while changes wait -----------------------------------------------
+
+/// Tries to make a copy of `node`, which must be refused with nothing changed.
+fn assert_no_copy_yet(node: &Node, folder: &Folder) {
+    let destination = node.dir.path().join("Other.hoplodex");
+    let held = (all_bytes(node.conn()), folder.bytes());
+    let refused = link::make_copy(
+        node.conn(),
+        &node.machine,
+        &support::passphrase(),
+        &destination,
+        folder.path(),
+        "This",
+        "That",
+    );
+    assert_eq!(refused.unwrap_err().code, "LINK_CHANGES_WAITING");
+    assert!(!destination.exists());
+    assert!((all_bytes(node.conn()), folder.bytes()) == held, "something was changed");
+}
+
+// 041 FR-003, FR-017: a new copy would take a waiting edit over its maker's
+// without asking, so none is made until it is applied.
+#[test]
+fn no_copy_is_made_while_another_copys_edit_waits() {
+    for leaves in [false, true] {
+        let (folder, a, b, uid) = linked_pair();
+        set_notes(&a, &uid, "here");
+        write(&a, &folder);
+        set_notes(&b, &uid, "there");
+        write(&b, &folder);
+        if leaves {
+            link::unlink(b.conn(), folder.path()).unwrap();
+        }
+        assert_no_copy_yet(&a, &folder);
+
+        let found = compare(&a, &folder);
+        apply(&a, &folder, &choose_conflicts(&found, Choice::Mine));
+        let c = a.make_copy(&folder, 3, "Otter desktop");
+        write(&a, &folder);
+        let found = compare(&c, &folder);
+        assert!(change(&found, &uid, "notes").is_none(), "{:?}", found.changes);
+        assert_eq!(notes_of(&c, &uid), "here");
+    }
+}
+
+// 041 FR-003, FR-023: a file that can't be read yet still waits, until it is
+// given up on.
+#[test]
+fn a_held_file_stops_a_copy_until_it_is_given_up() {
+    let (folder, a, b, uid) = linked_pair();
+    let writer = b.id();
+    set_notes(&b, &uid, "first");
+    let first = only(write(&b, &folder));
+    set_notes(&b, &uid, "second");
+    let second = only(write(&b, &folder));
+    fs::remove_file(folder.file(&first)).unwrap();
+    assert_no_copy_yet(&a, &folder);
+
+    link::give_up(a.conn(), &writer, number_of(&second)).unwrap();
+    a.make_copy(&folder, 3, "Otter desktop");
+}
+
+// 041 FR-003: a refused file and one with nothing to apply don't wait.
+#[test]
+fn a_planted_or_empty_file_does_not_stop_a_copy() {
+    let (folder, a, b, uid) = linked_pair();
+    set_notes(&b, &uid, "planted");
+    let name = only(write(&b, &folder));
+    let mut bytes = fs::read(folder.file(&name)).unwrap();
+    let last = bytes.len() - 1;
+    bytes[last] ^= 1;
+    fs::write(folder.file(&name), bytes).unwrap();
+    a.make_copy(&folder, 3, "Otter desktop");
+
+    let (folder, a, b, _) = linked_pair();
+    link::unlink(b.conn(), folder.path()).unwrap();
+    a.make_copy(&folder, 3, "Otter desktop");
 }

@@ -663,7 +663,7 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
 
 /// How far the writers of the files still to apply here had applied this copy's,
 /// at the least. A ready file with no changes can overwrite nothing.
-pub fn least_seen(conn: &Connection, me: &Me, reading: &Reading) -> Result<Option<u64>> {
+fn least_seen(conn: &Connection, me: &Me, reading: &Reading) -> Result<Option<u64>> {
     let applied = state::applied(conn)?;
     Ok(reading
         .files

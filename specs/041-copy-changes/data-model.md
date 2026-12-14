@@ -59,8 +59,12 @@ trigger that writes them. Recording uses temporary triggers that
   that file's writer is linked or has left, so the change is listed as a
   conflict (041 FR-017, FR-026). Otherwise it goes once every other linked copy
   has confirmed it.
-- **A copy with no other linked copy drops its unsent marks when it makes one**,
-  unless such a file waits. The new copy starts with those values.
+- **A copy is made only when nothing waits to be applied** (041 FR-003): no
+  ready file with changes, and no held file past what is applied of its writer.
+  A new copy gets none of its maker's marks, so it couldn't tell such a change
+  from one over its own values.
+- **A copy with no other linked copy drops its unsent marks when it makes one.**
+  The new copy starts with those values.
 - **A new copy keeps the moves its maker accepted**, so what was signed before
   one still verifies.
 - **Moves accepted out of order** never take a copy's keys back: the listed keys
@@ -105,6 +109,7 @@ older number is not told apart from a file already applied; the fingerprint chec
 | `LINK_NOTICE_UNANSWERED` | a report waits for an answer |
 | `LINK_CHOICE_NEEDED` | a conflict has no choice |
 | `LINK_TAMPERING` | accepting keys that were replaced twice |
+| `LINK_CHANGES_WAITING` | making a copy while another copy's changes wait to be applied |
 | `LINK_COPY_EXISTS` | a file is already where the new copy would go |
 | `LINK_COPY_UNREADABLE` | the other copy's file can't be opened |
 | `LINK_FOLDER_UNAVAILABLE` | the exchange folder can't be read or written |

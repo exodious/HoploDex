@@ -228,6 +228,30 @@ fn require_answered(conn: &Connection, me: &Me) -> Result<()> {
     Ok(())
 }
 
+/// A new copy starts from what is here, so no other copy's changes may wait to
+/// be applied (041 FR-003). A file the reader refuses doesn't wait: anyone can
+/// put one in the folder.
+fn require_applied(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
+    let waits = within(conn, false, || {
+        let reading = read::read(conn, me, folder)?;
+        let applied = state::applied(conn)?;
+        let held: BTreeSet<&str> = reading.held.iter().map(|(name, _)| name.as_str()).collect();
+        Ok(reading.ready.iter().any(|&i| !reading.files[i].payload.changes.is_empty())
+            || write::headers(folder, me)?.iter().any(|f| {
+                !f.is_supplement()
+                    && held.contains(f.name.as_str())
+                    && f.position() > applied.get(&f.writer).map_or(0, |(number, _)| *number)
+            }))
+    })?;
+    if waits {
+        return Err(CommandError::new(
+            "LINK_CHANGES_WAITING",
+            "Apply the waiting changes first, then make the copy.",
+        ));
+    }
+    Ok(())
+}
+
 /// Runs `body` in a savepoint, keeping what it did only when `keep` and it
 /// succeeded.
 fn within<T>(conn: &Connection, keep: bool, body: impl FnOnce() -> Result<T>) -> Result<T> {
@@ -483,6 +507,10 @@ pub fn make_copy(
     if destination.exists() {
         return Err(exists());
     }
+    if let Some(me) = state::me(conn)? {
+        require_answered(conn, &me)?;
+        require_applied(conn, &me, folder)?;
+    }
     let size = conn.path().and_then(|p| std::fs::metadata(p).ok()).map_or(0, |m| m.len());
     let parent = destination.parent().unwrap_or(Path::new("."));
     folder::check_room(size, parent)?;
@@ -517,7 +545,6 @@ fn add_copy(
     folder: &Path,
     new_name: &str,
 ) -> Result<String> {
-    require_answered(conn, me)?;
     sql(record::install(conn))?;
 
     let (row, sign, receive) = new_copy(new_name, Some(&me.copy))?;
@@ -534,18 +561,10 @@ fn add_copy(
     };
     notice.signature = format::sign(&me.sign, &notice.message(&me.link)).to_vec();
     notice.set_id();
-    let copies = state::copies(conn)?;
-    let others = copies.values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
-    // With no other copy to tell, the unsent marks go unless a waiting file
-    // hasn't seen them. A collection only now linked has no files to read.
-    let unneeded = !others
-        && (copies.len() == 1
-            || within(conn, false, || {
-                write::least_seen(conn, me, &read::read(conn, me, folder)?)
-            })?
-            .is_none());
+    let others =
+        state::copies(conn)?.into_values().any(|c| c.id != me.copy && c.state == CopyState::Linked);
     within(conn, true, || {
-        if unneeded {
+        if !others {
             sql(conn.execute(
                 "DELETE FROM link_change WHERE copy_id = ?1 AND number IS NULL",
                 [&me.copy],
