@@ -14,7 +14,7 @@ On Windows, download and run [`rustup-init.exe`](https://win.rustup.rs).
 or [a prebuilt binary](https://nexte.st/docs/installation/pre-built-binaries/)).
 `cargo test` still works without it, only slower.
 
-**Node.js 24 LTS** and **npm 12+** (npm 12 writes the lockfile format the
+**Node.js 26 LTS** and **npm 12+** (npm 12 writes the lockfile format the
 repo uses) — via
 [nodejs.org](https://nodejs.org), [nvm](https://github.com/nvm-sh/nvm), or
 your platform's package manager.

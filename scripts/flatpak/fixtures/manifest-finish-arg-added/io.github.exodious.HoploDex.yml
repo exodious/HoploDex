@@ -5,7 +5,7 @@ runtime-version: "51"
 sdk: org.gnome.Sdk
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-  - org.freedesktop.Sdk.Extension.node24
+  - org.freedesktop.Sdk.Extension.node26
 command: hoplodex
 finish-args:
   - --share=ipc
@@ -20,7 +20,7 @@ finish-args:
   - --system-talk-name=org.freedesktop.login1
   - --socket=pulseaudio
 build-options:
-  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node26/bin
   env:
     CARGO_HOME: /run/build/hoplodex/cargo
     CARGO_NET_OFFLINE: "true"
