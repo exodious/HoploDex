@@ -40,13 +40,13 @@
   },
   {
     "name": "Microsoft WebView2 loader",
-    "version": "1.0.3650.58",
+    "version": "1.0.3800.47",
     "license": "BSD-3-Clause",
     "kind": "linked",
     "os": ["windows"],
     "carrier": {
       "crate": "webview2-com-sys",
-      "version": "0.38.2"
+      "version": "0.39.1"
     },
     "texts": ["licenses/texts/webview2-loader/LICENSE.txt"],
     "reason": "webview2-com-sys links Microsoft's WebView2LoaderStatic.lib; no dependency tool lists a prebuilt library (010 research.md §3)"

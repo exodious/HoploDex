@@ -105,7 +105,7 @@
   },
   {
     "component": "crate:webview2-com",
-    "checkedVersion": "0.38.2",
+    "checkedVersion": "0.39.1",
     "declared": "MIT",
     "texts": ["licenses/texts/webview2-rs/LICENSE.txt"],
     "from": "https://raw.githubusercontent.com/wravery/webview2-rs/b74dc5e2b394044bea5191052868ce7a106c202c/LICENSE",
@@ -113,7 +113,7 @@
   },
   {
     "component": "crate:webview2-com-sys",
-    "checkedVersion": "0.38.2",
+    "checkedVersion": "0.39.1",
     "declared": "MIT",
     "texts": ["licenses/texts/webview2-rs/LICENSE.txt"],
     "from": "https://raw.githubusercontent.com/wravery/webview2-rs/b74dc5e2b394044bea5191052868ce7a106c202c/LICENSE",
