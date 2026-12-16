@@ -354,15 +354,12 @@ if (Test-Command git) {
 }
 
 Write-Step "Node.js $NodeMajor LTS"
-if (Test-Command node) {
-    $found = (node --version).TrimStart('v')
-    if (([version]$found).Major -ne $NodeMajor) {
-        throw "Node.js $found is installed; HoploDex needs $NodeMajor. Uninstall it, then run this again."
-    }
-    Write-Host "Found Node.js $found."
-} else {
-    Install-WingetPackage $NodePackage
+if (-not (Test-Command node)) { Install-WingetPackage $NodePackage }
+$found = (node --version).TrimStart('v')
+if (([version]$found).Major -ne $NodeMajor) {
+    throw "Node.js $found is installed; HoploDex needs $NodeMajor. If winget's LTS package has moved to another line, update `$NodeMajor and `$NodePackage here. Otherwise uninstall it, then run this again."
 }
+Write-Host "Found Node.js $found."
 # Keep "winget upgrade --all" from moving to another release.
 Invoke-Checked winget @('pin', 'add', '--id', $NodePackage, '--exact',
     '--version', "$NodeMajor.*", '--force', '--accept-source-agreements',
