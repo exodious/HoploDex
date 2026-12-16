@@ -61,6 +61,8 @@ trigger that writes them. Recording uses temporary triggers that
   has confirmed it.
 - **A copy is made only when nothing waits to be applied** (041 FR-003): no
   ready file with changes, and no held file past what is applied of its writer.
+  A verified file in a newer database layout counts, with a message to update
+  the app; a refused file doesn't, so a planted one can't stop copies being made.
   A new copy gets none of its maker's marks, so it couldn't tell such a change
   from one over its own values.
 - **A copy with no other linked copy drops its unsent marks when it makes one.**
@@ -109,7 +111,7 @@ older number is not told apart from a file already applied; the fingerprint chec
 | `LINK_NOTICE_UNANSWERED` | a report waits for an answer |
 | `LINK_CHOICE_NEEDED` | a conflict has no choice |
 | `LINK_TAMPERING` | accepting keys that were replaced twice |
-| `LINK_CHANGES_WAITING` | making a copy while another copy's changes wait to be applied |
+| `LINK_CHANGES_WAITING` | making a copy while another copy's changes wait to be applied, or a verified file waits for an update of the app |
 | `LINK_COPY_EXISTS` | a file is already where the new copy would go |
 | `LINK_COPY_UNREADABLE` | the other copy's file can't be opened |
 | `LINK_FOLDER_UNAVAILABLE` | the exchange folder can't be read or written |

@@ -1557,3 +1557,45 @@ fn a_planted_or_empty_file_does_not_stop_a_copy() {
     link::unlink(b.conn(), folder.path()).unwrap();
     a.make_copy(&folder, 3, "Otter desktop");
 }
+
+// 041 FR-003, FR-021: a verified file in a newer database layout waits until
+// this app is updated; one that can't be verified waits for nothing.
+#[test]
+fn a_newer_layout_stops_a_copy_only_when_its_signature_verifies() {
+    let make = |node: &Node, folder: &Folder| {
+        link::make_copy(
+            node.conn(),
+            &node.machine,
+            &support::passphrase(),
+            &node.dir.path().join("Other.hoplodex"),
+            folder.path(),
+            "This",
+            "That",
+        )
+    };
+    let (folder, a, b, gun) = linked_pair();
+    set_notes(&a, &gun, "from the newer app");
+    let name = only(write(&a, &folder));
+    let whole = fs::read(folder.file(&name)).unwrap();
+
+    let mut planted = whole.clone();
+    planted[9] = 2;
+    fs::write(folder.file(&name), &planted).unwrap();
+    make(&b, &folder).unwrap();
+    fs::remove_file(b.dir.path().join("Other.hoplodex")).unwrap();
+    fs::write(folder.file(&name), &whole).unwrap();
+
+    lay_out_newer(&folder, &a, &name);
+    let held = (all_bytes(b.conn()), folder.bytes());
+    let refused = make(&b, &folder).unwrap_err();
+    assert_eq!(refused.code, "LINK_CHANGES_WAITING");
+    assert!(refused.message.contains("Update HoploDex"), "{}", refused.message);
+    assert!(!b.dir.path().join("Other.hoplodex").exists());
+    assert!((all_bytes(b.conn()), folder.bytes()) == held, "something was changed");
+
+    let mut forged = fs::read(folder.file(&name)).unwrap();
+    let signed = File::read(&folder.file(&name)).signed_len;
+    forged[signed] ^= 1;
+    fs::write(folder.file(&name), forged).unwrap();
+    make(&b, &folder).unwrap();
+}

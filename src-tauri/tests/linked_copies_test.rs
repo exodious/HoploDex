@@ -1974,9 +1974,19 @@ fn new_and_moved_copies_are_reported_on_every_other_copy() {
 #[test]
 fn a_new_copy_gets_nothing_until_accepted() {
     let (folder, a, b, c, gun) = linked_trio();
+    let before = folder.bytes();
+    let d = a.make_copy(&folder, 4, "Fourth");
+    let aside = a.dir.path().join("aside");
+    fs::create_dir(&aside).unwrap();
+    let told: Vec<_> = folder.files().into_iter().filter(|n| !before.contains_key(n)).collect();
+    for name in &told {
+        fs::rename(folder.file(name), aside.join(name)).unwrap();
+    }
     set_notes(&c, &gun, "waiting on C");
     let waiting = only(write(&c, &folder));
-    let d = a.make_copy(&folder, 4, "Fourth");
+    for name in &told {
+        fs::rename(aside.join(name), folder.file(name)).unwrap();
+    }
     let made = d.id();
     take_turn(&a, &folder);
     compare(&c, &folder);
@@ -2032,6 +2042,10 @@ fn a_copys_name_is_never_in_the_clear() {
     write(&a, &folder);
     set_notes(&b, &gun, "y");
     write(&b, &folder);
+    compare(&a, &folder);
+    accept_all(&a, &folder);
+    let found = compare(&a, &folder);
+    apply(&a, &folder, &choose_conflicts(&found, Choice::Mine));
     let _third = a.make_copy(&folder, 3, "Secretive otter");
     write(&a, &folder);
     assert!(!folder.files().is_empty());
@@ -2143,10 +2157,20 @@ fn new_keys_are_handed_over_and_waiting_files_are_not_rewritten() {
 
     // A copy that left: another writes the supplement for its files.
     let (folder, a, b, c, gun) = linked_trio();
+    let before = folder.bytes();
+    let d = a.make_copy(&folder, 4, "Fourth");
+    let aside = a.dir.path().join("aside");
+    fs::create_dir(&aside).unwrap();
+    let told: Vec<_> = folder.files().into_iter().filter(|n| !before.contains_key(n)).collect();
+    for name in &told {
+        fs::rename(folder.file(name), aside.join(name)).unwrap();
+    }
     set_notes(&c, &gun, "C leaving");
     write(&c, &folder);
     link::unlink(c.conn(), folder.path()).unwrap();
-    let d = a.make_copy(&folder, 4, "Fourth");
+    for name in &told {
+        fs::rename(aside.join(name), folder.file(name)).unwrap();
+    }
     settle(&[&a, &b, &d], &folder);
     assert_eq!(notes(&d, &gun).as_deref(), Some("C leaving"));
 }

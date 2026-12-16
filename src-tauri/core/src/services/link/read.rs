@@ -90,6 +90,9 @@ pub struct Reading {
     pub positions: BTreeMap<String, u64>,
     pub refused: Vec<(String, RefusalReason)>,
     pub held: Vec<(String, WaitReason)>,
+    /// Files whose signature verified, in a database layout newer than this
+    /// app's.
+    pub too_new: Vec<Found>,
     pub problems: Vec<Problem>,
 }
 
@@ -535,7 +538,12 @@ impl Reader<'_> {
                         self.reading.files.push(file);
                         Ok((Took::Done, None))
                     }
-                    Err(why) => Ok((self.refuse(&found, why)?, None)),
+                    Err(why) => {
+                        if why == RefusalReason::Newer {
+                            self.reading.too_new.push(found.clone());
+                        }
+                        Ok((self.refuse(&found, why)?, None))
+                    }
                 }
             }
         }

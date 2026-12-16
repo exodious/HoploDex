@@ -229,20 +229,29 @@ fn require_answered(conn: &Connection, me: &Me) -> Result<()> {
 }
 
 /// A new copy starts from what is here, so no other copy's changes may wait to
-/// be applied (041 FR-003). A file the reader refuses doesn't wait: anyone can
-/// put one in the folder.
+/// be applied (041 FR-003). A file the reader refuses doesn't wait, since anyone
+/// can put one in the folder, except one whose signature verified and whose
+/// database is laid out by a newer HoploDex: it waits until this app is updated.
 fn require_applied(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
-    let waits = within(conn, false, || {
+    let (waits, too_new) = within(conn, false, || {
         let reading = read::read(conn, me, folder)?;
         let applied = state::applied(conn)?;
+        let past = |f: &folder::Found| {
+            f.position() > applied.get(&f.writer).map_or(0, |(number, _)| *number)
+        };
         let held: BTreeSet<&str> = reading.held.iter().map(|(name, _)| name.as_str()).collect();
-        Ok(reading.ready.iter().any(|&i| !reading.files[i].payload.changes.is_empty())
-            || write::headers(folder, me)?.iter().any(|f| {
-                !f.is_supplement()
-                    && held.contains(f.name.as_str())
-                    && f.position() > applied.get(&f.writer).map_or(0, |(number, _)| *number)
-            }))
+        let waits = reading.ready.iter().any(|&i| !reading.files[i].payload.changes.is_empty())
+            || write::headers(folder, me)?
+                .iter()
+                .any(|f| !f.is_supplement() && held.contains(f.name.as_str()) && past(f));
+        Ok((waits, reading.too_new.iter().any(past)))
     })?;
+    if too_new {
+        return Err(CommandError::new(
+            "LINK_CHANGES_WAITING",
+            "A waiting changes file is from a newer HoploDex. Update HoploDex, apply it, then make the copy.",
+        ));
+    }
     if waits {
         return Err(CommandError::new(
             "LINK_CHANGES_WAITING",
