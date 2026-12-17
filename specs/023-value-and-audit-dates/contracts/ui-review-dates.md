@@ -116,6 +116,8 @@ A **Reviews** fieldset after Locking holds two `Select`s in `hd-field--third` fi
 
 Each offers §1's six periods, labeled with a number ("3 months", "6 months", "1 year", "2 years", "3 years", "5 years"). The hint under them is "Used by the Filter menu and the Insurance page." They are saved with the dialog's Save, and their 014 markers revert each one.
 
+_Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after", and the two sit on one row (stacked in a narrow window), each dropdown still a third of the width on that row; the hint is under the second ([`DatabaseSettingsDialog`](../../../src/features/databases/DatabaseSettingsDialog.tsx))._
+
 ## §8 Insurance page
 
 Under 020's line (020 contracts/ui-insurance-overview.md) is the line:

@@ -655,3 +655,21 @@
   font-size: var(--text-sm);
   user-select: all;
 }
+
+/* Reviews, two to a row (#423): each dropdown keeps a third of the dialog's
+   width, as when it had a line of its own, though its column is half. */
+.hd-settings-reviews .hd-select__trigger {
+  width: calc((200% - var(--space-4)) / 3);
+}
+
+/* Stacked where forms.css's grids are, and as wide as its short fields. The
+   level grid has no row gap, so it needs one here. */
+@media (max-width: 43.75em) {
+  .hd-settings-reviews {
+    row-gap: var(--space-1);
+  }
+
+  .hd-settings-reviews .hd-select__trigger {
+    width: calc((100% - var(--space-4)) / 2);
+  }
+}

@@ -103,14 +103,30 @@ isolated network (`tart run --net-softnet`), never tart's default shared
 one. From the guest, the internet is reachable (`setup`'s downloads, the
 builds, `npm run audit`), but the local network is not, over IPv4 or IPv6:
 not the router, other machines, or the Mac's own addresses there and on its
-other networks. The Mac stays reachable only on the VM's private bridge,
-where it is the guest's router and DNS server: softnet allows that address by
-design, so a service of the Mac's that listens on every interface answers
-the guest there, asking for its credentials as on any network. Blocking that
-address too (`--net-softnet-block=@host`) isn't an option: softnet then
-drops the guest's replies to the Mac as well, and every command here runs
-over SSH from the Mac. The Mac reaches the guest, so `sync`, `ssh`, `gui`,
-`fetch` and the rest work as before.
+other networks.
+
+The script also starts it with
+`--net-softnet-block=out @host,out 224.0.0.0/4`, so nothing the VM starts
+reaches the Mac: nothing it runs has a reason to connect there. Without it
+softnet lets the guest reach the Mac's address on the VM's private bridge,
+where the Mac's services that listen on every interface would answer. `out`
+blocks only the connections the VM starts, so SSH and VNC from the Mac, and
+`sync`, `gui`, `fetch` and the rest, work as before (a bare `@host` also drops
+the guest's SSH replies). The second rule blocks multicast, Bonjour included,
+which `@host` alone lets through. Blocking needs no admin step beyond the
+softnet sudoers rule below.
+
+So a connection made by hand from the VM to the Mac (to a server there, say)
+fails too. softnet also forgets a connection after 5 idle minutes, so an SSH
+session without keepalives can hang on a long quiet command; the script sends
+them.
+
+The Mac is the DNS server the guest is offered, so `setup` sets the guest's
+to [Quad9](https://quad9.net) (`9.9.9.9`, `149.112.112.112`) instead. Quad9
+sees every name the VM looks up, sent unencrypted from the Mac's internet
+connection, and refuses names it lists as malicious. Names only the Mac can
+resolve don't resolve in the VM. A VM set up before this needs `setup` run
+once; until then its name lookups fail.
 
 softnet gives the VM a new private subnet at every start, so the guest's
 address changes each time; the script asks tart for it again whenever it

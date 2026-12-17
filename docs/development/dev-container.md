@@ -3,7 +3,7 @@
 _Part of the [development docs](../../DEVELOPMENT.md)._
 
 The repo's `Dockerfile` (Debian trixie) has everything in
-[Prerequisites](prerequisites.md) already installed: Rust, Node 24 LTS with npm 12, the Tauri/WebKitGTK and SQLCipher
+[Prerequisites](prerequisites.md) already installed: Rust, Node 26 LTS with npm 12, the Tauri/WebKitGTK and SQLCipher
 build dependencies, `cargo-deny`, `cargo-nextest`, Xvfb,
 gnome-keyring, the GitHub CLI, Claude Code, Spec Kit's `specify`, and
 `python3-gi` for GTK drag-and-drop tests. It's built for rootless [podman](https://podman.io) and

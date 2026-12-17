@@ -210,7 +210,7 @@ request like any other; then start again from the new commit.
    OpenSSL 3 statically from the vcpkg pinned in `scripts/windows/vcpkg/vcpkg.json`,
    and refuses anything older; `npm run audit:openssl` checks it.
 5. **The Flatpak's per-release checks** ([Flatpak](docs/development/flatpak.md)):
-   - the SDK extensions' branches (`rust-stable` and `node24` on the
+   - the SDK extensions' branches (`rust-stable` and `node26` on the
      manifest's branch) are still stable on Flathub;
    - the metainfo's `<release>` entry (step 1);
    - the metainfo's screenshot addresses are at the commit on `main` that last

@@ -33,7 +33,7 @@ impl<'de, R: Runtime> CommandArg<'de, R> for ScopedSession {
     /// header. A refusal is the command's error, a `CommandError` the
     /// frontend already handles.
     fn from_command(command: CommandItem<'de, R>) -> Result<Self, InvokeError> {
-        let Some(session) = command.message.state_ref().try_get::<Session>() else {
+        let Some(session) = command.message.webview_ref().try_state::<Session>() else {
             log::error!("no Session managed for `{}` on command `{}`", command.key, command.name);
             return Err(InvokeError::from(CommandError::new(
                 "INTERNAL_ERROR",

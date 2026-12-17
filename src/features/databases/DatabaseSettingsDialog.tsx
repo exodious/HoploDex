@@ -770,25 +770,25 @@ function ReviewsSection({
   return (
     <fieldset className="hd-form-section hd-form-fieldset">
       <legend className="hd-form-subgroup__title">Reviews</legend>
-      <Select
-        label="A value is out of date after"
-        value={String(review.valueMonths)}
-        disabled={disabled}
-        onValueChange={(value) => onChange({ ...review, valueMonths: Number(value) })}
-        change={changes.valueMonths}
-        options={options}
-        fieldClassName="hd-field--third"
-      />
-      <Select
-        label="An item is due for a check after"
-        value={String(review.verificationMonths)}
-        disabled={disabled}
-        onValueChange={(value) => onChange({ ...review, verificationMonths: Number(value) })}
-        change={changes.verificationMonths}
-        options={options}
-        fieldClassName="hd-field--third"
-        hint="Used by the Filter menu and the Insurance page."
-      />
+      <div className="hd-form-grid hd-form-grid--2 hd-form-grid--level hd-settings-reviews">
+        <Select
+          label="Value out of date after"
+          value={String(review.valueMonths)}
+          disabled={disabled}
+          onValueChange={(value) => onChange({ ...review, valueMonths: Number(value) })}
+          change={changes.valueMonths}
+          options={options}
+        />
+        <Select
+          label="Check due after"
+          value={String(review.verificationMonths)}
+          disabled={disabled}
+          onValueChange={(value) => onChange({ ...review, verificationMonths: Number(value) })}
+          change={changes.verificationMonths}
+          options={options}
+          hint="Used by the Filter menu and the Insurance page."
+        />
+      </div>
     </fieldset>
   );
 }

@@ -39,7 +39,7 @@ const FINISH_ARGS = [
 ];
 
 const SDK_EXTENSIONS = [
-  "org.freedesktop.Sdk.Extension.node24",
+  "org.freedesktop.Sdk.Extension.node26",
   "org.freedesktop.Sdk.Extension.rust-stable",
 ];
 

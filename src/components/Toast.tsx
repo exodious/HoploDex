@@ -15,11 +15,16 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const nextId = useRef(0);
   const timers = useRef(new Set<number>());
+  const unmounted = useRef(false);
 
   // A toast's timer ends with the provider, which a session's end unmounts.
   useEffect(() => {
+    unmounted.current = false;
     const pending = timers.current;
-    return () => pending.forEach((timer) => window.clearTimeout(timer));
+    return () => {
+      unmounted.current = true;
+      pending.forEach((timer) => window.clearTimeout(timer));
+    };
   }, []);
 
   const dismiss = useCallback((id: number) => {
@@ -28,6 +33,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
 
   const notify = useCallback<Notify>(
     (message, tone = "success") => {
+      // A closure can hold `notify` past the unmount; no cleanup would clear its timer.
+      if (unmounted.current) return;
       const id = nextId.current++;
       setToasts((current) => [...current.slice(-2), { id, message, tone }]);
       const timer = window.setTimeout(

@@ -3,6 +3,7 @@ import { useContext } from "react";
 import { act, render, screen } from "@testing-library/react";
 import { ToastProvider } from "./Toast";
 import { ToastContext } from "./toastContext";
+import type { Notify } from "./toastContext";
 
 function Notifier() {
   const notify = useContext(ToastContext);
@@ -47,6 +48,26 @@ describe("ToastProvider", () => {
     expect(vi.getTimerCount()).toBe(1);
 
     unmount();
+
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  // A closure can hold `notify` past the unmount; no cleanup runs after that.
+  it("starts no timer for a notify after it is unmounted", () => {
+    vi.useFakeTimers();
+    let notify!: Notify;
+    function Keeper() {
+      notify = useContext(ToastContext);
+      return null;
+    }
+    const { unmount } = render(
+      <ToastProvider>
+        <Keeper />
+      </ToastProvider>,
+    );
+    unmount();
+
+    act(() => notify("Too late."));
 
     expect(vi.getTimerCount()).toBe(0);
   });
