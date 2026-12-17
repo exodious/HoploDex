@@ -59,7 +59,7 @@ pub fn is_attachment(kind: &str) -> bool {
 /// The kind and identifier of what a photo or document belongs to.
 pub fn owner_of(conn: &Connection, kind: &str, uid: &str) -> Result<Option<(String, String)>> {
     let policy = if kind == "document" { "WHEN t.policy_id IS NOT NULL THEN 'policy'" } else { "" };
-    let policy_uid = if kind == "document" {
+    let via_policy = if kind == "document" {
         ", (SELECT uid FROM insurance_policies WHERE id = t.policy_id)"
     } else {
         ""
@@ -70,7 +70,7 @@ pub fn owner_of(conn: &Connection, kind: &str, uid: &str) -> Result<Option<(Stri
                 "SELECT CASE WHEN t.firearm_id IS NOT NULL THEN 'firearm'
                              {policy} ELSE 'accessory' END,
                         coalesce((SELECT uid FROM firearms WHERE id = t.firearm_id),
-                                 (SELECT uid FROM accessories WHERE id = t.accessory_id){policy_uid})
+                                 (SELECT uid FROM accessories WHERE id = t.accessory_id){via_policy})
                  FROM {} t WHERE t.uid = ?1",
                 values::table(kind)
             ),
