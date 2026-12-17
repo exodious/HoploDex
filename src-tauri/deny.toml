@@ -53,26 +53,22 @@ ignore = [
     # that depend on glib 0.18 (only glib's own tests do). Checked 2026-10-09
     # at glib 0.18.5.
     #
-    # Review by 2026-12-31, or sooner if Tauri moves off gtk-rs 0.18.
+    # Checked 2026-12-16 at Tauri 2.12.7: still gtk-rs 0.18. Tauri 2.13 moves
+    # to gtk-rs 0.19 (glib 0.22), but wry 0.58 changes how Linux child web
+    # views are placed, which the PDF surface (surface/linux.rs) relies on, so
+    # that is its own change.
+    #
+    # Review by 2027-03-31, or sooner if Tauri moves off gtk-rs 0.18.
     { id = "RUSTSEC-2024-0429", reason = "glib 0.18 VariantStrIter: unsound, not reachable (array_iter_str is never called), via gtk-rs 0.18 in Tauri" },
     # Compile-time proc macro pulled in by the gtk-rs 0.18 macros
     # (glib-macros, gtk3-macros) under Tauri's Linux backend; it isn't in the
     # built binary. Indirect, via gtk-rs 0.18's macros in Tauri.
     #
-    # Review by 2027-01-31, or sooner if Tauri moves off gtk-rs 0.18, which
+    # Checked 2026-12-16 at Tauri 2.12.7.
+    #
+    # Review by 2027-03-31, or sooner if Tauri moves off gtk-rs 0.18, which
     # removes it.
     { id = "RUSTSEC-2024-0370", reason = "proc-macro-error: unmaintained, compile-time only, via gtk-rs 0.18 in Tauri" },
-    # The unic-* crates come in through urlpattern in tauri-utils (Tauri's
-    # URL pattern matching for capabilities). Unmaintained, no known
-    # vulnerability. Indirect, via urlpattern in tauri-utils.
-    #
-    # Review by 2027-01-31, or sooner if tauri-utils replaces urlpattern 0.3,
-    # which removes them.
-    { id = "RUSTSEC-2025-0075", reason = "unic-char-range: unmaintained, via urlpattern in tauri-utils" },
-    { id = "RUSTSEC-2025-0080", reason = "unic-common: unmaintained, via urlpattern in tauri-utils" },
-    { id = "RUSTSEC-2025-0081", reason = "unic-char-property: unmaintained, via urlpattern in tauri-utils" },
-    { id = "RUSTSEC-2025-0098", reason = "unic-ucd-version: unmaintained, via urlpattern in tauri-utils" },
-    { id = "RUSTSEC-2025-0100", reason = "unic-ucd-ident: unmaintained, via urlpattern in tauri-utils" },
     # zbus_names, zvariant and zvariant_derive were merged into zbus 6.0 and
     # are no longer maintained as separate crates (RUSTSEC-2026-0370 to
     # RUSTSEC-2026-0372, published after the last audit run). Unmaintained
@@ -91,9 +87,11 @@ ignore = [
     # HoploDex reaches in a harmful way. Indirect, via zbus 5, which
     # secret-service, tauri-plugin-opener and tauri-plugin-single-instance
     # require. Checked 2026-10-17 at
-    # zbus 5.18.0.
+    # zbus 5.18.0, and again 2026-12-16 at Tauri 2.12.7 (tauri-plugin-opener
+    # 2.7.3 and tauri-plugin-single-instance 2.5.5, the newest, still need
+    # zbus ^5.9).
     #
-    # Review by 2027-01-31, or as soon as secret-service, tauri-plugin-opener
+    # Review by 2027-03-31, or as soon as secret-service, tauri-plugin-opener
     # and tauri-plugin-single-instance accept zbus 6.
     { id = "RUSTSEC-2026-0370", reason = "zvariant: unmaintained, merged into zbus 6; secret-service, tauri-plugin-opener and tauri-plugin-single-instance still use zbus 5" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names: unmaintained, merged into zbus 6; secret-service, tauri-plugin-opener and tauri-plugin-single-instance still use zbus 5" },

@@ -14,7 +14,7 @@ sdk: org.gnome.Sdk
 # 26.08 branch, which GNOME 51 is built on (011 research.md §1, T012).
 sdk-extensions:
   - org.freedesktop.Sdk.Extension.rust-stable
-  - org.freedesktop.Sdk.Extension.node24
+  - org.freedesktop.Sdk.Extension.node26
 command: hoplodex
 
 # Exactly 011 research.md §4's table as amended 2026-10-19 (ten arguments), in
@@ -45,7 +45,7 @@ finish-args:
 
 build-options:
   # The extensions' toolchains: cargo (and ld.mold) and node/npm.
-  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node24/bin
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/node26/bin
   # No build-args: the build has no network (011 SC-004).
   env:
     # Where the cargo source list puts the vendored crates and the config that

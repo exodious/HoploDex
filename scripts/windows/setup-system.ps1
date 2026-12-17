@@ -13,7 +13,7 @@ It installs, skipping whatever is already there:
     workload and its recommended parts (the MSVC compiler and linker, and a
     Windows SDK). A Visual Studio that already has the C++ tools counts.
   - Git, machine-wide.
-  - Node.js 24 LTS, pinned in winget so an upgrade stays on 24.
+  - Node.js 26 LTS, pinned in winget so an upgrade stays on 26.
   - Python 3.13 (the dev container's), machine-wide, on PATH, with the py
     launcher.
   - The WebView2 runtime, if Windows doesn't already have it.
@@ -71,7 +71,10 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 
-$NodeMajor = 24
+$NodeMajor = 26
+# winget has no package for one release line of 26, only this LTS one, which
+# moves to the next LTS line unless pinned to $NodeMajor.* (below).
+$NodePackage = 'OpenJS.NodeJS.LTS'
 # The dev container's Python (Debian trixie's python3).
 $PythonVersion = '3.13'
 $OpenSslTriplet = 'x64-windows-static-md'
@@ -351,18 +354,14 @@ if (Test-Command git) {
 }
 
 Write-Step "Node.js $NodeMajor LTS"
-if (Test-Command node) {
-    $found = (node --version).TrimStart('v')
-    if (([version]$found).Major -ne $NodeMajor) {
-        throw "Node.js $found is installed; HoploDex needs $NodeMajor. Uninstall it, then run this again."
-    }
-    Write-Host "Found Node.js $found."
-} else {
-    # winget has a package per release line: this one holds only 24.x.
-    Install-WingetPackage "OpenJS.NodeJS.$NodeMajor"
+if (-not (Test-Command node)) { Install-WingetPackage $NodePackage }
+$found = (node --version).TrimStart('v')
+if (([version]$found).Major -ne $NodeMajor) {
+    throw "Node.js $found is installed; HoploDex needs $NodeMajor. If winget's LTS package has moved to another line, update `$NodeMajor and `$NodePackage here. Otherwise uninstall it, then run this again."
 }
+Write-Host "Found Node.js $found."
 # Keep "winget upgrade --all" from moving to another release.
-Invoke-Checked winget @('pin', 'add', '--id', "OpenJS.NodeJS.$NodeMajor", '--exact',
+Invoke-Checked winget @('pin', 'add', '--id', $NodePackage, '--exact',
     '--version', "$NodeMajor.*", '--force', '--accept-source-agreements',
     '--disable-interactivity') | Out-Null
 

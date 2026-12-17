@@ -40,7 +40,7 @@ required_refs=(
   "$runtime_ref"
   "org.gnome.Sdk//51"
   "org.freedesktop.Sdk.Extension.rust-stable//26.08"
-  "org.freedesktop.Sdk.Extension.node24//26.08"
+  "org.freedesktop.Sdk.Extension.node26//26.08"
 )
 
 step() {

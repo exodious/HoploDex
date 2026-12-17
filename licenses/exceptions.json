@@ -80,6 +80,14 @@
     "reason": "the published crate leaves out its license file, and the repository had none at 0.3.2's commit; its MIT text was added later, in ee9a7ada (\"Include license text in the repository\"), unchanged for the license the crate declares"
   },
   {
+    "component": "crate:objc2-quartz-core",
+    "checkedVersion": "0.3.2",
+    "declared": "Zlib OR Apache-2.0 OR MIT",
+    "texts": ["licenses/texts/objc2/LICENSE-MIT.txt"],
+    "from": "https://raw.githubusercontent.com/madsmtm/objc2/ee9a7ada2131f5944b8750428e265c15632f2a19/LICENSE-MIT.txt",
+    "reason": "the published crate leaves out its license file, and the repository had none at 0.3.2's commit; its MIT text was added later, in ee9a7ada (\"Include license text in the repository\"), unchanged for the license the crate declares"
+  },
+  {
     "component": "crate:objc2-web-kit",
     "checkedVersion": "0.3.2",
     "declared": "Zlib OR Apache-2.0 OR MIT",
@@ -96,48 +104,8 @@
     "reason": "the published crate ships only a COPYING that names its licenses; the repository added the MIT text later (07a910ae, \"Add full Apache-2.0 and MIT license texts\")"
   },
   {
-    "component": "crate:unic-char-property",
-    "checkedVersion": "0.9.0",
-    "declared": "MIT OR Apache-2.0",
-    "texts": ["licenses/texts/unic/LICENSE-MIT.txt"],
-    "from": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
-    "reason": "the published crate leaves out its license file"
-  },
-  {
-    "component": "crate:unic-char-range",
-    "checkedVersion": "0.9.0",
-    "declared": "MIT OR Apache-2.0",
-    "texts": ["licenses/texts/unic/LICENSE-MIT.txt"],
-    "from": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
-    "reason": "the published crate leaves out its license file"
-  },
-  {
-    "component": "crate:unic-common",
-    "checkedVersion": "0.9.0",
-    "declared": "MIT OR Apache-2.0",
-    "texts": ["licenses/texts/unic/LICENSE-MIT.txt"],
-    "from": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
-    "reason": "the published crate leaves out its license file"
-  },
-  {
-    "component": "crate:unic-ucd-ident",
-    "checkedVersion": "0.9.0",
-    "declared": "MIT OR Apache-2.0",
-    "texts": ["licenses/texts/unic/LICENSE-MIT.txt"],
-    "from": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
-    "reason": "the published crate leaves out its license file"
-  },
-  {
-    "component": "crate:unic-ucd-version",
-    "checkedVersion": "0.9.0",
-    "declared": "MIT OR Apache-2.0",
-    "texts": ["licenses/texts/unic/LICENSE-MIT.txt"],
-    "from": "https://raw.githubusercontent.com/open-i18n/rust-unic/5878605364af97a3358368a6eaef02104af2e016/LICENSE-MIT",
-    "reason": "the published crate leaves out its license file"
-  },
-  {
     "component": "crate:webview2-com",
-    "checkedVersion": "0.38.2",
+    "checkedVersion": "0.39.1",
     "declared": "MIT",
     "texts": ["licenses/texts/webview2-rs/LICENSE.txt"],
     "from": "https://raw.githubusercontent.com/wravery/webview2-rs/b74dc5e2b394044bea5191052868ce7a106c202c/LICENSE",
@@ -145,7 +113,7 @@
   },
   {
     "component": "crate:webview2-com-sys",
-    "checkedVersion": "0.38.2",
+    "checkedVersion": "0.39.1",
     "declared": "MIT",
     "texts": ["licenses/texts/webview2-rs/LICENSE.txt"],
     "from": "https://raw.githubusercontent.com/wravery/webview2-rs/b74dc5e2b394044bea5191052868ce7a106c202c/LICENSE",

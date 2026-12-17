@@ -151,6 +151,8 @@ nupkg's by SHA-256. Its `LICENSE.txt` is committed at
 `licenses/texts/webview2-loader/LICENSE.txt`, with the nupkg's address as its
 `Source:` line._
 
+_Amended 2026-12-16: `webview2-com-sys` 0.39.1 (Tauri 2.12.7's wry) carries `Microsoft.Web.WebView2` 1.0.3800.47's loader, matched by SHA-256; the committed `LICENSE.txt` is that package's, unchanged but for the `Source:` line._
+
 **Rationale**: the license itself is compatible (BSD-3-Clause; the Eclipse
 Foundation's IP log records the package as BSD-3-Clause). The open question is
 GPL-3.0's requirement to provide source, which can't be met for a binary

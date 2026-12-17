@@ -17,7 +17,7 @@ scripts/dev-container.sh npm run bundle:linux      # build the Linux bundles
 **Otherwise, install these on the computer itself:**
 
 1. **Rust** stable, 1.97 or newer, from [rustup](https://rustup.rs).
-2. **Node.js 24 LTS** from [nodejs.org](https://nodejs.org), then npm 12:
+2. **Node.js 26 LTS** from [nodejs.org](https://nodejs.org), then npm 12:
    `npm install --global npm@12`.
 3. **What your OS needs to build a Tauri app:**
    - **Debian/Ubuntu:**
