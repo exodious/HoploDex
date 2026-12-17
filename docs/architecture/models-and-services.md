@@ -291,3 +291,17 @@ by uid and, for an import only (`Plan.by_name`, `compare::location_here`), then 
 name, trimmed and ignoring case; none is created, and the check's and the result's
 notes name each record or policy that arrived without its place (032 FR-021). The
 wire shapes are `models/import_database.rs`.
+
+`services/link/` (041) keeps two or more linked copies of a collection in step
+through encrypted changes files in a folder they share; `mod.rs` is its API, and
+the screens and commands are not built yet. `record.rs` notes what changed with
+temporary triggers installed each time a linked collection is opened,
+`format.rs` is a file's header, signatures and key locking, `folder.rs` the
+names, temporary files and secure deletes, `write.rs` what a copy sends and when
+a file goes, `read.rs` which waiting files can be taken (the header's signature
+is checked before its database is opened; the databases are then opened as
+needed, a few at a time), `compare.rs` the listed changes and
+conflicts, and `apply.rs` saves them through the app's own `ops` and 031's
+photo, document and policy copies. `values.rs` reads one field group for
+comparing and the fingerprint, and `state.rs` the link tables. A file's bytes are
+in `specs/041-copy-changes/spec.md`.

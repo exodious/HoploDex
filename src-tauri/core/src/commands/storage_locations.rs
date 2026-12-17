@@ -226,6 +226,16 @@ pub mod ops {
         conn: &Connection,
         input: &StorageLocationInput,
     ) -> Result<StorageLocation, CommandError> {
+        create_storage_location_with_uid(conn, input, None)
+    }
+
+    /// [`create_storage_location`], keeping the identifier a linked copy gave
+    /// the location (041 FR-017).
+    pub fn create_storage_location_with_uid(
+        conn: &Connection,
+        input: &StorageLocationInput,
+        uid: Option<&str>,
+    ) -> Result<StorageLocation, CommandError> {
         validate_storage_location_input(input)?;
         let input = input.normalized();
         check_name_free(conn, &input.name, None)?;
@@ -233,7 +243,7 @@ pub mod ops {
             "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
              VALUES (:uid, :name, :notes, datetime('now'), datetime('now'))",
             named_params! {
-                ":uid": crate::services::record_id::generate(),
+                ":uid": uid.map_or_else(crate::services::record_id::generate, str::to_owned),
                 ":name": input.name,
                 ":notes": input.notes,
             },
@@ -326,10 +336,11 @@ pub mod ops {
         }
         storage_locations::check_input(conn, move_records_to)
             .map_err(|e| e.on_field("moveRecordsTo", "That storage location no longer exists."))?;
-        let tx = conn.unchecked_transaction().map_err(CommandError::from_db)?;
-        let mut moved_count = 0;
-        for table in ["firearms", "accessories"] {
-            moved_count += conn
+        // A savepoint, so applying another copy's delete can hold it too.
+        let moved_count = mounts::atomically(conn, || {
+            let mut moved_count = 0;
+            for table in ["firearms", "accessories"] {
+                moved_count += conn
                 .execute(
                     &format!(
                         "UPDATE {table} SET storage_location_id = :to WHERE storage_location_id = :id"
@@ -337,15 +348,19 @@ pub mod ops {
                     named_params! { ":to": move_records_to, ":id": id },
                 )
                 .map_err(CommandError::from_db)?;
-        }
-        conn.execute(
-            "DELETE FROM insurance_policy_storage_locations WHERE storage_location_id = :id",
-            named_params! { ":id": id },
-        )
-        .map_err(CommandError::from_db)?;
-        conn.execute("DELETE FROM storage_locations WHERE id = :id", named_params! { ":id": id })
+            }
+            conn.execute(
+                "DELETE FROM insurance_policy_storage_locations WHERE storage_location_id = :id",
+                named_params! { ":id": id },
+            )
             .map_err(CommandError::from_db)?;
-        tx.commit().map_err(CommandError::from_db)?;
+            conn.execute(
+                "DELETE FROM storage_locations WHERE id = :id",
+                named_params! { ":id": id },
+            )
+            .map_err(CommandError::from_db)?;
+            Ok(moved_count)
+        })?;
         // Its name and notes are user text: return the space, leaving none of
         // it behind, as deleting a record does (#366).
         crate::db::reclaim_freed_space(conn);

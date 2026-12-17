@@ -21,7 +21,7 @@ use std::collections::BTreeSet;
 use crate::support;
 
 use hoplodex_lib::db;
-use hoplodex_lib::services::machine_settings::MachineIdentity;
+use hoplodex_lib::services::machine_settings::{MachineIdentity, MachineSettings};
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::spreadsheet::{
     ACCESSORY_COLUMNS, FIREARM_COLUMNS, IMPORT_ONLY_COLUMNS, POLICY_COLUMNS,
@@ -38,6 +38,9 @@ mod human_seed;
 const NEVER_SEEDED: &[(&str, &str)] = &[
     // A single-row table: its id is always its default, 1.
     ("collection_settings", "id"),
+    // Set only inside a changes file (041), never in a collection.
+    ("link_change", "ref"),
+    ("link_fingerprint", "sha256"),
 ];
 
 /// `(table, column)` pairs whose allowed values need not all appear:
@@ -166,7 +169,18 @@ fn the_seed_uses_every_column_of_every_table() {
             .ends_with(&format!(" before {}.hoplodex", hoplodex_lib::APP_VERSION)),
         "the newest seeded backup is the one made before an upgrade"
     );
-    let conns = [open(&paths.main), open(&paths.shared), open(seeded_backups.last().unwrap())];
+    // A linked copy opens only on its own installation, the sandbox's (041).
+    let installation = MachineSettings::load(&paths.config).unwrap().identity();
+    let linked = db::open_database(
+        &paths.linked,
+        &Passphrase::from_input(human_seed::PASSPHRASE.into()),
+        &installation,
+        false,
+    )
+    .unwrap()
+    .expect_ready();
+    let conns =
+        [open(&paths.main), open(&paths.shared), open(seeded_backups.last().unwrap()), linked];
 
     let mut unseeded = Vec::new();
     for (table, sql) in user_tables(&conns[0]) {

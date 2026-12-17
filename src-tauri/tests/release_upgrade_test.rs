@@ -478,6 +478,20 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // (firearms_fts_*, accessories_fts_*, insurance_policies_fts_*) must be
         // byte-identical.
         "0014_record_numbers" => {}
+        // 041 FR-001: the seven link tables, empty.
+        "0015_linked_copies" => {
+            for table in [
+                "link_applied",
+                "link_change",
+                "link_copy",
+                "link_file",
+                "link_fingerprint",
+                "link_notice",
+                "link_self",
+            ] {
+                assert!(expected.tables.insert(table.into(), Vec::new()).is_none(), "{table}");
+            }
+        }
         // Three indexes are replaced; no row changes.
         "0009_document_indexes" => {}
         // 026 FR-017: every policy gains the three unscheduled settings,

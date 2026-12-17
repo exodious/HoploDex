@@ -20,13 +20,15 @@ use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::import_export::{ExportRecords, ImportSessionStore};
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
 use hoplodex_lib::commands::photos::ops as photo_ops;
+use hoplodex_lib::db;
 use hoplodex_lib::db::upgrade::{self, UpgradeError};
 use hoplodex_lib::logging::{self, file};
 use hoplodex_lib::models::database::{CloseReason, Draft, DraftKind, DraftMode};
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::models::troubleshooting_log::LogState;
 use hoplodex_lib::services::backups;
-use hoplodex_lib::services::machine_settings::MachineSettings;
+use hoplodex_lib::services::link;
+use hoplodex_lib::services::machine_settings::{MachineIdentity, MachineSettings};
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::services::sandbox::Reach;
 use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
@@ -251,6 +253,47 @@ fn an_upgrades_broken_links_are_logged_once_for_each_table() {
     );
     let result = upgrade::upgrade(&conn, &[step], None, &mut |_, _| {});
     assert!(matches!(result, Err(UpgradeError::LinkCheck { violations: 7 })), "{result:?}");
+}
+
+/// 013 FR-016, 041: a changes file's database that can't be made is logged
+/// without SQLite's message.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_changes_database_that_fails_logs_no_sqlite_message() {
+    let Some(root) = std::env::var_os(CHILD) else {
+        let (_dir, folder) =
+            in_a_child("a_changes_database_that_fails_logs_no_sqlite_message", true);
+        let text = log_text(&folder.join(file::FOLDER));
+        assert!(text.contains("db error: SQLite"), "{text}");
+        assert!(!text.contains("planted_table"), "{text}");
+        return;
+    };
+    let root = PathBuf::from(root);
+    logging::init_with(None, Some("on".into()));
+    logging::start(Some(root.join(file::FOLDER)), None);
+    let [data, copy, exchange] = ["data", "copy", "exchange"].map(|name| {
+        let folder = root.join(name);
+        fs::create_dir(&folder).unwrap();
+        folder
+    });
+    let machine = MachineIdentity { id: "1".repeat(32), display_name: "Test".into() };
+    let conn =
+        db::create_database(&data.join("Mine.hoplodex"), &support::passphrase(), &machine).unwrap();
+    link::make_copy(
+        &conn,
+        &machine,
+        &support::passphrase(),
+        &copy.join("Mine.hoplodex"),
+        &exchange,
+        "This",
+        "That",
+    )
+    .unwrap();
+    firearm_ops::create_firearm(&conn, &support::firearm("Colt", "Model", "A1"), false, None)
+        .unwrap();
+    let _scope = upgrade::testing::scope(&data)
+        .extra_steps(&[("9999_test_bad", "INSERT INTO planted_table VALUES (1)")]);
+    link::write(&conn, &exchange).unwrap_err();
 }
 
 /// What the journey plants: a user name in the home folder, and text in the

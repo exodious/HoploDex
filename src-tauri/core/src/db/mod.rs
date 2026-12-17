@@ -17,6 +17,7 @@ use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
 use rusqlite::{Connection, ErrorCode, OpenFlags};
 
+use crate::commands::CommandError;
 use crate::models::rules::MAX_DOCUMENT_BYTES;
 
 use crate::services::machine_settings::MachineIdentity;
@@ -43,6 +44,7 @@ pub const MIGRATIONS: &[(&str, &str)] = &[
     ("0012_incremental_reclaim", include_str!("migrations/0012_incremental_reclaim.sql")),
     ("0013_photo_storage", include_str!("migrations/0013_photo_storage.sql")),
     ("0014_record_numbers", include_str!("migrations/0014_record_numbers.sql")),
+    ("0015_linked_copies", include_str!("migrations/0015_linked_copies.sql")),
 ];
 
 /// The cipher page size, which is also the size of the page-1 probe
@@ -81,8 +83,13 @@ pub enum OpenError {
     NewerVersion,
     #[error("the database is open on {machine_name} since {since}")]
     OpenElsewhere { machine_name: String, since: String },
+    #[error("the database is a linked copy of another installation")]
+    LinkedElsewhere,
     #[error("the database is damaged")]
     Damaged,
+    /// Any other failure of a linked copy's part of opening (041 FR-027).
+    #[error("a linked copy couldn't be opened: {}", .0.code)]
+    LinkedCopy(CommandError),
     #[error("database error: {0}")]
     Internal(rusqlite::Error),
 }
@@ -203,6 +210,20 @@ pub fn create_database(
     passphrase: &Passphrase,
     machine: &MachineIdentity,
 ) -> Result<Connection, DbError> {
+    create(path, passphrase, Some(machine))
+}
+
+/// The database inside a changes file (041): a new HoploDex database that
+/// names no computer.
+pub(crate) fn create_exchange(path: &Path, passphrase: &Passphrase) -> Result<Connection, DbError> {
+    create(path, passphrase, None)
+}
+
+fn create(
+    path: &Path,
+    passphrase: &Passphrase,
+    machine: Option<&MachineIdentity>,
+) -> Result<Connection, DbError> {
     // Claiming the path first means an existing file is never opened, let
     // alone written.
     match OpenOptions::new().write(true).create_new(true).open(path) {
@@ -224,7 +245,7 @@ pub fn create_database(
 fn initialize(
     path: &Path,
     passphrase: &Passphrase,
-    machine: &MachineIdentity,
+    machine: Option<&MachineIdentity>,
 ) -> Result<Connection, DbError> {
     let conn = connect(path, OpenFlags::default())?;
     configure(&conn, passphrase)?;
@@ -238,8 +259,13 @@ fn initialize(
     conn.execute(
         "INSERT INTO app_state (id, database_id, created_at, open_machine_id, open_machine_name,
                                 open_since, changes_waiting)
-         VALUES (1, ?1, ?2, ?3, ?4, ?2, 0)",
-        rusqlite::params![random_hex(16)?, now_utc(), machine.id, machine.display_name],
+         VALUES (1, ?1, ?2, ?3, ?4, CASE WHEN ?3 IS NOT NULL THEN ?2 END, 0)",
+        rusqlite::params![
+            random_hex(16)?,
+            now_utc(),
+            machine.map(|m| &m.id),
+            machine.map(|m| &m.display_name)
+        ],
     )?;
     // A new database was written by this version (008 FR-015).
     record_saved_version(&conn)?;
@@ -374,6 +400,11 @@ pub fn open_database(
     // but what its steps make, with an id in the one form HoploDex writes.
     check_schema(&conn, path)?;
     read_database_id(&conn)?;
+    // A linked copy opens only on its own installation (041 FR-006), with no
+    // way to open it anyway.
+    if crate::services::link::is_elsewhere(&conn, machine).map_err(OpenError::classify)? {
+        return Err(OpenError::LinkedElsewhere);
+    }
     // Step 4, read-only: open on another computer. This computer's own
     // marker is one a crash left behind, since the exclusive lock has
     // already shown no other copy here has the file open.
@@ -398,7 +429,17 @@ pub fn open_database(
     // write lock, which exclusive locking mode then keeps, so any other
     // connection to the file is refused as "in use" from here on.
     set_open_marker(&conn, &upgrade::OpenMarker::now(machine)).map_err(OpenError::classify)?;
+    link_opened(&conn, machine)?;
     Ok(Opened::Ready(conn))
+}
+
+/// Linked copies' part of opening a database (041), which an upgrade does once
+/// it is done.
+fn link_opened(conn: &Connection, machine: &MachineIdentity) -> Result<(), OpenError> {
+    crate::services::link::opened(conn, machine).map_err(|err| {
+        log::error!("a linked copy couldn't be opened: {}", err.code);
+        if err.code == "LINK_DAMAGED" { OpenError::Damaged } else { OpenError::LinkedCopy(err) }
+    })
 }
 
 /// Marks the database open on this computer.
@@ -422,6 +463,16 @@ pub fn clear_open_marker(conn: &Connection) -> rusqlite::Result<()> {
     .map(|_| ())
 }
 
+/// Keys a connection to a copy, without the checks [`check_copy`] makes.
+pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result<Connection> {
+    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)?;
+    cipher::key(&conn, "main", passphrase)?;
+    cipher::apply_cipher_settings(&conn, "main")?;
+    conn.pragma_update(None, "foreign_keys", "ON")?;
+    conn.pragma_update(None, "secure_delete", "ON")?;
+    Ok(conn)
+}
+
 /// Opens a copy that is to replace a database (a restore's, a passphrase
 /// change's) with the passphrase it should have, and proves it sound
 /// before anything is replaced (003 research.md §4): every page's HMAC
@@ -431,15 +482,7 @@ pub fn clear_open_marker(conn: &Connection) -> rusqlite::Result<()> {
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
-    let conn = connect(path, OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX)
-        .map_err(OpenError::classify)?;
-    (|| {
-        cipher::key(&conn, "main", passphrase)?;
-        cipher::apply_cipher_settings(&conn, "main")?;
-        conn.pragma_update(None, "foreign_keys", "ON")?;
-        conn.pragma_update(None, "secure_delete", "ON")
-    })()
-    .map_err(OpenError::classify)?;
+    let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 

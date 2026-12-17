@@ -746,7 +746,13 @@ impl From<OpenError> for CommandError {
             OpenError::OpenElsewhere { machine_name, since } => {
                 Self::database_open_elsewhere(&machine_name, &since)
             }
+            OpenError::LinkedElsewhere => Self::new(
+                "DATABASE_LINKED_ELSEWHERE",
+                "This is a linked copy that belongs to another computer. Make a linked copy for \
+                 this computer instead.",
+            ),
             OpenError::Damaged => Self::database_damaged(false),
+            OpenError::LinkedCopy(err) => err,
             OpenError::Internal(err) => Self::from_db(err),
         }
     }

@@ -15,6 +15,9 @@ use tempfile::TempDir;
 /// Tables that are not collection data and must never make a backup due.
 fn is_housekeeping(table: &str) -> bool {
     matches!(table, "app_state" | "pending_changes" | "schema_migrations")
+        // 041: what the link between copies keeps. A record change it notes
+        // marks a backup due itself, and a backup opens unlinked.
+        || table.starts_with("link_")
         || table == "firearms_fts"
         || table.starts_with("firearms_fts_")
         || table == "accessories_fts"

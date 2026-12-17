@@ -183,6 +183,11 @@ before a pull request that touches `services/import_db/` or the matching it uses
 the same `panic=unwind` and `upgrade-test-steps` as above and `--test integration
 import_db_budget_test:: -- --ignored --nocapture --test-threads=1`.
 
+Linked copies' budget test (041, `linked_copies_test.rs`) is in the
+`integration` program too. **Run it before a pull request that touches
+`services/link/`**, with the same `panic=unwind` and `upgrade-test-steps` as
+above and `--test integration exchanging_stays -- --ignored --nocapture`.
+
 The import has a release-only test of its own, `import_largest_test.rs`
 (008 research.md §9, SC-003). It writes the largest
 export the app can make, 10,000 firearms, 10,000 accessories and 100

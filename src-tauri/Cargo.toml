@@ -250,6 +250,10 @@ tempfile = "3"
 # SHA-256 of a database file, to show a probe or a cancel left its bytes
 # unchanged (009 research.md §18). Already in Cargo.lock.
 sha2 = "0.10"
+# 041: the linked-copies tests read a changes file, unlock its key and forge
+# signatures themselves. The versions the core is to use.
+ed25519-dalek = "=3.0.0"
+hpke = { version = "=0.15.2", default-features = false, features = ["alloc", "getrandom", "x25519", "chacha"] }
 # What the tests and examples read and write beside the app's own code, at the
 # versions the core uses.
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "limits"] }
