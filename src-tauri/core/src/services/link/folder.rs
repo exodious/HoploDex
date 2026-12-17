@@ -1,7 +1,7 @@
 //! The folder copies exchange changes files through (041 FR-012): which names
 //! are finished files, and reading a file's header and database.
 
-use std::fs::{self, File};
+use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
@@ -102,13 +102,24 @@ fn read_exact(file: &mut File, len: usize) -> Option<Vec<u8>> {
     Some(bytes)
 }
 
+/// Opens a folder file once, following no link: what it is and how long comes
+/// from the handle, so nothing swapped in at its name afterwards is read. None
+/// when it is not a regular file.
+fn open_regular(path: &Path) -> io::Result<Option<(File, u64)>> {
+    let file = match crate::services::scratch::open_no_follow(OpenOptions::new().read(true), path) {
+        Ok(file) => file,
+        #[cfg(unix)]
+        Err(err) if err.raw_os_error() == Some(libc::ELOOP) => return Ok(None),
+        Err(err) => return Err(err),
+    };
+    let meta = file.metadata()?;
+    Ok(meta.is_file().then_some((file, meta.len())))
+}
+
 fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
     let damaged = RefusalReason::Damaged;
-    let meta = fs::symlink_metadata(path).map_err(|_| damaged)?;
-    if !meta.is_file() {
-        return Err(damaged);
-    }
-    let mut file = File::open(path).map_err(|_| damaged)?;
+    let (mut file, len) = open_regular(path).ok().flatten().ok_or(damaged)?;
+    let modified = file.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     let mut signed = read_exact(&mut file, PREAMBLE).ok_or(damaged)?;
     if !signed.starts_with(format::MAGIC) {
         return Err(damaged);
@@ -120,7 +131,7 @@ fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
     }
     let length = u32::from_be_bytes([signed[10], signed[11], signed[12], signed[13]]) as u64;
     let fixed = (PREAMBLE + SIGNATURE) as u64;
-    if length > format::HEADER_MAX || length > meta.len().saturating_sub(fixed) {
+    if length > format::HEADER_MAX || length > len.saturating_sub(fixed) {
         return Err(damaged);
     }
     signed.extend(read_exact(&mut file, length as usize).ok_or(damaged)?);
@@ -130,7 +141,7 @@ fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
         Body::Changes { database_len, .. } => *database_len,
         Body::Supplement { .. } => 0,
     };
-    if meta.len() - fixed - length != database {
+    if len - fixed - length != database {
         return Err(damaged);
     }
     Ok(Found {
@@ -141,41 +152,62 @@ fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
         header,
         signed,
         signature: signature.try_into().map_err(|_| damaged)?,
-        modified: meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+        modified,
     })
 }
 
-/// Every finished file's header, or why it can't be read.
-pub fn scan(folder: &Path) -> Result<Vec<std::result::Result<Found, (String, RefusalReason)>>> {
-    Ok(names(folder)?
-        .into_iter()
-        .filter_map(|name| {
-            let (copy, number) = parse_name(&name)?;
-            Some(match read_header(&folder.join(&name)) {
-                Ok(found) => {
-                    let named_truly = found.writer == copy && found.header.number == number;
-                    Ok(Found { name, named_truly, ..found })
+/// Every finished file's header, or why it can't be read. `keep` says whether a
+/// header is kept (`Ok(true)`), dropped (`Ok(false)`) or refused: what it
+/// doesn't keep is freed at once, since a planted header can be 16 MiB.
+pub fn scan(
+    folder: &Path,
+    mut keep: impl FnMut(&Found) -> std::result::Result<bool, RefusalReason>,
+) -> Result<Vec<std::result::Result<Found, (String, RefusalReason)>>> {
+    let mut scanned = Vec::new();
+    for name in names(folder)? {
+        let Some((copy, number)) = parse_name(&name) else { continue };
+        let found = match read_header(&folder.join(&name)) {
+            Ok(found) => {
+                let named_truly = found.writer == copy && found.header.number == number;
+                let found = Found { name: name.clone(), named_truly, ..found };
+                match keep(&found) {
+                    Ok(true) => Ok(found),
+                    Ok(false) => continue,
+                    Err(why) => Err((name, why)),
                 }
-                Err(why) => Err((name, why)),
-            })
-        })
-        .collect())
+            }
+            Err(why) => Err((name, why)),
+        };
+        scanned.push(found);
+    }
+    Ok(scanned)
 }
 
 /// Writes a changes file's database to the new file `to`, checking its hash.
+/// The file is opened once: it must be as long as its signed header says, and
+/// no more than the signed database length is copied.
 pub fn extract_database(
     found: &Found,
     to: &Path,
 ) -> Result<std::result::Result<(), RefusalReason>> {
-    let Body::Changes { database_hash, .. } = &found.header.body else {
+    let Body::Changes { database_hash, database_len, .. } = &found.header.body else {
         return Ok(Err(RefusalReason::Damaged));
     };
-    let mut from = File::open(&found.path).map_err(|e| io_error(&e))?;
-    from.seek(SeekFrom::Start((found.signed.len() + SIGNATURE) as u64))
-        .map_err(|e| io_error(&e))?;
+    let Some((mut from, len)) = open_regular(&found.path).map_err(|e| io_error(&e))? else {
+        return Ok(Err(RefusalReason::Damaged));
+    };
+    let start = (found.signed.len() + SIGNATURE) as u64;
+    if len != start + database_len {
+        return Ok(Err(RefusalReason::Damaged));
+    }
+    check_room(*database_len, to.parent().ok_or_else(super::damaged)?)?;
+    from.seek(SeekFrom::Start(start)).map_err(|e| io_error(&e))?;
     let mut out = crate::services::scratch::create(to).map_err(|e| io_error(&e))?;
-    let (_, hash) = copy_hashing(&mut from, &mut out).map_err(|e| io_error(&e))?;
-    Ok((hash == *database_hash).then_some(()).ok_or(RefusalReason::Damaged))
+    let (copied, hash) =
+        copy_hashing(&mut from.take(*database_len), &mut out).map_err(|e| io_error(&e))?;
+    Ok((copied == *database_len && hash == *database_hash)
+        .then_some(())
+        .ok_or(RefusalReason::Damaged))
 }
 
 /// Refuses to start a file of `len` bytes `dir` has no room for.
@@ -271,7 +303,7 @@ pub fn publish(temporary: &Path, finished: &Path) -> Result<()> {
 }
 
 /// The length and SHA-256 of a file's content, writing it to `to`.
-fn copy_hashing(from: &mut File, to: &mut dyn Write) -> io::Result<(u64, [u8; 32])> {
+fn copy_hashing(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<(u64, [u8; 32])> {
     let mut hash = Sha256::new();
     let mut length = 0;
     let mut chunk = vec![0u8; 64 * 1024];
@@ -333,5 +365,117 @@ mod tests {
         let fits = (format::HEADER_MAX as usize - 1024) / 120;
         assert_eq!(read(fits), Ok(()));
         assert_eq!(read(fits + 1024), Err(RefusalReason::Damaged));
+    }
+
+    /// A finished changes file, signed with `signer`, holding `database`.
+    fn changes_file(dir: &Path, database: &[u8]) -> Found {
+        let header = Header {
+            link: [5; 16],
+            writer: [6; 16],
+            file_id: [7; 16],
+            number: 1,
+            previous_number: 0,
+            previous_id: [0; 16],
+            reissues: 0,
+            replacements: Vec::new(),
+            body: Body::Changes {
+                database_len: database.len() as u64,
+                database_hash: format::sha256(database),
+                recipients: Vec::new(),
+            },
+        };
+        let mut bytes = header.encode();
+        bytes.extend([0; SIGNATURE]);
+        bytes.extend(database);
+        fs::write(dir.join(name(&format::id_text(&[6; 16]), 1)), bytes).unwrap();
+        scan(dir, |_| Ok(true)).unwrap().pop().unwrap().expect("the file is read")
+    }
+
+    // 041 FR-013: the file is opened once, and what it holds is what the
+    // signed header says. The oracle is the header's database length and hash.
+    #[test]
+    fn extracting_copies_the_database_a_header_names() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let found = changes_file(dir.path(), b"database bytes");
+        let to = dir.path().join("out");
+        assert_eq!(extract_database(&found, &to).unwrap(), Ok(()));
+        assert_eq!(fs::read(&to).unwrap(), b"database bytes");
+    }
+
+    #[test]
+    fn a_file_that_grew_after_its_header_was_read_is_refused_before_copying() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let found = changes_file(dir.path(), b"database bytes");
+        fs::OpenOptions::new().append(true).open(&found.path).unwrap().write_all(b"more").unwrap();
+        let to = dir.path().join("out");
+        assert_eq!(extract_database(&found, &to).unwrap(), Err(RefusalReason::Damaged));
+        assert!(!to.exists(), "nothing is copied from a file that is not as signed");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_put_in_a_files_place_after_its_header_was_read_is_not_followed() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let found = changes_file(dir.path(), b"database bytes");
+        let elsewhere = dir.path().join("elsewhere");
+        fs::rename(&found.path, &elsewhere).unwrap();
+        std::os::unix::fs::symlink(&elsewhere, &found.path).unwrap();
+        let to = dir.path().join("out");
+        assert_eq!(extract_database(&found, &to).unwrap(), Err(RefusalReason::Damaged));
+        assert!(!to.exists());
+    }
+
+    // 041 FR-013: a header the caller does not vouch for is refused by name and
+    // kept nowhere, however many are planted. The oracle is the files planted.
+    #[test]
+    fn scanning_keeps_only_the_headers_it_is_told_to() {
+        let dir = tempfile::TempDir::new().unwrap();
+        for n in 0..30u8 {
+            let header = Header {
+                link: [5; 16],
+                writer: [n + 10; 16],
+                file_id: [n; 16],
+                number: 1,
+                previous_number: 0,
+                previous_id: [0; 16],
+                reissues: 0,
+                replacements: Vec::new(),
+                body: Body::Supplement {
+                    recipient: [8; 16],
+                    recipient_key: [9; 32],
+                    entries: vec![],
+                },
+            };
+            let mut bytes = header.encode();
+            bytes.extend([0; SIGNATURE]);
+            fs::write(dir.path().join(name(&format::id_text(&[n + 10; 16]), 1)), bytes).unwrap();
+        }
+        let vouched = format::id_text(&[12; 16]);
+        let scanned = scan(dir.path(), |found| {
+            if found.writer == vouched { Ok(true) } else { Err(RefusalReason::Signature) }
+        })
+        .unwrap();
+        assert_eq!(scanned.len(), 30);
+        let kept: Vec<_> = scanned.iter().filter_map(|s| s.as_ref().ok()).collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(kept[0].writer, vouched);
+        let refused: Vec<_> = scanned.iter().filter_map(|s| s.as_ref().err()).collect();
+        assert_eq!(refused.len(), 29);
+        assert!(refused.iter().all(|(_, why)| *why == RefusalReason::Signature));
+        assert!(scan(dir.path(), |_| Ok(false)).unwrap().is_empty());
+    }
+
+    #[test]
+    fn extracting_checks_room_for_the_signed_length_first() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let found = changes_file(dir.path(), b"database bytes");
+        let to = dir.path().join("out");
+        let here = dir.path().to_owned();
+        let _space = crate::services::disk_space::testing::fake_available_space(move |d| {
+            (d == here).then_some(0)
+        });
+        let err = extract_database(&found, &to).unwrap_err();
+        assert_eq!(err.code, "INSUFFICIENT_SPACE");
+        assert!(!to.exists());
     }
 }

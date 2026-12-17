@@ -439,7 +439,7 @@ fn own_waiting(conn: &Connection, me: &Me, found: &[Found]) -> Result<Vec<(Found
     let files = state::own_files(conn, &me.copy)?;
     Ok(found
         .iter()
-        .filter(|f| f.writer == me.copy && !f.is_supplement())
+        .filter(|f| f.writer == me.copy && f.named_truly && !f.is_supplement())
         .filter_map(|f| {
             let own =
                 files.iter().find(|own| own.number == f.number() && own.file_id == f.file_id())?;
@@ -566,13 +566,16 @@ fn forget_file(conn: &Connection, me: &Me, number: u64) -> Result<()> {
     Ok(())
 }
 
-/// Every header in the folder that belongs to this link.
-pub fn headers(folder: &Path, me: &Me) -> Result<Vec<Found>> {
-    Ok(folder::scan(folder)?
-        .into_iter()
-        .filter_map(std::result::Result::ok)
-        .filter(|f| f.header.link == me.link)
-        .collect())
+/// Every header in the folder that belongs to this link, of a copy this one
+/// knows and signed by it.
+pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> {
+    let (copies, notices) = (state::copies(conn)?, state::notices(conn)?);
+    Ok(folder::scan(folder, |f| {
+        Ok(f.header.link == me.link && super::read::vouched(me, &copies, &notices, f))
+    })?
+    .into_iter()
+    .filter_map(std::result::Result::ok)
+    .collect())
 }
 
 /// Removes this copy's leftover temporary files.
@@ -723,7 +726,7 @@ pub fn reissue(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
 }
 
 fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> Result<()> {
-    let found = headers(folder, me)?;
+    let found = headers(conn, folder, me)?;
     let removed_id = format::id_bytes(removed);
     for file in found.iter().filter(|f| f.writer == removed) {
         folder::delete(&file.path);
@@ -759,8 +762,11 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
         }
         let key: Key = format::random().map_err(|_| super::internal())?;
         {
-            let inner = super::read::open_database(&database.0, &raw_passphrase(&own.key))?
-                .map_err(|_| super::damaged())?;
+            let Ok(inner) = super::read::open_database(&database.0, &raw_passphrase(&own.key))?
+            else {
+                log::warn!("a waiting changes file didn't open with its key");
+                continue;
+            };
             sql(inner.pragma_update(None, "rekey", raw_passphrase(&key).as_str()))?;
         }
         let number = next_number(conn, me, folder)?;
@@ -806,7 +812,7 @@ pub fn delete_all(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
             folder::delete(&folder.join(name));
         }
     }
-    for file in headers(folder, me)? {
+    for file in headers(conn, folder, me)? {
         folder::delete(&file.path);
     }
     Ok(())

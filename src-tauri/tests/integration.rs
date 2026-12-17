@@ -78,6 +78,7 @@ mod insurance_status_test;
 mod keyring_test;
 mod last_saved_version_test;
 mod linked_copies_faults_test;
+mod linked_copies_folder_test;
 mod linked_copies_restored_test;
 mod linked_copies_test;
 mod linux_session_end_test;

@@ -457,21 +457,21 @@ impl Reader<'_> {
 
     /// Takes one file as far as it can: its replacements, then its signature,
     /// and only then anything else.
-    fn take(&mut self, found: Found, all: &[Found]) -> Result<(Took, Option<Found>)> {
+    fn take(&mut self, found: &Found, all: &[Found]) -> Result<Took> {
         let copies = state::copies(self.conn)?;
         let Some(writer) = copies.get(&found.writer) else {
-            return Ok((Took::Later, Some(found)));
+            return self.refuse(found, RefusalReason::Signature);
         };
         if writer.state == CopyState::Removed {
-            return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+            return self.refuse(found, RefusalReason::Signature);
         }
         for r in &found.header.replacements {
             if !take_replacement(self.conn, self.me, &found.writer, r)? {
-                return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+                return self.refuse(found, RefusalReason::Signature);
             }
         }
-        if !self.signed(&found, all)? {
-            return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+        if !self.signed(found, all)? {
+            return self.refuse(found, RefusalReason::Signature);
         }
         // Another copy is using this one's name or keys (041 FR-039).
         let never_had = |copy: &Id, key: &Key| {
@@ -486,16 +486,16 @@ impl Reader<'_> {
             }
         };
         if !found.named_truly {
-            return Ok((self.refuse(&found, RefusalReason::Damaged)?, None));
+            return self.refuse(found, RefusalReason::Damaged);
         }
         let notices = state::notices(self.conn)?;
         if state::held_copies(&notices, &self.me.copy).contains(&found.writer) {
             let tampering =
                 notices.iter().any(|n| n.about == found.writer && state::is_tampering(n, &notices));
             if tampering {
-                return Ok((self.refuse(&found, RefusalReason::Signature)?, None));
+                return self.refuse(found, RefusalReason::Signature);
             }
-            return Ok((Took::Later, Some(found)));
+            return Ok(Took::Later);
         }
         let header = &found.header;
         let link = header.link;
@@ -507,7 +507,7 @@ impl Reader<'_> {
                             .insert((e.writer, e.number, e.file_id), (e.encapsulated, e.locked));
                     }
                 }
-                Ok((Took::Done, None))
+                Ok(Took::Done)
             }
             Body::Changes { recipients, .. } => {
                 let own = recipients.iter().find(|r| r.copy == self.me.id);
@@ -530,19 +530,19 @@ impl Reader<'_> {
                             )
                         })
                     });
-                let Some(key) = locked else { return Ok((Took::Later, Some(found))) };
-                match open_payload(self.conn, &found, &key)? {
+                let Some(key) = locked else { return Ok(Took::Later) };
+                match open_payload(self.conn, found, &key)? {
                     Ok(payload) => {
-                        let file = File { found, payload, key };
+                        let file = File { found: found.clone(), payload, key };
                         take_news(self.conn, self.me, &file)?;
                         self.reading.files.push(file);
-                        Ok((Took::Done, None))
+                        Ok(Took::Done)
                     }
                     Err(why) => {
                         if why == RefusalReason::Newer {
                             self.reading.too_new.push(found.clone());
                         }
-                        Ok((self.refuse(&found, why)?, None))
+                        self.refuse(found, why)
                     }
                 }
             }
@@ -571,13 +571,49 @@ fn own_receivers(me: &Me, secrets: &[Key], notices: &[NoticeRow]) -> Vec<Vec<u8>
     keys
 }
 
+/// Whether `found` is of a copy this one knows and is signed with a key that
+/// copy has had, or one its own header replaces a key it has had with. A header
+/// that isn't is not kept: anyone who reaches the folder can plant one.
+pub fn vouched(
+    me: &Me,
+    copies: &BTreeMap<String, CopyRow>,
+    notices: &[NoticeRow],
+    found: &Found,
+) -> bool {
+    if found.writer == me.copy {
+        return own_signers(me, notices).iter().any(|key| found.signed_by(key));
+    }
+    if !copies.contains_key(&found.writer) {
+        return false;
+    }
+    let (mut signers, mut pairs) = keys_of(copies, notices, &found.writer);
+    let Some(writer) = format::id_bytes(&found.writer) else { return false };
+    // A chain of replacements, each by the key before it, ends at the key it
+    // is signed with.
+    loop {
+        let before = pairs.len();
+        for r in &found.header.replacements {
+            if r.verifies(&found.header.link, &writer)
+                && pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec()))
+            {
+                signers.insert(r.new_sign.to_vec());
+                pairs.insert((r.new_sign.to_vec(), r.new_receive.to_vec()));
+            }
+        }
+        if pairs.len() == before {
+            break;
+        }
+    }
+    signers.iter().any(|key| found.signed_by(key))
+}
+
 /// Reads the folder, keeping what it learns of the copies. The caller decides
 /// whether that is kept.
 pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     let secrets = state::receive_secrets(conn, me)?;
     let publics = own_publics(&secrets);
     let notices = state::notices(conn)?;
-    let signers = own_signers(me, &notices);
+    let known = state::copies(conn)?;
     let receivers = own_receivers(me, &secrets, &notices);
     let mut reader = Reader {
         conn,
@@ -590,34 +626,34 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
         reading: Reading::default(),
     };
 
-    let mut pending = Vec::new();
-    for scanned in folder::scan(folder)? {
+    let mut all = Vec::new();
+    let scanned = folder::scan(folder, |found| {
+        if found.header.link != me.link && found.named_truly {
+            return Err(RefusalReason::OtherLink);
+        }
+        // Another copy is using this one's name or keys (041 FR-039).
+        if found.writer == me.copy {
+            reader.left_out |= !vouched(me, &known, &notices, found);
+            return Ok(false);
+        }
+        vouched(me, &known, &notices, found).then_some(true).ok_or(RefusalReason::Signature)
+    })?;
+    for scanned in scanned {
         match scanned {
             Err(refused) => reader.reading.refused.push(refused),
-            Ok(found) if found.header.link != me.link && found.named_truly => {
-                reader.reading.refused.push((found.name, RefusalReason::OtherLink));
-            }
-            Ok(found) => {
-                // Another copy is using this one's name or keys (041 FR-039).
-                if found.writer == me.copy {
-                    reader.left_out |= !signers.iter().any(|key| found.signed_by(key));
-                    continue;
-                }
-                pending.push(found);
-            }
+            Ok(found) => all.push(found),
         }
     }
     // Supplements first: they hold keys the others wait for.
-    pending.sort_by_key(|f| (!f.is_supplement(), f.writer.clone(), f.number()));
-    let all = pending.clone();
+    all.sort_by_key(|f| (!f.is_supplement(), f.writer.clone(), f.number()));
+    let mut pending: Vec<usize> = (0..all.len()).collect();
     loop {
         let mut progressed = false;
         let mut later = Vec::new();
-        for found in pending {
-            match reader.take(found, &all)? {
-                (Took::Done, _) => progressed = true,
-                (Took::Later, Some(found)) => later.push(found),
-                (Took::Later, None) => {}
+        for i in pending {
+            match reader.take(&all[i], &all)? {
+                Took::Done => progressed = true,
+                Took::Later => later.push(i),
             }
         }
         pending = later;
@@ -625,13 +661,8 @@ pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
             break;
         }
     }
-    let copies = state::copies(conn)?;
-    for found in pending {
-        if copies.contains_key(&found.writer) {
-            reader.reading.held.push((found.name, WaitReason::Key));
-        } else {
-            reader.reading.refused.push((found.name, RefusalReason::Signature));
-        }
+    for i in pending {
+        reader.reading.held.push((all[i].name.clone(), WaitReason::Key));
     }
     let mut reading = reader.reading;
     if reader.left_out {
@@ -717,4 +748,110 @@ fn order(conn: &Connection, me: &Me, reading: &mut Reading) -> Result<()> {
         reading.held.push((reading.files[i].found.name.clone(), WaitReason::Predecessor));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fs;
+
+    use ed25519_dalek::SigningKey;
+
+    use super::*;
+    use crate::services::link::format::Header;
+
+    const LINK: Id = [5; 16];
+
+    fn copy(id: &Id, sign_public: Key) -> (String, CopyRow) {
+        let id = format::id_text(id);
+        let row = CopyRow {
+            id: id.clone(),
+            name: String::new(),
+            made_by: None,
+            made_at: String::new(),
+            first_opened_at: None,
+            moved_at: None,
+            sign_public: sign_public.to_vec(),
+            receive_public: vec![9; 32],
+            installation_id: None,
+            state: CopyState::Linked,
+            confirmed: 0,
+            heard_at: None,
+        };
+        (id, row)
+    }
+
+    /// A supplement by `writer`, signed with `secret`, as scanned from a folder.
+    fn planted(dir: &Path, writer: Id, secret: &Key, replacements: Vec<Replacement>) -> Found {
+        let header = Header {
+            link: LINK,
+            writer,
+            file_id: [7; 16],
+            number: 1,
+            previous_number: 0,
+            previous_id: [0; 16],
+            reissues: 0,
+            replacements,
+            body: Body::Supplement { recipient: [8; 16], recipient_key: [9; 32], entries: vec![] },
+        };
+        let mut bytes = header.encode();
+        let signature = format::sign(secret, &bytes);
+        bytes.extend(signature);
+        let path = dir.join(folder::name(&format::id_text(&writer), 1));
+        fs::write(&path, bytes).unwrap();
+        let found = folder::scan(dir, |_| Ok(true)).unwrap().pop().unwrap().ok().unwrap();
+        fs::remove_file(path).unwrap();
+        found
+    }
+
+    fn replacement(old: &Key, new: &Key, writer: &Id) -> Replacement {
+        let mut r = Replacement {
+            reason: format::FIRST_OPENING,
+            time: 1,
+            old_sign: SigningKey::from_bytes(old).verifying_key().to_bytes(),
+            old_receive: [9; 32],
+            new_sign: SigningKey::from_bytes(new).verifying_key().to_bytes(),
+            new_receive: [4; 32],
+            old_signature: [0; 64],
+            new_signature: [0; 64],
+        };
+        let message = r.message(&LINK, writer);
+        r.old_signature = format::sign(old, &message);
+        r.new_signature = format::sign(new, &message);
+        r
+    }
+
+    // 041 FR-013, FR-028: a header is kept only of a copy this one knows, signed
+    // with a key that copy has had or its own header carries a replacement to.
+    // The oracle is who holds which key in this test.
+    #[test]
+    fn only_a_known_copys_signed_headers_are_kept() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (mine, _) = format::new_sign_keys().unwrap();
+        let me = Me {
+            link: LINK,
+            copy: format::id_text(&[1; 16]),
+            id: [1; 16],
+            sign: mine,
+            receive: [2; 32],
+        };
+        let (theirs, theirs_public) = format::new_sign_keys().unwrap();
+        let (stranger, _) = format::new_sign_keys().unwrap();
+        let (id, row) = copy(&[6; 16], theirs_public);
+        let copies = BTreeMap::from([(id, row)]);
+        let keep = |found: &Found| vouched(&me, &copies, &[], found);
+
+        assert!(keep(&planted(dir.path(), [6; 16], &theirs, vec![])), "a known copy's own key");
+        assert!(!keep(&planted(dir.path(), [6; 16], &stranger, vec![])), "not its key");
+        assert!(!keep(&planted(dir.path(), [7; 16], &stranger, vec![])), "a copy nobody knows");
+        assert!(!keep(&planted(dir.path(), [1; 16], &stranger, vec![])), "not this copy's key");
+        assert!(keep(&planted(dir.path(), [1; 16], &me.sign, vec![])), "this copy's key");
+
+        // A first opening: signed with the new key, which the old one vouches for.
+        let (new, _) = format::new_sign_keys().unwrap();
+        let replaced = replacement(&theirs, &new, &[6; 16]);
+        assert!(keep(&planted(dir.path(), [6; 16], &new, vec![replaced])));
+        // The same, by a stranger who has no key of the copy's to replace.
+        let forged = replacement(&stranger, &new, &[6; 16]);
+        assert!(!keep(&planted(dir.path(), [6; 16], &new, vec![forged])));
+    }
 }

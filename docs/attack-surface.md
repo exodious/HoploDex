@@ -40,7 +40,8 @@ the per-PR review and the maintainer's review catch that.
 - A compromised main web view.
 - Hostile files the user attaches: documents (office files, spreadsheets, PDFs, TIFFs, text) and photos.
   An attachment stays hostile after it is stored, each time the app reads, previews, opens or exports it again.
-- Files in linked copies' exchange folder (041), written by anyone who can reach the folder.
+- Files in linked copies' exchange folder (041), written by anyone who can reach the folder,
+  and swapped or planted at any moment, between one open of a file and the next included.
 - Other local processes running as the same user, where the app claims to resist them:
   wherever an entry's **Ask** names another process, a file, folder or link it could plant, or an environment variable,
   argument or launcher it could set (for example the WebDriver, which only an `e2e` build carries;
@@ -66,6 +67,9 @@ Out of scope, by the owner's decision (2026-11-23), whatever surface a review co
   a fault that needs chosen bytes needs a crafted database.
   Values a compromised web view or an attached file can store through the app's own commands (any field's text, a draft,
   a file's name, a photo's or document's bytes) stay in scope, with the attacker who stored them.
+- **A changes file signed by a copy the user accepted** (041).
+  Its database is that copy's own, like a crafted database: the review raises no finding that needs a file crafted
+  with a current copy's keys. What anyone else who reaches the folder can do stays in scope (`linked-copies`).
 - **A crafted spreadsheet.**
   A spreadsheet the user imports is their own data:
   one from their own inventory, HoploDex's template, or an export they are bringing back.
@@ -555,7 +559,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## key-passphrase: the database key, the passphrase and saved passphrases
 
-- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
+- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`, `key_copy`, `create_exchange`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/link/read.rs` (`raw_passphrase`, `open_database`); `src-tauri/core/src/services/link/write.rs` (`build`); `src-tauri/core/src/services/link/format.rs` (key making, `lock_key`, `unlock_key`); `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
 - **Ask:**
   - Restoring records (031): is a backup's passphrase tried first from the database's saved one (never returned,
     logged or kept) and otherwise typed only in the native dialog, wiped once the backup is open,
@@ -586,6 +590,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     What it can't reach (the toolkits' buffers, the OS keyring's on macOS and Windows;
     SQLCipher wipes its own when freed but, built with `OMIT_MEMLOCK`, keeps the key out of swap no longer:
     `plaintext-lifetime`) is the Ask above's.
+  - The one `ATTACH DATABASE ? AS payload KEY ?` in `services::link::write::build` attaches a changes file's own random key,
+    as a bound parameter in the `x'..'` form: is no passphrase or derived key ever attached this way,
+    and is that key never logged, never in a changes file in the clear, and never typed or shown (`linked-copies`)?
   - Does the session hold only the derived key, never the passphrase,
     except one being saved until its upgrade ends (009 research.md §4) and a checked backup's until its restore
     (`backup_check`, dropped at Cancel, a screen lock, a sleep, a shutdown or a close)?
@@ -629,7 +636,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## plaintext-lifetime: secure deletion, locking and what outlives a session
 
-- **Code:** `src-tauri/core/src/services/restore/**`; `src-tauri/core/src/services/import_db/**`; `src-tauri/core/src/services/export_db.rs`; `src-tauri/core/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/storage_locations.rs`; `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/core/src/session/mod.rs` (`close_restore_sources`); `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/core/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`, `configure`'s `journal_size_limit`); `src-tauri/core/src/db/migrations/0012_incremental_reclaim.sql`; `src-tauri/core/src/services/rebuild.rs`; `src-tauri/core/src/session/rebuild.rs` (the rewrite at a close or lock after a delete); `src-tauri/core/src/db/migrations/0006_review_dates.sql` and `src-tauri/core/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/core/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/core/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/main_navigation.rs` (`web_view_configuration`'s data store, macOS); `src-tauri/core/src/models/appearance.rs`; `src-tauri/core/src/session/lifecycle.rs`; `src-tauri/core/src/session/operations.rs` (`stop_with_session`, `set_exiting`); `src-tauri/core/src/session/idle.rs`; `src-tauri/core/src/session/clock.rs`; `src-tauri/core/src/session/pending.rs`; `src-tauri/core/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src-tauri/core/src/platform.rs`; `src/features/session/**`; `src/components/Toast.tsx`
+- **Code:** `src-tauri/core/src/services/restore/**`; `src-tauri/core/src/services/import_db/**`; `src-tauri/core/src/services/export_db.rs`; `src-tauri/core/src/commands/export_database.rs` (`NewFile`); `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/commands/storage_locations.rs`; `src-tauri/src/commands/storage_locations.rs` (`delete_storage_location`, `update_storage_location`, 029); `src-tauri/src/platform/macos.rs` (`quit_source`, `ask_before_terminate`); `src-tauri/core/src/session/mod.rs` (`close_restore_sources`); `src-tauri/core/src/services/secure_delete.rs`; `src-tauri/core/src/db/mod.rs` (`secure_delete`, `reclaim_deleted_record`, `reclaim_freed_space`, `connect`'s `cipher_memory_security`, `configure`'s `journal_size_limit`); `src-tauri/core/src/db/migrations/0012_incremental_reclaim.sql`; `src-tauri/core/src/services/rebuild.rs`; `src-tauri/core/src/services/link/folder.rs` (`extract_database`, `delete`, `sweep_scratch`: a changes file's database, 041); `src-tauri/core/src/session/rebuild.rs` (the rewrite at a close or lock after a delete); `src-tauri/core/src/db/migrations/0006_review_dates.sql` and `src-tauri/core/src/db/migrations/0007_acquisition_type.sql` (the search indexes' update triggers); `.cargo/config.toml` (`LIBSQLITE3_FLAGS`); `src-tauri/core/build.rs` (its `LIBSQLITE3_FLAGS` check); `src-tauri/src/main.rs` (`end_web_processes`, `#[global_allocator]`, the core-limit and fatal-signal calls, the page-load hook, the main web view folder's `secure_delete_dir` at start, macOS's earlier WebKit folders', and its `incognito(true)`); `src-tauri/core/src/allocator.rs`; `src-tauri/packaging/apport-ignore`; `src-tauri/tauri.conf.json` (`bundle.linux.deb.files`); `src-tauri/tests/core_dumps_test.rs`; `src-tauri/core/src/services/crash_reports.rs`; `src-tauri/src/services/crash_reports.rs`; `src-tauri/src/services/main_navigation.rs` (`web_view_configuration`'s data store, macOS); `src-tauri/core/src/models/appearance.rs`; `src-tauri/core/src/session/lifecycle.rs`; `src-tauri/core/src/session/operations.rs` (`stop_with_session`, `set_exiting`); `src-tauri/core/src/session/idle.rs`; `src-tauri/core/src/session/clock.rs`; `src-tauri/core/src/session/pending.rs`; `src-tauri/core/src/session/fingerprint.rs`; `src-tauri/src/platform/**`; `src-tauri/core/src/platform.rs`; `src/features/session/**`; `src/components/Toast.tsx`
 - **Ask:**
   - Is a deleted record's text gone from the file,
     the search indexes and the journal (`src-tauri/tests/deletion_wipe_test.rs`)?
@@ -653,11 +660,17 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     bytes)?
     Does every table of things a user enters have the delete trigger that sets `app_state.rebuild_due`,
     and is the mark cleared only in a file that was rewritten?
+    The link tables (names in `link_copy` and `link_notice`, keys in `link_self` and `link_file`) have none:
+    is what an unlink, a removal, a key replacement or a backup opened on its own deletes gone from the file and journal
+    by `reclaim_deleted_record`'s own path, and are the working databases beside the collection
+    (`.link-<id>-<hex>.hoplodex`) and every changes file removed only through `secure_delete`?
   - During that rewrite, is the new copy keyed as the database is and never plaintext, created exclusively,
     and removed when it is stopped or fails (`src-tauri/tests/incremental_reclaim_test.rs`)?
     Does it replace only a file that is still the one the close checked?
     Are the decrypted document copies and the preview gone before it starts, and does a sleep or shutdown stop it?
   - Is a partial file securely deleted?
+  - Is a changes file's database (041) copied out of the shared folder only beside the collection, after room is checked,
+    exactly as long as its signed header says, and securely deleted when dropped or, after a stopped process, at the next start?
   - After each of a lock, an idle lock, a screen lock (even where the database stays open), a sleep, a shutdown,
     a close, a switch and a whole-database restore, is no restore source (031) still open,
     no temporary upgraded copy left, and no comparison kept (`restore_sources`, `Session::close_restore_sources`,
@@ -1089,6 +1102,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is a replaced signing key refused, but for what a moved copy wrote before its move?
     Are the header's counts and lengths checked against the file and its 16 MiB cap,
     and a link, folder or other non-regular file refused?
+    Is each file opened once, following no link, with its type and length taken from that handle,
+    and does a copy of its database take room checked first and no more than the signed database length (`folder.rs`)?
+  - Is a header kept in memory only for a file of a copy this one knows, with a signature that verifies
+    (`read::vouched`), so that planted headers of 16 MiB each use up nothing?
+    Is a waiting file of this copy's own told only by its name, its number and file id and this copy's own signature,
+    and is one that doesn't open with its key passed over, never a reason a write fails (`write::own_waiting`, `reissue_without`)?
   - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file
     that changes a collection, crashes or hangs a read, uses up memory or disk,
     or makes a write or a secure delete reach outside the folder?
@@ -1097,6 +1116,23 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is any private key, or a waiting file's key, ever in a changes file or a new copy?
   - A backup of a linked copy holds that copy's keys: is it protected like the database itself,
     and unlinked when opened as a collection of its own (FR-008)?
+    Do `check_backup`, `restore_backup` and the damaged-database restore refuse with `LINK_RESTORE_REFUSED`
+    before anything is replaced, closed or written, when the open database, the database at the target path
+    or the backup is linked; is that checked again at the apply;
+    and does `refuse_replacing_linked`'s read-only keying of the target path with the backup's passphrase
+    write nothing and keep no lock?
+  - `compare_copy` and `apply_copy` (`link/mod.rs`, `open_other`) take another collection's file path and passphrase
+    from the caller and copy that file beside the collection:
+    is the other file only read (never written, locked or held), opened read-write only as the copy and securely deleted,
+    and does its passphrase stay unstored?
+  - Are the signing and receiving private keys (`link_self`) and each file key (`link_file`) read only where used,
+    never logged, returned by a command or written to a changes file or a new copy?
+    Are keys made only from the system's random source?
+    Are the keys and copy names removed by an unlink, a removal, a key replacement or a backup opened on its own
+    gone from the file and its journal as a deleted record is (FR-032)?
+  - No command passes the exchange folder, a new copy's path or another collection's path to `services::link` yet,
+    so the web view cannot name one. When a command does, does it take the path only from a pick held under the session
+    (see `paths`), check `Reach::check`, and create the new copy exclusively (`scratch::create`)?
   - Is a key replacement taken only when signed by the replaced and the new signing key, once for a set of keys,
     and is a second, different one reported and held (FR-038, FR-039)?
   - Before a copy accepts a new, moved or removed copy, is nothing locked to it, applied from it, written or applied (FR-030, FR-036)?

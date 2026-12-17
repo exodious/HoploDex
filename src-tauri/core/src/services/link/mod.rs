@@ -241,7 +241,7 @@ fn require_applied(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
         };
         let held: BTreeSet<&str> = reading.held.iter().map(|(name, _)| name.as_str()).collect();
         let waits = reading.ready.iter().any(|&i| !reading.files[i].payload.changes.is_empty())
-            || write::headers(folder, me)?
+            || write::headers(conn, folder, me)?
                 .iter()
                 .any(|f| !f.is_supplement() && held.contains(f.name.as_str()) && past(f));
         Ok((waits, reading.too_new.iter().any(past)))
@@ -471,11 +471,11 @@ fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBu
     require_answered(conn, me)?;
     pass_applied_numbers(conn, me, &reading)?;
     write::sweep(folder, me)?;
-    let found = write::headers(folder, me)?;
+    let found = write::headers(conn, folder, me)?;
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;
-    let found = write::headers(folder, me)?;
+    let found = write::headers(conn, folder, me)?;
     let mut written = write::supplements(conn, me, folder, &reading, &found)?;
     written.extend(write::changes(conn, me, folder, &reading, true)?);
     Ok(written)
@@ -1055,11 +1055,11 @@ pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
 fn write_changes_leaving(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     write::sweep(folder, me)?;
-    let found = write::headers(folder, me)?;
+    let found = write::headers(conn, folder, me)?;
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;
-    let found = write::headers(folder, me)?;
+    let found = write::headers(conn, folder, me)?;
     write::supplements(conn, me, folder, &reading, &found)?;
     write::changes(conn, me, folder, &reading, false)?;
     Ok(())
