@@ -1102,10 +1102,14 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is a replaced signing key refused, but for what a moved copy wrote before its move?
     Are the header's counts and lengths checked against the file and its 16 MiB cap,
     and a link, folder or other non-regular file refused?
-    Is each file opened once, following no link, with its type and length taken from that handle,
+    Is each file opened once, following no link and never waiting (`scratch::open_no_follow`, so a FIFO put
+    under a finished name can't hang a scan), with its type and length taken from that handle,
     and does a copy of its database take room checked first and no more than the signed database length (`folder.rs`)?
   - Is a header kept in memory only for a file of a copy this one knows, with a signature that verifies
     (`read::vouched`), so that planted headers of 16 MiB each use up nothing?
+    Does it test whether a key replacement starts from a key the copy has had before it verifies any signature,
+    so a header full of made-up replacements costs next to nothing,
+    and does a read learning a copy from a notice read the folder again, so that copy's files are not refused as a stranger's?
     Is a waiting file of this copy's own told only by its name, its number and file id and this copy's own signature,
     and is one that doesn't open with its key passed over, never a reason a write fails (`write::own_waiting`, `reissue_without`)?
   - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file

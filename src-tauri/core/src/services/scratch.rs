@@ -48,12 +48,14 @@ pub fn link_count(file: &File) -> io::Result<u64> {
 }
 
 /// Opens `path` without following a symlink (a reparse point on Windows):
-/// the handle is the link itself, or the link is refused.
+/// the handle is the link itself, or the link is refused. On Unix the open
+/// never blocks, so a FIFO put at a path can't hang it (a regular file is
+/// unaffected).
 pub fn open_no_follow(options: &mut OpenOptions, path: &Path) -> io::Result<File> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::OpenOptionsExt;
-        options.custom_flags(libc::O_NOFOLLOW);
+        options.custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK);
     }
     #[cfg(windows)]
     {

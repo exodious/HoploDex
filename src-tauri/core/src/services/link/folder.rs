@@ -465,6 +465,28 @@ mod tests {
         assert!(scan(dir.path(), |_| Ok(false)).unwrap().is_empty());
     }
 
+    // 041 FR-013: a FIFO put under a finished file's name is refused as damaged;
+    // opening it must not wait for a writer. The oracle is that the scan returns.
+    #[cfg(unix)]
+    #[test]
+    fn a_fifo_under_a_finished_name_is_refused_without_waiting() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = dir.path().join(name(&format::id_text(&[6; 16]), 1));
+        let c_path =
+            std::ffi::CString::new(std::os::unix::ffi::OsStrExt::as_bytes(path.as_os_str()))
+                .unwrap();
+        // SAFETY: `c_path` is a valid NUL-terminated path.
+        assert_eq!(unsafe { libc::mkfifo(c_path.as_ptr(), 0o600) }, 0);
+        let (done, scanned) = std::sync::mpsc::channel();
+        let folder = dir.path().to_owned();
+        std::thread::spawn(move || {
+            let _ = done.send(scan(&folder, |_| Ok(true)).map(|s| s.len()));
+        });
+        let scanned = scanned.recv_timeout(std::time::Duration::from_secs(10));
+        assert_eq!(scanned.expect("the scan returned").unwrap(), 1);
+        assert_eq!(read_header(&path).err(), Some(RefusalReason::Damaged));
+    }
+
     #[test]
     fn extracting_checks_room_for_the_signed_length_first() {
         let dir = tempfile::TempDir::new().unwrap();

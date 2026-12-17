@@ -1599,3 +1599,19 @@ fn a_newer_layout_stops_a_copy_only_when_its_signature_verifies() {
     fs::write(folder.file(&name), forged).unwrap();
     make(&b, &folder).unwrap();
 }
+
+// 041 FR-013, FR-028: a copy a file's notice makes known is the writer of a
+// file in the same folder, and that file is read in the same pass, not refused
+// as the file of a stranger. The oracle is who made whom in this test.
+#[test]
+fn a_file_of_a_copy_learned_in_the_same_read_is_not_refused() {
+    let (folder, a, b, _gun) = linked_pair();
+    let c = b.make_copy(&folder, 3, "Otter desktop");
+    let written = write(&c, &folder);
+    assert!(!written.is_empty(), "the new copy writes a file for the others");
+    let comparison = compare(&a, &folder);
+    assert!(comparison.refused.is_empty(), "{:?}", comparison.refused);
+    assert!(written.iter().all(|name| {
+        comparison.held.iter().any(|(held, _)| held == name) || !folder.files().contains(name)
+    }));
+}

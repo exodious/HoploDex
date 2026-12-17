@@ -593,8 +593,9 @@ pub fn vouched(
     loop {
         let before = pairs.len();
         for r in &found.header.replacements {
-            if r.verifies(&found.header.link, &writer)
-                && pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec()))
+            // The key match first: a verification costs far more.
+            if pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec()))
+                && r.verifies(&found.header.link, &writer)
             {
                 signers.insert(r.new_sign.to_vec());
                 pairs.insert((r.new_sign.to_vec(), r.new_receive.to_vec()));
@@ -608,8 +609,20 @@ pub fn vouched(
 }
 
 /// Reads the folder, keeping what it learns of the copies. The caller decides
-/// whether that is kept.
+/// whether that is kept. A copy a file's notice makes known is the writer of
+/// files the scan refused as unknown, so the folder is read again until a read
+/// learns none.
 pub fn read(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
+    loop {
+        let before = state::copies(conn)?.len();
+        let reading = read_once(conn, me, folder)?;
+        if state::copies(conn)?.len() == before {
+            return Ok(reading);
+        }
+    }
+}
+
+fn read_once(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     let secrets = state::receive_secrets(conn, me)?;
     let publics = own_publics(&secrets);
     let notices = state::notices(conn)?;
@@ -853,5 +866,37 @@ mod tests {
         // The same, by a stranger who has no key of the copy's to replace.
         let forged = replacement(&stranger, &new, &[6; 16]);
         assert!(!keep(&planted(dir.path(), [6; 16], &new, vec![forged])));
+    }
+
+    // 041 FR-013: a planted header's replacements are checked cheapest first:
+    // ones that don't start from a key the copy has had are never verified.
+    // The oracle is the time the same number of signature checks takes here.
+    #[test]
+    fn replacements_from_unknown_keys_are_not_verified() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (mine, _) = format::new_sign_keys().unwrap();
+        let me = Me {
+            link: LINK,
+            copy: format::id_text(&[1; 16]),
+            id: [1; 16],
+            sign: mine,
+            receive: [2; 32],
+        };
+        let (theirs, theirs_public) = format::new_sign_keys().unwrap();
+        let (id, row) = copy(&[6; 16], theirs_public);
+        let copies = BTreeMap::from([(id, row)]);
+        let (stranger, _) = format::new_sign_keys().unwrap();
+        let bogus = replacement(&stranger, &stranger, &[6; 16]);
+        let many = 1_000;
+        let planted = planted(dir.path(), [6; 16], &theirs, vec![bogus.clone(); many]);
+        let message = bogus.message(&LINK, &[6; 16]);
+        let started = std::time::Instant::now();
+        for _ in 0..many {
+            format::verify(&bogus.old_sign, &message, &bogus.old_signature);
+        }
+        let verifying = started.elapsed();
+        let started = std::time::Instant::now();
+        assert!(vouched(&me, &copies, &[], &planted), "signed with the copy's own key");
+        assert!(started.elapsed() < verifying / 4, "{:?} against {verifying:?}", started.elapsed());
     }
 }
