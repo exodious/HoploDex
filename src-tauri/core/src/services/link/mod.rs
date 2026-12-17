@@ -206,6 +206,13 @@ fn damaged() -> CommandError {
     CommandError::new("LINK_DAMAGED", "Something a linked copy holds couldn't be read.")
 }
 
+fn too_many_key_changes() -> CommandError {
+    CommandError::new(
+        "LINK_TOO_MANY_KEY_CHANGES",
+        "Other copies need to apply this copy's waiting files before it can write more.",
+    )
+}
+
 fn not_linked() -> CommandError {
     CommandError::new("LINK_NOT_LINKED", "This collection has no linked copies.")
 }

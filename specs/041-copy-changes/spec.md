@@ -98,6 +98,8 @@ _Amended 2026-12-13: a header over 16 MiB is refused as damaged before it is rea
 
 **Header, key replacements** (FR-038): a count (4), then that many of these, oldest first. A writer that has replaced its keys puts them in **every** file until each other copy has applied a file that carried them.
 
+_Amended 2026-12-17: a header carries at most **64** key replacements; more is refused as damaged before any signature is checked, and a copy with more than 64 waiting to be confirmed writes nothing and says `LINK_TOO_MANY_KEY_CHANGES` (the owner's decision; [data-model.md](./data-model.md#limit))._
+
 | Field | Type, size | Purpose |
 |---|---|---|
 | reason | number, 1 | `1` first opening, `2` move |

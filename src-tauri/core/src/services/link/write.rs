@@ -37,7 +37,7 @@ fn current(conn: &Connection, me: &Me) -> Result<Vec<CopyRow>> {
 /// first: every file carries them until then.
 fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
     let current = current(conn, me)?;
-    Ok(state::notices(conn)?
+    let pending: Vec<Replacement> = state::notices(conn)?
         .into_iter()
         .filter(|n| n.about == me.copy && n.by == me.copy)
         .filter(|n| match n.sent_in() {
@@ -45,7 +45,12 @@ fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
             None => true,
         })
         .filter_map(|n| n.replacement())
-        .collect())
+        .collect();
+    // A reader refuses a header with more as damaged, so none is written.
+    if pending.len() > format::REPLACEMENTS_MAX {
+        return Err(super::too_many_key_changes());
+    }
+    Ok(pending)
 }
 
 /// The next number no file in the folder already has.
@@ -390,6 +395,7 @@ pub fn changes(
     if rows.is_empty() && notices.is_empty() && confirmations(conn, me)? == 0 {
         return Ok(None);
     }
+    let replacements = replacements(conn, me)?;
     let number = next_number(conn, me, folder)?;
     let key: Key = format::random().map_err(|_| super::internal())?;
     let file_id: format::Id = format::random().map_err(|_| super::internal())?;
@@ -403,7 +409,6 @@ pub fn changes(
         }))?;
     let previous =
         (last.max(0) as u64, last_id.as_deref().and_then(format::id_bytes).unwrap_or_default());
-    let replacements = replacements(conn, me)?;
     let new = New { number, file_id, previous, reissues: 0, replacements: &replacements };
     let temporary = write_temporary(conn, me, folder, new, body, Some(&database.0))?;
     testing::check(Step::TempWritten)?;
@@ -570,8 +575,9 @@ fn forget_file(conn: &Connection, me: &Me, number: u64) -> Result<()> {
 /// knows and signed by it.
 pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> {
     let (copies, notices) = (state::copies(conn)?, state::notices(conn)?);
+    let checked = super::read::Verified::default();
     Ok(folder::scan(folder, |f| {
-        Ok(f.header.link == me.link && super::read::vouched(me, &copies, &notices, f))
+        Ok(f.header.link == me.link && super::read::vouched(me, &copies, &notices, &checked, f))
     })?
     .into_iter()
     .filter_map(std::result::Result::ok)

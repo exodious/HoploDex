@@ -1101,6 +1101,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
     Is a replaced signing key refused, but for what a moved copy wrote before its move?
     Are the header's counts and lengths checked against the file and its 16 MiB cap,
+    and more than 64 key replacements refused as damaged before any signature is checked,
     and a link, folder or other non-regular file refused?
     Is each file opened once, following no link and never waiting (`scratch::open_no_follow`, so a FIFO put
     under a finished name can't hang a scan), with its type and length taken from that handle,
@@ -1109,6 +1110,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (`read::vouched`), so that planted headers of 16 MiB each use up nothing?
     Does it test whether a key replacement starts from a key the copy has had before it verifies any signature,
     so a header full of made-up replacements costs next to nothing,
+    is each distinct replacement verified once in a read (`read::vouched`, `take_replacement`),
+    does the writer refuse, taking no number, rather than write more than the 64 a header may carry (`write::replacements`),
     and does a read learning a copy from a notice read the folder again, so that copy's files are not refused as a stranger's?
     Is a waiting file of this copy's own told only by its name, its number and file id and this copy's own signature,
     and is one that doesn't open with its key passed over, never a reason a write fails (`write::own_waiting`, `reissue_without`)?

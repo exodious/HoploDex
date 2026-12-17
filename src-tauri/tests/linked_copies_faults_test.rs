@@ -716,6 +716,34 @@ fn moves_accepted_out_of_order_keep_the_newest_keys() {
     assert_eq!(listed, newest);
 }
 
+// 041 FR-038: a header carries at most 64 key replacements, so a copy with more
+// waiting to be confirmed writes nothing (and takes no number) rather than a
+// file every reader would refuse. The oracle is the owner's cap of 64: 64
+// moves still write, a 65th is refused with LINK_TOO_MANY_KEY_CHANGES.
+#[test]
+fn a_copy_with_too_many_key_changes_waiting_writes_nothing() {
+    let (folder, _a, mut b, gun) = linked_pair();
+    let mut moved = moved_to(&mut b, 3);
+    for n in 4..=66 {
+        moved = moved_to(&mut moved, n);
+    }
+    let next = |node: &Node| -> i64 {
+        node.conn().query_row("SELECT next_number FROM link_self", [], |r| r.get(0)).unwrap()
+    };
+    set_notes(&moved, &gun, "after 64 moves");
+    let before = next(&moved);
+    let written = write(&moved, &folder);
+    assert_eq!(written.len(), 1, "64 key changes are carried: {written:?}");
+    assert!(next(&moved) > before);
+
+    let moved = moved_to(&mut moved, 67);
+    set_notes(&moved, &gun, "after 65 moves");
+    let held = (next(&moved), folder.bytes());
+    let refused = link::write(moved.conn(), folder.path()).unwrap_err();
+    assert_eq!(refused.code, "LINK_TOO_MANY_KEY_CHANGES");
+    assert!((next(&moved), folder.bytes()) == held, "a number was taken or a file written");
+}
+
 // 041 FR-006: the refusal says to make a linked copy, and doesn't offer a move.
 #[test]
 fn a_copy_of_another_computer_says_to_make_one_for_this() {

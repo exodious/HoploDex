@@ -92,6 +92,8 @@ A file's header is read before its signature can be checked, so one over
 2026-12-13). A header is a few kilobytes with ten copies; only a key supplement
 naming about 139,000 waiting files would reach it.
 
+_Amended 2026-12-17: a header also carries at most **64** key replacements (the owner's decision). More is refused as damaged before any signature is checked, so a planted header can't make a reader verify thousands of them; each distinct replacement is verified once in a read. The writer refuses (`LINK_TOO_MANY_KEY_CHANGES`, no number taken) rather than write a file the cap would make unreadable. A copy reaches 64 only by moving or opening that many times before every other copy has confirmed._
+
 ## Numbering check
 
 `Problem::Numbering` (FR-023) is raised for a file that repeats an applied number
@@ -112,6 +114,7 @@ older number is not told apart from a file already applied; the fingerprint chec
 | `LINK_CHOICE_NEEDED` | a conflict has no choice |
 | `LINK_TAMPERING` | accepting keys that were replaced twice |
 | `LINK_CHANGES_WAITING` | making a copy while another copy's changes wait to be applied, or a verified file waits for an update of the app |
+| `LINK_TOO_MANY_KEY_CHANGES` | writing while more than 64 of this copy's key replacements wait to be confirmed by the others |
 | `LINK_COPY_EXISTS` | a file is already where the new copy would go |
 | `LINK_COPY_UNREADABLE` | the other copy's file can't be opened |
 | `LINK_FOLDER_UNAVAILABLE` | the exchange folder can't be read or written |

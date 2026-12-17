@@ -367,6 +367,48 @@ mod tests {
         assert_eq!(read(fits + 1024), Err(RefusalReason::Damaged));
     }
 
+    // 041 FR-038: a header carries at most 64 key replacements; one more is
+    // refused as damaged before any signature is looked at. The oracle is the
+    // owner's cap of 64.
+    #[test]
+    fn a_header_with_too_many_key_replacements_is_refused_as_damaged() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let read = |count: usize| {
+            let replacement = format::Replacement {
+                reason: format::MOVE,
+                time: 1,
+                old_sign: [1; 32],
+                old_receive: [2; 32],
+                new_sign: [3; 32],
+                new_receive: [4; 32],
+                old_signature: [5; 64],
+                new_signature: [6; 64],
+            };
+            let header = Header {
+                link: [5; 16],
+                writer: [6; 16],
+                file_id: [7; 16],
+                number: 1,
+                previous_number: 0,
+                previous_id: [0; 16],
+                reissues: 0,
+                replacements: vec![replacement; count],
+                body: Body::Supplement {
+                    recipient: [8; 16],
+                    recipient_key: [9; 32],
+                    entries: vec![],
+                },
+            };
+            let path = dir.path().join("supplement");
+            let mut bytes = header.encode();
+            bytes.extend([0; SIGNATURE]);
+            fs::write(&path, bytes).unwrap();
+            read_header(&path).map(|_| ())
+        };
+        assert_eq!(read(format::REPLACEMENTS_MAX), Ok(()));
+        assert_eq!(read(format::REPLACEMENTS_MAX + 1), Err(RefusalReason::Damaged));
+    }
+
     /// A finished changes file, signed with `signer`, holding `database`.
     fn changes_file(dir: &Path, database: &[u8]) -> Found {
         let header = Header {

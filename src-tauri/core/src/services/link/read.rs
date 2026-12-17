@@ -247,9 +247,30 @@ fn current_signers(
     }
 }
 
+/// Key replacements already verified in one read: each distinct record is
+/// verified once, however many files carry it (041 FR-038).
+#[derive(Default)]
+pub struct Verified(RefCell<HashMap<(Id, Id, Replacement), bool>>);
+
+impl Verified {
+    fn check(&self, link: &Id, writer: &Id, r: &Replacement) -> bool {
+        *self
+            .0
+            .borrow_mut()
+            .entry((*link, *writer, r.clone()))
+            .or_insert_with(|| r.verifies(link, writer))
+    }
+}
+
 /// Takes a key replacement, from a header or a relayed notice. False when it
 /// is not signed by both keys, or is of this copy's own.
-fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> Result<bool> {
+fn take_replacement(
+    conn: &Connection,
+    me: &Me,
+    checked: &Verified,
+    copy: &str,
+    r: &Replacement,
+) -> Result<bool> {
     let mut notice = NoticeRow::of_replacement(copy, r);
     let known = state::notices(conn)?;
     if known.iter().any(|n| n.id == notice.id) {
@@ -258,7 +279,7 @@ fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> 
     let Some(writer) = format::id_bytes(copy) else { return Ok(false) };
     let copies = state::copies(conn)?;
     let (_, pairs) = keys_of(&copies, &known, copy);
-    if copy == me.copy || !r.verifies(&me.link, &writer) {
+    if copy == me.copy || !checked.check(&me.link, &writer, r) {
         return Ok(false);
     }
     if !pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec())) {
@@ -287,10 +308,16 @@ fn take_replacement(conn: &Connection, me: &Me, copy: &str, r: &Replacement) -> 
 
 /// Takes one notice another copy passed on, if its signature is by the copy it
 /// says did it.
-fn take_notice(conn: &Connection, me: &Me, writer: &str, passed: &NoticeRow) -> Result<()> {
+fn take_notice(
+    conn: &Connection,
+    me: &Me,
+    checked: &Verified,
+    writer: &str,
+    passed: &NoticeRow,
+) -> Result<()> {
     if matches!(passed.kind.as_str(), "opened" | "moved") {
         if let Some(r) = passed.replacement() {
-            take_replacement(conn, me, &passed.about, &r)?;
+            take_replacement(conn, me, checked, &passed.about, &r)?;
         }
         return Ok(());
     }
@@ -364,7 +391,7 @@ fn take_notice(conn: &Connection, me: &Me, writer: &str, passed: &NoticeRow) -> 
 }
 
 /// What a verified file says about the copies.
-fn take_news(conn: &Connection, me: &Me, file: &File) -> Result<()> {
+fn take_news(conn: &Connection, me: &Me, checked: &Verified, file: &File) -> Result<()> {
     let writer = &file.found.writer;
     let mut notices = file.payload.notices.clone();
     notices.sort_by_key(|n| match n.kind.as_str() {
@@ -373,7 +400,7 @@ fn take_news(conn: &Connection, me: &Me, file: &File) -> Result<()> {
         _ => 2,
     });
     for notice in &notices {
-        take_notice(conn, me, writer, notice)?;
+        take_notice(conn, me, checked, writer, notice)?;
     }
     // A copy says when it was opened and moved, and where it belongs; names
     // and dates of the others fill what is missing here.
@@ -415,6 +442,7 @@ type Supplied = HashMap<(Id, u64, Id), (Key, [u8; 48])>;
 struct Reader<'a> {
     conn: &'a Connection,
     me: &'a Me,
+    checked: &'a Verified,
     secrets: Vec<Key>,
     publics: Vec<Key>,
     receivers: Vec<Vec<u8>>,
@@ -466,7 +494,7 @@ impl Reader<'_> {
             return self.refuse(found, RefusalReason::Signature);
         }
         for r in &found.header.replacements {
-            if !take_replacement(self.conn, self.me, &found.writer, r)? {
+            if !take_replacement(self.conn, self.me, self.checked, &found.writer, r)? {
                 return self.refuse(found, RefusalReason::Signature);
             }
         }
@@ -534,7 +562,7 @@ impl Reader<'_> {
                 match open_payload(self.conn, found, &key)? {
                     Ok(payload) => {
                         let file = File { found: found.clone(), payload, key };
-                        take_news(self.conn, self.me, &file)?;
+                        take_news(self.conn, self.me, self.checked, &file)?;
                         self.reading.files.push(file);
                         Ok(Took::Done)
                     }
@@ -578,6 +606,7 @@ pub fn vouched(
     me: &Me,
     copies: &BTreeMap<String, CopyRow>,
     notices: &[NoticeRow],
+    checked: &Verified,
     found: &Found,
 ) -> bool {
     if found.writer == me.copy {
@@ -595,7 +624,7 @@ pub fn vouched(
         for r in &found.header.replacements {
             // The key match first: a verification costs far more.
             if pairs.contains(&(r.old_sign.to_vec(), r.old_receive.to_vec()))
-                && r.verifies(&found.header.link, &writer)
+                && checked.check(&found.header.link, &writer, r)
             {
                 signers.insert(r.new_sign.to_vec());
                 pairs.insert((r.new_sign.to_vec(), r.new_receive.to_vec()));
@@ -628,9 +657,11 @@ fn read_once(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     let notices = state::notices(conn)?;
     let known = state::copies(conn)?;
     let receivers = own_receivers(me, &secrets, &notices);
+    let checked = Verified::default();
     let mut reader = Reader {
         conn,
         me,
+        checked: &checked,
         secrets,
         publics,
         receivers,
@@ -646,10 +677,12 @@ fn read_once(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
         }
         // Another copy is using this one's name or keys (041 FR-039).
         if found.writer == me.copy {
-            reader.left_out |= !vouched(me, &known, &notices, found);
+            reader.left_out |= !vouched(me, &known, &notices, &checked, found);
             return Ok(false);
         }
-        vouched(me, &known, &notices, found).then_some(true).ok_or(RefusalReason::Signature)
+        vouched(me, &known, &notices, &checked, found)
+            .then_some(true)
+            .ok_or(RefusalReason::Signature)
     })?;
     for scanned in scanned {
         match scanned {
@@ -817,19 +850,24 @@ mod tests {
     }
 
     fn replacement(old: &Key, new: &Key, writer: &Id) -> Replacement {
+        replacing((old, [9; 32]), (new, [4; 32]), writer)
+    }
+
+    /// A key replacement from a signing key and receiving key to the next pair.
+    fn replacing(old: (&Key, Key), new: (&Key, Key), writer: &Id) -> Replacement {
         let mut r = Replacement {
             reason: format::FIRST_OPENING,
             time: 1,
-            old_sign: SigningKey::from_bytes(old).verifying_key().to_bytes(),
-            old_receive: [9; 32],
-            new_sign: SigningKey::from_bytes(new).verifying_key().to_bytes(),
-            new_receive: [4; 32],
+            old_sign: SigningKey::from_bytes(old.0).verifying_key().to_bytes(),
+            old_receive: old.1,
+            new_sign: SigningKey::from_bytes(new.0).verifying_key().to_bytes(),
+            new_receive: new.1,
             old_signature: [0; 64],
             new_signature: [0; 64],
         };
         let message = r.message(&LINK, writer);
-        r.old_signature = format::sign(old, &message);
-        r.new_signature = format::sign(new, &message);
+        r.old_signature = format::sign(old.0, &message);
+        r.new_signature = format::sign(new.0, &message);
         r
     }
 
@@ -851,7 +889,7 @@ mod tests {
         let (stranger, _) = format::new_sign_keys().unwrap();
         let (id, row) = copy(&[6; 16], theirs_public);
         let copies = BTreeMap::from([(id, row)]);
-        let keep = |found: &Found| vouched(&me, &copies, &[], found);
+        let keep = |found: &Found| vouched(&me, &copies, &[], &Verified::default(), found);
 
         assert!(keep(&planted(dir.path(), [6; 16], &theirs, vec![])), "a known copy's own key");
         assert!(!keep(&planted(dir.path(), [6; 16], &stranger, vec![])), "not its key");
@@ -868,9 +906,14 @@ mod tests {
         assert!(!keep(&planted(dir.path(), [6; 16], &new, vec![forged])));
     }
 
+    fn verified() -> usize {
+        format::VERIFIED.with(std::cell::Cell::get)
+    }
+
     // 041 FR-013: a planted header's replacements are checked cheapest first:
     // ones that don't start from a key the copy has had are never verified.
-    // The oracle is the time the same number of signature checks takes here.
+    // The oracle is the count of verifications: none for a record whose old
+    // keys nobody has had. A wrong behavior is verifying before the key test.
     #[test]
     fn replacements_from_unknown_keys_are_not_verified() {
         let dir = tempfile::TempDir::new().unwrap();
@@ -887,16 +930,95 @@ mod tests {
         let copies = BTreeMap::from([(id, row)]);
         let (stranger, _) = format::new_sign_keys().unwrap();
         let bogus = replacement(&stranger, &stranger, &[6; 16]);
-        let many = 1_000;
-        let planted = planted(dir.path(), [6; 16], &theirs, vec![bogus.clone(); many]);
-        let message = bogus.message(&LINK, &[6; 16]);
-        let started = std::time::Instant::now();
-        for _ in 0..many {
-            format::verify(&bogus.old_sign, &message, &bogus.old_signature);
+        let planted = planted(dir.path(), [6; 16], &theirs, vec![bogus; format::REPLACEMENTS_MAX]);
+        let before = verified();
+        assert!(vouched(&me, &copies, &[], &Verified::default(), &planted));
+        assert_eq!(verified(), before, "signed with the copy's own key; none checked");
+    }
+
+    // 041 FR-038: each distinct replacement is verified once, however the
+    // header orders them and however many reads of it follow. The oracle is the
+    // chain's length: 64 records, listed newest first so each pass of a naive
+    // loop resolves one more, take 64 verifications and no more.
+    #[test]
+    fn a_chain_of_replacements_is_verified_once_each() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (mine, _) = format::new_sign_keys().unwrap();
+        let me = Me {
+            link: LINK,
+            copy: format::id_text(&[1; 16]),
+            id: [1; 16],
+            sign: mine,
+            receive: [2; 32],
+        };
+        let (first, first_public) = format::new_sign_keys().unwrap();
+        let (id, row) = copy(&[6; 16], first_public);
+        let copies = BTreeMap::from([(id, row)]);
+        let mut keys = vec![first];
+        let mut chain = Vec::new();
+        for n in 0..format::REPLACEMENTS_MAX {
+            let (next, _) = format::new_sign_keys().unwrap();
+            let (old, new) = ([n as u8 + 9; 32], [n as u8 + 10; 32]);
+            chain.push(replacing((keys.last().unwrap(), old), (&next, new), &[6; 16]));
+            keys.push(next);
         }
-        let verifying = started.elapsed();
-        let started = std::time::Instant::now();
-        assert!(vouched(&me, &copies, &[], &planted), "signed with the copy's own key");
-        assert!(started.elapsed() < verifying / 4, "{:?} against {verifying:?}", started.elapsed());
+        chain.reverse();
+        let planted = planted(dir.path(), [6; 16], keys.last().unwrap(), chain);
+        let checked = Verified::default();
+        let before = verified();
+        assert!(vouched(&me, &copies, &[], &checked, &planted), "the chain ends at its signer");
+        assert_eq!(verified() - before, format::REPLACEMENTS_MAX);
+        assert!(vouched(&me, &copies, &[], &checked, &planted));
+        assert_eq!(verified() - before, format::REPLACEMENTS_MAX, "a second look verifies none");
+    }
+
+    /// A known copy with its first key, and a header writer's tools for tests.
+    fn known() -> (Me, BTreeMap<String, CopyRow>, Key) {
+        let (mine, _) = format::new_sign_keys().unwrap();
+        let me = Me {
+            link: LINK,
+            copy: format::id_text(&[1; 16]),
+            id: [1; 16],
+            sign: mine,
+            receive: [2; 32],
+        };
+        let (first, first_public) = format::new_sign_keys().unwrap();
+        let (id, row) = copy(&[6; 16], first_public);
+        (me, BTreeMap::from([(id, row)]), first)
+    }
+
+    // 041 FR-038: 64 copies of one genuine record cost one verification. A
+    // wrong behavior is verifying each copy of it (64).
+    #[test]
+    fn a_repeated_replacement_is_verified_once() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (me, copies, first) = known();
+        let (next, _) = format::new_sign_keys().unwrap();
+        let genuine = replacing((&first, [9; 32]), (&next, [4; 32]), &[6; 16]);
+        let planted = planted(dir.path(), [6; 16], &next, vec![genuine; format::REPLACEMENTS_MAX]);
+        let before = verified();
+        assert!(vouched(&me, &copies, &[], &Verified::default(), &planted));
+        assert_eq!(verified() - before, 1);
+    }
+
+    // 041 FR-038: 64 distinct records that start from a known key but are not
+    // signed by their new key cost at most 64 verifications, and are not
+    // vouched for. The oracle is the cap of 64 records.
+    #[test]
+    fn distinct_bogus_replacements_cost_at_most_the_cap() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let (me, copies, first) = known();
+        let (stranger, _) = format::new_sign_keys().unwrap();
+        let bogus: Vec<Replacement> = (0..format::REPLACEMENTS_MAX)
+            .map(|n| Replacement {
+                time: n as u64,
+                old_signature: [0; 64],
+                ..replacing((&first, [9; 32]), (&stranger, [4; 32]), &[6; 16])
+            })
+            .collect();
+        let planted = planted(dir.path(), [6; 16], &stranger, bogus);
+        let before = verified();
+        assert!(!vouched(&me, &copies, &[], &Verified::default(), &planted));
+        assert!(verified() - before <= format::REPLACEMENTS_MAX);
     }
 }

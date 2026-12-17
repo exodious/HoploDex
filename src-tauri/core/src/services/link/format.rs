@@ -20,6 +20,9 @@ pub const SIGNATURE: usize = 64;
 /// The longest header read (041 FR-013): it is read before its signature can be
 /// checked. About 139,000 waiting files in one key supplement fill it.
 pub const HEADER_MAX: u64 = 16 * 1024 * 1024;
+/// Most key replacements a header carries; more is damage, refused before any
+/// signature is checked (041 FR-038, the owner's decision, 2026-12-17).
+pub const REPLACEMENTS_MAX: usize = 64;
 
 /// A file key or a secret key.
 pub type Key = [u8; 32];
@@ -134,7 +137,13 @@ pub fn unlock_key(
 pub const FIRST_OPENING: u8 = 1;
 pub const MOVE: u8 = 2;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg(test)]
+thread_local! {
+    /// How many replacements this thread has verified, for tests.
+    pub static VERIFIED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Replacement {
     pub reason: u8,
     pub time: u64,
@@ -167,6 +176,8 @@ impl Replacement {
 
     /// Signed by both the old signing key and the new one.
     pub fn verifies(&self, link: &Id, writer: &Id) -> bool {
+        #[cfg(test)]
+        VERIFIED.with(|n| n.set(n.get() + 1));
         let message = self.message(link, writer);
         verify(&self.old_sign, &message, &self.old_signature)
             && verify(&self.new_sign, &message, &self.new_signature)
@@ -277,6 +288,12 @@ impl Header {
         let previous_number = r.u64()?;
         let previous_id = r.take()?;
         let reissues = r.u64()?;
+        // The cap is checked on the count, before any record is parsed.
+        if u32::from_be_bytes(r.bytes.get(r.at..r.at + 4)?.try_into().ok()?) as usize
+            > REPLACEMENTS_MAX
+        {
+            return None;
+        }
         let replacements = r.list(Replacement::BYTES, |r| {
             Some(Replacement {
                 reason: r.u8().filter(|reason| matches!(*reason, FIRST_OPENING | MOVE))?,
