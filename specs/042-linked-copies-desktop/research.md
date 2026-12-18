@@ -27,7 +27,7 @@ Decisions that shape the plan, with what was weighed. Nothing here settles one o
 **Decision.** `session/exchange.rs`, beside `idle.rs` and on the same kind of 1-second backend tick, holds two clocks for the open linked collection:
 
 - **Quiet stretch.** `Session::write` (the choke point of every saving command) records the time and sets a "saved since the last write" flag. A tick with the flag set and 5 minutes elapsed since that time runs the cycle; the cycle's write clears the flag. A save in between resets the clock. Nothing is written when nothing changed: the core's `write` sends only when there is something to say (041 FR-014), so a spurious run costs a folder read.
-- **Folder listing** (spec Clarification 3, proposed 60 s). Every *P* seconds the tick lists the folder's names and keeps the sorted set of names that match a finished changes-file name (041 FR-012: `<32 hex>-<number>.hoplodex-changes`); a set that differs from the last one runs the cycle. No file is opened by the listing.
+- **Folder listing** (spec Clarification 3, decided: 60 s). Every *P* seconds the tick lists the folder's names and keeps the sorted set of names that match a finished changes-file name (041 FR-012: `<32 hex>-<number>.hoplodex-changes`); a set that differs from the last one runs the cycle. No file is opened by the listing.
 
 Both stop when the collection locks or closes, and the E2E build lets a spec shorten them with environment variables, as the idle lock's minute does (`HOPLODEX_E2E_*`, `idle.rs`).
 
@@ -41,7 +41,7 @@ Both stop when the collection locks or closes, and the E2E build lets a spec sho
 
 **Check.** The folder is checked at set time as the backup folder is (a readable, writable directory), and never created.
 
-## §5 A record form open blocks an apply (Clarification 8, proposed)
+## §5 A record form open blocks an apply (Clarification 8, decided)
 
 **Problem.** A form holds the values it loaded. An apply that changes that record meanwhile lets the form's save overwrite the applied change silently, a change nobody chose to lose.
 
