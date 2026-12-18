@@ -124,7 +124,17 @@ pub fn open_then(
             let database_id = open.database_id.clone();
             session.install(open);
             on_opened(&database_id);
-            honor_locks(session, machine, locks, id, None)
+            honor_locks(session, machine, locks, id, None)?;
+            // 042 FR-008: what other copies wrote is read in the background.
+            let worker = session.clone();
+            session.spawn_tracked(move || {
+                let _ = crate::commands::linked_copies::ops::run(
+                    &worker,
+                    id,
+                    crate::commands::linked_copies::Why::Open,
+                );
+            });
+            Ok(())
         }
         db::Opened::UpgradeDue { conn, steps_due, marker_seen } => Err(upgrade::wait_for_answer(
             session,
@@ -252,6 +262,8 @@ pub(crate) fn prepare(
         &open.database_id,
         &backups::resolve_folder(path, location),
     );
+    // Kept by the entry only for the same database (042 data-model.md).
+    open.exchange.folder = machine.recent_entry(path).and_then(|entry| entry.exchange_folder);
     Ok(open)
 }
 
@@ -350,11 +362,19 @@ fn close_after(
     if let Some(stopped) = &stopped {
         session.operations().wait_ended(stopped, IMMEDIATE_WAIT);
     }
+    // 042 FR-009: this copy's changes go to the exchange folder while the
+    // connection is open. Sleep and shutdown do no slow work.
+    if !matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
+        crate::commands::linked_copies::ops::send_at_close(session, id);
+    }
     let Some(mut open) = session.take(id) else {
         finish_closing(session);
         return Err(CommandError::database_closed());
     };
     let session_id = open.session_id;
+    // A comparison's scratch copy is deleted before anything else of the close
+    // (042 FR-025).
+    open.exchange.compare = None;
     if matches!(reason, CloseReason::LockedByUser | CloseReason::Idle | CloseReason::ScreenLocked) {
         session.keep_restore_notes(&open);
     }
@@ -869,10 +889,23 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     wait_export_removed(session);
 }
 
+/// One tick of the linked copies' timers (042 research.md §3): the quiet
+/// stretch after a save and a new file in the exchange folder. Returns the
+/// cycle it ran, if any.
+pub fn exchange_tick(
+    session: &Session,
+    _machine: &MachineSettings,
+) -> Option<crate::commands::linked_copies::Outcome> {
+    crate::commands::linked_copies::ops::tick(session)
+}
+
 /// One tick of the idle lock (003 FR-034, research.md §15): locks once the idle
 /// duration has passed since the last input. Returns whether it locked.
 pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
-    let running = session.operations().is_running();
+    // An exchange of changes is no reason to hold off the lock (042): a lock
+    // stops it.
+    let running =
+        session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }

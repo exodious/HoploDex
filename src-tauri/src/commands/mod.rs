@@ -10,6 +10,7 @@ pub mod firearms;
 pub mod import_database;
 pub mod import_export;
 pub mod insurance;
+pub mod linked_copies;
 pub mod mounts;
 pub mod photos;
 pub mod preview;

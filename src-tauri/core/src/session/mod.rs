@@ -5,6 +5,7 @@
 //! connection and no pool.
 
 pub mod clock;
+pub mod exchange;
 pub mod fingerprint;
 pub mod grants;
 pub mod idle;
@@ -108,6 +109,10 @@ pub struct OpenDatabase {
     /// nothing else: whatever drops the `OpenDatabase` closes them and
     /// deletes any temporary copy. They hold no passphrase.
     pub restore_sources: crate::services::restore::RestoreSources,
+    /// What this open knows of its linked copies (042): memory only, so every
+    /// path that drops the `OpenDatabase` drops it, a comparison's scratch copy
+    /// included.
+    pub exchange: exchange::ExchangeState,
 }
 
 /// The last [`SessionId`] handed out.
@@ -201,6 +206,7 @@ impl OpenDatabase {
             external_open_confirmed: false,
             imports: ImportSessionStore::new(),
             restore_sources: crate::services::restore::RestoreSources::default(),
+            exchange: exchange::ExchangeState::default(),
         })
     }
 
@@ -1026,6 +1032,10 @@ impl SessionInner {
             && let Err(err) = db::record_saved_version(&open.conn)
         {
             log::warn!("could not record the saving version: {}", crate::logging::db_error(&err));
+        }
+        // 042 FR-008: a save starts the quiet stretch after which changes are sent.
+        if record_version && !open.storage_lost && open.conn.total_changes() != changes_before {
+            open.exchange.note_saved(self.clock.now().timestamp().as_second());
         }
         if !open.storage_lost {
             match FileFingerprint::capture(&open.path) {

@@ -8,6 +8,7 @@
 
 mod apply;
 mod compare;
+mod display;
 mod folder;
 mod format;
 mod read;
@@ -61,6 +62,13 @@ pub struct Change {
     /// The copy that says so.
     pub from: String,
     pub status: Status,
+    /// The record's name, read here for what is here and from the file for what
+    /// is added (042 Clarification 1).
+    pub label: Option<String>,
+    /// What each copy holds in the field group, as text, for a conflict (and
+    /// for every difference of a whole-copy comparison).
+    pub mine: Option<String>,
+    pub theirs: Option<String>,
 }
 
 /// Why a file waits.
@@ -673,6 +681,33 @@ fn prepare_copy(
 
 // -- Reading ------------------------------------------------------------------
 
+/// `item` as a change, with the record's name and, for a conflict (or, with
+/// `every`, any difference), what each of the two collections holds. The other
+/// collection is opened only when the name isn't here or a choice is shown.
+fn change_with_words(
+    conn: &Connection,
+    other: &dyn Fn() -> Option<Rc<Connection>>,
+    item: &Item,
+    from: &str,
+    every: bool,
+) -> Option<Change> {
+    let mut change = item.change(from)?;
+    change.label = display::label(conn, &item.kind, &item.uid);
+    let wanted = every || change.status == Status::Conflict;
+    if change.label.is_none() || wanted {
+        let other = other();
+        if change.label.is_none() {
+            change.label = other.as_ref().and_then(|o| display::label(o, &item.kind, &item.uid));
+        }
+        if wanted {
+            change.mine = display::value(conn, &item.kind, &item.uid, &item.group);
+            change.theirs =
+                other.as_ref().and_then(|o| display::value(o, &item.kind, &item.uid, &item.group));
+        }
+    }
+    Some(change)
+}
+
 /// Lists what the waiting files say against what is here, and keeps what they
 /// tell of the copies.
 pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
@@ -680,9 +715,19 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
     within(conn, true, || {
         let reading = read::read(conn, &me, folder)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
+        let sources = read::sources(&reading.files);
         let changes = items
             .iter()
-            .filter_map(|item| item.change(&reading.files[item.source].found.writer))
+            .filter_map(|item| {
+                let other = || sources(item.source).ok();
+                change_with_words(
+                    conn,
+                    &other,
+                    item,
+                    &reading.files[item.source].found.writer,
+                    false,
+                )
+            })
             .collect();
         let mut problems = compare::mismatches(conn, &me, &reading)?;
         problems.extend(reading.problems);
@@ -827,6 +872,22 @@ pub fn give_up(conn: &Connection, copy_id: &str, number: u64) -> Result<()> {
 }
 
 // -- Copies and notices ---------------------------------------------------------
+
+/// This copy's identifier, or `None` when the collection isn't linked.
+pub fn own_copy(conn: &Connection) -> Result<Option<String>> {
+    Ok(state::me(conn)?.map(|me| me.copy))
+}
+
+/// The names in `folder` that are finished changes files, in order. What
+/// else is there is not listed (042 research.md §3).
+pub fn finished_names(folder: &Path) -> Result<Vec<String>> {
+    Ok(folder::names(folder)?.into_iter().filter(|n| folder::parse_name(n).is_some()).collect())
+}
+
+/// The copy and number a finished name says.
+pub fn parse_file_name(name: &str) -> Option<(String, u64)> {
+    folder::parse_name(name).map(|(copy, number)| (copy.to_owned(), number))
+}
 
 pub fn copies(conn: &Connection) -> Result<Vec<LinkedCopy>> {
     let mut copies: Vec<LinkedCopy> = state::copies(conn)?
@@ -1144,7 +1205,12 @@ pub fn compare_copy(
     passphrase: &Passphrase,
 ) -> Result<Comparison> {
     let (_file, other) = open_other(conn, other_path, passphrase)?;
-    let changes = differences(conn, &other)?.iter().filter_map(|i| i.change("")).collect();
+    let other = Rc::new(other);
+    let held = || Some(other.clone());
+    let changes = differences(conn, &other)?
+        .iter()
+        .filter_map(|i| change_with_words(conn, &held, i, "", true))
+        .collect();
     Ok(Comparison { changes, ..Comparison::default() })
 }
 

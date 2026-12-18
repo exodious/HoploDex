@@ -1,0 +1,1178 @@
+//! Linked copies on the desktop (042): the exchange cycle that puts spec 041's
+//! core to work, and the commands the screens call. A cycle reads what other
+//! copies wrote, applies what needs no decision, asks about what does (a
+//! conflict, a save the rules refuse, a notice), and writes this copy's own
+//! changes. Nothing here keeps a name or a label anywhere but in memory
+//! (042 FR-011), and no log line holds one (013 FR-016).
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use rusqlite::Connection;
+use serde::Serialize;
+use serde_json::json;
+
+use crate::commands::CommandError;
+use crate::db;
+use crate::models::database::{ChooserNotice, OperationKind};
+use crate::services::link::{self, Answer, Change, Choice, NoticeKind, Problem, Status};
+use crate::services::machine_settings::MachineSettings;
+use crate::services::passphrase::Passphrase;
+use crate::services::restore::compare::groups_of;
+use crate::session::{Session, SessionId};
+
+/// Why a cycle runs (042 research.md §3).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Why {
+    Open,
+    NewFile,
+    Quiet,
+    Now,
+    Settled,
+    Close,
+}
+
+impl Why {
+    /// Something the person asked for, which waits for another operation
+    /// rather than skipping its turn.
+    fn waits(self) -> bool {
+        matches!(self, Why::Now | Why::Settled | Why::Close)
+    }
+}
+
+/// What a cycle did (042 contracts "Outcome of a cycle").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Cycle {
+    Nothing,
+    Applied,
+    Conflicts,
+    NoticeWaiting,
+    NoFolder,
+    FolderUnreachable,
+    Deferred,
+    Busy,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Outcome {
+    pub result: Cycle,
+    pub written: usize,
+}
+
+impl Outcome {
+    fn of(result: Cycle) -> Self {
+        Self { result, written: 0 }
+    }
+}
+
+/// What the strip under the header says, most urgent first (042 data-model.md
+/// "Status").
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum StripStatus {
+    None,
+    NoticeWaiting,
+    Conflicts,
+    NoFolder,
+    FolderUnreachable,
+    Problem,
+    MoveWaiting,
+    Changed,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChoiceOption {
+    /// `mine` or `theirs`.
+    pub value: &'static str,
+    pub label: &'static str,
+}
+
+/// One row of *Settle conflicts*: a conflict, a save the rules refused, or (for a
+/// whole copy) a difference. Names are plain text, written by another copy.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Conflict {
+    pub key: String,
+    pub kind: String,
+    pub uid: String,
+    pub field_group: String,
+    pub from: String,
+    pub label: Option<String>,
+    pub mine: Option<String>,
+    pub theirs: Option<String>,
+    pub refusal: Option<String>,
+    pub choices: Vec<ChoiceOption>,
+    /// The change keys a choice on this row stands for (a refused save names
+    /// every item it was for).
+    #[serde(skip)]
+    pub keys: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Line {
+    pub label: String,
+    pub groups: Vec<String>,
+    pub from: String,
+}
+
+/// What the last apply changed, until dismissed (042 FR-010).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub at: String,
+    pub new: Vec<Line>,
+    pub changed: Vec<Line>,
+    pub deleted: Vec<Line>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CopyView {
+    pub id: String,
+    pub name: String,
+    pub made_by: Option<String>,
+    pub made_at: String,
+    pub first_opened_at: Option<String>,
+    pub moved_at: Option<String>,
+    pub heard_at: Option<String>,
+    pub state: link::CopyState,
+    pub is_this_copy: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NoticeView {
+    pub id: String,
+    pub kind: String,
+    pub about: String,
+    pub by: String,
+    pub name: Option<String>,
+    pub at: String,
+    pub received_at: String,
+    pub needs_answer: bool,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProblemView {
+    pub kind: &'static str,
+    pub copy: Option<String>,
+    pub copy_id: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct HeldView {
+    pub copy_id: String,
+    pub copy_name: String,
+    pub number: u64,
+    pub reason: link::WaitReason,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RefusedView {
+    pub file: String,
+    pub reason: link::RefusalReason,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LinkState {
+    pub linked: bool,
+    pub name: Option<String>,
+    pub exchange_folder: Option<String>,
+    pub status: StripStatus,
+    pub conflict_count: usize,
+    pub copies: Vec<CopyView>,
+    pub notices: Vec<NoticeView>,
+    pub problems: Vec<ProblemView>,
+    pub held: Vec<HeldView>,
+    pub refused: Vec<RefusedView>,
+    pub last_exchange_at: Option<String>,
+    pub has_summary: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct MakeLinkedCopy {
+    /// This copy's name, asked only the first time.
+    pub this_name: Option<String>,
+    pub name: String,
+    pub destination: PathBuf,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MadeCopy {
+    pub copy_id: String,
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Answered {
+    /// After an accepted removal: the removed copy may have known the
+    /// passphrase, so offer to change it (041 decision 7).
+    pub offer_passphrase_change: bool,
+}
+
+/// A comparison with another copy's file while its dialog is open (042 FR-025).
+pub struct CompareHeld;
+
+fn not_linked() -> CommandError {
+    CommandError::new("LINK_NOT_LINKED", "This collection has no linked copies.")
+}
+
+fn no_folder() -> CommandError {
+    CommandError::new("LINK_FOLDER_UNAVAILABLE", "Choose the exchange folder first.")
+}
+
+fn choice_needed() -> CommandError {
+    CommandError::new("LINK_CHOICE_NEEDED", "Choose for every difference.")
+}
+
+const UNREACHABLE: &str = "LINK_FOLDER_UNAVAILABLE";
+
+fn now_seconds(session: &Session) -> i64 {
+    session.clock().now().timestamp().as_second()
+}
+
+fn now_text(session: &Session) -> String {
+    crate::services::backups::utc_text(&session.clock().now())
+}
+
+/// Copy identifiers to the names their owners gave them.
+fn copy_names(conn: &Connection) -> Result<BTreeMap<String, String>, CommandError> {
+    Ok(link::copies(conn)?.into_iter().map(|c| (c.id, c.name)).collect())
+}
+
+fn name_of<'a>(names: &'a BTreeMap<String, String>, id: &'a str) -> &'a str {
+    names.get(id).map_or(id, String::as_str)
+}
+
+/// The words for a field group of a kind of thing.
+fn group_label(kind: &str, group: &str) -> String {
+    let record = match kind {
+        "firearm" => Some(crate::models::restore::Kind::Firearm),
+        "accessory" => Some(crate::models::restore::Kind::Accessory),
+        "policy" => Some(crate::models::restore::Kind::Policy),
+        _ => None,
+    };
+    if let Some(found) = record.and_then(|k| groups_of(k).iter().find(|g| g.name == group)) {
+        return found.label.to_owned();
+    }
+    match group {
+        "storageLocation" => "Storage location",
+        "coverage" => "Insurance coverage",
+        "mainPhoto" => "Main photo",
+        "mount" => "Mounted on",
+        "dispositionHistory" => "Disposition history",
+        "name" => "Name",
+        "notes" => "Notes",
+        other => return other.to_owned(),
+    }
+    .to_owned()
+}
+
+fn choices_for(change: &Change, whole_copy: bool) -> Vec<ChoiceOption> {
+    let pair = |mine, theirs| {
+        vec![
+            ChoiceOption { value: "mine", label: mine },
+            ChoiceOption { value: "theirs", label: theirs },
+        ]
+    };
+    match change.field_group.as_str() {
+        "added" if whole_copy => pair("Leave it", "Add it"),
+        "added" => pair("Stay deleted", "Bring it back"),
+        "deleted" => pair("Keep it", "Delete it"),
+        _ => pair("Keep mine", "Take theirs"),
+    }
+}
+
+fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bool) -> Conflict {
+    Conflict {
+        key: change.key.clone(),
+        kind: change.kind.clone(),
+        uid: change.uid.clone(),
+        field_group: change.field_group.clone(),
+        from: name_of(names, &change.from).to_owned(),
+        label: change.label.clone(),
+        mine: change.mine.clone(),
+        theirs: change.theirs.clone(),
+        refusal: None,
+        choices: choices_for(change, whole_copy),
+        keys: vec![change.key.clone()],
+    }
+}
+
+/// What a taken set of changes did, for the "what changed" list. Photos and
+/// documents are listed under their record.
+fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) -> Summary {
+    type Key = (String, String);
+    let mut new: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
+    let mut changed: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
+    let mut deleted: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
+    for change in changes {
+        let label = change.label.clone().unwrap_or_default();
+        let from = name_of(names, &change.from).to_owned();
+        let key = (label, from);
+        match (change.kind.as_str(), change.field_group.as_str()) {
+            ("photo", _) => {
+                changed.entry(key).or_default().insert("Photos".into());
+            }
+            ("document", _) => {
+                changed.entry(key).or_default().insert("Documents".into());
+            }
+            (_, "added") => {
+                new.entry(key).or_default();
+            }
+            (_, "deleted") => {
+                deleted.entry(key).or_default();
+            }
+            (kind, group) => {
+                changed.entry(key).or_default().insert(group_label(kind, group));
+            }
+        }
+    }
+    let lines = |map: BTreeMap<Key, BTreeSet<String>>| {
+        map.into_iter()
+            .map(|((label, from), groups)| Line {
+                label,
+                groups: groups.into_iter().collect(),
+                from,
+            })
+            .collect()
+    };
+    Summary { at, new: lines(new), changed: lines(changed), deleted: lines(deleted) }
+}
+
+/// The keys a refused save names (042 Clarification 2).
+fn refused_keys(err: &CommandError) -> Option<Vec<String>> {
+    let keys = err.details.as_ref()?.get("keys")?.as_array()?;
+    let keys: Vec<String> = keys.iter().filter_map(|k| k.as_str().map(str::to_owned)).collect();
+    (!keys.is_empty()).then_some(keys)
+}
+
+/// Every save the rules would refuse, as rows to ask about: the trial is run
+/// again with each refused item declined, until nothing more is refused.
+fn refusals(
+    conn: &Connection,
+    folder: &Path,
+    chosen: &BTreeMap<String, Choice>,
+    changes: &[Change],
+    names: &BTreeMap<String, String>,
+) -> Result<Vec<Conflict>, CommandError> {
+    let mut declined = chosen.clone();
+    let mut rows = Vec::new();
+    for _ in 0..200 {
+        match link::trial(conn, folder, &declined) {
+            Ok(()) => break,
+            Err(err) => {
+                let Some(keys) = refused_keys(&err) else { return Err(err) };
+                let first = changes.iter().find(|c| c.key == keys[0]);
+                let mut row = match first {
+                    Some(change) => conflict_of(change, names, false),
+                    None => {
+                        let mut parts = keys[0].splitn(3, ':');
+                        Conflict {
+                            key: keys[0].clone(),
+                            kind: parts.next().unwrap_or_default().to_owned(),
+                            uid: parts.next().unwrap_or_default().to_owned(),
+                            field_group: parts.next().unwrap_or_default().to_owned(),
+                            from: String::new(),
+                            label: None,
+                            mine: None,
+                            theirs: None,
+                            refusal: None,
+                            choices: Vec::new(),
+                            keys: Vec::new(),
+                        }
+                    }
+                };
+                row.mine = None;
+                row.theirs = None;
+                row.refusal = Some(err.message.clone());
+                // Only declining what the rules refuse can settle it.
+                row.choices = vec![ChoiceOption { value: "mine", label: "Keep mine" }];
+                row.keys = keys.clone();
+                for key in keys {
+                    declined.insert(key, Choice::Mine);
+                }
+                rows.push(row);
+            }
+        }
+    }
+    Ok(rows)
+}
+
+fn is_unreachable(err: &CommandError) -> bool {
+    err.code == UNREACHABLE
+}
+
+/// What a step of a cycle found, kept in memory after it.
+struct Step {
+    result: Cycle,
+    written: usize,
+    conflicts: Vec<Conflict>,
+    summary: Option<Summary>,
+    problems: Vec<ProblemView>,
+    held: Vec<HeldView>,
+    refused: Vec<RefusedView>,
+    notice_waiting: bool,
+    applied: bool,
+}
+
+impl Step {
+    fn of(result: Cycle) -> Self {
+        Self {
+            result,
+            written: 0,
+            conflicts: Vec::new(),
+            summary: None,
+            problems: Vec::new(),
+            held: Vec::new(),
+            refused: Vec::new(),
+            notice_waiting: false,
+            applied: false,
+        }
+    }
+}
+
+fn problem_views(problems: &[Problem], names: &BTreeMap<String, String>) -> Vec<ProblemView> {
+    let named = |copy: &String, kind| ProblemView {
+        kind,
+        copy: Some(name_of(names, copy).to_owned()),
+        copy_id: names.contains_key(copy).then(|| copy.clone()),
+    };
+    problems
+        .iter()
+        .map(|problem| match problem {
+            Problem::Mismatch { copy } => named(copy, "mismatch"),
+            Problem::Numbering { copy } => named(copy, "numbering"),
+            Problem::Tampering { copy } => named(copy, "tampering"),
+            Problem::LeftOut => ProblemView { kind: "leftOut", copy: None, copy_id: None },
+        })
+        .collect()
+}
+
+fn held_views(
+    held: &[(String, link::WaitReason)],
+    names: &BTreeMap<String, String>,
+) -> Vec<HeldView> {
+    held.iter()
+        .filter_map(|(file, reason)| {
+            let (copy, number) = link::parse_file_name(file)?;
+            Some(HeldView {
+                copy_name: name_of(names, &copy).to_owned(),
+                copy_id: copy,
+                number,
+                reason: *reason,
+            })
+        })
+        .collect()
+}
+
+/// Reads, applies what needs no decision, asks about what does, and writes
+/// (042 data-model.md "State transitions of the cycle"). `form_open` defers the
+/// apply, never the write.
+fn step(
+    conn: &Connection,
+    folder: &Path,
+    form_open: bool,
+    at: String,
+    canceled: &dyn Fn() -> bool,
+) -> Result<Step, CommandError> {
+    let names = copy_names(conn)?;
+    let comparison = match link::compare(conn, folder) {
+        Ok(comparison) => comparison,
+        Err(err) if is_unreachable(&err) => return Ok(Step::of(Cycle::FolderUnreachable)),
+        Err(err) => return Err(err),
+    };
+    let mut step = Step::of(Cycle::Nothing);
+    step.problems = problem_views(&comparison.problems, &names);
+    step.held = held_views(&comparison.held, &names);
+    step.refused = comparison
+        .refused
+        .iter()
+        .map(|(file, reason)| RefusedView { file: file.clone(), reason: *reason })
+        .collect();
+    if link::notices(conn)?.iter().any(|n| n.needs_answer) {
+        step.result = Cycle::NoticeWaiting;
+        step.notice_waiting = true;
+        return Ok(step);
+    }
+    if canceled() {
+        return Ok(Step::of(Cycle::Nothing));
+    }
+    let write = |step: &mut Step| match link::write(conn, folder) {
+        Ok(files) => {
+            step.written = files.len();
+            Ok(())
+        }
+        Err(err) if is_unreachable(&err) => {
+            step.result = Cycle::FolderUnreachable;
+            Ok(())
+        }
+        Err(err) => Err(err),
+    };
+    if form_open {
+        step.result = Cycle::Deferred;
+        write(&mut step)?;
+        return Ok(step);
+    }
+    let conflicts: Vec<Conflict> = comparison
+        .changes
+        .iter()
+        .filter(|c| c.status == Status::Conflict)
+        .map(|c| conflict_of(c, &names, false))
+        .collect();
+    let conflicts = if conflicts.is_empty() {
+        refusals(conn, folder, &BTreeMap::new(), &comparison.changes, &names)?
+    } else {
+        conflicts
+    };
+    if !conflicts.is_empty() {
+        step.result = Cycle::Conflicts;
+        step.conflicts = conflicts;
+        write(&mut step)?;
+        return Ok(step);
+    }
+    link::apply(conn, folder, &BTreeMap::new())?;
+    if !comparison.changes.is_empty() {
+        let all: Vec<&Change> = comparison.changes.iter().collect();
+        step.summary = Some(summarize(&all, &names, at));
+        step.applied = true;
+        step.result = Cycle::Applied;
+    }
+    write(&mut step)?;
+    Ok(step)
+}
+
+/// Whether a collection has changes no file carries yet.
+fn has_unsent(conn: &Connection) -> bool {
+    conn.query_row("SELECT EXISTS (SELECT 1 FROM link_change WHERE number IS NULL)", [], |r| {
+        r.get(0)
+    })
+    .unwrap_or(false)
+}
+
+fn status_of(state: &crate::session::exchange::ExchangeState) -> StripStatus {
+    if state.notice_waiting {
+        StripStatus::NoticeWaiting
+    } else if !state.conflicts.is_empty() {
+        StripStatus::Conflicts
+    } else if state.folder.is_none() {
+        StripStatus::NoFolder
+    } else if state.last_cycle == Some(Cycle::FolderUnreachable) {
+        StripStatus::FolderUnreachable
+    } else if !state.problems.is_empty() {
+        StripStatus::Problem
+    } else if state.held.iter().any(|h| h.reason == link::WaitReason::Key) {
+        StripStatus::MoveWaiting
+    } else if state.summary.is_some() {
+        StripStatus::Changed
+    } else {
+        StripStatus::None
+    }
+}
+
+pub mod ops {
+    use super::*;
+    use crate::models::database::name_problem;
+    use crate::session::exchange::ExchangeState;
+
+    type R<T> = Result<T, CommandError>;
+
+    /// What a command needs of the open session to start: the collection is
+    /// linked (this copy's id), and where it exchanges.
+    fn linked(session: &Session, id: SessionId) -> R<(String, Option<PathBuf>)> {
+        session.inspect(id, |open| {
+            let copy = link::own_copy(&open.conn)?.ok_or_else(not_linked)?;
+            Ok((copy, open.exchange.folder.clone()))
+        })
+    }
+
+    fn announce(session: &Session, before: StripStatus, state: &ExchangeState, applied: bool) {
+        if applied {
+            session.events().emit("collection:changed", json!({}));
+        }
+        let status = status_of(state);
+        if status != before || applied {
+            session.events().emit(
+                "link:status",
+                json!({ "status": status, "conflictCount": state.conflicts.len() }),
+            );
+        }
+    }
+
+    /// Keeps what a step found in the session, if the session is still the one
+    /// it ran in.
+    fn keep(session: &Session, id: SessionId, found: &Step, listing: Option<BTreeSet<String>>) {
+        let now = now_seconds(session);
+        let at = now_text(session);
+        let _ = session.inspect_mut(id, |open| {
+            let state = &mut open.exchange;
+            let before = status_of(state);
+            state.last_cycle = Some(found.result);
+            state.last_cycle_at = Some(at);
+            state.notice_waiting = found.notice_waiting;
+            if found.result != Cycle::FolderUnreachable {
+                state.conflicts = found.conflicts.clone();
+                state.problems = found.problems.clone();
+                state.held = found.held.clone();
+                state.refused = found.refused.clone();
+            }
+            if let Some(summary) = &found.summary {
+                state.summary = Some(match state.summary.take() {
+                    // Until dismissed, what each apply changed is added to it.
+                    Some(mut earlier) => {
+                        earlier.at = summary.at.clone();
+                        earlier.new.extend(summary.new.clone());
+                        earlier.changed.extend(summary.changed.clone());
+                        earlier.deleted.extend(summary.deleted.clone());
+                        earlier
+                    }
+                    None => summary.clone(),
+                });
+            }
+            if found.written > 0 || found.result == Cycle::Applied {
+                state.saved_since_write = false;
+            }
+            if let Some(names) = listing {
+                state.folder_names = Some(names);
+                state.last_listed_at = Some(now);
+            }
+            announce(session, before, state, found.applied);
+            Ok(())
+        });
+    }
+
+    /// The names of the finished files in `folder` that another copy wrote.
+    fn listing(folder: &Path, own: &str) -> Option<BTreeSet<String>> {
+        let names = link::finished_names(folder).ok()?;
+        Some(names.into_iter().filter(|n| !n.starts_with(own)).collect())
+    }
+
+    /// One cycle (042 FR-001 to FR-006). Only the session `id` is worked on.
+    pub fn run(session: &Session, id: SessionId, why: Why) -> R<Outcome> {
+        let (copy, folder) = linked(session, id)?;
+        let Some(folder) = folder else {
+            keep(session, id, &Step::of(Cycle::NoFolder), None);
+            return Ok(Outcome::of(Cycle::NoFolder));
+        };
+        let mut tries = 0;
+        let guard = loop {
+            let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
+            match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
+                Ok(guard) => break guard,
+                Err(_) if why.waits() && tries < 200 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(_) => return Ok(Outcome::of(Cycle::Busy)),
+            }
+        };
+        guard.set_stops_with_session();
+        log::debug!("exchanging changes");
+        let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
+        let at = now_text(session);
+        let found = session.write(id, |conn| {
+            step(conn, &folder, form_open && why != Why::Settled, at, &|| guard.is_canceled())
+        });
+        let found = match found {
+            Ok(found) => found,
+            // A stop (a lock, a close, a quit) is not a failure to report.
+            Err(_) if guard.is_canceled() => return Ok(Outcome::of(Cycle::Nothing)),
+            Err(err) => return Err(err),
+        };
+        drop(guard);
+        let names = listing(&folder, &copy);
+        keep(session, id, &found, names);
+        log::debug!("exchanged changes: {:?}", found.result);
+        Ok(Outcome { result: found.result, written: found.written })
+    }
+
+    /// Runs one cycle of the open collection (042 FR-001).
+    pub fn exchange(session: &Session, _machine: &MachineSettings, why: Why) -> R<Outcome> {
+        let id = session.current_id();
+        if id == SessionId::NONE {
+            return Err(CommandError::database_closed());
+        }
+        run(session, id, why)
+    }
+
+    /// For the open session: the page's view of the link, from memory and the
+    /// link tables. Never reads the folder.
+    pub fn get_link_state(session: &Session, id: SessionId) -> R<LinkState> {
+        session.inspect(id, |open| {
+            let conn = &open.conn;
+            let Some(own) = link::own_copy(conn)? else {
+                return Ok(LinkState {
+                    linked: false,
+                    name: None,
+                    exchange_folder: None,
+                    status: StripStatus::None,
+                    conflict_count: 0,
+                    copies: Vec::new(),
+                    notices: Vec::new(),
+                    problems: Vec::new(),
+                    held: Vec::new(),
+                    refused: Vec::new(),
+                    last_exchange_at: None,
+                    has_summary: false,
+                });
+            };
+            let names = copy_names(conn)?;
+            let copies: Vec<CopyView> = link::copies(conn)?
+                .into_iter()
+                .map(|c| CopyView {
+                    is_this_copy: c.id == own,
+                    made_by: c.made_by.as_deref().map(|by| name_of(&names, by).to_owned()),
+                    id: c.id,
+                    name: c.name,
+                    made_at: c.made_at,
+                    first_opened_at: c.first_opened_at,
+                    moved_at: c.moved_at,
+                    heard_at: c.heard_at,
+                    state: c.state,
+                })
+                .collect();
+            let notices: Vec<NoticeView> = link::notices(conn)?
+                .into_iter()
+                .map(|n| NoticeView {
+                    kind: serde_json::to_value(n.kind)
+                        .ok()
+                        .and_then(|v| v.as_str().map(str::to_owned))
+                        .unwrap_or_default(),
+                    about: n.name.clone().unwrap_or_else(|| name_of(&names, &n.about).to_owned()),
+                    by: name_of(&names, &n.by).to_owned(),
+                    name: n.name,
+                    id: n.id,
+                    at: n.at,
+                    received_at: n.received_at,
+                    needs_answer: n.needs_answer,
+                })
+                .collect();
+            let state = &open.exchange;
+            let mut shown = status_of(state);
+            if notices.iter().any(|n| n.needs_answer) {
+                shown = StripStatus::NoticeWaiting;
+            }
+            Ok(LinkState {
+                linked: true,
+                name: names.get(&own).cloned(),
+                exchange_folder: state.folder.as_ref().map(|f| f.to_string_lossy().into_owned()),
+                status: shown,
+                conflict_count: state.conflicts.len(),
+                copies,
+                notices,
+                problems: state.problems.clone(),
+                held: state.held.clone(),
+                refused: state.refused.clone(),
+                last_exchange_at: state.last_cycle_at.clone(),
+                has_summary: state.summary.is_some(),
+            })
+        })
+    }
+
+    /// The last comparison's rows that need a choice (042 FR-005).
+    pub fn list_conflicts(session: &Session, id: SessionId) -> R<Vec<Conflict>> {
+        session.inspect(id, |open| {
+            link::own_copy(&open.conn)?.ok_or_else(not_linked)?;
+            Ok(open.exchange.conflicts.clone())
+        })
+    }
+
+    /// What the last apply changed, until it is dismissed.
+    pub fn take_changes_summary(session: &Session, id: SessionId) -> R<Option<Summary>> {
+        session.inspect(id, |open| Ok(open.exchange.summary.clone()))
+    }
+
+    pub fn dismiss_changes_summary(session: &Session, id: SessionId) -> R<()> {
+        session.inspect_mut(id, |open| {
+            let before = status_of(&open.exchange);
+            open.exchange.summary = None;
+            announce(session, before, &open.exchange, false);
+            Ok(())
+        })
+    }
+
+    /// The row's choices, spread to the changes a refused save was for.
+    fn expand(
+        rows: &[Conflict],
+        choices: &BTreeMap<String, Choice>,
+    ) -> R<BTreeMap<String, Choice>> {
+        let mut all = BTreeMap::new();
+        for row in rows {
+            let choice = *choices.get(&row.key).ok_or_else(choice_needed)?;
+            for key in &row.keys {
+                all.insert(key.clone(), choice);
+            }
+        }
+        Ok(all)
+    }
+
+    /// Applies the person's choices, with everything that needs none, and writes
+    /// (042 FR-006). A choice the save rules refuse comes back as a row.
+    pub fn settle_conflicts(
+        session: &Session,
+        _machine: &MachineSettings,
+        id: SessionId,
+        choices: BTreeMap<String, Choice>,
+    ) -> R<Outcome> {
+        let (copy, folder) = linked(session, id)?;
+        let folder = folder.ok_or_else(no_folder)?;
+        let rows = session.inspect(id, |open| Ok(open.exchange.conflicts.clone()))?;
+        let all = expand(&rows, &choices)?;
+        let guard = session.operations().begin(OperationKind::Exchange, None);
+        let _guard = match guard {
+            Ok(guard) => {
+                guard.set_stops_with_session();
+                Some(guard)
+            }
+            Err(err) => return Err(err),
+        };
+        let at = now_text(session);
+        let found = session.write(id, |conn| {
+            let names = copy_names(conn)?;
+            let comparison = link::compare(conn, &folder)?;
+            let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
+            if !still.is_empty() {
+                let mut found = Step::of(Cycle::Conflicts);
+                found.conflicts = still;
+                return Ok(found);
+            }
+            link::apply(conn, &folder, &all)?;
+            let taken = |c: &&Change| match c.status {
+                Status::Change => all.get(&c.key) != Some(&Choice::Mine),
+                Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
+            };
+            let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
+            let mut found = Step::of(Cycle::Applied);
+            found.summary = Some(summarize(&kept, &names, at));
+            found.applied = true;
+            found.written = link::write(conn, &folder)?.len();
+            found.problems = problem_views(&comparison.problems, &names);
+            Ok(found)
+        })?;
+        let names = listing(&folder, &copy);
+        keep(session, id, &found, names);
+        Ok(Outcome { result: found.result, written: found.written })
+    }
+
+    /// Whether the machine's list and the session agree on `folder`: set only
+    /// from a folder the person picked.
+    pub fn set_exchange_folder(
+        session: &Session,
+        machine: &MachineSettings,
+        id: SessionId,
+        folder: &Path,
+    ) -> R<Outcome> {
+        let meta = std::fs::metadata(folder);
+        if !meta.as_ref().is_ok_and(|m| m.is_dir() && !m.permissions().readonly()) {
+            return Err(CommandError::new(
+                UNREACHABLE,
+                "HoploDex can't use that folder. Choose a folder it can read and write.",
+            ));
+        }
+        let path = session.inspect(id, |open| Ok(open.path.clone()))?;
+        machine.set_exchange_folder(&path, folder);
+        let linked = session.inspect_mut(id, |open| {
+            open.exchange.folder = Some(folder.to_owned());
+            Ok(link::own_copy(&open.conn)?.is_some())
+        })?;
+        if !linked {
+            return Ok(Outcome::of(Cycle::Nothing));
+        }
+        run(session, id, Why::Now)
+    }
+
+    /// The page's report that a record form is open (042 FR-007): incoming
+    /// changes wait for it to close, then a cycle runs.
+    pub fn set_record_form_open(
+        session: &Session,
+        _machine: &MachineSettings,
+        id: SessionId,
+        open: bool,
+    ) -> R<Option<Outcome>> {
+        let was = session
+            .inspect_mut(id, |o| Ok(std::mem::replace(&mut o.exchange.record_form_open, open)))?;
+        if was && !open {
+            let linked = session.inspect(id, |o| Ok(link::own_copy(&o.conn)?.is_some()))?;
+            if linked {
+                return run(session, id, Why::Now).map(Some);
+            }
+        }
+        Ok(None)
+    }
+
+    /// Makes a linked copy at `destination`, turning the link on if it is off
+    /// (042 FR-013). `passphrase` is proved against the open file first.
+    pub fn make_linked_copy(
+        session: &Session,
+        machine: &MachineSettings,
+        id: SessionId,
+        passphrase: &Passphrase,
+        input: MakeLinkedCopy,
+    ) -> R<MadeCopy> {
+        let (own, folder) = session
+            .inspect(id, |open| Ok((link::own_copy(&open.conn)?, open.exchange.folder.clone())))?;
+        let folder = folder.ok_or_else(no_folder)?;
+        let mut problems = std::collections::HashMap::new();
+        if let Some(problem) = name_problem(&input.name) {
+            problems.insert("newName".to_owned(), problem.to_owned());
+        }
+        match (&own, &input.this_name) {
+            (None, Some(name)) => {
+                if let Some(problem) = name_problem(name) {
+                    problems.insert("thisName".to_owned(), problem.to_owned());
+                }
+            }
+            (None, None) => {
+                problems.insert("thisName".to_owned(), "Enter a name.".to_owned());
+            }
+            _ => {}
+        }
+        if !problems.is_empty() {
+            return Err(CommandError::validation("Check the names.", problems));
+        }
+        let copy = session.write(id, |conn| {
+            let dir = conn
+                .path()
+                .and_then(|p| Path::new(p).parent())
+                .map(Path::to_owned)
+                .unwrap_or_default();
+            match db::verify_passphrase(conn, passphrase, &dir) {
+                Ok(true) => {}
+                Ok(false) => {
+                    return Err(CommandError::passphrase_incorrect(None, None)
+                        .on_field("passphrase", "That isn't this database's passphrase."));
+                }
+                Err(err) => {
+                    log::error!("could not check the passphrase: {}", err.for_log());
+                    return Err(CommandError::new(
+                        "INTERNAL_ERROR",
+                        "The passphrase couldn't be checked.",
+                    ));
+                }
+            }
+            link::make_copy(
+                conn,
+                &machine.identity(),
+                passphrase,
+                &input.destination,
+                &folder,
+                input.this_name.as_deref().unwrap_or_default(),
+                &input.name,
+            )
+        })?;
+        session.inspect_mut(id, |open| {
+            open.exchange.saved_since_write = false;
+            Ok(())
+        })?;
+        announce_all(session, id);
+        Ok(MadeCopy { copy_id: copy })
+    }
+
+    /// Tells the page the status may have changed.
+    fn announce_all(session: &Session, id: SessionId) {
+        let _ = session.inspect(id, |open| {
+            session.events().emit(
+                "link:status",
+                json!({ "status": status_of(&open.exchange), "conflictCount": open.exchange.conflicts.len() }),
+            );
+            Ok(())
+        });
+    }
+
+    /// Answers what another copy reported, then runs a cycle (042 FR-012).
+    pub fn answer_link_notice(
+        session: &Session,
+        _machine: &MachineSettings,
+        id: SessionId,
+        notice: &str,
+        answer: Answer,
+    ) -> R<Answered> {
+        let (_, folder) = linked(session, id)?;
+        let folder = folder.ok_or_else(no_folder)?;
+        let removal = session.inspect(id, |open| {
+            Ok(link::notices(&open.conn)?
+                .iter()
+                .any(|n| n.id == notice && n.kind == NoticeKind::Removed))
+        })?;
+        session.write(id, |conn| link::answer(conn, &folder, notice, answer))?;
+        // The answer is the only decision; what follows needs none.
+        let _ = run(session, id, Why::Now);
+        Ok(Answered { offer_passphrase_change: removal && answer == Answer::Accept })
+    }
+
+    /// Removes another copy (lost, taken), then runs a cycle (042 FR-012).
+    pub fn remove_linked_copy(
+        session: &Session,
+        _machine: &MachineSettings,
+        id: SessionId,
+        copy: &str,
+    ) -> R<()> {
+        let (_, folder) = linked(session, id)?;
+        let folder = folder.ok_or_else(no_folder)?;
+        session.write(id, |conn| link::remove_copy(conn, &folder, copy))?;
+        let _ = run(session, id, Why::Now);
+        Ok(())
+    }
+
+    /// Gives up on a file that is gone for good (042 FR-017), then runs a cycle.
+    pub fn give_up_file(session: &Session, id: SessionId, copy: &str, number: u64) -> R<()> {
+        linked(session, id)?;
+        session.write(id, |conn| link::give_up(conn, copy, number))?;
+        let _ = run(session, id, Why::Now);
+        Ok(())
+    }
+
+    /// Unlinks this copy (042 FR-016). With `send_first` its unsent changes go
+    /// first; an unreachable folder refuses and changes nothing.
+    pub fn unlink_collection(
+        session: &Session,
+        machine: &MachineSettings,
+        id: SessionId,
+        send_first: bool,
+    ) -> R<()> {
+        let (_, folder) = linked(session, id)?;
+        let folder = folder.ok_or_else(no_folder)?;
+        session.write(id, |conn| {
+            if send_first {
+                link::write(conn, &folder)?;
+            }
+            link::unlink(conn, &folder)
+        })?;
+        let path = session.inspect_mut(id, |open| {
+            open.exchange = ExchangeState::default();
+            Ok(open.path.clone())
+        })?;
+        machine.clear_exchange_folder(&path);
+        announce_all(session, id);
+        Ok(())
+    }
+
+    /// Opens a linked copy of another computer here (042 FR-014). Needs no
+    /// session: the collection isn't open.
+    pub fn move_linked_copy_here(
+        _session: &Session,
+        machine: &MachineSettings,
+        path: &Path,
+        passphrase: &Passphrase,
+    ) -> R<()> {
+        link::move_here(path, passphrase, &machine.identity())
+    }
+
+    /// Sends this copy's unsent changes before the connection closes (042
+    /// FR-009). A folder that can't be reached never delays or fails the close:
+    /// the chooser says the changes were not sent.
+    pub fn send_at_close(session: &Session, id: SessionId) {
+        let Ok((path, folder, ready)) = session.inspect(id, |open| {
+            let linked = link::own_copy(&open.conn).ok().flatten().is_some();
+            let ready = linked
+                && !open.storage_lost
+                && open.fingerprint.check(&open.path)
+                    == crate::session::fingerprint::FingerprintCheck::Same;
+            Ok((open.path.clone(), open.exchange.folder.clone(), ready))
+        }) else {
+            return;
+        };
+        if !ready {
+            return;
+        }
+        let unsent = session.inspect(id, |open| Ok(has_unsent(&open.conn))).unwrap_or(false);
+        let sent = match folder.as_deref() {
+            Some(folder) if folder.is_dir() => {
+                log::debug!("sending changes at a close");
+                session.write_housekeeping(id, |conn| link::write(conn, folder)).is_ok()
+            }
+            _ => false,
+        };
+        if !sent && unsent {
+            log::warn!("changes could not be sent at a close");
+            session.events().notice(ChooserNotice::ChangesNotSent {
+                database_path: path.to_string_lossy().into_owned(),
+            });
+        }
+    }
+
+    /// The comparison with another copy's file (042 FR-022 to FR-025): built in
+    /// the next step.
+    pub fn compare_other_copy(
+        session: &Session,
+        id: SessionId,
+        _other: &Path,
+        _passphrase: &Passphrase,
+    ) -> R<Vec<Conflict>> {
+        session.inspect(id, |_| Ok(()))?;
+        Err(CommandError::new("INTERNAL_ERROR", "Comparing with another copy is not built yet."))
+    }
+
+    pub fn apply_other_copy(
+        session: &Session,
+        _machine: &MachineSettings,
+        id: SessionId,
+        _choices: BTreeMap<String, Choice>,
+    ) -> R<()> {
+        session.inspect(id, |_| Ok(()))?;
+        Err(CommandError::new("INTERNAL_ERROR", "Comparing with another copy is not built yet."))
+    }
+
+    pub fn discard_other_copy(session: &Session, id: SessionId) -> R<()> {
+        session.inspect_mut(id, |open| {
+            open.exchange.compare = None;
+            Ok(())
+        })
+    }
+
+    /// The backend's tick for linked copies (042 research.md §3): the quiet
+    /// stretch after a save, and a new file in the exchange folder's listing,
+    /// every minute. Returns the cycle it ran, if any.
+    pub fn tick(session: &Session) -> Option<Outcome> {
+        let id = session.current_id();
+        if id == SessionId::NONE {
+            return None;
+        }
+        let now = now_seconds(session);
+        let (own, folder, quiet, listing_due, known) = session
+            .inspect(id, |open| {
+                let state = &open.exchange;
+                let own = link::own_copy(&open.conn).ok().flatten();
+                Ok((
+                    own,
+                    state.folder.clone(),
+                    state.quiet_due(now),
+                    state.listing_due(now),
+                    state.folder_names.clone(),
+                ))
+            })
+            .ok()?;
+        let (own, folder) = (own?, folder?);
+        if quiet {
+            return run(session, id, Why::Quiet).ok();
+        }
+        if !listing_due {
+            return None;
+        }
+        let seen = listing(&folder, &own);
+        // An unreadable folder is the next cycle's to report.
+        let seen = seen?;
+        let _ = session.inspect_mut(id, |open| {
+            open.exchange.last_listed_at = Some(now);
+            if open.exchange.folder_names.is_none() {
+                open.exchange.folder_names = Some(seen.clone());
+            }
+            Ok(())
+        });
+        match known {
+            Some(known) if known != seen => run(session, id, Why::NewFile).ok(),
+            _ => None,
+        }
+    }
+}
