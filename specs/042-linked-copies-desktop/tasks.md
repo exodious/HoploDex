@@ -2,7 +2,7 @@
 
 **Input**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/tauri-commands.md](contracts/tauri-commands.md), [quickstart.md](quickstart.md)
 
-Tests are written first and fail before their implementation (constitution II). They are committed and wait for the owner's approval; **nothing after Phase 1 starts until then**, and an approved test is never weakened. The owner's open questions ([Clarifications](spec.md#clarifications), Q1 to Q11) are answered before Phase 1 starts; tasks marked **(Qn)** change with the answer. In this file bare IDs mean this feature's; in code and tests cite them as `042 FR-001`, `042 US1-2`, `042 research.md §3`.
+Tests are written first and fail before their implementation (constitution II). They are committed and wait for the owner's approval; **nothing after Phase 1 starts until then**, and an approved test is never weakened. The owner's questions ([Clarifications](spec.md#clarifications), Q1 to Q11) are decided except Q7 (the whole-copy compare), which Phase 10 holds; tasks marked **(Qn)** follow the answer. In this file bare IDs mean this feature's; in code and tests cite them as `042 FR-001`, `042 US1-2`, `042 research.md §3`.
 
 ## Phase 1: Tests (written first, failing)
 
@@ -34,7 +34,7 @@ Tests are written first and fail before their implementation (constitution II). 
 
 - [ ] T014 [US3] `list_conflicts` and `settle_conflicts` (trial, then apply, then write), the refusal-as-conflict path (research §6; Q2), the rows' values and labels (research §7; Q1)
 - [ ] T015 [US3] `SettleConflictsDialog.tsx` and `groupLabels.ts`; the banner while a conflict is unsettled, and work continues (FR-005)
-- [ ] T016 [US3] If the owner answers Q1 or Q2 with a core change: **stop and report**; the core is not changed in this feature
+- [ ] T016 [US3] The two small core changes the owner approved (Q1, Q2) in `src-tauri/core/src/services/link/` and `commands/error.rs`: `Change` gains a record label and, for a conflict, both values as text; a refused save's details gain the item's key. Tests first, in `src-tauri/tests/linked_copies_desktop_test.rs`, with 041's own tests still passing; it is the only change to the core
 
 ## Phase 5: User Story 1 - Link a Copy (P1)
 
@@ -58,7 +58,7 @@ Tests are written first and fail before their implementation (constitution II). 
 - [ ] T022 `src-tauri/examples/human_seed.rs`, `examples/support/linked_collection.rs`: the seeded "Linked collection" is listed in the recent list with its exchange folder, a report of a new copy waiting and one conflict among the waiting changes (quickstart M1 to M3); the seeded copies under `Linked/other-computers/` are the ones that belong to another computer (quickstart M5); `docs/development/human-testing.md`
 - [ ] T023 `e2e/specs/linked-copies.e2e.ts` (new): the journeys of plan.md's Test Levels, `describe("042 US1 - …")`; `e2e/screenshots/screens.e2e.ts`: the strip's states, *Settle conflicts*, *What changed*, *Linked copies* and *Move this copy here*; `npm run screenshots`
 - [ ] T024 `docs/attack-surface.md` (the five entries of research §13) and `scripts/attack-surface.mjs` clean; `docs/architecture/commands-and-session.md`, `models-and-services.md`, `frontend.md`, `docs/development/e2e.md`
-- [ ] T025 One-line `_Amended by [spec 042]_` notes on 041 beside what changes (only if Q1 or Q2 changes the core, and then in a separate, owner-approved change), and on `specs/003-database-protection-management/contracts/tauri-commands.md` for the close and lock write (already carries 041's note for `open_database`)
+- [ ] T025 One-line `_Amended by [spec 042]_` notes on 041 beside what changes beside 041 FR-017 and FR-021 for the two core changes (Q1, Q2), and on `specs/003-database-protection-management/contracts/tauri-commands.md` for the close and lock write (already carries 041's note for `open_database`)
 - [ ] T026 `npm test`, lint, the dependency and license audit, and `npm run test:e2e` through `scripts/dev-container.sh`; CI's Windows and macOS runs named in the PR; `/ai-security-review pr` uploaded for the final head
 - [ ] T027 Close-out at pull request time (plan.md): #442 closes with the PR; no comment on #432; the PR carries the screenshots and the security review's three lines
 

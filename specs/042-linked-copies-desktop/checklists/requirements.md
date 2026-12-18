@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- Four markers remain on purpose (FR-007, FR-008, FR-009, FR-019): each is an open question that is the owner's to answer, not a gap the specification can fill. They are listed with the other open questions in the spec's Clarifications section, with what each option changes. The item stays unchecked until the owner answers them.
+- The four markers (FR-007, FR-008, FR-009, FR-019) were removed when the owner answered questions 1 to 6 and 8 to 11 on 2026-12-18. Question 7 (the whole-copy compare) is still open and is written both ways in the spec, so it is not a marker.
 - Decisions the owner has already made (2026-12-12 and 2026-12-16) are used as written and quoted under Source Request.

@@ -26,19 +26,19 @@ This feature is the other half: the screens, and the automatic exchange that put
 
 ### Session 2026-12-17
 
-Every question below is the owner's to answer. None is settled here: each lists the options, what each changes, and a recommendation. Questions 1 to 8 were raised with the owner while the work was first scoped; 9 to 11 came from this session's coverage scan. The markers in FR-007, FR-008, FR-009 and FR-019 point at questions 8, 1, 2 and 4.
+Every question below was the owner's to answer. Questions 1 to 6 and 8 to 11 are decided (the owner took the recommended answers, 2026-12-18); **question 7 is still open** and is not settled here. Questions 1 to 8 were raised with the owner while the work was first scoped; 9 to 11 came from this session's coverage scan. The markers in FR-007, FR-008, FR-009 and FR-019 point at questions 8, 1, 2 and 4.
 
-- Q1: Should a conflict row show what each copy holds, and name a record only the other copy has? (FR-008) → A: **Open.** The merged core's change list holds only the kind, identifier, field group, sending copy and status. **A.** A small core change adds a record label and, for a conflict, both values as text, built like restore's differences (recommended: *Take theirs* is otherwise chosen blind). **B.** No core change: rows show only this copy's value.
-- Q2: Should a refused save name the change it refused, so it can be asked about like a conflict? (FR-009) → A: **Open.** The core returns one error with a message and no item. **A.** The core adds the item's key to the refusal's details (recommended, a few lines). **B.** The desktop finds the item by repeated trial runs, declining one change at a time: slow at 10,000 items.
-- Q3: How often should a linked copy that is open look for a new file in the exchange folder? (FR-004) → A: **Open.** A new user-facing number. **Proposed:** every 60 seconds, looking at file names only, with nothing read until the names change. Alternatives: 30 seconds; 5 minutes; an operating-system file watcher (a new dependency to approve, and unreliable on a network folder).
-- Q4: What wording and placement for the status strip and the *what changed* summary? (FR-019) → A: **Open.** **A.** A strip under the header, one message at a time, with the summary as a dialog (recommended: it stays until the state clears and has its button beside the words, at the cost of a row of the page). **B.** A badge on the Database menu plus a toast (takes no room, but the toast has no button today and disappears after 4 or 8 seconds). Mockups of both are in the issue's second comment.
-- Q5: Should the *what changed* summary outlive the session? → A: **Open.** **Proposed:** no, memory only. A kept history would need a database migration and would hold the labels of deleted records, against "deleted is gone".
-- Q6: Should sleep and shutdown write unsent changes? (FR-011) → A: **Open.** **Proposed:** no, since their close does no slow work (003 FR-037); the next quiet stretch, lock, close or open sends. Alternative: write there too, making the immediate close slower.
+- Q1: Should a conflict row show what each copy holds, and name a record only the other copy has? (FR-008) → A: **Decided: A.** A small core change adds a record label and, for a conflict, both values as text, built like restore's differences. The core change is part of this feature (spec 041 gets a one-line amendment) (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q2: Should a refused save name the change it refused, so it can be asked about like a conflict? (FR-009) → A: **Decided: A.** The core adds the item's key to the refusal's details. The core change is part of this feature (spec 041 gets a one-line amendment) (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q3: How often should a linked copy that is open look for a new file in the exchange folder? (FR-004) → A: **Decided: every 60 seconds, looking at file names only, with nothing read until the names change** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q4: What wording and placement for the status strip and the *what changed* summary? (FR-019) → A: **Decided: A.** A strip under the header, one message at a time, with the summary as a dialog (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q5: Should the *what changed* summary outlive the session? → A: **Decided: no. The summary is memory only** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q6: Should sleep and shutdown write unsent changes? (FR-011) → A: **Decided: no. Sleep and shutdown write nothing; the next quiet stretch, lock, close or open sends** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q7: Should the whole-copy compare (041 FR-024), the recovery when copies no longer match, get its screen in this feature? → A: **Open, and not recommended either way:** the owner asked for more detail, which is under [Detail for question 7](#detail-for-question-7) with both ways written out so either can be picked.
-- Q8: When a change arrives for a record whose form is open, should it wait until the form closes? (FR-007) → A: **Open.** **Proposed:** wait, so a stale form cannot silently overwrite an applied change. Alternative: apply it and tell the person the record changed under them.
-- Q9: Should the Linked copies dialog have a manual *Exchange now* button, which the owner's decision of 2026-12-16 does not list? → A: **Open.** **Proposed:** yes: it is how a person who just made a copy clears the "changes waiting" refusal (FR-013) and how a test runs one exchange. It changes nothing else.
-- Q10: When a lock or close could not send changes because the folder was unreachable, should the next chooser show a notice? (FR-011) → A: **Open.** **Proposed:** yes, one short notice, like the chooser's existing notices for a failed backup; otherwise the person learns nothing until the next open. Alternative: say nothing.
-- Q11: After *Move this copy here*, should the passphrase be asked once for the move and the open together? → A: **Open.** **Proposed:** ask twice (once to move, once to open, each in the app's own dialog), the simpler design. Alternative: one prompt, which holds the typed passphrase between the two steps.
+- Q8: When a change arrives for a record whose form is open, should it wait until the form closes? (FR-007) → A: **Decided: wait. A change for a record whose form is open applies once the form closes** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q9: Should the Linked copies dialog have a manual *Exchange now* button, which the owner's decision of 2026-12-16 does not list? → A: **Decided: yes, the dialog has a manual *Exchange now* button** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q10: When a lock or close could not send changes because the folder was unreachable, should the next chooser show a notice? (FR-011) → A: **Decided: yes, one short chooser notice when a lock or close could not send** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
+- Q11: After *Move this copy here*, should the passphrase be asked once for the move and the open together? → A: **Decided: ask twice, once to move and once to open, each in the app's own dialog** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 
 ### Detail for question 7
 
@@ -187,9 +187,9 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 - **FR-004**: Changes MUST be read when a linked copy is opened and whenever a new file arrives while it is open (decision 2a), and written when it is closed, when it is locked and after a quiet stretch of 5 minutes with something saved since the last write.
 - **FR-005**: While any conflict is unsettled, nothing from other copies MUST apply (decision 4a), a message MUST say so, work MUST go on, and this copy's own changes MUST still be written.
 - **FR-006**: A change the app's save rules refuse MUST be treated as a conflict and asked about, with the rule's message (decision 3).
-- **FR-007**: Incoming changes MUST NOT be applied while a record form or a dialog that saves records is open; they MUST apply once it closes. [NEEDS CLARIFICATION: owner's open question 8 proposes waiting; the alternative is to apply and tell the person the record changed.]
-- **FR-008**: Each conflict row MUST show what this copy holds and what the other copy holds, and name the record. [NEEDS CLARIFICATION: owner's open question 1: the core gives neither the other copy's value nor a label for a record only that copy has, so this needs a small change to 041, or rows show only this copy's value.]
-- **FR-009**: A refused change MUST be shown on the item it refused. [NEEDS CLARIFICATION: owner's open question 2: the core's refusal does not name the item, so this needs a small change to 041, or the item is found by trial runs.]
+- **FR-007**: Incoming changes MUST NOT be applied while a record form or a dialog that saves records is open; they MUST apply once it closes. (decided, question 8)
+- **FR-008**: Each conflict row MUST show what this copy holds and what the other copy holds, and name the record. The core's change list gains a record label and, for a conflict, both values as text, a small change to 041's core that the owner approved (question 1).
+- **FR-009**: A refused change MUST be shown on the item it refused. The core's refusal gains the item's key in its details, a small change to 041's core that the owner approved (question 2).
 - **FR-010**: A summary of what changed MUST list new, changed and deleted records with the copy that sent each, and MUST exist only in memory: dropped on dismissal, lock and close, and in no log line, file or database.
 - **FR-011**: A lock or close MUST write unsent changes first; an unreachable folder MUST never delay or block it, and a notice MUST say the changes were not sent. Sleep and shutdown MUST write nothing.
 - **FR-012**: Every notice MUST be answered by the person before anything else is applied or written; no screen answers for them. A removal MUST first show what it cannot take back. After an accepted removal the person MUST be offered a passphrase change.
@@ -199,7 +199,7 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 - **FR-016**: Names, dates and messages written by other copies MUST be shown as plain text, with nothing interpreted as markup or a link.
 - **FR-017**: A copy's name MUST follow the database-name rule (120 characters, 200 bytes) and MUST never be taken from the computer.
 - **FR-018**: Applied and replaced changes files MUST be deleted only by the core's secure delete; the desktop MUST delete no changes file itself (constitution: deleted means gone).
-- **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. [NEEDS CLARIFICATION: wording and placement are the owner's open question 4, a strip under the header (proposed) or a badge on the Database menu with a toast.]
+- **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. It is a strip under the header (decided, question 4).
 - **FR-020**: An unlinked collection MUST behave exactly as before: one shared file, the open marker, "open anyway", nothing recorded and nothing written to a folder.
 - **FR-021**: Every new screen MUST follow the project's UI consistency rules (dialogs as forms with one primary button, the one Enter rule, native dialogs for passphrases) and join the screenshot walk.
 
@@ -226,19 +226,19 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 
 ## Assumptions
 
-- The core of spec 041 is used as merged; where a screen needs more of it (FR-008, FR-009) the owner decides, and any change is recorded in 041 as a one-line amendment.
+- The core of spec 041 is used as merged, except for the two small changes the owner approved (questions 1 and 2, FR-008 and FR-009), each recorded in 041 as a one-line amendment.
 - No new database migration: the exchange folder lives in the computer's own settings and the summary lives in memory.
 - A quiet stretch is 5 minutes after the last saved change (decision 2a).
-- The folder is looked at for new files about once a minute while a linked copy is open; the interval is the owner's open question 3.
-- Sleep and shutdown write nothing, since their close does no slow work; the next quiet stretch, lock, close or open sends (open question 6).
-- The summary does not outlive the session (open question 5).
+- The folder is looked at for new files about once a minute while a linked copy is open; the interval is the owner's answer to question 3.
+- Sleep and shutdown write nothing, since their close does no slow work; the next quiet stretch, lock, close or open sends (question 6).
+- The summary does not outlive the session (question 5).
 
 ## Out of Scope
 
 - A screen for 041 FR-024's whole-copy compare, the recovery when copies no longer match, **if the owner picks way A**; they are then reported and the person is told to unlink that computer and make a linked copy again (open question 7, [Detail for question 7](#detail-for-question-7)).
 - A kept history of exchanged changes.
 - Database settings and unsaved form edits: only records and what belongs to them are exchanged (041).
-- Changing the core, unless the owner agrees to open questions 1 and 2.
+- Changing the core beyond the two small changes of questions 1 and 2.
 
 ## Relationship to Other Specs and Issues
 

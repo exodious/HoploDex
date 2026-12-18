@@ -1,6 +1,6 @@
 # Tauri Commands: Linked Copies on the Desktop
 
-New commands, in `src-tauri/src/commands/linked_copies.rs` (thin) over `ops` in `src-tauri/core/src/commands/linked_copies.rs`. All take the open session through `ScopedSession` (`DATABASE_CLOSED` with nothing open; `PENDING_CHANGES_UNRESOLVED` while a lock's pending changes wait) except `move_linked_copy_here`. None takes or returns a passphrase, and none takes a path the page typed. Core types are [041's](../../041-copy-changes/data-model.md). Types marked "optional" depend on spec Clarifications 1 and 2.
+New commands, in `src-tauri/src/commands/linked_copies.rs` (thin) over `ops` in `src-tauri/core/src/commands/linked_copies.rs`. All take the open session through `ScopedSession` (`DATABASE_CLOSED` with nothing open; `PENDING_CHANGES_UNRESOLVED` while a lock's pending changes wait) except `move_linked_copy_here`. None takes or returns a passphrase, and none takes a path the page typed. Core types are [041's](../../041-copy-changes/data-model.md). `label`, `mine` and `theirs` are present for conflicts (Clarification 1) and a refusal row carries `refusal` and its `key` (Clarification 2); they are optional only for a row that has none.
 
 ## Reading state
 
@@ -88,9 +88,9 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 - **`OperationKind`** gains `exchange`; `OPERATION_IN_PROGRESS` can come from a cycle while another operation runs, and is never shown for a cycle.
 - **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new.
 
-## If the owner answers yes to Clarifications 1 and 2
+## The core changes the owner approved (Clarifications 1 and 2)
 
-041's `Change` gains `label` and, for a conflict, `mine` and `theirs`; a refused save's `CommandError.details` gains `{ key }`. Both are additive, recorded as one-line amendments beside 041 FR-017 and FR-021, and the fields above stop being optional for conflicts.
+041's `Change` gains `label` and, for a conflict, `mine` and `theirs`; a refused save's `CommandError.details` gains `{ key }`. Both are additive, recorded as one-line amendments beside 041 FR-017 and FR-021, and the fields above are always present for conflicts.
 
 ## Only if the owner picks way B for Clarification 7
 

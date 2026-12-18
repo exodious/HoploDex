@@ -37,8 +37,8 @@ One row of *Settle conflicts*, built from a core `Change` with `status = conflic
 | `key` | the core's change key, what a choice names |
 | `kind`, `uid`, `fieldGroup` | as the core's; the page maps `fieldGroup` to its label (restore's, 031 FR-010, plus the extra groups of 041) |
 | `from` | the copy that sent it (its name, plain text) |
-| `label` | the record's name; optional (Clarification 1) |
-| `mine`, `theirs` | what each side holds as text; optional (Clarification 1) |
+| `label` | the record's name; present for a conflict (Clarification 1, approved) |
+| `mine`, `theirs` | what each side holds as text; present for a conflict (Clarification 1, approved) |
 | `refusal` | the save rule's message, when the row is a refused save instead of a conflict |
 | `choices` | `delete`/`keep` for a record changed here and deleted there; `bring back`/`stay deleted` for the reverse; `mine`/`theirs` otherwise (041 FR-018, FR-019) |
 

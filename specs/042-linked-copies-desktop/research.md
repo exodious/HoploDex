@@ -45,9 +45,9 @@ Both stop when the collection locks or closes, and the E2E build lets a spec sho
 
 **Problem.** A form holds the values it loaded. An apply that changes that record meanwhile lets the form's save overwrite the applied change silently, a change nobody chose to lose.
 
-**Decision (proposed).** The page reports "a record form is open" (`set_record_form_open`, true on open and false on close) from the shared form and dialog shells that save records (FirearmForm, AccessoryForm, InsurancePolicyForm, the storage-location form, bulk edit, restore and import dialogs, the CoverageDialog and DisposeDialog: the list in `CLAUDE.md`'s UI consistency rule), through one hook so none of them differs. While it is true the cycle does not apply (it still reads, writes and shows the strip), and runs when it turns false. The flag is memory-only in the session and a lock clears it.
+**Decision (the owner's answer to Clarification 8).** The page reports "a record form is open" (`set_record_form_open`, true on open and false on close) from the shared form and dialog shells that save records (FirearmForm, AccessoryForm, InsurancePolicyForm, the storage-location form, bulk edit, restore and import dialogs, the CoverageDialog and DisposeDialog: the list in `CLAUDE.md`'s UI consistency rule), through one hook so none of them differs. While it is true the cycle does not apply (it still reads, writes and shows the strip), and runs when it turns false. The flag is memory-only in the session and a lock clears it.
 
-**If the owner answers "apply anyway".** The cycle applies, `collection:changed` names the changed record ids, and an open form for one of them shows a banner (using 014's unsaved-field mechanism). That is larger, which is why waiting is the proposal.
+**Not chosen: "apply anyway".** The cycle applies, `collection:changed` names the changed record ids, and an open form for one of them shows a banner (using 014's unsaved-field mechanism). That is larger, which is why waiting is the proposal.
 
 ## §6 A refused save is asked like a conflict (decision 3; Clarification 2)
 

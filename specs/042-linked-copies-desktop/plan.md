@@ -20,7 +20,7 @@ The core of [041](../041-copy-changes/spec.md) is used as merged. This adds one 
 
 **Performance Goals**: constitution's actions ≤ 1 s and no blocking of the page; measured at 10,000 firearms and 10,000 accessories (research §12)
 
-**Constraints**: nothing that needs no decision is shown as a dialog; the summary and conflict lists in memory only; no new user-facing limit except the owner's open interval (Clarification 3); the core unchanged unless the owner agrees to Clarifications 1 and 2
+**Constraints**: nothing that needs no decision is shown as a dialog; the summary and conflict lists in memory only; no new user-facing limit except the 60-second listing interval the owner approved (Clarification 3); the core unchanged except for the two small changes of Clarifications 1 and 2, which the owner approved
 
 **Scale/Scope**: one new command area, one session module, one setting, about seven screens
 
@@ -88,7 +88,7 @@ docs/attack-surface.md, docs/architecture/*.md, docs/development/human-testing.m
 ## Close-out (at pull request time)
 
 - **#442**: the PR closes it. Check it is still open first.
-- **#432**: closed by #441; do not comment on it. If the owner agrees to Clarifications 1 or 2 and the core changes, the amendment notes go beside 041's FR-017 and FR-021, and no comment is posted on #432.
+- **#432**: closed by #441; do not comment on it. The core changes of Clarifications 1 and 2 are approved; the amendment notes go beside 041's FR-017 and FR-021, and no comment is posted on #432.
 - Update the issue's comment with the final spec's decisions when the PR opens.
 
 ## Complexity Tracking
