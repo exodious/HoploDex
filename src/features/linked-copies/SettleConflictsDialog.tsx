@@ -8,13 +8,21 @@ import "./linked-copies.css";
 interface Props {
   open: boolean;
   conflicts: Conflict[];
+  /** The choices were applied and the save rules refused some again. */
+  refusedAgain?: boolean;
   onApply: (choices: Record<string, Choice>) => void | Promise<unknown>;
   onOpenChange: (open: boolean) => void;
 }
 
 /** One choice per row, none made for the person; nothing applies until every
  * row has one (042 FR-005, FR-008, FR-009). */
-export function SettleConflictsDialog({ open, conflicts, onApply, onOpenChange }: Props) {
+export function SettleConflictsDialog({
+  open,
+  conflicts,
+  refusedAgain = false,
+  onApply,
+  onOpenChange,
+}: Props) {
   return (
     <Dialog
       open={open}
@@ -25,16 +33,22 @@ export function SettleConflictsDialog({ open, conflicts, onApply, onOpenChange }
       bare
     >
       {/* Mounted only while open, so every opening starts with no choice made. */}
-      <SettleForm conflicts={conflicts} onApply={onApply} onCancel={() => onOpenChange(false)} />
+      <SettleForm
+        conflicts={conflicts}
+        refusedAgain={refusedAgain}
+        onApply={onApply}
+        onCancel={() => onOpenChange(false)}
+      />
     </Dialog>
   );
 }
 
 function SettleForm({
   conflicts,
+  refusedAgain,
   onApply,
   onCancel,
-}: Pick<Props, "conflicts" | "onApply"> & { onCancel: () => void }) {
+}: Pick<Props, "conflicts" | "onApply"> & { refusedAgain: boolean; onCancel: () => void }) {
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -60,6 +74,12 @@ function SettleForm({
   return (
     <form className="hd-dialog__form" onSubmit={(e) => void submit(e)} noValidate>
       <div className="hd-dialog__body hd-form-section">
+        {refusedAgain && !error && (
+          <p className="hd-banner hd-banner--error" role="alert">
+            The save rules refused some changes again, and nothing was applied. Choose again for the
+            rows below.
+          </p>
+        )}
         {error && (
           <p className="hd-banner hd-banner--error" role="alert">
             {error}

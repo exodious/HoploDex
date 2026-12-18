@@ -34,6 +34,8 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   const [state, setState] = useState<LinkState | null>(null);
   const [shown, setShown] = useState<Shown>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
+  const [settleRound, setSettleRound] = useState(0);
+  const [refusedAgain, setRefusedAgain] = useState(false);
   const [summary, setSummary] = useState<ChangesSummary | null>(null);
   const [compareWith, setCompareWith] = useState<string | null>(null);
 
@@ -81,6 +83,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   async function showSettle() {
     try {
       setConflicts(await service.listConflicts(scope));
+      setRefusedAgain(false);
       setShown("settle");
     } catch (e) {
       notify(said(e, "The conflicts couldn't be listed."));
@@ -156,12 +159,20 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         }}
       />
       <SettleConflictsDialog
+        key={settleRound}
         open={shown === "settle"}
         conflicts={conflicts}
+        refusedAgain={refusedAgain}
         onOpenChange={(next) => !next && setShown(null)}
         onApply={async (choices) => {
-          await service.settleConflicts(scope, choices);
-          setShown(null);
+          const outcome = await service.settleConflicts(scope, choices);
+          if (outcome.result === "conflicts") {
+            setConflicts(await service.listConflicts(scope));
+            setRefusedAgain(true);
+            setSettleRound((round) => round + 1);
+          } else {
+            setShown(null);
+          }
           await reload();
         }}
       />

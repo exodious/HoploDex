@@ -703,7 +703,7 @@ pub mod ops {
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
-            if found.result != Cycle::FolderUnreachable {
+            if !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred) {
                 state.conflicts = found.conflicts.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
@@ -765,9 +765,8 @@ pub mod ops {
         log::debug!("exchanging changes");
         let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
         let at = now_text(session);
-        let found = session.write(id, |conn| {
-            step(conn, &folder, form_open, at, &|| guard.is_canceled())
-        });
+        let found =
+            session.write(id, |conn| step(conn, &folder, form_open, at, &|| guard.is_canceled()));
         let found = match found {
             Ok(found) => found,
             // A stop (a lock, a close, a quit) is not a failure to report.
