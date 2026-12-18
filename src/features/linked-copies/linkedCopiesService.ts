@@ -128,3 +128,8 @@ export function onLinkStatus(handler: () => void): () => void {
 export function onCollectionChanged(handler: () => void): () => void {
   return listen("collection:changed", handler);
 }
+
+/** A screen lock or a sleep dropped the held comparison with another copy. */
+export function onCompareEnded(handler: () => void): () => void {
+  return listen("compare:ended", handler);
+}

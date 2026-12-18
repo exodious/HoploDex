@@ -501,7 +501,8 @@ impl Session {
     /// temporary copy, and tells the page when there were any (031 FR-029).
     /// A screen lock and a sleep call it even when the database stays open,
     /// as they drop a held backup check: a source holds a key and a decrypted
-    /// view of another file. The sources go out of the session's mutex before
+    /// view of another file, and so does a held comparison with another copy
+    /// (042 FR-025). The sources go out of the session's mutex before
     /// they are dropped, so securely deleting a large copy never holds it.
     /// A running operation holds the mutex, and a sleep must stop it before
     /// anything waits for it: so when it is held this closes the sources from
@@ -511,14 +512,14 @@ impl Session {
         // first) is no source yet, but holds its key and a copy: stop it too.
         self.stop_restore_source_open();
         let taken = match self.open.try_lock() {
-            Ok(mut open) => open.as_mut().map(|open| open.restore_sources.take_all()),
+            Ok(mut open) => open.as_mut().map(take_held),
             Err(std::sync::TryLockError::WouldBlock) => {
                 let session = self.shared();
                 let reason = reason.to_owned();
                 self.spawn_tracked(move || {
                     let taken = {
                         let mut open = session.lock();
-                        open.as_mut().map(|open| open.restore_sources.take_all())
+                        open.as_mut().map(take_held)
                     };
                     session.announce_closed_sources(taken.unwrap_or_default(), &reason);
                 });
@@ -536,11 +537,13 @@ impl Session {
         self.operations().stop_kind(OperationKind::OpenRestoreSource)
     }
 
-    fn announce_closed_sources(
-        &self,
-        taken: Vec<crate::services::restore::RestoreSource>,
-        reason: &str,
-    ) {
+    fn announce_closed_sources(&self, taken: Held, reason: &str) {
+        let (taken, compare) = taken;
+        if let Some(compare) = compare {
+            // Its scratch copy is securely deleted on a thread of its own too.
+            self.drop_in_background(compare);
+            self.events().emit("compare:ended", serde_json::json!({ "reason": reason }));
+        }
         if !taken.is_empty() {
             // Securely deleting a large temporary copy takes a while, and a
             // sleep or shutdown can't wait for it before the lock: a thread
@@ -555,6 +558,17 @@ impl Session {
     pub fn shared(&self) -> Arc<Session> {
         Arc::new(self.clone())
     }
+}
+
+/// What a screen lock or a sleep takes out of an open database that stays open:
+/// its restore sources and its held comparison with another copy.
+type Held = (
+    Vec<crate::services::restore::RestoreSource>,
+    Option<crate::commands::linked_copies::CompareHeld>,
+);
+
+fn take_held(open: &mut OpenDatabase) -> Held {
+    (open.restore_sources.take_all(), open.exchange.compare.take())
 }
 
 impl SessionInner {

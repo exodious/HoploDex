@@ -54,9 +54,15 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
       void collection?.refresh();
       void reload();
     });
+    // The backend dropped the comparison (a screen lock or a sleep): the dialog
+    // would only hold rows that can no longer be applied.
+    const stopCompare = service.onCompareEnded(() =>
+      setShown((now) => (now === "compare" ? null : now)),
+    );
     return () => {
       stopStatus();
       stopChanged();
+      stopCompare();
     };
   }, [reload, collection]);
 

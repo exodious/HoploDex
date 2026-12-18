@@ -26,6 +26,7 @@ beforeEach(() => {
   );
   vi.mocked(service.onLinkStatus).mockReturnValue(() => {});
   vi.mocked(service.onCollectionChanged).mockReturnValue(() => {});
+  vi.mocked(service.onCompareEnded).mockReturnValue(() => {});
   vi.mocked(service.listConflicts).mockResolvedValueOnce([conflict()]);
 });
 

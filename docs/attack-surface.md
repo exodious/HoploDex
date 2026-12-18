@@ -114,6 +114,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 - **Code:** `src-tauri/src/main.rs` (`generate_handler!`); `src-tauri/core/src/lib.rs`; `src-tauri/src/lib.rs`; `src-tauri/src/ipc.rs` (`ScopedSession`'s `CommandArg`, which refuses a stale session, and `AppEvents`); `src-tauri/src/commands_list.rs` (`COMMANDS`, `UNSCOPED_COMMANDS`); `src-tauri/build.rs` (the ACL manifest, generated into `permissions/`); `src-tauri/capabilities/**`; `src-tauri/core/src/commands/**`; `src-tauri/src/commands/**`; `src-tauri/core/src/models/**`; `src-tauri/core/src/session/scoped.rs`; `src-tauri/core/src/session/operations.rs`; `src-tauri/core/src/services/mod.rs`; `src-tauri/src/services/mod.rs`; `src-tauri/core/src/services/cartridges/**`; `src-tauri/core/src/services/disk_space.rs`; `src-tauri/core/src/services/entry_text.rs`; `src-tauri/core/src/services/insurance_status.rs`; `src-tauri/core/src/services/mounts.rs`; `src-tauri/core/src/services/registration.rs`; `src-tauri/core/src/services/review_dates.rs`; `src-tauri/core/src/services/storage_locations.rs`; `src-tauri/core/src/services/valuation.rs`; `src/services/tauriClient.ts`; `src-tauri/tests/acl_manifest_test.rs`; `src-tauri/tests/session_scope_test.rs`
 - **Ask:**
+  - The linked-copies commands (042, all scoped except `move_linked_copy_here`): do they take only `token`s from the `choose_*` picks,
+    enums (`Answer`, `Choice`) and ids, never a path; does a `choices` map have to name every row `ExchangeState` holds
+    (`expand`, `apply_other_copy`); do `link:status`, `collection:changed` and `compare:ended` carry only a status, a count and a reason?
   - Do the three command lists (`generate_handler!`, `COMMANDS`, the capabilities) agree,
     and does every `allow-<command>` belong only to the `main` web view, never the PDF surface?
     Of Tauri's own permissions, does the capability grant only `core:event:allow-listen` and `core:event:allow-unlisten`
@@ -565,6 +568,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 - **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`, `key_copy`, `create_exchange`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/link/read.rs` (`raw_passphrase`, `open_database`); `src-tauri/core/src/services/link/write.rs` (`build`); `src-tauri/core/src/services/link/format.rs` (key making, `lock_key`, `unlock_key`); `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`)
 - **Ask:**
+  - The linked copies' three passphrase flows (042: `make_linked_copy_asked`, `move_linked_copy_here_asked`, `compare_other_copy_asked`):
+    is the passphrase taken only from `passphrase_dialog::ask`, never from an argument, used by reference and wiped, and is a new copy's
+    passphrase proved against the open file first (`db::verify_passphrase`)?
   - Restoring records (031): is a backup's passphrase tried first from the database's saved one (never returned,
     logged or kept) and otherwise typed only in the native dialog, wiped once the backup is open,
     and does an open source hold no passphrase (only the connection's own key, which ends with it)?
@@ -669,7 +675,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     by `reclaim_deleted_record`'s own path, and are the working databases beside the collection
     (`.link-<id>-<hex>.hoplodex`) and every changes file removed only through `secure_delete`?
     The same for the comparison copy of another collection (`.compare-<id>-<hex>.hoplodex`, 042): dropped with its connection at
-    a discard, an apply, a lock, a close and a quit, and any a stopped process left deleted at the next open of that collection;
+    a discard, an apply, a lock, a close and a quit, and at a screen lock and a sleep that leave the database open
+    (`Session::close_restore_sources`, which tells the page with `compare:ended`: it holds another copy's derived key
+    and decrypted pages), and any a stopped process left deleted at the next open of that collection;
     and are the summary's record labels in memory only?
   - During that rewrite, is the new copy keyed as the database is and never plaintext, created exclusively,
     and removed when it is stopped or fails (`src-tauri/tests/incremental_reclaim_test.rs`)?
@@ -680,7 +688,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     exactly as long as its signed header says, and securely deleted when dropped or, after a stopped process, at the next start?
   - After each of a lock, an idle lock, a screen lock (even where the database stays open), a sleep, a shutdown,
     a close, a switch and a whole-database restore, is no restore source (031) still open,
-    no temporary upgraded copy left, and no comparison kept (`restore_sources`, `Session::close_restore_sources`,
+    no temporary upgraded copy left, and no comparison with another copy (042) kept (`restore_sources`, `Session::close_restore_sources`,
     called from `screen_locked`, `will_sleep`, `finish_on_wake` and `will_shut_down`,
     and taken out first in `close_normal`;
     a backup still being opened, which copies and upgrades an older one first,
@@ -1090,7 +1098,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Does a step that rebuilds a table (the first is `0004_policy_documents`, 019) keep every row, identifier and link,
     create every index and trigger again (the document-names index's among them),
     and run only inside the runner's transaction, after the backup in the older layout?
-  - Can the page put in `machine.json` (recent paths, `backupLocations`, `madeBackups`, `pdfPreviewHold`,
+  - Can the page put in `machine.json` (recent paths, a recent entry's `exchangeFolder` (042, only from an `ExchangeFolder` pick),
+    `backupLocations`, `madeBackups`, `pdfPreviewHold`,
     the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`) only what its commands admit
     (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick)?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,
@@ -1160,7 +1169,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - The desktop half (042): does the exchange folder come only from a pick held under the session (`choose_exchange_folder`,
     `PickKind::ExchangeFolder`), checked with `Reach::check` and put back if refused, and never from a path the page names?
     Does the folder listing every 60 s only read names (`services::link::finished_names`), leaving each file to be opened under 041's rules,
-    and does a cycle never delete a changes file itself?
+    and does a cycle delete a changes file only through `link::write`'s tidy, of a file every copy has had or of a removed copy's,
+    with `secure_delete_file`?
+    Does a cycle run only as `OperationKind::Exchange` (at an open, a new file, a quiet stretch of 5 minutes after a save, a close and
+    `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), stopped by a lock, a close and a quit,
+    and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
   - Is the summary of what changed (record labels) kept in memory only, never in the database, the log or an event,
     and gone with the session (`session::exchange::ExchangeState`)?
     Do a close or lock write the unsent changes before the connection closes, and does an unreachable folder never delay or fail the close
@@ -1257,6 +1270,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 - **Code:** `src-tauri/core/src/logging.rs` (and every `log::` call in the backend); `src-tauri/core/src/logging/**`; `src-tauri/core/src/commands/troubleshooting_log.rs`; `src-tauri/src/commands/troubleshooting_log.rs`; `src-tauri/core/src/models/troubleshooting_log.rs`; `src-tauri/tests/log_contents_test.rs`; `src-tauri/tests/log_lines_test.rs`; `src-tauri/core/src/commands/documents.rs`; `src-tauri/src/commands/documents.rs` (`Opener::reveal`); `README.md` (what it says about the log); `flatpak/io.github.exodious.HoploDex.metainfo.xml` (what it says about the log); `src/features/app/TroubleshootingLogSection.tsx`; `src/features/databases/DatabaseChooser.tsx` (the log's notice)
 - **Ask:**
+  - Do the linked copies' log lines (042: `exchanging changes`, `exchanged changes` with a `Cycle` code, `changes could not be sent at a close`,
+    `a copy to compare couldn't be made`, `a scratch copy couldn't be deleted`) carry only fixed text, a code or OS error text,
+    never a copy name, a label or a path?
   - Do the restore commands' log lines (031) and the import commands' (032:
     `opening an import source`) carry only fixed text, durations and a path's shape,
     never a backup's or another database's name or path, a record's value,

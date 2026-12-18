@@ -351,7 +351,8 @@ the dialog, so closing it starts over.
 
 `src/features/linked-copies/` holds the screens of linked copies. `LinkedCopies.tsx`
 is mounted by `AppShell` under the header: it reads `get_link_state`, refreshes on the
-`link:status` event and the collection on `collection:changed`, and shows the
+`link:status` event and the collection on `collection:changed`, closes the comparison
+on `compare:ended` (a screen lock or a sleep dropped it), and shows the
 `StatusStrip` (the most urgent state first) with the dialogs it opens: *Settle conflicts*
 (`SettleConflictsDialog`, no default choice), *What changed* (`ChangesSummaryDialog`),
 the reports (`NoticesDialog`), *Linked copies* (`LinkedCopiesDialog`, with
