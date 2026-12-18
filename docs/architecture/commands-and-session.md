@@ -275,8 +275,9 @@ chunk is overwritten, and the exit waits for the removal. See
 `commands/linked_copies.rs` is the desktop half of 041's linked copies. `ops::run` is
 the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
 report that needs an answer, defer the apply while a record form is open (the page's
-`set_record_form_open`), turn conflicts and refused saves (`link::trial`) into rows for
-*Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+`set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
+`OPERATION_IN_PROGRESS` meanwhile), turn conflicts and refused saves (`link::trial`) into
+rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
 It runs as the operation `Exchange`, which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores. Its triggers are an open (a tracked
 background thread), a new name in the exchange folder (a listing every 60 s,

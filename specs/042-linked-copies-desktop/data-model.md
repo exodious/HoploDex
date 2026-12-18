@@ -19,7 +19,7 @@ Kept in the session beside the idle clock; dropped when the session ends (lock, 
 | Field | Type | Meaning |
 |---|---|---|
 | `linked` | bool | read when the collection is installed; false for an unlinked collection, which keeps none of the rest |
-| `record_form_open` | bool | the page's report (spec FR-007); cleared on lock |
+| `record_form_open` | bool | the page's report (spec FR-007); cleared on lock, kept through an unlink |
 | `saved_since_write` | bool | set by any saving command, cleared by the cycle's write |
 | `last_saved_at` | time | the last such save, for the 5-minute quiet stretch |
 | `folder_names` | sorted set of finished file names | what the last folder listing saw, to tell a new arrival |
@@ -77,7 +77,7 @@ Derived, never stored: the most urgent of the states below, from the exchange st
 ```text
 idle --trigger--> running --stop (lock, close, sleep)--> idle      (nothing saved)
 running --notice waits--> idle  (strip: noticeWaiting; nothing applied or written)
-running --form open--> read, write; apply deferred until the form closes
+running --form open--> read, write; apply deferred until the form closes (its conflict list is kept as it was)
 running --conflict or refusal--> write only (strip: conflicts)
 running --clean--> apply -> summary -> write -> idle
 running --folder unreachable--> idle (strip: folderUnreachable)
