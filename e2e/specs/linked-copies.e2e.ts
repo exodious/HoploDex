@@ -44,7 +44,7 @@ async function pickPath(button: string, shown: string, path = theirs) {
   );
 }
 
-describe("042 US1 - Work on a linked copy of a collection on a second computer", () => {
+describe("042 US1 - Make a Linked Copy and Start Exchanging", () => {
   before(() => {
     for (const folder of [mine, exchange, theirs]) fs.mkdirSync(folder, { recursive: true });
   });
