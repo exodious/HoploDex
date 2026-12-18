@@ -2240,10 +2240,11 @@ describe("Screenshots: linked copies (042)", () => {
   }
 
   it("the report, the conflict, the settle and the list of copies", async () => {
-    await switchDatabase();
+    if (await $("button.hd-db-menu").isExisting()) await switchDatabase();
+    await waitForChooser();
     await selectChooserRow("Linked collection");
     await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
-    await $(`${strip} button=Review…`).waitForExist({ timeout: 20000 });
+    await $(strip).$("button=Review…").waitForExist({ timeout: 20000 });
     for (const theme of ["Light", "Dark"] as const) {
       await chooseTheme(theme);
       await shot(`144-linked-report-waiting-${theme.toLowerCase()}`);
@@ -2257,7 +2258,7 @@ describe("Screenshots: linked copies (042)", () => {
     await settle();
     await closeDialog();
 
-    await $(`${strip} button=Settle…`).waitForExist({ timeout: 20000 });
+    await $(strip).$("button=Settle…").waitForExist({ timeout: 20000 });
     await shotBothThemes("146-linked-conflict-waiting");
     await clickButton("Settle…");
     await $('[role="dialog"]').waitForExist();
