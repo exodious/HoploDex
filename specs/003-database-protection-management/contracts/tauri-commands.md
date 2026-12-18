@@ -257,6 +257,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `
 
   _Amended 2026-11-24: the lookup-length check is gone, and the schema is compared by each object's type, name and table, not its SQL text. Only a database HoploDex didn't write holds such a value, which [docs/attack-surface.md](../../../docs/attack-surface.md)'s threat model puts out of scope, so such a database now opens._
 
+  _Amended by [spec 041](../../041-copy-changes/spec.md): `open_database` also fails with `DATABASE_LINKED_ELSEWHERE` when the file is a linked copy that belongs to another installation, with no `takeOver` and no "open anyway" (041 FR-006), and with the code of any other failure of a linked copy's part of opening (`LINK_*`; a damaged link is `DATABASE_DAMAGED`). Opening a linked copy on its own installation also starts its recording (041 FR-009), and a backup opened directly is opened unlinked (041 FR-008). The same holds for the open that follows `upgrade_database`._
+
 ### `remove_recent_database`
 - **Input**: `{ path: string }` → **Output**: `{ removed: true }`
 - Also deletes the saved keyring passphrase for it (FR-018). Never touches the file.

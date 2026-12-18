@@ -1,0 +1,73 @@
+# Tasks: Linked Copies on the Desktop
+
+**Input**: [plan.md](plan.md), [spec.md](spec.md), [research.md](research.md), [data-model.md](data-model.md), [contracts/tauri-commands.md](contracts/tauri-commands.md), [quickstart.md](quickstart.md)
+
+Tests are written first and fail before their implementation (constitution II). They are committed and wait for the owner's approval; **nothing after Phase 1 starts until then**, and an approved test is never weakened. The owner's open questions ([Clarifications](spec.md#clarifications), Q1 to Q11) are answered before Phase 1 starts; tasks marked **(Qn)** change with the answer. In this file bare IDs mean this feature's; in code and tests cite them as `042 FR-001`, `042 US1-2`, `042 research.md §3`.
+
+## Phase 1: Tests (written first, failing)
+
+- [ ] T001 [P] `src-tauri/tests/linked_copies_desktop_test.rs` (new, a module of `tests/integration.rs`, over the core's two-installation support): the cycle applies clean changes and deletes without a choice, a conflict applies nothing and still writes, settling, a refused save as a conflict (Q2), a notice stops the cycle, an open form defers the apply (Q8), a new copy is refused while changes wait, the folder is kept per computer in `machine.json`, the 5-minute quiet stretch, writes at close and lock, a cycle on open and on a new file, move here, unlink, remove, the summary memory-only, no changes file outliving its use, commands refusing without a link or session (US1 to US6)
+- [ ] T002 [P] `src-tauri/tests/log_contents_test.rs`: the new log lines hold only fixed text and codes (research §13)
+- [ ] T003 [P] `src/features/linked-copies/StatusStrip.test.tsx` (new): each state, most urgent first, its action, hidden for an unlinked collection (US2, US3, US4; Q4)
+- [ ] T004 [P] `src/features/linked-copies/SettleConflictsDialog.test.tsx` (new): no default choice, apply off until every row has one, per-kind choices, a refusal row (US3; Q1, Q2)
+- [ ] T005 [P] `src/features/linked-copies/ChangesSummaryDialog.test.tsx`, `NoticesDialog.test.tsx`, `LinkedCopiesDialog.test.tsx`, `MakeLinkedCopyForm.test.tsx`, `UnlinkDialog.test.tsx`, `MoveHereDialog.test.tsx` (new): each dialog's rules, the one Enter rule, focus on the safe button (US1, US2, US4, US5, US6)
+
+**Checkpoint**: the owner has approved the tests.
+
+## Phase 2: Foundational
+
+- [ ] T006 `src-tauri/core/src/services/machine_settings.rs`: `RecentEntry.exchange_folder` (serde default, skipped when none), carried by re-locate and forgotten with the entry (data-model)
+- [ ] T007 `src-tauri/core/src/models/database.rs`, `session/operations.rs`: `OperationKind::Exchange`, stopped with the session; `ChooserNotice::ChangesNotSent` (Q10)
+- [ ] T008 `src-tauri/core/src/session/exchange.rs` (new): the in-memory exchange state (data-model) with `record_form_open`, `saved_since_write` and the quiet clock, set from `Session::write`; dropped with the session
+- [ ] T009 `src-tauri/core/src/commands/linked_copies.rs` (new): `ops::state`, and the one `exchange` cycle (read, compare, apply or ask, summarise, write) as a tracked operation with the interrupt handle (research §1, §2); registered in `src-tauri/src/commands/linked_copies.rs`, `commands_list.rs`, `main.rs`, `permissions/`
+
+## Phase 3: User Story 2 - Changes Flow Without Asking (P1)
+
+- [ ] T010 [US2] Triggers (research §3): on open, on a new name in the folder listing every *P* seconds (Q3), after the 5-minute quiet stretch, at close and at lock (`session/lifecycle.rs`: before the connection closes; never delaying a close on an unreachable folder, Q10); sleep and shutdown per Q6
+- [ ] T011 [US2] The form-open report (`set_record_form_open`) and the apply wait (Q8); the page's hook in each dialog that saves records
+- [ ] T012 [US2] The summary: labels read before and after the apply (research §8), `take_changes_summary`, `dismiss_changes_summary`, `collection:changed`; persistence per Q5
+- [ ] T013 [US2] `src/features/linked-copies/StatusStrip.tsx` and its mount under the header in `src/features/app/AppShell.tsx` (Q4); `ChangesSummaryDialog.tsx`; `linkedCopiesService.ts`; `link:status` handling
+
+**Checkpoint**: two installations over one folder exchange and apply with no prompt.
+
+## Phase 4: User Story 3 - Settle Conflicts (P1)
+
+- [ ] T014 [US3] `list_conflicts` and `settle_conflicts` (trial, then apply, then write), the refusal-as-conflict path (research §6; Q2), the rows' values and labels (research §7; Q1)
+- [ ] T015 [US3] `SettleConflictsDialog.tsx` and `groupLabels.ts`; the banner while a conflict is unsettled, and work continues (FR-005)
+- [ ] T016 [US3] If the owner answers Q1 or Q2 with a core change: **stop and report**; the core is not changed in this feature
+
+## Phase 5: User Story 1 - Link a Copy (P1)
+
+- [ ] T017 [US1] `choose_exchange_folder`, `set_exchange_folder` (grant token; research §4); `make_linked_copy` with the native passphrase dialog (research §11); `get_link_state`
+- [ ] T018 [US1] `LinkedCopiesDialog.tsx`, `MakeLinkedCopyForm.tsx` and the Database menu entry in `src/features/databases/DatabaseMenu.tsx`
+
+## Phase 6: User Story 4 - Notices and Removal (P2)
+
+- [ ] T019 [US4] `answer_link_notice`, `remove_linked_copy`, `give_up_file`, with the passphrase-change offer after an accepted removal (041 decision 7); `NoticesDialog.tsx`
+
+## Phase 7: User Story 5 - Move a Copy (P2)
+
+- [ ] T020 [US5] `move_linked_copy_here` (session-less, research §10; Q11); `MoveHereDialog.tsx` and the chooser row's action in `src/features/databases/DatabaseChooser.tsx` and `RecentDatabaseRow.tsx`; `DATABASE_LINKED_ELSEWHERE` handled in the chooser
+
+## Phase 8: User Story 6 - Unlink and Problems (P3)
+
+- [ ] T021 [US6] `unlink_collection` (optional write first; an unreachable folder refuses); `UnlinkDialog.tsx`; the problems list in `LinkedCopiesDialog.tsx`
+
+## Phase 9: Polish and documentation
+
+- [ ] T022 `src-tauri/examples/human_seed.rs`, `examples/support/linked_collection.rs`: the seeded "Linked collection" is listed in the recent list with its exchange folder, a report of a new copy waiting and one conflict among the waiting changes (quickstart M1 to M3); the seeded copies under `Linked/other-computers/` are the ones that belong to another computer (quickstart M5); `docs/development/human-testing.md`
+- [ ] T023 `e2e/specs/linked-copies.e2e.ts` (new): the journeys of plan.md's Test Levels, `describe("042 US1 - …")`; `e2e/screenshots/screens.e2e.ts`: the strip's states, *Settle conflicts*, *What changed*, *Linked copies* and *Move this copy here*; `npm run screenshots`
+- [ ] T024 `docs/attack-surface.md` (the five entries of research §13) and `scripts/attack-surface.mjs` clean; `docs/architecture/commands-and-session.md`, `models-and-services.md`, `frontend.md`, `docs/development/e2e.md`
+- [ ] T025 One-line `_Amended by [spec 042]_` notes on 041 beside what changes (only if Q1 or Q2 changes the core, and then in a separate, owner-approved change), and on `specs/003-database-protection-management/contracts/tauri-commands.md` for the close and lock write (already carries 041's note for `open_database`)
+- [ ] T026 `npm test`, lint, the dependency and license audit, and `npm run test:e2e` through `scripts/dev-container.sh`; CI's Windows and macOS runs named in the PR; `/ai-security-review pr` uploaded for the final head
+- [ ] T027 Close-out at pull request time (plan.md): #442 closes with the PR; no comment on #432; the PR carries the screenshots and the security review's three lines
+
+## Phase 10: Only if the owner picks way B for Clarification 7
+
+- [ ] T028 [P] `src-tauri/tests/linked_copies_desktop_test.rs` and `src/features/linked-copies/CompareOtherCopyDialog.test.tsx` (written first, with Phase 1): picking, the passphrase, the own file refused, every difference listed with no default, nothing deleted, all or nothing, scratch copy deleted on close (FR-022 to FR-025)
+- [ ] T029 `compare_other_copy` and `apply_other_copy` in `src-tauri/core/src/commands/linked_copies.rs` and `src-tauri/src/commands/linked_copies.rs`, registered as in T009
+- [ ] T030 `CompareOtherCopyDialog.tsx` (the settle dialog with another title and no default), *Compare with another copy…* on each problem row; the screenshot walk and `docs/attack-surface.md` entry gain it
+
+## Dependencies
+
+Phase 1 → Phase 2 → Phases 3 to 8 (US2, US3 and US1 in that order within the P1 stories, since the cycle is the base of the others) → Phase 9. T010 to T013 need T006 to T009. T014 needs T012. T017 needs T006. T020 is independent of the cycle and may run alongside Phase 5.

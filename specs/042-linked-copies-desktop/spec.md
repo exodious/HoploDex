@@ -1,0 +1,281 @@
+# Feature Specification: Linked Copies on the Desktop
+
+**Created**: 2026-12-17
+
+**Status**: Draft
+
+**Input**: GitHub issue #442, "Work on a linked copy of a collection on a second computer (desktop screens)", over the core that [spec 041](../041-copy-changes/spec.md) built (issue #432, merged in #441). The issue and the owner's decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
+
+## Why
+
+Someone who keeps their collection on two computers has two bad choices today. They can share one file, which both computers must reach and only one can open at a time, or they can copy the file about and lose whatever the other copy changed. Spec 041 built the part that makes this safe: each computer keeps its own copy, and the copies pass encrypted changes files to each other through a folder both can reach. It has no screens, so nothing in HoploDex can use it yet.
+
+This feature is the other half: the screens, and the automatic exchange that puts the core to work. The owner's point (2026-12-16) is that the person should not have to approve every change on every computer. The app does the routine work and asks only when it needs a decision.
+
+## Terms
+
+- **Linked copy**: a collection that has been linked, so it records what changes in it and exchanges those changes with the other copies of the same collection. Each linked copy belongs to one computer's installation of HoploDex.
+- **Exchange folder**: the folder, on a removable drive or a shared folder, that every linked copy reads changes from and writes changes to. It is chosen on each computer and is remembered on that computer only.
+- **Exchange**: reading the other copies' waiting changes, applying them, and writing this copy's own.
+- **Conflict**: the same field group of a record changed on two copies before either saw the other's change, to different values; or a change a record's save rules refuse. Defined by 041 FR-017, FR-018 and FR-020.
+- **Notice**: a report that another copy was made, moved, removed or tampered with, which this copy must answer before it applies or writes anything else (041 FR-035, FR-036, FR-030, FR-039).
+- **Status strip**: the message area on a linked collection's screens that says what needs attention.
+- **What changed**: the list, shown after changes from other copies were applied, of the records that are new, changed or deleted.
+
+## Clarifications
+
+### Session 2026-12-17
+
+Every question below is the owner's to answer. None is settled here: each lists the options, what each changes, and a recommendation. Questions 1 to 8 were raised with the owner while the work was first scoped; 9 to 11 came from this session's coverage scan. The markers in FR-007, FR-008, FR-009 and FR-019 point at questions 8, 1, 2 and 4.
+
+- Q1: Should a conflict row show what each copy holds, and name a record only the other copy has? (FR-008) → A: **Open.** The merged core's change list holds only the kind, identifier, field group, sending copy and status. **A.** A small core change adds a record label and, for a conflict, both values as text, built like restore's differences (recommended: *Take theirs* is otherwise chosen blind). **B.** No core change: rows show only this copy's value.
+- Q2: Should a refused save name the change it refused, so it can be asked about like a conflict? (FR-009) → A: **Open.** The core returns one error with a message and no item. **A.** The core adds the item's key to the refusal's details (recommended, a few lines). **B.** The desktop finds the item by repeated trial runs, declining one change at a time: slow at 10,000 items.
+- Q3: How often should a linked copy that is open look for a new file in the exchange folder? (FR-004) → A: **Open.** A new user-facing number. **Proposed:** every 60 seconds, looking at file names only, with nothing read until the names change. Alternatives: 30 seconds; 5 minutes; an operating-system file watcher (a new dependency to approve, and unreliable on a network folder).
+- Q4: What wording and placement for the status strip and the *what changed* summary? (FR-019) → A: **Open.** **A.** A strip under the header, one message at a time, with the summary as a dialog (recommended: it stays until the state clears and has its button beside the words, at the cost of a row of the page). **B.** A badge on the Database menu plus a toast (takes no room, but the toast has no button today and disappears after 4 or 8 seconds). Mockups of both are in the issue's second comment.
+- Q5: Should the *what changed* summary outlive the session? → A: **Open.** **Proposed:** no, memory only. A kept history would need a database migration and would hold the labels of deleted records, against "deleted is gone".
+- Q6: Should sleep and shutdown write unsent changes? (FR-011) → A: **Open.** **Proposed:** no, since their close does no slow work (003 FR-037); the next quiet stretch, lock, close or open sends. Alternative: write there too, making the immediate close slower.
+- Q7: Should the whole-copy compare (041 FR-024), the recovery when copies no longer match, get its screen in this feature? → A: **Open, and not recommended either way:** the owner asked for more detail, which is under [Detail for question 7](#detail-for-question-7) with both ways written out so either can be picked.
+- Q8: When a change arrives for a record whose form is open, should it wait until the form closes? (FR-007) → A: **Open.** **Proposed:** wait, so a stale form cannot silently overwrite an applied change. Alternative: apply it and tell the person the record changed under them.
+- Q9: Should the Linked copies dialog have a manual *Exchange now* button, which the owner's decision of 2026-12-16 does not list? → A: **Open.** **Proposed:** yes: it is how a person who just made a copy clears the "changes waiting" refusal (FR-013) and how a test runs one exchange. It changes nothing else.
+- Q10: When a lock or close could not send changes because the folder was unreachable, should the next chooser show a notice? (FR-011) → A: **Open.** **Proposed:** yes, one short notice, like the chooser's existing notices for a failed backup; otherwise the person learns nothing until the next open. Alternative: say nothing.
+- Q11: After *Move this copy here*, should the passphrase be asked once for the move and the open together? → A: **Open.** **Proposed:** ask twice (once to move, once to open, each in the app's own dialog), the simpler design. Alternative: one prompt, which holds the typed passphrase between the two steps.
+
+### Detail for question 7
+
+**What it is.** Exchanging changes files keeps copies in step while every file arrives and every copy's numbering is intact. It cannot repair a copy that has fallen out of step for a reason the files can't carry back: an old backup of the collection file put back in place, a copy of the file made in a file manager and used, files lost for good (the person has given up on them), or two copies that report they no longer hold the same records (`Mismatch`), or tampering (041 FR-029, FR-023). The core has one recovery for these, 041 FR-024: compare another copy's collection file with this one (as *Restore records* compares a backup), choose what to take, then make a new linked copy from the result and retire the other. A record only this copy holds stays; a record only the other holds can be taken; a record that differs is a choice. Nothing is deleted on its own.
+
+**When a person meets it.** The *Linked copies* dialog lists the problem against a copy (US6). The question is what the person can do about it from there.
+
+**Way A: no screen in this feature.** The problem is reported, with a plain instruction: *unlink that computer, then make a linked copy from the one you keep*. The person keeps this copy's records and loses what only the other copy held, unless they re-enter it or bring it in with the app's existing *Import from another database* (which asks about each record by its identifier). The core's compare function stays unused for now and a screen follows later. It costs nothing more to build and test, adds no way to open another file, and leaves a person with unmerged work on the other computer to merge it by hand.
+
+**Way B: build the screen now.** *Linked copies* gets *Compare with another copy…* on each problem row (and in the dialog's footer). It adds:
+1. The person picks the other copy's collection file with the app's file chooser (a grant token, as *Open another database file…*; the page never types the path) and types its passphrase in the app's passphrase dialog.
+2. The core makes a scratch copy of that file beside this collection, opens it and lists every difference. The scratch copy is deleted when the dialog closes, by the same secure delete as every other scratch file.
+3. *Settle conflicts* is reused, with a different title and no default: each difference is *Keep mine* or *Take theirs*, including what only the other copy holds (*Take theirs* adds it). Nothing applies until every row has a choice, and the whole apply is one all-or-nothing step (041 FR-024).
+4. After it applies, the dialog offers *Make a linked copy* from the result and tells the person to remove the other copy from the list; the app does not retire it on its own.
+
+Way B adds: `compare_other_copy` and `apply_other_copy` commands, one dialog (a title variant of the settle dialog), FR-022 to FR-025 below, one acceptance scenario per story it touches, about six more backend tests and three frontend tests, and one new attack-surface item (a picked file that is copied and opened; no new surface beyond what *Open another database file…* and restore already have, since the core copies and opens it under restore's rules). It needs the passphrase of the other copy to be the one typed; a different passphrase gives `PASSPHRASE_INCORRECT` as in restore. It changes nothing in 041.
+
+**If Way B is chosen** the spec gains:
+- **FR-022**: *Compare with another copy…* MUST pick the file with the file chooser and ask for its passphrase in the native dialog, and MUST refuse the open collection's own file and a file that is not a HoploDex collection (`LINK_COPY_UNREADABLE`).
+- **FR-023**: The comparison MUST list every difference with no default choice; a row only the other copy has MUST be *Take theirs* to add; nothing MUST be deleted from this copy.
+- **FR-024**: Applying MUST be all-or-nothing and MUST need every notice answered first (the core's rule); the scratch copy MUST be securely deleted when the dialog closes or the app stops.
+- **FR-025**: After the apply, the dialog MUST offer *Make a linked copy* and MUST NOT remove or unlink any copy on its own.
+
+**If Way A is chosen** FR-022 to FR-025 are not added and the tasks of Phase 10 are dropped.
+
+## User Scenarios & Testing *(mandatory)*
+
+### User Story 1 - Make a Linked Copy and Start Exchanging (Priority: P1)
+
+A person with a collection on one computer wants to work on a copy of it on a second computer. From the Database menu they open *Linked copies* and choose *Make a linked copy*. They give this copy a name (the first time only) and the new copy a name, choose the exchange folder if they have not yet, and say where to save the new copy. They type the passphrase in the app's passphrase dialog. The app makes the copy and tells them to move it to the other computer, open it there and choose the same folder there.
+
+**Why this priority**: nothing else exists without a linked copy.
+
+**Independent Test**: Make a linked copy, open it as a second installation, choose the folder on both, and see that each lists the other in *Linked copies*.
+
+**Acceptance Scenarios**:
+
+1. **Given** an unlinked collection, **When** the person makes a linked copy, **Then** both copies exist, hold the same records, and the dialog says what to do next on the other computer.
+2. **Given** another copy's changes are waiting and not yet applied, **When** the person tries to make a linked copy, **Then** it is refused with a plain message and an *Exchange now* button, and nothing is changed or written (041 FR-003).
+3. **Given** a linked copy on its first open on a computer with no exchange folder chosen, **When** it opens, **Then** the status strip asks to choose one, and nothing is exchanged until it is chosen.
+4. **Given** an unlinked collection, **When** it is opened, locked or closed, **Then** nothing about linking appears and nothing is written to any folder (041 acceptance criteria).
+
+---
+
+### User Story 2 - Changes Flow Both Ways Without Asking (Priority: P1)
+
+Both computers use their copy as normal. Changes made on one arrive on the other with no prompt: when a copy is opened, when a new file arrives while it is open, and after a quiet stretch. A copy's own changes go out when it is closed, when it is locked and after a quiet stretch. Afterwards a summary lists what arrived: new records, changed records with what changed, and deleted records, each with the copy that sent it.
+
+**Why this priority**: this is the feature's purpose, and the owner's decision of 2026-12-16 is that routine changes need no approval.
+
+**Independent Test**: With two installations and one folder, add, edit and delete records on each, and see both end up with the same records, no prompt shown, and the summary naming each change.
+
+**Acceptance Scenarios**:
+
+1. **Given** the other copy added, changed and deleted records, **When** this copy opens, **Then** all three are applied without a prompt and the summary lists each, the deleted ones by name.
+2. **Given** a collection is open, **When** a new file arrives in the folder, **Then** its changes are applied without a prompt and the screens show them.
+3. **Given** the person saved a change and then did nothing for 5 minutes, **When** the quiet stretch ends, **Then** the change is written to the folder.
+4. **Given** the person locks or closes the collection with unsent changes, **When** it locks or closes, **Then** the changes are written first, and an unreachable folder never stops the lock or close; a notice says the changes were not sent.
+5. **Given** a record form is open, **When** a change to that record arrives, **Then** nothing is applied until the form is closed, so the form's save cannot silently overwrite it.
+6. **Given** the summary is showing, **When** the person dismisses it, locks or closes, **Then** it is gone and was never written to the database, a file or the log.
+
+---
+
+### User Story 3 - Settle a Conflict (Priority: P1)
+
+When the same field of a record was changed on both copies, or the app's save rules refuse an incoming change, the status strip says how many conflicts there are and that nothing from other copies applies until they are settled. The person keeps working. When ready, they open *Settle conflicts*, which lists each conflict by record and field with *Keep mine* or *Take theirs* and no choice preselected, and applies once every row has a choice.
+
+**Why this priority**: without it a conflict would block the exchange for good.
+
+**Independent Test**: Change the same field differently on both copies, see the strip, settle on either copy, and see both copies match and the other copy not asked again.
+
+**Acceptance Scenarios**:
+
+1. **Given** a conflict, **When** changes arrive, **Then** none of the incoming changes apply, the clean ones included, the strip shows the conflict count, and this copy's own changes are still written.
+2. **Given** the *Settle conflicts* dialog, **When** a row has no choice, **Then** *Apply choices* is off.
+3. **Given** a record changed here and deleted on the other copy, **When** it is settled, **Then** the person chooses to keep it or delete it; and for one changed there and deleted here, to bring it back or leave it deleted.
+4. **Given** the app's save rules would refuse an incoming change (for example the same make, model and serial number added on both), **When** it arrives, **Then** it is shown as a conflict with the rule's message, and *Keep mine* settles it.
+5. **Given** choices are applied, **When** the other copy next reads, **Then** it takes the settlement without asking again, unless it settled the same conflict differently (041 decision 3).
+
+---
+
+### User Story 4 - Answer a Notice and Remove a Lost Copy (Priority: P2)
+
+When another copy was made, moved, removed or found tampered with, the status strip says so and nothing is exchanged until the person answers. The *Notices* dialog says what happened, which copy did it, when that copy says it did it and when this copy first heard. The person accepts, removes the copy, or (for a new copy) removes it and the copy that made it. A person who has lost a computer can remove its copy from any other, after reading what removal cannot take back. After an accepted removal they are offered a passphrase change, now or later.
+
+**Why this priority**: it is what keeps a lost or stolen copy from reading or changing the collection (041 FR-029).
+
+**Independent Test**: Make a copy from copy A, see the notice on copy B, accept it, and see B write and apply again; remove a copy and see the removed copy's later files never applied.
+
+**Acceptance Scenarios**:
+
+1. **Given** a notice needs an answer, **When** the person has not answered, **Then** nothing from the copy it concerns is applied and nothing more is written, and no screen answers for them.
+2. **Given** a removal, **When** the person confirms, **Then** the confirmation first lists what removal cannot take back (041 FR-031).
+3. **Given** a name or date in a notice, **When** it is shown, **Then** it is shown as the text that copy wrote, said to be only what that copy claims, never as markup or a link.
+
+---
+
+### User Story 5 - Move a Copy to a New Computer (Priority: P2)
+
+A linked copy opened on a computer it does not belong to is refused, as 041 FR-006 requires. For someone who has replaced their computer, the database chooser offers *Move this copy here*, after they confirm the copy is no longer used on any other computer and type the passphrase in the app's dialog. The other copies are asked to accept the move, and until they do the status strip says it is waiting.
+
+**Why this priority**: without it a reinstalled or replaced computer loses its linked copy.
+
+**Independent Test**: Try to open a linked copy as another installation, see it refused, move it, open it, and see the other copy's notice.
+
+**Acceptance Scenarios**:
+
+1. **Given** a linked copy of another computer, **When** it is opened, **Then** it is refused with no "open anyway".
+2. **Given** the confirmation box is not ticked, **When** the person looks at *Move*, **Then** it is off.
+3. **Given** the move is done, **When** the other copies have not yet accepted, **Then** the strip says the move is waiting to be accepted.
+
+---
+
+### User Story 6 - Unlink, and See What Has Gone Wrong (Priority: P3)
+
+The person can unlink a copy, choosing to send their unsent changes first; if it is the last linked copy they are told every file of the link in the folder is securely deleted. *Linked copies* also shows each copy with when it was last heard from (so an absent copy is visible), the files that never arrived with a way to give up on one that is gone for good, files that were not read and why, and problems: copies that no longer match, a file number that went backwards, tampering.
+
+**Why this priority**: it completes the life of a link and makes absent or broken copies visible.
+
+**Independent Test**: Unlink with *send first* and see the changes in the folder; leave a copy absent and see its age and the removal offer.
+
+**Acceptance Scenarios**:
+
+1. **Given** the folder cannot be reached, **When** the person unlinks, **Then** it is refused and nothing changes; *Choose another folder* is offered.
+2. **Given** a file that never arrived, **When** the person gives up on it after the warning, **Then** the files after it can apply.
+3. **Given** copies that no longer match, **When** they are reported, **Then** the person is told to link that computer again, and nothing is changed on their behalf.
+
+---
+
+### Edge Cases
+
+- The exchange folder is on a drive that is not connected: the strip says it cannot be reached and changes wait; there is no error dialog.
+- A lock, close, sleep or shutdown arrives while an exchange is running: the exchange stops and saves nothing.
+- A copy's name is very long or looks like markup: it is limited like a database name and shown as plain text.
+- The same collection is opened by the other installation while this one is open: refused as 041 FR-006 requires.
+- A person unlinks while changes are unsent and the folder is unreachable: the app refuses and says why, rather than losing changes.
+- Many changes arrive at once at the 10,000-item scale: the page stays usable and the exchange does not block it.
+
+## Requirements *(mandatory)*
+
+### Functional Requirements
+
+- **FR-001**: *Linked copies* (Database menu) MUST hold everything about a link: this copy's name, the exchange folder, *Exchange now*, the list of copies, *Make a linked copy*, *Remove* for another copy, *Unlink this copy*, files that never arrived, files not read, and problems. An unlinked collection MUST show only an explanation and *Make a linked copy*.
+- **FR-002**: The exchange folder MUST be chosen on each computer with the folder chooser, be remembered on that computer only, and never be stored in the collection or a changes file. A computer's settings saved by an older version MUST still load.
+- **FR-003**: Clean incoming changes, deletes included, MUST apply without a prompt (owner, 2026-12-16, decisions 1 and 1a).
+- **FR-004**: Changes MUST be read when a linked copy is opened and whenever a new file arrives while it is open (decision 2a), and written when it is closed, when it is locked and after a quiet stretch of 5 minutes with something saved since the last write.
+- **FR-005**: While any conflict is unsettled, nothing from other copies MUST apply (decision 4a), a message MUST say so, work MUST go on, and this copy's own changes MUST still be written.
+- **FR-006**: A change the app's save rules refuse MUST be treated as a conflict and asked about, with the rule's message (decision 3).
+- **FR-007**: Incoming changes MUST NOT be applied while a record form or a dialog that saves records is open; they MUST apply once it closes. [NEEDS CLARIFICATION: owner's open question 8 proposes waiting; the alternative is to apply and tell the person the record changed.]
+- **FR-008**: Each conflict row MUST show what this copy holds and what the other copy holds, and name the record. [NEEDS CLARIFICATION: owner's open question 1: the core gives neither the other copy's value nor a label for a record only that copy has, so this needs a small change to 041, or rows show only this copy's value.]
+- **FR-009**: A refused change MUST be shown on the item it refused. [NEEDS CLARIFICATION: owner's open question 2: the core's refusal does not name the item, so this needs a small change to 041, or the item is found by trial runs.]
+- **FR-010**: A summary of what changed MUST list new, changed and deleted records with the copy that sent each, and MUST exist only in memory: dropped on dismissal, lock and close, and in no log line, file or database.
+- **FR-011**: A lock or close MUST write unsent changes first; an unreachable folder MUST never delay or block it, and a notice MUST say the changes were not sent. Sleep and shutdown MUST write nothing.
+- **FR-012**: Every notice MUST be answered by the person before anything else is applied or written; no screen answers for them. A removal MUST first show what it cannot take back. After an accepted removal the person MUST be offered a passphrase change.
+- **FR-013**: Making a linked copy MUST be refused while another copy's changes wait to be applied, with *Exchange now* offered (owner's earlier decision, option B; 041 FR-003).
+- **FR-014**: *Move this copy here* MUST need a ticked confirmation and the passphrase typed in the app's own dialog; a linked copy of another computer MUST never be opened.
+- **FR-015**: Unlinking MUST offer to send unsent changes first, MUST refuse an unreachable folder, and MUST say when it securely deletes every file of the link.
+- **FR-016**: Names, dates and messages written by other copies MUST be shown as plain text, with nothing interpreted as markup or a link.
+- **FR-017**: A copy's name MUST follow the database-name rule (120 characters, 200 bytes) and MUST never be taken from the computer.
+- **FR-018**: Applied and replaced changes files MUST be deleted only by the core's secure delete; the desktop MUST delete no changes file itself (constitution: deleted means gone).
+- **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. [NEEDS CLARIFICATION: wording and placement are the owner's open question 4, a strip under the header (proposed) or a badge on the Database menu with a toast.]
+- **FR-020**: An unlinked collection MUST behave exactly as before: one shared file, the open marker, "open anyway", nothing recorded and nothing written to a folder.
+- **FR-021**: Every new screen MUST follow the project's UI consistency rules (dialogs as forms with one primary button, the one Enter rule, native dialogs for passphrases) and join the screenshot walk.
+
+### Key Entities
+
+- **Linked copy**: this collection's link state, name, and the other copies it knows, with when each was made, first opened, moved and last heard from (all from 041).
+- **Exchange folder setting**: one path per recent database on this computer.
+- **Conflict**: a record, a field group, what each side holds, and a choice.
+- **Notice**: what happened, which copy did it, when it says and when first heard, and the answers allowed.
+- **Summary**: a transient list of new, changed and deleted records and the copy that sent each.
+
+## Success Criteria *(mandatory)*
+
+### Measurable Outcomes
+
+- **SC-001**: With two computers using one folder, edits made on each end up identical on both with no prompt, and the summary names every change and delete.
+- **SC-002**: No change on either copy is overwritten without a choice by the person; a conflict settled on one copy is not asked again on the other.
+- **SC-003**: A lock or close with an unreachable folder finishes as it does today, and the person is told the changes were not sent.
+- **SC-004**: A person making a linked copy needs no more than one screen of choices plus the passphrase dialog, and is told exactly what to do on the second computer.
+- **SC-005**: A notice, a move or a removal is never accepted, answered or applied without the person's own action.
+- **SC-006**: An unlinked collection behaves as before in every test of spec 003, and writes nothing to any folder.
+- **SC-007**: At 10,000 firearms and 10,000 accessories, an exchange never blocks the page, and a settle, a summary and the folder check stay within the project's budgets (actions within 1 second).
+- **SC-008**: A summary's record names appear in no database, file or log.
+
+## Assumptions
+
+- The core of spec 041 is used as merged; where a screen needs more of it (FR-008, FR-009) the owner decides, and any change is recorded in 041 as a one-line amendment.
+- No new database migration: the exchange folder lives in the computer's own settings and the summary lives in memory.
+- A quiet stretch is 5 minutes after the last saved change (decision 2a).
+- The folder is looked at for new files about once a minute while a linked copy is open; the interval is the owner's open question 3.
+- Sleep and shutdown write nothing, since their close does no slow work; the next quiet stretch, lock, close or open sends (open question 6).
+- The summary does not outlive the session (open question 5).
+
+## Out of Scope
+
+- A screen for 041 FR-024's whole-copy compare, the recovery when copies no longer match, **if the owner picks way A**; they are then reported and the person is told to unlink that computer and make a linked copy again (open question 7, [Detail for question 7](#detail-for-question-7)).
+- A kept history of exchanged changes.
+- Database settings and unsaved form edits: only records and what belongs to them are exchanged (041).
+- Changing the core, unless the owner agrees to open questions 1 and 2.
+
+## Relationship to Other Specs and Issues
+
+- **041** (core): every behavior of linking, files, compare, apply, notices, keys and removal. This feature adds only screens and timing; it amends 041 only if questions 1 and 2 are answered yes.
+- **003** (databases): unlinked collections, the open marker, "open anyway", locking, closing and backups are unchanged; a lock and a close gain the write in FR-011.
+- **031** (restore records): the field-group labels.
+- **035** and **036** (bulk edit, audit mode): unchanged; their saves are recorded like any other when the collection is linked.
+- **#442**: this feature. **#432**: the core.
+
+## Source Request
+
+Filed as GitHub issue #442, "Work on a linked copy of a collection on a second computer (desktop screens)", over the core merged as #441 (issue #432). The issue, as filed:
+
+> Add the desktop screens and commands over the linked-copies core (#432, merged in #441), so someone who works on their collection on two computers can link a copy, exchange changes through a folder both reach, and settle conflicts.
+>
+> This covers desktop-to-desktop linking:
+>
+> - Make a linked copy, choose the exchange folder on each computer, and see the list of copies.
+> - Exchange changes automatically: clean changes (deletes included) apply without asking and are listed in a "what changed" summary; the user is asked only for a conflict, a change the app's save rules refuse, and a notice (a new copy, a move, a removal).
+> - Read changes on open and when a new file arrives while open; write them on close, on lock and after a quiet stretch (5 minutes) while open.
+> - While a conflict is unsettled, nothing from other copies applies; a banner says so and work goes on.
+> - Settle conflicts per field group, on either copy.
+> - Move a linked copy to a new computer from the database chooser, unlink, and remove a lost copy.
+> - A linked copy belongs to one installation and is never opened as the same file by another. The shared file with the open marker and "open anyway" stays for unlinked collections.
+>
+> No new migration is expected. `docs/attack-surface.md` and the per-PR security review are part of the work.
+>
+> The spec and its open questions are in the first comment.
+
+**The owner's decisions:**
+
+- 2026-12-12: linking two desktop installations is a real desktop feature, so this covers desktop-to-desktop linking. A linked copy belongs to one installation and is never opened as the same file by another; the shared file with the open marker and "open anyway" stays for unlinked collections.
+- 2026-12-16, on the exchange: "at present it sounds like every sync change will have to be approved by the user per device. I was thinking it should only do that when it needs a decision from the user, like when there's a conflict or for approving a new copy of the database to sync with". Decided the same day ("linked copies, recommended"):
+  1. Clean incoming changes apply automatically; the user is asked only for conflicts and for notices (a new copy, a move, a removal).
+  2. (1a) Deletes from another copy apply automatically and are listed in a "what changed" summary afterwards.
+  3. (2a) Read on open and whenever a new file arrives while open; write on close, on lock, and after a quiet stretch while open, 5 minutes as proposed.
+  4. (3) A change the app's save rules refuse is treated like a conflict and asked.
+  5. (4a) While a conflict is unsettled nothing applies (the core's all-or-nothing apply); a banner says there is a conflict to settle and work continues.
+  6. No core change is needed.
+- Earlier, on the new-copy rule (option B): keep refusing a new copy while waiting changes are unapplied (041 FR-003).
