@@ -1,7 +1,8 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Dialog } from "../../components";
-import { choosing, ConflictRows } from "./ConflictRows";
+import { choosing } from "./choosing";
+import { ConflictRows } from "./ConflictRows";
 import type { Choice, Conflict } from "./types";
 import "./linked-copies.css";
 
