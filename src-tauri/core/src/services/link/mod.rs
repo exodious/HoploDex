@@ -45,7 +45,8 @@ pub enum Status {
 }
 
 /// What the user chose for a listed item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Choice {
     Theirs,
     Mine,
@@ -136,7 +137,8 @@ pub struct Notice {
     pub needs_answer: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Answer {
     Accept,
     /// Removes the copy; for a removal, the sender.

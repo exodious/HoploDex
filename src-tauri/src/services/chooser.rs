@@ -62,10 +62,19 @@ impl<R: tauri::Runtime> Chooser for NativeChooser<R> {
                 .blocking_pick_file()
                 .into_iter()
                 .collect(),
+            Pick::OtherCopyFile => dialog
+                .set_title("Choose the other copy's file")
+                .add_filter("HoploDex databases", &["hoplodex"])
+                .add_filter("All files", &["*"])
+                .blocking_pick_file()
+                .into_iter()
+                .collect(),
             Pick::ExportFolder
             | Pick::DatabaseFolder
             | Pick::BackupFolder
-            | Pick::UpgradeBackupFolder => {
+            | Pick::UpgradeBackupFolder
+            | Pick::ExchangeFolder
+            | Pick::CopyFolder => {
                 dialog.set_title(folder_title(pick)).blocking_pick_folder().into_iter().collect()
             }
         };
@@ -79,6 +88,8 @@ fn folder_title(pick: Pick) -> &'static str {
         Pick::DatabaseFolder => "Choose a folder for the new database",
         Pick::BackupFolder => "Choose where to keep this database's backups",
         Pick::UpgradeBackupFolder => "Choose a folder for this backup",
+        Pick::ExchangeFolder => "Choose the exchange folder",
+        Pick::CopyFolder => "Choose a folder for the new copy",
         _ => "Export to folder",
     }
 }
@@ -149,6 +160,7 @@ fn show_in_sandbox(
     let (title, action, accept) = match pick {
         Pick::DatabaseFile => ("Open a database file", FileChooserAction::Open, "_Open"),
         Pick::BackupFile => ("Choose a backup file", FileChooserAction::Open, "_Open"),
+        Pick::OtherCopyFile => ("Choose the other copy's file", FileChooserAction::Open, "_Open"),
         _ => (folder_title(pick), FileChooserAction::SelectFolder, "_Select"),
     };
     let dialog = gtk::FileChooserDialog::with_buttons(
@@ -165,7 +177,7 @@ fn show_in_sandbox(
     if let Some(first) = folders.first() {
         dialog.set_current_folder(first);
     }
-    if matches!(pick, Pick::DatabaseFile | Pick::BackupFile) {
+    if matches!(pick, Pick::DatabaseFile | Pick::BackupFile | Pick::OtherCopyFile) {
         for (name, pattern) in [("HoploDex databases", "*.hoplodex"), ("All files", "*")] {
             let filter = gtk::FileFilter::new();
             filter.set_name(Some(name));
@@ -236,6 +248,9 @@ mod tests {
             Pick::BackupFile,
             Pick::BackupFolder,
             Pick::UpgradeBackupFolder,
+            Pick::ExchangeFolder,
+            Pick::CopyFolder,
+            Pick::OtherCopyFile,
         ] {
             assert!(!uses_the_portal(pick), "{pick:?}");
         }

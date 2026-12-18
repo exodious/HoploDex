@@ -199,6 +199,15 @@ pub struct LinkState {
     pub has_summary: bool,
 }
 
+/// What the page sends to make a linked copy (042 contracts/tauri-commands.md).
+#[derive(Debug, Clone, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MakeLinkedCopyAsked {
+    pub this_name: Option<String>,
+    pub new_name: String,
+    pub destination_token: String,
+}
+
 #[derive(Debug, Clone)]
 pub struct MakeLinkedCopy {
     /// This copy's name, asked only the first time.
@@ -229,7 +238,8 @@ pub struct Answered {
 pub struct CompareHeld {
     rows: Vec<Conflict>,
     conn: Option<Connection>,
-    scratch: ScratchCopy,
+    /// Last, so the connection is dropped before the file goes.
+    _scratch: ScratchCopy,
 }
 
 /// The scratch copy's file, securely deleted with its journal when dropped.
@@ -621,8 +631,14 @@ fn status_of(state: &crate::session::exchange::ExchangeState) -> StripStatus {
 
 pub mod ops {
     use super::*;
-    use crate::models::database::name_problem;
+    use crate::commands::databases::ops::{quoted_name, reachable_new_database};
+    use crate::models::database::{name_problem, validate_create_location};
+    use crate::services::passphrase_dialog::{
+        self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step as DialogStep,
+    };
+    use crate::services::sandbox::{Need, Reach};
     use crate::session::exchange::ExchangeState;
+    use crate::session::grants::PickKind;
 
     type R<T> = Result<T, CommandError>;
 
@@ -867,14 +883,8 @@ pub mod ops {
         let folder = folder.ok_or_else(no_folder)?;
         let rows = session.inspect(id, |open| Ok(open.exchange.conflicts.clone()))?;
         let all = expand(&rows, &choices)?;
-        let guard = session.operations().begin(OperationKind::Exchange, None);
-        let _guard = match guard {
-            Ok(guard) => {
-                guard.set_stops_with_session();
-                Some(guard)
-            }
-            Err(err) => return Err(err),
-        };
+        let _guard = session.operations().begin(OperationKind::Exchange, None)?;
+        _guard.set_stops_with_session();
         let at = now_text(session);
         let found = session.write(id, |conn| {
             let names = copy_names(conn)?;
@@ -1194,7 +1204,7 @@ pub mod ops {
                 .map(|change| conflict_of(change, &BTreeMap::new(), true))
                 .collect();
             let shown = rows.clone();
-            open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), scratch });
+            open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), _scratch: scratch });
             Ok(shown)
         })
     }
@@ -1246,6 +1256,227 @@ pub mod ops {
             open.exchange.compare = None;
             Ok(())
         })
+    }
+
+    /// `set_exchange_folder` for the folder `choose_exchange_folder` held under
+    /// `token`: taken once, checked against what the sandbox lets the app write,
+    /// and put back if refused, so the dialog can try again (042 FR-003).
+    pub fn set_exchange_folder_chosen(
+        session: &Session,
+        machine: &MachineSettings,
+        reach: &Reach,
+        id: SessionId,
+        token: &str,
+    ) -> R<Outcome> {
+        let folder = session.take_pick(id, PickKind::ExchangeFolder, token)?;
+        let result = reach
+            .check(&folder, Need::WriteFolder)
+            .and_then(|_| set_exchange_folder(session, machine, id, &folder));
+        if result.is_err() {
+            session.put_back_pick(id, PickKind::ExchangeFolder, token.to_owned(), folder);
+        }
+        result
+    }
+
+    /// `make_linked_copy` for the folder `choose_link_destination_folder` held:
+    /// the file is `<folder>/<new name>.hoplodex`, and the passphrase of this
+    /// collection, which the new copy opens with, is typed in the native
+    /// dialog (042 FR-013, 003 FR-007).
+    pub fn make_linked_copy_asked(
+        session: &Session,
+        machine: &MachineSettings,
+        dialog: &dyn PassphraseDialog,
+        reach: &Reach,
+        id: SessionId,
+        input: MakeLinkedCopyAsked,
+    ) -> R<MadeCopy> {
+        let folder = session.take_pick(id, PickKind::CopyFolder, &input.destination_token)?;
+        let result = copy_into(session, machine, dialog, reach, id, &folder, &input);
+        if result.is_err() {
+            session.put_back_pick(
+                id,
+                PickKind::CopyFolder,
+                input.destination_token.clone(),
+                folder,
+            );
+        }
+        result
+    }
+
+    fn copy_into(
+        session: &Session,
+        machine: &MachineSettings,
+        dialog: &dyn PassphraseDialog,
+        reach: &Reach,
+        id: SessionId,
+        folder: &Path,
+        input: &MakeLinkedCopyAsked,
+    ) -> R<MadeCopy> {
+        let destination = reachable_new_database(
+            &validate_create_location(&folder.to_string_lossy(), &input.new_name)?,
+            reach,
+        )?;
+        // Names and folders first, so a refusal costs no typing.
+        let own = session.inspect(id, |open| Ok(link::own_copy(&open.conn)?.is_some()))?;
+        if !own && input.this_name.as_deref().is_none_or(|n| n.trim().is_empty()) {
+            return Err(CommandError::validation(
+                "Check the names.",
+                [("thisName".to_owned(), "Enter a name.".to_owned())].into(),
+            ));
+        }
+        let request = Request {
+            shape: Shape::Enter,
+            title: "Make a linked copy".to_owned(),
+            message: "Enter this collection's passphrase. The new copy opens with the same one."
+                .to_owned(),
+            primary: "Make copy".to_owned(),
+            busy: "Making the copy\u{2026}".to_owned(),
+        };
+        let mut made = None;
+        let mut refused = None;
+        let asked = passphrase_dialog::ask(session, dialog, Some(id), &request, |answer| {
+            let attempt = make_linked_copy(
+                session,
+                machine,
+                id,
+                &answer.passphrase,
+                MakeLinkedCopy {
+                    this_name: input.this_name.clone(),
+                    name: input.new_name.clone(),
+                    destination: destination.clone(),
+                },
+            );
+            match attempt {
+                Err(err) if err.code == "PASSPHRASE_INCORRECT" => {
+                    refused = Some(err);
+                    DialogStep::Retry(Retry {
+                        field: Field::Passphrase,
+                        message: "That isn't this collection's passphrase.".to_owned(),
+                    })
+                }
+                result => {
+                    made = Some(result);
+                    DialogStep::Done
+                }
+            }
+        });
+        match (asked, made) {
+            (Asked::Done, Some(result)) => result,
+            _ => Err(refused.unwrap_or_else(CommandError::passphrase_canceled)),
+        }
+    }
+
+    /// Opens a linked copy of another computer here (042 FR-014): the file is
+    /// one on the recent list or one `choose_database_file` held, and its
+    /// passphrase is typed in the native dialog.
+    pub fn move_linked_copy_here_asked(
+        session: &Session,
+        machine: &MachineSettings,
+        dialog: &dyn PassphraseDialog,
+        path: &str,
+    ) -> R<()> {
+        let chosen = Path::new(path);
+        let picked = if machine.listed_entry(chosen).is_some() {
+            None
+        } else {
+            Some(session.take_pick_at(SessionId::NONE, PickKind::DatabaseFile, chosen).map_err(
+                |_| CommandError::not_found("That database is not one that was listed or chosen."),
+            )?)
+        };
+        let quoted = quoted_name(chosen);
+        let request = Request {
+            shape: Shape::Enter,
+            title: format!("Move {quoted} here"),
+            message: format!(
+                "Enter the passphrase for {quoted}. From now on this copy belongs to this \
+                 installation."
+            ),
+            primary: "Move here".to_owned(),
+            busy: "Moving\u{2026}".to_owned(),
+        };
+        let mut moved = None;
+        let mut refused = None;
+        let asked = passphrase_dialog::ask(session, dialog, None, &request, |answer| {
+            match move_linked_copy_here(session, machine, chosen, &answer.passphrase) {
+                Err(err) if err.code == "PASSPHRASE_INCORRECT" => {
+                    refused = Some(err);
+                    DialogStep::Retry(Retry {
+                        field: Field::Passphrase,
+                        message: format!("That passphrase didn't open {quoted}."),
+                    })
+                }
+                result => {
+                    moved = Some(result);
+                    DialogStep::Done
+                }
+            }
+        });
+        let result = match (asked, moved) {
+            (Asked::Done, Some(result)) => result,
+            _ => Err(refused.unwrap_or_else(CommandError::passphrase_canceled)),
+        };
+        if result.is_err()
+            && let Some(token) = picked
+        {
+            session.put_back_pick(SessionId::NONE, PickKind::DatabaseFile, token, chosen.into());
+        }
+        result
+    }
+
+    /// `compare_other_copy` for the file `choose_other_copy_file` held, with
+    /// the other copy's passphrase typed in the native dialog (042 FR-023).
+    pub fn compare_other_copy_asked(
+        session: &Session,
+        dialog: &dyn PassphraseDialog,
+        reach: &Reach,
+        id: SessionId,
+        token: &str,
+    ) -> R<Vec<Conflict>> {
+        let file = session.take_pick(id, PickKind::OtherCopy, token)?;
+        let result = compare_asked(session, dialog, reach, id, &file);
+        if result.is_err() {
+            session.put_back_pick(id, PickKind::OtherCopy, token.to_owned(), file);
+        }
+        result
+    }
+
+    fn compare_asked(
+        session: &Session,
+        dialog: &dyn PassphraseDialog,
+        reach: &Reach,
+        id: SessionId,
+        file: &Path,
+    ) -> R<Vec<Conflict>> {
+        reach.check(file, Need::ReadFile)?;
+        let quoted = quoted_name(file);
+        let request = Request {
+            shape: Shape::Enter,
+            title: "Compare with another copy".to_owned(),
+            message: format!("Enter the passphrase for {quoted}."),
+            primary: "Compare".to_owned(),
+            busy: "Comparing\u{2026}".to_owned(),
+        };
+        let mut listed = None;
+        let mut refused = None;
+        let asked = passphrase_dialog::ask(session, dialog, Some(id), &request, |answer| {
+            match compare_other_copy(session, id, file, &answer.passphrase) {
+                Err(err) if err.code == "PASSPHRASE_INCORRECT" => {
+                    refused = Some(err);
+                    DialogStep::Retry(Retry {
+                        field: Field::Passphrase,
+                        message: format!("That passphrase didn't open {quoted}."),
+                    })
+                }
+                result => {
+                    listed = Some(result);
+                    DialogStep::Done
+                }
+            }
+        });
+        match (asked, listed) {
+            (Asked::Done, Some(result)) => result,
+            _ => Err(refused.unwrap_or_else(CommandError::passphrase_canceled)),
+        }
     }
 
     /// The backend's tick for linked copies (042 research.md §3): the quiet
