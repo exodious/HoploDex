@@ -102,9 +102,13 @@ pub struct Conflict {
     pub uid: String,
     pub field_group: String,
     pub from: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mine: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub theirs: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub refusal: Option<String>,
     pub choices: Vec<ChoiceOption>,
     /// The change keys a choice on this row stands for (a refused save names
@@ -136,10 +140,14 @@ pub struct Summary {
 pub struct CopyView {
     pub id: String,
     pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub made_by: Option<String>,
     pub made_at: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub first_opened_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub moved_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub heard_at: Option<String>,
     pub state: link::CopyState,
     pub is_this_copy: bool,
@@ -152,6 +160,7 @@ pub struct NoticeView {
     pub kind: String,
     pub about: String,
     pub by: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
     pub at: String,
     pub received_at: String,
@@ -162,7 +171,9 @@ pub struct NoticeView {
 #[serde(rename_all = "camelCase")]
 pub struct ProblemView {
     pub kind: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub copy: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub copy_id: Option<String>,
 }
 
@@ -186,7 +197,9 @@ pub struct RefusedView {
 #[serde(rename_all = "camelCase")]
 pub struct LinkState {
     pub linked: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub exchange_folder: Option<String>,
     pub status: StripStatus,
     pub conflict_count: usize,
@@ -195,6 +208,7 @@ pub struct LinkState {
     pub problems: Vec<ProblemView>,
     pub held: Vec<HeldView>,
     pub refused: Vec<RefusedView>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exchange_at: Option<String>,
     pub has_summary: bool,
 }
@@ -785,7 +799,11 @@ pub mod ops {
                 return Ok(LinkState {
                     linked: false,
                     name: None,
-                    exchange_folder: None,
+                    exchange_folder: open
+                        .exchange
+                        .folder
+                        .as_ref()
+                        .map(|folder| folder.to_string_lossy().into_owned()),
                     status: StripStatus::None,
                     conflict_count: 0,
                     copies: Vec::new(),

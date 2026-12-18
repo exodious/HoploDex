@@ -2223,3 +2223,64 @@ describe("Screenshots: how photos are stored", () => {
     await chooseTheme("Light");
   });
 });
+
+// 042: the seeded "Linked collection" has a report of a new copy waiting, one
+// conflict among the changes and a copy put back as it was. The strip shows
+// each state in turn as the person answers, then settles; Linked copies lists
+// the copies and the problem; Make a linked copy.
+describe("Screenshots: linked copies (042)", () => {
+  const strip = ".hd-link-strip";
+
+  async function shotBothThemes(name: string, options: { fullPage?: boolean } = {}) {
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`${name}-${theme.toLowerCase()}`, options);
+    }
+    await chooseTheme("Light");
+  }
+
+  it("the report, the conflict, the settle and the list of copies", async () => {
+    await switchDatabase();
+    await selectChooserRow("Linked collection");
+    await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await $(`${strip} button=Review…`).waitForExist({ timeout: 20000 });
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`144-linked-report-waiting-${theme.toLowerCase()}`);
+    }
+    await chooseTheme("Light");
+    await clickButton("Review…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("145-linked-reports");
+    await clickButton("Accept");
+    await settle();
+    await closeDialog();
+
+    await $(`${strip} button=Settle…`).waitForExist({ timeout: 20000 });
+    await shotBothThemes("146-linked-conflict-waiting");
+    await clickButton("Settle…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("147-linked-settle-conflicts");
+    await closeDialog();
+
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("148-linked-copies-list", { fullPage: true });
+    await closeDialog();
+  });
+
+  it("Make a linked copy", async () => {
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $('[role="dialog"]').waitForExist();
+    await clickButton("Make a linked copy…");
+    await $("h2=Make a linked copy").waitForExist();
+    await settle();
+    await shotBothThemes("149-linked-make-copy", { fullPage: true });
+    await closeDialog();
+    await closeDialog();
+    await switchDatabase();
+  });
+});
