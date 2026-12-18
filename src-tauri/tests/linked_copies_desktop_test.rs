@@ -821,7 +821,7 @@ fn commands_refuse_without_a_link_or_a_session() {
 
 /// Two copies that have drifted apart: A's open session, and B's closed file,
 /// each with an edit and a record the other lacks.
-fn drifted() -> (Folder, Desk, PathBuf, i64) {
+fn drifted() -> (Folder, Desk, Desk, i64) {
     let folder = Folder::new();
     let (a, b) = pair(&folder);
     let shared = b.add("Marigold", "Anvil", "CP-1");
@@ -832,12 +832,13 @@ fn drifted() -> (Folder, Desk, PathBuf, i64) {
     b.set_notes(shared, "from B");
     b.add("Marigold", "OnlyB", "CP-B");
     lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
-    (folder, a, b.path.clone(), mine)
+    (folder, a, b, mine)
 }
 
 #[test]
 fn compare_with_another_copy_lists_every_difference_and_deletes_nothing() {
-    let (_folder, a, other, mine) = drifted();
+    let (_folder, a, b, mine) = drifted();
+    let other = b.path.clone();
     let before = snapshot_of(&a);
 
     // Refused: the open collection's own file, a file that is no collection,
@@ -891,10 +892,16 @@ fn compare_with_another_copy_lists_every_difference_and_deletes_nothing() {
 
 #[test]
 fn compare_scratch_copy_is_deleted_on_close_lock_and_stop() {
-    let (_folder, a, other, _) = drifted();
+    let (_folder, a, b, _) = drifted();
+    let other = b.path.clone();
     let baseline: BTreeSet<_> = listing(a.dir.path());
     let scratch = || -> Vec<PathBuf> {
-        listing(a.dir.path()).difference(&baseline).cloned().map(|n| a.dir.path().join(n)).collect()
+        listing(a.dir.path())
+            .difference(&baseline)
+            .cloned()
+            .map(|n| a.dir.path().join(n))
+            .filter(|p| p.is_file())
+            .collect()
     };
 
     // Closing the dialog discards it, and what it held is overwritten.
