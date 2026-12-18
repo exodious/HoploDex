@@ -30,15 +30,13 @@ pub enum Why {
     NewFile,
     Quiet,
     Now,
-    Settled,
-    Close,
 }
 
 impl Why {
     /// Something the person asked for, which waits for another operation
     /// rather than skipping its turn.
     fn waits(self) -> bool {
-        matches!(self, Why::Now | Why::Settled | Why::Close)
+        self == Why::Now
     }
 }
 
@@ -726,6 +724,8 @@ pub mod ops {
             }
             if found.written > 0 || found.result == Cycle::Applied {
                 state.saved_since_write = false;
+            } else if state.saved_since_write {
+                state.last_saved_at = Some(now);
             }
             if let Some(names) = listing {
                 state.folder_names = Some(names);
@@ -766,7 +766,7 @@ pub mod ops {
         let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
         let at = now_text(session);
         let found = session.write(id, |conn| {
-            step(conn, &folder, form_open && why != Why::Settled, at, &|| guard.is_canceled())
+            step(conn, &folder, form_open, at, &|| guard.is_canceled())
         });
         let found = match found {
             Ok(found) => found,
