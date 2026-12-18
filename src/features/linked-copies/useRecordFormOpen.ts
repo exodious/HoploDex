@@ -13,12 +13,14 @@ function report(scope: SessionScope, value: boolean) {
   void setRecordFormOpen(scope, value).catch(() => {});
 }
 
-/** Tells the backend a record form is open for as long as the caller is mounted. */
-export function useRecordFormOpen(scope: SessionScope) {
+/** Tells the backend a record form is open for as long as the caller is mounted
+ * and `active` (a dialog that stays mounted passes whether it is open). */
+export function useRecordFormOpen(scope: SessionScope, active = true) {
   useEffect(() => {
+    if (!active) return;
     if (++open === 1) report(scope, true);
     return () => {
       if (--open === 0) report(scope, false);
     };
-  }, [scope]);
+  }, [scope, active]);
 }

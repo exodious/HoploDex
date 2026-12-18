@@ -21,6 +21,7 @@ import type {
 } from "./types";
 import "../firearms/forms.css";
 import "./restore.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 /** A record or policy still in the database, whose changes are restored from
  * its own page (031 FR-001). Without one the dialog is the Database menu's:
@@ -70,6 +71,7 @@ export function RestoreFromBackupDialog({
   onRestored,
 }: RestoreFromBackupDialogProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope, open);
   const notify = useToast();
   const [list, setList] = useState<BackupList | null>(null);
   const [opened, setOpened] = useState<OpenedBackup[]>([]);

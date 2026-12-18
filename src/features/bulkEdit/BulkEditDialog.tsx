@@ -52,6 +52,7 @@ import {
   records,
 } from "./words";
 import "./bulkEdit.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 /** Chosen in a list to clear the field. */
 const NOT_RECORDED = "none";
@@ -148,6 +149,7 @@ function EditForm({
   setBusy: (busy: boolean) => void;
 }) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const collection = useCollection();
   const types = useFirearmTypes();
   const actionTypes = useActionTypes();
