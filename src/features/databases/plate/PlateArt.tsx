@@ -21,7 +21,7 @@ import type { PlateEntry } from "./entries";
 
 export const PLATE_VIEWBOX = "600 40 580 756";
 
-const HOPLON = { x: 880, y: 220, r: 140 };
+const HOPLON = { x: 891, y: 220, r: 140 };
 const RIM_LINE_PIECES = 60; // each rim circle is drawn in this many arcs
 const BRAID_WAVES = 30;
 const BRAID_PIECES_PER_WAVE = 2; // the braid's two strands, in this many pieces per wave
@@ -436,7 +436,7 @@ export function PlateArt({ clipId, entries }: { clipId: string; entries: readonl
       <g transform={`translate(${HOPLON.x} ${HOPLON.y})`}>
         <Hoplon r={HOPLON.r} />
       </g>
-      <ScaleBar right={1093} y={396} px={93} label="30 cm" />
+      <ScaleBar right={1104} y={396} px={93} label="30 cm" />
       <text x={640} y={452} className="no">
         1
       </text>
