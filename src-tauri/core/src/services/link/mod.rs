@@ -693,19 +693,27 @@ fn change_with_words(
 ) -> Option<Change> {
     let mut change = item.change(from)?;
     change.label = display::label(conn, &item.kind, &item.uid);
-    let wanted = every || change.status == Status::Conflict;
-    if change.label.is_none() || wanted {
+    if change.label.is_none() || every || change.status == Status::Conflict {
         let other = other();
-        if change.label.is_none() {
-            change.label = other.as_ref().and_then(|o| display::label(o, &item.kind, &item.uid));
-        }
-        if wanted {
-            change.mine = display::value(conn, &item.kind, &item.uid, &item.group);
-            change.theirs =
-                other.as_ref().and_then(|o| display::value(o, &item.kind, &item.uid, &item.group));
-        }
+        fill_words(&mut change, conn, other.as_deref(), item, every);
     }
     Some(change)
+}
+
+fn fill_words(
+    change: &mut Change,
+    conn: &Connection,
+    other: Option<&Connection>,
+    item: &Item,
+    every: bool,
+) {
+    if change.label.is_none() {
+        change.label = other.and_then(|o| display::label(o, &item.kind, &item.uid));
+    }
+    if every || change.status == Status::Conflict {
+        change.mine = display::value(conn, &item.kind, &item.uid, &item.group);
+        change.theirs = other.and_then(|o| display::value(o, &item.kind, &item.uid, &item.group));
+    }
 }
 
 /// Lists what the waiting files say against what is here, and keeps what they
@@ -1205,11 +1213,21 @@ pub fn compare_copy(
     passphrase: &Passphrase,
 ) -> Result<Comparison> {
     let (_file, other) = open_other(conn, other_path, passphrase)?;
-    let other = Rc::new(other);
-    let held = || Some(other.clone());
-    let changes = differences(conn, &other)?
+    compare_open(conn, &other)
+}
+
+/// [`compare_copy`] over a collection already open on `other`, which a caller
+/// may keep between listing the differences and applying the choices (042
+/// FR-025).
+pub fn compare_open(conn: &Connection, other: &Connection) -> Result<Comparison> {
+    let changes = differences(conn, other)?
         .iter()
-        .filter_map(|i| change_with_words(conn, &held, i, "", true))
+        .filter_map(|item| {
+            let mut change = item.change("")?;
+            change.label = display::label(conn, &item.kind, &item.uid);
+            fill_words(&mut change, conn, Some(other), item, true);
+            Some(change)
+        })
         .collect();
     Ok(Comparison { changes, ..Comparison::default() })
 }
@@ -1222,15 +1240,23 @@ pub fn apply_copy(
     passphrase: &Passphrase,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
+    let (_file, other) = open_other(conn, other_path, passphrase)?;
+    apply_open(conn, &Rc::new(other), choices)
+}
+
+/// [`apply_copy`] over a collection already open on `other`.
+pub fn apply_open(
+    conn: &Connection,
+    other: &Rc<Connection>,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<()> {
     let me = state::me(conn)?;
     if let Some(me) = &me {
         require_answered(conn, me)?;
     }
-    let (_file, other) = open_other(conn, other_path, passphrase)?;
-    let other = Rc::new(other);
     let source = |_| Ok(other.clone());
     within(conn, true, || {
-        let items = differences(conn, &other)?;
+        let items = differences(conn, other)?;
         let theirs = |i: &Item| choices.get(&i.key()) == Some(&Choice::Theirs);
         let kept = apply::pointing_at_declined(conn, &source, &items, &theirs)?;
         let chosen: Vec<&Item> =

@@ -221,8 +221,46 @@ pub struct Answered {
     pub offer_passphrase_change: bool,
 }
 
-/// A comparison with another copy's file while its dialog is open (042 FR-025).
-pub struct CompareHeld;
+/// A comparison with another copy's file while its dialog is open (042
+/// FR-025): a scratch copy of that file, opened with the passphrase typed for
+/// it, and the rows listed from it. The connection is dropped first, then the
+/// copy is securely deleted, so every path that drops the open drops both. No
+/// passphrase is kept: the connection holds the derived key.
+pub struct CompareHeld {
+    rows: Vec<Conflict>,
+    conn: Option<Connection>,
+    scratch: ScratchCopy,
+}
+
+/// The scratch copy's file, securely deleted with its journal when dropped.
+struct ScratchCopy(PathBuf);
+
+impl Drop for ScratchCopy {
+    fn drop(&mut self) {
+        delete_scratch(&self.0);
+    }
+}
+
+fn delete_scratch(path: &Path) {
+    for suffix in ["-wal", "-shm", "-journal", ""] {
+        let mut name = path.as_os_str().to_owned();
+        name.push(suffix);
+        if let Err(err) = crate::services::secure_delete::secure_delete_file(Path::new(&name))
+            && err.kind() != std::io::ErrorKind::NotFound
+        {
+            log::warn!("a scratch copy couldn't be deleted: {err}");
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OtherApplied {
+    pub applied: usize,
+}
+
+/// A file shorter than one page cannot be a collection.
+const ONE_PAGE: u64 = 4096;
 
 fn not_linked() -> CommandError {
     CommandError::new("LINK_NOT_LINKED", "This collection has no linked copies.")
@@ -1006,8 +1044,6 @@ pub mod ops {
                 .any(|n| n.id == notice && n.kind == NoticeKind::Removed))
         })?;
         session.write(id, |conn| link::answer(conn, &folder, notice, answer))?;
-        // The answer is the only decision; what follows needs none.
-        let _ = run(session, id, Why::Now);
         Ok(Answered { offer_passphrase_change: removal && answer == Answer::Accept })
     }
 
@@ -1021,7 +1057,6 @@ pub mod ops {
         let (_, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
         session.write(id, |conn| link::remove_copy(conn, &folder, copy))?;
-        let _ = run(session, id, Why::Now);
         Ok(())
     }
 
@@ -1029,7 +1064,6 @@ pub mod ops {
     pub fn give_up_file(session: &Session, id: SessionId, copy: &str, number: u64) -> R<()> {
         linked(session, id)?;
         session.write(id, |conn| link::give_up(conn, copy, number))?;
-        let _ = run(session, id, Why::Now);
         Ok(())
     }
 
@@ -1102,28 +1136,111 @@ pub mod ops {
         }
     }
 
-    /// The comparison with another copy's file (042 FR-022 to FR-025): built in
-    /// the next step.
+    /// Lists what another copy's file holds that this collection doesn't or holds
+    /// differently (042 FR-022 to FR-025). The file is copied beside the
+    /// collection and opened with `passphrase`; the copy and its connection are
+    /// kept, in memory, until [`discard_other_copy`], a lock, a close or a quit.
     pub fn compare_other_copy(
         session: &Session,
         id: SessionId,
-        _other: &Path,
-        _passphrase: &Passphrase,
+        other: &Path,
+        passphrase: &Passphrase,
     ) -> R<Vec<Conflict>> {
-        session.inspect(id, |_| Ok(()))?;
-        Err(CommandError::new("INTERNAL_ERROR", "Comparing with another copy is not built yet."))
+        let unreadable =
+            || CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened.");
+        session.inspect_mut(id, |open| {
+            let same = crate::session::fingerprint::FileId::of(other)
+                .ok()
+                .zip(crate::session::fingerprint::FileId::of(&open.path).ok())
+                .is_some_and(|(a, b)| a == b);
+            if same {
+                return Err(CommandError::validation(
+                    "That is this collection's own file.",
+                    [("file".to_owned(), "Choose another copy's file.".to_owned())].into(),
+                ));
+            }
+            if std::fs::metadata(other).map_or(true, |m| !m.is_file() || m.len() < ONE_PAGE) {
+                return Err(unreadable());
+            }
+            // Only one comparison at a time.
+            open.exchange.compare = None;
+            let dir = open.path.parent().map(Path::to_owned).unwrap_or_default();
+            let prefix = format!(".compare-{}-", open.database_id);
+            if let Ok(names) = std::fs::read_dir(&dir) {
+                for entry in names.flatten() {
+                    if entry.file_name().to_string_lossy().starts_with(&prefix) {
+                        delete_scratch(&entry.path());
+                    }
+                }
+            }
+            let random = db::random_hex(8).map_err(|_| unreadable())?;
+            let path = dir.join(format!("{prefix}{random}.hoplodex"));
+            crate::services::scratch::create(&path).map_err(|_| unreadable())?;
+            let scratch = ScratchCopy(path);
+            std::fs::copy(other, &scratch.0).map_err(|err| {
+                log::warn!("a copy to compare couldn't be made: {err}");
+                unreadable()
+            })?;
+            let conn = db::check_copy(&scratch.0, passphrase).map_err(|err| match err {
+                db::OpenError::PassphraseIncorrect => {
+                    CommandError::passphrase_incorrect(None, None)
+                        .on_field("passphrase", "That isn't this copy's passphrase.")
+                }
+                _ => unreadable(),
+            })?;
+            let rows: Vec<Conflict> = link::compare_open(&open.conn, &conn)?
+                .changes
+                .iter()
+                .map(|change| conflict_of(change, &BTreeMap::new(), true))
+                .collect();
+            let shown = rows.clone();
+            open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), scratch });
+            Ok(shown)
+        })
     }
 
+    /// Takes what was chosen from the compared copy, all or nothing, and deletes
+    /// nothing that wasn't chosen (042 FR-024).
     pub fn apply_other_copy(
         session: &Session,
         _machine: &MachineSettings,
         id: SessionId,
-        _choices: BTreeMap<String, Choice>,
-    ) -> R<()> {
-        session.inspect(id, |_| Ok(()))?;
-        Err(CommandError::new("INTERNAL_ERROR", "Comparing with another copy is not built yet."))
+        choices: BTreeMap<String, Choice>,
+    ) -> R<OtherApplied> {
+        let mut held = session.inspect_mut(id, |open| {
+            let held = open.exchange.compare.as_mut().ok_or_else(|| {
+                CommandError::new("LINK_COPY_UNREADABLE", "There is no copy being compared.")
+            })?;
+            if held.rows.iter().any(|row| !choices.contains_key(&row.key)) {
+                return Err(choice_needed());
+            }
+            // Out of the session while it is applied, and put back after.
+            Ok(open.exchange.compare.take().expect("checked above"))
+        })?;
+        let conn =
+            std::rc::Rc::new(held.conn.take().expect("a held comparison has its connection"));
+        let applied = session.write(id, |target| link::apply_open(target, &conn, &choices));
+        held.conn = std::rc::Rc::try_unwrap(conn).ok();
+        match applied {
+            Ok(()) => {
+                // Taken: the scratch copy has nothing more to say.
+                drop(held);
+                session.events().emit("collection:changed", json!({}));
+                Ok(OtherApplied {
+                    applied: choices.values().filter(|c| **c == Choice::Theirs).count(),
+                })
+            }
+            Err(err) => {
+                let _ = session.inspect_mut(id, |open| {
+                    open.exchange.compare = Some(held);
+                    Ok(())
+                });
+                Err(err)
+            }
+        }
     }
 
+    /// Ends the comparison: the scratch copy is securely deleted.
     pub fn discard_other_copy(session: &Session, id: SessionId) -> R<()> {
         session.inspect_mut(id, |open| {
             open.exchange.compare = None;
