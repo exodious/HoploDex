@@ -156,3 +156,18 @@ fn a_screen_lock_with_nothing_compared_tells_the_page_nothing() {
     lifecycle::screen_locked(&a.session, &a.machine);
     assert!(a.events.payloads("compare:ended").is_empty());
 }
+
+#[test]
+fn taking_from_the_other_copy_waits_for_an_open_record_form() {
+    let (_folder, a, _b) = comparing();
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+
+    let err = linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
+        .expect_err("a form is open (042 FR-007)");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+    assert_eq!(a.scratch().len(), 1, "the comparison is still held, nothing lost");
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
+    linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
+        .expect("the same apply goes through once the form is closed");
+}

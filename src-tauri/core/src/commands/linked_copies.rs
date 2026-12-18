@@ -308,6 +308,19 @@ fn no_folder() -> CommandError {
     CommandError::new("LINK_FOLDER_UNAVAILABLE", "Choose the exchange folder first.")
 }
 
+/// Refuses while a record form or a saving dialog is open: an explicit Settle or
+/// apply doesn't override that (042 FR-007). Nothing is applied or lost; the
+/// person retries once the form is closed.
+fn refuse_while_form_open(session: &Session, id: SessionId) -> Result<(), CommandError> {
+    if session.inspect(id, |open| Ok(open.exchange.record_form_open))? {
+        return Err(CommandError::new(
+            "OPERATION_IN_PROGRESS",
+            "Close the form you are editing first, then try again. Nothing has been changed.",
+        ));
+    }
+    Ok(())
+}
+
 fn choice_needed() -> CommandError {
     CommandError::new("LINK_CHOICE_NEEDED", "Choose for every difference.")
 }
@@ -914,6 +927,7 @@ pub mod ops {
     ) -> R<Outcome> {
         let (copy, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
+        refuse_while_form_open(session, id)?;
         let rows = session.inspect(id, |open| Ok(open.exchange.conflicts.clone()))?;
         let all = expand(&rows, &choices)?;
         let _guard = session.operations().begin(OperationKind::Exchange, None)?;
@@ -1134,7 +1148,9 @@ pub mod ops {
             link::unlink(conn, &folder)
         })?;
         let path = session.inspect_mut(id, |open| {
-            open.exchange = ExchangeState::default();
+            // The page's open form is still open after an unlink (042 FR-007).
+            let record_form_open = open.exchange.record_form_open;
+            open.exchange = ExchangeState { record_form_open, ..ExchangeState::default() };
             Ok(open.path.clone())
         })?;
         machine.clear_exchange_folder(&path);
@@ -1250,6 +1266,7 @@ pub mod ops {
         id: SessionId,
         choices: BTreeMap<String, Choice>,
     ) -> R<OtherApplied> {
+        refuse_while_form_open(session, id)?;
         let mut held = session.inspect_mut(id, |open| {
             let held = open.exchange.compare.as_mut().ok_or_else(|| {
                 CommandError::new("LINK_COPY_UNREADABLE", "There is no copy being compared.")

@@ -250,3 +250,38 @@ fn a_failing_quiet_stretch_cycle_waits_another_stretch() {
     tick();
     assert!(std::fs::read_dir(folder.path()).unwrap().count() > before);
 }
+
+#[test]
+fn settling_waits_for_an_open_record_form() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "FO-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    let err = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices.clone())
+        .expect_err("an explicit Settle doesn't override a form that is open (042 FR-007)");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1), "nothing lost");
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    assert_eq!(a.conflict_count(), 0);
+}
+
+#[test]
+fn unlinking_leaves_the_open_form_flag_alone() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    linked::unlink_collection(&a.session, &a.machine, a.id(), false).unwrap();
+
+    // The form is still open, so the refusal still comes before anything else.
+    let err = linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
+        .expect_err("a form is open");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+}
