@@ -1,7 +1,10 @@
 //! "Linked collection" (041): a collection with other linked copies of it, in
 //! `<dir>/Linked/`, not in the recent list. It has been through a first
 //! opening, a move, a copy leaving and a removal, has changes of its own not
-//! yet sent or confirmed, and another copy's changes waiting in `Exchange/`.
+//! yet sent or confirmed, and another copy's changes waiting in `Exchange/`
+//! (042): a report of a new copy to answer, one conflict among the changes, a
+//! copy put back as it was so *Linked copies* lists a problem, and a copy that
+//! belongs to another computer, which opens here only by being moved.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -57,7 +60,8 @@ fn note(conn: &Connection, serial: &str, notes: &str) {
 
 /// Seeds the collection at `path`, open on `here`, with its other copies and
 /// exchange folder beside it.
-pub fn seed(path: &Path, here: &MachineIdentity) {
+/// Returns the collection's database id and its exchange folder, for the recent list.
+pub fn seed(path: &Path, here: &MachineIdentity) -> (String, std::path::PathBuf) {
     let dir = path.parent().expect("the linked collection is in a folder");
     let folder = dir.join("Exchange");
     must(std::fs::create_dir_all(&folder), "the exchange folder");
@@ -113,20 +117,58 @@ pub fn seed(path: &Path, here: &MachineIdentity) {
     );
     must(link::remove_copy(&main, &folder, &cabin_id), "removing a copy");
 
-    // Waiting here: a change from the laptop. Not yet sent: one of its own.
-    must(link::compare(&laptop, &folder), "comparing");
-    for notice in must(link::notices(&laptop), "the reports") {
-        if notice.needs_answer {
-            must(link::answer(&laptop, &folder, &notice.id, Answer::Accept), "accepting");
+    // A copy put back as it was (042 quickstart M6): its file numbers go
+    // backwards, which *Linked copies* lists as a problem.
+    let workshop_path = copy("Workshop PC");
+    let workshop = open(&workshop_path, &elsewhere(6));
+    for _ in 0..2 {
+        for conn in [&main, &laptop, &workshop] {
+            turn(conn, &folder);
         }
     }
+    close(workshop);
+    let as_it_was = must(std::fs::read(&workshop_path), "the copy as it was");
+    let workshop = open(&workshop_path, &elsewhere(6));
+    note(&workshop, "LK-1", "Newer");
+    for conn in [&workshop, &main, &laptop, &workshop] {
+        turn(conn, &folder);
+    }
+    close(workshop);
+    must(std::fs::write(&workshop_path, as_it_was), "putting the copy back");
+    let workshop = open(&workshop_path, &elsewhere(6));
+    note(&workshop, "LK-1", "Older again");
+    must(link::write(&workshop, &folder), "writing");
+
+    // Waiting here: a report of a new copy and a change from the laptop, which
+    // conflicts with one of this copy's own, not yet sent.
+    turn(&laptop, &folder);
+    let garage = dir.join("other-computers").join("Garage laptop");
+    must(std::fs::create_dir_all(&garage), "another computer's folder");
+    must(
+        link::make_copy(
+            &laptop,
+            &elsewhere(2),
+            &passphrase(),
+            &garage.join("Linked collection.hoplodex"),
+            &folder,
+            "Laptop",
+            "Garage laptop",
+        ),
+        "a copy still to be answered",
+    );
     note(&laptop, "LK-2", "New grips fitted");
     must(link::write(&laptop, &folder), "writing");
+    note(&main, "LK-2", "Sights replaced");
     must(
         main.execute("UPDATE firearms SET finish = 'Cerakote' WHERE serial_number = 'LK-1'", []),
         "an unsent change",
     );
-    for conn in [main, laptop, cabin, old] {
+    let id = must(
+        main.query_row("SELECT database_id FROM app_state", [], |r| r.get(0)),
+        "the database id",
+    );
+    for conn in [main, laptop, cabin, old, workshop] {
         close(conn);
     }
+    (id, folder)
 }

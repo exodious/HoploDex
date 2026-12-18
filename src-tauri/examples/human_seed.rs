@@ -329,7 +329,15 @@ pub fn seed_sandbox_with(
     must(std::fs::create_dir_all(&paths.databases), "the databases folder");
     let machine = must(MachineSettings::load(&paths.config), "machine.json");
     let identity = machine.identity();
-    linked_collection::seed(&paths.linked, &identity);
+    let (linked_id, exchange) = linked_collection::seed(&paths.linked, &identity);
+    // On the recent list with its exchange folder chosen (042 FR-003).
+    machine.touch_recent(
+        &paths.linked,
+        "Linked collection",
+        &linked_id,
+        &backup_folder(&paths.linked, "default"),
+    );
+    machine.set_exchange_folder(&paths.linked, &exchange);
 
     // "Shared collection": open on another computer, with changes waiting
     // and a locked edit kept as pending changes.

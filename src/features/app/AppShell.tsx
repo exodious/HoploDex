@@ -21,6 +21,7 @@ import type { FirearmInput } from "../firearms/types";
 import { ExportDialog } from "../import-export/ExportDialog";
 import { ImportDialog } from "../import-export/ImportDialog";
 import { InsurancePage } from "../insurance/InsurancePage";
+import { LinkedCopies } from "../linked-copies/LinkedCopies";
 import { StorageLocationsPage } from "../locations/StorageLocationsPage";
 import { PolicyPage } from "../insurance/PolicyPage";
 import { BrandMark } from "./BrandMark";
@@ -479,6 +480,12 @@ export function AppShell() {
               </div>
             </div>
           </header>
+
+          {/* 042 FR-019: the strip under the header, and the dialogs of linked copies. */}
+          <LinkedCopies
+            open={dialog === "linkedCopies"}
+            onOpenChange={(open) => setDialog(open ? "linkedCopies" : null)}
+          />
 
           <main className="hd-main" hidden={inSlideshow}>
             {/* The database's notes head each of the three list pages and no

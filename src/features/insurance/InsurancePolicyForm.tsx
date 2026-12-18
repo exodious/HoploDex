@@ -21,6 +21,7 @@ import { CommandFailure } from "../../services/tauriClient";
 import { useStorageLocations } from "../app/collectionStore";
 import { LocationFormDialog } from "../locations/LocationFormDialog";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
 import type { InsurancePolicy, InsurancePolicyInput } from "./types";
@@ -242,6 +243,7 @@ export function InsurancePolicyForm({
   onCancel,
 }: InsurancePolicyFormProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const target: DraftTarget = {
     formVersion: FORM_VERSION,
     kind: "policy",

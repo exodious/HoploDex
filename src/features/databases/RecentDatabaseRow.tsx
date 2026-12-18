@@ -48,6 +48,10 @@ export interface RecentDatabaseRowProps {
   unavailableNote?: string;
   /** The last open found the database open on another computer. */
   elsewhere?: OpenElsewhere;
+  /** The last open found a linked copy that belongs to another computer, which
+   * is never opened as it stands (042 FR-014). */
+  linkedElsewhere?: boolean;
+  onMoveHere?: () => void;
   /** The saved passphrase no longer opens it, so it is asked for (003 US5-5). */
   savedFailed?: boolean;
   /** Passphrases can be saved on this computer (003 FR-019). */
@@ -78,6 +82,8 @@ export function RecentDatabaseRow({
   error,
   unavailableNote,
   elsewhere,
+  linkedElsewhere = false,
+  onMoveHere,
   savedFailed = false,
   keyringAvailable,
   onSelect,
@@ -184,7 +190,20 @@ export function RecentDatabaseRow({
         </div>
         {overflow}
       </div>
-      {elsewhere && !opening ? (
+      {linkedElsewhere && !opening ? (
+        <div className="hd-db-row__detail" role="alert">
+          <p className="hd-db-row__message">
+            “{entry.name}” is a linked copy that belongs to another computer, so it isn't opened
+            here as it stands. If that copy is no longer used there, move it to this computer.
+          </p>
+          <div className="hd-db-row__actions">
+            <Button autoFocus onClick={onGoBack}>
+              Go back
+            </Button>
+            <Button onClick={onMoveHere}>Move it here…</Button>
+          </div>
+        </div>
+      ) : elsewhere && !opening ? (
         <div className="hd-db-row__detail" role="alert">
           <p className="hd-db-row__message">
             “{entry.name}” is marked as open on <strong>{elsewhere.machineName}</strong> since{" "}

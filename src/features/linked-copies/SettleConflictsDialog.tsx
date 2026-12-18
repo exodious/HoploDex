@@ -1,0 +1,78 @@
+import { useState } from "react";
+import type { FormEvent } from "react";
+import { Button, Dialog } from "../../components";
+import { ConflictRows } from "./ConflictRows";
+import type { Choice, Conflict } from "./types";
+import "./linked-copies.css";
+
+interface Props {
+  open: boolean;
+  conflicts: Conflict[];
+  onApply: (choices: Record<string, Choice>) => void | Promise<unknown>;
+  onOpenChange: (open: boolean) => void;
+}
+
+/** One choice per row, none made for the person; nothing applies until every
+ * row has one (042 FR-005, FR-008, FR-009). */
+export function SettleConflictsDialog({ open, conflicts, onApply, onOpenChange }: Props) {
+  const [chosen, setChosen] = useState<Record<string, Choice>>({});
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const complete = conflicts.length > 0 && conflicts.every((row) => chosen[row.key]);
+
+  async function submit(event: FormEvent) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!complete || pending) return;
+    setPending(true);
+    setError(null);
+    try {
+      await onApply(chosen);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "The choices couldn't be applied.");
+    } finally {
+      setPending(false);
+    }
+  }
+
+  const all = (to: Choice) =>
+    setChosen(Object.fromEntries(conflicts.map((row) => [row.key, to])) as Record<string, Choice>);
+
+  return (
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Settle conflicts"
+      description="Nothing from other copies is applied until every row has a choice. Your own changes keep being sent."
+      size="lg"
+      bare
+    >
+      <form className="hd-dialog__form" onSubmit={(e) => void submit(e)} noValidate>
+        <div className="hd-dialog__body hd-form-section">
+          {error && (
+            <p className="hd-banner hd-banner--error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="hd-link-bulk">
+            <Button onClick={() => all("mine")}>Keep everything mine</Button>
+            <Button onClick={() => all("theirs")}>Take everything theirs</Button>
+          </div>
+          <ConflictRows
+            rows={conflicts}
+            chosen={chosen}
+            onChoose={(changes) => setChosen((now) => ({ ...now, ...changes }))}
+            otherName={(row) => row.from}
+            shortcuts
+          />
+        </div>
+        <footer className="hd-dialog__footer">
+          <Button onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button type="submit" variant="primary" disabled={!complete} pending={pending}>
+            Apply choices
+          </Button>
+        </footer>
+      </form>
+    </Dialog>
+  );
+}
