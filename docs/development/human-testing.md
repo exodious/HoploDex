@@ -57,10 +57,13 @@ rows linked by a `label` (038), accessories, registrations and insurance policie
 with a sheet the import skips, and two the import refuses as a whole,
 `import-refused-too-many-sheets.xlsx` (20 sheets, where an import takes at
 most 16) and `import-no-table.xlsx` (no firearm, accessory or policy sheet), to see
-the refusal in the dialog's banner. `Linked/` holds "Linked collection" (041), which the recent list leaves out:
-open it from the chooser to see a collection with linked copies, their databases
-in `other-computers/` and the changes files waiting in `Exchange/`. No screen
-shows the link yet. The app is pointed at it, so your real collections are never opened:
+the refusal in the dialog's banner. `Linked/` holds "Linked collection" (041, 042), on the recent list with its
+exchange folder chosen: open it from the chooser (passphrase `human testing passphrase`)
+to see a collection with linked copies, their databases in `other-computers/` and
+the changes files waiting in `Exchange/`: a report of a new copy to answer, one
+conflict among the changes, and a copy put back as it was, which *Linked copies*
+lists as a problem. `other-computers/Laptop/` belongs to another computer: choose it
+with *Open a file…* to see it refused, then moved here. The app is pointed at it, so your real collections are never opened:
 on Linux through `XDG_*_HOME` and a `user-dirs.dirs` whose documents folder
 is the sandbox; on macOS through a `HOME` of its own, `.human-testing/home/`,
 whose `Library/Application Support` is `config/` and whose `Documents` is the

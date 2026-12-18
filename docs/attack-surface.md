@@ -136,7 +136,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `get_database_status`, `quit_application`, `quit_listener_ready`, `note_activity`, `set_idle_paused`, `skip_backup`,
     `cancel_import`, `get_document_opening`, `set_document_opening`, `get_troubleshooting_log`,
     `set_troubleshooting_log`, `show_troubleshooting_log`, `open_project_page`, `set_appearance`, `zoom`, `restore_backup`,
-    `check_backup`, `drop_backup_check`, `list_backups` and `forget_saved_passphrase`.
+    `check_backup`, `drop_backup_check`, `list_backups`, `forget_saved_passphrase` and `move_linked_copy_here` (042: it acts with nothing open, so it names no session, and takes a path only from the recent list or a `choose_database_file` pick, as `open_database` does).
     Does `quit_listener_ready` only ever raise the flag that says the page listens for a quit,
     which `request_quit` acts on only while no database is open?
     Does `drop_backup_check` only ever drop a held check, by its id,
@@ -428,7 +428,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `update_backup_settings`, `list_backups`, `open_restore_source` (031:
     a path only from a file directly in the database's backup folder, or the user's own pick of kind `BackupFile`,
     taken once), `open_import_source` (032:
-    a path only from the recent list or the user's own pick of kind `ImportDatabase`, taken once), `check_backup`,
+    a path only from the recent list or the user's own pick of kind `ImportDatabase`, taken once),
+    `set_exchange_folder` (042: the user's own pick of kind `ExchangeFolder`, taken once, `Reach::check`ed, put back if refused),
+    `make_linked_copy` (042: a folder only from a pick of kind `CopyFolder`, the file named `<folder>/<name>.hoplodex`),
+    `compare_other_copy` (042: a file only from a pick of kind `OtherCopy`, taken once),
+    `move_linked_copy_here` (042: a path only from the recent list or a `DatabaseFile` pick), `check_backup`,
     `restore_backup`, and for the dropped or picked location they use, `export_collection`, `save_import_template`,
     `export_to_new_database` (037, with the file name the page gives), `import_collection`, `add_photo_from_path`
     and `add_document_from_path`):
@@ -664,6 +668,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     is what an unlink, a removal, a key replacement or a backup opened on its own deletes gone from the file and journal
     by `reclaim_deleted_record`'s own path, and are the working databases beside the collection
     (`.link-<id>-<hex>.hoplodex`) and every changes file removed only through `secure_delete`?
+    The same for the comparison copy of another collection (`.compare-<id>-<hex>.hoplodex`, 042): dropped with its connection at
+    a discard, an apply, a lock, a close and a quit, and any a stopped process left deleted at the next open of that collection;
+    and are the summary's record labels in memory only?
   - During that rewrite, is the new copy keyed as the database is and never plaintext, created exclusively,
     and removed when it is stopped or fails (`src-tauri/tests/incremental_reclaim_test.rs`)?
     Does it replace only a file that is still the one the close checked?
@@ -1095,7 +1102,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## linked-copies: changes files between linked copies (041)
 
-- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/src/commands/backups.rs` (no whole restore over a linked collection or of a linked backup); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`)
+- **Code:** `src-tauri/core/src/services/link/**`; `src-tauri/core/src/db/mod.rs` (`create_exchange`, the linked-copy refusal and the start of recording in `open_database`); `src-tauri/core/src/session/upgrade.rs` (the same after an upgrade); `src-tauri/core/src/db/upgrade.rs` (unlinking a backup opened directly, in the upgrade's transaction); `src-tauri/core/src/db/migrations/0015_linked_copies.sql`; `src-tauri/core/src/services/restore/apply.rs` (`copy_photo`, `copy_document`, `restore_policy`); `src-tauri/core/src/commands/backups.rs` (no whole restore over a linked collection or of a linked backup); `src-tauri/core/Cargo.toml` (`ed25519-dalek`, `hpke`, `sha2`); `src-tauri/core/src/commands/error.rs` (`DATABASE_LINKED_ELSEWHERE`); `src-tauri/core/src/commands/linked_copies.rs` (the cycle, `compare_other_copy`, `apply_other_copy`: 042); `src-tauri/src/commands/linked_copies.rs`; `src-tauri/core/src/session/exchange.rs`; `src/features/linked-copies/**` (names and dates other copies write are shown as text)
 - **Ask:**
   - Is only the header, with any key replacement, read before the signature is checked,
     and is no database opened from a file that a current copy this one has accepted did not sign (041 FR-028)?
@@ -1150,6 +1157,21 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Is the database of a file built beside the collection, never in the shared folder, and securely deleted,
     one a stopped process left included?
     Is a changes file securely deleted once no copy needs it, and all of them when the last copy unlinks (FR-033)?
+  - The desktop half (042): does the exchange folder come only from a pick held under the session (`choose_exchange_folder`,
+    `PickKind::ExchangeFolder`), checked with `Reach::check` and put back if refused, and never from a path the page names?
+    Does the folder listing every 60 s only read names (`services::link::finished_names`), leaving each file to be opened under 041's rules,
+    and does a cycle never delete a changes file itself?
+  - Is the summary of what changed (record labels) kept in memory only, never in the database, the log or an event,
+    and gone with the session (`session::exchange::ExchangeState`)?
+    Do a close or lock write the unsent changes before the connection closes, and does an unreachable folder never delay or fail the close
+    (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
+  - `move_linked_copy_here` takes a path only from the recent list or a pick held with nothing open (`PickKind::DatabaseFile`),
+    and asks the passphrase in the native dialog; does it write nothing else before the passphrase is proved (`link::move_here`)?
+  - Comparing with another copy (042 FR-022 to FR-026): is the file picked only through `choose_other_copy_file`'s grant,
+    the open collection's own file refused by file identity, the copy made beside the collection under its own name
+    (`.compare-<database id>-<hex>.hoplodex`, created exclusively) and securely deleted, its connection dropped first,
+    on discard, apply, lock, close and quit, one a stopped process left included? Is the other copy's passphrase typed only in the
+    native dialog and never kept, and is a file under one page refused as unreadable?
   - Do logs stay free of copy names, record text and identifiers?
 - **Accepted** ([041 spec, "Threat model and attack surface"](../specs/041-copy-changes/spec.md#threat-model-and-attack-surface),
   the owner's approval): whoever holds a linked copy and its passphrase can act as that copy until it is removed;

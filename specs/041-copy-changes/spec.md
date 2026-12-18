@@ -212,12 +212,15 @@ The fingerprint is a SHA-256 over every exchanged value, in order of kind and id
 | neither had seen the other's, same value | nothing to choose |
 | neither had seen the other's, different values | **conflict** |
 
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a listed change also carries the record's label and, for a conflict, both values as text, so the screens can show them._
+
 - **FR-018** An **added** record is listed as new. A **deleted** record is listed as a delete, or as a conflict (delete or keep) if it was changed here unseen, including a photo or document added. A record **changed there but deleted here** is a conflict (bring back or stay deleted).
 
   _Amended 2026-12-13: a delete of a location, a mount host or an insurance policy is also a conflict (delete or keep) when this copy has newly pointed something at it that the other copy has not seen: a firearm or accessory moved into the location (or a policy set to apply there), an accessory or firearm mounted on the host, a firearm or accessory scheduled on the policy. The same holds the other way round: what another copy points at a location, mount host or insurance policy deleted here is a conflict (bring back or stay deleted), and so is another copy's delete of one that the files being applied point something at. Staying deleted sends the emptied link to the other copies._
 - **FR-019** Each listed item is **take theirs** or **keep mine**, and every conflict needs a choice. "Keep mine" is itself a change that goes to the other copies, so the copies stay the same. When a deleted record is brought back, the copy that still has it sends its photos and documents in its next file.
 - **FR-020** A trial run applies the choices and rolls everything back, to report what the save rules would refuse (for example the same make, model and serial number added on both).
 - **FR-021** Apply saves through the app's normal save rules, in one transaction, all waiting files or none. **A file is never applied twice**, nor is its re-issue (FR-031). A refusal or a stop saves nothing and leaves the files. A damaged or truncated file, one not signed by a current copy of this link, or one from a newer HoploDex is refused with nothing changed; an older one is read through a temporary copy.
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a save a refusal stops also names the item's key in the error's details (`key`, or `keys` for a group), so the desktop can show it as a conflict row._
 
 ## Settling on either copy
 
@@ -228,6 +231,7 @@ Both copies change a record's notes. Each sees the conflict when it reads the ot
 - **FR-022** When two copies have applied all of each other's changes and neither has any unsent, their fingerprints must be equal; compare reports it if not.
 - **FR-023** It also reports a copy whose numbering went backwards or repeated (an old backup put back, a file-manager copy in use), and lets the caller give up on a file that is gone for good.
 - **FR-024** **Whole-copy fallback:** compare the other copy's collection file with the one you keep, as restore compares a backup (plus storage location), apply your choices, then make a new linked copy from the result and retire the other. Nothing is deleted on its own: a record only the kept copy has stays.
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): `compare_copy` and `apply_copy` are also offered split at an open connection (`compare_open`, `apply_open`), so a caller can keep the other copy open between listing and applying; their behavior is unchanged._
 
 ## Unlinking
 

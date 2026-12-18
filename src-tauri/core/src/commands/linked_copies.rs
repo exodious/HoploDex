@@ -269,6 +269,22 @@ pub struct OtherApplied {
     pub applied: usize,
 }
 
+fn compare_prefix(database_id: &str) -> String {
+    format!(".compare-{database_id}-")
+}
+
+/// Securely deletes the comparison copies a stopped process left beside the
+/// collection (042 FR-025). Called at an open and before each comparison.
+pub fn sweep_compare_scratch(dir: &Path, database_id: &str) {
+    let prefix = compare_prefix(database_id);
+    let Ok(names) = std::fs::read_dir(dir) else { return };
+    for entry in names.flatten() {
+        if entry.file_name().to_string_lossy().starts_with(&prefix) {
+            delete_scratch(&entry.path());
+        }
+    }
+}
+
 /// A file shorter than one page cannot be a collection.
 const ONE_PAGE: u64 = 4096;
 
@@ -1175,16 +1191,9 @@ pub mod ops {
             // Only one comparison at a time.
             open.exchange.compare = None;
             let dir = open.path.parent().map(Path::to_owned).unwrap_or_default();
-            let prefix = format!(".compare-{}-", open.database_id);
-            if let Ok(names) = std::fs::read_dir(&dir) {
-                for entry in names.flatten() {
-                    if entry.file_name().to_string_lossy().starts_with(&prefix) {
-                        delete_scratch(&entry.path());
-                    }
-                }
-            }
+            sweep_compare_scratch(&dir, &open.database_id);
             let random = db::random_hex(8).map_err(|_| unreadable())?;
-            let path = dir.join(format!("{prefix}{random}.hoplodex"));
+            let path = dir.join(format!("{}{random}.hoplodex", compare_prefix(&open.database_id)));
             crate::services::scratch::create(&path).map_err(|_| unreadable())?;
             let scratch = ScratchCopy(path);
             std::fs::copy(other, &scratch.0).map_err(|err| {

@@ -125,7 +125,11 @@ pub fn open_then(
             session.install(open);
             on_opened(&database_id);
             honor_locks(session, machine, locks, id, None)?;
-            // 042 FR-008: what other copies wrote is read in the background.
+            // A comparison copy a stopped process left is deleted (042 FR-025);
+            // what other copies wrote is read in the background (042 FR-008).
+            if let Some(dir) = path.parent() {
+                crate::commands::linked_copies::sweep_compare_scratch(dir, &database_id);
+            }
             let worker = session.clone();
             session.spawn_tracked(move || {
                 let _ = crate::commands::linked_copies::ops::run(

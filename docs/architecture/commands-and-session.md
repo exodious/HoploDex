@@ -269,3 +269,27 @@ connection is dropped. Any stop or failure removes the file and what SQLite keep
 overwritten first. As the app exits (a quit, or the OS ending it) only each file's first
 chunk is overwritten, and the exit waits for the removal. See
 [specs/037-export-database/research.md](../../specs/037-export-database/research.md).
+
+## Linked copies on the desktop (042)
+
+`commands/linked_copies.rs` is the desktop half of 041's linked copies. `ops::run` is
+the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
+report that needs an answer, defer the apply while a record form is open (the page's
+`set_record_form_open`), turn conflicts and refused saves (`link::trial`) into rows for
+*Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+It runs as the operation `Exchange`, which a lock, close or sleep stops
+(`set_stops_with_session`), and the idle lock ignores. Its triggers are an open (a tracked
+background thread), a new name in the exchange folder (a listing every 60 s,
+`ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
+set from `Session::write`), the page's *Exchange now*, and a close or lock, where
+`ops::send_at_close` writes the unsent changes before the connection closes and never
+delays the close: an unreachable folder leaves `ChooserNotice::ChangesNotSent`. The
+exchange folder is a per-computer setting on the recent entry (`machine.json`). The
+choosers hold grants (`PickKind::ExchangeFolder`, `CopyFolder`, `OtherCopy`), and the
+passphrase of a new copy, a moved copy or another copy to compare with is typed only in
+the native dialog (`make_linked_copy_asked`, `move_linked_copy_here_asked`,
+`compare_other_copy_asked`). Comparing with another copy keeps a comparison copy beside
+the collection (`.compare-<id>-<hex>.hoplodex`) and its open connection in the session
+until a discard, an apply, a lock, a close or a quit, and deletes it securely
+(`link::compare_open`, `link::apply_open`). A 1 s clock thread in `main.rs` calls
+`lifecycle::exchange_tick`. See [specs/042-linked-copies-desktop](../../specs/042-linked-copies-desktop/spec.md).
