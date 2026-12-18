@@ -59,6 +59,19 @@ describe("CatalogPlate", () => {
     expect(plate().getAttribute("aria-hidden")).toBe("true");
   });
 
+  // Issue #443: the shield sat 11 units left of the Greek key's center.
+  it("centers entry 1's shield on the Greek key under it", () => {
+    const svg = plate();
+    const shield = svg.querySelector('g[transform^="translate("]')?.getAttribute("transform");
+    const shieldX = Number(/translate\(([\d.]+)/.exec(shield ?? "")?.[1]);
+    // The key's border lines run from each end ("M<x> <y>H<mid>") to the middle.
+    const ends = [...svg.querySelectorAll("path.key")]
+      .map((p) => /^M([\d.]+) [\d.]+H[\d.]+$/.exec(p.getAttribute("d") ?? "")?.[1])
+      .filter((x) => x !== undefined)
+      .map(Number);
+    expect(shieldX).toBe((Math.min(...ends) + Math.max(...ends)) / 2);
+  });
+
   it("has one layer in entry 2 for each drawing it cycles through, in the order given", () => {
     const order = [
       PLATE_ENTRIES[2],
