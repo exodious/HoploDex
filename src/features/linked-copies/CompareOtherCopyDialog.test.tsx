@@ -117,14 +117,12 @@ describe("042 US7 - CompareOtherCopyDialog", () => {
 
   it("shows a refused file on step 2 in one short line", async () => {
     renderDialog({
-      onCompare: vi
-        .fn()
-        .mockRejectedValue(
-          new CommandFailure({
-            code: "LINK_COPY_UNREADABLE",
-            message: "That copy couldn't be opened.",
-          }),
-        ),
+      onCompare: vi.fn().mockRejectedValue(
+        new CommandFailure({
+          code: "LINK_COPY_UNREADABLE",
+          message: "That copy couldn't be opened.",
+        }),
+      ),
     });
     await toStepTwo();
     await next();
