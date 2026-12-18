@@ -130,14 +130,21 @@ pub fn open_then(
             if let Some(dir) = path.parent() {
                 crate::commands::linked_copies::sweep_compare_scratch(dir, &database_id);
             }
-            let worker = session.clone();
-            session.spawn_tracked(move || {
-                let _ = crate::commands::linked_copies::ops::run(
-                    &worker,
-                    id,
-                    crate::commands::linked_copies::Why::Open,
-                );
-            });
+            // An unlinked collection has nothing to read, so it gets no thread:
+            // one still querying the database at process exit crashed it.
+            let linked = session
+                .inspect(id, |open| Ok(crate::services::link::own_copy(&open.conn)?.is_some()))
+                .unwrap_or(false);
+            if linked {
+                let worker = session.clone();
+                session.spawn_tracked(move || {
+                    let _ = crate::commands::linked_copies::ops::run(
+                        &worker,
+                        id,
+                        crate::commands::linked_copies::Why::Open,
+                    );
+                });
+            }
             Ok(())
         }
         db::Opened::UpgradeDue { conn, steps_due, marker_seen } => Err(upgrade::wait_for_answer(
