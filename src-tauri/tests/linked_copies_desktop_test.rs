@@ -84,7 +84,7 @@ impl Desk {
     fn blank(name: &str) -> Self {
         let desk = Self::empty(name);
         lifecycle::create(&desk.session, &desk.machine, &desk.path, &passphrase()).unwrap();
-        desk.read(|conn| {
+        desk.write(|conn| {
             support::answer_photo_storage(conn);
             Ok(())
         });
@@ -354,10 +354,11 @@ fn a_refused_save_is_asked_like_a_conflict() {
 #[test]
 fn an_unanswered_notice_stops_the_cycle() {
     let folder = Folder::new();
-    let a = Desk::blank("Desk A");
-    let b = a.link_to(folder.path(), "Desk B");
-    b.add("Marigold", "Anvil", "NT-1");
-    b.exchange(Why::Now);
+    let (a, b) = pair(&folder);
+    // B makes a third copy: A did not, so A is asked about it (041 FR-036).
+    let c = b.link_to(folder.path(), "Desk C");
+    c.add("Marigold", "Anvil", "NT-1");
+    c.exchange(Why::Now);
     let before = Desk::finished_files(folder.path());
 
     let outcome = a.exchange(Why::Now);
