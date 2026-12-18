@@ -43,6 +43,15 @@
 2. The row says it belongs to another computer and offers "Move this copy here…". "Move" is off until the box is ticked; tick it, press "Move" and type the passphrase.
 3. Open it. The strip says the move is waiting to be accepted.
 
-## M4 to M5 are not run in CI
+## M6. Compare with another copy (spec US7)
+
+1. Do the [Setup](#setup), then open "Linked copies…" from the Database menu.
+2. Press "Compare with another copy…" on a copy that is listed with a problem (or in the footer). Step 1 says in a few lines what happened; press "Next".
+3. Press "Choose file…" and pick `Linked/other-computers/Laptop/Linked collection.hoplodex`; press "Next".
+4. Type `human testing passphrase` in the passphrase window.
+5. Choose "Keep mine" or "Take theirs" on every row; "Apply choices" stays off until each row has one. Press it.
+6. Press "Make a linked copy…" to open the usual form, close it, and press "Finish". No copy was removed.
+
+## M4 to M6 are not run in CI
 
 They need a second installation, which the E2E journeys stand in for by starting each app in turn over one folder.

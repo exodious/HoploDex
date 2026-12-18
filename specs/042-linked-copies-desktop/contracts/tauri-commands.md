@@ -92,9 +92,11 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 
 041's `Change` gains `label` and, for a conflict, `mine` and `theirs`; a refused save's `CommandError.details` gains `{ key }`. Both are additive, recorded as one-line amendments beside 041 FR-017 and FR-021, and the fields above are always present for conflicts.
 
-## Only if the owner picks way B for Clarification 7
+## Comparing with another copy (Clarification 7, way B)
 
 ### `compare_other_copy` and `apply_other_copy`
 
+The page is one dialog of five steps (spec FR-026); the commands serve steps 2 to 4: `choose_database_file`'s grant picks the file (step 2), `compare_other_copy` asks for the passphrase in the app's window (step 3) and returns the rows (step 4), `apply_other_copy` applies them, and step 5 reuses `make_linked_copy`.
+
 - `compare_other_copy({ token })`: `token` from the file chooser (`choose_database_file`'s grant); the native passphrase dialog asks for the other copy's passphrase; returns `Conflict[]` where every row has `mine`, `theirs` and `label` (the core's `compare_copy` lists differences with no clean/conflict split, so every row needs a choice). Errors: `LINK_COPY_UNREADABLE`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `VALIDATION_ERROR` (the open collection's own file).
-- `apply_other_copy({ choices: { [key]: "mine"|"theirs" } })`: `link::apply_copy`; all or nothing; `LINK_CHOICE_NEEDED` if a row lacks a choice, and the scratch copy is securely deleted when the dialog closes, whichever way. Output `{ applied: number }`.
+- `apply_other_copy({ choices: { [key]: "mine"|"theirs" } })`: `link::apply_copy`; all or nothing; `LINK_CHOICE_NEEDED` if a row lacks a choice, and the scratch copy is securely deleted when the dialog closes, on lock and when the app stops, whichever way (`discard_other_copy` closes it early on Cancel or Finish). Output `{ applied: number }`.

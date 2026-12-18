@@ -101,6 +101,7 @@ Entries touched in `docs/attack-surface.md`, updated in this feature's pull requ
 - **`ipc-commands`**: the new commands, each scoped (`ScopedSession`) except `move_linked_copy_here`, which like `open_database` takes a path only from a grant, and `choose_exchange_folder`.
 - **`paths`**: the exchange folder is a grant-token pick, never a page-named path; the question there is whether any command takes the folder from the page.
 - **`plaintext-lifetime`**: the summary's labels (memory only) and that the desktop deletes no changes file itself.
+- **`linked-copies`, compare with another copy** (§17): a picked file copied to a scratch copy and opened; deleted on close, lock and stop.
 - **`logging`**: the new log lines hold fixed text and HoploDex's own codes only (no copy name, folder path, record label or count).
 
 Nothing in the threat model changes: a crafted database or a hijacked helper stays out of scope; the folder's contents stay in scope as 041 set them.
@@ -151,3 +152,7 @@ Following the plan's Test Levels table: the cycle, the settle, the timers and th
 - **The desktop half adds:** the folder listing of §3 reads only names, and a file that is new to the listing is opened only under 041's rules.
 
 Not measured: how each service sends a changed or renamed file, and how long one takes to arrive. The quiet stretch and the listing interval (Clarification 3) are set with that uncertainty in mind.
+
+## §17 Compare with another copy (Clarification 7, way B)
+
+**Decision (the owner's).** Build the screen now, as five short steps (spec FR-026). 041 FR-024's `compare_copy` and `apply_copy` are used as merged: the core copies the picked file beside the collection (`Scratch::beside`), opens it with the passphrase typed in the app's window, and lists the differences with no clean/conflict split, so every row is a choice. The scratch copy is an encrypted copy of the other collection, so it follows `plaintext-lifetime`: deleted with the core's secure delete when the dialog closes, on lock and when the app stops (it is registered with the session like other scratch files). The picked file comes from `choose_database_file`'s grant, so the page never names a path; the passphrase is typed only in the native window. Attack surface: a picked file is copied and opened, which *Open another database file…* and restore already do under the same rules; the entry for `linked-copies` gains it. The flow ends by offering `make_linked_copy`; retiring the other copy stays the person's own action (`remove_linked_copy`), since removing is irreversible (041 FR-031).

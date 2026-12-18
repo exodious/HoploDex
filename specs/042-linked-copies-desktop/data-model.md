@@ -44,6 +44,10 @@ One row of *Settle conflicts*, built from a core `Change` with `status = conflic
 
 A row has no choice until the person makes one; nothing applies until every row has one.
 
+### Comparison with another copy (way B)
+
+Held in the session while the compare dialog is open: the scratch copy's path (deleted on close, lock and stop), the rows (a `Conflict` as above, every one with `mine`, `theirs` and `label`, no default choice) and the step the page is on. Nothing is written to the collection until `apply_other_copy`; nothing here reaches the log.
+
 ### Summary
 
 | Field | Meaning |

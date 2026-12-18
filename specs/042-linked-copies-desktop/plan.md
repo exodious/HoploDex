@@ -4,7 +4,7 @@
 
 ## Summary
 
-The core of [041](../041-copy-changes/spec.md) is used as merged. This adds one exchange cycle (read, compare, apply or ask, summarise, write) run as a tracked operation at the moments the owner decided, a per-computer exchange-folder setting, new commands over the core's functions, and the screens: a status strip, *Linked copies*, *Settle conflicts*, *What changed*, the notices dialog, make-copy, unlink and *Move this copy here*. No migration. The plan works under either answer to the owner's questions that touch the core (Clarifications 1 and 2); the tasks mark what each answer changes.
+The core of [041](../041-copy-changes/spec.md) is used as merged. This adds one exchange cycle (read, compare, apply or ask, summarise, write) run as a tracked operation at the moments the owner decided, a per-computer exchange-folder setting, new commands over the core's functions, and the screens: a status strip, *Linked copies*, *Settle conflicts*, *What changed*, the notices dialog, make-copy, unlink, *Move this copy here* and a five-step *Compare with another copy* (way B of Clarification 7). No migration. The owner's answers are recorded in the spec's Clarifications (the two small core changes of 1 and 2 are in scope).
 
 ## Technical Context
 
@@ -22,7 +22,7 @@ The core of [041](../041-copy-changes/spec.md) is used as merged. This adds one 
 
 **Constraints**: nothing that needs no decision is shown as a dialog; the summary and conflict lists in memory only; no new user-facing limit except the 60-second listing interval the owner approved (Clarification 3); the core unchanged except for the two small changes of Clarifications 1 and 2, which the owner approved
 
-**Scale/Scope**: one new command area, one session module, one setting, about seven screens
+**Scale/Scope**: one new command area, one session module, one setting, about eight screens
 
 ## Constitution Check
 
@@ -44,6 +44,7 @@ The core of [041](../041-copy-changes/spec.md) is used as merged. This adds one 
 | US4 notices | in the US1 file | none | US4-1 to 3: Rust and Vitest |
 | US5 move | in the US1 file: open the elsewhere copy, move it, open it | none | US5-1 to 3: Rust and Vitest |
 | US6 unlink and problems | none | none | US6-1 to 3: Rust and Vitest |
+| US7 compare with another copy | in the US1 file: two copies made to differ, compared, chosen, applied, a new linked copy made | the screenshot walk gains the five steps; the scratch copy is gone after the dialog closes | US7-1 to 6: Rust (the core's `compare_copy`, `apply_copy`, the passphrase, the own file refused, the scratch copy) and Vitest (the steps, the text length) |
 
 One E2E file, `linked-copies.e2e.ts`, whose setup (the seeded folder and two configuration directories) is its own; a second installation is a second launch with its own configuration directory, since the harness runs one app at a time (research §14). Security properties (no changes file outlives its use, the summary never on disk or in the log, the folder never named by the page) are tested where they are enforced, in Rust.
 
@@ -75,7 +76,7 @@ src-tauri/
 src/
 ├── features/linked-copies/              # new: StatusStrip, LinkedCopiesDialog, SettleConflictsDialog,
 │                                        #   ChangesSummaryDialog, NoticesDialog, MakeLinkedCopyForm,
-│                                        #   UnlinkDialog, MoveHereDialog, linkedCopiesService.ts, groupLabels.ts
+│                                        #   UnlinkDialog, MoveHereDialog, CompareOtherCopyDialog, linkedCopiesService.ts, groupLabels.ts
 ├── features/app/AppShell.tsx            # the strip under the header; the form-open hook
 ├── features/databases/                  # DatabaseMenu (Linked copies…), DatabaseChooser (Move this copy here…)
 └── features/*/                          # the form-open hook in each dialog that saves records

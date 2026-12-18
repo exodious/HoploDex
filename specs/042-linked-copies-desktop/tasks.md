@@ -55,19 +55,20 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 9: Polish and documentation
 
-- [ ] T022 `src-tauri/examples/human_seed.rs`, `examples/support/linked_collection.rs`: the seeded "Linked collection" is listed in the recent list with its exchange folder, a report of a new copy waiting and one conflict among the waiting changes (quickstart M1 to M3); the seeded copies under `Linked/other-computers/` are the ones that belong to another computer (quickstart M5); `docs/development/human-testing.md`
+- [ ] T022 `src-tauri/examples/human_seed.rs`, `examples/support/linked_collection.rs`: the seeded "Linked collection" is listed in the recent list with its exchange folder, a report of a new copy waiting and one conflict among the waiting changes (quickstart M1 to M3); the seeded copies under `Linked/other-computers/` are the ones that belong to another computer (quickstart M5), and one copy that no longer matches this one so *Linked copies* lists a problem (quickstart M6); `docs/development/human-testing.md`
 - [ ] T023 `e2e/specs/linked-copies.e2e.ts` (new): the journeys of plan.md's Test Levels, `describe("042 US1 - …")`; `e2e/screenshots/screens.e2e.ts`: the strip's states, *Settle conflicts*, *What changed*, *Linked copies* and *Move this copy here*; `npm run screenshots`
 - [ ] T024 `docs/attack-surface.md` (the five entries of research §13) and `scripts/attack-surface.mjs` clean; `docs/architecture/commands-and-session.md`, `models-and-services.md`, `frontend.md`, `docs/development/e2e.md`
 - [ ] T025 One-line `_Amended by [spec 042]_` notes on 041 beside what changes beside 041 FR-017 and FR-021 for the two core changes (Q1, Q2), and on `specs/003-database-protection-management/contracts/tauri-commands.md` for the close and lock write (already carries 041's note for `open_database`)
 - [ ] T026 `npm test`, lint, the dependency and license audit, and `npm run test:e2e` through `scripts/dev-container.sh`; CI's Windows and macOS runs named in the PR; `/ai-security-review pr` uploaded for the final head
 - [ ] T027 Close-out at pull request time (plan.md): #442 closes with the PR; no comment on #432; the PR carries the screenshots and the security review's three lines
 
-## Phase 10: Only if the owner picks way B for Clarification 7
+## Phase 10: Compare with another copy (US7, Clarification 7 way B)
 
-- [ ] T028 [P] `src-tauri/tests/linked_copies_desktop_test.rs` and `src/features/linked-copies/CompareOtherCopyDialog.test.tsx` (written first, with Phase 1): picking, the passphrase, the own file refused, every difference listed with no default, nothing deleted, all or nothing, scratch copy deleted on close (FR-022 to FR-025)
-- [ ] T029 `compare_other_copy` and `apply_other_copy` in `src-tauri/core/src/commands/linked_copies.rs` and `src-tauri/src/commands/linked_copies.rs`, registered as in T009
-- [ ] T030 `CompareOtherCopyDialog.tsx` (the settle dialog with another title and no default), *Compare with another copy…* on each problem row; the screenshot walk and `docs/attack-surface.md` entry gain it
+- [ ] T028 [P] [US7] Tests, written first with Phase 1 and approved with it: in `src-tauri/tests/linked_copies_desktop_test.rs` picking, the passphrase, the own file refused, every difference listed with no default, nothing deleted, all or nothing, the scratch copy deleted on close, lock and stop (FR-022 to FR-025); in `src/features/linked-copies/CompareOtherCopyDialog.test.tsx` the five steps one at a time, no step over about 40 words of explanation, Next and Apply off until ready, Finish removing nothing (FR-026, SC-009)
+- [ ] T029 [US7] `compare_other_copy`, `apply_other_copy` and `discard_other_copy` in `src-tauri/core/src/commands/linked_copies.rs` and `src-tauri/src/commands/linked_copies.rs`, registered as in T009
+- [ ] T030 [US7] `CompareOtherCopyDialog.tsx`: five steps with a step indicator and short text per step (the mockups of issue #442), reusing the settle table with no default; *Compare with another copy…* on each problem row and in the footer of `LinkedCopiesDialog.tsx`
+- [ ] T031 [US7] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US7 - …")`): two copies made to differ, compare, choose, apply, make a linked copy; the five steps join `e2e/screenshots/screens.e2e.ts`; the `docs/attack-surface.md` entry (research §17) and quickstart M6
 
 ## Dependencies
 
-Phase 1 → Phase 2 → Phases 3 to 8 (US2, US3 and US1 in that order within the P1 stories, since the cycle is the base of the others) → Phase 9. T010 to T013 need T006 to T009. T014 needs T012. T017 needs T006. T020 is independent of the cycle and may run alongside Phase 5.
+Phase 1 (T028 with it) → Phase 2 → Phases 3 to 8 (US2, US3 and US1 in that order within the P1 stories, since the cycle is the base of the others) → Phase 9. T010 to T013 need T006 to T009. T014 needs T012. T017 needs T006. T020 is independent of the cycle and may run alongside Phase 5.

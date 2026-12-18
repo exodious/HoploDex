@@ -26,7 +26,7 @@ This feature is the other half: the screens, and the automatic exchange that put
 
 ### Session 2026-12-17
 
-Every question below was the owner's to answer. Questions 1 to 6 and 8 to 11 are decided (the owner took the recommended answers, 2026-12-18); **question 7 is still open** and is not settled here. Questions 1 to 8 were raised with the owner while the work was first scoped; 9 to 11 came from this session's coverage scan. The markers in FR-007, FR-008, FR-009 and FR-019 point at questions 8, 1, 2 and 4.
+Every question below was the owner's to answer. Questions 1 to 6 and 8 to 11 are decided (the owner took the recommended answers, 2026-12-18); **question 7 is decided too (way B)**. Questions 1 to 8 were raised with the owner while the work was first scoped; 9 to 11 came from this session's coverage scan. The markers in FR-007, FR-008, FR-009 and FR-019 point at questions 8, 1, 2 and 4.
 
 - Q1: Should a conflict row show what each copy holds, and name a record only the other copy has? (FR-008) → A: **Decided: A.** A small core change adds a record label and, for a conflict, both values as text, built like restore's differences. The core change is part of this feature (spec 041 gets a one-line amendment) (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q2: Should a refused save name the change it refused, so it can be asked about like a conflict? (FR-009) → A: **Decided: A.** The core adds the item's key to the refusal's details. The core change is part of this feature (spec 041 gets a one-line amendment) (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
@@ -34,7 +34,7 @@ Every question below was the owner's to answer. Questions 1 to 6 and 8 to 11 are
 - Q4: What wording and placement for the status strip and the *what changed* summary? (FR-019) → A: **Decided: A.** A strip under the header, one message at a time, with the summary as a dialog (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q5: Should the *what changed* summary outlive the session? → A: **Decided: no. The summary is memory only** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q6: Should sleep and shutdown write unsent changes? (FR-011) → A: **Decided: no. Sleep and shutdown write nothing; the next quiet stretch, lock, close or open sends** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
-- Q7: Should the whole-copy compare (041 FR-024), the recovery when copies no longer match, get its screen in this feature? → A: **Open, and not recommended either way:** the owner asked for more detail, which is under [Detail for question 7](#detail-for-question-7) with both ways written out so either can be picked.
+- Q7: Should the whole-copy compare (041 FR-024), the recovery when copies no longer match, get its screen in this feature? → A: **Decided: way B, build the screen now, guiding the person one step at a time** (the owner, 2026-12-18: "I think that question 7 on linked copies way B is fine so long as the app will guide the user without just hitting them with a wall of text.") The condition is FR-026; the steps are in [Detail for question 7](#detail-for-question-7).
 - Q8: When a change arrives for a record whose form is open, should it wait until the form closes? (FR-007) → A: **Decided: wait. A change for a record whose form is open applies once the form closes** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q9: Should the Linked copies dialog have a manual *Exchange now* button, which the owner's decision of 2026-12-16 does not list? → A: **Decided: yes, the dialog has a manual *Exchange now* button** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
 - Q10: When a lock or close could not send changes because the folder was unreachable, should the next chooser show a notice? (FR-011) → A: **Decided: yes, one short chooser notice when a lock or close could not send** (the owner, 2026-12-18: "I'll go with the recommended answers", given on condition that the spec process raised no new question and changed none of these; his later answer on questions 9 to 11 was "linked copies, 9-11 recommended".)
@@ -42,27 +42,17 @@ Every question below was the owner's to answer. Questions 1 to 6 and 8 to 11 are
 
 ### Detail for question 7
 
-**What it is.** Exchanging changes files keeps copies in step while every file arrives and every copy's numbering is intact. It cannot repair a copy that has fallen out of step for a reason the files can't carry back: an old backup of the collection file put back in place, a copy of the file made in a file manager and used, files lost for good (the person has given up on them), or two copies that report they no longer hold the same records (`Mismatch`), or tampering (041 FR-029, FR-023). The core has one recovery for these, 041 FR-024: compare another copy's collection file with this one (as *Restore records* compares a backup), choose what to take, then make a new linked copy from the result and retire the other. A record only this copy holds stays; a record only the other holds can be taken; a record that differs is a choice. Nothing is deleted on its own.
+**What it is.** Exchanging changes files keeps copies in step while every file arrives and every copy's numbering is intact. It cannot repair a copy that has fallen out of step for a reason the files can't carry back: an old backup of the collection file put back in place, a copy of the file made in a file manager and used, files lost for good (the person has given up on them), two copies that report they no longer hold the same records (`Mismatch`), or tampering (041 FR-029, FR-023). The core has one recovery for these, 041 FR-024: compare another copy's collection file with this one (as *Restore records* compares a backup), choose what to take, then make a new linked copy from the result and retire the other. A record only this copy holds stays; a record only the other holds can be taken; a record that differs is a choice. Nothing is deleted on its own.
 
-**When a person meets it.** The *Linked copies* dialog lists the problem against a copy (US6). The question is what the person can do about it from there.
+**Decided: way B.** *Linked copies* gets *Compare with another copy…* on each problem row (and in the dialog's footer). It brings the other copy's collection file to this computer (the person picks it with the file chooser; the core opens a scratch copy of it) and lists the differences. The owner's condition is that the app guides the person without a wall of text, so it is one dialog of five short steps, each with a line or two of text (mockups in the issue's comment):
 
-**Way A: no screen in this feature.** The problem is reported, with a plain instruction: *unlink that computer, then make a linked copy from the one you keep*. The person keeps this copy's records and loses what only the other copy held, unless they re-enter it or bring it in with the app's existing *Import from another database* (which asks about each record by its identifier). The core's compare function stays unused for now and a screen follows later. It costs nothing more to build and test, adds no way to open another file, and leaves a person with unmerged work on the other computer to merge it by hand.
+1. **What happened.** Which copy, and that sending changes can't fix it. Nothing is deleted from this copy. *Next*.
+2. **Choose the file.** *Choose file…* with the app's file chooser; one line says the passphrase is asked next. *Next*.
+3. **Passphrase.** The app's own passphrase window asks for the other copy's passphrase (never typed on the page); the dialog waits, with *Cancel*.
+4. **Choose.** Each difference is a row with no default: *Keep mine* or *Take theirs* (*Leave it* or *Add it* for a record only the other copy has), with *Keep all mine* and *Take all theirs*. *Apply choices* stays off until every row has a choice. All or nothing.
+5. **Next copy.** What was taken, and two lines saying to make a new linked copy from this one for that computer and then remove the old copy from the list. *Make a linked copy…* opens the usual form. The app does neither on its own.
 
-**Way B: build the screen now.** *Linked copies* gets *Compare with another copy…* on each problem row (and in the dialog's footer). It adds:
-1. The person picks the other copy's collection file with the app's file chooser (a grant token, as *Open another database file…*; the page never types the path) and types its passphrase in the app's passphrase dialog.
-2. The core makes a scratch copy of that file beside this collection, opens it and lists every difference. The scratch copy is deleted when the dialog closes, by the same secure delete as every other scratch file.
-3. *Settle conflicts* is reused, with a different title and no default: each difference is *Keep mine* or *Take theirs*, including what only the other copy holds (*Take theirs* adds it). Nothing applies until every row has a choice, and the whole apply is one all-or-nothing step (041 FR-024).
-4. After it applies, the dialog offers *Make a linked copy* from the result and tells the person to remove the other copy from the list; the app does not retire it on its own.
-
-Way B adds: `compare_other_copy` and `apply_other_copy` commands, one dialog (a title variant of the settle dialog), FR-022 to FR-025 below, one acceptance scenario per story it touches, about six more backend tests and three frontend tests, and one new attack-surface item (a picked file that is copied and opened; no new surface beyond what *Open another database file…* and restore already have, since the core copies and opens it under restore's rules). It needs the passphrase of the other copy to be the one typed; a different passphrase gives `PASSPHRASE_INCORRECT` as in restore. It changes nothing in 041.
-
-**If Way B is chosen** the spec gains:
-- **FR-022**: *Compare with another copy…* MUST pick the file with the file chooser and ask for its passphrase in the native dialog, and MUST refuse the open collection's own file and a file that is not a HoploDex collection (`LINK_COPY_UNREADABLE`).
-- **FR-023**: The comparison MUST list every difference with no default choice; a row only the other copy has MUST be *Take theirs* to add; nothing MUST be deleted from this copy.
-- **FR-024**: Applying MUST be all-or-nothing and MUST need every notice answered first (the core's rule); the scratch copy MUST be securely deleted when the dialog closes or the app stops.
-- **FR-025**: After the apply, the dialog MUST offer *Make a linked copy* and MUST NOT remove or unlink any copy on its own.
-
-**If Way A is chosen** FR-022 to FR-025 are not added and the tasks of Phase 10 are dropped.
+It adds `compare_other_copy` and `apply_other_copy` commands, one dialog, FR-022 to FR-026, user story 7, about nine tests and one attack-surface note. It needs the passphrase typed to be the other copy's; a different one gives `PASSPHRASE_INCORRECT` as in restore. It changes nothing in 041.
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -164,7 +154,26 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 
 1. **Given** the folder cannot be reached, **When** the person unlinks, **Then** it is refused and nothing changes; *Choose another folder* is offered.
 2. **Given** a file that never arrived, **When** the person gives up on it after the warning, **Then** the files after it can apply.
-3. **Given** copies that no longer match, **When** they are reported, **Then** the person is told to link that computer again, and nothing is changed on their behalf.
+3. **Given** copies that no longer match, **When** they are reported, **Then** the person is offered *Compare with another copy…* (US7), and nothing is changed on their behalf.
+
+---
+
+### User Story 7 - Compare with Another Copy When Copies No Longer Match (Priority: P3)
+
+When *Linked copies* reports that copies no longer match, the person can choose *Compare with another copy…*. A dialog of five short steps guides them: what happened, choosing the other copy's file, its passphrase (in the app's own window), choosing what to keep for each difference, and finally making a new linked copy from the result. Each step has a line or two of text and one action, so the person is never shown a long explanation up front.
+
+**Why this priority**: it is the only recovery when files cannot bring copies back in step (041 FR-024); without it the person must give up what only one copy holds.
+
+**Independent Test**: Make two copies that differ without exchanging (put an old backup of one back), compare, choose per difference, and see this copy hold exactly what was chosen, nothing deleted that was not chosen, and no scratch copy left behind.
+
+**Acceptance Scenarios**:
+
+1. **Given** copies reported as not matching, **When** the person opens *Compare with another copy…*, **Then** step 1 says in a few lines what happened and that nothing is deleted from this copy, and *Next* is the one action.
+2. **Given** step 2, **When** the person chooses the open collection's own file, or a file that is not a HoploDex collection, **Then** it is refused with a short message and they stay on the step.
+3. **Given** step 3, **When** the passphrase is wrong, **Then** the app's window asks again under its field; **When** it is cancelled, **Then** the dialog returns to step 2 and nothing was read.
+4. **Given** step 4, **When** any row has no choice, **Then** *Apply choices* is off; **When** every row has one, **Then** the choices apply all or nothing, and nothing the person did not choose is changed or deleted.
+5. **Given** step 5, **When** the person chooses *Make a linked copy…*, **Then** the usual form opens; **When** they choose *Finish*, **Then** no copy has been removed or unlinked.
+6. **Given** the dialog is closed at any step, or the app locks or stops, **Then** the scratch copy is securely deleted.
 
 ---
 
@@ -202,6 +211,11 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 - **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. It is a strip under the header (decided, question 4).
 - **FR-020**: An unlinked collection MUST behave exactly as before: one shared file, the open marker, "open anyway", nothing recorded and nothing written to a folder.
 - **FR-021**: Every new screen MUST follow the project's UI consistency rules (dialogs as forms with one primary button, the one Enter rule, native dialogs for passphrases) and join the screenshot walk.
+- **FR-022**: *Compare with another copy…* MUST pick the other copy's file with the file chooser (never a path typed in the page), MUST ask for its passphrase in the app's own passphrase window, and MUST refuse the open collection's own file and a file that is not a HoploDex collection (`LINK_COPY_UNREADABLE`).
+- **FR-023**: The comparison MUST list every difference with no default choice; a record only the other copy holds MUST be added only by *Add it*, and nothing MUST be deleted from this copy.
+- **FR-024**: Applying MUST be all-or-nothing and MUST need every notice answered first (the core's rule); the scratch copy MUST be securely deleted when the dialog closes, on lock, and when the app stops.
+- **FR-025**: After the apply, the dialog MUST offer *Make a linked copy…* and MUST NOT remove or unlink any copy on its own.
+- **FR-026**: The compare flow MUST guide the person one step at a time (what happened, choose the file, passphrase, choose per difference, make a linked copy), with a line or two of text per step and one main action, never one long explanation up front (the owner's condition for question 7).
 
 ### Key Entities
 
@@ -209,6 +223,7 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 - **Exchange folder setting**: one path per recent database on this computer.
 - **Conflict**: a record, a field group, what each side holds, and a choice.
 - **Notice**: what happened, which copy did it, when it says and when first heard, and the answers allowed.
+- **Comparison with another copy**: the differences between this collection and another copy's file, each with what both hold and a choice; held in memory with a scratch copy that is deleted when the dialog closes.
 - **Summary**: a transient list of new, changed and deleted records and the copy that sent each.
 
 ## Success Criteria *(mandatory)*
@@ -223,6 +238,7 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 - **SC-006**: An unlinked collection behaves as before in every test of spec 003, and writes nothing to any folder.
 - **SC-007**: At 10,000 firearms and 10,000 accessories, an exchange never blocks the page, and a settle, a summary and the folder check stay within the project's budgets (actions within 1 second).
 - **SC-008**: A summary's record names appear in no database, file or log.
+- **SC-009**: Each step of the compare flow shows no more than about 40 words of explanation plus its controls, and a person who has never seen it reaches the end without leaving the dialog (an E2E journey and the text length are tested).
 
 ## Assumptions
 
@@ -235,7 +251,6 @@ The person can unlink a copy, choosing to send their unsent changes first; if it
 
 ## Out of Scope
 
-- A screen for 041 FR-024's whole-copy compare, the recovery when copies no longer match, **if the owner picks way A**; they are then reported and the person is told to unlink that computer and make a linked copy again (open question 7, [Detail for question 7](#detail-for-question-7)).
 - A kept history of exchanged changes.
 - Database settings and unsaved form edits: only records and what belongs to them are exchanged (041).
 - Changing the core beyond the two small changes of questions 1 and 2.
