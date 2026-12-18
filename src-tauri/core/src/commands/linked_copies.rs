@@ -925,7 +925,14 @@ pub mod ops {
             let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
             if !still.is_empty() {
                 let mut found = Step::of(Cycle::Conflicts);
-                found.conflicts = still;
+                let covered: BTreeSet<&String> = still.iter().flat_map(|row| &row.keys).collect();
+                let ordinary: Vec<Conflict> = comparison
+                    .changes
+                    .iter()
+                    .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
+                    .map(|c| conflict_of(c, &names, false))
+                    .collect();
+                found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
                 return Ok(found);
             }
             link::apply(conn, &folder, &all)?;
@@ -1529,7 +1536,13 @@ pub mod ops {
             .ok()?;
         let (own, folder) = (own?, folder?);
         if quiet {
-            return run(session, id, Why::Quiet).ok();
+            return run(session, id, Why::Quiet).ok().or_else(|| {
+                let _ = session.inspect_mut(id, |open| {
+                    open.exchange.last_saved_at = Some(now);
+                    Ok(())
+                });
+                None
+            });
         }
         if !listing_due {
             return None;

@@ -1,10 +1,12 @@
-//! An unsettled conflict stays listed while a cycle is deferred by an open
-//! record form (042 FR-005, FR-007, decision 4a). Real encrypted databases and
+//! What stays listed and when a cycle retries: an unsettled conflict through a
+//! cycle deferred by an open record form, settling when a save is refused too,
+//! and a failing quiet-stretch cycle (042 FR-005, FR-007, FR-009, decision 4a). Real encrypted databases and
 //! a real exchange folder; each "installation" has its own session and config.
 
 use crate::linked_copies_support::Folder;
 use crate::support::{self, ManualClock, passphrase, test_session_at};
 
+use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -12,7 +14,7 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
 use hoplodex_lib::models::firearm::FirearmInput;
-use hoplodex_lib::services::link::Answer;
+use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::{Session, lifecycle};
 use tempfile::TempDir;
@@ -23,13 +25,14 @@ struct Desk {
     machine: Arc<MachineSettings>,
     session: Arc<Session>,
     path: PathBuf,
+    clock: Arc<ManualClock>,
 }
 
 impl Desk {
     fn empty() -> Self {
         let config = TempDir::new().unwrap();
         let clock = ManualClock::at("2026-12-17T09:00:00+00:00");
-        let (session, _) = test_session_at(&config.path().join("opened-documents"), clock);
+        let (session, _) = test_session_at(&config.path().join("opened-documents"), clock.clone());
         let dir = TempDir::new().unwrap();
         Self {
             path: dir.path().join("Mine.hoplodex"),
@@ -37,6 +40,7 @@ impl Desk {
             session: Arc::new(session),
             _dir: dir,
             _config: config,
+            clock,
         }
     }
 
@@ -44,12 +48,12 @@ impl Desk {
         self.session.current_id()
     }
 
-    fn add(&self, serial: &str) -> i64 {
+    fn add(&self, model: &str, serial: &str) -> i64 {
         self.session
             .write(self.id(), |conn| {
                 firearms::create_firearm(
                     conn,
-                    &support::firearm("Marigold", "Anvil", serial),
+                    &support::firearm("Marigold", model, serial),
                     false,
                     None,
                 )
@@ -97,6 +101,26 @@ impl Desk {
         }
     }
 
+    fn notes(&self, id: i64) -> Option<String> {
+        self.session
+            .read(self.id(), |conn| firearms::get_firearm(conn, id).map(|f| f.notes))
+            .unwrap()
+    }
+
+    fn has_serial(&self, serial: &str) -> bool {
+        self.session
+            .read(self.id(), |conn| {
+                conn.query_row(
+                    "SELECT count(*) FROM firearms WHERE serial_number = ?1",
+                    [serial],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+            })
+            .unwrap()
+            > 0
+    }
+
     fn conflict_count(&self) -> usize {
         linked::get_link_state(&self.session, self.id()).unwrap().conflict_count
     }
@@ -106,9 +130,8 @@ impl Desk {
     }
 }
 
-#[test]
-fn a_deferred_cycle_keeps_the_unsettled_conflicts() {
-    let folder = Folder::new();
+/// Two linked copies that have met: each accepted the other and nothing waits.
+fn pair(folder: &Folder) -> (Desk, Desk) {
     let a = Desk::empty();
     lifecycle::create(&a.session, &a.machine, &a.path, &passphrase()).unwrap();
     a.session
@@ -133,22 +156,34 @@ fn a_deferred_cycle_keeps_the_unsettled_conflicts() {
     .unwrap();
     lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
     linked::set_exchange_folder(&b.session, &b.machine, b.id(), folder.path()).unwrap();
+    converge(&[&a, &b]);
+    (a, b)
+}
+
+fn converge(desks: &[&Desk]) {
     for _ in 0..6 {
-        for desk in [&a, &b] {
+        for desk in desks {
             desk.accept_all();
             desk.exchange(Why::Now);
         }
     }
+}
 
-    let shared = b.add("DF-1");
-    for _ in 0..3 {
-        for desk in [&a, &b] {
-            desk.exchange(Why::Now);
-        }
-    }
-    a.set_notes(a.id_of("DF-1"), "from A");
+/// A record both copies hold, edited differently on each: one ordinary conflict.
+fn conflicted(a: &Desk, b: &Desk, serial: &str) -> i64 {
+    let shared = b.add("Anvil", serial);
+    converge(&[a, b]);
+    a.set_notes(a.id_of(serial), "from A");
     b.set_notes(shared, "from B");
     b.exchange(Why::Now);
+    a.id_of(serial)
+}
+
+#[test]
+fn a_deferred_cycle_keeps_the_unsettled_conflicts() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "DF-1");
     assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
     assert_eq!((a.conflict_count(), a.listed()), (1, 1));
 
@@ -157,4 +192,61 @@ fn a_deferred_cycle_keeps_the_unsettled_conflicts() {
 
     assert_eq!(a.conflict_count(), 1, "the banner stays while a form is open");
     assert_eq!(a.listed(), 1, "the conflict is still there to settle");
+}
+
+#[test]
+fn a_refused_save_found_on_settling_keeps_the_ordinary_conflicts() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "RS-1");
+    // The same make, model and serial number added on both: the save rules
+    // refuse the second (041 FR-018). Only the ordinary conflict shows first.
+    a.add("Twin", "DUP-1");
+    b.add("Twin", "DUP-1");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 1);
+    let ordinary = rows[0].key.clone();
+
+    let first = BTreeMap::from([(ordinary.clone(), Choice::Theirs)]);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), first).unwrap();
+    assert_eq!(outcome.result, Cycle::Conflicts, "the rules refuse the twin");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 2, "the ordinary conflict is still asked: {rows:?}");
+    let refused = rows.iter().find(|r| r.refusal.is_some()).expect("the refused save").key.clone();
+
+    let second = BTreeMap::from([(ordinary, Choice::Theirs), (refused, Choice::Mine)]);
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), second).unwrap();
+
+    assert_eq!(a.conflict_count(), 0);
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    assert!(a.has_serial("DUP-1"));
+}
+
+#[test]
+fn a_failing_quiet_stretch_cycle_waits_another_stretch() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let tick = || lifecycle::exchange_tick(&a.session, &a.machine);
+    a.add("Anvil", "QS-1");
+    a.clock.advance(jiff::SignedDuration::from_secs(5 * 60));
+
+    let mut readonly = std::fs::metadata(folder.path()).unwrap().permissions();
+    let writable = readonly.clone();
+    readonly.set_readonly(true);
+    std::fs::set_permissions(folder.path(), readonly).unwrap();
+    tick();
+    std::fs::set_permissions(folder.path(), writable).unwrap();
+
+    let before = std::fs::read_dir(folder.path()).unwrap().count();
+    tick();
+    assert_eq!(
+        std::fs::read_dir(folder.path()).unwrap().count(),
+        before,
+        "the next attempt waits another quiet stretch"
+    );
+    a.clock.advance(jiff::SignedDuration::from_secs(5 * 60));
+    tick();
+    assert!(std::fs::read_dir(folder.path()).unwrap().count() > before);
 }
