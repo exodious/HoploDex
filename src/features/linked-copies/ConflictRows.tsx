@@ -30,9 +30,16 @@ function recordsOf(rows: Conflict[]): { id: string; label: string; rows: Conflic
   return [...records.values()];
 }
 
+/** `to` for each row that offers it, so a bulk button never marks a row with a
+ * choice no radio shows (a refused save offers only "Keep mine"). */
+export function choosing(to: Choice, of: Conflict[]): Record<string, Choice> {
+  return Object.fromEntries(
+    of.filter((row) => row.choices.some((c) => c.value === to)).map((row) => [row.key, to]),
+  );
+}
+
 export function ConflictRows({ rows, chosen, onChoose, otherName, shortcuts = false }: Props) {
-  const all = (to: Choice, of: Conflict[]) =>
-    onChoose(Object.fromEntries(of.map((row) => [row.key, to])));
+  const all = (to: Choice, of: Conflict[]) => onChoose(choosing(to, of));
   return (
     <div className="hd-link-rows">
       {recordsOf(rows).map((record, index) => (

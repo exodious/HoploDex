@@ -4,6 +4,7 @@ import { render } from "../../test/sessionScope";
 import { CollectionContext } from "../app/collectionStore";
 import type { CollectionState } from "../app/collectionStore";
 import { DisposeDialog } from "../firearms/DisposeDialog";
+import { RestoreDialog } from "../firearms/RestoreDialog";
 import type { Firearm } from "../firearms/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
 import { ImportDialog } from "../import-export/ImportDialog";
@@ -116,6 +117,11 @@ describe("dialogs that save records report themselves (042 FR-007)", () => {
   it("DisposeDialog", () =>
     opensAndCloses((open) => (
       <DisposeDialog open={open} onOpenChange={vi.fn()} firearm={firearm} onDispose={vi.fn()} />
+    )));
+
+  it("RestoreDialog", () =>
+    opensAndCloses((open) => (
+      <RestoreDialog open={open} onOpenChange={vi.fn()} firearm={firearm} onRestore={vi.fn()} />
     )));
 
   it("CoverageDialog", () =>

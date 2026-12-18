@@ -1,7 +1,7 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Dialog } from "../../components";
-import { ConflictRows } from "./ConflictRows";
+import { choosing, ConflictRows } from "./ConflictRows";
 import type { Choice, Conflict } from "./types";
 import "./linked-copies.css";
 
@@ -55,8 +55,7 @@ function SettleForm({
     }
   }
 
-  const all = (to: Choice) =>
-    setChosen(Object.fromEntries(conflicts.map((row) => [row.key, to])) as Record<string, Choice>);
+  const all = (to: Choice) => setChosen((now) => ({ ...now, ...choosing(to, conflicts) }));
 
   return (
     <form className="hd-dialog__form" onSubmit={(e) => void submit(e)} noValidate>

@@ -12,6 +12,7 @@ import type { RecordSubjectProps } from "./recordSubject";
 import { dispositionLabel } from "./types";
 import type { HistoryChoice, ReverseDispositionInput } from "./types";
 import "./forms.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 export type RestoreDialogProps = RecordSubjectProps & {
   open: boolean;
@@ -66,6 +67,7 @@ function RestoreDialogBody({
 }: Omit<RestoreDialogProps, "open">) {
   const subject = useRecordSubject(record as RecordSubjectProps);
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const target: DraftTarget = {
     formVersion: FORM_VERSION,
     kind: subject.kind,

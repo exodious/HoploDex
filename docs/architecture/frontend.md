@@ -358,7 +358,8 @@ the reports (`NoticesDialog`), *Linked copies* (`LinkedCopiesDialog`, with
 `MakeLinkedCopyForm`) and the five-step *Compare with another copy*
 (`CompareOtherCopyDialog`). The chooser's `MoveHereDialog` takes a linked copy of
 another computer. A record form, and each dialog that saves records (the disposal, coverage,
-storage-location, bulk-edit, import and restore-from-backup dialogs), reports that it
+storage-location, bulk-edit, import, restore-from-backup and restore-a-disposed-record
+dialogs), reports that it
 is open through `useRecordFormOpen`, so incoming changes wait for it. Passphrases are never typed in these pages: the backend
 asks in its native dialog.
 
