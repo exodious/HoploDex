@@ -164,7 +164,9 @@ export const config: WebdriverIO.Config = {
   framework: "mocha",
   mochaOpts: {
     ui: "bdd",
-    timeout: 60000,
+    // A test that reseeds the human-testing collection (locking, screenshots)
+    // spends about a minute of this on a CI runner in the seed alone.
+    timeout: 120000,
   },
   hostname: "127.0.0.1",
   path: "/",

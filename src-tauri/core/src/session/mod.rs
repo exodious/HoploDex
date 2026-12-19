@@ -18,7 +18,7 @@ pub mod upgrade;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -222,6 +222,47 @@ impl OpenDatabase {
             helper.shutdown();
         }
         self.preview.take()
+    }
+}
+
+/// The tracked threads still running, in any session.
+static TRACKED: AtomicUsize = AtomicUsize::new(0);
+
+/// How long a process exit waits for them.
+const EXIT_WAIT: Duration = Duration::from_secs(30);
+
+/// One running tracked thread. An exit that tears SQLCipher down under one
+/// crashes, so the first registers a wait that runs before that teardown.
+struct Tracked;
+
+impl Tracked {
+    fn start() -> Self {
+        static AT_EXIT: std::sync::Once = std::sync::Once::new();
+        AT_EXIT.call_once(|| {
+            // The C runtime's, on every platform (`libc` is a Unix-only
+            // dependency).
+            unsafe extern "C" {
+                fn atexit(callback: extern "C" fn()) -> std::ffi::c_int;
+            }
+            // SAFETY: `wait_for_tracked` is a plain function that neither
+            // unwinds nor touches anything but a static.
+            unsafe { atexit(wait_for_tracked) };
+        });
+        TRACKED.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        TRACKED.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+extern "C" fn wait_for_tracked() {
+    let deadline = std::time::Instant::now() + EXIT_WAIT;
+    while TRACKED.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -824,10 +865,15 @@ impl SessionInner {
 
     /// Runs `work` on a thread of its own, which [`Self::wait_restore_drops`]
     /// waits for. Finished threads are forgotten as each new one starts.
+    /// A process exit waits for them too.
     pub fn spawn_tracked(&self, work: impl FnOnce() + Send + 'static) {
+        let running = Tracked::start();
         let mut drops = self.source_drops.lock().expect("session mutex poisoned");
         drops.retain(|handle| !handle.is_finished());
-        drops.push(std::thread::spawn(work));
+        drops.push(std::thread::spawn(move || {
+            let _running = running;
+            work();
+        }));
     }
 
     /// Waits up to `timeout` for the threads deleting closed restore sources.
