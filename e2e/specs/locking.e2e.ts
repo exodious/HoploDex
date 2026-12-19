@@ -1127,7 +1127,7 @@ describe("043 US4 - The Database No Longer Holds Lock Settings", () => {
 
   it("upgrades a database from an earlier release, and it then locks by this computer's setting, which it has no say in (043 US4-1, US4-4)", async () => {
     const copy = copyReleaseFixture(`${scratchDocuments()}/Older`, NAME);
-    // The computer chooses 1 minute; the database, from before, stored 10.
+    // The computer chooses 1 minute; the database, from before, stored 15.
     await restartWithMachine((machine) => {
       machine.lock = { idleMinutes: 1, onScreenLock: true };
       machine.recentDatabases = [
