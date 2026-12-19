@@ -4,6 +4,7 @@ import { Button, Checkbox, Dialog, TextField, useToast } from "../../components"
 import { CommandFailure } from "../../services/tauriClient";
 import { useCollection } from "../app/collectionStore";
 import { selectionKey } from "../browse/selection";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { useSessionScope } from "../session/sessionScope";
 import { moveToStorageLocation } from "./storageLocationService";
 import { movedText } from "./words";
@@ -41,6 +42,7 @@ export function AddToLocationDialog({ open, onOpenChange, location }: AddToLocat
 
 function AddForm({ location, onDone }: { location: StorageLocation; onDone: () => void }) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const notify = useToast();
   const collection = useCollection();
   const [search, setSearch] = useState("");

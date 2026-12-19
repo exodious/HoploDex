@@ -8,7 +8,9 @@ import { RestoreDialog } from "../firearms/RestoreDialog";
 import type { Firearm } from "../firearms/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
 import { ImportDialog } from "../import-export/ImportDialog";
+import { AddToLocationDialog } from "../locations/AddToLocationDialog";
 import { LocationFormDialog } from "../locations/LocationFormDialog";
+import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
 import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
 import { RestoreFromBackupDialog } from "../restore/RestoreFromBackupDialog";
 import * as databasesService from "../databases/databasesService";
@@ -131,6 +133,25 @@ describe("dialogs that save records report themselves (042 FR-007)", () => {
 
   it("LocationFormDialog", () =>
     opensAndCloses((open) => <LocationFormDialog open={open} onOpenChange={vi.fn()} />));
+
+  it("MoveToLocationDialog", () =>
+    opensAndCloses((open) => (
+      <MoveToLocationDialog
+        open={open}
+        onOpenChange={vi.fn()}
+        chosen={[{ kind: "firearm", id: 1 }]}
+        onMove={vi.fn()}
+      />
+    )));
+
+  it("AddToLocationDialog", () =>
+    opensAndCloses((open) => (
+      <AddToLocationDialog
+        open={open}
+        onOpenChange={vi.fn()}
+        location={{ id: 1, name: "Cabin", notes: null }}
+      />
+    )));
 
   it("BulkEditDialog", () =>
     opensAndCloses((open) => (
