@@ -102,6 +102,7 @@ function Steps(props: Props) {
 
   function back() {
     void onDiscard();
+    setFile(null);
     setRows([]);
     setChosen({});
     setStep(1);
