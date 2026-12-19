@@ -2352,7 +2352,8 @@ describe("Screenshots: linked copies (042)", () => {
     await switchDatabase();
   });
 
-  it("Move this copy here", async () => {
+  it("Move this copy here, and what the strip says after", async function () {
+    this.timeout(SEED_TIMEOUT);
     answerChooser(laptopCopy());
     await clickButton("Open another database file…");
     answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
@@ -2362,6 +2363,46 @@ describe("Screenshots: linked copies (042)", () => {
     await $('[role="alertdialog"], [role="dialog"]').waitForExist();
     await settle();
     await shotBothThemes("156-linked-move-here");
+
+    await toggle("This copy is no longer used on any other computer");
+    const passphrase = process.env.HOPLODEX_E2E_SEED_PASSPHRASE!;
+    answerPassphrase(passphrase, passphrase);
+    await clickButton("Move");
+    await waitForCollection();
+    await $(strip).$("button=Choose folder…").waitForExist({ timeout: 20000 });
+    await shotBothThemes("157-linked-no-folder");
+
+    // An empty folder, so nothing in it asks for an answer first.
+    const folder = path.join(sandboxPath()!, "seed/Linked/Moved exchange");
+    fs.mkdirSync(folder, { recursive: true });
+    answerChooser(folder);
+    await clickButton("Choose folder…");
+    const says = (words: string) =>
+      browser.waitUntil(async () => (await $(strip).getText()).includes(words), {
+        timeout: 20000,
+        timeoutMsg: `the strip never said "${words}"`,
+      });
+    await says("Waiting for the other copies to accept this one.");
+    await shotBothThemes("158-linked-move-waiting");
+
+    fs.renameSync(folder, `${folder}.away`);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await clickButton("Exchange now");
     await closeDialog();
+    await says("The exchange folder can't be reached.");
+    await shotBothThemes("159-linked-folder-unreachable");
+    fs.renameSync(`${folder}.away`, folder);
+    await switchDatabase();
+  });
+
+  it("Linked copies of an unlinked collection", async () => {
+    await selectChooserRow("Main collection");
+    await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $("h2=Linked copies").waitForExist();
+    await settle();
+    await shotBothThemes("160-linked-copies-unlinked");
+    await closeDialog();
+    await switchDatabase();
   });
 });

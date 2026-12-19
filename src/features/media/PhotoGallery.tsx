@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useSessionScope } from "../session/sessionScope";
+import { CollectionContext } from "../app/collectionStore";
 import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
@@ -64,6 +65,7 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
   } | null>(null);
   // Absent in this component's own tests.
   const session = useContext(SessionContext);
+  const revision = useContext(CollectionContext)?.revision;
   const inputRef = useRef<HTMLInputElement>(null);
   // The system's file chooser gives the window no input while it is open
   // (003 research.md §15).
@@ -71,7 +73,9 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
 
   async function load() {
     try {
-      setPhotos(await mediaService.listPhotos(scope, owner));
+      const list = await mediaService.listPhotos(scope, owner);
+      setPhotos(list);
+      setViewing((id) => (list.some((p) => p.id === id) ? id : null));
     } catch (e) {
       // A load that fails because the session ended says nothing: its page is gone.
       if (scope.ended) return;
@@ -83,7 +87,7 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner.kind, owner.id]);
+  }, [owner.kind, owner.id, revision]);
 
   /** Asks how the database stores photos; `false` when canceled (040 FR-001,
    * FR-006). */
@@ -207,6 +211,7 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
     void addFiles(files);
   }
 
+  const viewIndex = photos?.findIndex((p) => p.id === viewing) ?? -1;
   const dragging = useFileDrop(isPhotoPath, (paths) => void addPaths(paths));
   const pick = () => inputRef.current?.click();
   const full = photos != null && photos.length >= MAX_PHOTOS_PER_RECORD;
@@ -258,12 +263,12 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
 
       {photos && photos.length > 0 && (
         <ul className="hd-photos">
-          {photos.map((photo, index) => (
+          {photos.map((photo) => (
             <li key={photo.id}>
               <button
                 type="button"
                 className="hd-photo"
-                onClick={() => setViewing(index)}
+                onClick={() => setViewing(photo.id)}
                 aria-label={`View ${photo.originalFilename}`}
               >
                 <img src={bytesToDataUrl(photo.thumbnailBytes, "image/jpeg")} alt="" />
@@ -312,15 +317,15 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
         />
       )}
 
-      {photos && viewing != null && photos[viewing] && (
+      {photos && viewIndex >= 0 && (
         <PhotoViewer
           photos={photos}
-          index={viewing}
-          onIndexChange={setViewing}
+          index={viewIndex}
+          onIndexChange={(next) => setViewing(photos[next].id)}
           onClose={() => setViewing(null)}
-          isThumbnail={thumbnailPhotoId === photos[viewing].id}
-          onSetThumbnail={() => setThumbnail(photos[viewing])}
-          onDelete={() => setDeleting(photos[viewing])}
+          isThumbnail={thumbnailPhotoId === viewing}
+          onSetThumbnail={() => setThumbnail(photos[viewIndex])}
+          onDelete={() => setDeleting(photos[viewIndex])}
         />
       )}
 

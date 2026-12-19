@@ -89,6 +89,9 @@ fn apart<T: Send + 'static>(
     limit: Duration,
     work: impl FnOnce(&Going) -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
+    if stop_asked() {
+        return Err(io::ErrorKind::Interrupted.into());
+    }
     let watched = watch().is_some();
     if (watched && STALLED.get()) || running().get(folder).is_some_and(|n| *n >= STUCK_MAX) {
         return Err(io::ErrorKind::TimedOut.into());
@@ -477,7 +480,7 @@ pub fn scan_with(
     // One thread for a batch of names, not one per name, so that a folder full
     // of planted names can't make a scan cost a thread each (042 FR-027).
     let mut stats: HashMap<String, Option<(u64, SystemTime)>> = HashMap::new();
-    if let Some(watch) = &watch {
+    if watch.is_some() {
         let wanted: Vec<&str> = found
             .iter()
             .filter(|(_, copy, number)| {
@@ -489,9 +492,6 @@ pub fn scan_with(
             .map(|(name, ..)| name.as_str())
             .collect();
         for batch in wanted.chunks(STAT_BATCH) {
-            if watch.canceled.as_ref().is_some_and(|c| c.load(Ordering::SeqCst)) {
-                return Err(canceled());
-            }
             let paths: Vec<(String, PathBuf)> =
                 batch.iter().map(|n| ((*n).to_owned(), folder.join(n))).collect();
             let got = apart(folder, STALL, move |going| {
@@ -785,9 +785,6 @@ pub fn write_temporary(
 
 /// Gives a written file its finished name: readers see the whole file or none.
 pub fn publish(temporary: &Path, finished: &Path) -> Result<()> {
-    if stop_asked() {
-        return Err(canceled());
-    }
     let folder = finished.parent().ok_or_else(super::damaged)?;
     let (temporary, finished) = (temporary.to_owned(), finished.to_owned());
     apart(folder, STALL, move |_| {
@@ -1374,6 +1371,19 @@ mod tests {
         });
         assert_eq!(result.err().map(|e| e.code), Some("LINK_CANCELED".into()));
         assert_eq!(asked.get(), 1, "the next file is not opened once it is asked to stop");
+    }
+
+    // 042 FR-011, 003 FR-037: however quickly the folder answers.
+    #[test]
+    fn no_folder_call_starts_once_a_stop_is_asked() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let path = planted(dir.path(), 7, 1, b"x");
+        let (watch, _) = watch(Some(Arc::new(AtomicBool::new(true))));
+        watching(watch, || {
+            assert_eq!(remove(&path).unwrap_err().code, "LINK_CANCELED");
+            assert_eq!(has(dir.path(), "x").unwrap_err().code, "LINK_CANCELED");
+        });
+        assert!(path.exists(), "nothing is deleted after the stop");
     }
 
     #[test]

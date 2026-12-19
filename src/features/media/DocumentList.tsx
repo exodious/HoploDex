@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSessionScope } from "../session/sessionScope";
+import { CollectionContext } from "../app/collectionStore";
 import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
@@ -97,6 +98,7 @@ export function DocumentList({ owner }: DocumentListProps) {
   const [viewerMessage, setViewerMessage] = useState<ViewerMessage | null>(null);
   // The document the viewer shows, by id: a reload of the list can't move it.
   const [viewing, setViewing] = useState<number | null>(null);
+  const revision = useContext(CollectionContext)?.revision;
   const inputRef = useRef<HTMLInputElement>(null);
   // The system's file chooser gives the window no input while it is open
   // (003 research.md §15).
@@ -108,6 +110,7 @@ export function DocumentList({ owner }: DocumentListProps) {
     try {
       const list = await mediaService.listDocuments(scope, owner);
       setDocuments(list);
+      setViewing((id) => (list.some((d) => d.id === id) ? id : null));
       then?.(list);
       return list;
     } catch (e) {
@@ -122,7 +125,7 @@ export function DocumentList({ owner }: DocumentListProps) {
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [owner.kind, owner.id]);
+  }, [owner.kind, owner.id, revision]);
 
   // The labels come from the backend's table, with no list of the app's own (007 FR-016).
   // A drop waits for the same load (`typesLoad`), so it is routed by the types and not
