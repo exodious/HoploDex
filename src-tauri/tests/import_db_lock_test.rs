@@ -230,7 +230,7 @@ fn lock_during_a_check(world: &World, lock: fn(&World)) -> Result<ImportCheck, C
 // sleep and shutdown stops a running check rather than waiting for it.
 #[test]
 fn a_lock_stops_a_running_check() {
-    type Case = (&'static str, bool, bool, fn(&World), bool);
+    type Case = (&'static str, bool, fn(&World), bool);
     let manual: fn(&World) = |world| {
         lifecycle::lock(
             &world.session,
@@ -247,16 +247,16 @@ fn a_lock_stops_a_running_check() {
     let screen: fn(&World) = |world| lifecycle::screen_locked(&world.session, &world.machine);
     let sleep: fn(&World) = |world| lifecycle::will_sleep(&world.session, &world.machine);
     let shutdown: fn(&World) = |world| lifecycle::will_shut_down(&world.session, &world.machine);
-    // Name, unused, lock on screen lock, the event, whether it closes the database.
+    // Name, lock on screen lock, the event, whether it closes the database.
     let cases: [Case; 6] = [
-        ("lock now", true, true, manual, true),
-        ("idle lock", true, true, idle, true),
-        ("screen lock", true, true, screen, true),
-        ("screen lock, staying open", true, false, screen, false),
-        ("sleep", true, true, sleep, true),
-        ("shutdown", true, true, shutdown, true),
+        ("lock now", true, manual, true),
+        ("idle lock", true, idle, true),
+        ("screen lock", true, screen, true),
+        ("screen lock, staying open", false, screen, false),
+        ("sleep", true, sleep, true),
+        ("shutdown", true, shutdown, true),
     ];
-    for (name, _, screen_on, lock, closes) in cases {
+    for (name, screen_on, lock, closes) in cases {
         let world = World::new();
         set_locks(&world, screen_on);
 

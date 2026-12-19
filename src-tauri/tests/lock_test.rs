@@ -457,7 +457,7 @@ fn saving_the_lock_settings_starts_the_idle_time_again() {
 }
 
 #[test]
-fn the_idle_lock_keeps_its_settings_in_the_database() {
+fn the_idle_lock_keeps_its_settings_on_this_computer() {
     let world = World::new();
     world.create();
     world.set_lock(2, true);
@@ -1219,8 +1219,6 @@ fn a_running_move_of_backups_pauses_the_idle_clock() {
 fn sleep_during_the_backup_of(close: impl FnOnce(&World)) {
     let world = Arc::new(World::new());
     world.create();
-    // The idle lock off: a close under way turns immediate anyway.
-    world.set_lock(10, true);
     world.change();
     world.grow(3 << 20);
     let ending = json!(world.session.current_id().get());

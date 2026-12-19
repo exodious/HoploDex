@@ -101,7 +101,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 - The idle time is kept in the file as a number of minutes; a value that is not one of the six reads as 10 and is rewritten only when the collector next chooses (009 research.md §15).
 - Turning "lock when the screen locks" on where the operating system does not report screen locks is not possible; a stored `true` there is not shown and has no effect, and takes effect if the file is used on a computer that reports them.
 - Setting the idle time while no database is open is not possible (Database settings is in an open database); the chooser does not show it (the chooser is out of scope).
-- A computer that is updated, used, and then downgraded keeps the new settings in its file untouched, which the earlier version ignores (009 research.md §15), but cannot open an upgraded database (User Story 4, scenario 3).
+- A computer that is updated, used, and then downgraded keeps the new settings in its file untouched, which the earlier version ignores (009 research.md §15), but cannot open an upgraded database (User Story 4, scenario 3). _Amended 2026-12-19: the earlier version still reads the settings file, but drops the fields it does not know (`lock` and `lockNoticeShown`) on its first write, so after upgrading again the defaults apply and the notice is shown again._
 
 ## Requirements *(mandatory)*
 

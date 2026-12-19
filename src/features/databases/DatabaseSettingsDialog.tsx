@@ -75,11 +75,12 @@ export interface DatabaseSettingsDialogProps {
 
 /** The open database's settings (003 contracts/ui-databases.md §7): its
  * backups, where they go and how many are kept (003 FR-024, FR-026), what they
- * are (003 FR-029), restoring from one, and deleting them all, and when it
- * locks (003 FR-034, FR-038), and whether this computer remembers its
- * passphrase (003 FR-017), which all apply with Save, like every other form,
- * and which Cancel discards. Save waits until something differs from what
- * is saved (#34). */
+ * are (003 FR-029), restoring from one, and deleting them all, and whether
+ * this computer remembers its passphrase (003 FR-017), which all apply with
+ * Save, like every other form, and which Cancel discards. Save waits until
+ * something differs from what is saved (#34). When this computer locks (003
+ * FR-034, FR-038) is saved as soon as it is chosen, and Cancel leaves it saved
+ * (043 FR-010). */
 export function DatabaseSettingsDialog({
   open,
   onOpenChange,

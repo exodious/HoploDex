@@ -19,7 +19,7 @@ A file without these reads as the defaults and is not rewritten until a setting 
 ## In memory
 
 - `LockSettings { idle_minutes, on_screen_lock }`: `idle_enabled` goes; `IdleClock` holds one while a database is open.
-- `OpenDatabase.lock_settings` goes.
+- `OpenDatabase.lock_settings` stays, filled from this computer's settings by `lifecycle::prepare`; the read from the database goes.
 - `CollectionSettings.lock` is filled from this computer's settings on each read, so the page's types keep the member.
 
 ## Amended earlier text
