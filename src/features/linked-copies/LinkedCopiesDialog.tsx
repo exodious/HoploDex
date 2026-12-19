@@ -210,7 +210,13 @@ export function LinkedCopiesDialog({
           {state.problems.some((p) => p.kind !== "tooMany") && !state.problems.some(comparable) && (
             <Button onClick={() => onCompare("")}>Compare with another copy…</Button>
           )}
-          <Button variant="danger" onClick={() => setUnlinking(true)}>
+          <Button
+            variant="danger"
+            onClick={() => {
+              setSendFirst(true);
+              setUnlinking(true);
+            }}
+          >
             Unlink this copy…
           </Button>
         </div>

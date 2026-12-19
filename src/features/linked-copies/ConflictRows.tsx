@@ -22,7 +22,8 @@ function recordsOf(rows: Conflict[]): { id: string; label: string; rows: Conflic
   const records = new Map<string, { id: string; label: string; rows: Conflict[] }>();
   for (const row of rows) {
     const label = row.label ?? "Unnamed record";
-    const id = `${row.kind}:${row.uid}:${label}`;
+    // By copy too: a table names one in its column heading.
+    const id = `${row.kind}:${row.uid}:${row.from}:${label}`;
     const record = records.get(id) ?? { id, label, rows: [] };
     record.rows.push(row);
     records.set(id, record);

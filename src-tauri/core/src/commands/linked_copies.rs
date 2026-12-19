@@ -331,6 +331,13 @@ fn form_is_open() -> CommandError {
     )
 }
 
+fn files_arrived() -> CommandError {
+    CommandError::new(
+        "OPERATION_IN_PROGRESS",
+        "Another copy's changes just arrived. Try again. Nothing has been changed.",
+    )
+}
+
 /// A lock, a close or a sleep stopped the exchange (042 research.md §2).
 fn stopped() -> CommandError {
     CommandError::new("LINK_CANCELED", "The exchange was stopped.")
@@ -576,6 +583,11 @@ impl Step {
         }
     }
 
+    /// Whether this step's write carries everything saved so far.
+    fn sent(&self) -> bool {
+        self.written > 0 || self.result == Cycle::Applied
+    }
+
     /// Says once that the folder was read only in part.
     fn say_too_many(&mut self) {
         if !self.problems.iter().any(|p| p.kind == "tooMany") {
@@ -663,6 +675,9 @@ fn step(
     canceled: &dyn Fn() -> bool,
 ) -> Result<Step, CommandError> {
     let names = copy_names(conn)?;
+    // Listed before the changes are, to be compared at the commit.
+    let files = || link::finished_names(folder).ok();
+    let before = files();
     let comparison = match link::compare(conn, folder) {
         Ok(comparison) => comparison,
         Err(err) if is_unreachable(&err) => {
@@ -701,8 +716,10 @@ fn step(
         return Ok(step);
     }
     // Asked at the commit, so that a form opened while applying leaves it all
-    // waiting (042 FR-007).
-    let Some(held) = link::apply_unless(conn, folder, &BTreeMap::new(), form_open)? else {
+    // waiting (042 FR-007), as does a file that arrived after the changes were
+    // listed: what is applied is what gets listed (042 FR-010).
+    let veto = || form_open() || files() != before;
+    let Some(held) = link::apply_unless(conn, folder, &BTreeMap::new(), &veto)? else {
         return defer(conn, folder, step);
     };
     let taken: Vec<&Change> =
@@ -849,9 +866,7 @@ pub mod ops {
                     None => summary.clone(),
                 });
             }
-            if found.written > 0 || found.result == Cycle::Applied {
-                state.saved_since_write = false;
-            } else if state.saved_since_write {
+            if !found.sent() && state.saved_since_write {
                 state.last_saved_at = Some(now);
             }
             if let Some(names) = listing {
@@ -932,6 +947,7 @@ pub mod ops {
             });
             if let Ok(found) = &found {
                 open.exchange.apply_waiting.set(found.deferred);
+                open.exchange.sent.set(found.sent());
             }
             found
         });
@@ -1093,6 +1109,8 @@ pub mod ops {
             refuse_form(session, id)?;
             let conn = &open.conn;
             let names = copy_names(conn)?;
+            let files = || link::finished_names(&folder).ok();
+            let before = files();
             let comparison = link::compare(conn, &folder)?;
             let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
             // A conflict that is new, or whose values changed, is asked again.
@@ -1131,10 +1149,12 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
-            // Asked again at the commit, for a form opened meanwhile.
-            let form_open = || session.record_form_open(id);
-            let held =
-                link::apply_unless(conn, &folder, &all, &form_open)?.ok_or_else(form_is_open)?;
+            // Asked again at the commit, for a form opened or a file arrived
+            // meanwhile.
+            let veto = || session.record_form_open(id) || files() != before;
+            let held = link::apply_unless(conn, &folder, &all, &veto)?.ok_or_else(|| {
+                if session.record_form_open(id) { form_is_open() } else { files_arrived() }
+            })?;
             let taken = |c: &&Change| match c.status {
                 Status::Change => all.get(&c.key) != Some(&Choice::Mine),
                 Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
@@ -1148,6 +1168,7 @@ pub mod ops {
             write_out(conn, &folder, &mut found)?;
             // Set until here so that a failed write keeps what was found.
             found.applied = !kept.is_empty();
+            open.exchange.sent.set(found.sent());
             Ok(found)
         })?;
         keep(session, id, &found, names);
@@ -1261,7 +1282,7 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
-            link::make_copy(
+            let copy = link::make_copy(
                 conn,
                 &machine.identity(),
                 passphrase,
@@ -1269,11 +1290,9 @@ pub mod ops {
                 &folder,
                 input.this_name.as_deref().unwrap_or_default(),
                 &input.name,
-            )
-        })?;
-        session.inspect_mut(id, |open| {
-            open.exchange.saved_since_write = false;
-            Ok(())
+            )?;
+            open.exchange.sent.set(true);
+            Ok(copy)
         })?;
         announce_all(session, id);
         Ok(MadeCopy { copy_id: copy })

@@ -1138,6 +1138,9 @@ impl SessionInner {
         if record_version && !open.storage_lost && open.conn.total_changes() != changes_before {
             open.exchange.note_saved(self.clock.now().timestamp().as_second());
         }
+        if open.exchange.sent.take() {
+            open.exchange.saved_since_write = false;
+        }
         if !open.storage_lost {
             match FileFingerprint::capture(&open.path) {
                 Ok(fingerprint) => open.fingerprint = fingerprint,

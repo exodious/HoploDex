@@ -80,6 +80,7 @@ Derived, never stored: the most urgent of the states below, from the exchange st
 idle --trigger--> running --stop (lock, close, sleep)--> idle      (nothing saved)
 running --notice waits--> idle  (strip: noticeWaiting; nothing applied or written)
 running --form open--> read, write; apply deferred until the form closes (its conflict list is kept as it was)
+running --files changed while applying--> read, write; nothing applied; a minute later it runs again
 running --conflict or refusal--> write only (strip: conflicts)
 running --clean--> apply -> summary -> write -> idle
 running --folder unreachable--> idle (strip: folderUnreachable)

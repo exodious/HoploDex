@@ -21,6 +21,9 @@ pub struct ExchangeState {
     /// A save since the last write, and when (seconds of the session's clock).
     pub saved_since_write: bool,
     pub last_saved_at: Option<i64>,
+    /// Set by a write that sends every save so far, and taken before the session
+    /// is released, so that a later save still counts (042 FR-004).
+    pub sent: std::cell::Cell<bool>,
     /// The finished names the last listing saw, and when.
     pub folder_names: Option<BTreeSet<String>>,
     pub last_listed_at: Option<i64>,

@@ -289,7 +289,9 @@ for (settle, make a copy, take from another copy, answer, remove, give up, unlin
 comparison, which copies and checks the other file outside the session's lock. The
 open-form flag is kept outside the session's mutex, so a form opened while a cycle or a
 settle reads the folder is known, and `link::apply_unless` asks again just before it commits,
-rolling back if one has opened. *Settle conflicts* answers the
+rolling back if one has opened, or if the folder's finished files changed since the changes
+were listed, so that all that is applied is listed: the cycle defers and a settle asks for a
+retry. *Settle conflicts* answers the
 rows the page was listed: a conflict new or changed since asks again, and so does *Compare
 with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). An apply that waited on a
 form or a comparison runs as a cycle when it closes or is discarded or applied, and only then

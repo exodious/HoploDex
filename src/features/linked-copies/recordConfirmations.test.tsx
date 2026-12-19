@@ -125,7 +125,7 @@ const confirmations: [string, ReactElement, string[]][] = [
   ["a document's delete", <DocumentList owner={owner} />, ["Delete receipt.pdf"]],
 ];
 
-describe("042 US2 - record-writing confirmations hold incoming changes (FR-007)", () => {
+describe("042 US2 - record-writing confirmations hold incoming changes (042 FR-007)", () => {
   it.each(confirmations)("%s reports open only while asked", async (_, ui, presses) => {
     const user = userEvent.setup();
     render(

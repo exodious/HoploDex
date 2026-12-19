@@ -52,7 +52,7 @@ _Amended 2026-12-19: the probe, and the code's name._
 |---|---|---|
 | `make_linked_copy` | `{ thisName?, newName, destinationToken }` | native passphrase dialog, checked against the open database; `link::make_copy`. Returns `{ copyId }`. Errors: `LINK_CHANGES_WAITING`, `LINK_COPY_EXISTS`, `LINK_FOLDER_UNAVAILABLE`, `VALIDATION_ERROR` (a name over the database-name rule), `PASSPHRASE_INCORRECT`. |
 | `exchange_now` | none | one whole cycle; returns the outcome (below) |
-| `settle_conflicts` | `{ choices: { [key]: "mine"|"theirs" } }` | `link::trial`, then `link::apply`, then a write; `LINK_CHOICE_NEEDED` if a row lacks a choice; `OPERATION_IN_PROGRESS` (nothing applied or lost) while a record form or saving dialog is open, since FR-007 has no override, one opened while applying included; a refusal comes back as `conflicts` again |
+| `settle_conflicts` | `{ choices: { [key]: "mine"|"theirs" } }` | `link::trial`, then `link::apply`, then a write; `LINK_CHOICE_NEEDED` if a row lacks a choice; `OPERATION_IN_PROGRESS` (nothing applied or lost) while a record form or saving dialog is open, since FR-007 has no override, one opened while applying included, or when a changes file arrives or goes while it runs (try again); a refusal comes back as `conflicts` again |
 | `answer_link_notice` | `{ id, answer: "accept"|"remove"|"removeWithMaker" }` | `link::answer`, then a cycle. Returns `{ offerPassphraseChange: boolean }` after an accepted removal (041 decision 7) |
 | `remove_linked_copy` | `{ copyId }` | `link::remove_copy`, then a cycle |
 | `give_up_file` | `{ copyId, number }` | `link::give_up`, then a cycle |
@@ -69,7 +69,7 @@ _Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a 
   written: number; }
 ```
 
-`deferred`: a record form is open. `busy`: another operation was running; it is tried at the next trigger. Never an error for what needs no decision.
+`deferred`: a record form is open, or a changes file arrived while applying. `busy`: another operation was running; it is tried at the next trigger. Never an error for what needs no decision.
 
 ## Without an open session
 
