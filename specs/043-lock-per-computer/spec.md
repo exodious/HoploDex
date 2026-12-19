@@ -40,7 +40,7 @@ A collector installs HoploDex, or updates it, and opens a database. Without open
 
 ### User Story 2 - Choose How This Computer Locks, For Every Database (Priority: P1)
 
-The collector changes the idle time, or whether the screen lock locks, in Database settings under "This computer", and it applies to every database opened on this computer.
+The collector changes the idle time, or whether the screen lock locks, in Database settings, among the settings of this computer, and it applies to every database opened on this computer.
 
 **Why this priority**: It is the second half of the request: the setting belongs to the computer.
 

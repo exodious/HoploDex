@@ -1312,8 +1312,8 @@ pub mod ops {
         session.inspect(id, |open| collection_settings(machine, open, session.reach()))
     }
 
-    /// Saves the review periods (023 FR-013), a change to the collection, as
-    /// the lock settings are (003 FR-025).
+    /// Saves the review periods (023 FR-013), a change to the collection
+    /// (003 FR-025).
     pub fn update_review_settings(
         session: &Session,
         id: SessionId,

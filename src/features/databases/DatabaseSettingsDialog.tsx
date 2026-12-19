@@ -741,8 +741,7 @@ function periodLabel(months: number): string {
 
 /** How old a value or a verification may get before the Filter menu and the
  * Insurance page count it as out of date (023 FR-013; 023
- * contracts/ui-review-dates.md §7). Collection data, saved with Save, as the
- * lock settings are. */
+ * contracts/ui-review-dates.md §7). Collection data, saved with Save. */
 function ReviewsSection({
   review,
   disabled,

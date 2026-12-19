@@ -4,7 +4,7 @@
 
 ## Summary
 
-The lock settings leave the database for this computer's settings file. The idle time is one of 1, 2, 5, 10, 15 or 30 minutes (default 10), the idle lock and the lock at sleep can't be turned off, and locking at a screen lock is on by default where the operating system reports it. `update_lock_settings` writes the file and no longer touches the database. A chooser notice says it once. A new migration step removes the three columns, and nothing reads or writes them. The settings dialog shows "Locking" under "This computer" and saves it as chosen.
+The lock settings leave the database for this computer's settings file. The idle time is one of 1, 2, 5, 10, 15 or 30 minutes (default 10), the idle lock and the lock at sleep can't be turned off, and locking at a screen lock is on by default where the operating system reports it. `update_lock_settings` writes the file and no longer touches the database. A chooser notice says it once. A new migration step removes the three columns, and nothing reads or writes them. The settings dialog shows "Locking" beside "Documents", above the "This computer" heading, and saves it as chosen.
 
 ## Technical Context
 

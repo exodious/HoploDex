@@ -40,7 +40,7 @@ The upgrade's screen-lock read (`screen_lock_closes`, with its "unreadable count
 
 ## 5. The settings dialog
 
-`LockingSection` moves under "This computer", next to `DocumentsSection`, and behaves like it: saved as chosen through the command, a toast on failure, the control at its old value until the save returns. The "Lock after a period without use" checkbox goes; the times drop 60, 120 and 240; "Also locks when the computer goes to sleep" becomes a statement. The Save payload no longer carries lock settings and the Save button's "changes" no longer count them. The guide and `settings.ts` read the lock from the same response member, `lock`, now `{ idleMinutes, onScreenLock }`; the cheaper shape (keep the member, fill it from the file) leaves the frontend's many fixtures needing only the one removed field.
+`LockingSection` moves beside `DocumentsSection`, above the "This computer" heading, and behaves like it: saved as chosen through the command, a toast on failure, the control at its old value until the save returns. The "Lock after a period without use" checkbox goes; the times drop 60, 120 and 240; "Also locks when the computer goes to sleep" becomes a statement. The Save payload no longer carries lock settings and the Save button's "changes" no longer count them. The guide and `settings.ts` read the lock from the same response member, `lock`, now `{ idleMinutes, onScreenLock }`; the cheaper shape (keep the member, fill it from the file) leaves the frontend's many fixtures needing only the one removed field.
 
 ## 6. The idle times, validation
 

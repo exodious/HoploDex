@@ -750,6 +750,8 @@ sleep notice must not wait behind the lock's backup. The
 idle-lock switch only decides whether `WillSleep` closes a database that is
 open and not closing.
 
+_Amended by [spec 043](../043-lock-per-computer/spec.md): there is no idle-lock switch; a sleep, or one the watchdog notices, always locks an open database (043 FR-005)._
+
 **Clearing passphrase fields** (FR-007): on `WillSleep` and `ScreenLocked`
 the backend always emits `system:clear-passphrase-fields`, whatever the
 settings and whether or not a database is open. Every passphrase field

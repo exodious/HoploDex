@@ -116,6 +116,8 @@ The seed's passphrase is printed when it runs.
 
 ### Platform checks (manual, each OS, before merge)
 
+_Amended by [spec 043](../043-lock-per-computer/quickstart.md): there is no idle-lock switch, so a suspend always locks, and locking at a screen lock is on by default._
+
 The OS notices (research §14) cannot be driven from CI or the container.
 Check on each available OS, and record the results in the PR description:
 

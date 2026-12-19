@@ -19,6 +19,7 @@ No index is added: research §6 shows why one wouldn't be used.
 - It writes no row, so the upgrade's change-tracking stays untouched, and every existing record starts "not recorded" and "never verified" (spec FR-019).
 - Days, not times, because the spec's dates are calendar days (spec Assumptions).
 - The periods are collection settings, as the lock settings are (003 FR-025): they travel with the database, and changing one makes a backup due.
+  _Amended by [spec 043](../043-lock-per-computer/spec.md): the lock settings are now this computer's; the periods are still the database's._
 
 **Alternatives considered**:
 

@@ -256,6 +256,7 @@ for (003 FR-007).
     more after `install`, for a lock whose note came after the check and whose
     settings read came before the install: the database is then locked and the
     command ends with `OPERATION_STOPPED` too._
+    _Amended by [spec 043](../043-lock-per-computer/research.md): this computer's screen-lock choice decides, not the database's `lock_on_screen_lock`, which is gone (043 FR-007)._
   - Neither leaves a chooser notice (FR-015: after an interruption, nothing
     more is reported).
 - **The result** is `DatabaseNotes.upgraded = { version, backupPath, atBackupLocation }`.
