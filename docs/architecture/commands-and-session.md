@@ -278,6 +278,8 @@ report that needs an answer, defer the apply while a record form is open (the pa
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
 `OPERATION_IN_PROGRESS` meanwhile), turn conflicts and refused saves (`link::trial`) into
 rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
+shows, in a cycle and in a settle, as the one *too many files* problem.
 It runs as the operation `Exchange`, which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores. Its triggers are an open (a tracked
 background thread), a new name in the exchange folder (a listing every 60 s,
