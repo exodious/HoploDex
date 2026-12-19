@@ -42,6 +42,8 @@ function Probe({ active }: { active?: boolean }) {
 
 const collection = {
   refresh: vi.fn().mockResolvedValue(undefined),
+  firearms: [],
+  accessories: [],
   firearmsById: new Map(),
   accessoriesById: new Map(),
   policies: [],
