@@ -824,6 +824,7 @@ pub mod ops {
         log::debug!("exchanging changes");
         let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
         let at = now_text(session);
+        let names = listing(&folder, &copy);
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
         let found = session.write(id, |conn| {
             link::watching(watch, || step(conn, &folder, form_open, at, &|| guard.is_canceled()))
@@ -835,7 +836,6 @@ pub mod ops {
             Err(err) => return Err(err),
         };
         drop(guard);
-        let names = listing(&folder, &copy);
         keep(session, id, &found, names);
         log::debug!("exchanged changes: {:?}", found.result);
         Ok(Outcome { result: found.result, written: found.written })
@@ -983,6 +983,7 @@ pub mod ops {
         let _guard = session.operations().begin(OperationKind::Exchange, None)?;
         _guard.set_stops_with_session();
         let at = now_text(session);
+        let names = listing(&folder, &copy);
         let watch = watch_of(session, id, Some(_guard.cancel_flag()))?;
         let found = session.write(id, |conn| {
             link::watching(watch, || {
@@ -1025,7 +1026,6 @@ pub mod ops {
                 Ok(found)
             })
         })?;
-        let names = listing(&folder, &copy);
         keep(session, id, &found, names);
         Ok(Outcome { result: found.result, written: found.written })
     }
