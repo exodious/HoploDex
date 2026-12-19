@@ -276,7 +276,7 @@ chunk is overwritten, and the exit waits for the removal. See
 the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
 report that needs an answer, defer the apply while a record form is open (the page's
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
-`OPERATION_IN_PROGRESS` meanwhile), turn conflicts and refused saves (`link::trial`) into
+`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
 rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
 shows, in a cycle and in a settle, as the one *too many files* problem.
@@ -284,8 +284,13 @@ It runs as the operation `Exchange`, which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
 for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
 comparison, which copies and checks the other file outside the session's lock. The
-open-form flag is read under the same lock as the apply. *Settle conflicts* answers the
-rows the page was listed: a conflict new or changed since asks again. Its triggers are an open (a tracked
+open-form flag is kept outside the session's mutex, so a form opened while a cycle or a
+settle reads the folder is known, and it is asked again just before the apply; one opened
+during `link::apply`'s own read and transaction is not seen. *Settle conflicts* answers the
+rows the page was listed: a conflict new or changed since asks again, and so does *Compare
+with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). What waited on a
+form or a comparison runs as a cycle when it closes or is discarded or applied; a comparison
+that a screen lock or a sleep drops is made up at the next listing. Its triggers are an open (a tracked
 background thread), a new name in the exchange folder, or no listing recorded yet (a listing every 60 s,
 `ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
 set from `Session::write`), the page's *Exchange now*, and a close or lock, where

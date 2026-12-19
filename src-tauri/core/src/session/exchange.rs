@@ -18,8 +18,6 @@ pub const LISTING_SECONDS: i64 = 60;
 pub struct ExchangeState {
     /// The folder this computer exchanges through, from the recent list.
     pub folder: Option<PathBuf>,
-    /// A record form is open on the page (042 FR-007).
-    pub record_form_open: bool,
     /// A save since the last write, and when (seconds of the session's clock).
     pub saved_since_write: bool,
     pub last_saved_at: Option<i64>,

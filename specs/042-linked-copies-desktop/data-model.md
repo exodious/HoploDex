@@ -19,7 +19,7 @@ Kept in the session beside the idle clock; dropped when the session ends (lock, 
 | Field | Type | Meaning |
 |---|---|---|
 | `linked` | bool | read when the collection is installed; false for an unlinked collection, which keeps none of the rest |
-| `record_form_open` | bool | the page's report (spec FR-007); cleared on lock, kept through an unlink |
+| `record_form_open` | session id | the page's report (spec FR-007), kept outside the session's mutex; ends with the session, kept through an unlink |
 | `saved_since_write` | bool | set by any saving command, cleared by the cycle's write |
 | `last_saved_at` | time | the last such save, for the 5-minute quiet stretch |
 | `folder_names` | sorted set of finished file names | what the last folder listing saw, to tell a new arrival |
@@ -47,7 +47,7 @@ A row has no choice until the person makes one; nothing applies until every row 
 
 ### Comparison with another copy (way B)
 
-Held in the session while the compare dialog is open: the scratch copy's path (deleted on close, lock and stop), the rows (a `Conflict` as above, every one with `mine`, `theirs` and `label`, no default choice) and the step the page is on. Nothing is written to the collection until `apply_other_copy`; nothing here reaches the log.
+Held in the session while the compare dialog is open: the scratch copy's path (deleted on close, lock and stop), the rows (a `Conflict` as above, every one with `mine`, `theirs` and `label`, no default choice) and the step the page is on. Nothing is written to the collection until `apply_other_copy`, and no cycle applies while it is held (FR-007); nothing here reaches the log.
 
 ### Summary
 

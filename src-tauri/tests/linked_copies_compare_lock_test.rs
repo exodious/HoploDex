@@ -17,11 +17,11 @@ use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
-use hoplodex_lib::commands::linked_copies::{MakeLinkedCopy, Why};
+use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
 use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
-use hoplodex_lib::services::link::Answer;
+use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::Connection;
@@ -34,15 +34,15 @@ struct Desk {
     session: Arc<Session>,
     events: Arc<TestEvents>,
     path: PathBuf,
+    clock: Arc<support::ManualClock>,
 }
 
 impl Desk {
     fn empty() -> Self {
         let config = TempDir::new().unwrap();
-        let (session, events) = test_session_at(
-            &config.path().join("opened-documents"),
-            support::ManualClock::at("2026-12-18T09:00:00+00:00"),
-        );
+        let clock = support::ManualClock::at("2026-12-18T09:00:00+00:00");
+        let (session, events) =
+            test_session_at(&config.path().join("opened-documents"), clock.clone());
         let dir = TempDir::new().unwrap();
         Self {
             path: dir.path().join("Mine.hoplodex"),
@@ -51,6 +51,7 @@ impl Desk {
             events,
             dir,
             _config: config,
+            clock,
         }
     }
 
@@ -340,6 +341,117 @@ fn a_lock_sends_while_another_operation_runs() {
 
     assert!(sent(&folder).len() > before.len());
     assert_eq!(notices(&a, "changesNotSent"), 0);
+}
+
+/// B adds a record and sends it, for A's next cycle to find.
+fn b_sends_a_record(a: &Desk, b: &Desk) {
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    b.session
+        .write(b.id(), |conn| {
+            firearms::create_firearm(conn, &support::firearm("Anvil", "New", "HC-1"), false, None)
+        })
+        .unwrap();
+    linked::exchange(&b.session, &b.machine, Why::Now).unwrap();
+    assert_eq!(records(a), 0);
+}
+
+fn records(desk: &Desk) -> i64 {
+    desk.session
+        .read(desk.id(), |conn| {
+            conn.query_row("SELECT count(*) FROM firearms", [], |r| r.get(0))
+                .map_err(CommandError::from_db)
+        })
+        .unwrap()
+}
+
+// 042 FR-007, SC-002: changes wait while a comparison's rows are on the screen,
+// and are applied when it is discarded.
+#[test]
+fn changes_wait_while_a_comparison_is_held() {
+    let (_folder, a, b) = comparing();
+    b_sends_a_record(&a, &b);
+
+    let cycle = linked::exchange(&a.session, &a.machine, Why::NewFile).unwrap();
+    assert_eq!(cycle.result, Cycle::Deferred);
+    assert_eq!(records(&a), 0, "nothing applied under the rows");
+
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    assert_eq!(records(&a), 1);
+}
+
+// The same when a screen lock drops the comparison: the next listing reads again.
+#[test]
+fn changes_that_waited_apply_after_a_screen_lock_drops_the_comparison() {
+    let (_folder, a, b) = comparing();
+    b_sends_a_record(&a, &b);
+    linked::exchange(&a.session, &a.machine, Why::NewFile).unwrap();
+
+    lifecycle::screen_locked(&a.session, &a.machine);
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    lifecycle::exchange_tick(&a.session, &a.machine);
+
+    assert_eq!(records(&a), 1);
+}
+
+// 042 SC-002: a choice made on rows that are out of date takes nothing; the rows
+// are listed again, as they are now.
+#[test]
+fn taking_on_rows_that_changed_lists_them_again() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let id = a
+        .session
+        .write(a.id(), |conn| {
+            firearms::create_firearm(conn, &support::firearm("Anvil", "Both", "SR-1"), false, None)
+                .map(|created| created.id)
+        })
+        .unwrap();
+    a.settle();
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    b.settle();
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+    assert!(
+        linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()).unwrap().is_empty()
+    );
+
+    let note = |text: &str| {
+        a.session
+            .write(a.id(), |conn| {
+                conn.execute("UPDATE firearms SET notes = ?1 WHERE id = ?2", (text, id))
+                    .map_err(CommandError::from_db)
+            })
+            .unwrap()
+    };
+    let notes =
+        || a.session.read(a.id(), |conn| firearms::get_firearm(conn, id).map(|f| f.notes)).unwrap();
+    // Takes theirs on every listed row, and returns the rows of a refusal.
+    let take = |keys: &[String]| {
+        let choices: BTreeMap<_, _> =
+            keys.iter().map(|key| (key.clone(), Choice::Theirs)).collect();
+        linked::apply_other_copy(&a.session, &a.machine, a.id(), choices)
+    };
+    let keys_of = |err: CommandError| -> Vec<String> {
+        assert_eq!(err.code, "LINK_ROWS_CHANGED");
+        err.details.unwrap()["rows"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|row| row["key"].as_str().unwrap().to_owned())
+            .collect()
+    };
+
+    // A row that is new since the listing.
+    note("edited once");
+    let keys = keys_of(take(&[]).expect_err("a new difference"));
+    assert_eq!(keys.len(), 1);
+    // A row whose value changed since it was listed again.
+    note("edited twice");
+    let keys = keys_of(take(&keys).expect_err("another value"));
+    assert_eq!(notes().as_deref(), Some("edited twice"), "nothing taken");
+
+    take(&keys).unwrap();
+    assert_ne!(notes().as_deref(), Some("edited twice"));
 }
 
 // 007 FR-014, 042 FR-011: the preview ends and the close is announced before the

@@ -9,7 +9,8 @@ use crate::support::{self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase,
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::firearms::ops as firearms;
@@ -538,6 +539,64 @@ fn an_exchange_folder_is_judged_by_whether_it_can_be_written_in() {
             .contains("probe")),
         "the probe file is gone"
     );
+}
+
+/// Opens a record form in `desk` from another thread the first time the exchange
+/// folder is read on this one, when the space for a working copy is asked for.
+fn open_a_form_during_the_read(
+    desk: &Desk,
+) -> (disk_space::testing::FakeSpaceGuard, Arc<AtomicBool>) {
+    let (session, machine, id) = (Arc::clone(&desk.session), Arc::clone(&desk.machine), desk.id());
+    let opened = Arc::new(AtomicBool::new(false));
+    let seam = Arc::clone(&opened);
+    let guard = disk_space::testing::fake_available_space(move |_| {
+        if !seam.swap(true, Ordering::SeqCst) {
+            let (session, machine) = (Arc::clone(&session), Arc::clone(&machine));
+            let (reported, report) = mpsc::channel();
+            std::thread::spawn(move || {
+                linked::set_record_form_open(&session, &machine, id, true).unwrap();
+                let _ = reported.send(());
+            });
+            // A report that waits for the cycle never arrives in time.
+            let _ = report.recv_timeout(Duration::from_secs(5));
+        }
+        None
+    });
+    (guard, opened)
+}
+
+// 042 FR-007: a form opened while a cycle reads the folder still defers the apply.
+#[test]
+fn a_form_opened_while_the_folder_is_read_defers_the_apply() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "MC-1");
+    b.exchange(Why::Now);
+
+    let (_seam, opened) = open_a_form_during_the_read(&a);
+    assert_eq!(a.exchange(Why::NewFile), Cycle::Deferred);
+
+    assert!(opened.load(Ordering::SeqCst), "the form was opened during the read");
+    assert!(!a.has_serial("MC-1"), "nothing applied");
+}
+
+// 042 FR-007: the same for an explicit Settle.
+#[test]
+fn a_form_opened_while_settling_reads_refuses_the_apply() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "MS-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+
+    let (_seam, opened) = open_a_form_during_the_read(&a);
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+    let err = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices)
+        .expect_err("a form is open");
+
+    assert!(opened.load(Ordering::SeqCst), "the form was opened during the read");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
 }
 
 // 042 FR-013, FR-017: a refused name or folder comes back on the field *Make a

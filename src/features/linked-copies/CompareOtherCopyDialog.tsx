@@ -95,6 +95,10 @@ function Steps(props: Props) {
       setApplied(await onApply(chosen));
       setStep(4);
     } catch (e) {
+      if (e instanceof CommandFailure && e.code === "LINK_ROWS_CHANGED") {
+        setRows(e.details?.rows as Conflict[]);
+        setChosen({});
+      }
       setProblem(e instanceof Error ? e.message : "The choices couldn't be applied.");
     } finally {
       setPending(false);

@@ -306,5 +306,9 @@ pub async fn apply_other_copy(
 
 #[tauri::command]
 pub async fn discard_other_copy(session: ScopedSession) -> Result<(), CommandError> {
-    ops::discard_other_copy(&session.session, session.id)
+    let id = session.id;
+    let session = session.session.clone();
+    tauri::async_runtime::spawn_blocking(move || ops::discard_other_copy(&session, id))
+        .await
+        .map_err(|_| failed("discard_other_copy"))?
 }

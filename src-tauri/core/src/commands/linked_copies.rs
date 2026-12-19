@@ -317,8 +317,8 @@ fn no_folder() -> CommandError {
 /// Refuses while a record form or a saving dialog is open: an explicit Settle or
 /// apply doesn't override that (042 FR-007). Nothing is applied or lost; the
 /// person retries once the form is closed.
-fn refuse_form(open: &OpenDatabase) -> Result<(), CommandError> {
-    if open.exchange.record_form_open {
+fn refuse_form(session: &Session, id: SessionId) -> Result<(), CommandError> {
+    if session.record_form_open(id) {
         return Err(CommandError::new(
             "OPERATION_IN_PROGRESS",
             "Close the form you are editing first, then try again. Nothing has been changed.",
@@ -629,11 +629,11 @@ fn watch_of(
 
 /// Reads, applies what needs no decision, asks about what does, and writes
 /// (042 data-model.md "State transitions of the cycle"). `form_open` defers the
-/// apply, never the write.
+/// apply, never the write; it is asked again just before the apply.
 fn step(
     conn: &Connection,
     folder: &Path,
-    form_open: bool,
+    form_open: &dyn Fn() -> bool,
     at: String,
     canceled: &dyn Fn() -> bool,
 ) -> Result<Step, CommandError> {
@@ -653,10 +653,8 @@ fn step(
     if canceled() {
         return Err(stopped());
     }
-    if form_open {
-        step.result = Cycle::Deferred;
-        write_out(conn, folder, &mut step)?;
-        return Ok(step);
+    if form_open() {
+        return defer(conn, folder, step);
     }
     let conflicts: Vec<Conflict> = comparison
         .changes
@@ -675,6 +673,9 @@ fn step(
         write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
+    if form_open() {
+        return defer(conn, folder, step);
+    }
     link::apply(conn, folder, &BTreeMap::new())?;
     if !comparison.changes.is_empty() {
         let all: Vec<&Change> = comparison.changes.iter().collect();
@@ -682,6 +683,13 @@ fn step(
         step.applied = true;
         step.result = Cycle::Applied;
     }
+    write_out(conn, folder, &mut step)?;
+    Ok(step)
+}
+
+/// Ends a step with the apply left for later: only this copy's changes go out.
+fn defer(conn: &Connection, folder: &Path, mut step: Step) -> Result<Step, CommandError> {
+    step.result = Cycle::Deferred;
     write_out(conn, folder, &mut step)?;
     Ok(step)
 }
@@ -876,11 +884,12 @@ pub mod ops {
         let at = now_text(session);
         let names = listing(&folder, &copy);
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
-        // Read under the session's lock, so no form opens before the apply (042 FR-007).
         let found = session.write_open(id, |open| {
-            let form_open = open.exchange.record_form_open;
+            // A comparison's rows are on the screen, as a form is (042 FR-007).
+            let comparing = open.exchange.compare.is_some();
+            let form_open = || comparing || session.record_form_open(id);
             link::watching(watch, || {
-                step(&open.conn, &folder, form_open, at, &|| guard.is_canceled())
+                step(&open.conn, &folder, &form_open, at, &|| guard.is_canceled())
             })
         });
         let found = match found {
@@ -1038,7 +1047,7 @@ pub mod ops {
         let at = now_text(session);
         let names = listing(&folder, &copy);
         let found = exchanging(session, id, |open, guard| {
-            refuse_form(open)?;
+            refuse_form(session, id)?;
             let conn = &open.conn;
             let names = copy_names(conn)?;
             let comparison = link::compare(conn, &folder)?;
@@ -1068,6 +1077,8 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
+            // Again, for one opened while the folder was read.
+            refuse_form(session, id)?;
             link::apply(conn, &folder, &all)?;
             let taken = |c: &&Change| match c.status {
                 Status::Change => all.get(&c.key) != Some(&Choice::Mine),
@@ -1131,13 +1142,9 @@ pub mod ops {
         id: SessionId,
         open: bool,
     ) -> R<Option<Outcome>> {
-        let was = session
-            .inspect_mut(id, |o| Ok(std::mem::replace(&mut o.exchange.record_form_open, open)))?;
+        let was = session.set_record_form_open(id, open)?;
         if was && !open {
-            let linked = session.inspect(id, |o| Ok(link::own_copy(&o.conn)?.is_some()))?;
-            if linked {
-                return run(session, id, Why::Now).map(Some);
-            }
+            return catch_up(session, id);
         }
         Ok(None)
     }
@@ -1281,9 +1288,7 @@ pub mod ops {
             link::unlink(&open.conn, &folder)
         })?;
         let path = session.inspect_mut(id, |open| {
-            // The page's open form is still open after an unlink (042 FR-007).
-            let record_form_open = open.exchange.record_form_open;
-            open.exchange = ExchangeState { record_form_open, ..ExchangeState::default() };
+            open.exchange = ExchangeState::default();
             Ok(open.path.clone())
         })?;
         machine.clear_exchange_folder(&path);
@@ -1437,11 +1442,7 @@ pub mod ops {
                 return Err(stopped());
             }
             let other = held.conn.as_ref().expect("a held comparison has its connection");
-            held.rows = link::compare_open(&open.conn, other)?
-                .changes
-                .iter()
-                .map(|change| conflict_of(change, &BTreeMap::new(), true))
-                .collect();
+            held.rows = compared_rows(&open.conn, other)?;
             let shown = held.rows.clone();
             open.exchange.compare = Some(held);
             Ok(shown)
@@ -1457,7 +1458,7 @@ pub mod ops {
         choices: BTreeMap<String, Choice>,
     ) -> R<OtherApplied> {
         // Before the comparison is looked at, and again where it is applied.
-        session.inspect(id, refuse_form)?;
+        refuse_form(session, id)?;
         let locks = session.lock_generation();
         let mut held = session.inspect_mut(id, |open| {
             let held = open.exchange.compare.as_mut().ok_or_else(|| {
@@ -1472,7 +1473,20 @@ pub mod ops {
         let conn =
             std::rc::Rc::new(held.conn.take().expect("a held comparison has its connection"));
         let applied = exchanging(session, id, |open, _| {
-            refuse_form(open)?;
+            // A row that is new, or whose values changed, is listed again.
+            let now = compared_rows(&open.conn, &conn)?;
+            let stale = now.iter().any(|row| {
+                !held.rows.iter().any(|listed| {
+                    (&listed.key, &listed.mine, &listed.theirs)
+                        == (&row.key, &row.mine, &row.theirs)
+                })
+            });
+            if stale {
+                let err = rows_changed(&now);
+                held.rows = now;
+                return Err(err);
+            }
+            refuse_form(session, id)?;
             link::apply_open(&open.conn, &conn, &choices)
         });
         held.conn = std::rc::Rc::try_unwrap(conn).ok();
@@ -1481,6 +1495,8 @@ pub mod ops {
                 // Taken: the scratch copy has nothing more to say.
                 drop(held);
                 session.events().emit("collection:changed", json!({}));
+                // The apply stands whatever the cycle after it finds.
+                let _ = catch_up(session, id);
                 Ok(OtherApplied {
                     applied: choices.values().filter(|c| **c == Choice::Theirs).count(),
                 })
@@ -1495,6 +1511,10 @@ pub mod ops {
                     });
                 } else {
                     drop(held);
+                    let _ = session.inspect_mut(id, |open| {
+                        open.exchange.folder_names = None;
+                        Ok(())
+                    });
                     session.events().emit("compare:ended", json!({ "reason": "locked" }));
                 }
                 Err(err)
@@ -1502,12 +1522,43 @@ pub mod ops {
         }
     }
 
-    /// Ends the comparison: the scratch copy is securely deleted.
+    /// Ends the comparison: the scratch copy is securely deleted, and what
+    /// waited on it is applied.
     pub fn discard_other_copy(session: &Session, id: SessionId) -> R<()> {
-        session.inspect_mut(id, |open| {
-            open.exchange.compare = None;
-            Ok(())
-        })
+        let held = session.inspect_mut(id, |open| Ok(open.exchange.compare.take()))?;
+        if held.is_some() {
+            drop(held);
+            let _ = catch_up(session, id);
+        }
+        Ok(())
+    }
+
+    /// The cycle that runs once what held incoming changes back has gone (042
+    /// FR-007). None for a collection that isn't linked.
+    fn catch_up(session: &Session, id: SessionId) -> R<Option<Outcome>> {
+        let linked = session.inspect(id, |o| Ok(link::own_copy(&o.conn)?.is_some()))?;
+        linked.then(|| run(session, id, Why::Now)).transpose()
+    }
+
+    /// What `other` holds that differs from `conn`, as rows to choose on.
+    fn compared_rows(conn: &Connection, other: &Connection) -> R<Vec<Conflict>> {
+        Ok(link::compare_open(conn, other)?
+            .changes
+            .iter()
+            .map(|change| conflict_of(change, &BTreeMap::new(), true))
+            .collect())
+    }
+
+    /// The refusal of choices made on rows that are out of date, with the rows
+    /// as they are now.
+    fn rows_changed(rows: &[Conflict]) -> CommandError {
+        CommandError {
+            details: Some(Box::new(json!({ "rows": rows }))),
+            ..CommandError::new(
+                "LINK_ROWS_CHANGED",
+                "These differences have changed. Choose again. Nothing has been taken.",
+            )
+        }
     }
 
     /// `set_exchange_folder` for the folder `choose_exchange_folder` held under
@@ -1813,6 +1864,6 @@ mod tests {
         let other = dir.path().join("Theirs.hoplodex");
         link::make_copy(&conn, &machine, &passphrase, &other, &folder, "A", "B").unwrap();
 
-        assert!(step(&conn, &folder, false, String::new(), &|| true).is_err());
+        assert!(step(&conn, &folder, &|| false, String::new(), &|| true).is_err());
     }
 }

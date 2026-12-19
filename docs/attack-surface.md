@@ -116,7 +116,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 - **Ask:**
   - The linked-copies commands (042, all scoped except `move_linked_copy_here`): do they take only `token`s from the `choose_*` picks,
     enums (`Answer`, `Choice`) and ids, never a path; does a `choices` map have to name every row `ExchangeState` holds
-    (`expand`, `apply_other_copy`); do `link:status`, `collection:changed` and `compare:ended` carry only a status, a count and a reason?
+    (`expand`, `apply_other_copy`, which also refuses rows that changed since they were listed, answering with the rows as they are);
+    do `link:status`, `collection:changed` and `compare:ended` carry only a status, a count and a reason?
   - Do the three command lists (`generate_handler!`, `COMMANDS`, the capabilities) agree,
     and does every `allow-<command>` belong only to the `main` web view, never the PDF surface?
     Of Tauri's own permissions, does the capability grant only `core:event:allow-listen` and `core:event:allow-unlisten`

@@ -314,6 +314,10 @@ pub struct SessionInner {
     /// Read without the mutex, by work running outside it (008 research.md
     /// §1, §11); the accessors still compare under the mutex.
     current: AtomicU64,
+    /// The [`SessionId`] in which the page has a record form open (042 FR-007),
+    /// or 0. Outside the mutex, which a cycle holds while it reads, so that a
+    /// form opened meanwhile is known before anything is applied.
+    form_open: AtomicU64,
     events: Arc<dyn SessionEvents>,
     /// Where `open_document` puts decrypted copies, deleted at every close
     /// (003 FR-022). `None` where nothing makes them.
@@ -504,6 +508,7 @@ impl Session {
         Self(Arc::new(SessionInner {
             open: Mutex::new(None),
             current: AtomicU64::new(0),
+            form_open: AtomicU64::new(0),
             events,
             opened_documents_dir,
             web_view_folders: Vec::new(),
@@ -619,10 +624,36 @@ type Held = (
 );
 
 fn take_held(open: &mut OpenDatabase) -> Held {
-    (open.restore_sources.take_all(), open.exchange.compare.take())
+    let compare = open.exchange.compare.take();
+    // What waited on the comparison is read at the next listing.
+    if compare.is_some() {
+        open.exchange.folder_names = None;
+    }
+    (open.restore_sources.take_all(), compare)
 }
 
 impl SessionInner {
+    /// Notes whether a record form is open in the session `id` (042 FR-007).
+    /// Returns whether one was noted before.
+    pub(crate) fn set_record_form_open(
+        &self,
+        id: SessionId,
+        open: bool,
+    ) -> Result<bool, CommandError> {
+        if self.current_id() != id {
+            return Err(CommandError::database_closed());
+        }
+        Ok(if open {
+            self.form_open.swap(id.get(), Ordering::SeqCst) == id.get()
+        } else {
+            self.form_open.compare_exchange(id.get(), 0, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+        })
+    }
+
+    pub(crate) fn record_form_open(&self, id: SessionId) -> bool {
+        self.form_open.load(Ordering::SeqCst) == id.get()
+    }
+
     /// What this run may reach (011 research.md §5).
     pub fn reach(&self) -> &Arc<Reach> {
         &self.reach
