@@ -15,6 +15,8 @@ import { databaseNameOf } from "./paths";
 import { RecentDatabaseRow } from "./RecentDatabaseRow";
 import { CatalogPlate } from "./plate/CatalogPlate";
 import { RestoreBackupDialog } from "./RestoreBackupDialog";
+import { MoveHereDialog } from "../linked-copies/MoveHereDialog";
+import { moveLinkedCopyHere } from "../linked-copies/linkedCopiesService";
 import type { ChooserRow, OpenElsewhere } from "./RecentDatabaseRow";
 import type {
   ChooserNotice,
@@ -179,6 +181,8 @@ function noticeText(notice: ChooserNotice): string | null {
       return notice.reason === "idle" && notice.idleMinutes
         ? `HoploDex locked ${name} after ${notice.idleMinutes} ${notice.idleMinutes === 1 ? "minute" : "minutes"} without use.`
         : `HoploDex locked ${name}.`;
+    case "changesNotSent":
+      return `${name} was closed, but some changes were not sent to the exchange folder. They are kept.`;
     case "takenOver":
       return `${name} was taken over on another computer, so HoploDex stopped saving to it here and closed it.`;
     case "rebuildFailed":
@@ -225,7 +229,9 @@ function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] 
 type Failure =
   | { path: string; kind: "message"; message: string; restore: boolean }
   | { path: string; kind: "notFound" }
-  | { path: string; kind: "elsewhere"; elsewhere: OpenElsewhere };
+  | { path: string; kind: "elsewhere"; elsewhere: OpenElsewhere }
+  /** A linked copy that belongs to another computer (042 FR-014). */
+  | { path: string; kind: "linkedElsewhere" };
 
 /** A database that waits to be upgraded, from `UPGRADE_NEEDED`, while the row
  * is busy (009 contracts/ui.md §1-§3). */
@@ -266,6 +272,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
   /** Numbers the notices, including those that come later. */
   const noticeCount = useRef(0);
   const [restoring, setRestoring] = useState<ChooserRow | null>(null);
+  const [moving, setMoving] = useState<ChooserRow | null>(null);
   const [creating, setCreating] = useState(false);
   const [announcement, setAnnouncement] = useState("");
   /** Rows whose saved passphrase no longer opens them, which ask for it. */
@@ -345,6 +352,8 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
     if (error instanceof CommandFailure && error.code === "DATABASE_NOT_FOUND") {
       markUnavailable(row.path);
       setFailure({ path: row.path, kind: "notFound" });
+    } else if (error instanceof CommandFailure && error.code === "DATABASE_LINKED_ELSEWHERE") {
+      setFailure({ path: row.path, kind: "linkedElsewhere" });
     } else if (error instanceof CommandFailure && error.code === "DATABASE_OPEN_ELSEWHERE") {
       const details = error.details ?? {};
       setFailure({
@@ -682,6 +691,8 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
                                 : undefined
                           }
                           elsewhere={failed?.kind === "elsewhere" ? failed.elsewhere : undefined}
+                          linkedElsewhere={failed?.kind === "linkedElsewhere"}
+                          onMoveHere={() => setMoving(row)}
                           savedFailed={savedFailed.has(row.path)}
                           keyringAvailable={state.keyringAvailable}
                           onSelect={() => select(row.path)}
@@ -734,6 +745,33 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
                   flatpak={state.flatpak}
                   onCreate={session.createDatabase}
                 />
+                {moving && (
+                  <MoveHereDialog
+                    open
+                    name={moving.name}
+                    onOpenChange={(open) => !open && setMoving(null)}
+                    onMove={async () => {
+                      // The passphrase is asked in the native window; the open that
+                      // follows asks again (042 Clarification 11).
+                      try {
+                        await moveLinkedCopyHere(moving.path);
+                      } catch (error) {
+                        if (!(
+                          error instanceof CommandFailure && error.code === "PASSPHRASE_CANCELED"
+                        ))
+                          setFailure({
+                            path: moving.path,
+                            kind: "message",
+                            message: openFailureText(moving.name, error),
+                            restore: false,
+                          });
+                        return;
+                      }
+                      setFailure(null);
+                      void openRow(moving);
+                    }}
+                  />
+                )}
                 {restoring && (
                   <RestoreBackupDialog
                     open

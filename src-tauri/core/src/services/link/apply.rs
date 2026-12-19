@@ -48,9 +48,26 @@ fn here(conn: &Connection, kind: &str, uid: &str) -> Result<i64> {
     values::id_of(conn, kind, uid)?.ok_or_else(internal)
 }
 
-/// Says which thing a save refused was for.
-fn named<T>(result: Result<T>, conn: &Connection, kind: &str, uid: &str) -> Result<T> {
+/// Says which thing a save refused was for, with the keys of the items it was
+/// for in the error's details (042 Clarification 2), so a screen can ask about
+/// them like a conflict.
+fn named_keys<T>(
+    result: Result<T>,
+    conn: &Connection,
+    kind: &str,
+    uid: &str,
+    keys: &[String],
+) -> Result<T> {
     result.map_err(|mut err| {
+        if !keys.is_empty() {
+            let mut details = match err.details.take().map(|d| *d) {
+                Some(Value::Object(map)) => map,
+                _ => Map::new(),
+            };
+            details.insert("key".into(), keys[0].clone().into());
+            details.insert("keys".into(), keys.to_vec().into());
+            err.details = Some(Box::new(Value::Object(details)));
+        }
         let column = if is_record(kind) { "make || ' ' || model" } else { "name" };
         let name = match values::table(kind) {
             "photos" | "document_attachments" => None,
@@ -399,7 +416,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             "policy" => insurance::ops::delete_policy(conn, id, true, Some(&unschedule)).map(drop),
             _ => locations::delete_storage_location(conn, id, None).map(drop),
         };
-        named(result, conn, &item.kind, &item.uid)?;
+        named_keys(result, conn, &item.kind, &item.uid, &[item.key()])?;
         Ok(true)
     };
     for item in acts(Act::Delete) {
@@ -462,7 +479,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                             }),
                             _ => add_record(conn, source, kind, uid),
                         };
-                        named(result, source, kind, uid)
+                        named_keys(result, source, kind, uid, &[item.key()])
                     }
                     None => {
                         let result = match kind {
@@ -470,7 +487,8 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                             "policy" => change_policy(conn, sources, uid, saved),
                             _ => change_record(conn, sources, kind, uid, saved),
                         };
-                        named(result, conn, kind, uid)
+                        let keys: Vec<String> = saved.iter().map(|i| i.key()).collect();
+                        named_keys(result, conn, kind, uid, &keys)
                     }
                 });
                 if let Err(err) = result {
@@ -502,7 +520,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                 continue;
             }
             let result = mount(conn, source, &item.kind, &item.uid, off);
-            named(result, conn, &item.kind, &item.uid)?;
+            named_keys(result, conn, &item.kind, &item.uid, &[item.key()])?;
         }
     }
     let mut photographed = BTreeSet::new();
@@ -511,7 +529,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
         let owner = owner_of(source, &item.kind, &item.uid)?;
         let result = attach(conn, source, &item.kind, &item.uid);
         if let Some((kind, uid)) = owner {
-            named(result, conn, &kind, &uid)?;
+            named_keys(result, conn, &kind, &uid, &[item.key()])?;
             if item.kind == "photo" {
                 photographed.insert((kind, uid));
             }

@@ -66,11 +66,20 @@ fn is_busy(err: &io::Error) -> bool {
 /// file with more than one hard link, is just unlinked: overwriting would
 /// write through to the target, or destroy the other name's contents.
 pub fn secure_delete_file(path: &Path) -> io::Result<()> {
+    secure_delete_file_telling(path, &mut |_, _| {})
+}
+
+/// [`secure_delete_file`], saying how far the overwrite is.
+pub fn secure_delete_file_telling(
+    path: &Path,
+    progress: &mut dyn FnMut(u64, u64),
+) -> io::Result<()> {
     let mut tries = 0;
     loop {
         match open_for_wipe(path) {
             Ok(Some(file)) => {
-                let _ = overwrite_with_zeros(&file, &mut WipeControl::default());
+                let control = &mut WipeControl { progress: Some(progress), cancel: None };
+                let _ = overwrite_with_zeros(&file, control);
                 break;
             }
             Ok(None) => break,

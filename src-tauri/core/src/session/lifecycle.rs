@@ -5,6 +5,7 @@
 use std::ffi::CStr;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
@@ -124,7 +125,28 @@ pub fn open_then(
             let database_id = open.database_id.clone();
             session.install(open);
             on_opened(&database_id);
-            honor_locks(session, machine, locks, id, None)
+            honor_locks(session, machine, locks, id, None)?;
+            // A comparison copy a stopped process left is deleted (042 FR-025);
+            // what other copies wrote is read in the background (042 FR-004).
+            if let Some(dir) = path.parent() {
+                crate::commands::linked_copies::sweep_compare_scratch(dir, &database_id);
+            }
+            // An unlinked collection has nothing to read, so it gets no thread:
+            // one still querying the database at process exit crashed it.
+            let linked = session
+                .inspect(id, |open| Ok(crate::services::link::own_copy(&open.conn)?.is_some()))
+                .unwrap_or(false);
+            if linked {
+                let worker = session.clone();
+                session.spawn_tracked(move || {
+                    let _ = crate::commands::linked_copies::ops::run(
+                        &worker,
+                        id,
+                        crate::commands::linked_copies::Why::Open,
+                    );
+                });
+            }
+            Ok(())
         }
         db::Opened::UpgradeDue { conn, steps_due, marker_seen } => Err(upgrade::wait_for_answer(
             session,
@@ -252,6 +274,8 @@ pub(crate) fn prepare(
         &open.database_id,
         &backups::resolve_folder(path, location),
     );
+    // Kept by the entry only for the same database (042 data-model.md).
+    open.exchange.folder = machine.recent_entry(path).and_then(|entry| entry.exchange_folder);
     Ok(open)
 }
 
@@ -350,18 +374,61 @@ fn close_after(
     if let Some(stopped) = &stopped {
         session.operations().wait_ended(stopped, IMMEDIATE_WAIT);
     }
+    // The preview is off the screen and out of memory before the close is
+    // announced, and the close is announced before anything slow (007 FR-014,
+    // research.md §20). A file that was taken over is closed as that instead.
+    let leaving =
+        session.hold_for_close().as_mut().filter(|open| open.session_id == id).map(|open| {
+            let preview = open.end_preview();
+            let replaced = !open.storage_lost
+                && open.fingerprint.check(&open.path) == FingerprintCheck::Replaced;
+            (preview, open.path.clone(), open.lock_settings.idle_minutes, replaced)
+        });
+    if let Some((preview, path, idle_minutes, replaced)) = leaving {
+        drop(preview);
+        if !replaced {
+            let events = session.events();
+            if is_lock(reason) {
+                events.notice(ChooserNotice::Closed {
+                    reason,
+                    database_path: path.to_string_lossy().into_owned(),
+                    idle_minutes: (reason == CloseReason::Idle).then_some(idle_minutes),
+                });
+                // An immediate close that stopped it too says so itself.
+                let reported = session
+                    .closing()
+                    .immediate
+                    .as_ref()
+                    .is_some_and(|close| close.stopped.is_some());
+                if let Some(check) =
+                    stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
+                    && !reported
+                {
+                    events.notice(stopped_notice(&path, &check));
+                }
+            }
+            events.emit("session:closing", json!({ "reason": reason, "sessionId": id }));
+        }
+    }
+    // 042 FR-011: this copy's changes go to the exchange folder while the
+    // connection is open. Sleep and shutdown do no slow work.
+    if !matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
+        crate::commands::linked_copies::ops::send_at_close(session, id);
+    }
     let Some(mut open) = session.take(id) else {
         finish_closing(session);
         return Err(CommandError::database_closed());
     };
     let session_id = open.session_id;
+    // A comparison's scratch copy is deleted before anything else of the close
+    // (042 FR-025).
+    open.exchange.compare = None;
     if matches!(reason, CloseReason::LockedByUser | CloseReason::Idle | CloseReason::ScreenLocked) {
         session.keep_restore_notes(&open);
     }
     // Unsaved input was kept by a lock, or dealt with by the user.
     open.staged_draft = None;
-    // The preview is off the screen and out of memory before the close is
-    // announced, however long the backup takes (007 FR-014, research.md §20).
+    // Nor does a preview opened while the changes were sent outlast this.
     drop(open.end_preview());
     // Backups open to restore records from go with it, not after its backup
     // (031 FR-029).
@@ -377,23 +444,6 @@ fn close_after(
         return Ok(CloseOutcome::backup(BackupOutcome::NotAttempted));
     }
     let events = session.events();
-    if is_lock(reason) {
-        events.notice(ChooserNotice::Closed {
-            reason,
-            database_path: open.path.to_string_lossy().into_owned(),
-            idle_minutes: (reason == CloseReason::Idle).then_some(open.lock_settings.idle_minutes),
-        });
-        // An immediate close that stopped it too says so itself.
-        let reported =
-            session.closing().immediate.as_ref().is_some_and(|close| close.stopped.is_some());
-        if let Some(check) =
-            stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
-            && !reported
-        {
-            events.notice(stopped_notice(&open.path, &check));
-        }
-    }
-    events.emit("session:closing", json!({ "reason": reason, "sessionId": session_id }));
 
     // A sleep or a shutdown never starts a rebuild.
     let (rebuilt, unwanted) = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
@@ -632,9 +682,15 @@ pub fn close_immediate(session: &Session, machine: &MachineSettings, reason: Clo
 /// reaches the database. Returns whether there was anything to close.
 pub fn begin_immediate(session: &Session, reason: CloseReason) -> bool {
     log::debug!("closing at once: {reason:?}");
-    let stopped = session.operations().stop();
-    let (path, session_id, lock_announced) = {
+    let (path, session_id, lock_announced, stopped) = {
         let mut closing = session.closing();
+        // Under this lock, so an operation registered after the stop finds the
+        // immediate close set below.
+        let stopped = session.operations().stop();
+        if let Some(send) = &closing.send {
+            send.canceled.store(true, Ordering::SeqCst);
+            send.interrupt.interrupt();
+        }
         if closing.immediate.is_some() {
             return true;
         }
@@ -650,7 +706,7 @@ pub fn begin_immediate(session: &Session, reason: CloseReason) -> bool {
             stopped: stopped.clone(),
             completing: false,
         });
-        (path, session_id, lock_announced)
+        (path, session_id, lock_announced, stopped)
     };
     session.set_last_closed(&path);
     // Before `session:closed`, which is when the frontend drops the
@@ -758,7 +814,11 @@ fn report_stopped(session: &Session) -> bool {
     if !session.operations().wait_ended(&stopped, IMMEDIATE_WAIT) {
         log::warn!("the stopped {} is still unwinding", stopped.kind().as_str());
     }
-    session.events().notice(stopped_notice(&path, &stopped));
+    // A stopped exchange is waited for but not reported: its changes stay
+    // waiting.
+    if stopped.kind() != OperationKind::Exchange {
+        session.events().notice(stopped_notice(&path, &stopped));
+    }
     true
 }
 
@@ -869,10 +929,23 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     wait_export_removed(session);
 }
 
+/// One tick of the linked copies' timers (042 research.md §3): the quiet
+/// stretch after a save and a new file in the exchange folder. Returns the
+/// cycle it ran, if any.
+pub fn exchange_tick(
+    session: &Session,
+    _machine: &MachineSettings,
+) -> Option<crate::commands::linked_copies::Outcome> {
+    crate::commands::linked_copies::ops::tick(session)
+}
+
 /// One tick of the idle lock (003 FR-034, research.md §15): locks once the idle
 /// duration has passed since the last input. Returns whether it locked.
 pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
-    let running = session.operations().is_running();
+    // An exchange of changes is no reason to hold off the lock (042): a lock
+    // stops it.
+    let running =
+        session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }

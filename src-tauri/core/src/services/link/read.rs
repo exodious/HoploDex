@@ -135,19 +135,27 @@ pub fn open_database(
         Err(OpenError::Internal(err)) => return unopened(err).map(Err),
         Err(_) => return Ok(Err(RefusalReason::Damaged)),
     };
-    let due = match upgrade::steps_due(&conn, path) {
+    Ok(upgrade_copy(&conn, path)?.map(|()| conn))
+}
+
+/// Brings a checked scratch copy in an older layout up to this build's.
+pub fn upgrade_copy(
+    conn: &Connection,
+    path: &Path,
+) -> Result<std::result::Result<(), RefusalReason>> {
+    let due = match upgrade::steps_due(conn, path) {
         Ok(due) => due,
         Err(err) => return unopened(err).map(Err),
     };
     if !due.is_empty()
-        && let Err(err) = upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {})
+        && let Err(err) = upgrade::upgrade(conn, &upgrade::build_steps(path), None, &mut |_, _| {})
     {
         return match err.into_sqlite() {
             Ok(err) => unopened(err).map(Err),
             Err(_) => Ok(Err(RefusalReason::Damaged)),
         };
     }
-    Ok(Ok(conn))
+    Ok(Ok(()))
 }
 
 /// A raw database key as SQLCipher takes it.
@@ -671,20 +679,35 @@ fn read_once(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
     };
 
     let mut all = Vec::new();
-    let scanned = folder::scan(folder, |found| {
+    let applied: BTreeMap<String, u64> = state::applied(conn)?
+        .into_iter()
+        .filter(|(copy, _)| *copy != me.copy)
+        .map(|(copy, (number, _))| (copy, number))
+        .collect();
+    let rules = folder::Rules {
+        known: &|writer| writer == me.copy || known.contains_key(writer),
+        applied: Some(&applied),
+        knowledge: known.len() + notices.len(),
+        purpose: folder::Purpose::Reading,
+    };
+    let scanned = folder::scan_with(folder, &rules, |found| {
         if found.header.link != me.link && found.named_truly {
             return Err(RefusalReason::OtherLink);
         }
         // Another copy is using this one's name or keys (041 FR-039).
         if found.writer == me.copy {
-            reader.left_out |= !vouched(me, &known, &notices, &checked, found);
-            return Ok(false);
+            let left_out = !vouched(me, &known, &notices, &checked, found);
+            return Ok(folder::Kept::Remembered { left_out });
         }
         vouched(me, &known, &notices, &checked, found)
-            .then_some(true)
+            .then_some(folder::Kept::Yes)
             .ok_or(RefusalReason::Signature)
     })?;
-    for scanned in scanned {
+    reader.left_out |= scanned.left_out;
+    if scanned.over {
+        reader.reading.problems.push(Problem::TooMany);
+    }
+    for scanned in scanned.files {
         match scanned {
             Err(refused) => reader.reading.refused.push(refused),
             Ok(found) => all.push(found),

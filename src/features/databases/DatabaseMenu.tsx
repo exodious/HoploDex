@@ -1,6 +1,7 @@
 import { useContext, useEffect, useState } from "react";
 import { Button, Icon, LOCK_SHORTCUT, Menu, MenuItem, MenuSeparator } from "../../components";
 import { CollectionContext } from "../app/collectionStore";
+import { useNavigation } from "../app/navigation";
 import { useSession } from "../session/sessionStore";
 import { ChangePassphraseDialog } from "./ChangePassphraseDialog";
 import { DatabaseGuide } from "./DatabaseGuide";
@@ -19,6 +20,7 @@ import "./databases.css";
 export function DatabaseMenu() {
   const collection = useContext(CollectionContext);
   const session = useSession();
+  const navigation = useNavigation();
   const [dialog, setDialog] = useState<
     "settings" | "passphrase" | "restore" | "restoreRecords" | "guide" | null
   >(null);
@@ -65,6 +67,7 @@ export function DatabaseMenu() {
         <MenuItem onSelect={() => setDialog("restoreRecords")}>
           Restore records from a backup…
         </MenuItem>
+        <MenuItem onSelect={() => navigation.openDialog("linkedCopies")}>Linked copies…</MenuItem>
         <MenuSeparator />
         <MenuItem onSelect={() => setDialog("guide")}>About databases and security</MenuItem>
         <MenuItem onSelect={() => session.showAbout()}>About HoploDex</MenuItem>

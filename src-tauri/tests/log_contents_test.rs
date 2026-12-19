@@ -19,6 +19,8 @@ use hoplodex_lib::commands::firearms::ops as firearm_ops;
 use hoplodex_lib::commands::import_export::ops as import_export_ops;
 use hoplodex_lib::commands::import_export::{ExportRecords, ImportSessionStore};
 use hoplodex_lib::commands::insurance::ops as insurance_ops;
+use hoplodex_lib::commands::linked_copies::ops as linked_ops;
+use hoplodex_lib::commands::linked_copies::{MakeLinkedCopy, Why};
 use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::db::upgrade::{self, UpgradeError};
@@ -294,6 +296,126 @@ fn a_changes_database_that_fails_logs_no_sqlite_message() {
     let _scope = upgrade::testing::scope(&data)
         .extra_steps(&[("9999_test_bad", "INSERT INTO planted_table VALUES (1)")]);
     link::write(&conn, &exchange).unwrap_err();
+}
+
+/// What the linked-copies exchange plants: a copy's name, the exchange
+/// folder's name, a record's name, a deleted record's name.
+const EXCHANGE_PLANTED: [&str; 4] =
+    ["COPYNAME-PLANTED", "EXCHANGE-FOLDER-PLANTED", "LABEL-PLANTED", "DELETED-PLANTED"];
+
+/// 013 FR-016, 042 FR-011, SC-008: a cycle that applies and a close that cannot
+/// send log fixed text and codes only: no copy's name, no folder, no record's
+/// name (the summary's labels) and no count.
+#[test]
+fn the_exchange_cycle_logs_no_names_folders_or_counts() {
+    let Some(root) = std::env::var_os(CHILD) else {
+        let (_dir, root, stderr) =
+            in_a_child_with_stderr("the_exchange_cycle_logs_no_names_folders_or_counts", true);
+        let text = log_text(&root.join("cache").join(file::FOLDER));
+        for output in [&text, &stderr] {
+            for planted in EXCHANGE_PLANTED {
+                assert!(!output.contains(planted), "{planted} reached the log:\n{output}");
+                assert!(!output.contains(&planted.to_lowercase()), "{planted}:\n{output}");
+            }
+        }
+        // Not vacuous: the cycle and the failed send said something.
+        assert!(
+            text.contains("[DEBUG] exchanging changes"),
+            "the cycle is not in the log:\n{text}"
+        );
+        assert!(!text.contains("applied 1") && !text.contains("1 change"), "{text}");
+        return;
+    };
+    let root = PathBuf::from(root);
+    logging::init_with(Some(root.join("home")), Some("debug".into()));
+    let config = root.join("config");
+    fs::create_dir_all(&config).unwrap();
+    let machine = MachineSettings::load(&config).unwrap();
+    logging::start(Some(root.join("cache").join(file::FOLDER)), machine.troubleshooting_log());
+    let clock = support::ManualClock::at("2026-12-17T09:00:00Z");
+    let (session, _events) =
+        support::test_session_at(&root.join("cache/opened-documents"), clock.clone());
+    let [data, copy, exchange] = ["data", "copy", "EXCHANGE-FOLDER-PLANTED"].map(|name| {
+        let folder = root.join(name);
+        fs::create_dir_all(&folder).unwrap();
+        folder
+    });
+    let path = data.join("Mine.hoplodex");
+    lifecycle::create(&session, &machine, &path, &support::passphrase()).unwrap();
+    let id = session.current_id();
+    session
+        .write(id, |conn| {
+            support::answer_photo_storage(conn);
+            Ok(())
+        })
+        .unwrap();
+    linked_ops::set_exchange_folder(&session, &machine, id, &exchange).unwrap();
+    linked_ops::make_linked_copy(
+        &session,
+        &machine,
+        id,
+        &support::passphrase(),
+        MakeLinkedCopy {
+            this_name: Some("COPYNAME-PLANTED".into()),
+            name: "COPYNAME-PLANTED two".into(),
+            destination: copy.join("Mine.hoplodex"),
+        },
+    )
+    .unwrap();
+
+    // The other copy, on another computer, adds and deletes a record.
+    let other = MachineIdentity { id: "2".repeat(32), display_name: "Other".into() };
+    let theirs =
+        db::open_database(&copy.join("Mine.hoplodex"), &support::passphrase(), &other, false)
+            .unwrap()
+            .expect_ready();
+    firearm_ops::create_firearm(
+        &theirs,
+        &support::firearm("Colt", "LABEL-PLANTED", "L1"),
+        false,
+        None,
+    )
+    .unwrap();
+    let doomed = firearm_ops::create_firearm(
+        &theirs,
+        &support::firearm("Colt", "DELETED-PLANTED", "L2"),
+        false,
+        None,
+    )
+    .unwrap();
+    link::write(&theirs, &exchange).unwrap();
+    linked_ops::exchange(&session, &machine, Why::Now).unwrap();
+    for notice in linked_ops::get_link_state(&session, id).unwrap().notices {
+        if notice.needs_answer {
+            linked_ops::answer_link_notice(
+                &session,
+                &machine,
+                id,
+                &notice.id,
+                link::Answer::Accept,
+            )
+            .unwrap();
+        }
+    }
+    firearm_ops::delete_firearm(&theirs, doomed.id, true).unwrap();
+    link::write(&theirs, &exchange).unwrap();
+    linked_ops::exchange(&session, &machine, Why::Now).unwrap();
+    let _ = linked_ops::take_changes_summary(&session, id).unwrap();
+
+    // A close that cannot send.
+    fs::remove_dir_all(&exchange).unwrap();
+    session
+        .write(id, |conn| {
+            firearm_ops::create_firearm(
+                conn,
+                &support::firearm("Colt", "LABEL-PLANTED", "L3"),
+                false,
+                None,
+            )
+            .map(|_| ())
+        })
+        .unwrap();
+    lifecycle::close_normal(&session, id, &machine, CloseReason::Quit).unwrap();
 }
 
 /// What the journey plants: a user name in the home folder, and text in the

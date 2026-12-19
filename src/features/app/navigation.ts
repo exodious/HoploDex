@@ -20,7 +20,7 @@ export type Route =
   | { page: "accessory"; id: number; from: RecordFrom };
 
 /** Dialogs the app shell owns, so any page can open them. */
-export type ShellDialog = "addFirearm" | "addAccessory" | "import" | "export";
+export type ShellDialog = "addFirearm" | "addAccessory" | "import" | "export" | "linkedCopies";
 
 /** Where "back" goes from the current page, and what to call it. */
 export interface BackTarget {

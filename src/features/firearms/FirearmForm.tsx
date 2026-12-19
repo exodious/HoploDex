@@ -46,6 +46,7 @@ import {
 } from "../app/collectionStore";
 import { TypeDrawing } from "../browse/TypeDrawing";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { reviewDateErrors, valueDateFor } from "../review/valueDate";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
@@ -872,6 +873,7 @@ function storedValue(field: Field, form: FormState, rules: FieldRules, disposed:
  * and footer (use inside `<Dialog bare>`). */
 export function FirearmForm({ initialValues, focusField, onSubmit, onCancel }: FirearmFormProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const disposed = initialValues?.status === "disposed";
   const target: DraftTarget = {
     formVersion: FORM_VERSION,

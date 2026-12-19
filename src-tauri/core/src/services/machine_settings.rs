@@ -65,6 +65,11 @@ pub struct RecentEntry {
     /// Resolved and cached with `database_id`, for restoring a database that
     /// no longer opens.
     pub backup_folder: Option<PathBuf>,
+    /// The folder this computer's copy of the database exchanges changes
+    /// through (042 data-model.md). Only ever set from a folder the person
+    /// picked, never in the database or a changes file.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exchange_folder: Option<PathBuf>,
     /// 003 FR-017. The passphrase itself is only ever in the keyring.
     pub passphrase_saved: bool,
     /// The file's modification time, UTC ISO-8601 to the millisecond, when
@@ -439,6 +444,13 @@ impl MachineSettings {
                         entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
                     },
                 );
+            let exchange_folder = file
+                .recent_databases
+                .iter()
+                .find(|entry| {
+                    entry.path == path && entry.database_id.as_deref() == Some(database_id)
+                })
+                .and_then(|entry| entry.exchange_folder.clone());
             file.recent_databases.retain(|entry| entry.path != path);
             file.recent_databases.insert(
                 0,
@@ -448,6 +460,7 @@ impl MachineSettings {
                     last_opened_at: Some(now_utc()),
                     database_id: Some(database_id.to_owned()),
                     backup_folder: Some(backup_folder.to_owned()),
+                    exchange_folder,
                     passphrase_saved,
                     left_modified_at: None,
                     located: false,
@@ -480,6 +493,7 @@ impl MachineSettings {
                     last_opened_at: None,
                     database_id: Some(database_id.to_owned()),
                     backup_folder: Some(backup_folder.to_owned()),
+                    exchange_folder: None,
                     passphrase_saved: false,
                     left_modified_at: None,
                     located: false,
@@ -496,6 +510,26 @@ impl MachineSettings {
         self.update(|file| {
             if let Some(entry) = file.recent_databases.iter_mut().find(|entry| entry.path == path) {
                 entry.backup_folder = Some(backup_folder.to_owned());
+            }
+        });
+    }
+
+    /// Records the folder the database at `path` exchanges changes through on
+    /// this computer (042). Nothing happens when `path` isn't in the list.
+    pub fn set_exchange_folder(&self, path: &Path, folder: &Path) {
+        self.update(|file| {
+            if let Some(entry) = file.recent_databases.iter_mut().find(|entry| entry.path == path) {
+                entry.exchange_folder = Some(folder.to_owned());
+            }
+        });
+    }
+
+    /// Forgets the exchange folder of the database at `path`, after it is
+    /// unlinked.
+    pub fn clear_exchange_folder(&self, path: &Path) {
+        self.update(|file| {
+            if let Some(entry) = file.recent_databases.iter_mut().find(|entry| entry.path == path) {
+                entry.exchange_folder = None;
             }
         });
     }

@@ -243,7 +243,7 @@ pub mod testing {
         FakeSpaceGuard(())
     }
 
-    pub(super) fn faked(dir: &Path) -> Option<u64> {
+    pub(crate) fn faked(dir: &Path) -> Option<u64> {
         FAKE_SPACE.with(|fake| fake.borrow().as_ref().and_then(|space| space(dir)))
     }
 }
