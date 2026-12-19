@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import {
   $,
+  $$,
   E2E_PASSPHRASE,
   addFirearm,
   answerChooser,
@@ -106,7 +107,7 @@ let first: string;
 let second: string;
 
 /** Ends the app and starts it as the computer with `config`. */
-async function useComputer(config: string) {
+async function switchComputer(config: string) {
   await killApp();
   process.env.HOPLODEX_E2E_CONFIG_HOME = config;
   await relaunchApp();
@@ -114,14 +115,14 @@ async function useComputer(config: string) {
 }
 
 async function openOnSecond() {
-  await useComputer(second);
+  await switchComputer(second);
   answerPassphrase(E2E_PASSPHRASE);
   await clickButton("Open…");
   await waitForCollection();
 }
 
 async function openOnFirst() {
-  await useComputer(first);
+  await switchComputer(first);
   await unlock(E2E_PASSPHRASE);
   await waitForCollection();
 }
@@ -165,7 +166,7 @@ describe("042 US2 - Changes Flow Both Ways Without Asking", () => {
     });
     await switchDatabase();
 
-    await useComputer(second);
+    await switchComputer(second);
     answerChooser(`${theirs}/Second computer.hoplodex`);
     await clickButton("Open another database file…");
     answerPassphrase(E2E_PASSPHRASE);
@@ -204,17 +205,25 @@ describe("042 US3 - Settle a Conflict", () => {
     this.timeout(180000);
     await openOnFirst();
     await setNotes("Anvil", "from the first");
+    await setNotes("Beacon", "also from the first");
     await switchDatabase();
 
     // The second computer edits before it can read the first's change.
     fs.renameSync(exchange, `${exchange}.away`);
     await openOnSecond();
     await setNotes("Anvil", "from the second");
+    await setNotes("Beacon", "only the second wrote this");
     fs.renameSync(`${exchange}.away`, exchange);
     await exchangeNow();
     await $("button=Settle…").waitForExist({ timeout: 20000 });
     await clickButton("Settle…");
     await clickButton("Take everything theirs");
+    await browser.execute(() =>
+      [...document.querySelectorAll(".hd-link-record")]
+        .find((record) => record.querySelector("h3")?.textContent?.includes("Beacon"))
+        ?.querySelector("button")
+        ?.click(),
+    );
     await clickButton("Apply choices");
     await $("h2=Settle conflicts").waitForExist({ reverse: true, timeout: 20000 });
     await openFirearm("Marigold Anvil");
@@ -223,6 +232,14 @@ describe("042 US3 - Settle a Conflict", () => {
     await switchDatabase();
 
     await openOnFirst();
+    // Only the second computer wrote this, so showing it means its settled
+    // file was read and the read at the open is done.
+    await openFirearm("Marigold Beacon");
+    await browser.waitUntil(
+      async () => (await $("main").getText()).includes("only the second wrote this"),
+      { timeout: 20000, timeoutMsg: "the second computer's settled file never showed" },
+    );
+    await back();
     await openFirearm("Marigold Anvil");
     expect(await $("main").getText()).toContain("from the first");
     expect(await $("button=Settle…").isExisting()).toBe(false);
@@ -259,7 +276,7 @@ describe("042 US7 - Compare with Another Copy When Copies No Longer Match", () =
     await clickButton("Choose file…");
     answerPassphrase(passphrase);
     await clickButton("Next");
-    await $('[role="dialog"] [role="radiogroup"]').waitForExist({ timeout: 30000 });
+    await $$('[role="dialog"] [role="radiogroup"]')[0].waitForExist({ timeout: 30000 });
     await browser.execute(() =>
       document
         .querySelectorAll<HTMLInputElement>('[role="radiogroup"] label:first-child input')
