@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Approved
+**Status**: Approved by the owner, 2026-12-19
 
 **Input**: GitHub issue #445, "Lock settings: make them a setting of this computer, with safer defaults". The issue and the owner's decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
 
@@ -96,7 +96,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 ### Edge Cases
 
 - A restore over the open database no longer needs to consider the replaced database's lock settings: the computer's settings are the same before and after it.
-- A lock that comes while a database is being opened is honoured by this computer's settings, as today.
+- A lock that comes while a database is being opened is honoured by this computer's settings, as today. A sleep during a restore stops the restore and leaves the file as it was, since the lock at sleep can't be turned off; a screen lock or Lock now during a restore still lock the restored database.
 - The idle time is kept in the file as a number of minutes; a value that is not one of the six reads as 10 and is rewritten only when the collector next chooses (009 research.md §15).
 - Turning "lock when the screen locks" on where the operating system does not report screen locks is not possible; a stored `true` there is not shown and has no effect, and takes effect if the file is used on a computer that reports them.
 - Setting the idle time while no database is open is not possible (Database settings is in an open database); the chooser does not show it (the chooser is out of scope).
@@ -118,7 +118,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 - **FR-005**: An open database MUST lock when the computer goes to sleep or wakes from a sleep that wasn't announced, as 003 FR-037 says, with no setting that stops it.
 - **FR-006**: Where the operating system reports screen locks, an open database MUST lock when the screen locks as 003 FR-038 says, unless the collector has turned that off. Where it doesn't, the choice MUST be shown as unavailable with the reason, and nothing locks at a screen lock.
 - **FR-007**: A database waiting for its upgrade, or being upgraded, when the screen locks MUST be decided by the computer's choice alone (003 FR-038; 009 research.md §5).
-- **FR-008**: A lock that comes while a database is being opened, restored or replaced MUST be honoured under the computer's settings, which the same operation can't change.
+- **FR-008**: A lock that comes while a database is being opened, restored or replaced MUST be honoured under the computer's settings, which the same operation can't change. A sleep during a restore stops the restore and leaves the file as it was (FR-005); a screen lock or Lock now during one still lock the restored database.
 
 **The settings**
 
@@ -140,7 +140,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 
 **Amended earlier text**
 
-- **FR-018**: 003 FR-013, FR-034, FR-036, FR-037, FR-038, its Key Entities and its clarification about where the settings live get an italic "Amended by spec 043" note beside them. They are not rewritten.
+- **FR-018**: 003 FR-013, FR-034, FR-037, FR-038, its Key Entities and its clarification about where the settings live get an italic "Amended by spec 043" note beside them. They are not rewritten.
 
 ### Key Entities
 
@@ -152,7 +152,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 
 For the owner's approval. Plain and short.
 
-**The notice** (title "Locking has moved"; in the chooser until dismissed):
+**The notice** (in the chooser until dismissed):
 
 > Locking is now a setting of this computer, not of each database. It locks after 10 minutes without use, at sleep, and when the screen locks where this computer reports it, for every database you open here. Locking choices stored in your databases are no longer used. To change this, open a database and choose Database settings.
 

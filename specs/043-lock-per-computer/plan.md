@@ -20,7 +20,7 @@ The lock settings leave the database for this computer's settings file. The idle
 
 **Performance Goals**: none new; the lock reads the already-loaded settings (spec SC-005)
 
-**Constraints**: the core crate is shared, so its change is the migration, the removal of the lock-column reads and writes, and the settings file's two fields with their accessors (`MachineSettings::lock`, `set_lock`) that the idle lock needs. No other core API changes. The file's two new fields are ignored by any build that doesn't know them.
+**Constraints**: the core crate is shared, so its change is the migration, the removal of the lock-column reads and writes, and the settings file's two fields with their accessors (`MachineSettings::lock_settings()`, `set_lock_settings()`) that the idle lock needs. No other core API changes. The file's two new fields are ignored by any build that doesn't know them.
 
 **Scale/Scope**: one migration, two fields in a file, one command's input, one dialog section, one notice kind; tests and docs follow
 
@@ -40,10 +40,10 @@ The lock settings leave the database for this computer's settings file. The idle
 
 | Story | E2E journey | Other E2E | Scenarios tested in Rust or Vitest |
 |-------|-------------|-----------|------------------------------------|
-| US1 | `locking.e2e.ts`: a computer with no settings locks at the default time, scaled | none | US1-1 to 5: Rust (`lock_test.rs`: defaults, sleep, screen lock, unavailable, unknown time) |
-| US2 | `locking.e2e.ts`: change the time in one database, open another | none | US2-1 to 7: Vitest (`DatabaseSettingsDialog.test.tsx`: group, list, no Off, save at once, failure) and Rust (no backup due, validation, both databases) |
-| US3 | none | none | US3-1 to 4: Rust (`machine_settings` unit and `chooser_notices` tests), Vitest (`DatabaseChooser.test.tsx`: the notice's text) |
-| US4 | none | none | US4-1 to 5: Rust (`release_upgrade_test.rs`: every stored release; `upgrade_steps_test.rs`; `database_open_test.rs`: new database has no columns; `upgrade_test.rs`: screen lock at upgrade) |
+| US1 | `locking.e2e.ts`: a computer with no settings locks at the default time, scaled | none | US1-1 to 5: Rust (`lock_per_computer_test.rs`, `machine_settings_test.rs`: defaults, sleep, screen lock, unavailable, unknown time) |
+| US2 | `locking.e2e.ts`: change the time in one database, open another | none | US2-1 to 7: Vitest (`DatabaseSettingsDialog.lock.test.tsx`: group, list, no Off, save at once, failure) and Rust (`lock_per_computer_test.rs`: no backup due, validation, both databases) |
+| US3 | none | none | US3-1 to 4: Rust (`machine_settings_test.rs`), Vitest (`DatabaseChooser.lockMoved.test.tsx`: the notice's text) |
+| US4 | none | none | US4-1 to 5: Rust (`release_upgrade_test.rs`: every stored release; `upgrade_steps_test.rs`; `lock_per_computer_test.rs`: new database has no columns; `upgrade_lock_test.rs`: screen lock at upgrade) |
 
 One E2E journey covers the stories that need the real app; the rest is cheaper below it ("Test Levels", the plan template).
 

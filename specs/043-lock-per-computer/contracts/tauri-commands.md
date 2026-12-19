@@ -17,7 +17,7 @@ Scope: the open database's session, as before (the page still names it, and the 
 
 **Output**: `CollectionSettings`, as before.
 
-**Errors**: `VALIDATION` with `fieldErrors.idleMinutes = "Choose one of the listed times."`; nothing is stored. A settings file that can't be written is logged and not reported, as for every `MachineSettings` write (the page shows the value it read back).
+**Errors**: `VALIDATION_ERROR` with `fieldErrors.idleMinutes = "Choose one of the listed times."`; nothing is stored. A settings file that can't be written is logged and not reported, as for every `MachineSettings` write (the page shows the value it read back).
 
 **Effects**: writes `machine.json` (validated values only); restarts the idle time; writes nothing to the database, so makes no backup due (FR-010).
 
