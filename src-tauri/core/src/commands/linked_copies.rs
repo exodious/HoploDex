@@ -709,8 +709,14 @@ fn write_out(conn: &Connection, folder: &Path, step: &mut Step) -> Result<(), Co
         Ok(files) => step.written = files.len(),
         // Nothing is written from part of a folder; the person is told.
         Err(err) if err.code == "LINK_TOO_MANY_FILES" => step.say_too_many(),
-        // What was applied is kept and told, whatever stopped the write.
-        Err(err) if step.applied || is_unreachable(&err) => {
+        // What was applied or found is kept and told when the folder can't take
+        // the file; after an apply, whatever stopped the write.
+        Err(err)
+            if step.applied
+                || is_unreachable(&err)
+                || err.code == "INSUFFICIENT_SPACE"
+                || err.code == "DISK_FULL" =>
+        {
             log::warn!("changes couldn't be written: {}", err.code);
             step.result = Cycle::FolderUnreachable;
         }
@@ -798,8 +804,8 @@ pub mod ops {
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
-            if found.applied || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred)
-            {
+            let read = !(found.deferred || found.unread);
+            if read {
                 state.conflicts = found.conflicts.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
@@ -825,7 +831,7 @@ pub mod ops {
                 state.last_saved_at = Some(now);
             }
             if let Some(names) = listing {
-                state.folder_names = (!found.deferred && !found.unread).then_some(names);
+                state.folder_names = read.then_some(names);
                 state.last_listed_at = Some(now);
             }
             announce(session, before, state, found.applied);

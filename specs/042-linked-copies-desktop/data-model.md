@@ -68,7 +68,7 @@ Derived, never stored: the most urgent of the states below, from the exchange st
 | 1 | `noticeWaiting` | `link::notices` with `needs_answer` |
 | 2 | `conflicts` | `conflicts` not empty |
 | 3 | `noFolder` | linked, no `exchangeFolder` |
-| 4 | `folderUnreachable` | the last cycle found `LINK_FOLDER_UNAVAILABLE` |
+| 4 | `folderUnreachable` | the last cycle couldn't read the folder, or write to it (`LINK_FOLDER_UNAVAILABLE`, or no room) |
 | 5 | `problem` | `Problem::{Mismatch, Numbering, Tampering, LeftOut}` |
 | 6 | `moveWaiting` | `held` for `WaitReason::Key` |
 | 7 | `changed` | `summary` present |

@@ -15,7 +15,9 @@ use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
-use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, Why};
+use hoplodex_lib::commands::linked_copies::{
+    Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, StripStatus, Why,
+};
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::services::disk_space;
@@ -720,6 +722,63 @@ fn an_unwritable_folder_waits_for_the_quiet_stretch() {
 
     assert_eq!(failed, Cycle::FolderUnreachable);
     assert_eq!(ran, None);
+}
+
+/// Until the guard is dropped, the exchange folder has no room left.
+fn no_room_in(folder: &Folder) -> disk_space::testing::FakeSpaceGuard {
+    let full = folder.path().to_owned();
+    disk_space::testing::fake_available_space(move |dir| (dir == full).then_some(0))
+}
+
+// 042 FR-005: a conflict found is said though this copy's file has no room, and
+// the same cycle doesn't run again at every listing.
+#[test]
+fn a_conflict_is_said_when_the_folder_has_no_room() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "FF-1");
+    let _full = no_room_in(&folder);
+    let status = || linked::get_link_state(&a.session, a.id()).unwrap().status;
+
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable);
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1));
+    assert_eq!(status(), StripStatus::Conflicts);
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    assert!(lifecycle::exchange_tick(&a.session, &a.machine).is_none());
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable, "the same when deferred");
+    assert_eq!(a.conflict_count(), 1);
+}
+
+#[test]
+fn a_full_folder_is_said_when_there_is_nothing_to_apply() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    a.add("Anvil", "FN-1");
+    let _full = no_room_in(&folder);
+
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable);
+    let status = linked::get_link_state(&a.session, a.id()).unwrap().status;
+    assert_eq!(status, StripStatus::FolderUnreachable);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conflict_is_said_when_the_folder_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "UC-1");
+    let mode = |mode| {
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    mode(0o500);
+    let ran = a.exchange(Why::Now);
+    mode(0o700);
+
+    assert_eq!(ran, Cycle::FolderUnreachable);
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1));
 }
 
 // 042 FR-013, FR-017: a refused name or folder comes back on the field *Make a
