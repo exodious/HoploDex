@@ -232,12 +232,11 @@ fn a_failing_quiet_stretch_cycle_waits_another_stretch() {
     a.add("Anvil", "QS-1");
     a.clock.advance(jiff::SignedDuration::from_secs(5 * 60));
 
-    let mut readonly = std::fs::metadata(folder.path()).unwrap().permissions();
-    let writable = readonly.clone();
-    readonly.set_readonly(true);
-    std::fs::set_permissions(folder.path(), readonly).unwrap();
+    // A folder that is gone fails the cycle on every OS; a read-only one doesn't on Windows.
+    let away = folder.path().with_extension("away");
+    std::fs::rename(folder.path(), &away).unwrap();
     tick();
-    std::fs::set_permissions(folder.path(), writable).unwrap();
+    std::fs::rename(&away, folder.path()).unwrap();
 
     let before = std::fs::read_dir(folder.path()).unwrap().count();
     tick();
