@@ -2086,6 +2086,27 @@ describe("Screenshots: About HoploDex", () => {
     await waitForChooser();
   });
 
+  // 043 FR-013: the notice that locking moved, which only a computer whose
+  // settings file an earlier version wrote gets. A new sandbox's file is made
+  // with the notice already shown, so this starts it from one without.
+  it("the notice that locking is now a setting of this computer", async () => {
+    await killApp();
+    const { identifier } = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, "src-tauri", "tauri.conf.json"), "utf8"),
+    ) as { identifier: string };
+    const file = path.join(process.env.HOPLODEX_E2E_CONFIG_HOME!, identifier, "machine.json");
+    const machine = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+    delete machine.lock;
+    delete machine.lockNoticeShown;
+    fs.writeFileSync(file, JSON.stringify(machine, null, 2));
+    await relaunchApp();
+    await waitForChooser();
+    await chooseTheme("Light");
+    await settleChooserPlate();
+    await $(".hd-chooser__notice").waitForExist();
+    await shotBothThemes("144-lock-moved-notice");
+  });
+
   it("the chooser's About, its license, a component and no match", async () => {
     await waitForChooser();
     await chooseTheme("Light");

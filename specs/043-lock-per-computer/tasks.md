@@ -49,11 +49,11 @@ New tests go in new files (or an existing file the implementation doesn't otherw
 ## Phase 7: Polish
 
 - [x] T019 `docs/attack-surface.md`, `docs/architecture/models-and-services.md`, `specs/003-database-protection-management/` italic `_Amended by [spec 043](../043-lock-per-computer/spec.md): …_` notes on FR-013, FR-034, FR-037, FR-038, Key Entities, the clarifications, the edge case, `data-model.md` and `contracts/tauri-commands.md`
-- [ ] T020 `e2e/screenshots/screens.e2e.ts`: the walk shows Locking under "This computer"; a fresh sandbox never queues the notice, so its screenshot starts the sandbox from an older release's `machine.json` (test sandbox only); `DatabaseChooser.lockMoved.test.tsx` covers its text; the release note goes in the pull request description
-- [ ] T021 Format, lint, `cargo nextest`, Vitest, E2E, `npm test` (citations, attack surface) in the dev container; screenshots before and after
+- [x] T020 `e2e/screenshots/screens.e2e.ts`: the walk shows Locking under "This computer"; a fresh sandbox never queues the notice, so its screenshot starts the sandbox from an older release's `machine.json` (test sandbox only); `DatabaseChooser.lockMoved.test.tsx` covers its text; the release note goes in the pull request description
+- [x] T021 Format, lint, `cargo nextest`, Vitest, E2E, `npm test` (citations, attack surface) in the dev container; screenshots before and after
 
 ## Phase 8: Convergence
 
 - [x] T022 Change the other E2E specs that chose a lock setting and clicked Save (`e2e/specs/document-preview.e2e.ts`, `e2e/specs/flatpak.e2e.ts`) to the save-as-chosen flow per US2/AC3, FR-010 (partial)
 - [x] T023 Regenerate `src-tauri/tests/fixtures/portable-v1.hoplodex` with `cargo run --example portable_fixture` for `0016_remove_lock_settings` per FR-014 (missing)
-- [ ] T024 Build, run the full E2E and the screenshot walk (including the "lock moved" notice, started from an older release's `machine.json`), and take before/after shots from an evidence branch per T021 (missing)
+- [x] T024 Build, run the full E2E and the screenshot walk (including the "lock moved" notice, started from an older release's `machine.json`), and take before/after shots from an evidence branch per T021 (missing)
