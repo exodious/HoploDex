@@ -71,6 +71,10 @@ export function StatusStrip({
         {words}
       </p>
       {actions}
+      {state.hasSummary &&
+        ["noFolder", "folderUnreachable", "problem", "moveWaiting"].includes(state.status) && (
+          <Button onClick={onShowChanges}>What changed</Button>
+        )}
     </div>
   );
 }

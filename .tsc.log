@@ -1,4 +1,0 @@
-npm notice run hoplodex@0.3.0 npx
-npm notice run 'tsc' --noEmit -p e2e
-e2e/support/keychain.test.ts(122,18): error TS2352: Conversion of type 'undefined' to type 'string[]' may be a mistake because neither type sufficiently overlaps with the other. If this was intentional, convert the expression to 'unknown' first.
-e2e/support/keychain.test.ts(122,42): error TS2493: Tuple type '[]' of length '0' has no element at index '1'.
