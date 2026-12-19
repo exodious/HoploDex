@@ -731,8 +731,11 @@ pub mod ops {
     };
     use crate::services::sandbox::{Need, Reach};
     use crate::services::scratch;
+    use crate::session::CloseSend;
     use crate::session::exchange::ExchangeState;
     use crate::session::grants::PickKind;
+    use std::sync::atomic::AtomicBool;
+    use std::sync::{Arc, Mutex};
 
     type R<T> = Result<T, CommandError>;
 
@@ -814,18 +817,14 @@ pub mod ops {
     /// lock, a close or a sleep stops it, interrupting its statement. With
     /// `wait` it waits for the operation that is running.
     fn begin_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
-        let guard = register_exchange(session, id, wait)?;
-        guard.set_stops_with_session();
-        Ok(guard)
-    }
-
-    /// [`begin_exchange`], stopped only by a close that is immediate.
-    fn register_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
         let mut tries = 0;
         loop {
             let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
             match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
-                Ok(guard) => return Ok(guard),
+                Ok(guard) => {
+                    guard.set_stops_with_session();
+                    return Ok(guard);
+                }
                 Err(_) if wait && tries < 200 => {
                     tries += 1;
                     std::thread::sleep(Duration::from_millis(50));
@@ -1300,7 +1299,7 @@ pub mod ops {
     pub fn send_at_close(session: &Session, id: SessionId) {
         // Held, not inspected: an immediate close that came first still says
         // that nothing was sent.
-        let (path, folder, unsent) = {
+        let (path, folder, unsent, seen) = {
             let held = session.hold_for_close();
             let Some(open) = held.as_ref().filter(|open| open.session_id == id) else {
                 return;
@@ -1312,12 +1311,17 @@ pub mod ops {
             if !ready {
                 return;
             }
-            (open.path.clone(), open.exchange.folder.clone(), has_unsent(&open.conn))
+            (
+                open.path.clone(),
+                open.exchange.folder.clone(),
+                has_unsent(&open.conn),
+                open.exchange.seen.clone(),
+            )
         };
         let sent = match folder.as_deref() {
             Some(folder) if folder.is_dir() => {
                 log::debug!("sending changes at a close");
-                write_at_close(session, id, folder).is_ok()
+                write_at_close(session, id, folder, seen).is_ok()
             }
             _ => false,
         };
@@ -1331,12 +1335,27 @@ pub mod ops {
 
     /// A sleep or shutdown stops it (003 FR-037, 042 FR-011); a quit, which
     /// waits for the close under way, doesn't.
-    fn write_at_close(session: &Session, id: SessionId, folder: &Path) -> R<()> {
-        let guard = register_exchange(session, id, true)?;
-        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
-        session
-            .write_housekeeping(id, |conn| link::watching(watch, || link::write(conn, folder)))?;
-        Ok(())
+    fn write_at_close(
+        session: &Session,
+        id: SessionId,
+        folder: &Path,
+        seen: Arc<Mutex<link::Seen>>,
+    ) -> R<()> {
+        let canceled = Arc::new(AtomicBool::new(false));
+        let watch = link::Watch { canceled: Some(Arc::clone(&canceled)), seen };
+        session.write_housekeeping(id, |conn| {
+            {
+                let mut closing = session.closing();
+                if closing.immediate.is_some() {
+                    return Err(stopped());
+                }
+                let interrupt = conn.get_interrupt_handle();
+                closing.send = Some(CloseSend { canceled, interrupt });
+            }
+            let written = link::watching(watch, || link::write(conn, folder));
+            session.closing().send = None;
+            written.map(|_| ())
+        })
     }
 
     /// Lists what another copy's file holds that this collection doesn't or holds

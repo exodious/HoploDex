@@ -5,6 +5,7 @@
 use std::ffi::CStr;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use rusqlite::{Connection, OptionalExtension};
@@ -668,6 +669,10 @@ pub fn begin_immediate(session: &Session, reason: CloseReason) -> bool {
         // Under this lock, so an operation registered after the stop finds the
         // immediate close set below.
         let stopped = session.operations().stop();
+        if let Some(send) = &closing.send {
+            send.canceled.store(true, Ordering::SeqCst);
+            send.interrupt.interrupt();
+        }
         if closing.immediate.is_some() {
             return true;
         }
@@ -784,17 +789,18 @@ fn report_stopped(session: &Session) -> bool {
         Some(immediate) => (immediate.path.clone(), immediate.stopped.clone()),
         None => return false,
     };
-    // A stopped rebuild or exchange is silent: it stays due, and the close goes
-    // on. A send that was stopped has its own notice (042 FR-011).
-    let Some(stopped) = stopped.filter(|stopped| {
-        !matches!(stopped.kind(), OperationKind::Rebuild | OperationKind::Exchange)
-    }) else {
+    // A stopped rebuild is silent: it stays due, and the close goes on.
+    let Some(stopped) = stopped.filter(|stopped| stopped.kind() != OperationKind::Rebuild) else {
         return true;
     };
     if !session.operations().wait_ended(&stopped, IMMEDIATE_WAIT) {
         log::warn!("the stopped {} is still unwinding", stopped.kind().as_str());
     }
-    session.events().notice(stopped_notice(&path, &stopped));
+    // A stopped exchange is waited for but not reported: its changes stay
+    // waiting.
+    if stopped.kind() != OperationKind::Exchange {
+        session.events().notice(stopped_notice(&path, &stopped));
+    }
     true
 }
 

@@ -18,6 +18,8 @@ Decisions that shape the plan, with what was weighed. Nothing here settles one o
 
 **When another operation is running** (an import, an export, a backup), `begin` refuses with `OPERATION_IN_PROGRESS`: the cycle is skipped and tried again at the next trigger, and a close or lock write runs after that operation, as the close path already waits for it.
 
+_Amended 2026-12-19: the send at a close or lock takes no operation slot and doesn't wait for one. It has its own stop handle, which a sleep or shutdown uses and a quit doesn't._
+
 **Alternatives.** Hold the session mutex without registering (a close would block); poll a flag between files (needs a core change, which the owner's decision rules out).
 
 **Verification in the tasks.** A test applies a large waiting file, locks mid-apply, and asserts nothing was saved and the files are still waiting.

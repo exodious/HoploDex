@@ -1190,8 +1190,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and gone with the session (`session::exchange::ExchangeState`)?
     Do a close or lock write the unsent changes before the connection closes, and does an unreachable folder never delay or fail the close
     (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
-    Does a sleep or shutdown that comes during that send stop it (it is an `Exchange` operation: no further chunk is
-    copied into the changes file and nothing is published), so it never holds the database open and keyed into the sleep?
+    Does a sleep or shutdown that comes during that send stop it, even while another operation holds the slot (its own
+    handle, `session::CloseSend`: no further chunk is copied into the changes file and nothing is published), so it
+    never holds the database open and keyed into the sleep, and does the close then wait for a stopped exchange
+    (a comparison's scratch copy and keyed connection) to unwind?
   - `move_linked_copy_here` takes a path only from the recent list or a pick held with nothing open (`PickKind::DatabaseFile`),
     and asks the passphrase in the native dialog; does it write nothing else before the passphrase is proved (`link::move_here`)?
   - Comparing with another copy (042 FR-022 to FR-026): is the file picked only through `choose_other_copy_file`'s grant,

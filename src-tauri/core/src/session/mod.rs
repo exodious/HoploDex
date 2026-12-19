@@ -466,6 +466,16 @@ pub(crate) struct Closing {
     /// A quit came while that normal close was under way, so it starts or
     /// finishes no rebuild (#417).
     pub(crate) quitting: bool,
+    /// The send of a linked copy's changes a normal close is making (042
+    /// FR-011). It takes no operation slot, so another operation can't hold
+    /// it up.
+    pub(crate) send: Option<CloseSend>,
+}
+
+/// What an immediate close stops that send with.
+pub(crate) struct CloseSend {
+    pub(crate) canceled: Arc<AtomicBool>,
+    pub(crate) interrupt: InterruptHandle,
 }
 
 /// An immediate close, from its first step to its last.

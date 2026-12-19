@@ -9,6 +9,7 @@ use crate::support::{self, TestEvents, passphrase, test_session_at};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use hoplodex_lib::commands::CommandError;
@@ -258,6 +259,41 @@ fn notices(desk: &Desk, kind: &str) -> usize {
     desk.events.payloads("notice").iter().filter(|n| n["kind"] == kind).count()
 }
 
+/// Holds the operation slot as `kind` on a thread of its own until `close`
+/// returns, letting go a moment after it is asked to stop.
+fn holding(a: &Desk, kind: OperationKind, close: impl FnOnce()) {
+    let operation = a.session.operations().begin(kind, None).unwrap();
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !operation.is_canceled() && !done.load(Ordering::SeqCst) {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            std::thread::sleep(Duration::from_millis(200));
+            drop(operation);
+        });
+        close();
+        done.store(true, Ordering::SeqCst);
+    });
+}
+
+/// Locks A on another thread and sends a sleep once the send at the close has
+/// its unfinished file in the folder.
+fn sleep_during_the_send(folder: &Folder, a: &Desk) {
+    let id = a.id();
+    std::thread::scope(|scope| {
+        let locking = scope.spawn(|| {
+            lifecycle::close_normal(&a.session, id, &a.machine, CloseReason::LockedByUser)
+        });
+        while !listing(folder.path()).iter().any(|name| name.ends_with(".tmp")) {
+            assert!(!locking.is_finished(), "the send was never seen writing");
+            std::hint::spin_loop();
+        }
+        lifecycle::will_sleep(&a.session, &a.machine);
+        locking.join().unwrap().unwrap();
+    });
+}
+
 // 003 FR-037, 042 FR-011: a sleep during the send at a close stops it, nothing
 // more is written, and the chooser says the changes were not sent.
 #[test]
@@ -266,15 +302,74 @@ fn a_sleep_during_the_send_at_a_close_stops_it() {
     linked::discard_other_copy(&a.session, a.id()).unwrap();
     grow(&a);
     let before = sent(&folder);
-    let id = a.id();
 
-    stopped_by_sleep(&a, || {
-        lifecycle::close_normal(&a.session, id, &a.machine, CloseReason::LockedByUser)
-    })
-    .unwrap();
+    sleep_during_the_send(&folder, &a);
 
     assert_eq!(sent(&folder), before);
     assert_eq!(notices(&a, "changesNotSent"), 1);
+    assert_eq!(notices(&a, "operationStopped"), 0);
+}
+
+// The same while a move of backups has the operation slot.
+#[test]
+fn a_sleep_stops_the_send_while_another_operation_runs() {
+    let (folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    grow(&a);
+    let before = sent(&folder);
+
+    holding(&a, OperationKind::MoveBackups, || sleep_during_the_send(&folder, &a));
+
+    assert_eq!(sent(&folder), before);
+    assert_eq!(notices(&a, "changesNotSent"), 1);
+}
+
+// 042 FR-011: a lock sends even while another operation has the slot.
+#[test]
+fn a_lock_sends_while_another_operation_runs() {
+    let (folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    grow(&a);
+    let before = sent(&folder);
+
+    holding(&a, OperationKind::MoveBackups, || {
+        lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::LockedByUser).unwrap();
+    });
+
+    assert!(sent(&folder).len() > before.len());
+    assert_eq!(notices(&a, "changesNotSent"), 0);
+}
+
+// 003 FR-037 step 5, 042 FR-024: a close at a sleep waits for a stopped
+// exchange to unwind, and says nothing of it.
+#[test]
+fn a_sleep_waits_for_the_stopped_exchange() {
+    let (_folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    databases::update_lock_settings(
+        &a.session,
+        a.id(),
+        &a.machine,
+        &LockSettingsInput { idle_enabled: true, idle_minutes: 5, on_screen_lock: false },
+    )
+    .unwrap();
+    let operation = a.session.operations().begin(OperationKind::Exchange, None).unwrap();
+    operation.set_stops_with_session();
+    let unwound = AtomicBool::new(false);
+
+    std::thread::scope(|scope| {
+        scope.spawn(|| {
+            while !operation.is_canceled() {
+                std::thread::sleep(Duration::from_millis(1));
+            }
+            std::thread::sleep(Duration::from_millis(300));
+            unwound.store(true, Ordering::SeqCst);
+            drop(operation);
+        });
+        lifecycle::will_sleep(&a.session, &a.machine);
+        assert!(unwound.load(Ordering::SeqCst), "the close was done before the exchange was");
+    });
+
     assert_eq!(notices(&a, "operationStopped"), 0);
 }
 
