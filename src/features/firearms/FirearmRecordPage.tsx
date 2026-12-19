@@ -31,6 +31,7 @@ import type { RecordLabel } from "../mounts/types";
 import { ValueDateNote } from "../review/ReviewActions";
 import { useReviewActions } from "../review/useReviewActions";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { DispositionHistoryList } from "./DispositionHistoryList";
 import { DisposeDialog } from "./DisposeDialog";
 import { FirearmForm } from "./FirearmForm";
@@ -88,6 +89,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
   const [firearm, setFirearm] = useState<FirearmDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<RecordDialog | null>(null);
+  useRecordFormOpen(scope, dialog === "delete");
   // The field the edit form opens on, when reached from an "Add" link.
   const [editFocus, setEditFocus] = useState<FocusField>();
   // The action bar, which the pinned strip waits to scroll away (#47): the

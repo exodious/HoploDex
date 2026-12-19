@@ -13,6 +13,7 @@ import { movedText } from "../locations/words";
 import { useStorageLocations } from "../app/collectionStore";
 import { markVerified, restoreVerified } from "../review/reviewService";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
 import { restoreBulkEdit } from "../bulkEdit/bulkEditService";
 import { changedText } from "../bulkEdit/words";
@@ -51,6 +52,7 @@ export function SelectionBar({ selection, listed, isDisposed, onChanged }: Selec
   const notify = useToast();
   const { locations } = useStorageLocations();
   const [confirming, setConfirming] = useState<number | null>(null);
+  useRecordFormOpen(scope, confirming !== null);
   const [moving, setMoving] = useState(false);
   const [editing, setEditing] = useState(false);
   const [result, setResult] = useState<Result | null>(null);

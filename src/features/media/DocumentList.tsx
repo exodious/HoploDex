@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
 import {
@@ -89,6 +90,7 @@ export function DocumentList({ owner }: DocumentListProps) {
   const [adding, setAdding] = useState(0);
   const [opening, setOpening] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<DocumentSummary | null>(null);
+  useRecordFormOpen(scope, deleting != null);
   const [types, setTypes] = useState<DocumentType[]>([]);
   // What the viewer's footer says in place of a toast while a PDF is shown
   // (007 contracts/ui-document-preview.md §2).

@@ -1,5 +1,6 @@
 import { useContext, useEffect, useRef, useState } from "react";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { pauseIdleForFileInput } from "../session/useIdleActivity";
 import type { ChangeEvent } from "react";
 import { Button, ConfirmDialog, Dialog, DialogLoading, Icon, useToast } from "../../components";
@@ -56,6 +57,7 @@ export function PhotoGallery({ owner, thumbnailPhotoId, onChanged }: PhotoGaller
   const [adding, setAdding] = useState(0);
   const [viewing, setViewing] = useState<number | null>(null);
   const [deleting, setDeleting] = useState<PhotoSummary | null>(null);
+  useRecordFormOpen(scope, deleting != null);
   const [question, setQuestion] = useState<{
     refusal: PhotoStorageRefusal;
     answer: (saved: boolean) => void;
