@@ -310,7 +310,7 @@ does in the exchange folder runs on a thread of its own (`link/folder.rs`, `apar
 caller stops waiting for on a stop, after 3 s with no answer to the first look, or after 20 s
 without progress; so a share that hangs holds up neither the close nor a sleep (042 FR-011,
 003 FR-037). A thread left behind holds paths and encrypted bytes only, and no more than 32 are
-left. That send
+left in any one folder. That send
 takes no operation slot, so a move of backups or an import holding it doesn't hold it up.
 It has its own stop handle (`session::CloseSend`), which only a close that becomes
 immediate (a sleep or shutdown) uses, not a quit: the copy of the database into a changes
