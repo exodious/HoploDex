@@ -789,8 +789,9 @@ pub mod ops {
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
-            if found.applied || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred)
-            {
+            let took_in = found.applied
+                || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred);
+            if took_in {
                 state.conflicts = found.conflicts.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
@@ -816,7 +817,7 @@ pub mod ops {
                 state.last_saved_at = Some(now);
             }
             if let Some(names) = listing {
-                state.folder_names = Some(names);
+                state.folder_names = took_in.then_some(names);
                 state.last_listed_at = Some(now);
             }
             announce(session, before, state, found.applied);

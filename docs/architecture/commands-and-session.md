@@ -290,7 +290,9 @@ during `link::apply`'s own read and transaction is not seen. *Settle conflicts* 
 rows the page was listed: a conflict new or changed since asks again, and so does *Compare
 with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). What waited on a
 form or a comparison runs as a cycle when it closes or is discarded or applied; a comparison
-that a screen lock or a sleep drops is made up at the next listing. Its triggers are an open (a tracked
+that a screen lock or a sleep drops is made up at the next listing. A listing is kept as seen
+only by a cycle that read and took in what it listed, so one that was deferred, or whose folder
+failed after the listing, is tried again a minute later. Its triggers are an open (a tracked
 background thread), a new name in the exchange folder, or no listing recorded yet (a listing every 60 s,
 `ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
 set from `Session::write`), the page's *Exchange now*, and a close or lock, where

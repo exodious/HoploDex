@@ -580,6 +580,50 @@ fn a_form_opened_while_the_folder_is_read_defers_the_apply() {
     assert!(!a.has_serial("MC-1"), "nothing applied");
 }
 
+// 042 FR-004, FR-007: what a deferred cycle put off is tried again at the next
+// listing, though no new file has arrived.
+#[test]
+fn a_deferred_cycle_is_tried_again_at_the_next_listing() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "RT-1");
+    b.exchange(Why::Now);
+    let tick = || lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    assert_eq!(a.exchange(Why::NewFile), Cycle::Deferred);
+
+    assert_eq!(tick(), None, "listings stay a minute apart");
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    assert_eq!(tick(), Some(Cycle::Deferred));
+}
+
+// The same when the deferred cycle's own write can't reach the folder. Unix
+// only: Windows won't rename a folder while a file in it is being read.
+#[cfg(unix)]
+#[test]
+fn a_deferred_cycle_whose_write_fails_is_tried_again() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "WF-1");
+    b.exchange(Why::Now);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    a.add("Anvil", "WF-2");
+
+    let away = folder.path().with_extension("away");
+    let (from, to) = (folder.path().to_owned(), away.clone());
+    let seam = disk_space::testing::fake_available_space(move |_| {
+        let _ = std::fs::rename(&from, &to);
+        None
+    });
+    assert_eq!(a.exchange(Why::NewFile), Cycle::FolderUnreachable);
+    drop(seam);
+    std::fs::rename(&away, folder.path()).unwrap();
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+
+    let ran = lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    assert_eq!(ran, Some(Cycle::Deferred));
+}
+
 // 042 FR-007: the same for an explicit Settle.
 #[test]
 fn a_form_opened_while_settling_reads_refuses_the_apply() {
