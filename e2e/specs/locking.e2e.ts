@@ -441,7 +441,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await $('[role="dialog"]').waitForExist();
     expect(await isFieldDisabled(SCREEN_LOCK)).toBe(false);
     await toggle(SCREEN_LOCK);
-    await clickButton("Save");
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
+    await clickButton("Cancel");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
 
     const reports: [string, (locked: boolean) => void][] = [
