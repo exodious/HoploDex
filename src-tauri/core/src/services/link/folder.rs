@@ -122,12 +122,12 @@ impl Found {
     }
 }
 
-fn read_exact(file: &mut File, len: usize) -> Option<Vec<u8>> {
+fn read_exact(file: &mut File, len: usize) -> io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    bytes.try_reserve_exact(len).ok()?;
+    bytes.try_reserve_exact(len).map_err(|_| io::Error::from(io::ErrorKind::OutOfMemory))?;
     bytes.resize(len, 0);
-    file.read_exact(&mut bytes).ok()?;
-    Some(bytes)
+    file.read_exact(&mut bytes)?;
+    Ok(bytes)
 }
 
 /// Opens a folder file once, following no link: what it is and how long comes
@@ -146,50 +146,59 @@ fn open_regular(path: &Path) -> io::Result<Option<(File, u64)>> {
 
 #[cfg(test)]
 fn read_header(path: &Path) -> std::result::Result<Found, RefusalReason> {
-    read_header_counting(path, &mut 0)
+    read_header_counting(path, &mut 0).unwrap_or(Err(RefusalReason::Damaged))
 }
 
-/// [`read_header`], adding the bytes it asked of the file to `read`.
-fn read_header_counting(path: &Path, read: &mut u64) -> std::result::Result<Found, RefusalReason> {
-    let damaged = RefusalReason::Damaged;
-    let (mut file, len) = open_regular(path).ok().flatten().ok_or(damaged)?;
+/// [`read_header`], adding the bytes it asked of the file to `read`. An I/O
+/// error opening or reading the file is the outer `Err`: it says nothing about
+/// the file's content, so it is not a verdict to remember.
+fn read_header_counting(
+    path: &Path,
+    read: &mut u64,
+) -> io::Result<std::result::Result<Found, RefusalReason>> {
+    let damaged = Ok(Err(RefusalReason::Damaged));
+    let Some((mut file, len)) = open_regular(path)? else { return damaged };
     let modified = file.metadata().and_then(|m| m.modified()).unwrap_or(SystemTime::UNIX_EPOCH);
     *read += PREAMBLE as u64;
-    let mut signed = read_exact(&mut file, PREAMBLE).ok_or(damaged)?;
+    let fixed = (PREAMBLE + SIGNATURE) as u64;
+    if len < PREAMBLE as u64 {
+        return damaged;
+    }
+    let mut signed = read_exact(&mut file, PREAMBLE)?;
     if !signed.starts_with(format::MAGIC) {
-        return Err(damaged);
+        return damaged;
     }
     match u16::from_be_bytes([signed[8], signed[9]]) {
         format::VERSION => {}
-        0 => return Err(damaged),
-        _ => return Err(RefusalReason::Newer),
+        0 => return damaged,
+        _ => return Ok(Err(RefusalReason::Newer)),
     }
     let length = u32::from_be_bytes([signed[10], signed[11], signed[12], signed[13]]) as u64;
-    let fixed = (PREAMBLE + SIGNATURE) as u64;
     if length > format::HEADER_MAX || length > len.saturating_sub(fixed) {
-        return Err(damaged);
+        return damaged;
     }
     *read += length + SIGNATURE as u64;
-    signed.extend(read_exact(&mut file, length as usize).ok_or(damaged)?);
-    let signature = read_exact(&mut file, SIGNATURE).ok_or(damaged)?;
-    let header = Header::parse(&signed).ok_or(damaged)?;
+    signed.extend(read_exact(&mut file, length as usize)?);
+    let signature = read_exact(&mut file, SIGNATURE)?;
+    let Some(header) = Header::parse(&signed) else { return damaged };
     let database = match &header.body {
         Body::Changes { database_len, .. } => *database_len,
         Body::Supplement { .. } => 0,
     };
     if len - fixed - length != database {
-        return Err(damaged);
+        return damaged;
     }
-    Ok(Found {
+    let Ok(signature) = signature.try_into() else { return damaged };
+    Ok(Ok(Found {
         name: String::new(),
         named_truly: false,
         path: path.to_owned(),
         writer: format::id_text(&header.writer),
         header,
         signed,
-        signature: signature.try_into().map_err(|_| damaged)?,
+        signature,
         modified,
-    })
+    }))
 }
 
 /// What the caller does with a header it was shown.
@@ -388,6 +397,10 @@ pub fn scan_with(
         let mut read = 0;
         let header = read_header_counting(&path, &mut read);
         bytes += read;
+        let (header, remember) = match header {
+            Ok(header) => (header, true),
+            Err(_) => (Err(RefusalReason::Damaged), false),
+        };
         let (outcome, verdict) = match header {
             Ok(found) => {
                 let named_truly = found.writer == copy && found.header.number == number;
@@ -406,6 +419,7 @@ pub fn scan_with(
             }
             Err(why) => (Some(Err((name, why))), Some((Verdict::Refused(why), false))),
         };
+        let verdict = verdict.filter(|_| remember);
         if let (Some(watch), Some((len, modified)), Some((verdict, tied))) = (&watch, at, verdict) {
             let mut seen = watch.seen.lock().unwrap_or_else(|e| e.into_inner());
             if seen.0.len() < SEEN_MAX || seen.0.contains_key(&(path.clone(), rules.purpose)) {
@@ -563,6 +577,22 @@ pub fn measure(path: &Path) -> Result<(u64, [u8; 32])> {
 mod tests {
     use super::*;
     use crate::services::link::format::Entry;
+
+    // An I/O error opening a file says nothing about its content: it comes back
+    // as an error, not as a refusal a watched scan would remember. The oracle is
+    // that a path nothing can open is not a verdict, while a file too short to
+    // hold a preamble is one (042 FR-027).
+    #[test]
+    fn an_unopenable_file_is_an_io_error_not_a_refusal() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let missing = dir.path().join(name(&format::id_text(&[7; 16]), 1));
+        assert!(read_header_counting(&missing, &mut 0).is_err());
+        fs::write(&missing, b"short").unwrap();
+        assert_eq!(
+            read_header_counting(&missing, &mut 0).unwrap().err(),
+            Some(RefusalReason::Damaged)
+        );
+    }
 
     #[test]
     fn a_header_over_the_cap_is_refused_as_damaged() {
