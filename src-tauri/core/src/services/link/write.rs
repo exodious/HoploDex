@@ -582,15 +582,17 @@ pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> 
         knowledge: copies.len() + notices.len(),
         purpose: folder::Purpose::Headers,
     };
-    Ok(folder::scan_with(folder, &rules, |f| {
+    let scanned = folder::scan_with(folder, &rules, |f| {
         let ours =
             f.header.link == me.link && super::read::vouched(me, &copies, &notices, &checked, f);
         Ok(if ours { folder::Kept::Yes } else { folder::Kept::Remembered { left_out: false } })
-    })?
-    .files
-    .into_iter()
-    .filter_map(std::result::Result::ok)
-    .collect())
+    })?;
+    // A list that stopped short is not the folder: tidying, re-keying and
+    // pruning act on what is there, so none of them may act on part of it.
+    if scanned.over {
+        return Err(folder::too_many());
+    }
+    Ok(scanned.files.into_iter().filter_map(std::result::Result::ok).collect())
 }
 
 /// Removes this copy's leftover temporary files.

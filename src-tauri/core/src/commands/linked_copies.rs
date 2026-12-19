@@ -640,6 +640,14 @@ fn step(
             step.result = Cycle::FolderUnreachable;
             Ok(())
         }
+        // Nothing is written from part of a folder; the person is told.
+        Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
+            let too_many = ProblemView { kind: "tooMany", copy: None, copy_id: None };
+            if !step.problems.iter().any(|p| p.kind == too_many.kind) {
+                step.problems.push(too_many);
+            }
+            Ok(())
+        }
         Err(err) => Err(err),
     };
     if form_open {
@@ -1000,8 +1008,20 @@ pub mod ops {
                 let mut found = Step::of(Cycle::Applied);
                 found.summary = Some(summarize(&kept, &names, at));
                 found.applied = true;
-                found.written = link::write(conn, &folder)?.len();
                 found.describe(&comparison, &names);
+                found.written = match link::write(conn, &folder) {
+                    Ok(files) => files.len(),
+                    // The apply is done; nothing is written from part of a folder.
+                    Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
+                        found.problems.push(ProblemView {
+                            kind: "tooMany",
+                            copy: None,
+                            copy_id: None,
+                        });
+                        0
+                    }
+                    Err(err) => return Err(err),
+                };
                 Ok(found)
             })
         })?;
@@ -1317,6 +1337,7 @@ pub mod ops {
         choices: BTreeMap<String, Choice>,
     ) -> R<OtherApplied> {
         refuse_while_form_open(session, id)?;
+        let locks = session.lock_generation();
         let mut held = session.inspect_mut(id, |open| {
             let held = open.exchange.compare.as_mut().ok_or_else(|| {
                 CommandError::new("LINK_COPY_UNREADABLE", "There is no copy being compared.")
@@ -1341,10 +1362,17 @@ pub mod ops {
                 })
             }
             Err(err) => {
-                let _ = session.inspect_mut(id, |open| {
-                    open.exchange.compare = Some(held);
-                    Ok(())
-                });
+                // A lock that came meanwhile found nothing held to drop, so a
+                // comparison is not put back after one (042 FR-025).
+                if session.lock_generation() == locks {
+                    let _ = session.inspect_mut(id, |open| {
+                        open.exchange.compare = Some(held);
+                        Ok(())
+                    });
+                } else {
+                    drop(held);
+                    session.events().emit("compare:ended", json!({ "reason": "locked" }));
+                }
                 Err(err)
             }
         }
@@ -1597,7 +1625,8 @@ pub mod ops {
                     state.folder.clone(),
                     state.quiet_due(now),
                     state.listing_due(now),
-                    state.folder_names.clone(),
+                    // Only a due listing compares it, so only that copies it.
+                    state.listing_due(now).then(|| state.folder_names.clone()).flatten(),
                 ))
             })
             .ok()?;

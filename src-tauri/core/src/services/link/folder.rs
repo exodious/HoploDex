@@ -45,17 +45,41 @@ pub fn io_error(err: &io::Error) -> CommandError {
     })
 }
 
-/// Every name in the folder, in order.
+/// Every name in the folder, in order: no more than [`NAMES_MAX`] of them.
 pub fn names(folder: &Path) -> Result<Vec<String>> {
+    names_counted(folder).map(|(names, _)| names)
+}
+
+/// More entries than this in the exchange folder are not listed, so a folder
+/// full of planted names can't use up memory (042 FR-027).
+pub const NAMES_MAX: usize = 100_000;
+
+/// [`names`], and whether the folder held more than it lists.
+fn names_counted(folder: &Path) -> Result<(Vec<String>, bool)> {
     let mut names = Vec::new();
+    let mut more = false;
     for entry in fs::read_dir(folder).map_err(|e| io_error(&e))? {
         let entry = entry.map_err(|e| io_error(&e))?;
+        if names.len() >= NAMES_MAX {
+            more = true;
+            break;
+        }
         if let Ok(name) = entry.file_name().into_string() {
             names.push(name);
         }
     }
     names.sort();
-    Ok(names)
+    Ok((names, more))
+}
+
+/// What a scan says when it stopped short: the folder holds more than it reads,
+/// so nothing may be done on the strength of having read all of it.
+pub fn too_many() -> CommandError {
+    CommandError::new(
+        "LINK_TOO_MANY_FILES",
+        "There are too many files in the exchange folder to read them all. Remove the ones that \
+         don't belong there.",
+    )
 }
 
 /// A finished file whose header parsed. Nothing in it is trusted until its
@@ -235,7 +259,7 @@ pub struct Seen(HashMap<(PathBuf, Purpose), Seen1>);
 
 /// Remembering more than this many files stops, so a folder full of planted
 /// names can't grow it without end; reading them is still bounded by `Watch`.
-const SEEN_MAX: usize = 10_000;
+const SEEN_MAX: usize = 100_000;
 
 /// What a scan reads at most: files, and bytes of headers.
 pub const SCAN_FILES: usize = 1_000;
@@ -306,7 +330,9 @@ pub fn scan_with(
     let mut scanned = Scanned::default();
     let (mut reads, mut bytes) = (0usize, 0u64);
     let mut per_writer: HashMap<String, usize> = HashMap::new();
-    let mut found: Vec<(String, String, u64)> = names(folder)?
+    let (listed, more) = names_counted(folder)?;
+    scanned.over = more;
+    let mut found: Vec<(String, String, u64)> = listed
         .into_iter()
         .filter_map(|n| {
             parse_name(&n).map(|(copy, number)| (copy.to_owned(), number)).map(|(c, i)| (n, c, i))
@@ -347,17 +373,18 @@ pub fn scan_with(
                     continue;
                 }
             }
-            if reads >= SCAN_FILES || bytes >= SCAN_BYTES {
-                scanned.over = true;
-                break;
-            }
             let used = per_writer.entry(copy.to_owned()).or_default();
             if rules.applied.is_some() && *used >= PER_WRITER {
                 continue;
             }
             *used += 1;
-            reads += 1;
         }
+        // The limits hold for every scan, watched or not.
+        if reads >= SCAN_FILES || bytes >= SCAN_BYTES {
+            scanned.over = true;
+            break;
+        }
+        reads += 1;
         let mut read = 0;
         let header = read_header_counting(&path, &mut read);
         bytes += read;
@@ -989,5 +1016,34 @@ mod tests {
         });
         assert_eq!(result.err().map(|e| e.code), Some("LINK_CANCELED".into()));
         assert_eq!(asked.get(), 1, "the next file is not opened once it is asked to stop");
+    }
+
+    #[test]
+    fn a_scan_that_isnt_watched_stops_at_the_same_limits() {
+        let dir = tempfile::TempDir::new().unwrap();
+        for n in 1..=10 {
+            heavy(dir.path(), 7, n);
+        }
+        let found =
+            scan_with(dir.path(), &rules(&|_| true, None, 0), |_| Err(RefusalReason::Signature))
+                .unwrap();
+        assert_eq!(found.files.len(), 4, "4 headers of 16 MiB are 64 MiB");
+        assert!(found.over);
+    }
+
+    #[test]
+    fn a_folder_with_more_entries_than_are_listed_says_so_and_lists_no_more() {
+        let dir = tempfile::TempDir::new().unwrap();
+        for n in 0..=NAMES_MAX as u64 {
+            fs::File::create(dir.path().join(name(&format::id_text(&[7; 16]), n + 1))).unwrap();
+        }
+        let (listed, more) = names_counted(dir.path()).unwrap();
+        assert_eq!(listed.len(), NAMES_MAX);
+        assert!(more);
+        let found =
+            scan_with(dir.path(), &rules(&|_| true, None, 0), |_| Err(RefusalReason::Signature))
+                .unwrap();
+        assert!(found.over, "what the folder holds past the cap is said, not hidden");
+        assert!(found.files.len() <= SCAN_FILES);
     }
 }

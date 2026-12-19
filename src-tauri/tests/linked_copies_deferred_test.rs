@@ -389,3 +389,25 @@ fn settling_keeps_the_refused_files_listed() {
     let state = linked::get_link_state(&a.session, a.id()).unwrap();
     assert_eq!(state.refused.len(), 1, "the refused file is still listed after settling");
 }
+
+// 042 FR-027: tidying, re-keying and pruning act on what the folder holds, so a
+// write from a folder that was read only in part is refused, whoever asks:
+// the cycle, or a command the person started, which is bounded too.
+#[test]
+fn a_write_from_part_of_a_folder_is_refused_and_a_cycle_says_so() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    let err = a
+        .session
+        .write(a.id(), |conn| hoplodex_lib::services::link::write(conn, folder.path()))
+        .expect_err("a write from part of the folder");
+    assert_eq!(err.code, "LINK_TOO_MANY_FILES");
+
+    a.exchange(Why::Now);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
+}

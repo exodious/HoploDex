@@ -42,8 +42,9 @@ _Amended by [spec 042](../../042-linked-copies-desktop/spec.md): a scan run by t
 
 | Constant | Value |
 |---|---|
-| `SCAN_FILES` | at most 1,000 files read per scan |
-| `SCAN_BYTES` | at most 64 MiB of headers read per scan |
-| `PER_WRITER` | at most a writer's next 64 files per scan, none below what is applied |
+| `SCAN_FILES` | at most 1,000 files read per scan (every scan) |
+| `SCAN_BYTES` | at most 64 MiB of headers read per scan (every scan) |
+| `NAMES_MAX` | at most 100,000 names listed (every scan) |
+| `PER_WRITER` | at most a writer's next 64 files per scan, none below what is applied (a desktop cycle's scan) |
 
-A scan also opens no file named for a writer that is neither this copy nor a known copy, stops at every file when asked, and does not read a file again while its size and time are unchanged (kept in memory only, so a new launch starts with none). A refusal for a signature stands only while the copies and notices it was checked against do.
+A scan run by the desktop cycle also opens no file named for a writer that is neither this copy nor a known copy, stops at every file when asked, and does not read a file again while its size and time are unchanged (kept in memory only, so a new launch starts with none). A refusal for a signature stands only while the copies and notices it was checked against do.

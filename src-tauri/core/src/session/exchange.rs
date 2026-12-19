@@ -38,7 +38,8 @@ pub struct ExchangeState {
     /// How many refused files there were beyond the ones listed (042 FR-027).
     pub refused_more: usize,
     /// The files the folder scans have read, in memory only: each is read once
-    /// while the app runs, and a new launch starts empty (042 FR-027).
+    /// while the collection stays open, and a lock, a close or a new launch starts
+    /// empty (042 FR-027).
     pub seen: std::sync::Arc<std::sync::Mutex<crate::services::link::Seen>>,
     /// The comparison with another copy's file, while its dialog is open.
     pub compare: Option<crate::commands::linked_copies::CompareHeld>,
