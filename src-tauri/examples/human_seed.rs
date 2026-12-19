@@ -10,8 +10,9 @@
 //! The sandbox (`--dir`) holds two databases, both protected by
 //! [`PASSPHRASE`], under `<dir>/HoploDex/`, and the `machine.json` that lists
 //! them under `<dir>/config/io.github.exodious.HoploDex/` (the app finds it through
-//! `XDG_CONFIG_HOME=<dir>/config`):
-//! - "Main collection": the full collection, with non-default backup and lock
+//! `XDG_CONFIG_HOME=<dir>/config`), which holds a non-default lock for this
+//! computer (043 FR-001: 15 minutes, not at a screen lock):
+//! - "Main collection": the full collection, with non-default backup
 //!   settings, backed up (two backups, yesterday's and today's, in
 //!   `<dir>/Backups`) and closed cleanly;
 //! - "Shared collection": a few firearms and accessories, changes waiting for
@@ -55,6 +56,7 @@ use hoplodex_lib::commands::photos::ops as photo_ops;
 use hoplodex_lib::db;
 use hoplodex_lib::models::accessory::AccessoryInput;
 use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
+use hoplodex_lib::models::database::LockSettings;
 use hoplodex_lib::models::insurance_policy::InsurancePolicyInput;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups::{
@@ -489,6 +491,7 @@ pub fn seed_sandbox_with(
     // this computer, so it is used here.
     machine.set_backup_location_chosen(&database_id(&main), &paths.main_backups.to_string_lossy());
     machine.touch_recent(&paths.main, MAIN_NAME, &database_id(&main), &paths.main_backups);
+    machine.set_lock_settings(LockSettings { idle_minutes: 15, on_screen_lock: false });
     if fixed_times {
         set_last_opened(&paths.config, &backups::utc_text(&now));
     }

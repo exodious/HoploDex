@@ -20,34 +20,34 @@ New tests go in new files (or an existing file the implementation doesn't otherw
 
 ## Phase 2: Foundational
 
-- [ ] T008 `src-tauri/core/src/db/migrations/0016_remove_lock_settings.sql`, registered in `src-tauri/core/src/db/mod.rs`: three `DROP COLUMN`s; `released.txt` unchanged until the release candidate (research.md §3)
-- [ ] T009 `src-tauri/core/src/services/machine_settings.rs`: the `lock` field, its lenient reader, `lock_settings()` and `set_lock_settings()` (no write when unchanged), `lockNoticeShown`, `queue_lock_moved_notice()`; `src-tauri/core/src/models/database.rs`: `LockSettings` without `idle_enabled`, the times list, `validate_lock_settings_input`, `ChooserNotice::LockMoved`; drop `idle_minutes_in_range` and `MAX_IDLE_MINUTES`
-- [ ] T010 `src-tauri/src/main.rs`: queue the notice at start, beside the troubleshooting log's
+- [x] T008 `src-tauri/core/src/db/migrations/0016_remove_lock_settings.sql`, registered in `src-tauri/core/src/db/mod.rs`: three `DROP COLUMN`s; `released.txt` unchanged until the release candidate (research.md §3)
+- [x] T009 `src-tauri/core/src/services/machine_settings.rs`: the `lock` field, its lenient reader, `lock_settings()` and `set_lock_settings()` (no write when unchanged), `lockNoticeShown`, `queue_lock_moved_notice()`; `src-tauri/core/src/models/database.rs`: `LockSettings` without `idle_enabled`, the times list, `validate_lock_settings_input`, `ChooserNotice::LockMoved`; drop `idle_minutes_in_range` and `MAX_IDLE_MINUTES`
+- [x] T010 `src-tauri/src/main.rs`: queue the notice at start, beside the troubleshooting log's
 
 ## Phase 3: User Story 1 - Safe Without Setup (P1)
 
-- [ ] T011 [US1] `src-tauri/core/src/session/mod.rs` and `lifecycle.rs`: `OpenDatabase::new` no longer reads the columns; `prepare` fills `lock_settings` from `machine.lock_settings()`; `will_sleep` and `finish_on_wake` lock whenever a database is open (`idle_enabled` is gone)
-- [ ] T012 [US1] `src-tauri/core/src/session/upgrade.rs`: `screen_lock_closes` reads `machine.lock_settings()`
+- [x] T011 [US1] `src-tauri/core/src/session/mod.rs` and `lifecycle.rs`: `OpenDatabase::new` no longer reads the columns; `prepare` fills `lock_settings` from `machine.lock_settings()`; `will_sleep` and `finish_on_wake` lock whenever a database is open (`idle_enabled` is gone)
+- [x] T012 [US1] `src-tauri/core/src/session/upgrade.rs`: `screen_lock_closes` reads `machine.lock_settings()`
 
 **Checkpoint**: a computer with no settings locks at the defaults.
 
 ## Phase 4: User Story 2 - Choose How This Computer Locks (P1)
 
-- [ ] T013 [US2] `src-tauri/core/src/commands/databases.rs`: `update_lock_settings` validates, writes `machine.set_lock_settings`, updates the open copy, restarts the clock, with no `session.write`; `collection_settings()` fills `lock` from `machine.lock_settings()` and no longer selects the columns; `src-tauri/src/commands/databases.rs`: `idle_enabled` argument removed
-- [ ] T014 [US2] `src-tauri/core/src/session/mod.rs`, `lifecycle.rs`, `commands/backups.rs`: remove `lock_due_since`'s and `honor_locks`'s `replaced` parameter and the restore's `ended_locks`
-- [ ] T015 [P] [US2] `src/features/databases/types.ts`, `settings.ts` (the guide's rows and `DEFAULT_SETTINGS`), `DatabaseGuide.tsx`: `lock` is `{ idleMinutes, onScreenLock }`; the times
-- [ ] T016 [US2] `src/features/databases/DatabaseSettingsDialog.tsx`: `LockingSection` moves under "This computer" beside `DocumentsSection`, saved as chosen, no idle checkbox, six times; the Save payload and its change count no longer carry the lock; the existing fixtures drop `idleEnabled`
+- [x] T013 [US2] `src-tauri/core/src/commands/databases.rs`: `update_lock_settings` validates, writes `machine.set_lock_settings`, updates the open copy, restarts the clock, with no `session.write`; `collection_settings()` fills `lock` from `machine.lock_settings()` and no longer selects the columns; `src-tauri/src/commands/databases.rs`: `idle_enabled` argument removed
+- [x] T014 [US2] `src-tauri/core/src/session/mod.rs`, `lifecycle.rs`, `commands/backups.rs`: remove `lock_due_since`'s and `honor_locks`'s `replaced` parameter and the restore's `ended_locks`
+- [x] T015 [P] [US2] `src/features/databases/types.ts`, `settings.ts` (the guide's rows and `DEFAULT_SETTINGS`), `DatabaseGuide.tsx`: `lock` is `{ idleMinutes, onScreenLock }`; the times
+- [x] T016 [US2] `src/features/databases/DatabaseSettingsDialog.tsx`: `LockingSection` moves under "This computer" beside `DocumentsSection`, saved as chosen, no idle checkbox, six times; the Save payload and its change count no longer carry the lock; the existing fixtures drop `idleEnabled`
 
 ## Phase 5: User Story 3 - Told Once (P1)
 
-- [ ] T017 [US3] `src/features/databases/types.ts`, `DatabaseChooser.tsx`: the `lockMoved` notice's text from spec.md
+- [x] T017 [US3] `src/features/databases/types.ts`, `DatabaseChooser.tsx`: the `lockMoved` notice's text from spec.md
 
 ## Phase 6: User Story 4 - The Database Holds No Lock Settings (P1)
 
-- [ ] T018 [US4] Remove every other writer and reader: `src-tauri/examples/human_seed.rs` (seed the lock in the sandbox's `machine.json`, add it to the samples the coverage test checks), `release_fixture.rs`, the tests that set `idle_lock_minutes` directly (research.md §7)
+- [x] T018 [US4] Remove every other writer and reader: `src-tauri/examples/human_seed.rs` (seed a non-default lock in the sandbox's `machine.json`), `release_fixture.rs`, the tests that set `idle_lock_minutes` directly (research.md §7)
 
 ## Phase 7: Polish
 
-- [ ] T019 `docs/attack-surface.md`, `docs/architecture/models-and-services.md`, `docs/development/data-layout.md` (the step, the computer's settings), `specs/003-database-protection-management/` italic `_Amended by [spec 043](../043-lock-per-computer/spec.md): …_` notes on FR-013, FR-034, FR-036, FR-037, FR-038, Key Entities, the clarification, `data-model.md` and `contracts/tauri-commands.md`
-- [ ] T020 `e2e/screenshots/screens.e2e.ts`: the walk shows Locking under "This computer" and the notice; `RELEASING.md`/release-note text per spec.md
+- [x] T019 `docs/attack-surface.md`, `docs/architecture/models-and-services.md`, `docs/development/data-layout.md` (the step, the computer's settings), `specs/003-database-protection-management/` italic `_Amended by [spec 043](../043-lock-per-computer/spec.md): …_` notes on FR-013, FR-034, FR-036, FR-037, FR-038, Key Entities, the clarification, `data-model.md` and `contracts/tauri-commands.md`
+- [x] T020 `e2e/screenshots/screens.e2e.ts`: the walk shows Locking under "This computer"; a fresh sandbox never queues the notice, so `DatabaseChooser.lockMoved.test.tsx` covers it; the release-note text is in spec.md
 - [ ] T021 Format, lint, `cargo nextest`, Vitest, E2E, `npm test` (citations, attack surface) in the dev container; screenshots before and after

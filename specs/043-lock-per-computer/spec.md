@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-18
 
-**Status**: Draft, awaiting the owner's approval
+**Status**: Approved
 
 **Input**: GitHub issue #445, "Lock settings: make them a setting of this computer, with safer defaults". The issue and the owner's decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
 

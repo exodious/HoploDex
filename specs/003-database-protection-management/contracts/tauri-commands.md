@@ -144,6 +144,8 @@ type CollectionSettings = {
   lock: { idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean };   // 1–240
 };
 
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): `lock` is `{ idleMinutes: number; onScreenLock: boolean }`, this computer's settings, with `idleMinutes` one of 1, 2, 5, 10, 15, 30; `idleEnabled` is gone._
+
 _Amended by [spec 011](../../011-flatpak/contracts/tauri-commands.md#shared-types-amended): the backup `location` (`BackupLocation`) also carries `unavailableReason?: "outOfReach"`, set only inside a Flatpak when `available` is false because the custom folder is outside what that copy may reach (011 FR-004)._
 
 _Amended 2026-11-23: `path` is resolved as this computer uses the stored location: a custom one only when the user chose it here, now or before (`machine.json`'s `backupLocations`). When the database stores one that wasn't, `location` is `{ kind: "default", path: <the default folder>, … }` with `chosenElsewhere: true`, sent only then (code scanning alert paths/cwe-73/src-tauri/src/services/backups.rs#resolve_folder)._
