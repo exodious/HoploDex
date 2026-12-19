@@ -411,3 +411,26 @@ fn a_write_from_part_of_a_folder_is_refused_and_a_cycle_says_so() {
     let state = linked::get_link_state(&a.session, a.id()).unwrap();
     assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
 }
+
+// 042 FR-027: a folder read only in part is said once as one problem, also when
+// settling finds it in the comparison and the write after the apply refuses.
+#[test]
+fn settling_says_too_many_files_once() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "TM-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let choices = BTreeMap::from([(rows[0].key.clone(), Choice::Theirs)]);
+
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    let said = state.problems.iter().filter(|p| p.kind == "tooMany").count();
+    assert_eq!(said, 1, "{:?}", state.problems);
+}

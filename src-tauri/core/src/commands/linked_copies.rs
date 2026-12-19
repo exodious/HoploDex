@@ -536,6 +536,13 @@ impl Step {
         }
     }
 
+    /// Says once that the folder was read only in part.
+    fn say_too_many(&mut self) {
+        if !self.problems.iter().any(|p| p.kind == "tooMany") {
+            self.problems.push(ProblemView { kind: "tooMany", copy: None, copy_id: None });
+        }
+    }
+
     /// What the comparison found besides changes: problems, held and refused
     /// files.
     fn describe(&mut self, comparison: &link::Comparison, names: &BTreeMap<String, String>) {
@@ -642,10 +649,7 @@ fn step(
         }
         // Nothing is written from part of a folder; the person is told.
         Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
-            let too_many = ProblemView { kind: "tooMany", copy: None, copy_id: None };
-            if !step.problems.iter().any(|p| p.kind == too_many.kind) {
-                step.problems.push(too_many);
-            }
+            step.say_too_many();
             Ok(())
         }
         Err(err) => Err(err),
@@ -1013,11 +1017,7 @@ pub mod ops {
                     Ok(files) => files.len(),
                     // The apply is done; nothing is written from part of a folder.
                     Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
-                        found.problems.push(ProblemView {
-                            kind: "tooMany",
-                            copy: None,
-                            copy_id: None,
-                        });
+                        found.say_too_many();
                         0
                     }
                     Err(err) => return Err(err),
