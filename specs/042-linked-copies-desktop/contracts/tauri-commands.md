@@ -87,7 +87,7 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 
 - **Close and lock** (003's `close_database` and `lock_database` contract): before the connection closes, a linked collection's unsent changes are written; an unreachable folder never delays or fails the close and leaves a chooser notice, `ChooserNotice::ChangesNotSent { databasePath }` (Clarification 10).
 - **`OperationKind`** gains `exchange`; `OPERATION_IN_PROGRESS` can come from a cycle while another operation runs, and is never shown for a cycle.
-- **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new.
+- **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new. One internal exception: `LINK_CANCELED`, which a scan stopped by a lock or a close returns; the cycle treats it as nothing to report (FR-027).
 
 ## The core changes the owner approved (Clarifications 1 and 2)
 
