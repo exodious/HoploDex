@@ -154,11 +154,11 @@ For the owner's approval. Plain and short.
 
 **The notice** (title "Locking has moved"; in the chooser until dismissed):
 
-> Locking is now a setting of this computer, not of each database. It locks after 10 minutes without use, at sleep and when the screen locks, for every database you open here. Locking choices stored in your databases are no longer used. To change this, open a database and choose Database settings.
+> Locking is now a setting of this computer, not of each database. It locks after 10 minutes without use, at sleep, and when the screen locks where this computer reports it, for every database you open here. Locking choices stored in your databases are no longer used. To change this, open a database and choose Database settings.
 
 **The release note:**
 
-> Locking is now a setting of this computer and applies to every database opened on it. It starts at safer defaults: lock after 10 minutes without use, at sleep, and when the screen locks. The idle time is 1, 2, 5, 10, 15 or 30 minutes, and locking can no longer be turned off. Choices saved in your databases are not carried over; the upgrade removes them from each database, and a database that has been upgraded needs this version to open.
+> Locking is now a setting of this computer and applies to every database opened on it. It starts at safer defaults: lock after 10 minutes without use, at sleep, and when the screen locks where the computer reports it. The idle time is 1, 2, 5, 10, 15 or 30 minutes, and locking can no longer be turned off. Choices saved in your databases are not carried over; the upgrade removes them from each database, and a database that has been upgraded needs this version to open.
 
 ## Success Criteria *(mandatory)*
 
