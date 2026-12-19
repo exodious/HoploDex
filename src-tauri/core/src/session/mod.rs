@@ -1093,7 +1093,7 @@ impl SessionInner {
         {
             log::warn!("could not record the saving version: {}", crate::logging::db_error(&err));
         }
-        // 042 FR-008: a save starts the quiet stretch after which changes are sent.
+        // 042 FR-004: a save starts the quiet stretch after which changes are sent.
         if record_version && !open.storage_lost && open.conn.total_changes() != changes_before {
             open.exchange.note_saved(self.clock.now().timestamp().as_second());
         }

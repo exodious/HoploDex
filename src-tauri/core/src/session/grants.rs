@@ -56,7 +56,7 @@ pub enum PickKind {
     /// 032 FR-001), taken by its path as `BackupFile` is.
     ImportDatabase,
     /// The folder linked copies exchange changes files through
-    /// (`choose_exchange_folder`, 042 FR-003).
+    /// (`choose_exchange_folder`, 042 FR-002).
     ExchangeFolder,
     /// The folder a new linked copy is made in (`choose_link_destination_folder`,
     /// 042 FR-013).

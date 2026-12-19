@@ -123,7 +123,7 @@ pub async fn make_linked_copy(
     .map_err(|_| failed("make_linked_copy"))?
 }
 
-/// One whole cycle, now (042 FR-010).
+/// One whole cycle, now (042 FR-001).
 #[tauri::command]
 pub async fn exchange_now(app: AppHandle, session: ScopedSession) -> Result<Outcome, CommandError> {
     let id = session.id;

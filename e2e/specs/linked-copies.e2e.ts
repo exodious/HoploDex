@@ -150,7 +150,7 @@ async function setNotes(model: string, notes: string) {
   await back();
 }
 
-describe("042 US2 - Changes Flow Without Asking", () => {
+describe("042 US2 - Changes Flow Both Ways Without Asking", () => {
   it("brings both copies to the same records, each edited and closed in turn", async function () {
     this.timeout(180000);
     first = process.env.HOPLODEX_E2E_CONFIG_HOME!;
@@ -199,7 +199,7 @@ describe("042 US2 - Changes Flow Without Asking", () => {
   });
 });
 
-describe("042 US3 - Settle Conflicts", () => {
+describe("042 US3 - Settle a Conflict", () => {
   it("settles one field changed differently on each, and both match", async function () {
     this.timeout(180000);
     await openOnFirst();

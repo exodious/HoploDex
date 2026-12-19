@@ -1182,14 +1182,16 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does the folder listing every 60 s only read names (`services::link::finished_names`), leaving each file to be opened under 041's rules,
     and does a cycle delete a changes file only through `link::write`'s tidy, of a file every copy has had or of a removed copy's,
     with `secure_delete_file`?
-    Does a cycle run only as `OperationKind::Exchange` (at an open, a new file, a quiet stretch of 5 minutes after a save, a close and
+    Does a cycle run only as `OperationKind::Exchange` (at an open, a new file, a quiet stretch of 5 minutes after a save and
     `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), as do the writes the person asks for and a comparison,
-    stopped by a lock, a close, a sleep and a quit,
+    stopped by a lock, a close, a sleep and a quit (the send at a close only by a sleep or shutdown),
     and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
   - Is the summary of what changed (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows) kept in memory only, never in the database, the log or an event,
     and gone with the session (`session::exchange::ExchangeState`)?
     Do a close or lock write the unsent changes before the connection closes, and does an unreachable folder never delay or fail the close
     (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
+    Does a sleep or shutdown that comes during that send stop it (it is an `Exchange` operation: no further chunk is
+    copied into the changes file and nothing is published), so it never holds the database open and keyed into the sleep?
   - `move_linked_copy_here` takes a path only from the recent list or a pick held with nothing open (`PickKind::DatabaseFile`),
     and asks the passphrase in the native dialog; does it write nothing else before the passphrase is proved (`link::move_here`)?
   - Comparing with another copy (042 FR-022 to FR-026): is the file picked only through `choose_other_copy_file`'s grant,

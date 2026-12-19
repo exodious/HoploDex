@@ -9,7 +9,7 @@ use crate::commands::linked_copies::{
     Conflict, Cycle, HeldView, ProblemView, RefusedView, Summary,
 };
 
-/// How long after the last save the copy's changes are sent (042 FR-008).
+/// How long after the last save the copy's changes are sent (042 FR-004).
 pub const QUIET_SECONDS: i64 = 5 * 60;
 /// How often the exchange folder's file names are listed (042 Clarification 3).
 pub const LISTING_SECONDS: i64 = 60;
@@ -48,7 +48,7 @@ pub struct ExchangeState {
 }
 
 impl ExchangeState {
-    /// A save by this copy's person (042 FR-008).
+    /// A save by this copy's person (042 FR-004).
     pub fn note_saved(&mut self, now: i64) {
         self.saved_since_write = true;
         self.last_saved_at = Some(now);

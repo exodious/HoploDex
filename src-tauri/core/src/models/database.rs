@@ -267,7 +267,7 @@ pub enum ChooserNotice {
         #[serde(default)]
         disk_nearly_full: bool,
     },
-    /// 042 FR-009: a close or lock couldn't send this copy's changes to the
+    /// 042 FR-011: a close or lock couldn't send this copy's changes to the
     /// exchange folder, so they wait for the next time it is open.
     ChangesNotSent {
         database_path: String,

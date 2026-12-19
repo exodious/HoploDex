@@ -246,6 +246,51 @@ fn a_sleep_while_making_a_copy_stops_it() {
     assert!(!destination.exists());
 }
 
+/// The finished changes files in the exchange folder.
+fn sent(folder: &Folder) -> Vec<String> {
+    let mut names = listing(folder.path());
+    names.retain(|name| name.ends_with(".hoplodex-changes"));
+    names.sort();
+    names
+}
+
+fn notices(desk: &Desk, kind: &str) -> usize {
+    desk.events.payloads("notice").iter().filter(|n| n["kind"] == kind).count()
+}
+
+// 003 FR-037, 042 FR-011: a sleep during the send at a close stops it, nothing
+// more is written, and the chooser says the changes were not sent.
+#[test]
+fn a_sleep_during_the_send_at_a_close_stops_it() {
+    let (folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    grow(&a);
+    let before = sent(&folder);
+    let id = a.id();
+
+    stopped_by_sleep(&a, || {
+        lifecycle::close_normal(&a.session, id, &a.machine, CloseReason::LockedByUser)
+    })
+    .unwrap();
+
+    assert_eq!(sent(&folder), before);
+    assert_eq!(notices(&a, "changesNotSent"), 1);
+    assert_eq!(notices(&a, "operationStopped"), 0);
+}
+
+#[test]
+fn a_close_without_a_sleep_sends_the_changes() {
+    let (folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    grow(&a);
+    let before = sent(&folder);
+
+    lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::LockedByUser).unwrap();
+
+    assert!(sent(&folder).len() > before.len());
+    assert_eq!(notices(&a, "changesNotSent"), 0);
+}
+
 // 042 FR-025: only the other file's contents are copied, so a read-only file's
 // scratch copy can still be brought up to date and deleted.
 #[test]

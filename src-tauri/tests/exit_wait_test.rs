@@ -1,5 +1,5 @@
 //! A process that exits waits for the threads a session still has running
-//! (042 FR-008: the cycle on open runs on one), since an exit under one that
+//! (042 FR-004: the cycle on open runs on one), since an exit under one that
 //! is using SQLCipher crashes. The exit is a real one: this test binary, run
 //! again as a child.
 

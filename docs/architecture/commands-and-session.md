@@ -290,7 +290,13 @@ background thread), a new name in the exchange folder, or no listing recorded ye
 `ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
 set from `Session::write`), the page's *Exchange now*, and a close or lock, where
 `ops::send_at_close` writes the unsent changes before the connection closes and never
-delays the close: an unreachable folder leaves `ChooserNotice::ChangesNotSent`. The
+delays the close: an unreachable folder leaves `ChooserNotice::ChangesNotSent`. That send
+is an `Exchange` operation too, but only a close that becomes immediate (a sleep or
+shutdown) stops it, not a quit: the copy of the database into a changes file stops at its
+next chunk, nothing is published, the same notice is left, and the unfinished temporary
+file is swept by the next write. A stopped exchange gets no *operation stopped* notice.
+Once a cycle or a settle has applied something, a write that then fails doesn't lose it:
+the change is told and summarised, and the result is *folder unreachable*. The
 exchange folder is a per-computer setting on the recent entry (`machine.json`). The
 choosers hold grants (`PickKind::ExchangeFolder`, `CopyFolder`, `OtherCopy`), and the
 passphrase of a new copy, a moved copy or another copy to compare with is typed only in

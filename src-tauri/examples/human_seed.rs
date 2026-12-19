@@ -330,7 +330,7 @@ pub fn seed_sandbox_with(
     let machine = must(MachineSettings::load(&paths.config), "machine.json");
     let identity = machine.identity();
     let (linked_id, exchange) = linked_collection::seed(&paths.linked, &identity);
-    // On the recent list with its exchange folder chosen (042 FR-003).
+    // On the recent list with its exchange folder chosen (042 FR-002).
     machine.touch_recent(
         &paths.linked,
         "Linked collection",

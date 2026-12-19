@@ -3,7 +3,7 @@
 //! copies wrote, applies what needs no decision, asks about what does (a
 //! conflict, a save the rules refuse, a notice), and writes this copy's own
 //! changes. Nothing here keeps a name or a label anywhere but in memory
-//! (042 FR-011), and no log line holds one (013 FR-016).
+//! (042 FR-010), and no log line holds one (013 FR-016).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -644,25 +644,9 @@ fn step(
     if canceled() {
         return Err(stopped());
     }
-    let write = |step: &mut Step| match link::write(conn, folder) {
-        Ok(files) => {
-            step.written = files.len();
-            Ok(())
-        }
-        Err(err) if is_unreachable(&err) => {
-            step.result = Cycle::FolderUnreachable;
-            Ok(())
-        }
-        // Nothing is written from part of a folder; the person is told.
-        Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
-            step.say_too_many();
-            Ok(())
-        }
-        Err(err) => Err(err),
-    };
     if form_open {
         step.result = Cycle::Deferred;
-        write(&mut step)?;
+        write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
     let conflicts: Vec<Conflict> = comparison
@@ -679,7 +663,7 @@ fn step(
     if !conflicts.is_empty() {
         step.result = Cycle::Conflicts;
         step.conflicts = conflicts;
-        write(&mut step)?;
+        write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
     link::apply(conn, folder, &BTreeMap::new())?;
@@ -689,8 +673,24 @@ fn step(
         step.applied = true;
         step.result = Cycle::Applied;
     }
-    write(&mut step)?;
+    write_out(conn, folder, &mut step)?;
     Ok(step)
+}
+
+/// Writes what there is to say at the end of a step.
+fn write_out(conn: &Connection, folder: &Path, step: &mut Step) -> Result<(), CommandError> {
+    match link::write(conn, folder) {
+        Ok(files) => step.written = files.len(),
+        // Nothing is written from part of a folder; the person is told.
+        Err(err) if err.code == "LINK_TOO_MANY_FILES" => step.say_too_many(),
+        // What was applied is kept and told, whatever stopped the write.
+        Err(err) if step.applied || is_unreachable(&err) => {
+            log::warn!("changes couldn't be written: {}", err.code);
+            step.result = Cycle::FolderUnreachable;
+        }
+        Err(err) => return Err(err),
+    }
+    Ok(())
 }
 
 /// Whether a collection has changes no file carries yet.
@@ -769,7 +769,8 @@ pub mod ops {
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
-            if !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred) {
+            if found.applied || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred)
+            {
                 state.conflicts = found.conflicts.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
@@ -813,14 +814,18 @@ pub mod ops {
     /// lock, a close or a sleep stops it, interrupting its statement. With
     /// `wait` it waits for the operation that is running.
     fn begin_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
+        let guard = register_exchange(session, id, wait)?;
+        guard.set_stops_with_session();
+        Ok(guard)
+    }
+
+    /// [`begin_exchange`], stopped only by a close that is immediate.
+    fn register_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
         let mut tries = 0;
         loop {
             let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
             match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
-                Ok(guard) => {
-                    guard.set_stops_with_session();
-                    return Ok(guard);
-                }
+                Ok(guard) => return Ok(guard),
                 Err(_) if wait && tries < 200 => {
                     tries += 1;
                     std::thread::sleep(Duration::from_millis(50));
@@ -847,7 +852,7 @@ pub mod ops {
         })
     }
 
-    /// One cycle (042 FR-001 to FR-006). Only the session `id` is worked on.
+    /// One cycle (042 FR-003 to FR-007). Only the session `id` is worked on.
     pub fn run(session: &Session, id: SessionId, why: Why) -> R<Outcome> {
         let (copy, folder) = linked(session, id)?;
         let Some(folder) = folder else {
@@ -882,7 +887,7 @@ pub mod ops {
         Ok(Outcome { result: found.result, written: found.written })
     }
 
-    /// Runs one cycle of the open collection (042 FR-001).
+    /// Runs one cycle of the open collection (042 FR-003, FR-004).
     pub fn exchange(session: &Session, _machine: &MachineSettings, why: Why) -> R<Outcome> {
         let id = session.current_id();
         if id == SessionId::NONE {
@@ -1010,7 +1015,7 @@ pub mod ops {
     }
 
     /// Applies the person's choices, with everything that needs none, and writes
-    /// (042 FR-006). A choice the save rules refuse comes back as a row.
+    /// (042 FR-005). A choice the save rules refuse comes back as a row.
     pub fn settle_conflicts(
         session: &Session,
         _machine: &MachineSettings,
@@ -1065,15 +1070,7 @@ pub mod ops {
             found.summary = (!kept.is_empty()).then(|| summarize(&kept, &names, at));
             found.applied = true;
             found.describe(&comparison, &names);
-            found.written = match link::write(conn, &folder) {
-                Ok(files) => files.len(),
-                // The apply is done; nothing is written from part of a folder.
-                Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
-                    found.say_too_many();
-                    0
-                }
-                Err(err) => return Err(err),
-            };
+            write_out(conn, &folder, &mut found)?;
             Ok(found)
         })?;
         keep(session, id, &found, names);
@@ -1252,14 +1249,14 @@ pub mod ops {
         Ok(())
     }
 
-    /// Gives up on a file that is gone for good (042 FR-017), then runs a cycle.
+    /// Gives up on a file that is gone for good (042 FR-001), then runs a cycle.
     pub fn give_up_file(session: &Session, id: SessionId, copy: &str, number: u64) -> R<()> {
         linked(session, id)?;
         exchanging(session, id, |open, _| link::give_up(&open.conn, copy, number))?;
         Ok(())
     }
 
-    /// Unlinks this copy (042 FR-016). With `send_first` its unsent changes go
+    /// Unlinks this copy (042 FR-015). With `send_first` its unsent changes go
     /// first; an unreachable folder refuses and changes nothing.
     pub fn unlink_collection(
         session: &Session,
@@ -1298,34 +1295,29 @@ pub mod ops {
     }
 
     /// Sends this copy's unsent changes before the connection closes (042
-    /// FR-009). A folder that can't be reached never delays or fails the close:
+    /// FR-011). A folder that can't be reached never delays or fails the close:
     /// the chooser says the changes were not sent.
     pub fn send_at_close(session: &Session, id: SessionId) {
-        let Ok((path, folder, ready)) = session.inspect(id, |open| {
-            let linked = link::own_copy(&open.conn).ok().flatten().is_some();
-            let ready = linked
+        // Held, not inspected: an immediate close that came first still says
+        // that nothing was sent.
+        let (path, folder, unsent) = {
+            let held = session.hold_for_close();
+            let Some(open) = held.as_ref().filter(|open| open.session_id == id) else {
+                return;
+            };
+            let ready = link::own_copy(&open.conn).ok().flatten().is_some()
                 && !open.storage_lost
                 && open.fingerprint.check(&open.path)
                     == crate::session::fingerprint::FingerprintCheck::Same;
-            Ok((open.path.clone(), open.exchange.folder.clone(), ready))
-        }) else {
-            return;
+            if !ready {
+                return;
+            }
+            (open.path.clone(), open.exchange.folder.clone(), has_unsent(&open.conn))
         };
-        if !ready {
-            return;
-        }
-        let unsent = session.inspect(id, |open| Ok(has_unsent(&open.conn))).unwrap_or(false);
         let sent = match folder.as_deref() {
             Some(folder) if folder.is_dir() => {
                 log::debug!("sending changes at a close");
-                let watch = watch_of(session, id, None);
-                watch.is_ok_and(|watch| {
-                    session
-                        .write_housekeeping(id, |conn| {
-                            link::watching(watch, || link::write(conn, folder))
-                        })
-                        .is_ok()
-                })
+                write_at_close(session, id, folder).is_ok()
             }
             _ => false,
         };
@@ -1335,6 +1327,16 @@ pub mod ops {
                 database_path: path.to_string_lossy().into_owned(),
             });
         }
+    }
+
+    /// A sleep or shutdown stops it (003 FR-037, 042 FR-011); a quit, which
+    /// waits for the close under way, doesn't.
+    fn write_at_close(session: &Session, id: SessionId, folder: &Path) -> R<()> {
+        let guard = register_exchange(session, id, true)?;
+        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
+        session
+            .write_housekeeping(id, |conn| link::watching(watch, || link::write(conn, folder)))?;
+        Ok(())
     }
 
     /// Lists what another copy's file holds that this collection doesn't or holds
@@ -1480,7 +1482,7 @@ pub mod ops {
 
     /// `set_exchange_folder` for the folder `choose_exchange_folder` held under
     /// `token`: taken once, checked against what the sandbox lets the app write,
-    /// and put back if refused, so the dialog can try again (042 FR-003).
+    /// and put back if refused, so the dialog can try again (042 FR-002).
     pub fn set_exchange_folder_chosen(
         session: &Session,
         machine: &MachineSettings,

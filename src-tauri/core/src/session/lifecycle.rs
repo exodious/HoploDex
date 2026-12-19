@@ -126,7 +126,7 @@ pub fn open_then(
             on_opened(&database_id);
             honor_locks(session, machine, locks, id, None)?;
             // A comparison copy a stopped process left is deleted (042 FR-025);
-            // what other copies wrote is read in the background (042 FR-008).
+            // what other copies wrote is read in the background (042 FR-004).
             if let Some(dir) = path.parent() {
                 crate::commands::linked_copies::sweep_compare_scratch(dir, &database_id);
             }
@@ -373,7 +373,7 @@ fn close_after(
     if let Some(stopped) = &stopped {
         session.operations().wait_ended(stopped, IMMEDIATE_WAIT);
     }
-    // 042 FR-009: this copy's changes go to the exchange folder while the
+    // 042 FR-011: this copy's changes go to the exchange folder while the
     // connection is open. Sleep and shutdown do no slow work.
     if !matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
         crate::commands::linked_copies::ops::send_at_close(session, id);
@@ -663,9 +663,11 @@ pub fn close_immediate(session: &Session, machine: &MachineSettings, reason: Clo
 /// reaches the database. Returns whether there was anything to close.
 pub fn begin_immediate(session: &Session, reason: CloseReason) -> bool {
     log::debug!("closing at once: {reason:?}");
-    let stopped = session.operations().stop();
-    let (path, session_id, lock_announced) = {
+    let (path, session_id, lock_announced, stopped) = {
         let mut closing = session.closing();
+        // Under this lock, so an operation registered after the stop finds the
+        // immediate close set below.
+        let stopped = session.operations().stop();
         if closing.immediate.is_some() {
             return true;
         }
@@ -681,7 +683,7 @@ pub fn begin_immediate(session: &Session, reason: CloseReason) -> bool {
             stopped: stopped.clone(),
             completing: false,
         });
-        (path, session_id, lock_announced)
+        (path, session_id, lock_announced, stopped)
     };
     session.set_last_closed(&path);
     // Before `session:closed`, which is when the frontend drops the
@@ -782,8 +784,11 @@ fn report_stopped(session: &Session) -> bool {
         Some(immediate) => (immediate.path.clone(), immediate.stopped.clone()),
         None => return false,
     };
-    // A stopped rebuild is silent: it stays due, and the close goes on.
-    let Some(stopped) = stopped.filter(|stopped| stopped.kind() != OperationKind::Rebuild) else {
+    // A stopped rebuild or exchange is silent: it stays due, and the close goes
+    // on. A send that was stopped has its own notice (042 FR-011).
+    let Some(stopped) = stopped.filter(|stopped| {
+        !matches!(stopped.kind(), OperationKind::Rebuild | OperationKind::Exchange)
+    }) else {
         return true;
     };
     if !session.operations().wait_ended(&stopped, IMMEDIATE_WAIT) {

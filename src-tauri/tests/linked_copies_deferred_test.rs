@@ -5,7 +5,7 @@
 
 use crate::linked_copies_support::Folder;
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
-use crate::support::{self, ManualClock, TEST_PASSPHRASE, passphrase, test_session_at};
+use crate::support::{self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
@@ -17,6 +17,7 @@ use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
+use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::grants::PickKind;
@@ -24,6 +25,7 @@ use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use tempfile::TempDir;
 
 struct Desk {
+    events: Arc<TestEvents>,
     _dir: TempDir,
     _config: TempDir,
     machine: Arc<MachineSettings>,
@@ -36,9 +38,11 @@ impl Desk {
     fn empty() -> Self {
         let config = TempDir::new().unwrap();
         let clock = ManualClock::at("2026-12-17T09:00:00+00:00");
-        let (session, _) = test_session_at(&config.path().join("opened-documents"), clock.clone());
+        let (session, events) =
+            test_session_at(&config.path().join("opened-documents"), clock.clone());
         let dir = TempDir::new().unwrap();
         Self {
+            events,
             path: dir.path().join("Mine.hoplodex"),
             machine: Arc::new(MachineSettings::load(config.path()).unwrap()),
             session: Arc::new(session),
@@ -438,16 +442,16 @@ fn settling_says_too_many_files_once() {
     assert_eq!(said, 1, "{:?}", state.problems);
 }
 
-// 042 FR-006: a choice made against rows that have changed since they were
+// 042 FR-005: a choice made against rows that have changed since they were
 // listed applies nothing; the rows are asked again with their new values.
 #[test]
 fn settling_rows_that_changed_since_they_were_listed_asks_again() {
     let folder = Folder::new();
     let (a, b) = pair(&folder);
-    let mine = conflicted(&a, &b, "SC-1");
+    let mine = conflicted(&a, &b, "ST-1");
     assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
     let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
-    b.set_notes(b.id_of("SC-1"), "from B again");
+    b.set_notes(b.id_of("ST-1"), "from B again");
     b.exchange(Why::Now);
     a.exchange(Why::Now);
 
@@ -502,7 +506,7 @@ fn a_read_lost_at_the_open_is_made_up_at_the_next_listing() {
     assert!(a.has_serial("LR-1"));
 }
 
-// 042 FR-003: a folder that can be written in is accepted, whatever its
+// 042 FR-002: a folder that can be written in is accepted, whatever its
 // read-only attribute says (Windows marks writable folders with it).
 #[test]
 fn an_exchange_folder_is_judged_by_whether_it_can_be_written_in() {
@@ -553,4 +557,53 @@ fn a_picked_copy_moved_here_then_opens() {
     here.session
         .take_pick_at(SessionId::NONE, PickKind::DatabaseFile, &here.path)
         .expect("the pick the following open takes");
+}
+
+/// A full exchange folder, on this thread, until the guard is dropped.
+fn full(folder: &Folder) -> disk_space::testing::FakeSpaceGuard {
+    let short = folder.path().to_owned();
+    disk_space::testing::fake_available_space(move |dir| (dir == short).then_some(0))
+}
+
+// 042 FR-003, FR-010: what was applied is told and listed even though the write
+// after it failed, and the write is made later.
+#[test]
+fn a_write_that_fails_after_an_apply_still_tells_what_changed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    a.add("Model 1", "SN-1");
+    a.exchange(Why::Now);
+    let told = b.events.payloads("collection:changed").len();
+
+    let space = full(&folder);
+    assert_eq!(b.exchange(Why::Now), Cycle::FolderUnreachable);
+    drop(space);
+
+    assert!(b.has_serial("SN-1"));
+    assert_eq!(b.events.payloads("collection:changed").len(), told + 1);
+    assert!(linked::take_changes_summary(&b.session, b.id()).unwrap().is_some());
+    assert_ne!(b.exchange(Why::Now), Cycle::FolderUnreachable);
+}
+
+// 042 FR-005: the same for a settle, whose choices are then no longer asked.
+#[test]
+fn a_write_that_fails_after_a_settle_keeps_the_settle() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let id = conflicted(&a, &b, "SN-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let choices: BTreeMap<String, Choice> = linked::list_conflicts(&a.session, a.id())
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.key, Choice::Theirs))
+        .collect();
+
+    let space = full(&folder);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+    drop(space);
+
+    assert_eq!(outcome.result, Cycle::FolderUnreachable);
+    assert_eq!(a.notes(id).as_deref(), Some("from B"));
+    assert_eq!(a.conflict_count(), 0);
+    assert!(linked::take_changes_summary(&a.session, a.id()).unwrap().is_some());
 }

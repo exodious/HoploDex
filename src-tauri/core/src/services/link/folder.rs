@@ -15,6 +15,7 @@ use sha2::{Digest, Sha256};
 use super::format::{self, Body, Header, PREAMBLE, SIGNATURE};
 use super::{RefusalReason, Result};
 use crate::commands::CommandError;
+use crate::services::backups::{CopyError, copy_chunked};
 use crate::services::secure_delete;
 
 const EXTENSION: &str = ".hoplodex-changes";
@@ -313,6 +314,10 @@ fn canceled() -> CommandError {
     CommandError::new("LINK_CANCELED", "The exchange was stopped.")
 }
 
+fn stop_asked() -> bool {
+    watch().and_then(|watch| watch.canceled).is_some_and(|canceled| canceled.load(Ordering::SeqCst))
+}
+
 /// Every finished file's header, or why it can't be read. `keep` says whether a
 /// header is kept (`Ok(true)`), dropped (`Ok(false)`) or refused: what it
 /// doesn't keep is freed at once, since a planted header can be 16 MiB.
@@ -519,7 +524,9 @@ pub fn delete(path: &Path) {
     let _ = fs::remove_file(journal);
 }
 
-/// Writes a finished file's bytes under its temporary name, flushed to disk.
+/// Writes a finished file's bytes under its temporary name, flushed to disk. A
+/// stop leaves what was written for the next write's sweep, so that nothing
+/// more goes to the folder.
 pub fn write_temporary(
     folder: &Path,
     name: &str,
@@ -528,18 +535,21 @@ pub fn write_temporary(
     database: Option<&Path>,
 ) -> Result<PathBuf> {
     let path = folder.join(format!("{name}{TEMPORARY}"));
-    let written = (|| {
+    let written: std::result::Result<(), CopyError> = (|| {
         let mut out = crate::services::scratch::create(&path)?;
         out.write_all(signed)?;
         out.write_all(signature)?;
-        if let Some(database) = database {
-            io::copy(&mut File::open(database)?, &mut out)?;
+        match database {
+            Some(database) => {
+                copy_chunked(&File::open(database)?, out, &stop_asked, &mut |_, _| {})
+            }
+            None => Ok(out.sync_all()?),
         }
-        out.sync_all()
     })();
     match written {
         Ok(()) => Ok(path),
-        Err(err) => {
+        Err(CopyError::Stopped) => Err(canceled()),
+        Err(CopyError::Io(err)) => {
             delete(&path);
             Err(io_error(&err))
         }
@@ -548,6 +558,9 @@ pub fn write_temporary(
 
 /// Gives a written file its finished name: readers see the whole file or none.
 pub fn publish(temporary: &Path, finished: &Path) -> Result<()> {
+    if stop_asked() {
+        return Err(canceled());
+    }
     fs::rename(temporary, finished).map_err(|err| {
         delete(temporary);
         io_error(&err)

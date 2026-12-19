@@ -231,7 +231,7 @@ fn tick_idle_clock(app: AppHandle) {
 }
 
 /// The linked copies' 1 s tick: the quiet stretch after a save and the
-/// exchange folder's listing (042 FR-008, FR-011). Apart from the idle clock,
+/// exchange folder's listing (042 FR-004). Apart from the idle clock,
 /// since a cycle reads and writes files.
 fn tick_exchange_clock(app: AppHandle) {
     let spawned = thread::Builder::new().name("exchange-clock".into()).spawn(move || {
