@@ -643,6 +643,85 @@ fn a_form_opened_while_settling_reads_refuses_the_apply() {
     assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
 }
 
+// 042 FR-005: a refused save that was listed stays listed when another is found.
+#[test]
+fn settling_keeps_the_refused_saves_already_listed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "KR-1");
+    let add_on_both = |serial: &str| {
+        a.add("Twin", serial);
+        b.add("Twin", serial);
+        b.exchange(Why::Now);
+    };
+    let refused = || -> Vec<String> {
+        let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+        rows.iter().filter(|r| r.refusal.is_some()).map(|r| r.key.clone()).collect()
+    };
+    let settle = || {
+        let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+        let choices = rows
+            .iter()
+            .map(|r| {
+                let choice = if r.refusal.is_some() { Choice::Mine } else { Choice::Theirs };
+                (r.key.clone(), choice)
+            })
+            .collect();
+        linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap().result
+    };
+    add_on_both("DUP-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    assert_eq!(settle(), Cycle::Conflicts, "the rules refuse the twin");
+    let first = refused();
+    assert_eq!(first.len(), 1);
+
+    add_on_both("DUP-2");
+    assert_eq!(settle(), Cycle::Conflicts, "and the second twin");
+    let both = refused();
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both.contains(&first[0]));
+
+    assert_eq!(settle(), Cycle::Applied);
+}
+
+// 042 FR-004: a form that held nothing back writes nothing when it closes.
+#[test]
+fn closing_a_form_that_deferred_nothing_writes_nothing() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let files = || std::fs::read_dir(folder.path()).unwrap().count();
+    let before = files();
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    a.add("Anvil", "NW-1");
+
+    let ran = linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
+
+    assert_eq!(ran.map(|o| o.result), None);
+    assert_eq!(files(), before, "the save waits for the quiet stretch");
+}
+
+// 042 FR-004: a folder that lists but can't be written is tried after the quiet
+// stretch, not at every listing.
+#[cfg(unix)]
+#[test]
+fn an_unwritable_folder_waits_for_the_quiet_stretch() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    a.add("Anvil", "UW-1");
+    let mode = |mode| {
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    mode(0o500);
+    let failed = a.exchange(Why::Now);
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    let ran = lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    mode(0o700);
+
+    assert_eq!(failed, Cycle::FolderUnreachable);
+    assert_eq!(ran, None);
+}
+
 // 042 FR-013, FR-017: a refused name or folder comes back on the field *Make a
 // linked copy* has for it, before any passphrase is asked.
 #[test]

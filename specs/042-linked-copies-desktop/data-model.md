@@ -20,9 +20,10 @@ Kept in the session beside the idle clock; dropped when the session ends (lock, 
 |---|---|---|
 | `linked` | bool | read when the collection is installed; false for an unlinked collection, which keeps none of the rest |
 | `record_form_open` | session id | the page's report (spec FR-007), kept outside the session's mutex; ends with the session, kept through an unlink |
+| `apply_waiting` | bool | the last cycle deferred its apply, so closing the form or comparison runs one |
 | `saved_since_write` | bool | set by any saving command, cleared by the cycle's write |
 | `last_saved_at` | time | the last such save, for the 5-minute quiet stretch |
-| `folder_names` | sorted set of finished file names | what the last folder listing saw, to tell a new arrival; none after a cycle that was deferred or could not reach the folder, so the next listing tries again |
+| `folder_names` | sorted set of finished file names | what the last folder listing saw, to tell a new arrival; none after a cycle that was deferred or could not read the folder, so the next listing tries again |
 | `last_cycle` | outcome and time | what the last cycle did: nothing, applied, waiting on conflicts, waiting on a notice, folder unreachable |
 | `conflicts` | list of Conflict | what the last comparison found that needs a choice (below) |
 | `summary` | Summary, optional | what the last apply changed, until dismissed |

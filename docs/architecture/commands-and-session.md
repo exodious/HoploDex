@@ -288,11 +288,12 @@ open-form flag is kept outside the session's mutex, so a form opened while a cyc
 settle reads the folder is known, and it is asked again just before the apply; one opened
 during `link::apply`'s own read and transaction is not seen. *Settle conflicts* answers the
 rows the page was listed: a conflict new or changed since asks again, and so does *Compare
-with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). What waited on a
-form or a comparison runs as a cycle when it closes or is discarded or applied; a comparison
-that a screen lock or a sleep drops is made up at the next listing. A listing is kept as seen
-only by a cycle that read and took in what it listed, so one that was deferred, or whose folder
-failed after the listing, is tried again a minute later. Its triggers are an open (a tracked
+with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). An apply that waited on a
+form or a comparison runs as a cycle when it closes or is discarded or applied, and only then
+(a form that held nothing back writes nothing); a comparison
+that a screen lock or a sleep drops is made up at the next listing. A cycle that was deferred,
+or couldn't read the folder, records no listing, so it is tried again a minute later; one whose
+write failed waits for the quiet stretch. Its triggers are an open (a tracked
 background thread), a new name in the exchange folder, or no listing recorded yet (a listing every 60 s,
 `ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
 set from `Session::write`), the page's *Exchange now*, and a close or lock, where

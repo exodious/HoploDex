@@ -533,6 +533,10 @@ struct Step {
     refused_more: usize,
     notice_waiting: bool,
     applied: bool,
+    /// The apply was left for later.
+    deferred: bool,
+    /// The folder couldn't be read.
+    unread: bool,
 }
 
 impl Step {
@@ -548,6 +552,8 @@ impl Step {
             refused_more: 0,
             notice_waiting: false,
             applied: false,
+            deferred: false,
+            unread: false,
         }
     }
 
@@ -640,7 +646,9 @@ fn step(
     let names = copy_names(conn)?;
     let comparison = match link::compare(conn, folder) {
         Ok(comparison) => comparison,
-        Err(err) if is_unreachable(&err) => return Ok(Step::of(Cycle::FolderUnreachable)),
+        Err(err) if is_unreachable(&err) => {
+            return Ok(Step { unread: true, ..Step::of(Cycle::FolderUnreachable) });
+        }
         Err(err) => return Err(err),
     };
     let mut step = Step::of(Cycle::Nothing);
@@ -690,6 +698,7 @@ fn step(
 /// Ends a step with the apply left for later: only this copy's changes go out.
 fn defer(conn: &Connection, folder: &Path, mut step: Step) -> Result<Step, CommandError> {
     step.result = Cycle::Deferred;
+    step.deferred = true;
     write_out(conn, folder, &mut step)?;
     Ok(step)
 }
@@ -789,9 +798,8 @@ pub mod ops {
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
-            let took_in = found.applied
-                || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred);
-            if took_in {
+            if found.applied || !matches!(found.result, Cycle::FolderUnreachable | Cycle::Deferred)
+            {
                 state.conflicts = found.conflicts.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
@@ -817,7 +825,7 @@ pub mod ops {
                 state.last_saved_at = Some(now);
             }
             if let Some(names) = listing {
-                state.folder_names = took_in.then_some(names);
+                state.folder_names = (!found.deferred && !found.unread).then_some(names);
                 state.last_listed_at = Some(now);
             }
             announce(session, before, state, found.applied);
@@ -889,9 +897,13 @@ pub mod ops {
             // A comparison's rows are on the screen, as a form is (042 FR-007).
             let comparing = open.exchange.compare.is_some();
             let form_open = || comparing || session.record_form_open(id);
-            link::watching(watch, || {
+            let found = link::watching(watch, || {
                 step(&open.conn, &folder, &form_open, at, &|| guard.is_canceled())
-            })
+            });
+            if let Ok(found) = &found {
+                open.exchange.apply_waiting.set(found.deferred);
+            }
+            found
         });
         let found = match found {
             Ok(found) => found,
@@ -1065,14 +1077,25 @@ pub mod ops {
             if stale || !still.is_empty() {
                 let mut found = Step::of(Cycle::Conflicts);
                 found.describe(&comparison, &names);
-                let covered: BTreeSet<&String> = still.iter().flat_map(|row| &row.keys).collect();
+                // Refused saves already listed are declined in `all`, so `still`
+                // lacks them.
+                let rows: Vec<Conflict> = listed
+                    .iter()
+                    .filter(|row| {
+                        row.refusal.is_some()
+                            && comparison.changes.iter().any(|c| row.keys.contains(&c.key))
+                    })
+                    .cloned()
+                    .chain(still)
+                    .collect();
+                let covered: BTreeSet<&String> = rows.iter().flat_map(|row| &row.keys).collect();
                 let ordinary: Vec<Conflict> = comparison
                     .changes
                     .iter()
                     .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
                     .map(|c| conflict_of(c, &names, false))
                     .collect();
-                found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
+                found.conflicts = ordinary.into_iter().chain(rows).collect();
                 return Ok(found);
             }
             if guard.is_canceled() {
@@ -1136,7 +1159,7 @@ pub mod ops {
     }
 
     /// The page's report that a record form is open (042 FR-007): incoming
-    /// changes wait for it to close, then a cycle runs.
+    /// changes wait for it to close, then a cycle runs if one waited.
     pub fn set_record_form_open(
         session: &Session,
         _machine: &MachineSettings,
@@ -1488,19 +1511,25 @@ pub mod ops {
                 return Err(err);
             }
             refuse_form(session, id)?;
-            link::apply_open(&open.conn, &conn, &choices)
+            link::apply_open(&open.conn, &conn, &choices)?;
+            // What apply held back (041 FR-019) still differs, so isn't counted.
+            let left = compared_rows(&open.conn, &conn).unwrap_or_default();
+            Ok(choices
+                .iter()
+                .filter(|(key, choice)| {
+                    **choice == Choice::Theirs && !left.iter().any(|row| &row.key == *key)
+                })
+                .count())
         });
         held.conn = std::rc::Rc::try_unwrap(conn).ok();
         match applied {
-            Ok(()) => {
+            Ok(applied) => {
                 // Taken: the scratch copy has nothing more to say.
                 drop(held);
                 session.events().emit("collection:changed", json!({}));
                 // The apply stands whatever the cycle after it finds.
                 let _ = catch_up(session, id);
-                Ok(OtherApplied {
-                    applied: choices.values().filter(|c| **c == Choice::Theirs).count(),
-                })
+                Ok(OtherApplied { applied })
             }
             Err(err) => {
                 // A lock that came meanwhile found nothing held to drop, so a
@@ -1535,10 +1564,11 @@ pub mod ops {
     }
 
     /// The cycle that runs once what held incoming changes back has gone (042
-    /// FR-007). None for a collection that isn't linked.
+    /// FR-007). None if no apply waited: other writes keep to their times (042
+    /// FR-004).
     fn catch_up(session: &Session, id: SessionId) -> R<Option<Outcome>> {
-        let linked = session.inspect(id, |o| Ok(link::own_copy(&o.conn)?.is_some()))?;
-        linked.then(|| run(session, id, Why::Now)).transpose()
+        let waiting = session.inspect(id, |open| Ok(open.exchange.apply_waiting.get()))?;
+        waiting.then(|| run(session, id, Why::Now)).transpose()
     }
 
     /// What `other` holds that differs from `conn`, as rows to choose on.

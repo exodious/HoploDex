@@ -24,6 +24,8 @@ pub struct ExchangeState {
     /// The finished names the last listing saw, and when.
     pub folder_names: Option<BTreeSet<String>>,
     pub last_listed_at: Option<i64>,
+    /// The last cycle left an apply for later (042 FR-007).
+    pub apply_waiting: std::cell::Cell<bool>,
     /// What the last cycle did, and when.
     pub last_cycle: Option<Cycle>,
     pub last_cycle_at: Option<String>,

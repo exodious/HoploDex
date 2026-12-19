@@ -57,7 +57,7 @@ _Amended 2026-12-19: the probe, and the code's name._
 | `remove_linked_copy` | `{ copyId }` | `link::remove_copy`, then a cycle |
 | `give_up_file` | `{ copyId, number }` | `link::give_up`, then a cycle |
 | `unlink_collection` | `{ sendFirst: boolean }` | `link::write` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing |
-| `set_record_form_open` | `{ open: boolean }` | the page's report (spec FR-007); a change from true to false runs a cycle |
+| `set_record_form_open` | `{ open: boolean }` | the page's report (spec FR-007); a change from true to false runs a cycle _Amended 2026-12-19: only when an apply was deferred meanwhile._ |
 
 _Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a `folderToken`; the folder is chosen with `set_exchange_folder` first._
 

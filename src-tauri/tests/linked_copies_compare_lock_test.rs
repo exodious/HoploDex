@@ -19,8 +19,10 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
 use hoplodex_lib::commands::preview::ops as preview;
+use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
+use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::{Session, lifecycle};
@@ -392,6 +394,57 @@ fn changes_that_waited_apply_after_a_screen_lock_drops_the_comparison() {
     lifecycle::exchange_tick(&a.session, &a.machine);
 
     assert_eq!(records(&a), 1);
+}
+
+// 041 FR-019: a choice apply holds back, pointing at something declined, isn't
+// counted as taken.
+#[test]
+fn a_change_held_back_is_not_counted_as_taken() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let id = a
+        .session
+        .write(a.id(), |conn| {
+            firearms::create_firearm(conn, &support::firearm("Anvil", "Both", "HB-1"), false, None)
+                .map(|created| created.id)
+        })
+        .unwrap();
+    a.settle();
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    b.settle();
+    // A place only the other copy has, with the shared record moved into it.
+    b.session
+        .write(b.id(), |conn| {
+            let safe = StorageLocationInput { name: "Safe".into(), notes: None };
+            locations::create_storage_location(conn, &safe)?;
+            conn.execute(
+                "UPDATE firearms SET storage_location_id =
+                     (SELECT id FROM storage_locations WHERE name = 'Safe')
+                 WHERE serial_number = 'HB-1'",
+                [],
+            )
+            .map_err(CommandError::from_db)
+        })
+        .unwrap();
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+
+    let rows = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()).unwrap();
+    assert_eq!(rows.len(), 2, "{rows:?}");
+    let choices = rows
+        .iter()
+        .map(|r| {
+            let choice = if r.field_group == "added" { Choice::Mine } else { Choice::Theirs };
+            (r.key.clone(), choice)
+        })
+        .collect();
+    let applied = linked::apply_other_copy(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(applied.applied, 0);
+    let place = a
+        .session
+        .read(a.id(), |conn| firearms::get_firearm(conn, id).map(|f| f.storage_location_id))
+        .unwrap();
+    assert_eq!(place, None);
 }
 
 // 042 SC-002: a choice made on rows that are out of date takes nothing; the rows
