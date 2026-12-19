@@ -50,7 +50,7 @@ export function StatusStrip({
       actions = linkedCopies;
       break;
     case "moveWaiting":
-      words = "A copy that moved is waiting for you to accept it.";
+      words = "Waiting for the other copies to accept this one.";
       actions = linkedCopies;
       break;
     case "changed":

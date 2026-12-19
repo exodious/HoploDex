@@ -63,7 +63,7 @@ to see a collection with linked copies, their databases in `other-computers/` an
 the changes files waiting in `Exchange/`: a report of a new copy to answer, one
 conflict among the changes, and a copy put back as it was, which *Linked copies*
 lists as a problem. `other-computers/Laptop/` belongs to another computer: choose it
-with *Open a file…* to see it refused, then moved here. The app is pointed at it, so your real collections are never opened:
+with *Open another database file…* to see it refused, then moved here. The app is pointed at it, so your real collections are never opened:
 on Linux through `XDG_*_HOME` and a `user-dirs.dirs` whose documents folder
 is the sandbox; on macOS through a `HOME` of its own, `.human-testing/home/`,
 whose `Library/Application Support` is `config/` and whose `Documents` is the

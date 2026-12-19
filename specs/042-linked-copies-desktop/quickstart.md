@@ -39,7 +39,7 @@
 
 ## M5. Move a copy here (spec US5)
 
-1. Run `scripts/human-testing.sh`, and on the chooser press "Open a file…" and pick `Linked/other-computers/Laptop/Linked collection.hoplodex` in the sandbox (the seed's copy that belongs to another computer).
+1. Run `scripts/human-testing.sh`, and on the chooser press "Open another database file…" and pick `Linked/other-computers/Laptop/Linked collection.hoplodex` in the sandbox (the seed's copy that belongs to another computer).
 2. The row says it belongs to another computer and offers "Move this copy here…". "Move" is off until the box is ticked; tick it, press "Move" and type the passphrase.
 3. Open it. The strip says the move is waiting to be accepted.
 

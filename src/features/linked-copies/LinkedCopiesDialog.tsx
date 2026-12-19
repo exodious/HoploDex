@@ -149,7 +149,7 @@ export function LinkedCopiesDialog({
                       </div>
                     </>
                   ) : (
-                    <p>{`Changes from ${file.copyName} wait until you accept that copy.`}</p>
+                    <p>{`Changes from ${file.copyName} can’t be read here yet. Waiting for that copy.`}</p>
                   )}
                 </li>
               ))}

@@ -200,7 +200,7 @@ export function RecentDatabaseRow({
             <Button autoFocus onClick={onGoBack}>
               Go back
             </Button>
-            <Button onClick={onMoveHere}>Move it here…</Button>
+            <Button onClick={onMoveHere}>Move this copy here…</Button>
           </div>
         </div>
       ) : elsewhere && !opening ? (
