@@ -81,6 +81,8 @@ export interface Conflict {
   kind: string;
   uid: string;
   fieldGroup: string;
+  /** The words for `fieldGroup`, always sent by the backend. */
+  groupLabel?: string;
   from: string;
   label?: string;
   mine?: string;

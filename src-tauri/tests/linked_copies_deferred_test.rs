@@ -8,18 +8,19 @@ use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::support::{self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
-use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
+use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, Why};
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
+use hoplodex_lib::services::sandbox::{ByDocument, Reach};
 use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use tempfile::TempDir;
@@ -537,6 +538,64 @@ fn an_exchange_folder_is_judged_by_whether_it_can_be_written_in() {
             .contains("probe")),
         "the probe file is gone"
     );
+}
+
+// 042 FR-013, FR-017: a refused name or folder comes back on the field *Make a
+// linked copy* has for it, before any passphrase is asked.
+#[test]
+fn a_refused_name_or_folder_names_the_forms_field() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let other = TempDir::new().unwrap();
+    let refused = |name: &str, reach: &Reach| {
+        let token =
+            a.session.hold_pick(a.id(), PickKind::CopyFolder, other.path().to_owned()).unwrap();
+        let input = MakeLinkedCopyAsked {
+            this_name: None,
+            new_name: name.to_owned(),
+            destination_token: token,
+        };
+        let dialog = ScriptedDialog(Scripted::answering([]));
+        let err =
+            linked::make_linked_copy_asked(&a.session, &a.machine, &dialog, reach, a.id(), input)
+                .expect_err("refused");
+        err.field_errors.unwrap().into_keys().collect::<Vec<_>>()
+    };
+
+    assert_eq!(refused("Safe: cabin", &Reach::Unconfined), ["newName"]);
+    let nowhere =
+        Reach::flatpak(Vec::new(), Vec::new(), Arc::new(ByDocument(|_: &str, _: &Path| None)));
+    assert_eq!(refused("Study laptop", &nowhere), ["destination"]);
+}
+
+// 042 FR-008: a conflict names its field group as the rest of the app does (031).
+#[test]
+fn a_conflict_names_its_field_group_as_the_app_does() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let theirs = b.add("Anvil", "GL-1");
+    converge(&[&a, &b]);
+    let change = |desk: &Desk, id: i64, value: i64, day: &str, serial: &str| {
+        desk.session
+            .write(desk.id(), |conn| {
+                conn.execute(
+                    "UPDATE firearms SET estimated_value = ?1, value_updated_on = ?2,
+                         verified_on = ?2, serial_number = ?3 WHERE id = ?4",
+                    (value, day, serial, id),
+                )
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+            })
+            .unwrap();
+    };
+    change(&a, a.id_of("GL-1"), 62_000, "2026-12-01", "GL-1A");
+    change(&b, theirs, 65_000, "2026-12-02", "GL-1B");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let mut labels: Vec<&str> = rows.iter().map(|r| r.group_label.as_str()).collect();
+    labels.sort_unstable();
+    assert_eq!(labels, ["Estimated value", "Last verified", "Serial number"]);
 }
 
 // 042 FR-014: a file picked with "Open a database file…" is still the person's

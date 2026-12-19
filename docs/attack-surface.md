@@ -1188,8 +1188,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
   - Is the summary of what changed (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows) kept in memory only, never in the database, the log or an event,
     and gone with the session (`session::exchange::ExchangeState`)?
-    Do a close or lock write the unsent changes before the connection closes, and does an unreachable folder never delay or fail the close
-    (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
+    Do a close or lock write the unsent changes before the connection closes, only after the preview is ended and the page told to
+    let go, and does a folder that can't be written never fail the close (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
+    A folder that hangs rather than fails holds up the taking of the session and the clearing of the key: is that still so (042 FR-011,
+    003 FR-037)?
     Does a sleep or shutdown that comes during that send stop it, even while another operation holds the slot (its own
     handle, `session::CloseSend`: no further chunk is copied into the changes file and nothing is published), so it
     never holds the database open and keyed into the sleep, and does the close then wait for a stopped exchange

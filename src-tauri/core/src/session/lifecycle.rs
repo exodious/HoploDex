@@ -374,6 +374,42 @@ fn close_after(
     if let Some(stopped) = &stopped {
         session.operations().wait_ended(stopped, IMMEDIATE_WAIT);
     }
+    // The preview is off the screen and out of memory before the close is
+    // announced, and the close is announced before anything slow (007 FR-014,
+    // research.md §20). A file that was taken over is closed as that instead.
+    let leaving =
+        session.hold_for_close().as_mut().filter(|open| open.session_id == id).map(|open| {
+            let preview = open.end_preview();
+            let replaced = !open.storage_lost
+                && open.fingerprint.check(&open.path) == FingerprintCheck::Replaced;
+            (preview, open.path.clone(), open.lock_settings.idle_minutes, replaced)
+        });
+    if let Some((preview, path, idle_minutes, replaced)) = leaving {
+        drop(preview);
+        if !replaced {
+            let events = session.events();
+            if is_lock(reason) {
+                events.notice(ChooserNotice::Closed {
+                    reason,
+                    database_path: path.to_string_lossy().into_owned(),
+                    idle_minutes: (reason == CloseReason::Idle).then_some(idle_minutes),
+                });
+                // An immediate close that stopped it too says so itself.
+                let reported = session
+                    .closing()
+                    .immediate
+                    .as_ref()
+                    .is_some_and(|close| close.stopped.is_some());
+                if let Some(check) =
+                    stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
+                    && !reported
+                {
+                    events.notice(stopped_notice(&path, &check));
+                }
+            }
+            events.emit("session:closing", json!({ "reason": reason, "sessionId": id }));
+        }
+    }
     // 042 FR-011: this copy's changes go to the exchange folder while the
     // connection is open. Sleep and shutdown do no slow work.
     if !matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {
@@ -392,8 +428,7 @@ fn close_after(
     }
     // Unsaved input was kept by a lock, or dealt with by the user.
     open.staged_draft = None;
-    // The preview is off the screen and out of memory before the close is
-    // announced, however long the backup takes (007 FR-014, research.md §20).
+    // Nor does a preview opened while the changes were sent outlast this.
     drop(open.end_preview());
     // Backups open to restore records from go with it, not after its backup
     // (031 FR-029).
@@ -409,23 +444,6 @@ fn close_after(
         return Ok(CloseOutcome::backup(BackupOutcome::NotAttempted));
     }
     let events = session.events();
-    if is_lock(reason) {
-        events.notice(ChooserNotice::Closed {
-            reason,
-            database_path: open.path.to_string_lossy().into_owned(),
-            idle_minutes: (reason == CloseReason::Idle).then_some(open.lock_settings.idle_minutes),
-        });
-        // An immediate close that stopped it too says so itself.
-        let reported =
-            session.closing().immediate.as_ref().is_some_and(|close| close.stopped.is_some());
-        if let Some(check) =
-            stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
-            && !reported
-        {
-            events.notice(stopped_notice(&open.path, &check));
-        }
-    }
-    events.emit("session:closing", json!({ "reason": reason, "sessionId": session_id }));
 
     // A sleep or a shutdown never starts a rebuild.
     let (rebuilt, unwanted) = if matches!(reason, CloseReason::Sleep | CloseReason::Shutdown) {

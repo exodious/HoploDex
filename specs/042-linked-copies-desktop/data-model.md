@@ -35,7 +35,8 @@ One row of *Settle conflicts*, built from a core `Change` with `status = conflic
 | Field | Meaning |
 |---|---|
 | `key` | the core's change key, what a choice names |
-| `kind`, `uid`, `fieldGroup` | as the core's; the page maps `fieldGroup` to its label (restore's, 031 FR-010, plus the extra groups of 041) |
+| `kind`, `uid`, `fieldGroup` | as the core's |
+| `groupLabel` | the words for `fieldGroup` (restore's, 031 FR-010, plus the extra groups of 041), which the page shows |
 | `from` | the copy that sent it (its name, plain text) |
 | `label` | the record's name; present for a conflict (Clarification 1, approved) |
 | `mine`, `theirs` | what each side holds as text; present for a conflict (Clarification 1, approved) |

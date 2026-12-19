@@ -36,7 +36,7 @@ Reads memory and the link tables; never the folder. Names are plain text. `linke
 
 ### `list_conflicts`
 
-Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read. A row for a refused save stands for every change it was for; those keys stay in the backend. `settle_conflicts` answers the rows this returned: one that is new or has other values by then comes back as `conflicts`, with nothing applied.
+Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; groupLabel; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read. A row for a refused save stands for every change it was for; those keys stay in the backend. `settle_conflicts` answers the rows this returned: one that is new or has other values by then comes back as `conflicts`, with nothing applied.
 
 ## Setting the folder
 
@@ -91,7 +91,7 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 
 ## Amended
 
-- **Close and lock** (003's `close_database` and `lock_database` contract): before the connection closes, a linked collection's unsent changes are written; an unreachable folder never delays or fails the close and leaves a chooser notice, `ChooserNotice::ChangesNotSent { databasePath }` (Clarification 10).
+- **Close and lock** (003's `close_database` and `lock_database` contract): before the connection closes, a linked collection's unsent changes are written, after `session:closing`; a folder that can't be written doesn't fail the close and leaves a chooser notice (a folder that hangs holds up the rest of the close, the clearing of the key included, so FR-011 isn't met for it), `ChooserNotice::ChangesNotSent { databasePath }` (Clarification 10).
 - **`OperationKind`** gains `exchange`; `OPERATION_IN_PROGRESS` can come from a cycle while another operation runs, and is never shown for a cycle.
 - **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new. Two exceptions (FR-027): `LINK_CANCELED`, which a scan stopped by a lock or a close returns (the cycle treats it as nothing to report; a settle shows its message), and `LINK_TOO_MANY_FILES`, which a write returns when the folder holds more than a scan reads (the cycle and a settle show the *too many files* problem instead).
 

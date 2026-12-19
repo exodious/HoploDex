@@ -671,6 +671,10 @@ describe("DatabaseChooser (003 US2)", () => {
 
   it.each([
     [
+      { kind: "changesNotSent", databasePath: main.path } as const,
+      "“Main collection” was closed, but some changes were not sent to the exchange folder. They are kept.",
+    ],
+    [
       { kind: "takenOver", databasePath: main.path } as const,
       "“Main collection” was taken over on another computer, so HoploDex stopped saving to it here and closed it.",
     ],

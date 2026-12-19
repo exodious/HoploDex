@@ -23,7 +23,7 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 3: User Story 2 - Changes Flow Without Asking (P1)
 
-- [x] T010 [US2] Triggers (research §3): on open, on a new name in the folder listing every *P* seconds (Q3), after the 5-minute quiet stretch, at close and at lock (`session/lifecycle.rs`: before the connection closes; never delaying a close on an unreachable folder, Q10); sleep and shutdown per Q6
+- [x] T010 [US2] Triggers (research §3): on open, on a new name in the folder listing every *P* seconds (Q3), after the 5-minute quiet stretch, at close and at lock (`session/lifecycle.rs`: before the connection closes; a folder that can't be written never fails a close, Q10); sleep and shutdown per Q6
 - [x] T011 [US2] The form-open report (`set_record_form_open`) and the apply wait (Q8); the page's hook in each dialog that saves records
 - [x] T012 [US2] The summary: labels read before and after the apply (research §8), `take_changes_summary`, `dismiss_changes_summary`, `collection:changed`; persistence per Q5
 - [x] T013 [US2] `src/features/linked-copies/StatusStrip.tsx` and its mount under the header in `src/features/app/AppShell.tsx` (Q4); `ChangesSummaryDialog.tsx`; `linkedCopiesService.ts`; `link:status` handling
@@ -33,7 +33,7 @@ Tests are written first and fail before their implementation (constitution II). 
 ## Phase 4: User Story 3 - Settle Conflicts (P1)
 
 - [x] T014 [US3] `list_conflicts` and `settle_conflicts` (trial, then apply, then write), the refusal-as-conflict path (research §6; Q2), the rows' values and labels (research §7; Q1)
-- [x] T015 [US3] `SettleConflictsDialog.tsx` and `groupLabels.ts`; the banner while a conflict is unsettled, and work continues (FR-005)
+- [x] T015 [US3] `SettleConflictsDialog.tsx` and the field groups' labels; the banner while a conflict is unsettled, and work continues (FR-005)
 - [x] T016 [US3] The two small core changes the owner approved (Q1, Q2) in `src-tauri/core/src/services/link/` and `commands/error.rs`: `Change` gains a record label and, for a conflict, both values as text; a refused save's details gain the item's key. Tests first, in `src-tauri/tests/linked_copies_desktop_test.rs`, with 041's own tests still passing; it is the only change to the core
 
 ## Phase 5: User Story 1 - Link a Copy (P1)

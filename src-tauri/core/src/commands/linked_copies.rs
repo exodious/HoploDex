@@ -100,6 +100,8 @@ pub struct Conflict {
     pub kind: String,
     pub uid: String,
     pub field_group: String,
+    /// The words for `field_group` (041's names).
+    pub group_label: String,
     pub from: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub label: Option<String>,
@@ -372,6 +374,8 @@ fn group_label(kind: &str, group: &str) -> String {
         "dispositionHistory" => "Disposition history",
         "name" => "Name",
         "notes" => "Notes",
+        "added" => "Added",
+        "deleted" => "Deleted",
         other => return other.to_owned(),
     }
     .to_owned()
@@ -398,6 +402,7 @@ fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bo
         kind: change.kind.clone(),
         uid: change.uid.clone(),
         field_group: change.field_group.clone(),
+        group_label: group_label(&change.kind, &change.field_group),
         from: name_of(names, &change.from).to_owned(),
         label: change.label.clone(),
         mine: change.mine.clone(),
@@ -477,11 +482,15 @@ fn refusals(
                     Some(change) => conflict_of(change, names, false),
                     None => {
                         let mut parts = keys[0].splitn(3, ':');
+                        let kind = parts.next().unwrap_or_default().to_owned();
+                        let uid = parts.next().unwrap_or_default().to_owned();
+                        let group = parts.next().unwrap_or_default().to_owned();
                         Conflict {
                             key: keys[0].clone(),
-                            kind: parts.next().unwrap_or_default().to_owned(),
-                            uid: parts.next().unwrap_or_default().to_owned(),
-                            field_group: parts.next().unwrap_or_default().to_owned(),
+                            group_label: group_label(&kind, &group),
+                            kind,
+                            uid,
+                            field_group: group,
                             from: String::new(),
                             label: None,
                             mine: None,
@@ -1294,8 +1303,10 @@ pub mod ops {
     }
 
     /// Sends this copy's unsent changes before the connection closes (042
-    /// FR-011). A folder that can't be reached never delays or fails the close:
-    /// the chooser says the changes were not sent.
+    /// FR-011), once the close is announced. A folder that can't be written
+    /// doesn't fail the close: the chooser says the changes were not sent. It
+    /// runs on the closing thread and holds the session while it writes, so a
+    /// folder that hangs holds up taking the session and clearing the key.
     pub fn send_at_close(session: &Session, id: SessionId) {
         // Held, not inspected: an immediate close that came first still says
         // that nothing was sent.
@@ -1544,6 +1555,18 @@ pub mod ops {
         result
     }
 
+    /// A new database's refusals, on the fields *Make a linked copy* has.
+    fn on_copy_fields(mut err: CommandError) -> CommandError {
+        if let Some(fields) = err.field_errors.as_mut() {
+            for (theirs, ours) in [("name", "newName"), ("folder", "destination")] {
+                if let Some(problem) = fields.remove(theirs) {
+                    fields.insert(ours.to_owned(), problem);
+                }
+            }
+        }
+        err
+    }
+
     fn copy_into(
         session: &Session,
         machine: &MachineSettings,
@@ -1553,10 +1576,9 @@ pub mod ops {
         folder: &Path,
         input: &MakeLinkedCopyAsked,
     ) -> R<MadeCopy> {
-        let destination = reachable_new_database(
-            &validate_create_location(&folder.to_string_lossy(), &input.new_name)?,
-            reach,
-        )?;
+        let destination = validate_create_location(&folder.to_string_lossy(), &input.new_name)
+            .and_then(|path| reachable_new_database(&path, reach))
+            .map_err(on_copy_fields)?;
         // Names and folders first, so a refusal costs no typing.
         let own = session.inspect(id, |open| Ok(link::own_copy(&open.conn)?.is_some()))?;
         if !own && input.this_name.as_deref().is_none_or(|n| n.trim().is_empty()) {

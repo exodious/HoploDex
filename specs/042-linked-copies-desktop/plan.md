@@ -76,7 +76,7 @@ src-tauri/
 src/
 ├── features/linked-copies/              # new: StatusStrip, LinkedCopiesDialog, SettleConflictsDialog,
 │                                        #   ChangesSummaryDialog, NoticesDialog, MakeLinkedCopyForm,
-│                                        #   UnlinkDialog, MoveHereDialog, CompareOtherCopyDialog, linkedCopiesService.ts, groupLabels.ts
+│                                        #   UnlinkDialog, MoveHereDialog, CompareOtherCopyDialog, linkedCopiesService.ts
 ├── features/app/AppShell.tsx            # the strip under the header; the form-open hook
 ├── features/databases/                  # DatabaseMenu (Linked copies…), DatabaseChooser (Move this copy here…)
 └── features/*/                          # the form-open hook in each dialog that saves records

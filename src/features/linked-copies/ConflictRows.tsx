@@ -1,7 +1,6 @@
 import { Button } from "../../components";
 import { keepEnterOut } from "../../components/radioKeys";
 import { choosing } from "./choosing";
-import { groupLabel } from "./groupLabels";
 import type { Choice, Conflict } from "./types";
 
 // The rows of Settle conflicts and of the comparison with another copy: one
@@ -67,7 +66,7 @@ export function ConflictRows({ rows, chosen, onChoose, otherName, shortcuts = fa
             <tbody>
               {record.rows.map((row) => (
                 <tr key={row.key}>
-                  <th scope="row">{groupLabel(row.fieldGroup)}</th>
+                  <th scope="row">{row.groupLabel}</th>
                   {row.refusal ? (
                     <td colSpan={2}>
                       <p className="hd-link-refusal">{row.refusal}</p>
@@ -82,7 +81,7 @@ export function ConflictRows({ rows, chosen, onChoose, otherName, shortcuts = fa
                     <div
                       className="hd-link-choices"
                       role="radiogroup"
-                      aria-label={`${record.label}: ${groupLabel(row.fieldGroup)}`}
+                      aria-label={`${record.label}: ${row.groupLabel}`}
                     >
                       {row.choices.map((choice) => (
                         <label key={choice.value}>

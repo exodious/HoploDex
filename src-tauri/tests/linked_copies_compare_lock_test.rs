@@ -4,12 +4,13 @@
 //! scratch copy deleted and the page told. Real encrypted databases.
 
 use crate::linked_copies_support::Folder;
-use crate::support::{self, TestEvents, passphrase, test_session_at};
+use crate::preview_support::{self, TestPreview};
+use crate::support::{self, TestEvents, document_fixture, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use hoplodex_lib::commands::CommandError;
@@ -17,6 +18,7 @@ use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{MakeLinkedCopy, Why};
+use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
 use hoplodex_lib::services::link::Answer;
@@ -338,6 +340,43 @@ fn a_lock_sends_while_another_operation_runs() {
 
     assert!(sent(&folder).len() > before.len());
     assert_eq!(notices(&a, "changesNotSent"), 0);
+}
+
+// 007 FR-014, 042 FR-011: the preview ends and the close is announced before the
+// changes are written, so a slow folder holds up neither.
+#[test]
+fn a_lock_clears_the_preview_and_the_page_before_it_sends() {
+    let (folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let firearm = preview_support::new_firearm(&a.session);
+    let pdf = document_fixture("three-pages.pdf");
+    let document = preview_support::add_document(&a.session, firearm, "receipt.pdf", &pdf);
+    let shown = TestPreview::new();
+    preview::open_preview(&a.session, a.id(), &shown.env, document).unwrap();
+    let surface = shown.surfaces.only();
+    let before = sent(&folder);
+    let untouched = listing(folder.path());
+
+    // Whether the preview was gone, and what the folder held, at the announcement.
+    let announced = Arc::new(Mutex::new(None));
+    {
+        let (announced, path) = (Arc::clone(&announced), folder.path().to_owned());
+        a.events.on_event(move |event, _| {
+            if event == "session:closing" {
+                *announced.lock().unwrap() = Some((surface.is_closed(), listing(&path)));
+            }
+        });
+    }
+    lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::LockedByUser).unwrap();
+    a.events.on_event(|_, _| {});
+
+    let (closed, mut held) = announced.lock().unwrap().take().expect("announced");
+    assert!(closed, "the preview is over");
+    let mut untouched = untouched;
+    held.sort();
+    untouched.sort();
+    assert_eq!(held, untouched, "nothing is written yet");
+    assert!(sent(&folder).len() > before.len(), "the changes are sent afterwards");
 }
 
 // 003 FR-037 step 5, 042 FR-024: a close at a sleep waits for a stopped

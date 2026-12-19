@@ -182,7 +182,7 @@ function noticeText(notice: ChooserNotice): string | null {
         ? `HoploDex locked ${name} after ${notice.idleMinutes} ${notice.idleMinutes === 1 ? "minute" : "minutes"} without use.`
         : `HoploDex locked ${name}.`;
     case "changesNotSent":
-      return `${name} was closed, but its changes couldn't be sent to the exchange folder. They are kept, and sent the next time it is opened with the folder reachable.`;
+      return `${name} was closed, but some changes were not sent to the exchange folder. They are kept.`;
     case "takenOver":
       return `${name} was taken over on another computer, so HoploDex stopped saving to it here and closed it.`;
     case "rebuildFailed":
