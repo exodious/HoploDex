@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { CompareOtherCopyDialog } from "./CompareOtherCopyDialog";
 import { LinkedCopiesDialog } from "./LinkedCopiesDialog";
 import { linkState } from "./testData";
 import type { LinkState } from "./types";
@@ -40,5 +41,29 @@ describe("042 US7 - LinkedCopiesDialog problems", () => {
     const onCompare = renderProblems([{ kind: "leftOut" }]);
     await userEvent.click(offer());
     expect(onCompare).toHaveBeenCalledWith("");
+  });
+
+  it("offers it nowhere when the only problem is too many files", () => {
+    renderProblems([{ kind: "tooMany" }]);
+    expect(screen.queryByRole("button", { name: "Compare with another copy…" })).toBeNull();
+  });
+});
+
+describe("042 US7 - CompareOtherCopyDialog with no copy chosen", () => {
+  it("does not claim that the copies no longer match", () => {
+    render(
+      <CompareOtherCopyDialog
+        open
+        onChooseFile={vi.fn()}
+        onCompare={vi.fn()}
+        onApply={vi.fn()}
+        onMakeLinkedCopy={vi.fn()}
+        onDiscard={vi.fn()}
+        onOpenChange={vi.fn()}
+      />,
+    );
+    const step = screen.getByTestId("step-text");
+    expect(step).not.toHaveTextContent("no longer match");
+    expect(step).toHaveTextContent("Nothing is deleted from this copy.");
   });
 });

@@ -125,9 +125,6 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
     refused: [],
     hasSummary: false,
   };
-  const copyName = (id: string | null) =>
-    linkState.copies.find((copy) => copy.id === id)?.name ?? "The other copy";
-
   return (
     <>
       <StatusStrip
@@ -217,7 +214,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
       />
       <CompareOtherCopyDialog
         open={shown === "compare"}
-        otherName={copyName(compareWith)}
+        otherName={linkState.copies.find((copy) => copy.id === compareWith)?.name}
         onChooseFile={() => service.chooseOtherCopyFile(scope)}
         onCompare={(token) => service.compareOtherCopy(scope, token)}
         onApply={async (choices) => {

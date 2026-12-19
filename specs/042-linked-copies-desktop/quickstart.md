@@ -46,8 +46,8 @@
 ## M6. Compare with another copy (spec US7)
 
 1. Do the [Setup](#setup), then open "Linked copies…" from the Database menu.
-2. Press "Compare with another copy…" on a copy that is listed with a problem (or in the footer). Step 1 says in a few lines what happened; press "Next".
-3. Press "Choose file…" and pick `Linked/other-computers/Laptop/Linked collection.hoplodex`; press "Next".
+2. Under Problems, "Workshop PC has files out of order." (the seed's copy that was put back as it was). Press "Compare with another copy…" there. Step 1 says in a few lines what happened; press "Next".
+3. Press "Choose file…" and pick `Linked/other-computers/Workshop PC/Linked collection.hoplodex`; press "Next".
 4. Type `human testing passphrase` in the passphrase window.
 5. Choose "Keep mine" or "Take theirs" on every row; "Apply choices" stays off until each row has one. Press it.
 6. Press "Make a linked copy…" to open the usual form, close it, and press "Finish". No copy was removed.

@@ -255,7 +255,7 @@ describe("042 US7 - Compare with Another Copy When Copies No Longer Match", () =
     await $("h2=Compare with another copy").waitForExist();
     await clickButton("Next");
     const seed = path.join(sandboxPath()!, "seed", "Linked");
-    answerChooser(path.join(seed, "other-computers", "Laptop", "Linked collection.hoplodex"));
+    answerChooser(path.join(seed, "other-computers", "Workshop PC", "Linked collection.hoplodex"));
     await clickButton("Choose file…");
     answerPassphrase(passphrase);
     await clickButton("Next");

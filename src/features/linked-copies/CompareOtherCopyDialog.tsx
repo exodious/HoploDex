@@ -13,8 +13,9 @@ const STEPS = ["What happened", "Choose the file", "Passphrase", "Choose", "Next
 
 interface Props {
   open: boolean;
-  /** The copy that does not match, named as it names itself. */
-  otherName: string;
+  /** The copy that does not match, named as it names itself; none when the
+   * comparison wasn't opened from that copy's problem. */
+  otherName?: string;
   onChooseFile: () => Promise<Picked | null>;
   /** Opens the file the token names; the passphrase is asked in the app's own window. */
   onCompare: (token: string) => Promise<Conflict[]>;
@@ -108,12 +109,13 @@ function Steps(props: Props) {
     setStep(1);
   }
 
+  const from = otherName ?? "the other copy";
   const text = [
-    `${otherName} and this copy no longer match. You can take what you choose from that copy. Nothing is deleted from this copy.`,
+    `${otherName ? `${otherName} and this copy no longer match. ` : ""}You can take what you choose from ${otherName ? "that" : "another"} copy. Nothing is deleted from this copy.`,
     "Choose the other copy's file. Next, HoploDex asks for that copy's passphrase.",
     "Enter that copy's passphrase in the passphrase window. It is never typed here.",
-    `Choose what to take from ${otherName}. Nothing is chosen for you.`,
-    `Took ${applied} ${applied === 1 ? "change" : "changes"} from ${otherName}. To keep the copies together from now on, make a linked copy.`,
+    `Choose what to take from ${from}. Nothing is chosen for you.`,
+    `Took ${applied} ${applied === 1 ? "change" : "changes"} from ${from}. To keep the copies together from now on, make a linked copy.`,
   ][step];
 
   return (
@@ -147,7 +149,7 @@ function Steps(props: Props) {
               rows={rows}
               chosen={chosen}
               onChoose={(changes) => setChosen((now) => ({ ...now, ...changes }))}
-              otherName={() => otherName}
+              otherName={() => otherName ?? "The other copy"}
             />
           </>
         )}

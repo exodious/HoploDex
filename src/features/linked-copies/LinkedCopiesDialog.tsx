@@ -206,7 +206,7 @@ export function LinkedCopiesDialog({
 
         <div className="hd-link-actions">
           {/* The footer's way in, when no problem row above offers it. */}
-          {state.problems.length > 0 && !state.problems.some(comparable) && (
+          {state.problems.some((p) => p.kind !== "tooMany") && !state.problems.some(comparable) && (
             <Button onClick={() => onCompare("")}>Compare with another copy…</Button>
           )}
           <Button variant="danger" onClick={() => setUnlinking(true)}>
