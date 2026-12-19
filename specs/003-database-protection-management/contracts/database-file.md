@@ -54,6 +54,8 @@ _Amended by [spec 009](../../009-upgrade-readiness/contracts/database-file.md): 
 | Pending changes | `pending_changes` | no |
 | Data-layout version | `schema_migrations` | no |
 
+_Amended by [spec 043](../../043-lock-per-computer/data-model.md): `collection_settings` no longer holds lock settings; they are this computer's, in `machine.json`._
+
 Columns and constraints: [data-model.md](../data-model.md).
 
 Nothing about a database is kept on a computer except what FR-013 lists

@@ -198,6 +198,8 @@ _Amended 2026-12-06: summaries have no `verificationDue`, and only `list_firearm
   Each offers 3 months, 6 months, 1 year, 2 years, 3 years and 5 years. They are saved with the dialog's Save, as the lock settings are, and show the 014 change markers.
 - After saving, the collection store reloads the lists, so the filters and the Insurance line use the new periods at once (spec US4-3).
 
+  _Amended by [spec 043](../043-lock-per-computer/spec.md): the lock settings are saved as soon as they are chosen, without Save; the periods still use Save._
+
 _Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
 
 ## §11 The Insurance page's line

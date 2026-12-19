@@ -353,6 +353,8 @@ triggers that run
 `app_state`, `pending_changes`, `schema_migrations` and the FTS5 tables have
 none.
 
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): `collection_settings` no longer holds lock settings; they are this computer's, in `machine.json`._
+
 **Why triggers**: the flag is set inside the same transaction as the change,
 so it is on disk the moment the first change of a session commits, which is
 what FR-025 asks for ("a crash cannot lose that fact"). It covers every
