@@ -100,7 +100,8 @@ const START: &str = "2026-09-25T14:30:05+02:00";
 
 type Step = (&'static str, &'static str);
 
-const STEP_A: Step = ("9001_test_a", "CREATE TABLE t_a (id INTEGER PRIMARY KEY, note TEXT);");
+pub(crate) const STEP_A: Step =
+    ("9001_test_a", "CREATE TABLE t_a (id INTEGER PRIMARY KEY, note TEXT);");
 const STEP_B: Step =
     ("9002_test_b", "CREATE TABLE t_b (id INTEGER PRIMARY KEY); INSERT INTO t_b (id) VALUES (1);");
 /// Enough rows that, with `cache_size = 1`, changed pages spill into the file
@@ -314,7 +315,7 @@ fn database_id_of(path: &Path) -> String {
     peek(path).query_row("SELECT database_id FROM app_state", [], |r| r.get(0)).unwrap()
 }
 
-fn marker_of(conn: &Connection) -> Option<String> {
+pub(crate) fn marker_of(conn: &Connection) -> Option<String> {
     conn.query_row("SELECT open_machine_id FROM app_state", [], |r| r.get(0)).unwrap()
 }
 
@@ -322,31 +323,31 @@ fn marker_of(conn: &Connection) -> Option<String> {
 
 /// How an older database is made (see [`World::older_database`]).
 #[derive(Clone, Copy, Default)]
-struct Older {
+pub(crate) struct Older {
     /// Automatic backups stay on. Needs `regular_today`: a lock with changes
     /// waiting and no backup today would make one.
-    backups_on: bool,
+    pub(crate) backups_on: bool,
     /// A regular backup was made today, then more changes.
-    regular_today: bool,
+    pub(crate) regular_today: bool,
     /// Grow the file by about this many bytes, so a copy takes several chunks.
-    extra_bytes: usize,
+    pub(crate) extra_bytes: usize,
 }
 
-struct World {
-    dir: TempDir,
-    config: TempDir,
-    machine: Arc<MachineSettings>,
-    session: Session,
-    events: Arc<TestEvents>,
-    clock: Arc<ManualClock>,
+pub(crate) struct World {
+    pub(crate) dir: TempDir,
+    pub(crate) config: TempDir,
+    pub(crate) machine: Arc<MachineSettings>,
+    pub(crate) session: Session,
+    pub(crate) events: Arc<TestEvents>,
+    pub(crate) clock: Arc<ManualClock>,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         Self::with_machine(|machine| machine)
     }
 
-    fn with_machine(configure: impl FnOnce(MachineSettings) -> MachineSettings) -> Self {
+    pub(crate) fn with_machine(configure: impl FnOnce(MachineSettings) -> MachineSettings) -> Self {
         let config = TempDir::new().unwrap();
         let clock = ManualClock::at(START);
         let (session, events) =
@@ -361,33 +362,33 @@ impl World {
         }
     }
 
-    fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         self.dir.path().join("Mine.hoplodex")
     }
 
-    fn default_folder(&self) -> PathBuf {
+    pub(crate) fn default_folder(&self) -> PathBuf {
         self.dir.path().join("HoploDex backups")
     }
 
-    fn today(&self) -> Date {
+    pub(crate) fn today(&self) -> Date {
         self.clock.now().date()
     }
 
     /// The test-only steps, for databases in this world's folder, until the
     /// scope is dropped.
-    fn steps(&self, steps: &[Step]) -> testing::Scope {
+    pub(crate) fn steps(&self, steps: &[Step]) -> testing::Scope {
         testing::scope(self.dir.path()).extra_steps(steps)
     }
 
-    fn create(&self) {
+    pub(crate) fn create(&self) {
         lifecycle::create(&self.session, &self.machine, &self.path(), &passphrase()).unwrap();
     }
 
-    fn open(&self) {
+    pub(crate) fn open(&self) {
         lifecycle::open(&self.session, &self.machine, &self.path(), &passphrase(), false).unwrap();
     }
 
-    fn close(&self) -> CloseOutcome {
+    pub(crate) fn close(&self) -> CloseOutcome {
         lifecycle::close_normal(
             &self.session,
             self.session.current_id(),
@@ -397,12 +398,12 @@ impl World {
         .unwrap()
     }
 
-    fn open_id(&self) -> SessionId {
+    pub(crate) fn open_id(&self) -> SessionId {
         self.session.current_id()
     }
 
     /// A change to the collection: a new firearm.
-    fn change(&self) {
+    pub(crate) fn change(&self) {
         let serial = db::random_hex(4).unwrap();
         self.session
             .write(self.open_id(), |conn| {
@@ -419,7 +420,7 @@ impl World {
     /// A little of everything the upgrade must carry: a policy, two firearms
     /// (one insured by it), an accessory with a photo mounted on one of them.
     /// Returns the insured firearm's id.
-    fn fill(&self) -> i64 {
+    pub(crate) fn fill(&self) -> i64 {
         let accessory = json!({
             "accessoryKindId": 1,
             "make": "Leupold",
@@ -468,7 +469,7 @@ impl World {
             .unwrap()
     }
 
-    fn grow(&self, bytes: usize) {
+    pub(crate) fn grow(&self, bytes: usize) {
         let filler = db::random_hex(bytes / 2).unwrap();
         self.session
             .write(self.open_id(), |conn| {
@@ -479,7 +480,7 @@ impl World {
             .unwrap();
     }
 
-    fn set_backups(&self, enabled: bool) {
+    pub(crate) fn set_backups(&self, enabled: bool) {
         databases::update_backup_settings(
             &self.session,
             self.open_id(),
@@ -501,7 +502,7 @@ impl World {
     /// clock an hour on so a later backup is named differently. The step is
     /// registered afterwards by the caller, since a database made under a scope
     /// would already have it.
-    fn older_database(&self, older: Older) {
+    pub(crate) fn older_database(&self, older: Older) {
         assert!(!older.backups_on || older.regular_today, "a lock would make today's backup");
         self.create();
         let insured = self.fill();
@@ -543,38 +544,42 @@ impl World {
     }
 
     /// The closed database file, looked at read-only.
-    fn closed(&self) -> Connection {
+    pub(crate) fn closed(&self) -> Connection {
         peek(&self.path())
     }
 
     /// `open` of an older database, which must ask the question. Returns the
     /// `awaitingId` after checking the refusal's shape.
-    fn waiting(&self) -> u64 {
+    pub(crate) fn waiting(&self) -> u64 {
         self.waiting_at(&self.path(), false)
     }
 
-    fn waiting_at(&self, path: &Path, take_over: bool) -> u64 {
+    pub(crate) fn waiting_at(&self, path: &Path, take_over: bool) -> u64 {
         let refused = lifecycle::open(&self.session, &self.machine, path, &passphrase(), take_over)
             .expect_err("an older database must ask first");
         awaiting_id_of(&refused)
     }
 
-    fn upgrade(&self, id: u64, folder: Option<&str>) -> Result<DatabaseStatus, CommandError> {
+    pub(crate) fn upgrade(
+        &self,
+        id: u64,
+        folder: Option<&str>,
+    ) -> Result<DatabaseStatus, CommandError> {
         databases::upgrade_database(&self.session, &self.machine, id, folder.map(Path::new))
     }
 
-    fn cancel(&self, id: u64) {
+    pub(crate) fn cancel(&self, id: u64) {
         databases::cancel_upgrade(&self.session, id).unwrap();
     }
 
     /// The connection `awaiting_id` holds, for a hook on it.
-    fn with_held<T>(&self, id: u64, f: impl FnOnce(&Connection) -> T) -> T {
+    pub(crate) fn with_held<T>(&self, id: u64, f: impl FnOnce(&Connection) -> T) -> T {
         waiting::with_waiting_connection(&self.session, id, f)
             .expect("the database is not waiting for an answer")
     }
 
     /// The open database's rows and stamps, once an upgrade has opened it.
-    fn open_state(&self) -> (Dump, Vec<String>, Vec<String>) {
+    pub(crate) fn open_state(&self) -> (Dump, Vec<String>, Vec<String>) {
         self.session
             .inspect(self.open_id(), |open| {
                 Ok((collection(&open.conn), app_record(&open.conn), applied_steps(&open.conn)))
@@ -582,13 +587,13 @@ impl World {
             .unwrap()
     }
 
-    fn progress(&self) -> Vec<Value> {
+    pub(crate) fn progress(&self) -> Vec<Value> {
         self.events.payloads("upgrade:progress")
     }
 
     /// Calls `act` once, at the first `upgrade:progress` event `when` picks,
     /// on the thread that is making the backup or running the upgrade.
-    fn at_progress(
+    pub(crate) fn at_progress(
         &self,
         when: impl Fn(&Value) -> bool + Send + Sync + 'static,
         act: impl Fn() + Send + Sync + 'static,
@@ -603,7 +608,7 @@ impl World {
 
     /// What a database that was dropped without an answer looks like: its
     /// lock released, its id refused, no backup made, nothing open.
-    fn assert_dropped(&self, id: u64) {
+    pub(crate) fn assert_dropped(&self, id: u64) {
         assert!(!is_held(&self.path()), "the dropped database still holds its lock");
         assert_eq!(self.upgrade(id, None).unwrap_err().code, "DATABASE_CLOSED");
         self.cancel(id);
@@ -615,7 +620,7 @@ impl World {
 
     /// The chooser has nothing to say about a question that was answered by
     /// Cancel, or dropped.
-    fn assert_no_notice(&self) {
+    pub(crate) fn assert_no_notice(&self) {
         assert_eq!(self.events.payloads("notice"), Vec::<Value>::new());
     }
 }
@@ -628,11 +633,11 @@ fn awaiting_id_of(err: &CommandError) -> u64 {
         .expect("UPGRADE_NEEDED carries an awaitingId")
 }
 
-fn details(err: &CommandError) -> Value {
+pub(crate) fn details(err: &CommandError) -> Value {
     err.details.as_deref().cloned().unwrap_or(Value::Null)
 }
 
-fn as_json(status: &DatabaseStatus) -> Value {
+pub(crate) fn as_json(status: &DatabaseStatus) -> Value {
     serde_json::to_value(status).unwrap()
 }
 

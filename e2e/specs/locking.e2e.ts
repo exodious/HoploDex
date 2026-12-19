@@ -136,6 +136,53 @@ async function resumeNoticedNotes(notes: string) {
   await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
 }
 
+// 043: locking is a setting of this computer. First in the file, so the
+// sandbox's settings file is still without lock settings: the defaults apply.
+// One journey for US1 and US2; what each setting does is covered below the E2E
+// level.
+describe("043 US1, US2 - Locking Is a Setting of This Computer", () => {
+  const idleLock = (name: string, minutes: number) =>
+    `HoploDex locked “${name}” after ${minutes} ${minutes === 1 ? "minute" : "minutes"} without use.`;
+
+  /** Chooses the idle time in Database settings, which saves it as it is chosen. */
+  async function chooseIdleTime(label: string) {
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("After", label);
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  }
+
+  it("locks at the default 10 minutes with nothing set, and the time chosen in one database applies to another (043 US1-1, US2-1, US2-5)", async () => {
+    await createDatabase({ folder, name: "Default A" });
+    // 10 minutes are 30 seconds here, with the idle minute scaled to 3 seconds.
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 60000,
+      interval: 500,
+      timeoutMsg: "the default idle lock never locked",
+    });
+    expect(await chooserSays(idleLock("Default A", 10))).toBe(true);
+
+    await unlock(E2E_PASSPHRASE);
+    await chooseIdleTime("2 minutes");
+    await pressLockShortcut();
+    await waitForChooser();
+    await createDatabase({ folder, name: "Default B" });
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 30000,
+      interval: 500,
+      timeoutMsg: "the 2 minutes chosen in the other database never applied",
+    });
+    expect(await chooserSays(idleLock("Default B", 2))).toBe(true);
+
+    // Leave the computer as the stories after this one expect it.
+    await unlock(E2E_PASSPHRASE);
+    await chooseIdleTime("10 minutes");
+    await pressLockShortcut();
+    await waitForChooser();
+  });
+});
+
 describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", () => {
   // One journey for the story: lock with Ctrl+L while a form has unsaved input,
   // then resume it at the next open (003 US6-1, US6-2, US6-6 and US6-7). What the

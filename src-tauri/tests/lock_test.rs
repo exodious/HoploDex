@@ -49,17 +49,17 @@ const NEW_PASSPHRASE: &str = "a different and longer passphrase";
 
 /// A throwaway world on a manual clock, shared with the threads that bring
 /// the OS's notices.
-struct World {
-    dir: TempDir,
-    config: TempDir,
-    machine: Arc<MachineSettings>,
-    session: Arc<Session>,
-    events: Arc<TestEvents>,
-    clock: Arc<ManualClock>,
+pub(crate) struct World {
+    pub(crate) dir: TempDir,
+    pub(crate) config: TempDir,
+    pub(crate) machine: Arc<MachineSettings>,
+    pub(crate) session: Arc<Session>,
+    pub(crate) events: Arc<TestEvents>,
+    pub(crate) clock: Arc<ManualClock>,
 }
 
 impl World {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let config = TempDir::new().unwrap();
         let clock = ManualClock::at(START);
         let (session, events) =
@@ -76,34 +76,34 @@ impl World {
         }
     }
 
-    fn path(&self) -> PathBuf {
+    pub(crate) fn path(&self) -> PathBuf {
         self.dir.path().join("Mine.hoplodex")
     }
 
-    fn path_text(&self) -> String {
+    pub(crate) fn path_text(&self) -> String {
         self.path().to_string_lossy().into_owned()
     }
 
-    fn backup_folder(&self) -> PathBuf {
+    pub(crate) fn backup_folder(&self) -> PathBuf {
         self.dir.path().join("HoploDex backups")
     }
 
     /// Creates "Mine" and leaves it open.
-    fn create(&self) {
+    pub(crate) fn create(&self) {
         lifecycle::create(&self.session, &self.machine, &self.path(), &passphrase()).unwrap();
     }
 
-    fn open_with(&self, typed: &str) -> Result<(), CommandError> {
+    pub(crate) fn open_with(&self, typed: &str) -> Result<(), CommandError> {
         let typed = Passphrase::from_input(typed.to_owned());
         lifecycle::open(&self.session, &self.machine, &self.path(), &typed, false)
     }
 
-    fn open(&self) {
+    pub(crate) fn open(&self) {
         self.open_with(TEST_PASSPHRASE).unwrap();
     }
 
     /// A change to the collection: a new firearm.
-    fn change(&self) -> i64 {
+    pub(crate) fn change(&self) -> i64 {
         let serial = db::random_hex(4).unwrap();
         self.session
             .write(self.session.current_id(), |conn| {
@@ -119,7 +119,7 @@ impl World {
     }
 
     /// Makes the file about `bytes` bigger, so a copy takes several chunks.
-    fn grow(&self, bytes: usize) {
+    pub(crate) fn grow(&self, bytes: usize) {
         let filler = db::random_hex(bytes / 2).unwrap();
         self.session
             .write(self.session.current_id(), |conn| {
@@ -130,7 +130,7 @@ impl World {
             .unwrap();
     }
 
-    fn firearm_count(&self) -> i64 {
+    pub(crate) fn firearm_count(&self) -> i64 {
         self.session
             .read(self.session.current_id(), |conn| {
                 conn.query_row("SELECT count(*) FROM firearms", [], |r| r.get(0))
@@ -139,14 +139,14 @@ impl World {
             .unwrap()
     }
 
-    fn database_id(&self) -> String {
+    pub(crate) fn database_id(&self) -> String {
         self.session
             .inspect(self.session.current_id(), |open| Ok(open.database_id.clone()))
             .unwrap()
     }
 
     /// A decrypted document copy, as `open_document` leaves one.
-    fn opened_document(&self) -> PathBuf {
+    pub(crate) fn opened_document(&self) -> PathBuf {
         let folder = self.config.path().join("opened-documents");
         fs::create_dir_all(&folder).unwrap();
         let copy = folder.join("receipt.pdf");
@@ -156,7 +156,7 @@ impl World {
 
     /// A minidump WebView2's Crashpad wrote into the main web view's data
     /// folder, which can hold some of a crashed process's memory (#166).
-    fn web_view_crash_report(&self) -> PathBuf {
+    pub(crate) fn web_view_crash_report(&self) -> PathBuf {
         let reports = self.config.path().join("main-webview/EBWebView/Crashpad/reports");
         fs::create_dir_all(&reports).unwrap();
         let report = reports.join("report.dmp");
@@ -164,7 +164,7 @@ impl World {
         report
     }
 
-    fn set_lock(&self, idle_enabled: bool, idle_minutes: i64, on_screen_lock: bool) {
+    pub(crate) fn set_lock(&self, idle_enabled: bool, idle_minutes: i64, on_screen_lock: bool) {
         databases::update_lock_settings(
             &self.session,
             self.session.current_id(),
@@ -175,7 +175,7 @@ impl World {
     }
 
     /// The closed file's pending changes, backup record and open marker.
-    fn closed_file(&self) -> (i64, bool, bool) {
+    pub(crate) fn closed_file(&self) -> (i64, bool, bool) {
         peek(&self.path())
             .query_row(
                 "SELECT (SELECT count(*) FROM pending_changes), changes_waiting,
@@ -187,40 +187,40 @@ impl World {
             .unwrap()
     }
 
-    fn closed_reasons(&self) -> Vec<Value> {
+    pub(crate) fn closed_reasons(&self) -> Vec<Value> {
         self.events.payloads("session:closed").into_iter().map(|p| p["reason"].clone()).collect()
     }
 
     /// The `sessionId` of each `event` payload recorded, in order (008
     /// FR-004: the session that is ending).
-    fn session_ids_of(&self, event: &str) -> Vec<Value> {
+    pub(crate) fn session_ids_of(&self, event: &str) -> Vec<Value> {
         self.events.payloads(event).into_iter().map(|p| p["sessionId"].clone()).collect()
     }
 
-    fn notices(&self) -> Vec<Value> {
+    pub(crate) fn notices(&self) -> Vec<Value> {
         self.events.payloads("notice")
     }
 
-    fn minutes(&self, minutes: i64) {
+    pub(crate) fn minutes(&self, minutes: i64) {
         self.clock.advance(jiff::SignedDuration::from_mins(minutes));
     }
 
-    fn seconds(&self, seconds: i64) {
+    pub(crate) fn seconds(&self, seconds: i64) {
         self.clock.advance(jiff::SignedDuration::from_secs(seconds));
     }
 
-    fn tick(&self) -> bool {
+    pub(crate) fn tick(&self) -> bool {
         lifecycle::idle_tick(&self.session, &self.machine)
     }
 
-    fn note_activity(&self) {
+    pub(crate) fn note_activity(&self) {
         databases::note_activity(&self.session);
     }
 
     /// The OS says the computer is going to sleep, from its own thread, as
     /// it does while an operation runs here. Returns once the lock's first
     /// step has asked the operation to stop.
-    fn sleep_from_another_thread(&self) -> JoinHandle<()> {
+    pub(crate) fn sleep_from_another_thread(&self) -> JoinHandle<()> {
         let (session, machine) = (Arc::clone(&self.session), Arc::clone(&self.machine));
         let open = self.session.current_id();
         let sleeper = thread::spawn(move || lifecycle::will_sleep(&session, &machine));
@@ -237,7 +237,7 @@ impl World {
 
     /// Makes the sleep arrive at the first `event` that `when` picks, from
     /// the thread running the operation.
-    fn sleep_at(
+    pub(crate) fn sleep_at(
         self: &Arc<Self>,
         event: &'static str,
         when: impl Fn(&Value) -> bool + Send + Sync + 'static,
@@ -257,7 +257,7 @@ impl World {
 /// leaves to close the restore sources once an operation lets go of the
 /// session: a test process that exits with one running can crash in the
 /// SQLCipher teardown (031 FR-029).
-fn join(world: &World, sleeper: &Mutex<Option<JoinHandle<()>>>) {
+pub(crate) fn join(world: &World, sleeper: &Mutex<Option<JoinHandle<()>>>) {
     sleeper.lock().unwrap().take().expect("the sleep came").join().unwrap();
     assert!(world.session.wait_restore_drops(Duration::from_secs(10)));
 }
@@ -337,7 +337,7 @@ fn lock_now_keeps_the_draft_then_closes_like_a_normal_close() {
 }
 
 impl World {
-    fn firearm_count_after_discard(&self) -> i64 {
+    pub(crate) fn firearm_count_after_discard(&self) -> i64 {
         databases::resolve_pending_changes(
             &self.session,
             self.session.current_id(),
@@ -1438,14 +1438,14 @@ fn passphrase_fields_clear_at_sleep_and_screen_lock_whatever_is_open() {
 // and plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open: a lock that
 // comes before the database is installed found nothing to lock, and was lost.
 
-type LockEvent = Arc<dyn Fn(&Session, &MachineSettings) + Send + Sync>;
+pub(crate) type LockEvent = Arc<dyn Fn(&Session, &MachineSettings) + Send + Sync>;
 
 impl World {
     /// Brings `lock` from another thread at the first `event` that `when`
     /// picks, as the OS or the page brings it while the work runs here, and
     /// goes on once the lock has been noted. The lock may then wait for the
     /// session, as it does in the app.
-    fn lock_at(
+    pub(crate) fn lock_at(
         self: &Arc<Self>,
         event: &'static str,
         when: impl Fn(&Value) -> bool + Send + Sync + 'static,
@@ -1472,7 +1472,7 @@ impl World {
     /// "Mine" with the lock settings `backup`, closed with a backup made of
     /// it, then opened again with the settings `open`, each as
     /// `(idle_enabled, on_screen_lock)`. Returns the backup's path.
-    fn backed_up_with(&self, backup: (bool, bool), open: (bool, bool)) -> String {
+    pub(crate) fn backed_up_with(&self, backup: (bool, bool), open: (bool, bool)) -> String {
         self.create();
         self.set_lock(backup.0, 10, backup.1);
         self.change();
@@ -1491,14 +1491,19 @@ impl World {
         backups::list(&self.backup_folder(), &self.database_id()).unwrap().remove(0).path
     }
 
-    fn locked_notice(&self, reason: &str) -> Value {
+    pub(crate) fn locked_notice(&self, reason: &str) -> Value {
         json!({ "kind": "closed", "reason": reason, "databasePath": self.path_text() })
     }
 
     /// The database a lock closed as soon as it opened: nothing open, the
     /// command refused, the lock's notice in the chooser, and the file no
     /// longer marked open here.
-    fn assert_locked_at_once(&self, result: Result<(), CommandError>, reason: &str, label: &str) {
+    pub(crate) fn assert_locked_at_once(
+        &self,
+        result: Result<(), CommandError>,
+        reason: &str,
+        label: &str,
+    ) {
         let err = result.expect_err(label);
         assert_eq!(err.code, "DATABASE_CLOSED", "{label}: {err:?}");
         assert!(!self.session.is_open(), "{label}: the database is locked");
@@ -1508,21 +1513,21 @@ impl World {
     }
 }
 
-fn screen_lock() -> LockEvent {
+pub(crate) fn screen_lock() -> LockEvent {
     Arc::new(|session: &Session, machine: &MachineSettings| {
         lifecycle::screen_locked(session, machine)
     })
 }
 
-fn sleep() -> LockEvent {
+pub(crate) fn sleep() -> LockEvent {
     Arc::new(|session: &Session, machine: &MachineSettings| lifecycle::will_sleep(session, machine))
 }
 
-fn replacing(payload: &Value) -> bool {
+pub(crate) fn replacing(payload: &Value) -> bool {
     payload["phase"] == "replacing"
 }
 
-fn restore_open(world: &World, backup: &str) -> Result<(), CommandError> {
+pub(crate) fn restore_open(world: &World, backup: &str) -> Result<(), CommandError> {
     backups_ops::restore_backup(
         &world.session,
         &world.machine,
@@ -1754,7 +1759,7 @@ impl OpenPreview {
 
 impl World {
     /// Opens a PDF or a TIFF preview on a document of a new firearm.
-    fn show(&self, preview_env: &TestPreview, kind: Shown) -> OpenPreview {
+    pub(crate) fn show(&self, preview_env: &TestPreview, kind: Shown) -> OpenPreview {
         let firearm = self.change();
         let (name, bytes) = match kind {
             Shown::Pdf => ("receipt.pdf", document_fixture("three-pages.pdf")),

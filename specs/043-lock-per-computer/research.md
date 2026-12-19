@@ -12,7 +12,7 @@
 
 ## 2. The idle clock and the lock settings
 
-Today `OpenDatabase` carries `lock_settings`, read from the three columns by `OpenDatabase::new` and handed to `IdleClock::start` at every install. Every open path builds it through `lifecycle::prepare(machine, conn, path)`, which already holds the `MachineSettings`, so the field stays and `prepare` fills it from `machine.lock()`; the three-column read goes. `install`, `reinstalled` and `IdleClock` are unchanged: the clock holds the settings only while a database is open, so `settings()` stays `None` with nothing open. `update_lock_settings` writes the file, sets the open database's copy and restarts the clock, with no `session.write`, so it no longer makes a backup due (FR-010).
+Today `OpenDatabase` carries `lock_settings`, read from the three columns by `OpenDatabase::new` and handed to `IdleClock::start` at every install. Every open path builds it through `lifecycle::prepare(machine, conn, path)`, which already holds the `MachineSettings`, so the field stays and `prepare` fills it from `machine.lock_settings()`; the three-column read goes. `install`, `reinstalled` and `IdleClock` are unchanged: the clock holds the settings only while a database is open, so `settings()` stays `None` with nothing open. `update_lock_settings` writes the file, sets the open database's copy and restarts the clock, with no `session.write`, so it no longer makes a backup due (FR-010).
 
 The lock at sleep follows the idle switch today (003 FR-037); with no switch, `will_sleep` and `finish_on_wake` lock whenever a database is open.
 
