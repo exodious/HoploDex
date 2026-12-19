@@ -127,6 +127,8 @@ type ChooserNotice =
 
 _Amended by [spec 013](../../013-troubleshooting-log/data-model.md): `ChooserNotice` also takes `{ kind: "troubleshootingLog" }`, with no fields._
 
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): `ChooserNotice` also takes `{ kind: "lockMoved" }`, with no fields._
+
 _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): `ChooserNotice` also takes `{ kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }`, and `OperationKind` also takes `"rebuild"` ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
 type CloseReason =

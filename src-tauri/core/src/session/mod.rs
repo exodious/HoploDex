@@ -849,9 +849,9 @@ impl SessionInner {
     }
 
     /// An operation that closed and reopened the database in place (a
-    /// restore, a passphrase change) put `open` back: its lock settings
-    /// may have changed with it, and its session id is the current one (a
-    /// restore's is new, a passphrase change's is the one it had).
+    /// restore, a passphrase change) put `open` back: the idle time starts
+    /// again, and its session id is the current one (a restore's is new, a
+    /// passphrase change's is the one it had).
     pub(crate) fn reinstalled(&self, open: &OpenDatabase) {
         self.current.store(open.session_id.get(), Ordering::SeqCst);
         self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());

@@ -615,10 +615,10 @@ pub fn lock_with_staged(
 ///    its own as it unwinds, and this waits for it to have done so, to say
 ///    in the chooser how far it got.
 ///
-/// It never makes a backup. A close already under way, whatever its reason
-/// and the idle-lock setting, is taken over: its backup is stopped and it
-/// finishes from step 2. Returns once the close has finished, or after a
-/// few seconds, whatever is left then being finished on waking.
+/// It never makes a backup. A close already under way, whatever its reason,
+/// is taken over: its backup is stopped and it finishes from step 2. Returns
+/// once the close has finished, or after a few seconds, whatever is left then
+/// being finished on waking.
 pub fn close_immediate(session: &Session, machine: &MachineSettings, reason: CloseReason) {
     if begin_immediate(session, reason) {
         complete_immediate(session, machine);
@@ -778,7 +778,7 @@ fn stopped_notice(path: &Path, stopped: &StoppedOperation) -> ChooserNotice {
 /// Finishes, on waking, whatever an immediate close did not get to before
 /// the computer slept: steps 1 to 3 before any command is accepted, then
 /// the rest (003 FR-037). A sleep the OS gave no usable notice of is only
-/// noticed now, and locks now if the idle lock is on (003 research.md §14).
+/// noticed now, and locks now (003 research.md §14, 043 FR-005).
 pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     log::debug!("the computer woke");
     session.note_lock(CloseReason::Sleep);
@@ -800,7 +800,7 @@ pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
 
 /// The computer is going to sleep (003 FR-007, FR-037): passphrase fields
 /// clear whatever else happens; a close under way becomes immediate; and
-/// with the idle lock on, an open database locks at once.
+/// an open database locks at once (043 FR-005).
 pub fn will_sleep(session: &Session, machine: &MachineSettings) {
     log::debug!("the computer is going to sleep");
     session.note_lock(CloseReason::Sleep);
