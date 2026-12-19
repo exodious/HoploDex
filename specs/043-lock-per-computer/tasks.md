@@ -44,7 +44,7 @@ New tests go in new files (or an existing file the implementation doesn't otherw
 
 ## Phase 6: User Story 4 - The Database Holds No Lock Settings (P1)
 
-- [x] T018 [US4] Remove every other writer and reader: `src-tauri/examples/human_seed.rs` (seed a non-default lock in the sandbox's `machine.json`), `release_fixture.rs`, the tests that set `idle_lock_minutes` directly (research.md §7)
+- [x] T018 [US4] Remove every other writer and reader: `src-tauri/examples/human_seed.rs` (it seeds no lock, since the lock is not a database column), `release_fixture.rs`, the tests that set `idle_lock_minutes` directly (research.md §7)
 
 ## Phase 7: Polish
 
