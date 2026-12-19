@@ -1302,14 +1302,17 @@ pub mod ops {
         let settings =
             LockSettings { idle_minutes: input.idle_minutes, on_screen_lock: input.on_screen_lock };
         // Refused with `DATABASE_CLOSED` for a session that isn't the open one,
-        // before anything is stored.
-        session.inspect_mut(id, |open| {
+        // before anything is stored. So is a reply that can't be read: nothing
+        // fails once the choice is stored.
+        let saved = session.inspect_mut(id, |open| {
+            let mut saved = collection_settings(machine, open, session.reach())?;
             machine.set_lock_settings(settings.clone());
             open.lock_settings = settings.clone();
-            Ok(())
+            saved.lock = settings.clone();
+            Ok(saved)
         })?;
         session.idle().start(settings, session.clock().now().timestamp());
-        session.inspect(id, |open| collection_settings(machine, open, session.reach()))
+        Ok(saved)
     }
 
     /// Saves the review periods (023 FR-013), a change to the collection

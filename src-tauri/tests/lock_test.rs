@@ -24,7 +24,7 @@ use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{
     BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput, BackupSettingsSaved,
-    CloseReason, Draft, DraftKind, DraftMode, ExistingBackupsChoice, IdlePauseReason,
+    CloseReason, Draft, DraftKind, DraftMode, ExistingBackupsChoice, IdlePauseReason, LockSettings,
     LockSettingsInput, OperationKind, ReviewSettingsInput,
 };
 use hoplodex_lib::platform::WakeWatchdog;
@@ -454,6 +454,30 @@ fn saving_the_lock_settings_starts_the_idle_time_again() {
     world.set_lock(1, false);
     world.minutes(1);
     assert!(world.tick(), "the new duration applies at once");
+}
+
+// 043 US2-6: a choice reported as not saved is not in force either.
+#[test]
+fn a_lock_choice_that_fails_is_not_applied_043_us2_6() {
+    let world = World::new();
+    world.create();
+    let id = world.session.current_id();
+    // The reply can no longer be read from the database.
+    world
+        .session
+        .write(id, |conn| {
+            conn.execute("DELETE FROM collection_settings", [])
+                .map(|_| ())
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+
+    let input = LockSettingsInput { idle_minutes: 1, on_screen_lock: false };
+    databases::update_lock_settings(&world.session, id, &world.machine, &input).unwrap_err();
+
+    assert_eq!(world.machine.lock_settings(), LockSettings::default());
+    world.minutes(1);
+    assert!(!world.tick());
 }
 
 #[test]
