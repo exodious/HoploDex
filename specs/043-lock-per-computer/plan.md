@@ -40,12 +40,12 @@ The lock settings leave the database for this computer's settings file. The idle
 
 | Story | E2E journey | Other E2E | Scenarios tested in Rust or Vitest |
 |-------|-------------|-----------|------------------------------------|
-| US1 | `locking.e2e.ts`: a computer with no settings locks at the default time, scaled | none | US1-1 to 5: Rust (`lock_per_computer_test.rs`, `machine_settings_test.rs`: defaults, sleep, screen lock, unavailable, unknown time) |
+| US1 | `locking.e2e.ts`, "043 US1 - A Computer Locks Safely Without Being Set Up": a computer with no settings locks at the default time (scaled), at a sleep and, where the OS reports it, when the screen locks, and shows that choice unavailable where it does not | none | US1-1 to 5: Rust (`lock_per_computer_test.rs`, `machine_settings_test.rs`: defaults, sleep, screen lock, unavailable, unknown time) |
 | US2 | `locking.e2e.ts`: change the time in one database, open another | none | US2-1 to 7: Vitest (`DatabaseSettingsDialog.lock.test.tsx`: group, list, no Off, save at once, failure) and Rust (`lock_per_computer_test.rs`: no backup due, validation, both databases) |
-| US3 | none | none | US3-1 to 4: Rust (`machine_settings_test.rs`), Vitest (`DatabaseChooser.lockMoved.test.tsx`: the notice's text) |
-| US4 | none | none | US4-1 to 5: Rust (`release_upgrade_test.rs`: every stored release; `upgrade_steps_test.rs`; `lock_per_computer_test.rs`: new database has no columns; `upgrade_lock_test.rs`: screen lock at upgrade) |
+| US3 | `locking.e2e.ts`, "043 US3 - Be Told Once That Locking Moved": a settings file from before shows the notice, it is dismissed and not shown again, and a new computer gets none | none | US3-1 to 4: Rust (`machine_settings_test.rs`, including the quit before it is first shown), Vitest (`DatabaseChooser.lockMoved.test.tsx`: the notice's text) |
+| US4 | `locking.e2e.ts`, "043 US4 - The Database No Longer Holds Lock Settings": a database from an earlier release (the stored 0.1.0 one) upgrades and then locks by this computer's setting | none | US4-1 to 5: Rust (`release_upgrade_test.rs`: every stored release; `upgrade_steps_test.rs`; `lock_per_computer_test.rs`: new database has no columns; `upgrade_lock_test.rs`: screen lock at upgrade). An older build refusing the database (US4-3) can't be run in the real app, so it is Rust only |
 
-One E2E journey covers the stories that need the real app; the rest is cheaper below it ("Test Levels", the plan template).
+Each story has its own E2E journey, as the constitution's Testing Standards require; its scenarios that need no real app are tested below it ("Test Levels", the plan template).
 
 ## Project Structure
 

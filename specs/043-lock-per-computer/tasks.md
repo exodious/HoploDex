@@ -57,3 +57,7 @@ New tests go in new files (or an existing file the implementation doesn't otherw
 - [x] T022 Change the other E2E specs that chose a lock setting and clicked Save (`e2e/specs/document-preview.e2e.ts`, `e2e/specs/flatpak.e2e.ts`) to the save-as-chosen flow per US2/AC3, FR-010 (partial)
 - [x] T023 Regenerate `src-tauri/tests/fixtures/portable-v1.hoplodex` with `cargo run --example portable_fixture` for `0016_remove_lock_settings` per FR-014 (missing)
 - [x] T024 Build, run the full E2E and the screenshot walk (including the "lock moved" notice, started from an older release's `machine.json`), and take before/after shots from an evidence branch per T021 (missing)
+
+## Phase 9: Convergence
+
+- [x] T025 `e2e/specs/locking.e2e.ts`: one E2E journey per story, each its own `describe("043 US<n> - <heading>")`: add US1 (defaults: idle, sleep, screen lock), US3 (the notice shown once and dismissed, none for a new computer) and US4 (a database from an earlier release upgrades and locks by this computer's setting) beside US2's, and correct plan.md's Test Levels per the constitution's Testing Standards, plan template and tasks template (partial)
