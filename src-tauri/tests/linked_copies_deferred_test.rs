@@ -347,3 +347,23 @@ fn a_folder_with_more_than_a_scan_reads_says_so() {
     let state = linked::get_link_state(&a.session, a.id()).unwrap();
     assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
 }
+
+// A watched cycle reads a copy's own files for two purposes: the read drops
+// them, the header scan keeps them. Tidying (041 FR-040) must go on deleting
+// this copy's own file once every copy has applied it, as it does unwatched
+// (042 FR-027).
+#[test]
+fn a_cycle_still_tidies_its_own_file_once_every_copy_has_applied_it() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let before = folder.files();
+    a.add("Anvil", "TY-1");
+    a.exchange(Why::Now);
+    let written: Vec<String> = folder.files().difference(&before).cloned().collect();
+    assert!(!written.is_empty(), "the change reached the folder");
+
+    converge(&[&a, &b]);
+
+    let left: Vec<&String> = written.iter().filter(|n| folder.files().contains(*n)).collect();
+    assert!(left.is_empty(), "every copy has applied it, so it is deleted: {left:?}");
+}

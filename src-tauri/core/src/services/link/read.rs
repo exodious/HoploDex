@@ -680,6 +680,7 @@ fn read_once(conn: &Connection, me: &Me, folder: &Path) -> Result<Reading> {
         known: &|writer| writer == me.copy || known.contains_key(writer),
         applied: Some(&applied),
         knowledge: known.len() + notices.len(),
+        purpose: folder::Purpose::Reading,
     };
     let scanned = folder::scan_with(folder, &rules, |found| {
         if found.header.link != me.link && found.named_truly {

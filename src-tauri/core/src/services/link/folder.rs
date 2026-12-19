@@ -200,6 +200,15 @@ pub struct Rules<'a> {
     /// notice is learned): a remembered refusal for a signature only stands
     /// until it does.
     pub knowledge: usize,
+    /// What the scan is for: a verdict is only reused by the kind of scan that
+    /// made it, since each keeps different files.
+    pub purpose: Purpose,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Purpose {
+    Reading,
+    Headers,
 }
 
 /// A file a scan has already read, never read again while it is as it was:
@@ -222,7 +231,7 @@ struct Seen1 {
 /// The files read so far, in memory only: nothing about it is kept on disk and
 /// a new launch starts empty (042 FR-027).
 #[derive(Debug, Default)]
-pub struct Seen(HashMap<PathBuf, Seen1>);
+pub struct Seen(HashMap<(PathBuf, Purpose), Seen1>);
 
 /// Remembering more than this many files stops, so a folder full of planted
 /// names can't grow it without end; reading them is still bounded by `Watch`.
@@ -276,7 +285,7 @@ pub fn scan(
     folder: &Path,
     mut keep: impl FnMut(&Found) -> std::result::Result<bool, RefusalReason>,
 ) -> Result<Vec<std::result::Result<Found, (String, RefusalReason)>>> {
-    let rules = Rules { known: &|_| true, applied: None, knowledge: 0 };
+    let rules = Rules { known: &|_| true, applied: None, knowledge: 0, purpose: Purpose::Reading };
     let kept = |found: &Found| {
         keep(found).map(|yes| if yes { Kept::Yes } else { Kept::Remembered { left_out: false } })
     };
@@ -330,7 +339,7 @@ pub fn scan_with(
                         && s.modified == modified
                         && s.knowledge.is_none_or(|k| k == rules.knowledge)
                 };
-                if let Some(before) = seen.0.get(&path).filter(current) {
+                if let Some(before) = seen.0.get(&(path.clone(), rules.purpose)).filter(current) {
                     match before.verdict {
                         Verdict::Refused(why) => scanned.files.push(Err((name, why))),
                         Verdict::Remembered { left_out } => scanned.left_out |= left_out,
@@ -372,9 +381,9 @@ pub fn scan_with(
         };
         if let (Some(watch), Some((len, modified)), Some((verdict, tied))) = (&watch, at, verdict) {
             let mut seen = watch.seen.lock().unwrap_or_else(|e| e.into_inner());
-            if seen.0.len() < SEEN_MAX || seen.0.contains_key(&path) {
+            if seen.0.len() < SEEN_MAX || seen.0.contains_key(&(path.clone(), rules.purpose)) {
                 let knowledge = tied.then_some(rules.knowledge);
-                seen.0.insert(path, Seen1 { len, modified, verdict, knowledge });
+                seen.0.insert((path, rules.purpose), Seen1 { len, modified, verdict, knowledge });
             }
         }
         scanned.files.extend(outcome);
@@ -756,7 +765,7 @@ mod tests {
         applied: Option<&'a BTreeMap<String, u64>>,
         knowledge: usize,
     ) -> Rules<'a> {
-        Rules { known, applied, knowledge }
+        Rules { known, applied, knowledge, purpose: Purpose::Reading }
     }
 
     fn planted(dir: &Path, writer: u8, number: u64, bytes: &[u8]) -> PathBuf {
@@ -941,6 +950,25 @@ mod tests {
         assert_eq!(asked.get(), 1, "the same knowledge asks once");
         scan_at(2);
         assert_eq!(asked.get(), 2, "a key or copy learned asks again");
+    }
+
+    #[test]
+    fn a_verdict_is_reused_only_by_the_kind_of_scan_that_made_it() {
+        let dir = tempfile::TempDir::new().unwrap();
+        supplement(dir.path(), 7, 1);
+        let (watch, _) = watch(None);
+        let scan_for = |purpose, kept| {
+            watching(watch.clone(), || {
+                let rules = Rules { known: &|_| true, applied: None, knowledge: 1, purpose };
+                scan_with(dir.path(), &rules, |_| Ok(kept)).unwrap()
+            })
+        };
+        let reading = scan_for(Purpose::Reading, Kept::Remembered { left_out: false });
+        assert!(reading.files.is_empty(), "a read drops the file it remembers");
+        let headers = scan_for(Purpose::Headers, Kept::Yes);
+        assert_eq!(headers.files.len(), 1, "a header scan still keeps it");
+        let again = scan_for(Purpose::Reading, Kept::Yes);
+        assert!(again.files.is_empty(), "the read's own verdict stands for the read");
     }
 
     #[test]

@@ -580,6 +580,7 @@ pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> 
         known: &|writer| writer == me.copy || copies.contains_key(writer),
         applied: None,
         knowledge: copies.len() + notices.len(),
+        purpose: folder::Purpose::Headers,
     };
     Ok(folder::scan_with(folder, &rules, |f| {
         let ours =
