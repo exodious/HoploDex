@@ -188,6 +188,20 @@ describe("DatabaseGuide with a database open", () => {
       .map((value) => value.textContent ?? "");
   }
 
+  // 043 FR-012: nobody changed anything where the computer can't report it.
+  it("does not mark the screen-lock row as changed where screen locks can't be reported", () => {
+    render(
+      <SessionContext.Provider
+        value={{ status: { ...status, screenLockSupported: false } } as SessionState}
+      >
+        <DatabaseGuide open onOpenChange={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+
+    const screenLock = rows("Locking")[2];
+    expect(screenLock).toBe("Off (default)Not available on this computer");
+  });
+
   it("shows each backup setting, with its default when it was changed", () => {
     renderOpen();
 

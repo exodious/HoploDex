@@ -6,6 +6,8 @@
 
 **Why**: it is the file that already holds every per-computer choice, it needs no migration, tests already take its folder as a parameter, and a file written by this version still loads in the earlier one, which ignores the unknown fields. The defaults then live in one Rust place instead of SQL plus the hand-kept TypeScript mirror (`DEFAULT_SETTINGS`).
 
+_As built: `DEFAULT_SETTINGS` still holds the two lock defaults, mirrored from `LockSettings::default`, because the guide shows them beside this computer's values (FR-012)._
+
 **Rejected**: per database *and* per computer, keyed by database id (a list to manage for no case found); keeping the values in the database and changing only the defaults (leaves "Off travels with the file").
 
 **Security**: the settings are no longer inside the encrypted file, so someone who can write the account's files could loosen them. That is a compromised machine, out of scope (the threat model of 2026-11-23, `docs/attack-surface.md` for `machine.json`), and the same account can already use a saved passphrase. The file holds no secret.

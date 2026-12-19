@@ -86,7 +86,8 @@ export function lockRows(
     {
       label: "Lock when the screen locks",
       value: onOff(screenLockSupported && lock.onScreenLock),
-      defaultValue: onOff(DEFAULT_SETTINGS.onScreenLock),
+      // Off by default too where it can't be reported: nobody changed it (043 FR-012).
+      defaultValue: onOff(screenLockSupported && DEFAULT_SETTINGS.onScreenLock),
       note: screenLockSupported ? undefined : "Not available on this computer",
     },
   ];

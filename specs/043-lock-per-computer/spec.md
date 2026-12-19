@@ -49,6 +49,7 @@ The collector changes the idle time, or whether the screen lock locks, in Databa
 **Acceptance Scenarios**:
 
 1. **Given** Database settings, **When** it is looked at, **Then** "Locking" is among the settings of this computer, beside "Documents" (above the "This computer" heading), says "Applies to every database on this computer. Saved for this computer as soon as you choose.", and is no longer among the settings that Save and Cancel apply to.
+   _As built, accepted by the owner on 2026-12-19: Locking is its own section beside Documents, above the "This computer" heading (FR-009)._
 2. **Given** the idle time, **When** it is chosen, **Then** the choices are 1, 2, 5, 10, 15 and 30 minutes, there is no "Off", and no other number can be saved.
 3. **Given** the collector chooses a time, **When** the choice is saved, **Then** it takes effect at once, the idle time starting again, as it does today.
 4. **Given** the choice is changed, **When** the database is next closed, **Then** no backup is made on its account: the collection did not change.
@@ -206,6 +207,7 @@ The owner's answers, from the scout report's six questions, and what was unasked
 - Q: Is the periodic passphrase requirement part of this? → A: No, it is issue #446.
 - Q: Should the old columns stay in the database? → A: No. A new migration step removes them, and new databases don't get them.
 - Unasked, taken as default: the settings move into the "This computer" group of Database settings, worded as applying to every database on this computer.
+  _As built, accepted by the owner on 2026-12-19: Locking is its own section beside Documents, above the "This computer" heading (FR-009)._
 - Unasked, taken as default in this spec (for the owner to judge): the choice is saved as soon as it is made, as "Documents" is, rather than with Save (FR-010); the notice is not shown on a new installation (FR-013); a time that is not a choice reads as the default (FR-002).
 
 ## Source Request
@@ -235,6 +237,6 @@ This feature was filed as GitHub issue #445, "Lock settings: make them a setting
 
 **The owner's decisions, 2026-12-18:**
 
-> Desktop lock, all recommended plus file an issue for a new feature to add an option to require the passphrase every X period [issue #446]. Also I figure another database migration to remove the table(s) from the database since they're no longer used, and to not create them anymore either
+> Desktop lock, all recommended plus file an issue for a new feature to add an option to require the passphrase every X period […] [issue #446]. Also I figure another database migration to remove the table(s) from the database since they're no longer used, and to not create them anymore either
 
 The recommendations that stood: one set per computer; nothing carried over, with a one-time notice and a release note; idle choices 1, 2, 5, 10, 15 and 30 minutes with no Off; a default of 10 minutes; lock when the screen locks on by default where reported; the periodic passphrase requirement kept out.

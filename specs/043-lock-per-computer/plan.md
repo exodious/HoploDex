@@ -27,6 +27,7 @@ The lock settings leave the database for this computer's settings file. The idle
 ## Constitution Check
 
 - **Code quality**: deletes more than it adds: the three-column read and write, `restore`'s ended-locks, the screen-lock read at upgrade, the Off checkbox, the hand-kept default mirror. Pass.
+  _As built: the mirror stays. `DEFAULT_SETTINGS` still holds the two lock defaults, which the guide shows beside this computer's values (FR-012)._
 - **Testing**: tests first, on real persistence ([Test Levels](#test-levels)). Pass.
 - **UX consistency**: Locking moves beside Documents and behaves as it does (saved as chosen, toast on failure, "Applies to every database on this computer"); the guide, the screenshot walk and the settings dialogs that show it are carried along. No form is added. Pass.
 - **Performance**: nothing on a path with a budget changes. Pass.
