@@ -1129,6 +1129,11 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     is each distinct replacement verified once in a read (`read::vouched`, `take_replacement`),
     does the writer refuse, taking no number, rather than write more than the 64 a header may carry (`write::replacements`),
     and does a read learning a copy from a notice read the folder again, so that copy's files are not refused as a stranger's?
+    Does a scan the desktop cycle runs (`folder::watching`) read at most 1,000 files or 64 MiB of headers, a writer's next 64 files,
+    none below what is applied and none named for a writer this copy doesn't know, stop at every file when a lock, close or quit asks,
+    and never read a file again while its size and time are unchanged (kept in memory only, for the app's run; a refusal for a signature
+    stands only while the copies and notices it was checked against do) (`folder::scan_with`, 042 FR-027)?
+    Does the page list at most 100 refused files and count the rest?
     Is a waiting file of this copy's own told only by its name, its number and file id and this copy's own signature,
     and is one that doesn't open with its key passed over, never a reason a write fails (`write::own_waiting`, `reissue_without`)?
   - Can someone who reaches the exchange folder but is not linked read, alter, cut short, rename or plant a file

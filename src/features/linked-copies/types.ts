@@ -39,7 +39,7 @@ export interface LinkNotice {
 }
 
 export interface LinkProblem {
-  kind: "mismatch" | "numbering" | "tampering" | "leftOut";
+  kind: "mismatch" | "numbering" | "tampering" | "leftOut" | "tooMany";
   copy?: string;
   copyId?: string;
 }
@@ -67,6 +67,8 @@ export interface LinkState {
   problems: LinkProblem[];
   held: HeldFile[];
   refused: RefusedFile[];
+  /** Refused files beyond the ones listed. */
+  refusedMore?: number;
   lastExchangeAt?: string;
   hasSummary: boolean;
 }

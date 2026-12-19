@@ -10,6 +10,7 @@ mod apply;
 mod compare;
 mod display;
 mod folder;
+pub use folder::{Seen, Watch, watching};
 mod format;
 mod read;
 mod record;
@@ -102,6 +103,8 @@ pub enum Problem {
     Tampering { copy: String },
     /// Another copy is using this one's name or keys.
     LeftOut,
+    /// The folder holds more files than one read looks at (042 FR-027).
+    TooMany,
 }
 
 #[derive(Debug, Default, Serialize)]

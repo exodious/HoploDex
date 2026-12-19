@@ -16,7 +16,7 @@ use crate::models::database::OperationKind;
 
 struct Running {
     kind: OperationKind,
-    cancel: AtomicBool,
+    cancel: Arc<AtomicBool>,
     /// The user may stop it now: an import still reading its files
     /// (`cancel_import`, 008 research.md §11), or the backup before an
     /// upgrade (`cancel_upgrade`, 009 FR-016).
@@ -109,6 +109,12 @@ impl OperationGuard<'_> {
         self.running.cancel.load(Ordering::SeqCst)
     }
 
+    /// The flag [`Self::is_canceled`] reads, for code that checks it from
+    /// somewhere the guard can't be lent (042 FR-027's scan of a folder).
+    pub fn cancel_flag(&self) -> Arc<AtomicBool> {
+        Arc::clone(&self.running.cancel)
+    }
+
     /// Whether the operation was asked to stop by the user
     /// (`cancel_import`), as opposed to a lock, a sleep or a quit ending the
     /// session (008 research.md §11).
@@ -188,7 +194,7 @@ impl Operations {
         }
         let registered = Arc::new(Running {
             kind,
-            cancel: AtomicBool::new(false),
+            cancel: Arc::new(AtomicBool::new(false)),
             user_stoppable: AtomicBool::new(false),
             stops_with_session: AtomicBool::new(false),
             user_stop: AtomicBool::new(false),

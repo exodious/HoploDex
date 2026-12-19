@@ -576,9 +576,17 @@ fn forget_file(conn: &Connection, me: &Me, number: u64) -> Result<()> {
 pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> {
     let (copies, notices) = (state::copies(conn)?, state::notices(conn)?);
     let checked = super::read::Verified::default();
-    Ok(folder::scan(folder, |f| {
-        Ok(f.header.link == me.link && super::read::vouched(me, &copies, &notices, &checked, f))
+    let rules = folder::Rules {
+        known: &|writer| writer == me.copy || copies.contains_key(writer),
+        applied: None,
+        knowledge: copies.len() + notices.len(),
+    };
+    Ok(folder::scan_with(folder, &rules, |f| {
+        let ours =
+            f.header.link == me.link && super::read::vouched(me, &copies, &notices, &checked, f);
+        Ok(if ours { folder::Kept::Yes } else { folder::Kept::Remembered { left_out: false } })
     })?
+    .files
     .into_iter()
     .filter_map(std::result::Result::ok)
     .collect())

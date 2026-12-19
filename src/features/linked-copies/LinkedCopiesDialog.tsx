@@ -163,6 +163,11 @@ export function LinkedCopiesDialog({
                   <p>{`${file.file}: ${REFUSED[file.reason]}`}</p>
                 </li>
               ))}
+              {(state.refusedMore ?? 0) > 0 && (
+                <li>
+                  <p>{`And ${state.refusedMore} more.`}</p>
+                </li>
+              )}
             </ul>
           </div>
         )}
@@ -175,6 +180,11 @@ export function LinkedCopiesDialog({
                 <li key={index}>
                   {problem.kind === "leftOut" ? (
                     <p>Some changes were left out of what other copies read.</p>
+                  ) : problem.kind === "tooMany" ? (
+                    <p>
+                      There are too many files in the exchange folder to read them all. Remove the
+                      ones that don't belong there.
+                    </p>
                   ) : (
                     <p>{`${problem.copy ?? "A copy"} ${PROBLEMS[problem.kind]}.`}</p>
                   )}

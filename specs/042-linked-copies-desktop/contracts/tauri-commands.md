@@ -17,9 +17,10 @@ output: {
   conflictCount: number;
   copies: { id; name; madeBy?; madeAt; firstOpenedAt?; movedAt?; heardAt?; state: "linked"|"left"|"removed" }[];
   notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; by; name?: string; at; receivedAt; needsAnswer }[];
-  problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy } | { kind: "leftOut" })[];
+  problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy } | { kind: "leftOut" } | { kind: "tooMany" })[];
   held: { file: string; reason: "predecessor"|"key" }[];
-  refused: { file: string; reason: "damaged"|"signature"|"otherLink"|"newer" }[];
+  refused: { file: string; reason: "damaged"|"signature"|"otherLink"|"newer" }[]; // the first 100
+  refusedMore?: number; // refused files beyond those (FR-027)
   lastExchangeAt?: string;
   hasSummary: boolean;
 }

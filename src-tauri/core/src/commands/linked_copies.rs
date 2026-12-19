@@ -206,6 +206,9 @@ pub struct LinkState {
     pub problems: Vec<ProblemView>,
     pub held: Vec<HeldView>,
     pub refused: Vec<RefusedView>,
+    /// Refused files beyond the first [`REFUSED_SHOWN`] (042 FR-027).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub refused_more: usize,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exchange_at: Option<String>,
     pub has_summary: bool,
@@ -512,6 +515,7 @@ struct Step {
     problems: Vec<ProblemView>,
     held: Vec<HeldView>,
     refused: Vec<RefusedView>,
+    refused_more: usize,
     notice_waiting: bool,
     applied: bool,
 }
@@ -526,10 +530,19 @@ impl Step {
             problems: Vec::new(),
             held: Vec::new(),
             refused: Vec::new(),
+            refused_more: 0,
             notice_waiting: false,
             applied: false,
         }
     }
+}
+
+/// How many refused files are kept and shown: the rest are counted (042
+/// FR-027), since anyone who can reach the folder can plant them.
+const REFUSED_SHOWN: usize = 100;
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
 }
 
 fn problem_views(problems: &[Problem], names: &BTreeMap<String, String>) -> Vec<ProblemView> {
@@ -545,6 +558,7 @@ fn problem_views(problems: &[Problem], names: &BTreeMap<String, String>) -> Vec<
             Problem::Numbering { copy } => named(copy, "numbering"),
             Problem::Tampering { copy } => named(copy, "tampering"),
             Problem::LeftOut => ProblemView { kind: "leftOut", copy: None, copy_id: None },
+            Problem::TooMany => ProblemView { kind: "tooMany", copy: None, copy_id: None },
         })
         .collect()
 }
@@ -564,6 +578,17 @@ fn held_views(
             })
         })
         .collect()
+}
+
+/// What bounds this session's scans of the folder: they stop with `canceled`,
+/// read no more than the scan limits, and never read a file twice (042 FR-027).
+fn watch_of(
+    session: &Session,
+    id: SessionId,
+    canceled: Option<std::sync::Arc<std::sync::atomic::AtomicBool>>,
+) -> Result<link::Watch, CommandError> {
+    let seen = session.inspect(id, |open| Ok(open.exchange.seen.clone()))?;
+    Ok(link::Watch { canceled, seen })
 }
 
 /// Reads, applies what needs no decision, asks about what does, and writes
@@ -588,8 +613,10 @@ fn step(
     step.refused = comparison
         .refused
         .iter()
+        .take(REFUSED_SHOWN)
         .map(|(file, reason)| RefusedView { file: file.clone(), reason: *reason })
         .collect();
+    step.refused_more = comparison.refused.len().saturating_sub(REFUSED_SHOWN);
     if link::notices(conn)?.iter().any(|n| n.needs_answer) {
         step.result = Cycle::NoticeWaiting;
         step.notice_waiting = true;
@@ -721,6 +748,7 @@ pub mod ops {
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
                 state.refused = found.refused.clone();
+                state.refused_more = found.refused_more;
             }
             if let Some(summary) = &found.summary {
                 state.summary = Some(match state.summary.take() {
@@ -778,8 +806,10 @@ pub mod ops {
         log::debug!("exchanging changes");
         let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
         let at = now_text(session);
-        let found =
-            session.write(id, |conn| step(conn, &folder, form_open, at, &|| guard.is_canceled()));
+        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
+        let found = session.write(id, |conn| {
+            link::watching(watch, || step(conn, &folder, form_open, at, &|| guard.is_canceled()))
+        });
         let found = match found {
             Ok(found) => found,
             // A stop (a lock, a close, a quit) is not a failure to report.
@@ -823,6 +853,7 @@ pub mod ops {
                     problems: Vec::new(),
                     held: Vec::new(),
                     refused: Vec::new(),
+                    refused_more: 0,
                     last_exchange_at: None,
                     has_summary: false,
                 });
@@ -874,6 +905,7 @@ pub mod ops {
                 problems: state.problems.clone(),
                 held: state.held.clone(),
                 refused: state.refused.clone(),
+                refused_more: state.refused_more,
                 last_exchange_at: state.last_cycle_at.clone(),
                 has_summary: state.summary.is_some(),
             })
@@ -933,34 +965,38 @@ pub mod ops {
         let _guard = session.operations().begin(OperationKind::Exchange, None)?;
         _guard.set_stops_with_session();
         let at = now_text(session);
+        let watch = watch_of(session, id, Some(_guard.cancel_flag()))?;
         let found = session.write(id, |conn| {
-            let names = copy_names(conn)?;
-            let comparison = link::compare(conn, &folder)?;
-            let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
-            if !still.is_empty() {
-                let mut found = Step::of(Cycle::Conflicts);
-                let covered: BTreeSet<&String> = still.iter().flat_map(|row| &row.keys).collect();
-                let ordinary: Vec<Conflict> = comparison
-                    .changes
-                    .iter()
-                    .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
-                    .map(|c| conflict_of(c, &names, false))
-                    .collect();
-                found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
-                return Ok(found);
-            }
-            link::apply(conn, &folder, &all)?;
-            let taken = |c: &&Change| match c.status {
-                Status::Change => all.get(&c.key) != Some(&Choice::Mine),
-                Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
-            };
-            let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
-            let mut found = Step::of(Cycle::Applied);
-            found.summary = Some(summarize(&kept, &names, at));
-            found.applied = true;
-            found.written = link::write(conn, &folder)?.len();
-            found.problems = problem_views(&comparison.problems, &names);
-            Ok(found)
+            link::watching(watch, || {
+                let names = copy_names(conn)?;
+                let comparison = link::compare(conn, &folder)?;
+                let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
+                if !still.is_empty() {
+                    let mut found = Step::of(Cycle::Conflicts);
+                    let covered: BTreeSet<&String> =
+                        still.iter().flat_map(|row| &row.keys).collect();
+                    let ordinary: Vec<Conflict> = comparison
+                        .changes
+                        .iter()
+                        .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
+                        .map(|c| conflict_of(c, &names, false))
+                        .collect();
+                    found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
+                    return Ok(found);
+                }
+                link::apply(conn, &folder, &all)?;
+                let taken = |c: &&Change| match c.status {
+                    Status::Change => all.get(&c.key) != Some(&Choice::Mine),
+                    Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
+                };
+                let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
+                let mut found = Step::of(Cycle::Applied);
+                found.summary = Some(summarize(&kept, &names, at));
+                found.applied = true;
+                found.written = link::write(conn, &folder)?.len();
+                found.problems = problem_views(&comparison.problems, &names);
+                Ok(found)
+            })
         })?;
         let names = listing(&folder, &copy);
         keep(session, id, &found, names);
@@ -1190,7 +1226,14 @@ pub mod ops {
         let sent = match folder.as_deref() {
             Some(folder) if folder.is_dir() => {
                 log::debug!("sending changes at a close");
-                session.write_housekeeping(id, |conn| link::write(conn, folder)).is_ok()
+                let watch = watch_of(session, id, None);
+                watch.is_ok_and(|watch| {
+                    session
+                        .write_housekeeping(id, |conn| {
+                            link::watching(watch, || link::write(conn, folder))
+                        })
+                        .is_ok()
+                })
             }
             _ => false,
         };

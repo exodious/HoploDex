@@ -285,3 +285,65 @@ fn unlinking_leaves_the_open_form_flag_alone() {
         .expect_err("a form is open");
     assert_eq!(err.code, "OPERATION_IN_PROGRESS");
 }
+
+/// A file at another copy's name that isn't a changes file, or declares a header
+/// as long as one may be, which a reader reads in full before it finds out.
+fn plant(folder: &Folder, copy: &str, number: u64, heavy: bool) {
+    let path = folder.path().join(format!("{copy}-{number}.hoplodex-changes"));
+    let mut bytes = Vec::new();
+    if heavy {
+        bytes.extend(b"HOPLOCHG");
+        bytes.extend(1u16.to_be_bytes());
+        bytes.extend((16u32 * 1024 * 1024).to_be_bytes());
+    } else {
+        bytes.extend(b"junk");
+    }
+    std::fs::write(&path, bytes).unwrap();
+    if heavy {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(14 + 64 + 16 * 1024 * 1024)
+            .unwrap();
+    }
+}
+
+fn peer_of(a: &Desk) -> String {
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    state.copies.into_iter().find(|c| !c.is_this_copy).expect("the other copy").id
+}
+
+// 042 FR-027: the refused list is the first 100 files and a count; anyone who
+// can reach the folder can plant names.
+#[test]
+fn only_the_first_hundred_refused_files_are_listed_and_the_rest_counted() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..300 {
+        plant(&folder, &peer, 1_000 + n, false);
+    }
+    // A scan reads a writer's next 64 files; what it read is remembered, so the
+    // next cycles go on from there.
+    for _ in 0..6 {
+        a.exchange(Why::Now);
+    }
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 100);
+    assert!(state.refused_more > 0, "{} more", state.refused_more);
+}
+
+// 042 FR-027: past the bytes a scan reads, the rest is said once, not read.
+#[test]
+fn a_folder_with_more_than_a_scan_reads_says_so() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    a.exchange(Why::Now);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
+}
