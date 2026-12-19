@@ -302,8 +302,9 @@ fn a_screen_lock_during_a_restore_follows_this_computers_choice() {
     }
 }
 
-/// 043 FR-005, FR-008: a sleep during a restore locks the restored database,
-/// whatever this computer chose: nothing can turn the lock at sleep off.
+/// 043 FR-005: a sleep during a restore locks, whatever this computer chose:
+/// nothing can turn the lock at sleep off. It stops the restore, as it always
+/// did with the idle lock on, and leaves the file as it was.
 #[test]
 fn a_sleep_during_a_restore_always_locks_the_restored_database() {
     let world = Arc::new(World::new());
@@ -315,7 +316,11 @@ fn a_sleep_during_a_restore_always_locks_the_restored_database() {
     join(&world, &locker);
     world.events.on_event(|_, _| {});
 
-    world.assert_locked_at_once(restored, "sleep", "sleep");
+    assert_eq!(restored.unwrap_err().code, "OPERATION_STOPPED");
+    assert!(!world.session.is_open());
+    assert!(world.notices().contains(&world.locked_notice("sleep")));
+    world.open();
+    assert_eq!(world.firearm_count(), 2, "the restore wasn't applied");
 }
 
 /// 043 FR-008: a restore doesn't change how this computer locks.
