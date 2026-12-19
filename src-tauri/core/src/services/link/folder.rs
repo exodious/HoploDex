@@ -608,7 +608,7 @@ mod tests {
         #[cfg(unix)]
         {
             use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+            fs::set_permissions(path, fs::Permissions::from_mode(0o0)).unwrap();
             if File::open(path).is_ok() {
                 fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
                 return None;
