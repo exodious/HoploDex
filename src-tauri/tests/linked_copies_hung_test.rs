@@ -10,6 +10,7 @@ use crate::linked_copies_support::Folder;
 use hoplodex_lib::commands::linked_copies::Why;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::models::database::CloseReason;
+use hoplodex_lib::services::link::finished_names;
 use hoplodex_lib::services::link::testing::never_answers;
 use hoplodex_lib::session::{SessionId, lifecycle};
 
@@ -88,4 +89,40 @@ fn a_lock_during_a_cycle_that_hangs_does_not_wait_for_it() {
     });
 
     assert_eq!(a.session.current_id(), SessionId::NONE);
+}
+
+#[test]
+fn a_folder_that_hangs_does_not_stop_another_from_being_used() {
+    let (hangs, healthy) = (Folder::new(), Folder::new());
+    let _hung = never_answers(hangs.path());
+    // As many askers as it takes to fill what a hung folder may hold on to.
+    std::thread::scope(|scope| {
+        for _ in 0..40 {
+            scope.spawn(|| finished_names(hangs.path()).unwrap_err());
+        }
+    });
+
+    assert!(finished_names(healthy.path()).unwrap().is_empty());
+}
+
+// 042 research.md §3: the folder is listed every 60 seconds, however the last
+// listing went. The tick's clock is a thread of its own, once a second.
+#[test]
+fn a_failed_listing_is_not_tried_again_for_a_minute() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let minute = jiff::SignedDuration::from_secs(60);
+    let away = folder.path().with_extension("away");
+    a.clock.advance(minute);
+    std::fs::rename(folder.path(), &away).unwrap();
+    assert!(linked::tick(&a.session).is_none());
+    std::fs::rename(&away, folder.path()).unwrap();
+    b.add("Anvil", "TK-1");
+    b.exchange(Why::Now);
+
+    assert!(linked::tick(&a.session).is_none(), "listed again within the minute");
+
+    a.clock.advance(minute);
+    assert!(linked::tick(&a.session).is_some());
+    assert!(a.has_serial("TK-1"));
 }

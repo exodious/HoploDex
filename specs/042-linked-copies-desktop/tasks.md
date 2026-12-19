@@ -49,7 +49,7 @@ Tests are written first and fail before their implementation (constitution II). 
 ## Phase 7: User Story 5 - Move a Copy (P2)
 
 - [x] T020 [US5] `move_linked_copy_here` (session-less, research §10; Q11); `MoveHereDialog.tsx` and the chooser row's action in `src/features/databases/DatabaseChooser.tsx` and `RecentDatabaseRow.tsx`; `DATABASE_LINKED_ELSEWHERE` handled in the chooser
-- [x] T033 [US5] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US5 - …")`): the refusal, the ticked box, the move, the other copy's accept (US5-1, US5-2; the moved copy's strip says nothing, so US5-3 has no step)
+- [x] T033 [US5] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US5 - …")`): the refusal, the ticked box, the move, the moved copy's strip waiting, the other copy's accept and the strip clearing (US5-1 to US5-3)
 
 ## Phase 8: User Story 6 - Unlink and Problems (P3)
 
@@ -78,6 +78,7 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T036 Removing a copy, unlinking and giving up on a file go ahead over the 1,000-file limit (FR-027; `linked_copies_over_limit_test.rs`)
 - [x] T037 Core: the apply is asked again just before it commits, returns the keys it held back, and names a key on every refusal (FR-007, FR-009, FR-010; `linked_copies_apply_test.rs`)
 - [x] T038 The removal confirmation says a copy that hasn't heard yet still sends to the removed one (FR-012)
+- [x] T039 Core: `move_unconfirmed` says whether another copy has yet to accept this one's move, and the strip shows it (US5-3; `linked_copies_move_test.rs`)
 
 ## Dependencies
 

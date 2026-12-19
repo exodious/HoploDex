@@ -1,0 +1,5 @@
+fmt 0
+eslint 0
+prettier 0
+tsc 2
+clippy 0

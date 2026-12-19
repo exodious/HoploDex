@@ -34,12 +34,12 @@ pub(crate) struct Desk {
     _config: TempDir,
     pub(crate) machine: Arc<MachineSettings>,
     pub(crate) session: Arc<Session>,
-    path: PathBuf,
+    pub(crate) path: PathBuf,
     pub(crate) clock: Arc<ManualClock>,
 }
 
 impl Desk {
-    fn empty() -> Self {
+    pub(crate) fn empty() -> Self {
         let config = TempDir::new().unwrap();
         let clock = ManualClock::at("2026-12-17T09:00:00+00:00");
         let (session, events) =

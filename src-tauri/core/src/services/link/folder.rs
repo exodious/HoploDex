@@ -6,9 +6,9 @@ use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc::{self, RecvTimeoutError};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use sha2::{Digest, Sha256};
@@ -45,8 +45,14 @@ pub fn temporary_writer(name: &str) -> Option<&str> {
 /// FR-011).
 const PROBE: Duration = Duration::from_secs(3);
 const STALL: Duration = Duration::from_secs(20);
-/// And how many threads may still be waiting on it.
+/// And how many threads may still be waiting on one folder.
 const STUCK_MAX: usize = 32;
+/// The threads not yet back, by folder, so one that hangs blocks no other.
+static RUNNING: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
+
+fn running() -> MutexGuard<'static, BTreeMap<PathBuf, usize>> {
+    RUNNING.lock().unwrap_or_else(PoisonError::into_inner)
+}
 
 /// What a thread working in the folder is told, and tells.
 #[derive(Default)]
@@ -81,26 +87,28 @@ fn apart<T: Send + 'static>(
     limit: Duration,
     work: impl FnOnce(&Going) -> io::Result<T> + Send + 'static,
 ) -> io::Result<T> {
-    static RUNNING: AtomicUsize = AtomicUsize::new(0);
     let watched = watch().is_some();
-    if (watched && STALLED.get()) || RUNNING.load(Ordering::SeqCst) >= STUCK_MAX {
+    if (watched && STALLED.get()) || running().get(folder).is_some_and(|n| *n >= STUCK_MAX) {
         return Err(io::ErrorKind::TimedOut.into());
     }
     let going = Arc::new(Going::default());
     let theirs = Arc::clone(&going);
     let path = folder.to_owned();
     let (send, receive) = mpsc::sync_channel(1);
-    RUNNING.fetch_add(1, Ordering::SeqCst);
+    let back = |folder: &Path| {
+        if let Some(n) = running().get_mut(folder) {
+            *n -= 1;
+        }
+    };
+    *running().entry(path.clone()).or_default() += 1;
     std::thread::Builder::new()
         .name("link-folder".into())
         .spawn(move || {
             super::testing::hold(&path);
             let _ = send.send(work(&theirs));
-            RUNNING.fetch_sub(1, Ordering::SeqCst);
+            back(&path);
         })
-        .inspect_err(|_| {
-            RUNNING.fetch_sub(1, Ordering::SeqCst);
-        })?;
+        .inspect_err(|_| back(folder))?;
     let (mut done, mut since) = (0, Instant::now());
     let gave_up = loop {
         match receive.recv_timeout(Duration::from_millis(20)) {

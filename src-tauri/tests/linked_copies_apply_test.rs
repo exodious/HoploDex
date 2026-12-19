@@ -210,3 +210,58 @@ fn a_change_held_back_by_a_refused_add_is_not_said_to_have_applied() {
     let summary = linked::take_changes_summary(&a.session, a.id()).unwrap();
     assert!(summary.is_none(), "nothing was taken: {summary:?}");
 }
+
+// What fails whatever is chosen is an error, not a question with no answer.
+#[test]
+fn a_new_record_with_more_documents_than_fit_is_an_error_not_a_question() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let new = a.add("Anvil", "NP-1");
+    write(&a, |conn| {
+        documents::add_document(conn, DocumentOwner::Firearm(new), b"receipt", "receipt.txt")
+    });
+    // More than the app lets a record have, as a copy that holds them would
+    // send them.
+    write(&a, |conn| {
+        conn.execute_batch("CREATE TEMP TABLE one AS SELECT * FROM document_attachments").unwrap();
+        for n in 0..50 {
+            conn.execute_batch(&format!(
+                "UPDATE one SET id = NULL, uid = '00000000-0000-4000-8000-{n:012}';
+                 INSERT INTO document_attachments SELECT * FROM one"
+            ))
+            .unwrap();
+        }
+        Ok(())
+    });
+    a.exchange(Why::Now);
+
+    let err = linked::exchange(&b.session, &b.machine, Why::Now).unwrap_err();
+
+    assert_eq!(err.code, "ATTACHMENT_LIMIT_REACHED");
+    assert_eq!(b.conflict_count(), 0);
+}
+
+#[test]
+fn a_database_failure_while_applying_is_an_error_not_a_question() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shared = a.add("Anvil", "DB-1");
+    converge(&[&a, &b]);
+    write(&b, |conn| {
+        conn.execute_batch(
+            "CREATE TRIGGER fails BEFORE INSERT ON document_attachments
+             BEGIN SELECT RAISE(ABORT, 'test'); END",
+        )
+        .unwrap();
+        Ok(())
+    });
+    write(&a, |conn| {
+        documents::add_document(conn, DocumentOwner::Firearm(shared), b"receipt", "receipt.txt")
+    });
+    a.exchange(Why::Now);
+
+    let err = linked::exchange(&b.session, &b.machine, Why::Now).unwrap_err();
+
+    assert_eq!(err.code, "INTERNAL_ERROR");
+    assert_eq!(b.conflict_count(), 0);
+}

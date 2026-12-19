@@ -35,7 +35,7 @@ fn current(conn: &Connection, me: &Me) -> Result<Vec<CopyRow>> {
 
 /// This copy's key replacements not every other copy has confirmed, oldest
 /// first: every file carries them until then.
-fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
+pub fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
     let current = current(conn, me)?;
     let pending: Vec<Replacement> = state::notices(conn)?
         .into_iter()

@@ -385,6 +385,12 @@ describe("042 US5 - Move a Copy to a New Computer", () => {
     answerChooser(exchange);
     await clickButton("Choose folder…");
     await $("button=Choose folder…").waitForExist({ reverse: true, timeout: 20000 });
+    // Until the other copy accepts, the strip says so (042 US5-3).
+    const waiting = "Waiting for the other copies to accept this one.";
+    await browser.waitUntil(async () => (await $("body").getText()).includes(waiting), {
+      timeout: 20000,
+      timeoutMsg: "the move never showed as waiting",
+    });
     await switchDatabase();
 
     // The other copy is asked to accept the move.
@@ -395,6 +401,15 @@ describe("042 US5 - Move a Copy to a New Computer", () => {
     await clickButton("Accept");
     await pressEscape();
     await $("button=Review…").waitForExist({ reverse: true, timeout: 20000 });
+    await switchDatabase();
+
+    // Its acceptance reaches the moved copy, and the strip clears.
+    await openOn(replacement);
+    await exchangeNow();
+    await browser.waitUntil(async () => !(await $("body").getText()).includes(waiting), {
+      timeout: 20000,
+      timeoutMsg: "the accepted move still shows as waiting",
+    });
     await switchDatabase();
   });
 });

@@ -30,6 +30,8 @@ pub struct ExchangeState {
     pub last_cycle: Option<Cycle>,
     pub last_cycle_at: Option<String>,
     pub notice_waiting: bool,
+    /// Another copy has yet to accept this one's move (042 US5-3).
+    pub move_unconfirmed: bool,
     pub conflicts: Vec<Conflict>,
     /// The rows the page was last given to settle.
     pub listed: Vec<Conflict>,

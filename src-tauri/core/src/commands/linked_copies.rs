@@ -458,8 +458,19 @@ fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) 
     Summary { at, new: lines(new), changed: lines(changed), deleted: lines(deleted) }
 }
 
-/// The keys a refused save names (042 Clarification 2).
+/// The keys a refused save names (042 Clarification 2). A database, file or
+/// space failure is not a refusal: declining a change doesn't mend it.
 fn refused_keys(err: &CommandError) -> Option<Vec<String>> {
+    const FAILURES: [&str; 5] = [
+        "INTERNAL_ERROR",
+        "DISK_FULL",
+        "INSUFFICIENT_SPACE",
+        "DATABASE_DAMAGED",
+        CommandError::DATABASE_UNAVAILABLE,
+    ];
+    if FAILURES.contains(&err.code.as_str()) {
+        return None;
+    }
     let keys = err.details.as_ref()?.get("keys")?.as_array()?;
     let keys: Vec<String> = keys.iter().filter_map(|k| k.as_str().map(str::to_owned)).collect();
     (!keys.is_empty()).then_some(keys)
@@ -481,6 +492,10 @@ fn refusals(
             Ok(()) => break,
             Err(err) => {
                 let Some(keys) = refused_keys(&err) else { return Err(err) };
+                // Some of an incoming thing is saved whatever is chosen.
+                if keys.iter().all(|key| declined.get(key) == Some(&Choice::Mine)) {
+                    return Err(err);
+                }
                 let first = changes.iter().find(|c| c.key == keys[0]);
                 let mut row = match first {
                     Some(change) => conflict_of(change, names, false),
@@ -750,7 +765,8 @@ fn status_of(state: &crate::session::exchange::ExchangeState) -> StripStatus {
         StripStatus::FolderUnreachable
     } else if !state.problems.is_empty() {
         StripStatus::Problem
-    } else if state.held.iter().any(|h| h.reason == link::WaitReason::Key) {
+    } else if state.move_unconfirmed || state.held.iter().any(|h| h.reason == link::WaitReason::Key)
+    {
         StripStatus::MoveWaiting
     } else if state.summary.is_some() {
         StripStatus::Changed
@@ -805,8 +821,10 @@ pub mod ops {
         let now = now_seconds(session);
         let at = now_text(session);
         let _ = session.inspect_mut(id, |open| {
+            let move_unconfirmed = link::move_unconfirmed(&open.conn);
             let state = &mut open.exchange;
             let before = status_of(state);
+            state.move_unconfirmed = move_unconfirmed.unwrap_or(state.move_unconfirmed);
             state.last_cycle = Some(found.result);
             state.last_cycle_at = Some(at);
             state.notice_waiting = found.notice_waiting;
@@ -1350,8 +1368,8 @@ pub mod ops {
     /// Sends this copy's unsent changes before the connection closes (042
     /// FR-011), once the close is announced. A folder that can't be written
     /// doesn't fail the close: the chooser says the changes were not sent. It
-    /// runs on the closing thread and holds the session while it writes, so a
-    /// folder that hangs holds up taking the session and clearing the key.
+    /// runs on the closing thread and holds the session while it writes; a
+    /// folder that hangs is given up on (`link/folder.rs`).
     pub fn send_at_close(session: &Session, id: SessionId) {
         // Held, not inspected: an immediate close that came first still says
         // that nothing was sent.
@@ -1875,12 +1893,12 @@ pub mod ops {
         if !listing_due {
             return None;
         }
-        // An unreadable folder is the next cycle's to report.
-        let seen = listing(&folder, &own)?;
         let _ = session.inspect_mut(id, |open| {
             open.exchange.last_listed_at = Some(now);
             Ok(())
         });
+        // An unreadable folder is the next cycle's to report.
+        let seen = listing(&folder, &own)?;
         // With no listing recorded, no cycle has read the folder (the read at
         // the open was lost), so one runs.
         if known.as_ref() == Some(&seen) {

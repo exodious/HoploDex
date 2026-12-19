@@ -985,6 +985,13 @@ pub fn own_copy(conn: &Connection) -> Result<Option<String>> {
     Ok(state::me(conn)?.map(|me| me.copy))
 }
 
+/// Whether some linked copy has yet to confirm a file that carried this copy's
+/// move (042 US5-3).
+pub fn move_unconfirmed(conn: &Connection) -> Result<bool> {
+    let Some(me) = state::me(conn)? else { return Ok(false) };
+    Ok(write::replacements(conn, &me)?.iter().any(|r| r.reason == format::MOVE))
+}
+
 /// The names in `folder` that are finished changes files, in order. What
 /// else is there is not listed (042 research.md §3).
 pub fn finished_names(folder: &Path) -> Result<Vec<String>> {
