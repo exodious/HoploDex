@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, Checkbox, ConfirmDialog, Dialog } from "../../components";
 import { CancelFirst } from "./CancelFirst";
+import { CANNOT_TAKE_BACK } from "./cannotTakeBack";
 import type { HeldFile, LinkState } from "./types";
 import "./linked-copies.css";
 
@@ -219,7 +220,7 @@ export function LinkedCopiesDialog({
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
         title="Remove this copy?"
-        description={`${removed?.name ?? "This copy"} stops taking part. Use this for a copy that is lost or no longer used. Anything it already sent stays.`}
+        description={`${removed?.name ?? "This copy"} stops taking part. Use this for a copy that is lost or no longer used. ${CANNOT_TAKE_BACK}`}
         confirmLabel="Remove"
         onConfirm={() => (removing ? onRemove(removing) : undefined)}
       />

@@ -44,14 +44,17 @@ Tests are written first and fail before their implementation (constitution II). 
 ## Phase 6: User Story 4 - Notices and Removal (P2)
 
 - [x] T019 [US4] `answer_link_notice`, `remove_linked_copy`, `give_up_file`, with the passphrase-change offer after an accepted removal (041 decision 7); `NoticesDialog.tsx`
+- [x] T032 [US4] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US4 - …")`): a new copy's report, the accept, the removal and its confirmation, the accepted removal
 
 ## Phase 7: User Story 5 - Move a Copy (P2)
 
 - [x] T020 [US5] `move_linked_copy_here` (session-less, research §10; Q11); `MoveHereDialog.tsx` and the chooser row's action in `src/features/databases/DatabaseChooser.tsx` and `RecentDatabaseRow.tsx`; `DATABASE_LINKED_ELSEWHERE` handled in the chooser
+- [x] T033 [US5] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US5 - …")`): the refusal, the ticked box, the move, the other copy's accept (US5-1, US5-2; the moved copy's strip says nothing, so US5-3 has no step)
 
 ## Phase 8: User Story 6 - Unlink and Problems (P3)
 
 - [x] T021 [US6] `unlink_collection` (optional write first; an unreachable folder refuses); `UnlinkDialog.tsx`; the problems list in `LinkedCopiesDialog.tsx`
+- [x] T034 [US6] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US6 - …")`): unlink refused without the folder, unlink sending first, the last copy's unlink
 
 ## Phase 9: Polish and documentation
 

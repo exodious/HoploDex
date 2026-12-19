@@ -10,7 +10,7 @@ import { conflict } from "./testData";
 describe("042 US7 - CompareOtherCopyDialog while the choices are applied", () => {
   it("offers no way out until the apply has ended", async () => {
     const user = userEvent.setup();
-    let end = (_applied: number) => {};
+    let end: (applied: number) => void = () => {};
     const onDiscard = vi.fn();
     const onOpenChange = vi.fn();
     render(

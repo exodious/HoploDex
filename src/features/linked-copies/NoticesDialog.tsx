@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button, ConfirmDialog, Dialog } from "../../components";
 import { CancelFirst } from "./CancelFirst";
+import { CANNOT_TAKE_BACK } from "./cannotTakeBack";
 import type { LinkNotice, NoticeAnswer } from "./types";
 import "./linked-copies.css";
 
@@ -39,10 +40,6 @@ function answersFor(notice: LinkNotice): NoticeAnswer[] {
       return ["accept", "remove", "removeWithMaker"];
   }
 }
-
-/** What a removal can't take back (042 FR-012). */
-const CANNOT_TAKE_BACK =
-  "Removing keeps the collection as it was and applies nothing from that copy. It can't take back what other copies have already read.";
 
 /** Every notice is answered by the person; nothing is answered for them (042
  * FR-012). Names and dates are the sending copy's text, shown as text. */
@@ -91,7 +88,7 @@ export function NoticesDialog({ open, notices, onAnswer, onOpenChange }: Props) 
         open={removing !== null}
         onOpenChange={(next) => !next && setRemoving(null)}
         title={removing?.answer === "removeWithMaker" ? "Remove both copies?" : "Remove?"}
-        description={CANNOT_TAKE_BACK}
+        description={`Nothing more from it is applied. ${CANNOT_TAKE_BACK}`}
         confirmLabel="Remove"
         onConfirm={() => (removing ? onAnswer(removing.notice.id, removing.answer) : undefined)}
       >
