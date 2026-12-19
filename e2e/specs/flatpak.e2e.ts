@@ -1020,8 +1020,9 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
     const label = "Lock when the computer's screen locks";
     // The stand-ins make the setting available.
     expect(await isFieldDisabled(label)).toBe(false);
-    await toggle(label);
-    await clickButton("Save");
+    // 043 FR-010: the choice is on by default and saved as it is chosen, so
+    // Cancel only closes the dialog.
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",

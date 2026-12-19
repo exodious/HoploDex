@@ -768,7 +768,8 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
     await selectOption("After", "1 minute");
-    await clickButton("Save");
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",
