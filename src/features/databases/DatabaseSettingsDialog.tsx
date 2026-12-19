@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { withIdlePaused } from "../session/useIdleActivity";
 import {
   Button,
@@ -612,22 +612,21 @@ function SettingsForm({
                 : "Choose here, or HoploDex asks when you add the next photo."}
             </p>
           </fieldset>
+          <DocumentsSection />
+          <LockingSection
+            status={status}
+            lock={lock}
+            pending={lockPending}
+            disabled={saving}
+            onChoose={(next) => void chooseLock(next)}
+          />
           <ThisComputer
             status={status}
             passphraseSaved={passphraseSaved}
             choice={passphraseChoice}
             disabled={saving}
             onChoose={setPassphraseChoice}
-          >
-            <DocumentsSection />
-            <LockingSection
-              status={status}
-              lock={lock}
-              pending={lockPending}
-              disabled={saving}
-              onChoose={(next) => void chooseLock(next)}
-            />
-          </ThisComputer>
+          />
           {note && (
             <p className="hd-banner" role="status">
               {note}
@@ -937,9 +936,8 @@ function BackupActions({
 /** Said wherever passphrases can't be saved (003 FR-019). */
 const KEYRING_UNAVAILABLE = "Not available: this computer has no keyring service.";
 
-/** This computer's settings (043 FR-009): the sections passed as children, then whether
- * it remembers the passphrase (003 FR-017, FR-018, FR-019; 003 contracts/ui-databases.md
- * §7). Like the rest of the form the latter only stages the
+/** Whether this computer remembers the passphrase (003 FR-017, FR-018, FR-019;
+ * 003 contracts/ui-databases.md §7). Like the rest of the form it only stages the
  * choice: ticking Remember asks for nothing until Save, and Save then asks
  * for the passphrase with the 003 FR-017 confirmation; unticking forgets the
  * saved one on Save. Cancel throws the choice away (#34). */
@@ -949,9 +947,7 @@ function ThisComputer({
   choice,
   disabled,
   onChoose,
-  children,
 }: {
-  children: ReactNode;
   status: DatabaseStatus;
   /** Whether the passphrase is saved now, which Save may change. */
   passphraseSaved: boolean;
@@ -973,32 +969,29 @@ function ThisComputer({
 
   return (
     <fieldset className="hd-form-section hd-form-fieldset">
-      <legend className="hd-form-section__title">This computer</legend>
-      {children}
-      <div className="hd-form-section">
-        {passphraseSaved || status.keyringAvailable ? (
-          <Checkbox
-            label="Remember the passphrase on this computer"
-            checked={remembered}
-            disabled={disabled}
-            onCheckedChange={(next) =>
-              onChoose(next === passphraseSaved ? null : next ? "remember" : "forget")
-            }
-            // Reverting drops the staged choice and asks for nothing (014 Edge Cases).
-            change={
-              choice
-                ? {
-                    saved: passphraseSaved ? "Checked" : "Not checked",
-                    onRevert: () => onChoose(null),
-                  }
-                : undefined
-            }
-            hint={state}
-          />
-        ) : (
-          <p className="hd-field__hint">{KEYRING_UNAVAILABLE}</p>
-        )}
-      </div>
+      <legend className="hd-form-subgroup__title">This computer</legend>
+      {passphraseSaved || status.keyringAvailable ? (
+        <Checkbox
+          label="Remember the passphrase on this computer"
+          checked={remembered}
+          disabled={disabled}
+          onCheckedChange={(next) =>
+            onChoose(next === passphraseSaved ? null : next ? "remember" : "forget")
+          }
+          // Reverting drops the staged choice and asks for nothing (014 Edge Cases).
+          change={
+            choice
+              ? {
+                  saved: passphraseSaved ? "Checked" : "Not checked",
+                  onRevert: () => onChoose(null),
+                }
+              : undefined
+          }
+          hint={state}
+        />
+      ) : (
+        <p className="hd-field__hint">{KEYRING_UNAVAILABLE}</p>
+      )}
     </fieldset>
   );
 }

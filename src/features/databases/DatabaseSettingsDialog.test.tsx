@@ -866,11 +866,7 @@ describe("DatabaseSettingsDialog: This computer (003 contracts/ui-databases.md �
     expect(
       within(thisComputer()).getByText("Not available: this computer has no keyring service."),
     ).toBeInTheDocument();
-    expect(
-      within(thisComputer()).queryByRole("checkbox", {
-        name: "Remember the passphrase on this computer",
-      }),
-    ).not.toBeInTheDocument();
+    expect(within(thisComputer()).queryByRole("checkbox")).not.toBeInTheDocument();
     expect(within(thisComputer()).queryByRole("button")).not.toBeInTheDocument();
   });
 });
@@ -902,7 +898,7 @@ describe("DatabaseSettingsDialog: Locking (003 contracts/ui-databases.md §7, FR
     return props;
   }
 
-  it("comes after Documents, inside the This computer group (043 FR-009)", async () => {
+  it("comes after Documents, in the group of this computer's settings (043 FR-009)", async () => {
     await renderSettled();
 
     const sections = screen.getAllByRole("group");
@@ -911,11 +907,10 @@ describe("DatabaseSettingsDialog: Locking (003 contracts/ui-databases.md §7, FR
       "Backups",
       "Reviews",
       "Photos",
-      "This computer",
       "Documents",
       "Locking",
+      "This computer",
     ]);
-    expect(screen.getByRole("group", { name: "This computer" })).toContainElement(locking());
   });
 
   it("shows the screen-lock option as unavailable where the screen lock isn't reported", async () => {
@@ -1287,16 +1282,16 @@ describe("DatabaseSettingsDialog: Documents (007 contracts/ui-document-preview.m
     return { promise, resolve };
   }
 
-  it("is a Documents fieldset in This computer, after the database's own settings, with the hint", () => {
+  it("is a Documents fieldset after the database's own settings and before This computer, with the hint", () => {
     renderSettings();
 
     const legends = screen
       .getAllByRole("group")
       .map((section) => section.querySelector("legend")?.textContent);
     // 023's Reviews, then 040's Photos: the database's.
-    expect(legends.indexOf("This computer")).toBe(legends.indexOf("Photos") + 1);
-    expect(legends.indexOf("Documents")).toBe(legends.indexOf("This computer") + 1);
-    expect(screen.getByRole("group", { name: "This computer" })).toContainElement(documents());
+    expect(legends.indexOf("Documents")).toBe(legends.indexOf("Photos") + 1);
+    expect(legends.indexOf("Locking")).toBe(legends.indexOf("Documents") + 1);
+    expect(legends.indexOf("This computer")).toBe(legends.indexOf("Locking") + 1);
     expect(documents()).toHaveTextContent(
       "Applies to every database on this computer. Saved for this computer as soon as you choose.",
     );

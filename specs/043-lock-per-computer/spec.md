@@ -48,7 +48,7 @@ The collector changes the idle time, or whether the screen lock locks, in Databa
 
 **Acceptance Scenarios**:
 
-1. **Given** Database settings, **When** it is looked at, **Then** "Locking" is in the "This computer" group beside "Documents", says "Applies to every database on this computer. Saved for this computer as soon as you choose.", and is no longer among the settings that Save and Cancel apply to.
+1. **Given** Database settings, **When** it is looked at, **Then** "Locking" is among the settings of this computer, beside "Documents" (above the "This computer" heading), says "Applies to every database on this computer. Saved for this computer as soon as you choose.", and is no longer among the settings that Save and Cancel apply to.
 2. **Given** the idle time, **When** it is chosen, **Then** the choices are 1, 2, 5, 10, 15 and 30 minutes, there is no "Off", and no other number can be saved.
 3. **Given** the collector chooses a time, **When** the choice is saved, **Then** it takes effect at once, the idle time starting again, as it does today.
 4. **Given** the choice is changed, **When** the database is next closed, **Then** no backup is made on its account: the collection did not change.
@@ -122,7 +122,8 @@ The upgrade removes the three stored lock settings from each database, and a dat
 
 **The settings**
 
-- **FR-009**: Database settings MUST show "Locking" in the "This computer" group, beside "Documents", with the sentence "Applies to every database on this computer. Saved for this computer as soon as you choose." It MUST offer the idle time (the six choices, labelled as today) and "Lock when the computer's screen locks", and keep the statements about what a lock does and about a saved passphrase (003 FR-036). There is no "Lock after a period without use" checkbox.
+- **FR-009**: Database settings MUST show "Locking" among the settings of this computer, beside "Documents" (above the "This computer" heading), with the sentence "Applies to every database on this computer. Saved for this computer as soon as you choose." It MUST offer the idle time (the six choices, labelled as today) and "Lock when the computer's screen locks", and keep the statements about what a lock does and about a saved passphrase (003 FR-036). There is no "Lock after a period without use" checkbox.
+  _As built, accepted by the owner on 2026-12-19: Locking is its own section beside Documents, above the "This computer" heading, not inside it. The owner's words: "Keep the locking layout. It still says that it applies to every database on this computer, so it's fine."_
 - **FR-010**: A choice MUST be saved when made, without Save, and MUST take effect at once, the idle time starting again. It MUST NOT count as a change to the collection and MUST NOT make a backup due. If the command is refused or fails the dialog says so and keeps the old choice (US2-6).
 - **FR-011**: The command that saves the lock settings MUST accept only a listed idle time and refuse any other number with a message on the idle time field. It MUST write only this computer's settings file.
 - **FR-012**: The database guide MUST describe the lock settings as this computer's, not the database's, and show them as they stand on this computer.
