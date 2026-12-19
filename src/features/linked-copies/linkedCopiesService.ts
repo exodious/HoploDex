@@ -96,8 +96,8 @@ export function setRecordFormOpen(scope: SessionScope, open: boolean): Promise<v
 }
 
 /** No session: the copy to move isn't open. The passphrase is asked in the native window. */
-export function moveLinkedCopyHere(path: string): Promise<{ moved: true }> {
-  return invoke<{ moved: true }>("move_linked_copy_here", { path });
+export function moveLinkedCopyHere(path: string): Promise<null> {
+  return invoke<null>("move_linked_copy_here", { path });
 }
 
 export async function chooseOtherCopyFile(scope: SessionScope): Promise<Picked | null> {

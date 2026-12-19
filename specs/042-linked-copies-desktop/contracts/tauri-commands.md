@@ -77,7 +77,7 @@ _Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a 
 
 ```ts
 input: { path: string }   // a picked file or one on the recent list, like open_database's
-output: { moved: true }
+output: null
 ```
 
 Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocking thread, as `open_database`'s), then `link::move_here` with this installation's `MachineIdentity`. Errors: `DATABASE_NOT_FOUND`, `PASSPHRASE_INCORRECT`, `LINK_NOT_LINKED`.
