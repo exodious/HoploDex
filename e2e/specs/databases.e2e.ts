@@ -403,7 +403,7 @@ describe("003 US5 - Optionally Let This Computer Remember My Passphrase (was us7
   it("only stages forgetting it in the database settings: Cancel leaves it saved (003 FR-018, #34)", async () => {
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
-    await expect($("fieldset*=This computer")).toHaveText(
+    await expect($('//fieldset[legend="This computer"]')).toHaveText(
       expect.stringContaining("The passphrase is remembered on this computer"),
     );
     // Nothing differs yet, so there is nothing to save (014 FR-016: it says
@@ -413,7 +413,7 @@ describe("003 US5 - Optionally Let This Computer Remember My Passphrase (was us7
       "true",
     );
     await toggle("Remember the passphrase on this computer");
-    await expect($("fieldset*=This computer")).toHaveText(
+    await expect($('//fieldset[legend="This computer"]')).toHaveText(
       expect.stringContaining("The saved passphrase will be forgotten when you click Save."),
     );
     await expect($('[role="dialog"] button[type="submit"]')).not.toHaveAttribute("aria-disabled");

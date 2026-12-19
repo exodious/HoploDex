@@ -204,6 +204,8 @@ computer". It holds a `SegmentedControl` labeled "Open documents", with
 every database on this computer. Saved for this computer as soon as you
 choose."
 
+_Amended by [spec 043](../../043-lock-per-computer/spec.md): "Documents" and "Locking" are both inside the "This computer" fieldset, above the passphrase choice._
+
 Choosing "Open in another app" calls `set_document_opening`:
 - **while the native dialog is up**: the control shows the old value as
   pending;
