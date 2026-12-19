@@ -1135,7 +1135,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     none below what is applied and none named for a writer this copy doesn't know, stop at every file when a lock, close or quit asks,
     and never read a file again while its size and time are unchanged (kept in memory only, in the open collection's `ExchangeState`,
     so a lock or close drops it and the next open starts empty; at most 100,000 files are remembered; a refusal for a signature
-    stands only while the copies and notices it was checked against do) (042 FR-027)?
+    stands only while the copies and notices it was checked against do; a file that could not be opened or read is not remembered, since that says nothing of its content) (042 FR-027)?
     Does the page list at most 100 refused files and count the rest?
     Is a waiting file of this copy's own told only by its name, its number and file id and this copy's own signature,
     and is one that doesn't open with its key passed over, never a reason a write fails (`write::own_waiting`, `reissue_without`)?
