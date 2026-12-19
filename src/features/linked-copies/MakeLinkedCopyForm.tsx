@@ -71,6 +71,7 @@ function Form({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [failure, setFailure] = useState<CommandFailure | Error | null>(null);
   const [pending, setPending] = useState(false);
+  const [made, setMade] = useState<string | null>(null);
 
   const complete =
     !nameProblem(name) &&
@@ -101,7 +102,7 @@ function Form({
         name: name.trim(),
         destinationToken: destination.token,
       });
-      onOpenChange(false);
+      setMade(name.trim());
     } catch (e) {
       if (e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED") {
         // Canceled in the passphrase window: nothing was made.
@@ -113,6 +114,25 @@ function Form({
     } finally {
       setPending(false);
     }
+  }
+
+  if (made !== null) {
+    return (
+      <div className="hd-dialog__form">
+        <div className="hd-dialog__body hd-form-section" role="status">
+          <p>{`Made a linked copy, “${made}”.`}</p>
+          <p>
+            Next, move that file to the other computer, open it there, and choose the same exchange
+            folder.
+          </p>
+        </div>
+        <footer className="hd-dialog__footer">
+          <Button variant="primary" onClick={() => onOpenChange(false)} autoFocus>
+            Done
+          </Button>
+        </footer>
+      </div>
+    );
   }
 
   return (

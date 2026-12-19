@@ -13,6 +13,7 @@ mod folder;
 pub use folder::{Seen, Watch, watching};
 mod format;
 mod read;
+pub use read::upgrade_copy;
 mod record;
 mod state;
 mod values;

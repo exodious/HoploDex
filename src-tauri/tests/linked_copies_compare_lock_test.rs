@@ -11,13 +11,17 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
 
+use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
+use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{MakeLinkedCopy, Why};
-use hoplodex_lib::models::database::{CloseReason, LockSettingsInput};
+use hoplodex_lib::db;
+use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
 use hoplodex_lib::services::link::Answer;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::{Session, lifecycle};
+use rusqlite::Connection;
 use tempfile::TempDir;
 
 struct Desk {
@@ -170,4 +174,143 @@ fn taking_from_the_other_copy_waits_for_an_open_record_form() {
     linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
     linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
         .expect("the same apply goes through once the form is closed");
+}
+
+/// Makes `desk`'s database big enough that copying and checking it takes a while.
+fn grow(desk: &Desk) {
+    desk.session
+        .write(desk.id(), |conn| {
+            firearms::create_firearm(conn, &support::firearm("Anvil", "Big", "BG-1"), false, None)?;
+            conn.execute("UPDATE firearms SET notes = hex(zeroblob(8000000))", [])
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+}
+
+/// Runs `work` on another thread and sends a sleep while it is the tracked
+/// exchange. Returns what it ended with.
+fn stopped_by_sleep<T: Send>(a: &Desk, work: impl FnOnce() -> T + Send) -> T {
+    std::thread::scope(|scope| {
+        let running = scope.spawn(work);
+        while a.session.operations().running_kind() != Some(OperationKind::Exchange) {
+            assert!(!running.is_finished(), "it never registered as the tracked exchange");
+            std::hint::spin_loop();
+        }
+        lifecycle::will_sleep(&a.session, &a.machine);
+        running.join().unwrap()
+    })
+}
+
+// 042 FR-025, research.md §2: a sleep stops a comparison at work, which then
+// holds nothing and leaves no scratch copy.
+#[test]
+fn a_sleep_during_a_comparison_stops_it() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    grow(&b);
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+
+    let ended = stopped_by_sleep(&a, || {
+        linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase())
+    });
+
+    assert!(ended.is_err());
+    assert!(a.scratch().is_empty());
+}
+
+// 042 research.md §2: making a linked copy is stopped too, and leaves no file.
+#[test]
+fn a_sleep_while_making_a_copy_stops_it() {
+    let (_folder, a, _b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    grow(&a);
+    let dir = TempDir::new().unwrap();
+    let destination = dir.path().join("Third.hoplodex");
+
+    let ended = stopped_by_sleep(&a, || {
+        linked::make_linked_copy(
+            &a.session,
+            &a.machine,
+            a.id(),
+            &passphrase(),
+            MakeLinkedCopy {
+                this_name: None,
+                name: "Desk C".into(),
+                destination: destination.clone(),
+            },
+        )
+    });
+
+    assert!(ended.is_err());
+    assert!(!destination.exists());
+}
+
+// 042 FR-025: only the other file's contents are copied, so a read-only file's
+// scratch copy can still be brought up to date and deleted.
+#[test]
+fn a_read_only_file_is_compared_and_its_scratch_copy_deleted() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let original = std::fs::metadata(&b.path).unwrap().permissions();
+    let mut marked = original.clone();
+    marked.set_readonly(true);
+    std::fs::set_permissions(&b.path, marked).unwrap();
+
+    linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()).unwrap();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+
+    std::fs::set_permissions(&b.path, original).unwrap();
+    assert!(a.scratch().is_empty(), "{:?}", a.scratch());
+}
+
+// 042 FR-022: a copy in an older layout is upgraded on its scratch copy.
+#[test]
+fn a_copy_in_an_older_layout_is_compared() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let older = b.dir.path().join("Older.hoplodex");
+    make_older(&b.path, &older);
+
+    linked::compare_other_copy(&a.session, a.id(), &older, &passphrase()).unwrap();
+}
+
+/// A database as a release before record numbers and linked copies made it,
+/// holding `source`'s settings and firearms.
+fn make_older(source: &Path, path: &Path) {
+    let steps: Vec<(&str, &str)> = db::MIGRATIONS
+        .iter()
+        .filter(|(name, _)| !["0014_record_numbers", "0015_linked_copies"].contains(name))
+        .copied()
+        .collect();
+    let open = |file: &Path| {
+        let conn = Connection::open(file).unwrap();
+        conn.pragma_update(None, "key", support::TEST_PASSPHRASE).unwrap();
+        db::cipher::apply_cipher_settings(&conn, "main").unwrap();
+        conn
+    };
+    let (conn, source) = (open(path), open(source));
+    db::upgrade::upgrade(&conn, &steps, None, &mut |_, _| {}).unwrap();
+    for table in ["collection_settings", "firearms", "app_state"] {
+        let columns: Vec<String> = conn
+            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        let names = columns.join(", ");
+        let marks = vec!["?"; columns.len()].join(", ");
+        let mut rows = source.prepare(&format!("SELECT {names} FROM {table}")).unwrap();
+        let mut rows = rows.query([]).unwrap();
+        while let Some(row) = rows.next().unwrap() {
+            let values: Vec<rusqlite::types::Value> =
+                (0..columns.len()).map(|i| row.get(i).unwrap()).collect();
+            conn.execute(
+                &format!("INSERT INTO {table} ({names}) VALUES ({marks})"),
+                rusqlite::params_from_iter(values),
+            )
+            .unwrap();
+        }
+    }
 }

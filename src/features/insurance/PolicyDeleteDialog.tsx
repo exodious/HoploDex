@@ -8,6 +8,7 @@ import {
   useShownOnceLoaded,
 } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { capitalized, describeCounts, hasAny, kindNoun } from "../mounts/recordCounts";
 import { RecordName } from "../mounts/RecordName";
 import { useSessionScope } from "../session/sessionScope";
@@ -49,6 +50,7 @@ function PolicyDeleteBody({
   onDeleted,
 }: Omit<PolicyDeleteDialogProps, "open">) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const [impact, setImpact] = useState<PolicyDeletionImpact | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [choice, setChoice] = useState<Choice | "">("");

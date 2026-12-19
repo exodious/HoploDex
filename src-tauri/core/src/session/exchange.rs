@@ -31,6 +31,8 @@ pub struct ExchangeState {
     pub last_cycle_at: Option<String>,
     pub notice_waiting: bool,
     pub conflicts: Vec<Conflict>,
+    /// The rows the page was last given to settle.
+    pub listed: Vec<Conflict>,
     pub summary: Option<Summary>,
     pub problems: Vec<ProblemView>,
     pub held: Vec<HeldView>,

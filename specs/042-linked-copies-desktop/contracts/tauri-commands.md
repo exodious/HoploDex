@@ -17,14 +17,16 @@ output: {
   conflictCount: number;
   copies: { id; name; madeBy?; madeAt; firstOpenedAt?; movedAt?; heardAt?; state: "linked"|"left"|"removed" }[];
   notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; by; name?: string; at; receivedAt; needsAnswer }[];
-  problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy } | { kind: "leftOut" } | { kind: "tooMany" })[];
-  held: { file: string; reason: "predecessor"|"key" }[];
+  problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy; copyId? } | { kind: "leftOut" } | { kind: "tooMany" })[];
+  held: { copyId; copyName; number; reason: "predecessor"|"key" }[];
   refused: { file: string; reason: "damaged"|"signature"|"otherLink"|"newer" }[]; // the first 100
   refusedMore?: number; // refused files beyond those (FR-027)
   lastExchangeAt?: string;
   hasSummary: boolean;
 }
 ```
+
+_Amended 2026-12-19: problems carry `copyId`, and a held file is named by its copy and number._
 
 Reads memory and the link tables; never the folder. Names are plain text. `linked: false` for an unlinked collection, with everything else absent.
 
@@ -34,26 +36,30 @@ Reads memory and the link tables; never the folder. Names are plain text. `linke
 
 ### `list_conflicts`
 
-Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read.
+Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read. A row for a refused save stands for every change it was for; those keys stay in the backend. `settle_conflicts` answers the rows this returned: one that is new or has other values by then comes back as `conflicts`, with nothing applied.
 
 ## Setting the folder
 
 ### `choose_exchange_folder` and `set_exchange_folder`
 
-`choose_exchange_folder` opens the folder chooser and returns a grant token, like `choose_backup_folder`; `set_exchange_folder({ token })` takes the pick once, checks it is a readable, writable directory, stores it on the recent entry and runs a cycle. Refused: `FOLDER_UNAVAILABLE` (not usable).
+`choose_exchange_folder` opens the folder chooser and returns a grant token, like `choose_backup_folder`; `set_exchange_folder({ token })` takes the pick once, checks it can be listed and written in (by making and deleting a probe file, since Windows marks writable folders read-only), stores it on the recent entry and runs a cycle. Refused: `LINK_FOLDER_UNAVAILABLE` (not usable).
+
+_Amended 2026-12-19: the probe, and the code's name._
 
 ## Acting
 
 | Command | Input | Does |
 |---|---|---|
-| `make_linked_copy` | `{ thisName?, newName, destinationToken, folderToken? }` | native passphrase dialog, checked against the open database; `link::make_copy`. Returns `{ copyId }`. Errors: `LINK_CHANGES_WAITING`, `LINK_COPY_EXISTS`, `LINK_FOLDER_UNAVAILABLE`, `VALIDATION_ERROR` (a name over the database-name rule), `PASSPHRASE_INCORRECT`. |
+| `make_linked_copy` | `{ thisName?, newName, destinationToken }` | native passphrase dialog, checked against the open database; `link::make_copy`. Returns `{ copyId }`. Errors: `LINK_CHANGES_WAITING`, `LINK_COPY_EXISTS`, `LINK_FOLDER_UNAVAILABLE`, `VALIDATION_ERROR` (a name over the database-name rule), `PASSPHRASE_INCORRECT`. |
 | `exchange_now` | none | one whole cycle; returns the outcome (below) |
 | `settle_conflicts` | `{ choices: { [key]: "mine"|"theirs" } }` | `link::trial`, then `link::apply`, then a write; `LINK_CHOICE_NEEDED` if a row lacks a choice; `OPERATION_IN_PROGRESS` (nothing applied or lost) while a record form or saving dialog is open, since FR-007 has no override; a refusal comes back as `conflicts` again |
 | `answer_link_notice` | `{ id, answer: "accept"|"remove"|"removeWithMaker" }` | `link::answer`, then a cycle. Returns `{ offerPassphraseChange: boolean }` after an accepted removal (041 decision 7) |
 | `remove_linked_copy` | `{ copyId }` | `link::remove_copy`, then a cycle |
 | `give_up_file` | `{ copyId, number }` | `link::give_up`, then a cycle |
-| `unlink_collection` | `{ sendFirst: boolean, folderToken? }` | `link::write` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing |
+| `unlink_collection` | `{ sendFirst: boolean }` | `link::write` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing |
 | `set_record_form_open` | `{ open: boolean }` | the page's report (spec FR-007); a change from true to false runs a cycle |
+
+_Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a `folderToken`; the folder is chosen with `set_exchange_folder` first._
 
 ### Outcome of a cycle
 
@@ -97,7 +103,9 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 
 ### `compare_other_copy` and `apply_other_copy`
 
-The page is one dialog of five steps (spec FR-026); the commands serve steps 2 to 4: `choose_database_file`'s grant picks the file (step 2), `compare_other_copy` asks for the passphrase in the app's window (step 3) and returns the rows (step 4), `apply_other_copy` applies them, and step 5 reuses `make_linked_copy`.
+The page is one dialog of five steps (spec FR-026); the commands serve steps 2 to 4: `choose_other_copy_file`'s grant picks the file (step 2), `compare_other_copy` asks for the passphrase in the app's window (step 3) and returns the rows (step 4), `apply_other_copy` applies them, and step 5 reuses `make_linked_copy`.
 
-- `compare_other_copy({ token })`: `token` from the file chooser (`choose_database_file`'s grant); the native passphrase dialog asks for the other copy's passphrase; returns `Conflict[]` where every row has `mine`, `theirs` and `label` (the core's `compare_copy` lists differences with no clean/conflict split, so every row needs a choice). Errors: `LINK_COPY_UNREADABLE`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `VALIDATION_ERROR` (the open collection's own file).
-- `apply_other_copy({ choices: { [key]: "mine"|"theirs" } })`: `link::apply_copy`; all or nothing; `LINK_CHOICE_NEEDED` if a row lacks a choice, `OPERATION_IN_PROGRESS` while a record form or saving dialog is open (FR-007; the comparison stays held), and the scratch copy is securely deleted when the dialog closes, on lock and when the app stops, whichever way (`discard_other_copy` closes it early on Cancel or Finish). Output `{ applied: number }`.
+_Amended 2026-12-19: the picker is `choose_other_copy_file`._
+
+- `compare_other_copy({ token })`: `token` from the file chooser (`choose_other_copy_file`'s grant); the native passphrase dialog asks for the other copy's passphrase; returns `Conflict[]` where every row has `mine`, `theirs` and `label` (the core's `compare_copy` lists differences with no clean/conflict split, so every row needs a choice). Errors: `LINK_COPY_UNREADABLE`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `VALIDATION_ERROR` (the open collection's own file).
+- `apply_other_copy({ choices: { [key]: "mine"|"theirs" } })`: `link::apply_open`; all or nothing; `LINK_CHOICE_NEEDED` if a row lacks a choice, `OPERATION_IN_PROGRESS` while a record form or saving dialog is open (FR-007; the comparison stays held), and the scratch copy is securely deleted when the dialog closes, on lock and when the app stops, whichever way (`discard_other_copy` closes it early on Cancel or Finish). Output `{ applied: number }`.

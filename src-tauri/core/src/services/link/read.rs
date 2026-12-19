@@ -135,19 +135,27 @@ pub fn open_database(
         Err(OpenError::Internal(err)) => return unopened(err).map(Err),
         Err(_) => return Ok(Err(RefusalReason::Damaged)),
     };
-    let due = match upgrade::steps_due(&conn, path) {
+    Ok(upgrade_copy(&conn, path)?.map(|()| conn))
+}
+
+/// Brings a checked scratch copy in an older layout up to this build's.
+pub fn upgrade_copy(
+    conn: &Connection,
+    path: &Path,
+) -> Result<std::result::Result<(), RefusalReason>> {
+    let due = match upgrade::steps_due(conn, path) {
         Ok(due) => due,
         Err(err) => return unopened(err).map(Err),
     };
     if !due.is_empty()
-        && let Err(err) = upgrade::upgrade(&conn, &upgrade::build_steps(path), None, &mut |_, _| {})
+        && let Err(err) = upgrade::upgrade(conn, &upgrade::build_steps(path), None, &mut |_, _| {})
     {
         return match err.into_sqlite() {
             Ok(err) => unopened(err).map(Err),
             Err(_) => Ok(Err(RefusalReason::Damaged)),
         };
     }
-    Ok(Ok(conn))
+    Ok(Ok(()))
 }
 
 /// A raw database key as SQLCipher takes it.

@@ -281,8 +281,12 @@ rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
 shows, in a cycle and in a settle, as the one *too many files* problem.
 It runs as the operation `Exchange`, which a lock, close or sleep stops
-(`set_stops_with_session`), and the idle lock ignores. Its triggers are an open (a tracked
-background thread), a new name in the exchange folder (a listing every 60 s,
+(`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
+for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
+comparison, which copies and checks the other file outside the session's lock. The
+open-form flag is read under the same lock as the apply. *Settle conflicts* answers the
+rows the page was listed: a conflict new or changed since asks again. Its triggers are an open (a tracked
+background thread), a new name in the exchange folder, or no listing recorded yet (a listing every 60 s,
 `ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
 set from `Session::write`), the page's *Exchange now*, and a close or lock, where
 `ops::send_at_close` writes the unsent changes before the connection closes and never

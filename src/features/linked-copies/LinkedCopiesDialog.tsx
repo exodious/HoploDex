@@ -50,6 +50,9 @@ export function LinkedCopiesDialog({
   const [sendFirst, setSendFirst] = useState(true);
   const others = state.copies.filter((copy) => !copy.isThisCopy && copy.state === "linked");
   const removed = state.copies.find((copy) => copy.id === removing);
+  const comparable = (problem: LinkState["problems"][number]) =>
+    (problem.kind === "mismatch" || problem.kind === "numbering" || problem.kind === "tampering") &&
+    !!problem.copyId;
 
   if (!state.linked) {
     return (
@@ -188,7 +191,7 @@ export function LinkedCopiesDialog({
                   ) : (
                     <p>{`${problem.copy ?? "A copy"} ${PROBLEMS[problem.kind]}.`}</p>
                   )}
-                  {problem.kind === "mismatch" && problem.copyId && (
+                  {comparable(problem) && (
                     <div className="hd-link-actions">
                       <Button size="sm" onClick={() => onCompare(problem.copyId!)}>
                         Compare with another copy…
@@ -202,6 +205,10 @@ export function LinkedCopiesDialog({
         )}
 
         <div className="hd-link-actions">
+          {/* The footer's way in, when no problem row above offers it. */}
+          {state.problems.length > 0 && !state.problems.some(comparable) && (
+            <Button onClick={() => onCompare("")}>Compare with another copy…</Button>
+          )}
           <Button variant="danger" onClick={() => setUnlinking(true)}>
             Unlink this copy…
           </Button>

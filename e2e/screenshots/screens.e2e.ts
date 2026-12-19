@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   $,
   $$,
+  answerChooser,
   answerPassphrase,
   back,
   browser,
@@ -13,6 +14,7 @@ import {
   clickEl,
   fill,
   goTo,
+  holdBack,
   openMenu,
   openPhysicalGroup,
   pressEscape,
@@ -2239,7 +2241,8 @@ describe("Screenshots: how photos are stored", () => {
 // 042: the seeded "Linked collection" has a report of a new copy waiting, one
 // conflict among the changes and a copy put back as it was. The strip shows
 // each state in turn as the person answers, then settles; Linked copies lists
-// the copies and the problem; Make a linked copy.
+// the copies and the problem; Make a linked copy; the five steps of Compare
+// with another copy; What changed; Move this copy here.
 describe("Screenshots: linked copies (042)", () => {
   const strip = ".hd-link-strip";
 
@@ -2276,7 +2279,9 @@ describe("Screenshots: linked copies (042)", () => {
     await $('[role="dialog"]').waitForExist();
     await settle();
     await shotBothThemes("147-linked-settle-conflicts");
-    await closeDialog();
+    await clickButton("Take everything theirs");
+    await clickButton("Apply choices");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
 
     await chooseMenuItem("button.hd-db-menu", "Linked copies…");
     await $('[role="dialog"]').waitForExist();
@@ -2294,6 +2299,69 @@ describe("Screenshots: linked copies (042)", () => {
     await shotBothThemes("149-linked-make-copy", { fullPage: true });
     await closeDialog();
     await closeDialog();
+  });
+
+  const laptopCopy = () =>
+    path.join(sandboxPath()!, "seed/Linked/other-computers/Laptop/Linked collection.hoplodex");
+
+  it("the five steps of Compare with another copy", async function () {
+    this.timeout(SEED_TIMEOUT);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await clickButton("Compare with another copy…");
+    await $("h2=Compare with another copy").waitForExist();
+    await settle();
+    await shotBothThemes("150-linked-compare-what-happened");
+    await clickButton("Next");
+    answerChooser(laptopCopy());
+    await clickButton("Choose file…");
+    await shotBothThemes("151-linked-compare-choose-file");
+    // Held back, so the step shows behind where the passphrase window would be.
+    await holdBack("compare_other_copy", 8000);
+    answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await clickButton("Next", { settles: false });
+    await shot("152-linked-compare-passphrase-light");
+    await $('[role="dialog"] [role="radiogroup"]').waitForExist({ timeout: 30000 });
+    await settle();
+    await shotBothThemes("153-linked-compare-differences", { fullPage: true });
+    await browser.execute(() =>
+      document
+        .querySelectorAll<HTMLInputElement>('[role="radiogroup"] label:first-child input')
+        .forEach((radio) => radio.click()),
+    );
+    await clickButton("Apply choices");
+    await $("button=Finish").waitForExist({ timeout: 20000 });
+    await shotBothThemes("154-linked-compare-done");
+    await clickButton("Finish");
+  });
+
+  it("What changed, once the problem's copy is removed", async function () {
+    this.timeout(SEED_TIMEOUT);
+    await $(strip).$("button=Linked copies…").click();
+    await $("h2=Linked copies").waitForExist();
+    await $('//tr[th="Workshop PC"]//button').click();
+    await $('[role="alertdialog"]').waitForExist();
+    await clickButton("Remove");
+    await clickButton("Exchange now");
+    await closeDialog();
+    await $(strip).$("button=What changed").waitForExist({ timeout: 20000 });
+    await clickButton("What changed");
+    await $("h2=What changed").waitForExist();
+    await settle();
+    await shotBothThemes("155-linked-what-changed", { fullPage: true });
+    await clickButton("Dismiss");
     await switchDatabase();
+  });
+
+  it("Move this copy here", async () => {
+    answerChooser(laptopCopy());
+    await clickButton("Open another database file…");
+    answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await clickButton("Open…");
+    await $("button=Move this copy here…").waitForExist({ timeout: 20000 });
+    await clickButton("Move this copy here…");
+    await $('[role="alertdialog"], [role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("156-linked-move-here");
+    await closeDialog();
   });
 });

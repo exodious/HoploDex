@@ -210,7 +210,6 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         onChooseDestination={() => service.chooseLinkDestination(scope)}
         onSubmit={async (input) => {
           await service.makeLinkedCopy(scope, input);
-          notify("Made a linked copy.");
           await reload();
         }}
         onExchangeNow={() => void attempt(() => service.exchangeNow(scope), "Couldn't exchange.")}

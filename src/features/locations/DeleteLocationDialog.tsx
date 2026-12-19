@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { ChoiceCards, ConfirmDialog, Select, useShownOnceLoaded } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
 import { useStorageLocations } from "../app/collectionStore";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { describeCounts } from "../mounts/recordCounts";
 import { useSessionScope } from "../session/sessionScope";
 import { deleteStorageLocation, getStorageLocationDeletionImpact } from "./storageLocationService";
@@ -29,6 +30,7 @@ export function DeleteLocationDialog(props: DeleteLocationDialogProps) {
 
 function DeleteBody({ onOpenChange, location, onDeleted }: DeleteLocationDialogProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const { locations } = useStorageLocations();
   const [impact, setImpact] = useState<StorageLocationDeletionImpact | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);

@@ -9,7 +9,7 @@ import "./linked-copies.css";
 interface Props {
   open: boolean;
   conflicts: Conflict[];
-  /** The choices were applied and the save rules refused some again. */
+  /** The choices came back: nothing was applied, and these are the rows now. */
   refusedAgain?: boolean;
   onApply: (choices: Record<string, Choice>) => void | Promise<unknown>;
   onOpenChange: (open: boolean) => void;
@@ -77,8 +77,10 @@ function SettleForm({
       <div className="hd-dialog__body hd-form-section">
         {refusedAgain && !error && (
           <p className="hd-banner hd-banner--error" role="alert">
-            The save rules refused some changes again, and nothing was applied. Choose again for the
-            rows below.
+            {conflicts.some((row) => row.refusal)
+              ? "The save rules refused some changes again"
+              : "The conflicts changed since they were listed"}
+            , and nothing was applied. Choose again for the rows below.
           </p>
         )}
         {error && (

@@ -20,7 +20,8 @@ use crate::services::link::{self, Answer, Change, Choice, NoticeKind, Problem, S
 use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
 use crate::services::restore::compare::groups_of;
-use crate::session::{Session, SessionId};
+use crate::session::operations::OperationGuard;
+use crate::session::{OpenDatabase, Session, SessionId};
 
 /// Why a cycle runs (042 research.md §3).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -314,14 +315,19 @@ fn no_folder() -> CommandError {
 /// Refuses while a record form or a saving dialog is open: an explicit Settle or
 /// apply doesn't override that (042 FR-007). Nothing is applied or lost; the
 /// person retries once the form is closed.
-fn refuse_while_form_open(session: &Session, id: SessionId) -> Result<(), CommandError> {
-    if session.inspect(id, |open| Ok(open.exchange.record_form_open))? {
+fn refuse_form(open: &OpenDatabase) -> Result<(), CommandError> {
+    if open.exchange.record_form_open {
         return Err(CommandError::new(
             "OPERATION_IN_PROGRESS",
             "Close the form you are editing first, then try again. Nothing has been changed.",
         ));
     }
     Ok(())
+}
+
+/// A lock, a close or a sleep stopped the exchange (042 research.md §2).
+fn stopped() -> CommandError {
+    CommandError::new("LINK_CANCELED", "The exchange was stopped.")
 }
 
 fn choice_needed() -> CommandError {
@@ -636,7 +642,7 @@ fn step(
         return Ok(step);
     }
     if canceled() {
-        return Ok(Step::of(Cycle::Nothing));
+        return Err(stopped());
     }
     let write = |step: &mut Step| match link::write(conn, folder) {
         Ok(files) => {
@@ -719,10 +725,12 @@ pub mod ops {
     use super::*;
     use crate::commands::databases::ops::{quoted_name, reachable_new_database};
     use crate::models::database::{name_problem, validate_create_location};
+    use crate::services::backups::{CopyError, copy_chunked};
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step as DialogStep,
     };
     use crate::services::sandbox::{Need, Reach};
+    use crate::services::scratch;
     use crate::session::exchange::ExchangeState;
     use crate::session::grants::PickKind;
 
@@ -801,6 +809,44 @@ pub mod ops {
         Some(names.into_iter().filter(|n| !n.starts_with(own)).collect())
     }
 
+    /// Registers the session's one tracked exchange (042 research.md §2): a
+    /// lock, a close or a sleep stops it, interrupting its statement. With
+    /// `wait` it waits for the operation that is running.
+    fn begin_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
+        let mut tries = 0;
+        loop {
+            let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
+            match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
+                Ok(guard) => {
+                    guard.set_stops_with_session();
+                    return Ok(guard);
+                }
+                Err(_) if wait && tries < 200 => {
+                    tries += 1;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+                Err(err) => return Err(err),
+            }
+        }
+    }
+
+    /// A write the person asked for, run as the tracked exchange with its
+    /// folder scans watched (042 FR-027).
+    fn exchanging<T>(
+        session: &Session,
+        id: SessionId,
+        work: impl FnOnce(&OpenDatabase, &OperationGuard<'_>) -> R<T>,
+    ) -> R<T> {
+        let guard = begin_exchange(session, id, true)?;
+        let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
+        session.write_open(id, |open| {
+            if guard.is_canceled() {
+                return Err(stopped());
+            }
+            link::watching(watch, || work(open, &guard))
+        })
+    }
+
     /// One cycle (042 FR-001 to FR-006). Only the session `id` is worked on.
     pub fn run(session: &Session, id: SessionId, why: Why) -> R<Outcome> {
         let (copy, folder) = linked(session, id)?;
@@ -808,26 +854,21 @@ pub mod ops {
             keep(session, id, &Step::of(Cycle::NoFolder), None);
             return Ok(Outcome::of(Cycle::NoFolder));
         };
-        let mut tries = 0;
-        let guard = loop {
-            let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
-            match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
-                Ok(guard) => break guard,
-                Err(_) if why.waits() && tries < 200 => {
-                    tries += 1;
-                    std::thread::sleep(Duration::from_millis(50));
-                }
-                Err(_) => return Ok(Outcome::of(Cycle::Busy)),
-            }
+        let guard = match begin_exchange(session, id, why.waits()) {
+            Ok(guard) => guard,
+            Err(err) if err.code == "OPERATION_IN_PROGRESS" => return Ok(Outcome::of(Cycle::Busy)),
+            Err(err) => return Err(err),
         };
-        guard.set_stops_with_session();
         log::debug!("exchanging changes");
-        let form_open = session.inspect(id, |open| Ok(open.exchange.record_form_open))?;
         let at = now_text(session);
         let names = listing(&folder, &copy);
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
-        let found = session.write(id, |conn| {
-            link::watching(watch, || step(conn, &folder, form_open, at, &|| guard.is_canceled()))
+        // Read under the session's lock, so no form opens before the apply (042 FR-007).
+        let found = session.write_open(id, |open| {
+            let form_open = open.exchange.record_form_open;
+            link::watching(watch, || {
+                step(&open.conn, &folder, form_open, at, &|| guard.is_canceled())
+            })
         });
         let found = match found {
             Ok(found) => found,
@@ -932,9 +973,10 @@ pub mod ops {
 
     /// The last comparison's rows that need a choice (042 FR-005).
     pub fn list_conflicts(session: &Session, id: SessionId) -> R<Vec<Conflict>> {
-        session.inspect(id, |open| {
+        session.inspect_mut(id, |open| {
             link::own_copy(&open.conn)?.ok_or_else(not_linked)?;
-            Ok(open.exchange.conflicts.clone())
+            open.exchange.listed = open.exchange.conflicts.clone();
+            Ok(open.exchange.listed.clone())
         })
     }
 
@@ -977,57 +1019,77 @@ pub mod ops {
     ) -> R<Outcome> {
         let (copy, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
-        refuse_while_form_open(session, id)?;
-        let rows = session.inspect(id, |open| Ok(open.exchange.conflicts.clone()))?;
-        let all = expand(&rows, &choices)?;
-        let _guard = session.operations().begin(OperationKind::Exchange, None)?;
-        _guard.set_stops_with_session();
+        // What the person was shown, which a cycle may since have replaced.
+        let listed = session.inspect(id, |open| Ok(open.exchange.listed.clone()))?;
+        let all = expand(&listed, &choices)?;
         let at = now_text(session);
         let names = listing(&folder, &copy);
-        let watch = watch_of(session, id, Some(_guard.cancel_flag()))?;
-        let found = session.write(id, |conn| {
-            link::watching(watch, || {
-                let names = copy_names(conn)?;
-                let comparison = link::compare(conn, &folder)?;
-                let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
-                if !still.is_empty() {
-                    let mut found = Step::of(Cycle::Conflicts);
-                    found.describe(&comparison, &names);
-                    let covered: BTreeSet<&String> =
-                        still.iter().flat_map(|row| &row.keys).collect();
-                    let ordinary: Vec<Conflict> = comparison
-                        .changes
-                        .iter()
-                        .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
-                        .map(|c| conflict_of(c, &names, false))
-                        .collect();
-                    found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
-                    return Ok(found);
-                }
-                link::apply(conn, &folder, &all)?;
-                let taken = |c: &&Change| match c.status {
-                    Status::Change => all.get(&c.key) != Some(&Choice::Mine),
-                    Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
-                };
-                let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
-                let mut found = Step::of(Cycle::Applied);
-                found.summary = Some(summarize(&kept, &names, at));
-                found.applied = true;
+        let found = exchanging(session, id, |open, guard| {
+            refuse_form(open)?;
+            let conn = &open.conn;
+            let names = copy_names(conn)?;
+            let comparison = link::compare(conn, &folder)?;
+            let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
+            // A conflict that is new, or whose values changed, is asked again.
+            let stale =
+                comparison.changes.iter().filter(|c| c.status == Status::Conflict).any(|c| {
+                    !listed.iter().any(|row| {
+                        row.keys.contains(&c.key)
+                            && (row.refusal.is_some()
+                                || (&row.mine, &row.theirs) == (&c.mine, &c.theirs))
+                    })
+                });
+            if stale || !still.is_empty() {
+                let mut found = Step::of(Cycle::Conflicts);
                 found.describe(&comparison, &names);
-                found.written = match link::write(conn, &folder) {
-                    Ok(files) => files.len(),
-                    // The apply is done; nothing is written from part of a folder.
-                    Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
-                        found.say_too_many();
-                        0
-                    }
-                    Err(err) => return Err(err),
-                };
-                Ok(found)
-            })
+                let covered: BTreeSet<&String> = still.iter().flat_map(|row| &row.keys).collect();
+                let ordinary: Vec<Conflict> = comparison
+                    .changes
+                    .iter()
+                    .filter(|c| c.status == Status::Conflict && !covered.contains(&c.key))
+                    .map(|c| conflict_of(c, &names, false))
+                    .collect();
+                found.conflicts = ordinary.into_iter().chain(still.iter().cloned()).collect();
+                return Ok(found);
+            }
+            if guard.is_canceled() {
+                return Err(stopped());
+            }
+            link::apply(conn, &folder, &all)?;
+            let taken = |c: &&Change| match c.status {
+                Status::Change => all.get(&c.key) != Some(&Choice::Mine),
+                Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
+            };
+            let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
+            let mut found = Step::of(Cycle::Applied);
+            found.summary = (!kept.is_empty()).then(|| summarize(&kept, &names, at));
+            found.applied = true;
+            found.describe(&comparison, &names);
+            found.written = match link::write(conn, &folder) {
+                Ok(files) => files.len(),
+                // The apply is done; nothing is written from part of a folder.
+                Err(err) if err.code == "LINK_TOO_MANY_FILES" => {
+                    found.say_too_many();
+                    0
+                }
+                Err(err) => return Err(err),
+            };
+            Ok(found)
         })?;
         keep(session, id, &found, names);
         Ok(Outcome { result: found.result, written: found.written })
+    }
+
+    /// Whether files can be listed and made in `folder`. Tried rather than read
+    /// from its attributes: Windows marks writable folders read-only.
+    fn usable(folder: &Path) -> bool {
+        let Ok(random) = db::random_hex(8) else { return false };
+        let probe = folder.join(format!(".hoplodex-probe-{random}"));
+        let made = std::fs::read_dir(folder).is_ok() && scratch::create(&probe).is_ok();
+        if made && let Err(err) = std::fs::remove_file(&probe) {
+            log::warn!("a probe file couldn't be deleted: {err}");
+        }
+        made
     }
 
     /// Whether the machine's list and the session agree on `folder`: set only
@@ -1038,8 +1100,7 @@ pub mod ops {
         id: SessionId,
         folder: &Path,
     ) -> R<Outcome> {
-        let meta = std::fs::metadata(folder);
-        if !meta.as_ref().is_ok_and(|m| m.is_dir() && !m.permissions().readonly()) {
+        if !usable(folder) {
             return Err(CommandError::new(
                 UNREACHABLE,
                 "HoploDex can't use that folder. Choose a folder it can read and write.",
@@ -1106,7 +1167,8 @@ pub mod ops {
         if !problems.is_empty() {
             return Err(CommandError::validation("Check the names.", problems));
         }
-        let copy = session.write(id, |conn| {
+        let copy = exchanging(session, id, |open, guard| {
+            let conn = &open.conn;
             let dir = conn
                 .path()
                 .and_then(|p| Path::new(p).parent())
@@ -1125,6 +1187,9 @@ pub mod ops {
                         "The passphrase couldn't be checked.",
                     ));
                 }
+            }
+            if guard.is_canceled() {
+                return Err(stopped());
             }
             link::make_copy(
                 conn,
@@ -1170,7 +1235,7 @@ pub mod ops {
                 .iter()
                 .any(|n| n.id == notice && n.kind == NoticeKind::Removed))
         })?;
-        session.write(id, |conn| link::answer(conn, &folder, notice, answer))?;
+        exchanging(session, id, |open, _| link::answer(&open.conn, &folder, notice, answer))?;
         Ok(Answered { offer_passphrase_change: removal && answer == Answer::Accept })
     }
 
@@ -1183,14 +1248,14 @@ pub mod ops {
     ) -> R<()> {
         let (_, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
-        session.write(id, |conn| link::remove_copy(conn, &folder, copy))?;
+        exchanging(session, id, |open, _| link::remove_copy(&open.conn, &folder, copy))?;
         Ok(())
     }
 
     /// Gives up on a file that is gone for good (042 FR-017), then runs a cycle.
     pub fn give_up_file(session: &Session, id: SessionId, copy: &str, number: u64) -> R<()> {
         linked(session, id)?;
-        session.write(id, |conn| link::give_up(conn, copy, number))?;
+        exchanging(session, id, |open, _| link::give_up(&open.conn, copy, number))?;
         Ok(())
     }
 
@@ -1204,11 +1269,11 @@ pub mod ops {
     ) -> R<()> {
         let (_, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
-        session.write(id, |conn| {
+        exchanging(session, id, |open, _| {
             if send_first {
-                link::write(conn, &folder)?;
+                link::write(&open.conn, &folder)?;
             }
-            link::unlink(conn, &folder)
+            link::unlink(&open.conn, &folder)
         })?;
         let path = session.inspect_mut(id, |open| {
             // The page's open form is still open after an unlink (042 FR-007).
@@ -1284,46 +1349,69 @@ pub mod ops {
     ) -> R<Vec<Conflict>> {
         let unreadable =
             || CommandError::new("LINK_COPY_UNREADABLE", "That copy couldn't be opened.");
+        let locks = session.lock_generation();
+        let (own, database_id) =
+            session.inspect(id, |open| Ok((open.path.clone(), open.database_id.clone())))?;
+        let same = crate::session::fingerprint::FileId::of(other)
+            .ok()
+            .zip(crate::session::fingerprint::FileId::of(&own).ok())
+            .is_some_and(|(a, b)| a == b);
+        if same {
+            return Err(CommandError::validation(
+                "That is this collection's own file.",
+                [("file".to_owned(), "Choose another copy's file.".to_owned())].into(),
+            ));
+        }
+        if std::fs::metadata(other).map_or(true, |m| !m.is_file() || m.len() < ONE_PAGE) {
+            return Err(unreadable());
+        }
+        // The other file is copied and checked outside the session's lock, so
+        // a lock or a sleep doesn't wait for it.
+        let guard = begin_exchange(session, id, true)?;
+        // Only one comparison at a time.
         session.inspect_mut(id, |open| {
-            let same = crate::session::fingerprint::FileId::of(other)
-                .ok()
-                .zip(crate::session::fingerprint::FileId::of(&open.path).ok())
-                .is_some_and(|(a, b)| a == b);
-            if same {
-                return Err(CommandError::validation(
-                    "That is this collection's own file.",
-                    [("file".to_owned(), "Choose another copy's file.".to_owned())].into(),
-                ));
-            }
-            if std::fs::metadata(other).map_or(true, |m| !m.is_file() || m.len() < ONE_PAGE) {
-                return Err(unreadable());
-            }
-            // Only one comparison at a time.
             open.exchange.compare = None;
-            let dir = open.path.parent().map(Path::to_owned).unwrap_or_default();
-            sweep_compare_scratch(&dir, &open.database_id);
-            let random = db::random_hex(8).map_err(|_| unreadable())?;
-            let path = dir.join(format!("{}{random}.hoplodex", compare_prefix(&open.database_id)));
-            crate::services::scratch::create(&path).map_err(|_| unreadable())?;
-            let scratch = ScratchCopy(path);
-            std::fs::copy(other, &scratch.0).map_err(|err| {
-                log::warn!("a copy to compare couldn't be made: {err}");
-                unreadable()
-            })?;
-            let conn = db::check_copy(&scratch.0, passphrase).map_err(|err| match err {
-                db::OpenError::PassphraseIncorrect => {
-                    CommandError::passphrase_incorrect(None, None)
-                        .on_field("passphrase", "That isn't this copy's passphrase.")
-                }
-                _ => unreadable(),
-            })?;
-            let rows: Vec<Conflict> = link::compare_open(&open.conn, &conn)?
+            Ok(())
+        })?;
+        let dir = own.parent().map(Path::to_owned).unwrap_or_default();
+        sweep_compare_scratch(&dir, &database_id);
+        let random = db::random_hex(8).map_err(|_| unreadable())?;
+        let path = dir.join(format!("{}{random}.hoplodex", compare_prefix(&database_id)));
+        let out = scratch::create(&path).map_err(|_| unreadable())?;
+        let scratch = ScratchCopy(path);
+        let not_copied = |err: std::io::Error| {
+            log::warn!("a copy to compare couldn't be made: {err}");
+            unreadable()
+        };
+        // Only the contents: a read-only file's permissions would keep the copy
+        // from being brought up to date and wiped.
+        let source = std::fs::File::open(other).map_err(not_copied)?;
+        match copy_chunked(&source, out, &|| guard.is_canceled(), &mut |_, _| {}) {
+            Ok(()) => {}
+            Err(CopyError::Stopped) => return Err(stopped()),
+            Err(CopyError::Io(err)) => return Err(not_copied(err)),
+        }
+        drop(source);
+        let conn = db::check_copy(&scratch.0, passphrase).map_err(|err| match err {
+            db::OpenError::PassphraseIncorrect => CommandError::passphrase_incorrect(None, None)
+                .on_field("passphrase", "That isn't this copy's passphrase."),
+            _ => unreadable(),
+        })?;
+        link::upgrade_copy(&conn, &scratch.0)?.map_err(|_| unreadable())?;
+        let mut held = CompareHeld { rows: Vec::new(), conn: Some(conn), _scratch: scratch };
+        session.inspect_mut(id, |open| {
+            // Nothing is held past a lock that came meanwhile (042 FR-025).
+            if guard.is_canceled() || session.lock_generation() != locks {
+                return Err(stopped());
+            }
+            let other = held.conn.as_ref().expect("a held comparison has its connection");
+            held.rows = link::compare_open(&open.conn, other)?
                 .changes
                 .iter()
                 .map(|change| conflict_of(change, &BTreeMap::new(), true))
                 .collect();
-            let shown = rows.clone();
-            open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), _scratch: scratch });
+            let shown = held.rows.clone();
+            open.exchange.compare = Some(held);
             Ok(shown)
         })
     }
@@ -1336,7 +1424,8 @@ pub mod ops {
         id: SessionId,
         choices: BTreeMap<String, Choice>,
     ) -> R<OtherApplied> {
-        refuse_while_form_open(session, id)?;
+        // Before the comparison is looked at, and again where it is applied.
+        session.inspect(id, refuse_form)?;
         let locks = session.lock_generation();
         let mut held = session.inspect_mut(id, |open| {
             let held = open.exchange.compare.as_mut().ok_or_else(|| {
@@ -1350,7 +1439,10 @@ pub mod ops {
         })?;
         let conn =
             std::rc::Rc::new(held.conn.take().expect("a held comparison has its connection"));
-        let applied = session.write(id, |target| link::apply_open(target, &conn, &choices));
+        let applied = exchanging(session, id, |open, _| {
+            refuse_form(open)?;
+            link::apply_open(&open.conn, &conn, &choices)
+        });
         held.conn = std::rc::Rc::try_unwrap(conn).ok();
         match applied {
             Ok(()) => {
@@ -1543,9 +1635,8 @@ pub mod ops {
             (Asked::Done, Some(result)) => result,
             _ => Err(refused.unwrap_or_else(CommandError::passphrase_canceled)),
         };
-        if result.is_err()
-            && let Some(token) = picked
-        {
+        // Put back after a success too: the open that follows takes it.
+        if let Some(token) = picked {
             session.put_back_pick(SessionId::NONE, PickKind::DatabaseFile, token, chosen.into());
         }
         result
@@ -1643,19 +1734,42 @@ pub mod ops {
         if !listing_due {
             return None;
         }
-        let seen = listing(&folder, &own);
         // An unreadable folder is the next cycle's to report.
-        let seen = seen?;
+        let seen = listing(&folder, &own)?;
         let _ = session.inspect_mut(id, |open| {
             open.exchange.last_listed_at = Some(now);
-            if open.exchange.folder_names.is_none() {
-                open.exchange.folder_names = Some(seen.clone());
-            }
             Ok(())
         });
-        match known {
-            Some(known) if known != seen => run(session, id, Why::NewFile).ok(),
-            _ => None,
+        // With no listing recorded, no cycle has read the folder (the read at
+        // the open was lost), so one runs.
+        if known.as_ref() == Some(&seen) {
+            return None;
         }
+        run(session, id, Why::NewFile).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // A stop after the compare ends the step with an error, so nothing it found
+    // (which is nothing) replaces what the last cycle listed (042 research.md §2).
+    #[test]
+    fn a_step_stopped_after_the_compare_is_an_error() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let passphrase = Passphrase::from_input("a long enough test passphrase".to_owned());
+        let machine = crate::services::machine_settings::MachineIdentity {
+            id: "11111111111111111111111111111111".into(),
+            display_name: "Desk A".into(),
+        };
+        let path = dir.path().join("Mine.hoplodex");
+        let conn = db::create_database(&path, &passphrase, &machine).unwrap();
+        let folder = dir.path().join("exchange");
+        std::fs::create_dir(&folder).unwrap();
+        let other = dir.path().join("Theirs.hoplodex");
+        link::make_copy(&conn, &machine, &passphrase, &other, &folder, "A", "B").unwrap();
+
+        assert!(step(&conn, &folder, false, String::new(), &|| true).is_err());
     }
 }

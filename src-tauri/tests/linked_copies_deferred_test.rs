@@ -4,19 +4,23 @@
 //! a real exchange folder; each "installation" has its own session and config.
 
 use crate::linked_copies_support::Folder;
-use crate::support::{self, ManualClock, passphrase, test_session_at};
+use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
+use crate::support::{self, ManualClock, TEST_PASSPHRASE, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
+use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::grants::PickKind;
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use tempfile::TempDir;
 
 struct Desk {
@@ -432,4 +436,121 @@ fn settling_says_too_many_files_once() {
     let state = linked::get_link_state(&a.session, a.id()).unwrap();
     let said = state.problems.iter().filter(|p| p.kind == "tooMany").count();
     assert_eq!(said, 1, "{:?}", state.problems);
+}
+
+// 042 FR-006: a choice made against rows that have changed since they were
+// listed applies nothing; the rows are asked again with their new values.
+#[test]
+fn settling_rows_that_changed_since_they_were_listed_asks_again() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "SC-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    b.set_notes(b.id_of("SC-1"), "from B again");
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert!(rows[0].theirs.as_deref().is_some_and(|v| v.contains("again")), "{rows:?}");
+    assert!(rows[0].refusal.is_none());
+}
+
+// 042 FR-010: keeping mine takes nothing, so there is no "what changed" list.
+#[test]
+fn keeping_mine_on_every_conflict_lists_nothing_changed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "KM-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    linked::dismiss_changes_summary(&a.session, a.id()).unwrap();
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+
+    let choices = BTreeMap::from([(key, Choice::Mine)]);
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert!(linked::take_changes_summary(&a.session, a.id()).unwrap().is_none());
+}
+
+// 042 FR-004: when the read at the open reads nothing, the next listing runs a
+// cycle rather than taking what waits as already seen.
+#[test]
+fn a_read_lost_at_the_open_is_made_up_at_the_next_listing() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::Quit).unwrap();
+    b.add("Anvil", "LR-1");
+    b.exchange(Why::Now);
+
+    let away = folder.path().with_extension("away");
+    std::fs::rename(folder.path(), &away).unwrap();
+    lifecycle::open(&a.session, &a.machine, &a.path, &passphrase(), false).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while linked::get_link_state(&a.session, a.id()).unwrap().last_exchange_at.is_none() {
+        assert!(Instant::now() < deadline, "the read at the open never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::fs::rename(&away, folder.path()).unwrap();
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    lifecycle::exchange_tick(&a.session, &a.machine);
+
+    assert!(a.has_serial("LR-1"));
+}
+
+// 042 FR-003: a folder that can be written in is accepted, whatever its
+// read-only attribute says (Windows marks writable folders with it).
+#[test]
+fn an_exchange_folder_is_judged_by_whether_it_can_be_written_in() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let other = TempDir::new().unwrap();
+    let original = std::fs::metadata(other.path()).unwrap().permissions();
+    let mut marked = original.clone();
+    marked.set_readonly(true);
+    std::fs::set_permissions(other.path(), marked).unwrap();
+    let probe = other.path().join("probe");
+    let writable = std::fs::write(&probe, b"x").is_ok();
+    if writable {
+        std::fs::remove_file(&probe).unwrap();
+    }
+
+    let accepted =
+        linked::set_exchange_folder(&a.session, &a.machine, a.id(), other.path()).is_ok();
+    std::fs::set_permissions(other.path(), original).unwrap();
+
+    assert_eq!(accepted, writable);
+    linked::set_exchange_folder(&a.session, &a.machine, a.id(), other.path()).unwrap();
+    assert!(
+        std::fs::read_dir(other.path()).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("probe")),
+        "the probe file is gone"
+    );
+}
+
+// 042 FR-014: a file picked with "Open a database file…" is still the person's
+// pick after it moved here, for the open that follows.
+#[test]
+fn a_picked_copy_moved_here_then_opens() {
+    let folder = Folder::new();
+    let (_a, b) = pair(&folder);
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+    let here = Desk::empty();
+    std::fs::copy(&b.path, &here.path).unwrap();
+    here.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, here.path.clone()).unwrap();
+    let path = here.path.to_string_lossy().into_owned();
+    let dialog = ScriptedDialog(Scripted::answering([Some((TEST_PASSPHRASE, None))]));
+
+    linked::move_linked_copy_here_asked(&here.session, &here.machine, &dialog, &path).unwrap();
+
+    here.session
+        .take_pick_at(SessionId::NONE, PickKind::DatabaseFile, &here.path)
+        .expect("the pick the following open takes");
 }

@@ -6,9 +6,14 @@ import type { CollectionState } from "../app/collectionStore";
 import { DisposeDialog } from "../firearms/DisposeDialog";
 import { RestoreDialog } from "../firearms/RestoreDialog";
 import type { Firearm } from "../firearms/types";
+import type { InsurancePolicy } from "../insurance/types";
 import { CoverageDialog } from "../insurance/CoverageDialog";
+import { PolicyDeleteDialog } from "../insurance/PolicyDeleteDialog";
+import * as insuranceService from "../insurance/insuranceService";
 import { ImportDialog } from "../import-export/ImportDialog";
 import { AddToLocationDialog } from "../locations/AddToLocationDialog";
+import { DeleteLocationDialog } from "../locations/DeleteLocationDialog";
+import * as storageLocationService from "../locations/storageLocationService";
 import { LocationFormDialog } from "../locations/LocationFormDialog";
 import { MoveToLocationDialog } from "../locations/MoveToLocationDialog";
 import { BulkEditDialog } from "../bulkEdit/BulkEditDialog";
@@ -28,6 +33,8 @@ vi.mock("../databases/databasesService");
 vi.mock("../restore/restoreService");
 vi.mock("../bulkEdit/bulkEditService");
 vi.mock("../firearms/firearmsService");
+vi.mock("../insurance/insuranceService");
+vi.mock("../locations/storageLocationService");
 
 // 042 FR-007, research.md §5: every form and dialog that saves records tells the
 // backend it is open, so incoming changes wait for it; one that stays mounted
@@ -47,6 +54,7 @@ const collection = {
   firearmsById: new Map(),
   accessoriesById: new Map(),
   policies: [],
+  locations: [],
   policiesById: new Map(),
   firearmTypes: { types: [] },
   actionTypes: { actions: [], allowedByFirearmType: {} },
@@ -72,6 +80,10 @@ beforeEach(() => {
   vi.mocked(restoreService.onRestoreSourceProgress).mockReturnValue(() => {});
   vi.mocked(restoreService.onRestoreSourcesClosed).mockReturnValue(() => {});
   vi.mocked(restoreService.closeRestoreSources).mockResolvedValue(undefined);
+  vi.mocked(insuranceService.getPolicyDeletionImpact).mockReturnValue(new Promise(() => {}));
+  vi.mocked(storageLocationService.getStorageLocationDeletionImpact).mockReturnValue(
+    new Promise(() => {}),
+  );
 });
 
 afterEach(() => vi.clearAllMocks());
@@ -152,6 +164,26 @@ describe("dialogs that save records report themselves (042 FR-007)", () => {
         open={open}
         onOpenChange={vi.fn()}
         location={{ id: 1, name: "Cabin", notes: null }}
+      />
+    )));
+
+  it("PolicyDeleteDialog", () =>
+    opensAndCloses((open) => (
+      <PolicyDeleteDialog
+        open={open}
+        onOpenChange={vi.fn()}
+        policy={{ id: 1, name: "Homeowners" } as InsurancePolicy}
+        onDeleted={vi.fn()}
+      />
+    )));
+
+  it("DeleteLocationDialog", () =>
+    opensAndCloses((open) => (
+      <DeleteLocationDialog
+        open={open}
+        onOpenChange={vi.fn()}
+        location={{ id: 1, name: "Cabin", notes: null }}
+        onDeleted={vi.fn()}
       />
     )));
 

@@ -1178,11 +1178,13 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is a changes file securely deleted once no copy needs it, and all of them when the last copy unlinks (FR-033)?
   - The desktop half (042): does the exchange folder come only from a pick held under the session (`choose_exchange_folder`,
     `PickKind::ExchangeFolder`), checked with `Reach::check` and put back if refused, and never from a path the page names?
+    Is the only thing written to check it a probe file (`.hoplodex-probe-<hex>`, created exclusively) that is deleted at once?
     Does the folder listing every 60 s only read names (`services::link::finished_names`), leaving each file to be opened under 041's rules,
     and does a cycle delete a changes file only through `link::write`'s tidy, of a file every copy has had or of a removed copy's,
     with `secure_delete_file`?
     Does a cycle run only as `OperationKind::Exchange` (at an open, a new file, a quiet stretch of 5 minutes after a save, a close and
-    `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), stopped by a lock, a close and a quit,
+    `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), as do the writes the person asks for and a comparison,
+    stopped by a lock, a close, a sleep and a quit,
     and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
   - Is the summary of what changed (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows) kept in memory only, never in the database, the log or an event,
     and gone with the session (`session::exchange::ExchangeState`)?
@@ -1193,7 +1195,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Comparing with another copy (042 FR-022 to FR-026): is the file picked only through `choose_other_copy_file`'s grant,
     the open collection's own file refused by file identity, the copy made beside the collection under its own name
     (`.compare-<database id>-<hex>.hoplodex`, created exclusively) and securely deleted, its connection dropped first,
-    on discard, apply, lock, close and quit, one a stopped process left included? Is the other copy's passphrase typed only in the
+    on discard, apply, lock, close and quit, one a stopped process left included? Are only the file's contents copied (not its
+    permissions), outside the session's lock, and nothing held if a lock, screen lock or sleep came meanwhile? Is the other copy's passphrase typed only in the
     native dialog and never kept, and is a file under one page refused as unreadable?
   - Do logs stay free of copy names, record text and identifiers?
 - **Accepted** ([041 spec, "Threat model and attack surface"](../specs/041-copy-changes/spec.md#threat-model-and-attack-surface),
