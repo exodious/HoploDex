@@ -24,6 +24,8 @@ export function SettleConflictsDialog({
   onApply,
   onOpenChange,
 }: Props) {
+  // Held here so that nothing dismisses the dialog while the choices are applied.
+  const [pending, setPending] = useState(false);
   return (
     <Dialog
       open={open}
@@ -32,6 +34,7 @@ export function SettleConflictsDialog({
       description="Nothing from other copies is applied until every row has a choice. Your own changes keep being sent."
       size="lg"
       bare
+      dismissible={!pending}
     >
       {/* Mounted only while open, so every opening starts with no choice made. */}
       <SettleForm
@@ -39,6 +42,8 @@ export function SettleConflictsDialog({
         refusedAgain={refusedAgain}
         onApply={onApply}
         onCancel={() => onOpenChange(false)}
+        pending={pending}
+        setPending={setPending}
       />
     </Dialog>
   );
@@ -49,9 +54,15 @@ function SettleForm({
   refusedAgain,
   onApply,
   onCancel,
-}: Pick<Props, "conflicts" | "onApply"> & { refusedAgain: boolean; onCancel: () => void }) {
+  pending,
+  setPending,
+}: Pick<Props, "conflicts" | "onApply"> & {
+  refusedAgain: boolean;
+  onCancel: () => void;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
+}) {
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
-  const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const complete = conflicts.length > 0 && conflicts.every((row) => chosen[row.key]);
 
@@ -101,7 +112,9 @@ function SettleForm({
         />
       </div>
       <footer className="hd-dialog__footer">
-        <Button onClick={onCancel}>Cancel</Button>
+        <Button disabled={pending} onClick={onCancel}>
+          Cancel
+        </Button>
         <Button type="submit" variant="primary" disabled={!complete} pending={pending}>
           Apply choices
         </Button>

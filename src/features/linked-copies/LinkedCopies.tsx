@@ -70,6 +70,20 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
     if (open) void reload();
   }, [open, reload]);
 
+  // While the list is on the screen, what a later apply adds joins it, so
+  // Dismiss clears nothing unseen (042 FR-010).
+  useEffect(() => {
+    if (shown !== "changes") return;
+    const again = () =>
+      void service.takeChangesSummary(scope).then(
+        (found) => found && setSummary(found),
+        () => {},
+      );
+    again();
+    const stops = [service.onLinkStatus(again), service.onCollectionChanged(again)];
+    return () => stops.forEach((stop) => stop());
+  }, [shown, scope]);
+
   async function attempt(action: () => Promise<unknown>, failure: string) {
     try {
       await action();

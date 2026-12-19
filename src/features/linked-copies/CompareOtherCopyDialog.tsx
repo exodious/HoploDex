@@ -27,6 +27,8 @@ interface Props {
 }
 
 export function CompareOtherCopyDialog(props: Props) {
+  // Held here so that nothing dismisses the dialog while the choices are applied.
+  const [pending, setPending] = useState(false);
   return (
     <Dialog
       open={props.open}
@@ -35,9 +37,10 @@ export function CompareOtherCopyDialog(props: Props) {
       size="lg"
       tall
       bare
+      dismissible={!pending}
     >
       {/* Mounted only while open, so every opening starts at step 1. */}
-      <Steps {...props} />
+      <Steps {...props} pending={pending} setPending={setPending} />
     </Dialog>
   );
 }
@@ -47,15 +50,15 @@ function close({ onDiscard, onOpenChange }: Pick<Props, "onDiscard" | "onOpenCha
   onOpenChange(false);
 }
 
-function Steps(props: Props) {
+function Steps(props: Props & { pending: boolean; setPending: (pending: boolean) => void }) {
   const { otherName, onChooseFile, onCompare, onApply, onMakeLinkedCopy, onDiscard } = props;
+  const { pending, setPending } = props;
   const [step, setStep] = useState(0);
   const [file, setFile] = useState<Picked | null>(null);
   const [rows, setRows] = useState<Conflict[]>([]);
   const [chosen, setChosen] = useState<Record<string, Choice>>({});
   const [applied, setApplied] = useState(0);
   const [problem, setProblem] = useState<string | null>(null);
-  const [pending, setPending] = useState(false);
   const complete = rows.length > 0 && rows.every((row) => chosen[row.key]);
 
   async function chooseFile() {
@@ -168,8 +171,14 @@ function Steps(props: Props) {
           </>
         ) : (
           <>
-            <Button onClick={() => close(props)}>Cancel</Button>
-            {step === 3 && <Button onClick={back}>Back</Button>}
+            <Button disabled={pending} onClick={() => close(props)}>
+              Cancel
+            </Button>
+            {step === 3 && (
+              <Button disabled={pending} onClick={back}>
+                Back
+              </Button>
+            )}
             {step === 0 && (
               <Button variant="primary" onClick={() => setStep(1)}>
                 Next
