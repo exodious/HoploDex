@@ -52,11 +52,11 @@ _Amended 2026-12-19: the probe, and the code's name._
 |---|---|---|
 | `make_linked_copy` | `{ thisName?, newName, destinationToken }` | native passphrase dialog, checked against the open database; `link::make_copy`. Returns `{ copyId }`. Errors: `LINK_CHANGES_WAITING`, `LINK_COPY_EXISTS`, `LINK_FOLDER_UNAVAILABLE`, `VALIDATION_ERROR` (a name over the database-name rule), `PASSPHRASE_INCORRECT`. |
 | `exchange_now` | none | one whole cycle; returns the outcome (below) |
-| `settle_conflicts` | `{ choices: { [key]: "mine"|"theirs" } }` | `link::trial`, then `link::apply`, then a write; `LINK_CHOICE_NEEDED` if a row lacks a choice; `OPERATION_IN_PROGRESS` (nothing applied or lost) while a record form or saving dialog is open, since FR-007 has no override; a refusal comes back as `conflicts` again |
+| `settle_conflicts` | `{ choices: { [key]: "mine"|"theirs" } }` | `link::trial`, then `link::apply`, then a write; `LINK_CHOICE_NEEDED` if a row lacks a choice; `OPERATION_IN_PROGRESS` (nothing applied or lost) while a record form or saving dialog is open, since FR-007 has no override, one opened while applying included; a refusal comes back as `conflicts` again |
 | `answer_link_notice` | `{ id, answer: "accept"|"remove"|"removeWithMaker" }` | `link::answer`, then a cycle. Returns `{ offerPassphraseChange: boolean }` after an accepted removal (041 decision 7) |
 | `remove_linked_copy` | `{ copyId }` | `link::remove_copy`, then a cycle |
 | `give_up_file` | `{ copyId, number }` | `link::give_up`, then a cycle |
-| `unlink_collection` | `{ sendFirst: boolean }` | `link::write` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing |
+| `unlink_collection` | `{ sendFirst: boolean }` | `link::write_before_unlink` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing; a folder over the scan limit doesn't |
 | `set_record_form_open` | `{ open: boolean }` | the page's report (spec FR-007); a change from true to false runs a cycle _Amended 2026-12-19: only when an apply was deferred meanwhile._ |
 
 _Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a `folderToken`; the folder is chosen with `set_exchange_folder` first._
@@ -91,9 +91,9 @@ Asks for the passphrase in the native dialog (`ops::move_here_typed` on a blocki
 
 ## Amended
 
-- **Close and lock** (003's `close_database` and `lock_database` contract): before the connection closes, a linked collection's unsent changes are written, after `session:closing`; a folder that can't be written doesn't fail the close and leaves a chooser notice (a folder that hangs holds up the rest of the close, the clearing of the key included, so FR-011 isn't met for it), `ChooserNotice::ChangesNotSent { databasePath }` (Clarification 10).
+- **Close and lock** (003's `close_database` and `lock_database` contract): before the connection closes, a linked collection's unsent changes are written, after `session:closing`; a folder that can't be written, or doesn't answer (FR-011), doesn't fail the close and leaves a chooser notice, `ChooserNotice::ChangesNotSent { databasePath }` (Clarification 10).
 - **`OperationKind`** gains `exchange`; `OPERATION_IN_PROGRESS` can come from a cycle while another operation runs, and is never shown for a cycle.
-- **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new. Two exceptions (FR-027): `LINK_CANCELED`, which a scan stopped by a lock or a close returns (the cycle treats it as nothing to report; a settle shows its message), and `LINK_TOO_MANY_FILES`, which a write returns when the folder holds more than a scan reads (the cycle and a settle show the *too many files* problem instead).
+- **Error codes** are 041's (`LINK_*`, `DATABASE_LINKED_ELSEWHERE`) and add nothing new. Two exceptions (FR-027): `LINK_CANCELED`, which a scan stopped by a lock or a close returns (the cycle treats it as nothing to report; a settle shows its message), and `LINK_TOO_MANY_FILES`, which a write returns when the folder holds more than a scan reads (the cycle and a settle show the *too many files* problem instead; removing a copy, unlinking and giving up on a file go ahead, FR-027).
 
 ## The core changes the owner approved (Clarifications 1 and 2)
 

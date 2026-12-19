@@ -10,7 +10,7 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T002 [P] `src-tauri/tests/log_contents_test.rs`: the new log lines hold only fixed text and codes (research §13)
 - [x] T003 [P] `src/features/linked-copies/StatusStrip.test.tsx` (new): each state, most urgent first, its action, hidden for an unlinked collection (US2, US3, US4; Q4)
 - [x] T004 [P] `src/features/linked-copies/SettleConflictsDialog.test.tsx` (new): no default choice, apply off until every row has one, per-kind choices, a refusal row (US3; Q1, Q2)
-- [x] T005 [P] `src/features/linked-copies/ChangesSummaryDialog.test.tsx`, `NoticesDialog.test.tsx`, `LinkedCopiesDialog.test.tsx`, `MakeLinkedCopyForm.test.tsx`, `UnlinkDialog.test.tsx`, `MoveHereDialog.test.tsx` (new): each dialog's rules, the one Enter rule, focus on the safe button (US1, US2, US4, US5, US6)
+- [x] T005 [P] `src/features/linked-copies/ChangesSummaryDialog.test.tsx`, `NoticesDialog.test.tsx`, `LinkedCopiesDialog.test.tsx`, `MakeLinkedCopyForm.test.tsx`, `MoveHereDialog.test.tsx` (new; unlink is part of *Linked copies* and tested in `LinkedCopiesDialog.test.tsx` as 042 US6): each dialog's rules, the one Enter rule, focus on the safe button (US1, US2, US4, US5, US6)
 
 **Checkpoint**: the owner has approved the tests.
 
@@ -53,14 +53,14 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 8: User Story 6 - Unlink and Problems (P3)
 
-- [x] T021 [US6] `unlink_collection` (optional write first; an unreachable folder refuses); `UnlinkDialog.tsx`; the problems list in `LinkedCopiesDialog.tsx`
+- [x] T021 [US6] `unlink_collection` (optional write first; an unreachable folder refuses); unlink, its confirmation and the problems list in `LinkedCopiesDialog.tsx`
 - [x] T034 [US6] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US6 - …")`): unlink refused without the folder, unlink sending first, the last copy's unlink
 
 ## Phase 9: Polish and documentation
 
 - [x] T022 `src-tauri/examples/human_seed.rs`, `examples/support/linked_collection.rs`: the seeded "Linked collection" is listed in the recent list with its exchange folder, a report of a new copy waiting and one conflict among the waiting changes (quickstart M1 to M3); the seeded copies under `Linked/other-computers/` are the ones that belong to another computer (quickstart M5), and one copy that no longer matches this one so *Linked copies* lists a problem (quickstart M6); `docs/development/human-testing.md`
 - [x] T023 `e2e/specs/linked-copies.e2e.ts` (new): the journeys of plan.md's Test Levels, `describe("042 US1 - …")`; `e2e/screenshots/screens.e2e.ts`: the strip's states, *Settle conflicts*, *What changed*, *Linked copies* and *Move this copy here*; `npm run screenshots`
-- [x] T024 `docs/attack-surface.md` (the five entries of research §13) and `scripts/attack-surface.mjs` clean; `docs/architecture/commands-and-session.md`, `models-and-services.md`, `frontend.md`, `docs/development/e2e.md`
+- [x] T024 `docs/attack-surface.md` (the five entries of research §13) and `scripts/attack-surface.mjs` clean; `docs/architecture/commands-and-session.md`, `models-and-services.md`, `frontend.md`, `docs/development/e2e.md` (how the linked-copies journeys run two installations)
 - [x] T025 One-line `_Amended by [spec 042]_` notes on 041 beside what changes beside 041 FR-017 and FR-021 for the two core changes (Q1, Q2), and on `specs/003-database-protection-management/contracts/tauri-commands.md` for the close and lock write (already carries 041's note for `open_database`)
 - [ ] T026 `npm test`, lint, the dependency and license audit, and `npm run test:e2e` through `scripts/dev-container.sh`; CI's Windows and macOS runs named in the PR; `/ai-security-review pr` uploaded for the final head
 - [ ] T027 Close-out at pull request time (plan.md): #442 closes with the PR; no comment on #432; the PR carries the screenshots and the security review's three lines
@@ -71,6 +71,13 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T029 [US7] `compare_other_copy`, `apply_other_copy` and `discard_other_copy` in `src-tauri/core/src/commands/linked_copies.rs` and `src-tauri/src/commands/linked_copies.rs`, registered as in T009
 - [x] T030 [US7] `CompareOtherCopyDialog.tsx`: five steps with a step indicator and short text per step (the mockups of issue #442), reusing the settle table with no default; *Compare with another copy…* on each problem row and in the footer of `LinkedCopiesDialog.tsx`
 - [x] T031 [US7] E2E journey in `e2e/specs/linked-copies.e2e.ts` (`describe("042 US7 - …")`): two copies made to differ, compare, choose, apply, make a linked copy; the five steps join `e2e/screenshots/screens.e2e.ts`; the `docs/attack-surface.md` entry (research §17) and quickstart M6
+
+## Phase 11: From the review (the owner, 2026-12-19)
+
+- [x] T035 Exchange-folder I/O on its own thread with a deadline, so a lock, close or sleep never waits on a folder that hangs (FR-011; `linked_copies_hung_test.rs`)
+- [x] T036 Removing a copy, unlinking and giving up on a file go ahead over the 1,000-file limit (FR-027; `linked_copies_over_limit_test.rs`)
+- [x] T037 Core: the apply is asked again just before it commits, returns the keys it held back, and names a key on every refusal (FR-007, FR-009, FR-010; `linked_copies_apply_test.rs`)
+- [x] T038 The removal confirmation says a copy that hasn't heard yet still sends to the removed one (FR-012)
 
 ## Dependencies
 

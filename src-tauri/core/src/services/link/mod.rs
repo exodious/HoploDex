@@ -174,7 +174,9 @@ pub struct LinkedCopy {
 /// Places for tests to stop a write or an apply.
 #[doc(hidden)]
 pub mod testing {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::path::{Path, PathBuf};
+    use std::sync::{Condvar, Mutex, PoisonError};
 
     use super::Result;
 
@@ -187,8 +189,11 @@ pub mod testing {
         FirstOpening,
     }
 
+    type Hook = (Step, Box<dyn Fn()>);
+
     thread_local! {
         static FAIL: Cell<Option<Step>> = const { Cell::new(None) };
+        static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
     }
 
     pub struct Stop(());
@@ -196,6 +201,7 @@ pub mod testing {
     impl Drop for Stop {
         fn drop(&mut self) {
             FAIL.set(None);
+            HOOK.take();
         }
     }
 
@@ -204,7 +210,45 @@ pub mod testing {
         Stop(())
     }
 
+    /// Until the guard is dropped, `hook` runs each time this thread gets to
+    /// `step`.
+    pub fn run_at(step: Step, hook: impl Fn() + 'static) -> Stop {
+        HOOK.set(Some((step, Box::new(hook))));
+        Stop(())
+    }
+
+    static HUNG: (Mutex<Vec<PathBuf>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+
+    /// The folder answers again once this is dropped.
+    pub struct Hung(PathBuf);
+
+    impl Drop for Hung {
+        fn drop(&mut self) {
+            HUNG.0.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| *p != self.0);
+            HUNG.1.notify_all();
+        }
+    }
+
+    /// Until the guard is dropped, nothing done in `folder` comes back, as with
+    /// a share that hangs.
+    pub fn never_answers(folder: &Path) -> Hung {
+        HUNG.0.lock().unwrap_or_else(PoisonError::into_inner).push(folder.to_owned());
+        Hung(folder.to_owned())
+    }
+
+    pub(super) fn hold(path: &Path) {
+        let hung = HUNG.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let _hung = HUNG.1.wait_while(hung, |all| all.iter().any(|p| path.starts_with(p)));
+    }
+
     pub(super) fn check(step: Step) -> Result<()> {
+        HOOK.with_borrow(|hook| {
+            if let Some((at, hook)) = hook
+                && *at == step
+            {
+                hook();
+            }
+        });
         if FAIL.get() == Some(step) {
             return Err(super::internal());
         }
@@ -487,12 +531,26 @@ fn link_up(conn: &Connection, machine: &MachineIdentity, name: &str) -> Result<M
 }
 
 /// Reads the folder and writes what there is to say.
-fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBuf>> {
+/// Whether `err` is a scan that stopped short of the whole folder.
+fn over(err: &CommandError) -> bool {
+    err.code == "LINK_TOO_MANY_FILES"
+}
+
+/// With `anyway`, a folder that holds more than a scan reads gets the changes
+/// file alone: nothing is tidied, re-keyed or pruned from part of it (042
+/// FR-027).
+fn write_changes(conn: &Connection, me: &Me, folder: &Path, anyway: bool) -> Result<Vec<PathBuf>> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     require_answered(conn, me)?;
     pass_applied_numbers(conn, me, &reading)?;
     write::sweep(folder, me)?;
-    let found = write::headers(conn, folder, me)?;
+    let found = match write::headers(conn, folder, me) {
+        Err(err) if anyway && over(&err) => {
+            let written = write::changes(conn, me, folder, &reading, true)?;
+            return Ok(written.into_iter().collect());
+        }
+        found => found?,
+    };
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;
@@ -516,10 +574,20 @@ fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> 
 /// keys or applied changes not yet confirmed (041 FR-014), and the key supplements
 /// due (041 FR-040). Also deletes what every copy has had. Returns the new files.
 pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    write_with(conn, folder, false)
+}
+
+/// The send before an unlink, which goes ahead however many files the folder
+/// holds (042 FR-015, FR-027).
+pub fn write_before_unlink(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    write_with(conn, folder, true)
+}
+
+fn write_with(conn: &Connection, folder: &Path, anyway: bool) -> Result<Vec<PathBuf>> {
     folder::sweep_scratch(conn);
     let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
     require_answered(conn, &me)?;
-    write_changes(conn, &me, folder)
+    write_changes(conn, &me, folder, anyway)
 }
 
 /// Makes a linked copy of the collection at `destination`, turning the link on
@@ -607,7 +675,7 @@ fn add_copy(
         // The others are told first, so the new copy starts with all that was
         // sent.
         if others {
-            write_changes(conn, me, folder)?;
+            write_changes(conn, me, folder, false)?;
         }
         sql(conn.execute(
             "UPDATE link_copy SET confirmed_number = (SELECT last_number FROM link_self)
@@ -829,10 +897,11 @@ fn apply_waiting(
     folder: &Path,
     choices: &BTreeMap<String, Choice>,
     keep: bool,
-) -> Result<()> {
+    veto: &dyn Fn() -> bool,
+) -> Result<BTreeSet<String>> {
     let me = linked(conn)?;
     require_answered(conn, &me)?;
-    let deleted = within(conn, keep, || {
+    let (deleted, held) = within(conn, keep, || {
         let reading = read::read(conn, &me, folder)?;
         require_answered(conn, &me)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
@@ -846,19 +915,43 @@ fn apply_waiting(
         note_applied(conn, &me, &reading)?;
         if keep {
             testing::check(Step::BeforeApplyCommit)?;
+            if veto() {
+                return Err(CommandError::new(VETOED, "The changes were left waiting."));
+            }
         }
-        Ok(deleted)
+        Ok((deleted, kept))
     })?;
     if keep && deleted {
         db::reclaim_deleted_record(conn);
     }
-    Ok(())
+    Ok(held)
 }
 
 /// Applies every ready file in one transaction, through the app's save rules
-/// (041 FR-021). A refusal saves nothing and leaves the files.
-pub fn apply(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
-    apply_waiting(conn, folder, choices, true)
+/// (041 FR-021). A refusal saves nothing and leaves the files. Returns the keys
+/// of the changes held back because they point at one that was declined.
+pub fn apply(
+    conn: &Connection,
+    folder: &Path,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<BTreeSet<String>> {
+    apply_unless(conn, folder, choices, &|| false).map(Option::unwrap_or_default)
+}
+
+const VETOED: &str = "LINK_APPLY_VETOED";
+
+/// [`apply`], asking `veto` just before the commit. None when it said no:
+/// nothing is applied and the files wait (042 FR-007).
+pub fn apply_unless(
+    conn: &Connection,
+    folder: &Path,
+    choices: &BTreeMap<String, Choice>,
+    veto: &dyn Fn() -> bool,
+) -> Result<Option<BTreeSet<String>>> {
+    match apply_waiting(conn, folder, choices, true, veto) {
+        Err(err) if err.code == VETOED => Ok(None),
+        held => held.map(Some),
+    }
 }
 
 /// Applies the choices and rolls everything back, to report what the save rules
@@ -875,7 +968,7 @@ pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice
         }
         Ok(())
     })?;
-    apply_waiting(conn, folder, &all, false)
+    apply_waiting(conn, folder, &all, false, &|| false).map(drop)
 }
 
 /// Gives up on a file that is gone for good, so what follows it can apply
@@ -991,7 +1084,17 @@ fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
         }
         Ok(())
     })?;
-    write::reissue(conn, me, folder)
+    reissue_after_removal(conn, me, folder, &gone)
+}
+
+/// A removal goes ahead in a folder that holds more than a scan reads: the
+/// removed copies' files go by name, and the re-keying waits for a write that
+/// can read the folder (042 FR-027).
+fn reissue_after_removal(conn: &Connection, me: &Me, folder: &Path, gone: &[String]) -> Result<()> {
+    match write::reissue(conn, me, folder) {
+        Err(err) if over(&err) => write::delete_named(folder, gone),
+        done => done,
+    }
 }
 
 /// Writes now what a removal or an unlinking has to tell, unless a question
@@ -1000,7 +1103,7 @@ fn tell(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     if state::unanswered(conn, &me.copy)? {
         return Ok(());
     }
-    write_changes(conn, me, folder).map(drop)
+    write_changes(conn, me, folder, true).map(drop)
 }
 
 pub fn remove_copy(conn: &Connection, folder: &Path, copy_id: &str) -> Result<()> {
@@ -1051,7 +1154,8 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
                 state::set_answer(conn, &notice.id, Some(mark))
             })?;
             if removal {
-                write::reissue(conn, &me, folder)?;
+                let gone = removed_with(conn, &me, &notice.about)?;
+                reissue_after_removal(conn, &me, folder, &gone)?;
             }
         }
         Answer::Remove | Answer::RemoveWithMaker => {
@@ -1137,7 +1241,12 @@ pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
 fn write_changes_leaving(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     write::sweep(folder, me)?;
-    let found = write::headers(conn, folder, me)?;
+    let found = match write::headers(conn, folder, me) {
+        Err(err) if over(&err) => {
+            return write::changes(conn, me, folder, &reading, false).map(drop);
+        }
+        found => found?,
+    };
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;

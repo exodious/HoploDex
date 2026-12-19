@@ -1,14 +1,15 @@
 //! The folder copies exchange changes files through (041 FR-012): which names
 //! are finished files, and reading a file's header and database.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, HashMap};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{self, RecvTimeoutError};
 use std::sync::{Arc, Mutex};
-use std::time::SystemTime;
+use std::time::{Duration, Instant, SystemTime};
 
 use sha2::{Digest, Sha256};
 
@@ -39,7 +40,101 @@ pub fn temporary_writer(name: &str) -> Option<&str> {
     parse_name(name.strip_suffix(TEMPORARY)?).map(|(copy, _)| copy)
 }
 
+/// How long the exchange folder may take to answer at all, and how long a
+/// read or write of it may go without progress, before it is given up on (042
+/// FR-011).
+const PROBE: Duration = Duration::from_secs(3);
+const STALL: Duration = Duration::from_secs(20);
+/// And how many threads may still be waiting on it.
+const STUCK_MAX: usize = 32;
+
+/// What a thread working in the folder is told, and tells.
+#[derive(Default)]
+struct Going {
+    /// Nobody is waiting for it any more.
+    left: AtomicBool,
+    done: AtomicU64,
+}
+
+impl Going {
+    fn left(&self) -> bool {
+        self.left.load(Ordering::SeqCst)
+    }
+
+    fn progress(&self) {
+        self.done.fetch_add(1, Ordering::SeqCst);
+    }
+}
+
+thread_local! {
+    /// The folder stopped answering inside this watch.
+    static STALLED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Runs folder I/O on a thread of its own, so that the caller, which may hold
+/// the session mutex, stops waiting for a folder that doesn't answer once it
+/// is asked to stop or `limit` passes without progress (003 FR-037, 042
+/// FR-011). A thread left behind holds only paths and what the files hold,
+/// which is encrypted.
+fn apart<T: Send + 'static>(
+    folder: &Path,
+    limit: Duration,
+    work: impl FnOnce(&Going) -> io::Result<T> + Send + 'static,
+) -> io::Result<T> {
+    static RUNNING: AtomicUsize = AtomicUsize::new(0);
+    let watched = watch().is_some();
+    if (watched && STALLED.get()) || RUNNING.load(Ordering::SeqCst) >= STUCK_MAX {
+        return Err(io::ErrorKind::TimedOut.into());
+    }
+    let going = Arc::new(Going::default());
+    let theirs = Arc::clone(&going);
+    let path = folder.to_owned();
+    let (send, receive) = mpsc::sync_channel(1);
+    RUNNING.fetch_add(1, Ordering::SeqCst);
+    std::thread::Builder::new()
+        .name("link-folder".into())
+        .spawn(move || {
+            super::testing::hold(&path);
+            let _ = send.send(work(&theirs));
+            RUNNING.fetch_sub(1, Ordering::SeqCst);
+        })
+        .inspect_err(|_| {
+            RUNNING.fetch_sub(1, Ordering::SeqCst);
+        })?;
+    let (mut done, mut since) = (0, Instant::now());
+    let gave_up = loop {
+        match receive.recv_timeout(Duration::from_millis(20)) {
+            Ok(result) => return result,
+            Err(RecvTimeoutError::Disconnected) => {
+                return Err(io::Error::other("the folder's thread ended"));
+            }
+            Err(RecvTimeoutError::Timeout) => {}
+        }
+        if stop_asked() {
+            break io::ErrorKind::Interrupted;
+        }
+        let now = going.done.load(Ordering::SeqCst);
+        if now != done {
+            (done, since) = (now, Instant::now());
+        } else if since.elapsed() >= limit {
+            STALLED.set(watched);
+            break io::ErrorKind::TimedOut;
+        }
+    };
+    going.left.store(true, Ordering::SeqCst);
+    Err(gave_up.into())
+}
+
+/// Whether [`apart`] stopped waiting, or could have: nothing is known about the
+/// file it was on.
+fn gave_up(err: &io::Error) -> bool {
+    matches!(err.kind(), io::ErrorKind::Interrupted | io::ErrorKind::TimedOut)
+}
+
 pub fn io_error(err: &io::Error) -> CommandError {
+    if err.kind() == io::ErrorKind::Interrupted && stop_asked() {
+        return canceled();
+    }
     log::error!("a changes file or its folder: {err}");
     CommandError::from_io(err, || {
         CommandError::new("LINK_FOLDER_UNAVAILABLE", "The changes folder couldn't be used.")
@@ -57,11 +152,19 @@ pub const NAMES_MAX: usize = 100_000;
 
 /// [`names`], and whether the folder held more than it lists.
 fn names_counted(folder: &Path) -> Result<(Vec<String>, bool)> {
+    let path = folder.to_owned();
+    apart(folder, PROBE, move |_| fs::metadata(&path).map(drop)).map_err(|e| io_error(&e))?;
+    let path = folder.to_owned();
+    apart(folder, STALL, move |going| list(&path, going)).map_err(|e| io_error(&e))
+}
+
+fn list(folder: &Path, going: &Going) -> io::Result<(Vec<String>, bool)> {
     let mut names = Vec::new();
     let mut more = false;
-    for entry in fs::read_dir(folder).map_err(|e| io_error(&e))? {
-        let entry = entry.map_err(|e| io_error(&e))?;
-        if names.len() >= NAMES_MAX {
+    for entry in fs::read_dir(folder)? {
+        let entry = entry?;
+        going.progress();
+        if going.left() || names.len() >= NAMES_MAX {
             more = true;
             break;
         }
@@ -79,7 +182,7 @@ pub fn too_many() -> CommandError {
     CommandError::new(
         "LINK_TOO_MANY_FILES",
         "There are too many files in the exchange folder to read them all. Remove the ones that \
-         don't belong there.",
+         don't belong there, or remove a copy that is no longer used.",
     )
 }
 
@@ -296,13 +399,14 @@ thread_local! {
 
 /// Runs `then` with its scans watched.
 pub fn watching<T>(watch: Watch, then: impl FnOnce() -> T) -> T {
-    struct Restore(Option<Watch>);
+    struct Restore(Option<Watch>, bool);
     impl Drop for Restore {
         fn drop(&mut self) {
             WATCH.with(|w| *w.borrow_mut() = self.0.take());
+            STALLED.set(self.1);
         }
     }
-    let _restore = Restore(WATCH.with(|w| w.borrow_mut().replace(watch)));
+    let _restore = Restore(WATCH.with(|w| w.borrow_mut().replace(watch)), STALLED.replace(false));
     then()
 }
 
@@ -373,7 +477,13 @@ pub fn scan_with(
             if rules.applied.is_some_and(|applied| applied.get(copy).is_some_and(|n| number < *n)) {
                 continue;
             }
-            let meta = fs::symlink_metadata(&path).ok();
+            let meta = {
+                let path = path.clone();
+                match apart(folder, STALL, move |_| fs::symlink_metadata(&path)) {
+                    Err(err) if gave_up(&err) => return Err(io_error(&err)),
+                    meta => meta.ok(),
+                }
+            };
             at = meta.and_then(|m| Some((m.len(), m.modified().ok()?)));
             if let Some((len, modified)) = at {
                 let seen = watch.seen.lock().unwrap_or_else(|e| e.into_inner());
@@ -402,8 +512,20 @@ pub fn scan_with(
             break;
         }
         reads += 1;
-        let mut read = 0;
-        let header = read_header_counting(&path, &mut read);
+        let header = {
+            let path = path.clone();
+            apart(folder, STALL, move |_| {
+                let mut read = 0;
+                let header = read_header_counting(&path, &mut read);
+                Ok((header, read))
+            })
+        };
+        let (header, read) = header.map_err(|e| io_error(&e))?;
+        if let Err(err) = &header
+            && gave_up(err)
+        {
+            return Err(io_error(err));
+        }
         bytes += read;
         let (header, remember) = match header {
             Ok(header) => (header, true),
@@ -450,19 +572,34 @@ pub fn extract_database(
     let Body::Changes { database_hash, database_len, .. } = &found.header.body else {
         return Ok(Err(RefusalReason::Damaged));
     };
-    let Some((mut from, len)) = open_regular(&found.path).map_err(|e| io_error(&e))? else {
+    let folder = found.path.parent().ok_or_else(super::damaged)?;
+    let start = (found.signed.len() + SIGNATURE) as u64;
+    let (database_len, database_hash) = (*database_len, *database_hash);
+    let from = {
+        let path = found.path.clone();
+        apart(folder, STALL, move |_| open_regular(&path)).map_err(|e| io_error(&e))?
+    };
+    let Some((mut from, len)) = from else {
         return Ok(Err(RefusalReason::Damaged));
     };
-    let start = (found.signed.len() + SIGNATURE) as u64;
     if len != start + database_len {
         return Ok(Err(RefusalReason::Damaged));
     }
-    check_room(*database_len, to.parent().ok_or_else(super::damaged)?)?;
-    from.seek(SeekFrom::Start(start)).map_err(|e| io_error(&e))?;
-    let mut out = crate::services::scratch::create(to).map_err(|e| io_error(&e))?;
-    let (copied, hash) =
-        copy_hashing(&mut from.take(*database_len), &mut out).map_err(|e| io_error(&e))?;
-    Ok((copied == *database_len && hash == *database_hash)
+    check_room(database_len, to.parent().ok_or_else(super::damaged)?)?;
+    let to = to.to_owned();
+    let copied = apart(folder, STALL, move |going| {
+        from.seek(SeekFrom::Start(start))?;
+        let mut out = crate::services::scratch::create(&to)?;
+        let copied = copy_hashing(&mut from.take(database_len), &mut out, going);
+        drop(out);
+        // Its `Scratch` may be gone already.
+        if going.left() {
+            delete(&to);
+        }
+        copied
+    });
+    let (copied, hash) = copied.map_err(|e| io_error(&e))?;
+    Ok((copied == database_len && hash == database_hash)
         .then_some(())
         .ok_or(RefusalReason::Damaged))
 }
@@ -472,6 +609,33 @@ pub fn check_room(len: u64, dir: &Path) -> Result<()> {
     crate::services::disk_space::check_room_for_copy(len, dir).map_err(|short| {
         CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
     })
+}
+
+/// [`check_room`] for the exchange folder, which may not answer.
+pub fn check_folder_room(len: u64, folder: &Path) -> Result<()> {
+    if crate::services::disk_space::testing::faked(folder).is_some() {
+        return check_room(len, folder);
+    }
+    let path = folder.to_owned();
+    apart(folder, STALL, move |_| Ok(check_room(len, &path))).map_err(|e| io_error(&e))?
+}
+
+/// Whether the folder already has a file of this name.
+pub fn has(folder: &Path, name: &str) -> Result<bool> {
+    let path = folder.join(name);
+    apart(folder, STALL, move |_| Ok(path.exists())).map_err(|e| io_error(&e))
+}
+
+/// [`delete`] for a file in the exchange folder. An error when it was given up
+/// on, so that nothing is forgotten about a file that may still be there.
+pub fn remove(path: &Path) -> Result<()> {
+    let folder = path.parent().ok_or_else(super::damaged)?;
+    let target = path.to_owned();
+    let removed = apart(folder, STALL, move |going| {
+        delete_telling(&target, &mut |_, _| going.progress());
+        Ok(())
+    });
+    removed.map_err(|e| io_error(&e))
 }
 
 /// A working file beside the collection, securely deleted when dropped.
@@ -498,7 +662,7 @@ fn scratch_names(conn: &rusqlite::Connection) -> Result<(&Path, String)> {
 /// text. Best effort: what can't be listed is left.
 pub fn sweep_scratch(conn: &rusqlite::Connection) {
     let Ok((dir, prefix)) = scratch_names(conn) else { return };
-    let Ok(found) = names(dir) else { return };
+    let Ok((found, _)) = list(dir, &Going::default()) else { return };
     // A journal sorts after its database, and goes first, overwritten.
     for name in found.iter().rev().filter(|name| name.starts_with(&prefix)) {
         delete(&dir.join(name));
@@ -514,7 +678,11 @@ impl Drop for Scratch {
 /// Securely deletes a file, and the journal opening it may have left. A file
 /// already gone is nothing to report.
 pub fn delete(path: &Path) {
-    if let Err(err) = secure_delete::secure_delete_file(path)
+    delete_telling(path, &mut |_, _| {});
+}
+
+fn delete_telling(path: &Path, progress: &mut dyn FnMut(u64, u64)) {
+    if let Err(err) = secure_delete::secure_delete_file_telling(path, progress)
         && err.kind() != io::ErrorKind::NotFound
     {
         log::warn!("could not remove {}: {err}", crate::logging::place(path));
@@ -535,24 +703,40 @@ pub fn write_temporary(
     database: Option<&Path>,
 ) -> Result<PathBuf> {
     let path = folder.join(format!("{name}{TEMPORARY}"));
-    let written: std::result::Result<(), CopyError> = (|| {
-        let mut out = crate::services::scratch::create(&path)?;
-        out.write_all(signed)?;
-        out.write_all(signature)?;
-        match database {
-            Some(database) => {
-                copy_chunked(&File::open(database)?, out, &stop_asked, &mut |_, _| {})
+    let (signed, signature) = (signed.to_vec(), *signature);
+    let database = database.map(Path::to_owned);
+    let target = path.clone();
+    let written = apart(folder, STALL, move |going| {
+        let written: std::result::Result<(), CopyError> = (|| {
+            let mut out = crate::services::scratch::create(&target)?;
+            going.progress();
+            out.write_all(&signed)?;
+            out.write_all(&signature)?;
+            match database {
+                Some(database) => {
+                    // Flushed as it goes, so that a slow folder shows progress.
+                    let flush = out.try_clone()?;
+                    copy_chunked(&File::open(database)?, out, &|| going.left(), &mut |_, _| {
+                        let _ = flush.sync_data();
+                        going.progress();
+                    })
+                }
+                None => Ok(out.sync_all()?),
             }
-            None => Ok(out.sync_all()?),
+        })();
+        match written {
+            Ok(()) => Ok(true),
+            Err(CopyError::Stopped) => Ok(false),
+            Err(CopyError::Io(err)) => {
+                delete(&target);
+                Err(err)
+            }
         }
-    })();
+    });
     match written {
-        Ok(()) => Ok(path),
-        Err(CopyError::Stopped) => Err(canceled()),
-        Err(CopyError::Io(err)) => {
-            delete(&path);
-            Err(io_error(&err))
-        }
+        Ok(true) => Ok(path),
+        Ok(false) => Err(canceled()),
+        Err(err) => Err(io_error(&err)),
     }
 }
 
@@ -561,18 +745,27 @@ pub fn publish(temporary: &Path, finished: &Path) -> Result<()> {
     if stop_asked() {
         return Err(canceled());
     }
-    fs::rename(temporary, finished).map_err(|err| {
-        delete(temporary);
-        io_error(&err)
+    let folder = finished.parent().ok_or_else(super::damaged)?;
+    let (temporary, finished) = (temporary.to_owned(), finished.to_owned());
+    apart(folder, STALL, move |_| {
+        fs::rename(&temporary, &finished).inspect_err(|_| delete(&temporary))
     })
+    .map_err(|err| io_error(&err))
 }
 
 /// The length and SHA-256 of a file's content, writing it to `to`.
-fn copy_hashing(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<(u64, [u8; 32])> {
+fn copy_hashing(
+    from: &mut dyn Read,
+    to: &mut dyn Write,
+    going: &Going,
+) -> io::Result<(u64, [u8; 32])> {
     let mut hash = Sha256::new();
     let mut length = 0;
     let mut chunk = vec![0u8; 64 * 1024];
     loop {
+        if going.left() {
+            return Err(io::ErrorKind::Interrupted.into());
+        }
         let read = from.read(&mut chunk)?;
         if read == 0 {
             return Ok((length, hash.finalize().into()));
@@ -580,12 +773,13 @@ fn copy_hashing(from: &mut dyn Read, to: &mut dyn Write) -> io::Result<(u64, [u8
         hash.update(&chunk[..read]);
         to.write_all(&chunk[..read])?;
         length += read as u64;
+        going.progress();
     }
 }
 
 pub fn measure(path: &Path) -> Result<(u64, [u8; 32])> {
     File::open(path)
-        .and_then(|mut file| copy_hashing(&mut file, &mut io::sink()))
+        .and_then(|mut file| copy_hashing(&mut file, &mut io::sink(), &Going::default()))
         .map_err(|e| io_error(&e))
 }
 

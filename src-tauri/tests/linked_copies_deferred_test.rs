@@ -28,14 +28,14 @@ use hoplodex_lib::session::grants::PickKind;
 use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use tempfile::TempDir;
 
-struct Desk {
-    events: Arc<TestEvents>,
+pub(crate) struct Desk {
+    pub(crate) events: Arc<TestEvents>,
     _dir: TempDir,
     _config: TempDir,
-    machine: Arc<MachineSettings>,
-    session: Arc<Session>,
+    pub(crate) machine: Arc<MachineSettings>,
+    pub(crate) session: Arc<Session>,
     path: PathBuf,
-    clock: Arc<ManualClock>,
+    pub(crate) clock: Arc<ManualClock>,
 }
 
 impl Desk {
@@ -56,11 +56,11 @@ impl Desk {
         }
     }
 
-    fn id(&self) -> hoplodex_lib::session::SessionId {
+    pub(crate) fn id(&self) -> hoplodex_lib::session::SessionId {
         self.session.current_id()
     }
 
-    fn add(&self, model: &str, serial: &str) -> i64 {
+    pub(crate) fn add(&self, model: &str, serial: &str) -> i64 {
         self.session
             .write(self.id(), |conn| {
                 firearms::create_firearm(
@@ -74,7 +74,7 @@ impl Desk {
             .unwrap()
     }
 
-    fn id_of(&self, serial: &str) -> i64 {
+    pub(crate) fn id_of(&self, serial: &str) -> i64 {
         self.session
             .read(self.id(), |conn| {
                 conn.query_row("SELECT id FROM firearms WHERE serial_number = ?1", [serial], |r| {
@@ -85,7 +85,7 @@ impl Desk {
             .unwrap()
     }
 
-    fn set_notes(&self, id: i64, notes: &str) {
+    pub(crate) fn set_notes(&self, id: i64, notes: &str) {
         self.session
             .write(self.id(), |conn| {
                 let mut input = firearms::get_firearm(conn, id).map(|f| FirearmInput::from(&f))?;
@@ -95,11 +95,11 @@ impl Desk {
             .unwrap();
     }
 
-    fn exchange(&self, why: Why) -> Cycle {
+    pub(crate) fn exchange(&self, why: Why) -> Cycle {
         linked::exchange(&self.session, &self.machine, why).unwrap().result
     }
 
-    fn accept_all(&self) {
+    pub(crate) fn accept_all(&self) {
         let state = linked::get_link_state(&self.session, self.id()).unwrap();
         for notice in state.notices.into_iter().filter(|n| n.needs_answer) {
             linked::answer_link_notice(
@@ -113,13 +113,13 @@ impl Desk {
         }
     }
 
-    fn notes(&self, id: i64) -> Option<String> {
+    pub(crate) fn notes(&self, id: i64) -> Option<String> {
         self.session
             .read(self.id(), |conn| firearms::get_firearm(conn, id).map(|f| f.notes))
             .unwrap()
     }
 
-    fn has_serial(&self, serial: &str) -> bool {
+    pub(crate) fn has_serial(&self, serial: &str) -> bool {
         self.session
             .read(self.id(), |conn| {
                 conn.query_row(
@@ -133,17 +133,17 @@ impl Desk {
             > 0
     }
 
-    fn conflict_count(&self) -> usize {
+    pub(crate) fn conflict_count(&self) -> usize {
         linked::get_link_state(&self.session, self.id()).unwrap().conflict_count
     }
 
-    fn listed(&self) -> usize {
+    pub(crate) fn listed(&self) -> usize {
         linked::list_conflicts(&self.session, self.id()).unwrap().len()
     }
 }
 
 /// Two linked copies that have met: each accepted the other and nothing waits.
-fn pair(folder: &Folder) -> (Desk, Desk) {
+pub(crate) fn pair(folder: &Folder) -> (Desk, Desk) {
     let a = Desk::empty();
     lifecycle::create(&a.session, &a.machine, &a.path, &passphrase()).unwrap();
     a.session
@@ -172,7 +172,7 @@ fn pair(folder: &Folder) -> (Desk, Desk) {
     (a, b)
 }
 
-fn converge(desks: &[&Desk]) {
+pub(crate) fn converge(desks: &[&Desk]) {
     for _ in 0..6 {
         for desk in desks {
             desk.accept_all();

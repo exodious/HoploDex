@@ -319,12 +319,16 @@ fn no_folder() -> CommandError {
 /// person retries once the form is closed.
 fn refuse_form(session: &Session, id: SessionId) -> Result<(), CommandError> {
     if session.record_form_open(id) {
-        return Err(CommandError::new(
-            "OPERATION_IN_PROGRESS",
-            "Close the form you are editing first, then try again. Nothing has been changed.",
-        ));
+        return Err(form_is_open());
     }
     Ok(())
+}
+
+fn form_is_open() -> CommandError {
+    CommandError::new(
+        "OPERATION_IN_PROGRESS",
+        "Close the form you are editing first, then try again. Nothing has been changed.",
+    )
 }
 
 /// A lock, a close or a sleep stopped the exchange (042 research.md §2).
@@ -681,13 +685,15 @@ fn step(
         write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
-    if form_open() {
+    // Asked at the commit, so that a form opened while applying leaves it all
+    // waiting (042 FR-007).
+    let Some(held) = link::apply_unless(conn, folder, &BTreeMap::new(), form_open)? else {
         return defer(conn, folder, step);
-    }
-    link::apply(conn, folder, &BTreeMap::new())?;
-    if !comparison.changes.is_empty() {
-        let all: Vec<&Change> = comparison.changes.iter().collect();
-        step.summary = Some(summarize(&all, &names, at));
+    };
+    let taken: Vec<&Change> =
+        comparison.changes.iter().filter(|c| !held.contains(&c.key)).collect();
+    if !taken.is_empty() {
+        step.summary = Some(summarize(&taken, &names, at));
         step.applied = true;
         step.result = Cycle::Applied;
     }
@@ -897,8 +903,8 @@ pub mod ops {
         };
         log::debug!("exchanging changes");
         let at = now_text(session);
-        let names = listing(&folder, &copy);
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
+        let names = link::watching(watch.clone(), || listing(&folder, &copy));
         let found = session.write_open(id, |open| {
             // A comparison's rows are on the screen, as a form is (042 FR-007).
             let comparing = open.exchange.compare.is_some();
@@ -1107,19 +1113,23 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
-            // Again, for one opened while the folder was read.
-            refuse_form(session, id)?;
-            link::apply(conn, &folder, &all)?;
+            // Asked again at the commit, for a form opened meanwhile.
+            let form_open = || session.record_form_open(id);
+            let held =
+                link::apply_unless(conn, &folder, &all, &form_open)?.ok_or_else(form_is_open)?;
             let taken = |c: &&Change| match c.status {
                 Status::Change => all.get(&c.key) != Some(&Choice::Mine),
                 Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),
             };
-            let kept: Vec<&Change> = comparison.changes.iter().filter(taken).collect();
+            let kept: Vec<&Change> =
+                comparison.changes.iter().filter(|c| taken(c) && !held.contains(&c.key)).collect();
             let mut found = Step::of(Cycle::Applied);
             found.summary = (!kept.is_empty()).then(|| summarize(&kept, &names, at));
             found.applied = true;
             found.describe(&comparison, &names);
             write_out(conn, &folder, &mut found)?;
+            // Set until here so that a failed write keeps what was found.
+            found.applied = !kept.is_empty();
             Ok(found)
         })?;
         keep(session, id, &found, names);
@@ -1313,7 +1323,7 @@ pub mod ops {
         let folder = folder.ok_or_else(no_folder)?;
         exchanging(session, id, |open, _| {
             if send_first {
-                link::write(&open.conn, &folder)?;
+                link::write_before_unlink(&open.conn, &folder)?;
             }
             link::unlink(&open.conn, &folder)
         })?;
@@ -1365,7 +1375,7 @@ pub mod ops {
             )
         };
         let sent = match folder.as_deref() {
-            Some(folder) if folder.is_dir() => {
+            Some(folder) => {
                 log::debug!("sending changes at a close");
                 write_at_close(session, id, folder, seen).is_ok()
             }

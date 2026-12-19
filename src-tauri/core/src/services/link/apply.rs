@@ -48,13 +48,9 @@ fn here(conn: &Connection, kind: &str, uid: &str) -> Result<i64> {
     values::id_of(conn, kind, uid)?.ok_or_else(internal)
 }
 
-/// Says which thing a save refused was for.
-fn named<T>(result: Result<T>, conn: &Connection, kind: &str, uid: &str) -> Result<T> {
-    named_keys(result, conn, kind, uid, &[])
-}
-
-/// [`named`], and the keys of the items the refused save was for, in the error's
-/// details (042 Clarification 2), so a screen can ask about them like a conflict.
+/// Says which thing a save refused was for, with the keys of the items it was
+/// for in the error's details (042 Clarification 2), so a screen can ask about
+/// them like a conflict.
 fn named_keys<T>(
     result: Result<T>,
     conn: &Connection,
@@ -420,7 +416,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             "policy" => insurance::ops::delete_policy(conn, id, true, Some(&unschedule)).map(drop),
             _ => locations::delete_storage_location(conn, id, None).map(drop),
         };
-        named(result, conn, &item.kind, &item.uid)?;
+        named_keys(result, conn, &item.kind, &item.uid, &[item.key()])?;
         Ok(true)
     };
     for item in acts(Act::Delete) {
@@ -524,7 +520,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                 continue;
             }
             let result = mount(conn, source, &item.kind, &item.uid, off);
-            named(result, conn, &item.kind, &item.uid)?;
+            named_keys(result, conn, &item.kind, &item.uid, &[item.key()])?;
         }
     }
     let mut photographed = BTreeSet::new();
@@ -533,7 +529,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
         let owner = owner_of(source, &item.kind, &item.uid)?;
         let result = attach(conn, source, &item.kind, &item.uid);
         if let Some((kind, uid)) = owner {
-            named(result, conn, &kind, &uid)?;
+            named_keys(result, conn, &kind, &uid, &[item.key()])?;
             if item.kind == "photo" {
                 photographed.insert((kind, uid));
             }

@@ -317,7 +317,7 @@ _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417
 
 - "Lock now" (FR-033, FR-035). No confirmation. The draft, if any, becomes pending changes, and then the same normal close runs with `reason: "lockedByUser"`. The idle and screen-lock locks run the same procedure from the backend, using the staged draft.
 
-  _Amended by [spec 042](../../042-linked-copies-desktop/spec.md): before the connection closes (a close or a lock, not a sleep or a shutdown), a linked collection's unsent changes are written, after `session:closing`; an exchange folder that can't be written doesn't fail it and leaves a chooser notice, `changesNotSent`. A folder that hangs holds up the rest of the close, the clearing of the key included._
+  _Amended by [spec 042](../../042-linked-copies-desktop/spec.md): before the connection closes (a close or a lock, not a sleep or a shutdown), a linked collection's unsent changes are written, after `session:closing`; an exchange folder that can't be written doesn't fail it and leaves a chooser notice, `changesNotSent`. Nor does a folder that doesn't answer (042 FR-011)._
 
 ### `skip_backup`
 - **Input**: none → **Output**: `null`. Stops the backup the current close is making (FR-027). The changes stay waiting. Anything else running is left alone.

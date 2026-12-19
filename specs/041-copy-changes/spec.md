@@ -221,6 +221,7 @@ The fingerprint is a SHA-256 over every exchanged value, in order of kind and id
 - **FR-020** A trial run applies the choices and rolls everything back, to report what the save rules would refuse (for example the same make, model and serial number added on both).
 - **FR-021** Apply saves through the app's normal save rules, in one transaction, all waiting files or none. **A file is never applied twice**, nor is its re-issue (FR-031). A refusal or a stop saves nothing and leaves the files. A damaged or truncated file, one not signed by a current copy of this link, or one from a newer HoploDex is refused with nothing changed; an older one is read through a temporary copy.
   _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a save a refusal stops also names the item's key in the error's details (`key`, or `keys` for a group), so the desktop can show it as a conflict row._
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): every refused save names a key, deletes, mounts and attachments included; an apply can be turned down just before it commits and returns the keys it held back (042 FR-007, FR-009, FR-010)._
 
 ## Settling on either copy
 

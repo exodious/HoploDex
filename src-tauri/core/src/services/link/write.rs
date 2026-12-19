@@ -56,7 +56,7 @@ fn replacements(conn: &Connection, me: &Me) -> Result<Vec<Replacement>> {
 /// The next number no file in the folder already has.
 fn next_number(conn: &Connection, me: &Me, folder: &Path) -> Result<u64> {
     let mut number = state::next_number(conn)?;
-    while folder.join(folder::name(&me.copy, number)).exists() {
+    while folder::has(folder, &folder::name(&me.copy, number))? {
         number += 1;
     }
     Ok(number)
@@ -97,7 +97,7 @@ fn write_temporary(
         Body::Changes { database_len, .. } => *database_len,
         Body::Supplement { .. } => 0,
     };
-    folder::check_room((signed.len() + signature.len()) as u64 + database_len, folder)?;
+    folder::check_folder_room((signed.len() + signature.len()) as u64 + database_len, folder)?;
     state::take_number(conn, new.number)?;
     testing::check(Step::NumberTaken)?;
     let name = folder::name(&me.copy, new.number);
@@ -599,7 +599,7 @@ pub fn headers(conn: &Connection, folder: &Path, me: &Me) -> Result<Vec<Found>> 
 pub fn sweep(folder: &Path, me: &Me) -> Result<()> {
     for name in folder::names(folder)? {
         if folder::temporary_writer(&name) == Some(me.copy.as_str()) {
-            folder::delete(&folder.join(name));
+            folder::remove(&folder.join(name))?;
         }
     }
     Ok(())
@@ -632,7 +632,7 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
     // folder given may not be the one that holds it (041 FR-040).
     for (file, own) in &own_waiting(conn, me, found)? {
         if current.iter().all(|c| c.confirmed >= own.position()) {
-            folder::delete(&file.path);
+            folder::remove(&file.path)?;
             forget_file(conn, me, own.number)?;
             gone.insert(file.name.clone());
         }
@@ -658,7 +658,7 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
             _ => false,
         };
         if delete {
-            folder::delete(&file.path);
+            folder::remove(&file.path)?;
             gone.insert(file.name.clone());
         }
     }
@@ -675,7 +675,7 @@ pub fn tidy(conn: &Connection, me: &Me, reading: &Reading, found: &[Found]) -> R
             && (file.writer == me.copy || left_copy)
             && !entries.iter().any(|e| left.contains(&(e.writer, e.number, e.file_id)))
         {
-            folder::delete(&file.path);
+            folder::remove(&file.path)?;
         }
     }
     prune(conn, me, &current, reading, found)
@@ -746,7 +746,7 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
     let found = headers(conn, folder, me)?;
     let removed_id = format::id_bytes(removed);
     for file in found.iter().filter(|f| f.writer == removed) {
-        folder::delete(&file.path);
+        folder::remove(&file.path)?;
     }
     let supplied: BTreeSet<(format::Id, u64, format::Id)> = found
         .iter()
@@ -805,7 +805,7 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
             &OwnFile { number, file_id: format::id_text(&file_id), key, reissues: own.position() },
         )?;
         folder::publish(&temporary, &folder.join(folder::name(&me.copy, number)))?;
-        folder::delete(&file.path);
+        folder::remove(&file.path)?;
         forget_file(conn, me, own.number)?;
     }
     // Its supplements open nothing any more.
@@ -814,7 +814,17 @@ fn reissue_without(conn: &Connection, me: &Me, folder: &Path, removed: &str) -> 
             && file.writer == me.copy
             && Some(*recipient) == removed_id
         {
-            folder::delete(&file.path);
+            folder::remove(&file.path)?;
+        }
+    }
+    Ok(())
+}
+
+/// Securely deletes the files named for `copies`, without reading any.
+pub fn delete_named(folder: &Path, copies: &[String]) -> Result<()> {
+    for name in folder::names(folder)? {
+        if folder::parse_name(&name).is_some_and(|(copy, _)| copies.iter().any(|c| c == copy)) {
+            folder::remove(&folder.join(name))?;
         }
     }
     Ok(())
@@ -826,11 +836,17 @@ pub fn delete_all(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     for name in folder::names(folder)? {
         let of_link = folder::parse_name(&name).is_some_and(|(copy, _)| copies.contains_key(copy));
         if of_link || folder::temporary_writer(&name) == Some(me.copy.as_str()) {
-            folder::delete(&folder.join(name));
+            folder::remove(&folder.join(name))?;
         }
     }
-    for file in headers(conn, folder, me)? {
-        folder::delete(&file.path);
+    // Files of this link under other names. A folder that holds more than a
+    // scan reads keeps those (042 FR-027).
+    let others = match headers(conn, folder, me) {
+        Err(err) if err.code == "LINK_TOO_MANY_FILES" => Vec::new(),
+        others => others?,
+    };
+    for file in others {
+        folder::remove(&file.path)?;
     }
     Ok(())
 }

@@ -1191,8 +1191,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and gone with the session (`session::exchange::ExchangeState`)?
     Do a close or lock write the unsent changes before the connection closes, only after the preview is ended and the page told to
     let go, and does a folder that can't be written never fail the close (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?
-    A folder that hangs rather than fails holds up the taking of the session and the clearing of the key: is that still so (042 FR-011,
-    003 FR-037)?
+    Does everything done in the exchange folder still run through `folder.rs`'s `apart`, so that a folder that hangs is given up on
+    (at once on a stop, else after 3 or 20 s) and never holds up the clearing of the key (042 FR-011, 003 FR-037)? Does a thread
+    left behind hold only paths and encrypted bytes, are no more than 32 left, and does nothing forget a file's key when its
+    removal was given up on?
+    Over the scan limit, do a removal and an unlink delete by name only files named for a removed or known copy
+    (`write::delete_named`, `delete_all`)?
     Does a sleep or shutdown that comes during that send stop it, even while another operation holds the slot (its own
     handle, `session::CloseSend`: no further chunk is copied into the changes file and nothing is published), so it
     never holds the database open and keyed into the sleep, and does the close then wait for a stopped exchange

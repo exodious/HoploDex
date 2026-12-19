@@ -278,15 +278,18 @@ report that needs an answer, defer the apply while a record form is open (the pa
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
 `OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
 rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+Every refused save names a key, so each becomes a row; a change held back because it points at a
+declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
-shows, in a cycle and in a settle, as the one *too many files* problem.
+shows, in a cycle and in a settle, as the one *too many files* problem. Removing a copy,
+unlinking and giving up on a file go ahead, by names only; tidying and re-keying wait.
 It runs as the operation `Exchange`, which a lock, close or sleep stops
 (`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
 for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
 comparison, which copies and checks the other file outside the session's lock. The
 open-form flag is kept outside the session's mutex, so a form opened while a cycle or a
-settle reads the folder is known, and it is asked again just before the apply; one opened
-during `link::apply`'s own read and transaction is not seen. *Settle conflicts* answers the
+settle reads the folder is known, and `link::apply_unless` asks again just before it commits,
+rolling back if one has opened. *Settle conflicts* answers the
 rows the page was listed: a conflict new or changed since asks again, and so does *Compare
 with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). An apply that waited on a
 form or a comparison runs as a cycle when it closes or is discarded or applied, and only then
@@ -300,10 +303,12 @@ set from `Session::write`), the page's *Exchange now*, and a close or lock, wher
 `ops::send_at_close` writes the unsent changes before the connection closes. The preview
 is ended and `session:closing` emitted first, so the page is cleared before the folder is
 touched (007 FR-014), and a write that fails leaves `ChooserNotice::ChangesNotSent` without
-failing the close. The send runs on the closing thread and holds the session's mutex while
-it writes, so a share that hangs rather than fails holds up `take`, and so the clearing of
-the key, and a sleep that comes meanwhile can't finish the close: 042 FR-011 and 003 FR-037
-are not met for such a folder. That send
+failing the close. The send, like every cycle and write, holds the session's mutex, but what it
+does in the exchange folder runs on a thread of its own (`link/folder.rs`, `apart`), which the
+caller stops waiting for on a stop, after 3 s with no answer to the first look, or after 20 s
+without progress; so a share that hangs holds up neither the close nor a sleep (042 FR-011,
+003 FR-037). A thread left behind holds paths and encrypted bytes only, and no more than 32 are
+left. That send
 takes no operation slot, so a move of backups or an import holding it doesn't hold it up.
 It has its own stop handle (`session::CloseSend`), which only a close that becomes
 immediate (a sleep or shutdown) uses, not a quit: the copy of the database into a changes

@@ -32,6 +32,9 @@ describe("042 US4 - LinkedCopiesDialog", () => {
     expect(question).toHaveTextContent(/can't take back/i);
     expect(question).toHaveTextContent(/already read/i);
     expect(question).toHaveTextContent(/passphrase/i);
+    expect(question).toHaveTextContent(
+      "A copy that hasn't heard of the removal yet still sends to it.",
+    );
     expect(onRemove).not.toHaveBeenCalled();
   });
 });

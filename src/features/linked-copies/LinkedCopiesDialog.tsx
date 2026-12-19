@@ -187,7 +187,7 @@ export function LinkedCopiesDialog({
                   ) : problem.kind === "tooMany" ? (
                     <p>
                       There are too many files in the exchange folder to read them all. Remove the
-                      ones that don't belong there.
+                      ones that don't belong there, or remove a copy that is no longer used.
                     </p>
                   ) : (
                     <p>{`${problem.copy ?? "A copy"} ${PROBLEMS[problem.kind]}.`}</p>
