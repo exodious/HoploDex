@@ -173,8 +173,11 @@ fn read_header_counting(
         0 => return damaged,
         _ => return Ok(Err(RefusalReason::Newer)),
     }
+    if len < fixed {
+        return damaged;
+    }
     let length = u32::from_be_bytes([signed[10], signed[11], signed[12], signed[13]]) as u64;
-    if length > format::HEADER_MAX || length > len.saturating_sub(fixed) {
+    if length > format::HEADER_MAX || length > len - fixed {
         return damaged;
     }
     *read += length + SIGNATURE as u64;
@@ -578,20 +581,95 @@ mod tests {
     use super::*;
     use crate::services::link::format::Entry;
 
-    // An I/O error opening a file says nothing about its content: it comes back
-    // as an error, not as a refusal a watched scan would remember. The oracle is
-    // that a path nothing can open is not a verdict, while a file too short to
-    // hold a preamble is one (042 FR-027).
+    // A file too short to hold a header and signature is a stable content
+    // verdict, not an I/O error: the same file is never worth reading again.
     #[test]
-    fn an_unopenable_file_is_an_io_error_not_a_refusal() {
+    fn a_file_too_short_for_its_header_and_signature_is_damaged_not_an_io_error() {
         let dir = tempfile::TempDir::new().unwrap();
-        let missing = dir.path().join(name(&format::id_text(&[7; 16]), 1));
-        assert!(read_header_counting(&missing, &mut 0).is_err());
-        fs::write(&missing, b"short").unwrap();
-        assert_eq!(
-            read_header_counting(&missing, &mut 0).unwrap().err(),
-            Some(RefusalReason::Damaged)
-        );
+        let path = dir.path().join(name(&format::id_text(&[7; 16]), 1));
+        let mut preamble = format::MAGIC.to_vec();
+        preamble.extend(format::VERSION.to_be_bytes());
+        preamble.extend(0u32.to_be_bytes());
+        assert_eq!(preamble.len(), PREAMBLE);
+        for bytes in [&b"short"[..], &preamble[..]] {
+            fs::write(&path, bytes).unwrap();
+            assert_eq!(
+                read_header_counting(&path, &mut 0).unwrap().err(),
+                Some(RefusalReason::Damaged)
+            );
+        }
+        fs::remove_file(&path).unwrap();
+        assert!(read_header_counting(&path, &mut 0).is_err(), "a path nothing opens is an error");
+    }
+
+    // Makes `path` unopenable until the returned closure runs; None when this
+    // account can open it regardless.
+    fn unopenable(path: &Path) -> Option<Box<dyn FnOnce()>> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(path, fs::Permissions::from_mode(0)).unwrap();
+            if File::open(path).is_ok() {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap();
+                return None;
+            }
+            let path = path.to_owned();
+            Some(Box::new(move || {
+                fs::set_permissions(path, fs::Permissions::from_mode(0o644)).unwrap()
+            }))
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::OpenOptionsExt;
+            let held = OpenOptions::new().read(true).share_mode(0).open(path).unwrap();
+            Some(Box::new(move || drop(held)))
+        }
+    }
+
+    // 042 FR-027 remembers a file already read, not one whose read failed: a
+    // file a sync client holds for a moment is read again once it lets go.
+    #[test]
+    fn a_watched_scan_reads_again_a_file_it_could_not_open() {
+        let dir = tempfile::TempDir::new().unwrap();
+        supplement(dir.path(), 7, 1);
+        let path = dir.path().join(name(&format::id_text(&[7; 16]), 1));
+        let Some(release) = unopenable(&path) else { return };
+        let (watch, _) = watch(None);
+        let rules_now = rules(&|_| true, None, 0);
+        let first = watching(watch.clone(), || {
+            scan_with(dir.path(), &rules_now, |_| Ok(Kept::Yes)).unwrap()
+        });
+        assert_eq!(first.files.len(), 1);
+        assert!(first.files[0].is_err(), "reported while it could not be opened");
+        release();
+        let second = watching(watch.clone(), || {
+            scan_with(dir.path(), &rules_now, |_| Ok(Kept::Yes)).unwrap()
+        });
+        assert!(second.files[0].is_ok(), "read again, not remembered as refused");
+    }
+
+    // The other branch: a content verdict is remembered, so the file is not
+    // opened again while it is as it was.
+    #[test]
+    fn a_watched_scan_does_not_read_again_a_file_whose_content_it_refused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        supplement(dir.path(), 7, 1);
+        let path = dir.path().join(name(&format::id_text(&[7; 16]), 1));
+        let good = fs::read(&path).unwrap();
+        fs::write(&path, vec![b'x'; good.len()]).unwrap();
+        let before = fs::metadata(&path).unwrap().modified().unwrap();
+        let (watch, _) = watch(None);
+        let rules_now = rules(&|_| true, None, 0);
+        let scan_now = || {
+            watching(watch.clone(), || {
+                scan_with(dir.path(), &rules_now, |_| Ok(Kept::Yes)).unwrap().files
+            })
+        };
+        assert_eq!(scan_now()[0].as_ref().err().map(|e| e.1), Some(RefusalReason::Damaged));
+        fs::write(&path, &good).unwrap();
+        fs::File::options().write(true).open(&path).unwrap().set_modified(before).unwrap();
+        let again = scan_now();
+        assert!(again[0].is_err(), "the first verdict stands: it was not opened again");
     }
 
     #[test]
