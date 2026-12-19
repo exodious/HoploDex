@@ -297,7 +297,8 @@ through encrypted changes files in a folder they share; `mod.rs` is its API, and
 the desktop's screens and commands (042) are `commands/linked_copies.rs`. `record.rs` notes what changed with
 temporary triggers installed each time a linked collection is opened,
 `format.rs` is a file's header, signatures and key locking, `folder.rs` the
-names, temporary files and secure deletes, `write.rs` what a copy sends and when
+names, temporary files, secure deletes and the bounded, in-memory-remembered
+scan of the exchange folder (042 FR-027), `write.rs` what a copy sends and when
 a file goes, `read.rs` which waiting files can be taken (the header's signature
 is checked before its database is opened; the databases are then opened as
 needed, a few at a time), `compare.rs` the listed changes and
