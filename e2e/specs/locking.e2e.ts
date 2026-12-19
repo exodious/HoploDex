@@ -487,7 +487,7 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     skipWithoutOsEvents(this);
     await waitForChooser();
     await createDatabase({ folder, name: NOTICES });
-    // The idle lock is on, and too long to lock first.
+    // The idle time is too long to lock first.
     await invokeCommand("update_lock_settings", {
       idleMinutes: 30,
       onScreenLock: false,

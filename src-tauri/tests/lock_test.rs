@@ -545,7 +545,7 @@ fn a_review_period_is_one_of_six_023_fr_013() {
     }
 }
 
-// --- Sleep, with the idle lock on (003 FR-037) -------------------------------
+// --- Sleep (003 FR-037) ------------------------------------------------------
 
 #[test]
 fn a_sleep_announces_the_close_before_the_connection_closes() {
@@ -793,7 +793,7 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
     support::assert_budget(&format!("{way}: the reading ended"), Duration::from_secs(1), || {
         let world = World::new();
         world.create();
-        // The lock at screen lock and the idle lock on, so each applies.
+        // The lock at screen lock on, so a screen lock applies.
         world.set_lock(10, true);
         let file = world.dir.path().join("large.csv");
         support::hostile_spreadsheets::large_valid_csv(&file, 25_000);
@@ -1463,7 +1463,7 @@ pub(crate) fn restore_open(world: &World, backup: &str) -> Result<(), CommandErr
 }
 
 /// "Lock now" during a restore over the open database locks the restored
-/// one, whatever its settings.
+/// one, whatever this computer's lock settings.
 #[test]
 fn lock_now_during_a_restore_locks_the_restored_database() {
     let world = Arc::new(World::new());
@@ -1482,8 +1482,8 @@ fn lock_now_during_a_restore_locks_the_restored_database() {
 }
 
 /// A screen lock or a sleep while a database that doesn't open is restored,
-/// with nothing open: the restored database is locked once it opens, by its
-/// own settings.
+/// with nothing open: the restored database is locked once it opens, as this
+/// computer's lock settings say.
 #[test]
 fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database() {
     for (lock, reason) in [(screen_lock(), "screenLocked"), (sleep(), "sleep")] {
@@ -1519,8 +1519,7 @@ fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database
 }
 
 /// A sleep while a database is created, here as another closes for the
-/// switch: the new database, whose idle lock is on by default, is locked
-/// once it opens.
+/// switch: the new database is locked once it opens.
 #[test]
 fn a_sleep_during_a_create_locks_the_new_database() {
     let world = Arc::new(World::new());
@@ -1683,7 +1682,7 @@ fn a_preview_ends_with_every_way_the_collection_goes(kind: Shown) {
         support::assert_budget(&what, Duration::from_secs(2), || {
             let world = World::new();
             world.create();
-            // The idle lock and the lock at screen lock on, so each applies.
+            // The lock at screen lock on, so a screen lock applies.
             world.set_lock(10, true);
             let preview_env = TestPreview::new();
             let shown = world.show(&preview_env, kind);

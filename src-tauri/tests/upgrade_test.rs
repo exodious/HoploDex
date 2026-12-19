@@ -2273,7 +2273,7 @@ fn a_screen_lock_during_the_upgrade_leaves_it_closed_only_when_this_computer_loc
 }
 
 /// 009 FR-016, 003 FR-038: a screen lock whose note comes after the upgrade's
-/// check and whose read of the settings comes before the database is
+/// check and whose lock of what is open comes before the database is
 /// installed finds nothing to lock. The upgrade reads the note again once the
 /// database is installed and locks it, so it ends upgraded and closed, whatever
 /// the interleaving (009 research.md §5 "Sleep and shutdown").

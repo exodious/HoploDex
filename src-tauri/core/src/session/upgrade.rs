@@ -363,13 +363,13 @@ pub fn upgrade_database(
     });
     reach!(&open.conn, Point::BeforeInstall);
     session.install(open);
-    // `screen_locked` notes the lock (N) and then reads the open database's
-    // settings (R); this function checks (C) and then installs (I). A lock
-    // whose N comes before C is caught by C, and one whose R comes after I
-    // finds the database open and locks it itself. One whose N comes after C
-    // and whose R comes before I found nothing to lock, so the flag is read
-    // once more now that the settings are in place (C2). If both lock, the
-    // second finds nothing open, which is harmless.
+    // `screen_locked` notes the lock (N) and later locks what is open (L);
+    // this function checks (C) and then installs (I). A lock whose N comes
+    // before C is caught by C, and one whose L comes after I finds the
+    // database open and locks it itself. One whose N comes after C and whose L
+    // comes before I found nothing to lock, so the flag is read once more now
+    // that the database is installed (C2). If both lock, the second finds
+    // nothing open, which is harmless.
     if session.screen_locked_in_upgrade()
         && session.idle().settings().is_some_and(|settings| settings.on_screen_lock)
     {

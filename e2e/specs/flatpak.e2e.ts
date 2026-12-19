@@ -1065,7 +1065,7 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
     // Three tries at most (compareTimes).
     this.timeout(540000);
     await compareTimes("a screen lock locked the database after", async () => {
-      // The screen-lock setting is on in this database (the 011 US2-2 test saved it).
+      // Locking at a screen lock is this computer's default, so it is on.
       await relaunchApp(outsideLauncher);
       await waitForChooser();
       await unlock(E2E_PASSPHRASE);

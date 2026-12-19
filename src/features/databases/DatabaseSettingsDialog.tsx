@@ -69,7 +69,8 @@ export interface DatabaseSettingsDialogProps {
   onSaved: (settings: CollectionSettings) => void;
   /** "Restore from a backup…" was chosen. */
   onRestore: () => void;
-  /** The passphrase was saved on this computer, or forgotten. */
+  /** The passphrase was saved on this computer or forgotten, or a lock choice
+   * was saved: the status is to be read again. */
   onPassphraseSavedChange: () => void;
 }
 

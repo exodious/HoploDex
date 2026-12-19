@@ -1063,7 +1063,7 @@ impl SessionInner {
     }
 
     /// Makes `open` the session's database, and starts the idle clock on
-    /// its lock settings.
+    /// this computer's lock settings.
     pub fn install(&self, mut open: OpenDatabase) {
         let kept = self
             .kept_restore_notes

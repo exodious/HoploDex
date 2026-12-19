@@ -19,8 +19,8 @@ interface Section {
   paragraphs: ReactNode[];
   /** Paragraphs shown after `paragraphs` on Linux only. */
   linuxParagraphs?: ReactNode[];
-  /** The open database's settings this section explains, beside their
-   * defaults. */
+  /** The settings this section explains, as they apply to the open database,
+   * beside their defaults. */
   settings?: (status: DatabaseStatus) => SettingRow[];
 }
 
@@ -140,7 +140,7 @@ export function DatabaseGuide({ open, onOpenChange }: DatabaseGuideProps) {
   );
 }
 
-/** How the open database is set up, one row a setting: its value, and
+/** The settings that apply to the open database, one row each: its value, and
  * the default beside it, "(default)" when they are the same. */
 function DatabaseSettingsTable({ rows }: { rows: SettingRow[] }) {
   const id = useId();

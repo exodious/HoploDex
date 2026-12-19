@@ -154,7 +154,7 @@ describe("DatabaseGuide", () => {
   });
 });
 
-// The open database's settings, beside the defaults.
+// The settings that apply to the open database, beside the defaults.
 describe("DatabaseGuide with a database open", () => {
   const status = {
     name: "Main collection",

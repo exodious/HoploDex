@@ -21,7 +21,7 @@ export function minutesLabel(minutes: number): string {
   return `${minutes} ${minutes === 1 ? "minute" : "minutes"}`;
 }
 
-/** One of a database's settings, as the guide shows it: what it is here,
+/** One setting, as the guide shows it: what it is here,
  * and what it would be had nobody changed it. */
 export interface SettingRow {
   label: string;
