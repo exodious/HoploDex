@@ -80,15 +80,14 @@ const screen = process.platform === "linux" ? linuxSession : macInput;
 const event = run.replace(/^after-/, "") as SessionEvent;
 
 /** Creates the database with a record and leaves `notes` typed into its edit
- * form, unsaved, with the idle lock on and the lock at a screen lock as
+ * form, unsaved, with the lock at a screen lock as
  * `onScreenLock` says. */
 async function startEditing(notes: string, onScreenLock = true) {
   await waitForChooser();
   await createDatabase({ folder, name: NAME });
   await addFirearm(firearm);
   await invokeCommand("update_lock_settings", {
-    idleEnabled: true,
-    idleMinutes: 240,
+    idleMinutes: 30,
     onScreenLock,
   });
   await editNotes(notes);

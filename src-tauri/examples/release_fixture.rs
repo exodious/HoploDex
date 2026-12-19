@@ -78,8 +78,7 @@ fn main() {
 
     must(
         conn.execute(
-            "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3,
-                    idle_lock_enabled = 1, idle_lock_minutes = 15",
+            "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3",
             [],
         ),
         "the settings",

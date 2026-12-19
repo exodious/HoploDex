@@ -138,9 +138,9 @@ async function resumeNoticedNotes(notes: string) {
 
 // 043: locking is a setting of this computer. First in the file, so the
 // sandbox's settings file is still without lock settings: the defaults apply.
-// One journey for US1 and US2; what each setting does is covered below the E2E
-// level.
-describe("043 US1, US2 - Locking Is a Setting of This Computer", () => {
+// One journey for the stories 1 and 2 (043 US1-1, US2-1, US2-5); what each setting does
+// is covered below the E2E level.
+describe("043 US2 - Choose How This Computer Locks, For Every Database", () => {
   const idleLock = (name: string, minutes: number) =>
     `HoploDex locked “${name}” after ${minutes} ${minutes === 1 ? "minute" : "minutes"} without use.`;
 
@@ -268,8 +268,9 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   it("locks after the idle duration set in its settings", async () => {
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
     await selectOption("After", "1 minute");
-    await clickButton("Save");
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",
@@ -289,14 +290,13 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   it("locks during a slideshow, and ends its full screen", async () => {
     const idleAfter = (idleMinutes: number) =>
       invokeCommand("update_lock_settings", {
-        idleEnabled: true,
         idleMinutes,
         onScreenLock: false,
       });
     // The idle lock above left the chooser, and its one minute (3 s here).
     await submitPassphrase(E2E_PASSPHRASE);
     await waitForCollection();
-    await idleAfter(240);
+    await idleAfter(30);
     await openFirearm("Lockable One");
     await attachFile('input[aria-label="Add photos"]', {
       name: "photo.png",
@@ -332,8 +332,7 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await submitPassphrase(E2E_PASSPHRASE);
     await waitForCollection();
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
-      idleMinutes: 240,
+      idleMinutes: 30,
       onScreenLock: false,
     });
     for (const model of ["Two", "Three"]) {
@@ -366,7 +365,6 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     // Leave what the next tests expect, as the slideshow's test did: the idle
     // lock at one minute, and the chooser showing.
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
       idleMinutes: 1,
       onScreenLock: false,
     });
@@ -405,14 +403,13 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await clickButton("Cancel");
   });
 
-  it("003 US6-4a, 003 FR-037, 003 FR-039: logind's PrepareForSleep locks at once with the idle lock on, keeping a form's unsaved input, and lets go of the sleep inhibitor (Linux)", async function () {
+  it("003 US6-4a, 003 FR-037, 003 FR-039: logind's PrepareForSleep locks at once, keeping a form's unsaved input, and lets go of the sleep inhibitor (Linux)", async function () {
     skipWithoutOsEvents(this);
     await waitForChooser();
     await createDatabase({ folder, name: NOTICES });
-    // The idle lock is on, as in every new database, and too long to lock first.
+    // The idle lock is on, and too long to lock first.
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
-      idleMinutes: 240,
+      idleMinutes: 30,
       onScreenLock: false,
     });
     await addFirearm(noticed);
@@ -889,8 +886,8 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
   const NAME = "System notices";
   const EDIT = `Edit ${firearm.make} ${firearm.model}`;
 
-  const lockSettings = (idleEnabled: boolean, onScreenLock: boolean) =>
-    invokeCommand("update_lock_settings", { idleEnabled, idleMinutes: 240, onScreenLock });
+  const lockSettings = (onScreenLock: boolean) =>
+    invokeCommand("update_lock_settings", { idleMinutes: 30, onScreenLock });
 
   /** Leaves the edit form without saving it, back on the record. */
   async function discardEdit() {
@@ -934,13 +931,13 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
 
   it("locks when the screen locks only with the option on, keeping unsaved input, and the unlock opens nothing (003 US6-4d, FR-038)", async function () {
     skipWithoutSystemNotices(this, "screenLocked", "screenUnlocked");
-    await lockSettings(true, false);
+    await lockSettings(false);
     await editNotes("typed before a screen lock that locks nothing");
     sendSystemNotice("screenLocked");
     sendSystemNotice("screenUnlocked");
     await stillEditing("typed before a screen lock that locks nothing");
 
-    await lockSettings(true, true);
+    await lockSettings(true);
     await editNotes("typed before the screen lock");
     sendSystemNotice("screenLocked");
     await waitForChooser();
@@ -952,15 +949,9 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     await resumeKept("typed before the screen lock");
   });
 
-  it("locks at a sleep with the idle lock on, keeping unsaved input, and not with it off (003 US6-4a, US6-4b)", async function () {
+  it("locks at a sleep, keeping unsaved input (003 US6-4a; 043 FR-005)", async function () {
     skipWithoutSystemNotices(this, "sleep", "wake");
-    await lockSettings(false, false);
-    await editNotes("typed before a sleep that locks nothing");
-    sendSystemNotice("sleep");
-    sendSystemNotice("wake");
-    await stillEditing("typed before a sleep that locks nothing");
-
-    await lockSettings(true, false);
+    await lockSettings(false);
     await editNotes("typed before the sleep");
     // Windows waits for the app's answer to the suspend, so the lock is done.
     sendSystemNotice("sleep");

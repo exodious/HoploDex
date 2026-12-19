@@ -306,6 +306,8 @@ pub enum ChooserNotice {
     },
     /// The troubleshooting log is on by the version's default (013 FR-020).
     TroubleshootingLog,
+    /// Locking is now a setting of this computer (043 FR-013).
+    LockMoved,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -336,17 +338,30 @@ pub struct BackupSettings {
     pub location: BackupLocation,
 }
 
-#[derive(Debug, Clone, PartialEq, Serialize)]
+/// How this computer locks (043 FR-001): kept in its settings file, for every
+/// database opened on it. The idle lock and the lock at sleep can't be turned
+/// off, so there is nothing to say about them but the time.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockSettings {
-    pub idle_enabled: bool,
-    /// 1–240.
+    /// One of [`IDLE_MINUTES`].
     pub idle_minutes: i64,
     pub on_screen_lock: bool,
 }
 
-/// The backup and lock settings kept inside the database
-/// (`collection_settings`).
+/// The idle times a computer can choose (043 FR-004).
+pub const IDLE_MINUTES: [i64; 6] = [1, 2, 5, 10, 15, 30];
+
+impl Default for LockSettings {
+    /// 043 FR-002: what a computer that chose nothing, or whose choice can't
+    /// be read, locks by.
+    fn default() -> Self {
+        Self { idle_minutes: 10, on_screen_lock: true }
+    }
+}
+
+/// The backup, review and photo settings kept inside the database
+/// (`collection_settings`), and this computer's lock settings (043).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CollectionSettings {
@@ -645,11 +660,10 @@ pub enum BackupLocationChoice {
     Chosen { token: String },
 }
 
-/// `update_lock_settings`'s input (003 FR-034, FR-038).
+/// `update_lock_settings`'s input (003 FR-034, FR-038; 043 FR-011).
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LockSettingsInput {
-    pub idle_enabled: bool,
     pub idle_minutes: i64,
     pub on_screen_lock: bool,
 }
@@ -890,9 +904,6 @@ pub fn validate_backup_settings_input(
     Ok(location)
 }
 
-/// The longest idle duration, in minutes (003 data-model.md).
-const MAX_IDLE_MINUTES: i64 = 240;
-
 /// `update_review_settings`'s input (023 FR-013), in months.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -921,42 +932,14 @@ pub fn validate_review_settings_input(input: &ReviewSettingsInput) -> Result<(),
     }
 }
 
-/// A stored idle duration as the lock uses it: one outside the 1–240
-/// minutes [`validate_lock_settings_input`] lets in is taken as the nearest
-/// of them.
-pub fn idle_minutes_in_range(minutes: i64) -> i64 {
-    minutes.clamp(1, MAX_IDLE_MINUTES)
-}
-
-/// Checks the lock settings (003 data-model.md "Validation rules"):
-/// `idle_lock_minutes` 1–240, whether or not the idle lock is on.
+/// Checks the lock settings (043 FR-011): the idle time is one of
+/// [`IDLE_MINUTES`].
 pub fn validate_lock_settings_input(input: &LockSettingsInput) -> Result<(), CommandError> {
-    if (1..=MAX_IDLE_MINUTES).contains(&input.idle_minutes) {
+    if IDLE_MINUTES.contains(&input.idle_minutes) {
         return Ok(());
     }
     Err(CommandError::validation(
         "Check the lock settings.",
-        [("idleMinutes".to_owned(), "Choose between 1 and 240 minutes.".to_owned())].into(),
+        [("idleMinutes".to_owned(), "Choose one of the listed times.".to_owned())].into(),
     ))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn a_stored_idle_duration_out_of_range_is_the_nearest_in_range() {
-        for (stored, used) in [
-            (i64::MAX, 240),
-            (241, 240),
-            (240, 240),
-            (10, 10),
-            (1, 1),
-            (0, 1),
-            (-5, 1),
-            (i64::MIN, 1),
-        ] {
-            assert_eq!(idle_minutes_in_range(stored), used, "{stored}");
-        }
-    }
 }

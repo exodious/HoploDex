@@ -79,7 +79,7 @@ impl World {
         let conn = db::open_database(&self.path(), &passphrase(), &other_machine(), false)
             .unwrap()
             .expect_ready();
-        conn.execute("UPDATE collection_settings SET idle_lock_minutes = 12", []).unwrap();
+        conn.execute("UPDATE collection_settings SET backup_keep_count = 12", []).unwrap();
         drop(conn);
     }
 

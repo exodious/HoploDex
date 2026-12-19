@@ -355,8 +355,7 @@ pub fn seed_sandbox_with(
     );
     must(
         shared.execute_batch(
-            "UPDATE collection_settings SET backups_enabled = 0, idle_lock_enabled = 0,
-                                            lock_on_screen_lock = 1,
+            "UPDATE collection_settings SET backups_enabled = 0,
                                             -- 023 FR-013: periods other than a year.
                                             value_review_months = 24,
                                             verification_review_months = 6;",
@@ -409,7 +408,7 @@ pub fn seed_sandbox_with(
     must(
         main.execute(
             "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3,
-                    backup_location = ?1, idle_lock_enabled = 1, idle_lock_minutes = 15",
+                    backup_location = ?1",
             [paths.main_backups.to_string_lossy()],
         ),
         "the main database's settings",

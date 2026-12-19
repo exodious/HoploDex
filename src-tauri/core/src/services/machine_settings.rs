@@ -14,7 +14,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{now_utc, random_hex};
 use crate::models::appearance::{Appearance, Zoom, ZoomStep};
-use crate::models::database::ChooserNotice;
+use crate::models::database::{ChooserNotice, IDLE_MINUTES, LockSettings};
 use crate::models::document_opening::DocumentOpening;
 use crate::models::troubleshooting_log::LogChoice;
 use crate::services::keyring::Keyring;
@@ -216,6 +216,17 @@ struct MachineFile {
     /// 013 FR-020: the notice has been queued on this computer.
     #[serde(default)]
     troubleshooting_log_notice_shown: bool,
+    /// 043 FR-001, FR-002: how this computer locks, for every database. Absent
+    /// until chosen, which reads as the defaults; a time that isn't one of
+    /// [`IDLE_MINUTES`] or a value that can't be read is absent too (009
+    /// research.md §15).
+    #[serde(default, deserialize_with = "lenient_lock", skip_serializing_if = "Option::is_none")]
+    lock: Option<LockSettings>,
+    /// 043 FR-013: the notice that locking moved has been queued on this
+    /// computer. A file an earlier version wrote lacks it, which is what asks
+    /// for the notice; a new file has it.
+    #[serde(default)]
+    lock_notice_shown: bool,
     /// The page's color mode and layout, which the incognito main web view
     /// can't keep (code scanning alert `plaintext-lifetime/cwe-922`). A value
     /// this version can't read reads as the defaults (009 research.md §15).
@@ -264,6 +275,18 @@ where
     }))
 }
 
+/// Reads `lock`, as absent for a value this version can't use: not an object
+/// of this shape, or a time that isn't one of the choices (043 FR-002).
+fn lenient_lock<'de, D>(deserializer: D) -> Result<Option<LockSettings>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value::<LockSettings>(value)
+        .ok()
+        .filter(|lock| IDLE_MINUTES.contains(&lock.idle_minutes)))
+}
+
 /// Reads `troubleshootingLog`, as absent for a value this version doesn't know.
 fn lenient_troubleshooting_log<'de, D>(deserializer: D) -> Result<Option<LogChoice>, D::Error>
 where
@@ -308,6 +331,8 @@ impl MachineFile {
             pdf_preview_hold: None,
             troubleshooting_log: None,
             troubleshooting_log_notice_shown: false,
+            lock: None,
+            lock_notice_shown: true,
             appearance: Appearance::default(),
             zoom: Zoom::default(),
         })
@@ -704,6 +729,31 @@ impl MachineSettings {
             }
         }
         zoom
+    }
+
+    /// How this computer locks, for every database (043 FR-001): what was
+    /// chosen here, or the defaults.
+    pub fn lock_settings(&self) -> LockSettings {
+        self.lock().lock.clone().unwrap_or_default()
+    }
+
+    /// Writes `machine.json` only when the choice changes.
+    pub fn set_lock_settings(&self, settings: LockSettings) {
+        if self.lock_settings() != settings || self.lock().lock.is_none() {
+            self.update(|file| file.lock = Some(settings));
+        }
+    }
+
+    /// Queues the notice that locking is now a setting of this computer, once:
+    /// on a computer whose file an earlier version wrote, never on a new one
+    /// (043 FR-013).
+    pub fn queue_lock_moved_notice(&self) {
+        if !self.lock().lock_notice_shown {
+            self.update(|file| {
+                file.lock_notice_shown = true;
+                file.notices.push(ChooserNotice::LockMoved);
+            });
+        }
     }
 
     /// The user's choice about the troubleshooting log, if they made one

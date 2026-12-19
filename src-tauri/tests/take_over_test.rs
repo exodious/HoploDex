@@ -191,7 +191,7 @@ fn our_own_writes_never_look_like_a_take_over() {
     world
         .session
         .write(world.session.current_id(), |conn| {
-            conn.execute("UPDATE collection_settings SET idle_lock_minutes = 30", [])
+            conn.execute("UPDATE collection_settings SET backup_keep_count = 30", [])
                 .map_err(CommandError::from_db)
         })
         .unwrap();

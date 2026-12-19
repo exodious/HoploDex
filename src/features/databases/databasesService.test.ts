@@ -22,7 +22,7 @@ const backupSettings = {
   keepCount: 5,
   location: { kind: "default" },
 } as const;
-const lockSettings = { idleEnabled: true, idleMinutes: 15, onScreenLock: true } as const;
+const lockSettings = { idleMinutes: 15, onScreenLock: true } as const;
 
 describe("databasesService", () => {
   const scope = createSessionScope(31);

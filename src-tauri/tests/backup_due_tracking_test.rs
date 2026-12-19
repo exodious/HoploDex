@@ -159,7 +159,7 @@ const STEPS: &[(&str, &str)] = &[
     ("firearms delete", "DELETE FROM firearms WHERE id = 1"),
     ("insurance_policies delete", "DELETE FROM insurance_policies WHERE id = 1"),
     ("firearm_types delete", "DELETE FROM firearm_types WHERE id = 9"),
-    ("collection_settings update", "UPDATE collection_settings SET idle_lock_minutes = 20"),
+    ("collection_settings update", "UPDATE collection_settings SET backup_keep_count = 20"),
     ("collection_settings delete", "DELETE FROM collection_settings"),
     ("collection_settings insert", "INSERT INTO collection_settings (id) VALUES (1)"),
 ];

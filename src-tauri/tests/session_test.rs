@@ -53,13 +53,13 @@ fn an_installed_database_serves_reads_and_writes_until_taken() {
     assert_eq!(session.read(session.current_id(), count_types).unwrap(), 5);
     session
         .write(session.current_id(), |conn| {
-            conn.execute("UPDATE collection_settings SET idle_lock_minutes = 30", [])
+            conn.execute("UPDATE collection_settings SET backup_keep_count = 30", [])
                 .map_err(CommandError::from_db)
         })
         .unwrap();
     let minutes: i64 = session
         .read(session.current_id(), |conn| {
-            conn.query_row("SELECT idle_lock_minutes FROM collection_settings", [], |r| r.get(0))
+            conn.query_row("SELECT backup_keep_count FROM collection_settings", [], |r| r.get(0))
                 .map_err(CommandError::from_db)
         })
         .unwrap();

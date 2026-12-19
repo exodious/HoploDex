@@ -25,7 +25,7 @@ use hoplodex_lib::db;
 use hoplodex_lib::models::database::{
     BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput, BackupSettingsSaved,
     CloseReason, Draft, DraftKind, DraftMode, ExistingBackupsChoice, IdlePauseReason,
-    LockSettingsInput, OperationKind, ReviewSettingsInput, validate_lock_settings_input,
+    LockSettingsInput, OperationKind, ReviewSettingsInput,
 };
 use hoplodex_lib::platform::WakeWatchdog;
 use hoplodex_lib::services::backups;
@@ -164,12 +164,12 @@ impl World {
         report
     }
 
-    pub(crate) fn set_lock(&self, idle_enabled: bool, idle_minutes: i64, on_screen_lock: bool) {
+    pub(crate) fn set_lock(&self, idle_minutes: i64, on_screen_lock: bool) {
         databases::update_lock_settings(
             &self.session,
             self.session.current_id(),
             &self.machine,
-            &LockSettingsInput { idle_enabled, idle_minutes, on_screen_lock },
+            &LockSettingsInput { idle_minutes, on_screen_lock },
         )
         .unwrap();
     }
@@ -443,27 +443,15 @@ fn a_jump_in_wall_time_longer_than_the_duration_locks_at_the_next_tick() {
 }
 
 #[test]
-fn with_the_idle_lock_off_it_never_locks() {
-    let world = World::new();
-    world.create();
-    world.set_lock(false, 10, false);
-
-    world.minutes(24 * 60);
-
-    assert!(!world.tick());
-    assert!(world.session.is_open());
-}
-
-#[test]
 fn saving_the_lock_settings_starts_the_idle_time_again() {
     let world = World::new();
     world.create();
 
     world.minutes(9);
-    world.set_lock(true, 10, false);
+    world.set_lock(10, false);
     world.minutes(9);
     assert!(!world.tick());
-    world.set_lock(true, 1, false);
+    world.set_lock(1, false);
     world.minutes(1);
     assert!(world.tick(), "the new duration applies at once");
 }
@@ -472,7 +460,7 @@ fn saving_the_lock_settings_starts_the_idle_time_again() {
 fn the_idle_lock_keeps_its_settings_in_the_database() {
     let world = World::new();
     world.create();
-    world.set_lock(true, 2, true);
+    world.set_lock(2, true);
     lifecycle::close_normal(
         &world.session,
         world.session.current_id(),
@@ -487,33 +475,6 @@ fn the_idle_lock_keeps_its_settings_in_the_database() {
     assert_eq!((status.settings.lock.idle_minutes, status.settings.lock.on_screen_lock), (2, true));
     world.minutes(2);
     assert!(world.tick());
-}
-
-#[test]
-fn lock_settings_allow_one_to_two_hundred_and_forty_minutes() {
-    let input = |idle_minutes| LockSettingsInput {
-        idle_enabled: true,
-        idle_minutes,
-        on_screen_lock: false,
-    };
-    for minutes in [1, 10, 240] {
-        validate_lock_settings_input(&input(minutes)).unwrap();
-    }
-    for minutes in [0, -5, 241] {
-        let refused = validate_lock_settings_input(&input(minutes)).unwrap_err();
-        assert_eq!(refused.code, "VALIDATION_ERROR");
-        assert!(refused.field_errors.unwrap().contains_key("idleMinutes"));
-    }
-    let world = World::new();
-    world.create();
-    let refused = databases::update_lock_settings(
-        &world.session,
-        world.session.current_id(),
-        &world.machine,
-        &input(0),
-    )
-    .unwrap_err();
-    assert_eq!(refused.code, "VALIDATION_ERROR");
 }
 
 // --- The review periods (023 FR-013) -----------------------------------------
@@ -636,18 +597,6 @@ fn a_sleep_makes_no_backup_and_leaves_the_changes_waiting() {
         "reason": "sleep",
         "databasePath": world.path_text(),
     })));
-}
-
-#[test]
-fn a_sleep_with_the_idle_lock_off_leaves_an_open_database_open() {
-    let world = World::new();
-    world.create();
-    world.set_lock(false, 10, false);
-
-    lifecycle::will_sleep(&world.session, &world.machine);
-
-    assert!(world.session.is_open());
-    assert_eq!(world.events.payloads("system:clear-passphrase-fields").len(), 1);
 }
 
 #[test]
@@ -845,7 +794,7 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
         let world = World::new();
         world.create();
         // The lock at screen lock and the idle lock on, so each applies.
-        world.set_lock(true, 10, true);
+        world.set_lock(10, true);
         let file = world.dir.path().join("large.csv");
         support::hostile_spreadsheets::large_valid_csv(&file, 25_000);
         let files = [ImportFile { file_path: file, format: SpreadsheetFormat::Csv }];
@@ -1271,7 +1220,7 @@ fn sleep_during_the_backup_of(close: impl FnOnce(&World)) {
     let world = Arc::new(World::new());
     world.create();
     // The idle lock off: a close under way turns immediate anyway.
-    world.set_lock(false, 10, true);
+    world.set_lock(10, true);
     world.change();
     world.grow(3 << 20);
     let ending = json!(world.session.current_id().get());
@@ -1364,17 +1313,6 @@ fn a_wake_notices_an_unseen_sleep_and_locks_with_the_idle_lock_on() {
 }
 
 #[test]
-fn a_wake_leaves_the_database_open_with_the_idle_lock_off() {
-    let world = World::new();
-    world.create();
-    world.set_lock(false, 10, false);
-
-    lifecycle::finish_on_wake(&world.session, &world.machine);
-
-    assert!(world.session.is_open());
-}
-
-#[test]
 fn the_wake_watchdog_reports_wall_time_running_ahead_of_monotonic_time() {
     let wall = SystemTime::UNIX_EPOCH + Duration::from_secs(1_790_000_000);
     let monotonic = Instant::now();
@@ -1400,7 +1338,7 @@ fn the_wake_watchdog_reports_wall_time_running_ahead_of_monotonic_time() {
 fn with_the_option_on_a_screen_lock_locks_as_a_normal_close() {
     let world = World::new();
     world.create();
-    world.set_lock(true, 10, true);
+    world.set_lock(10, true);
     world.change();
 
     lifecycle::screen_locked(&world.session, &world.machine);
@@ -1409,17 +1347,6 @@ fn with_the_option_on_a_screen_lock_locks_as_a_normal_close() {
     assert_eq!(world.closed_reasons(), vec![json!("screenLocked")]);
     let (_, changes_waiting, _) = world.closed_file();
     assert!(!changes_waiting, "a due backup was made");
-}
-
-#[test]
-fn with_the_option_off_a_screen_lock_changes_nothing() {
-    let world = World::new();
-    world.create();
-
-    lifecycle::screen_locked(&world.session, &world.machine);
-
-    assert!(world.session.is_open());
-    assert!(world.closed_reasons().is_empty());
 }
 
 #[test]
@@ -1469,12 +1396,10 @@ impl World {
         locker
     }
 
-    /// "Mine" with the lock settings `backup`, closed with a backup made of
-    /// it, then opened again with the settings `open`, each as
-    /// `(idle_enabled, on_screen_lock)`. Returns the backup's path.
-    pub(crate) fn backed_up_with(&self, backup: (bool, bool), open: (bool, bool)) -> String {
+    /// "Mine" with a change, closed with a backup made of it, then opened
+    /// again with a change of its own. Returns the backup's path.
+    pub(crate) fn backed_up(&self) -> String {
         self.create();
-        self.set_lock(backup.0, 10, backup.1);
         self.change();
         lifecycle::close_normal(
             &self.session,
@@ -1486,7 +1411,6 @@ impl World {
         // The backup before restoring is named for its own minute.
         self.minutes(60);
         self.open();
-        self.set_lock(open.0, 10, open.1);
         self.change();
         backups::list(&self.backup_folder(), &self.database_id()).unwrap().remove(0).path
     }
@@ -1540,44 +1464,12 @@ pub(crate) fn restore_open(world: &World, backup: &str) -> Result<(), CommandErr
     .map(|_| ())
 }
 
-/// A screen lock during a restore over the open database, while the restore
-/// holds it: the restored database is locked once reopened if "lock when the
-/// screen locks" is on in it or in the database it replaced, which was open
-/// when the screen locked, and the page leaves the session it showed.
-/// Before, the lock waited for the session and then found another one open.
-#[test]
-fn a_screen_lock_during_a_restore_locks_the_restored_database_if_either_setting_is_on() {
-    for (in_backup, in_ended) in [(true, false), (false, true), (false, false)] {
-        let lock_on = in_backup || in_ended;
-        let label = format!("in the backup {in_backup}, in the database it replaced {in_ended}");
-        let world = Arc::new(World::new());
-        let backup = world.backed_up_with((false, in_backup), (false, in_ended));
-        let ended = json!(world.session.current_id().get());
-        let locker = world.lock_at("restore:progress", replacing, screen_lock());
-
-        let restored = restore_open(&world, &backup);
-        join(&world, &locker);
-        world.events.on_event(|_, _| {});
-
-        if lock_on {
-            world.assert_locked_at_once(restored, "screenLocked", &label);
-            assert!(world.session_ids_of("session:closed").contains(&ended), "{label}");
-            world.open();
-            assert_eq!(world.firearm_count(), 1, "{label}: the restore stands");
-        } else {
-            restored.unwrap_or_else(|err| panic!("{label}: {err:?}"));
-            assert!(world.session.is_open(), "{label}");
-            assert_eq!(world.firearm_count(), 1, "{label}");
-        }
-    }
-}
-
 /// "Lock now" during a restore over the open database locks the restored
 /// one, whatever its settings.
 #[test]
 fn lock_now_during_a_restore_locks_the_restored_database() {
     let world = Arc::new(World::new());
-    let backup = world.backed_up_with((false, false), (false, false));
+    let backup = world.backed_up();
     let id = world.session.current_id();
     let lock_now: LockEvent = Arc::new(move |session: &Session, machine: &MachineSettings| {
         databases::lock_database(session, id, machine, None).ok();
@@ -1591,21 +1483,6 @@ fn lock_now_during_a_restore_locks_the_restored_database() {
     world.assert_locked_at_once(restored, "lockedByUser", "lock now");
 }
 
-/// A sleep during a restore over the open database, whose own idle lock is
-/// off but the backup's is on: the restored database is locked at once.
-#[test]
-fn a_sleep_during_a_restore_locks_the_restored_database_by_its_own_idle_lock() {
-    let world = Arc::new(World::new());
-    let backup = world.backed_up_with((true, false), (false, true));
-    let locker = world.lock_at("restore:progress", replacing, sleep());
-
-    let restored = restore_open(&world, &backup);
-    join(&world, &locker);
-    world.events.on_event(|_, _| {});
-
-    world.assert_locked_at_once(restored, "sleep", "sleep");
-}
-
 /// A screen lock or a sleep while a database that doesn't open is restored,
 /// with nothing open: the restored database is locked once it opens, by its
 /// own settings.
@@ -1614,7 +1491,7 @@ fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database
     for (lock, reason) in [(screen_lock(), "screenLocked"), (sleep(), "sleep")] {
         let world = Arc::new(World::new());
         world.create();
-        world.set_lock(reason == "sleep", 10, reason == "screenLocked");
+        world.set_lock(10, true);
         world.change();
         lifecycle::close_normal(
             &world.session,
@@ -1640,44 +1517,6 @@ fn a_screen_lock_or_a_sleep_during_a_damaged_restore_locks_the_restored_database
         world.events.on_event(|_, _| {});
 
         world.assert_locked_at_once(restored.map(|_| ()), reason, reason);
-    }
-}
-
-/// A screen lock while a database is opened, here as another closes for the
-/// switch, before the key is derived: the database is locked once it opens
-/// if its own "lock when the screen locks" is on.
-#[test]
-fn a_screen_lock_during_an_open_locks_the_database_by_its_own_setting() {
-    for lock_on in [true, false] {
-        let label = format!("setting {}", if lock_on { "on" } else { "off" });
-        let world = Arc::new(World::new());
-        world.create();
-        world.set_lock(false, 10, lock_on);
-        lifecycle::close_normal(
-            &world.session,
-            world.session.current_id(),
-            &world.machine,
-            CloseReason::Closed,
-        )
-        .unwrap();
-        let other = world.dir.path().join("Other.hoplodex");
-        lifecycle::create(&world.session, &world.machine, &other, &passphrase()).unwrap();
-        let locker = world.lock_at(
-            "session:closing",
-            |payload| payload["reason"] == "switched",
-            screen_lock(),
-        );
-
-        let opened = world.open_with(TEST_PASSPHRASE);
-        join(&world, &locker);
-        world.events.on_event(|_, _| {});
-
-        if lock_on {
-            world.assert_locked_at_once(opened, "screenLocked", &label);
-        } else {
-            opened.unwrap_or_else(|err| panic!("{label}: {err:?}"));
-            assert!(world.session.is_open(), "{label}");
-        }
     }
 }
 
@@ -1759,7 +1598,7 @@ impl OpenPreview {
 
 impl World {
     /// Opens a PDF or a TIFF preview on a document of a new firearm.
-    pub(crate) fn show(&self, preview_env: &TestPreview, kind: Shown) -> OpenPreview {
+    fn show(&self, preview_env: &TestPreview, kind: Shown) -> OpenPreview {
         let firearm = self.change();
         let (name, bytes) = match kind {
             Shown::Pdf => ("receipt.pdf", document_fixture("three-pages.pdf")),
@@ -1847,7 +1686,7 @@ fn a_preview_ends_with_every_way_the_collection_goes(kind: Shown) {
             let world = World::new();
             world.create();
             // The idle lock and the lock at screen lock on, so each applies.
-            world.set_lock(true, 10, true);
+            world.set_lock(10, true);
             let preview_env = TestPreview::new();
             let shown = world.show(&preview_env, kind);
             let database = world.database_id();

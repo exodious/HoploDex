@@ -136,9 +136,6 @@ impl IdleClock {
             state.last_input = Some(now);
             return false;
         }
-        if !settings.idle_enabled {
-            return false;
-        }
         let last_input = *state.last_input.get_or_insert(now);
         now - last_input >= SignedDuration::from_secs(settings.idle_minutes * self.minute_seconds)
     }
@@ -164,7 +161,7 @@ mod tests {
     }
 
     fn settings(idle_minutes: i64) -> LockSettings {
-        LockSettings { idle_enabled: true, idle_minutes, on_screen_lock: false }
+        LockSettings { idle_minutes, on_screen_lock: false }
     }
 
     #[test]

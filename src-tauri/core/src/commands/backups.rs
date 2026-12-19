@@ -619,7 +619,6 @@ pub mod ops {
         }
         let database_id = open.database_id.clone();
         let ended_session = open.session_id;
-        let ended_locks = open.lock_settings.clone();
         // Its file is about to be replaced, so nothing more is written to it.
         drop(slot.take());
         session.clear_opened_documents();
@@ -655,15 +654,12 @@ pub mod ops {
         // A saved passphrase now opens it only if it is the backup's.
         refresh_saved(machine, &path, &reopened.database_id, passphrase);
         let status = status(&reopened, machine, reach);
-        // The backup's lock settings come with it.
         session.reinstalled(&reopened);
         let reopened_session = reopened.session_id;
         *slot = Some(reopened);
         drop(slot);
         drop(operation);
-        if let Err(err) =
-            lifecycle::honor_locks(session, machine, locks, reopened_session, Some(&ended_locks))
-        {
+        if let Err(err) = lifecycle::honor_locks(session, machine, locks, reopened_session) {
             // The page still shows the session the restore ended, which no
             // close announced: it goes to the chooser, with the lock's notice.
             events.emit(
@@ -831,7 +827,7 @@ pub mod ops {
         let reopened_session = reopened.session_id;
         session.install(reopened);
         drop(operation);
-        lifecycle::honor_locks(session, machine, locks, reopened_session, None)?;
+        lifecycle::honor_locks(session, machine, locks, reopened_session)?;
         crate::commands::databases::ops::database_status(session, machine)
     }
 

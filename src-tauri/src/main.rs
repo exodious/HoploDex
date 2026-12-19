@@ -461,6 +461,8 @@ fn main() {
             if log_decided.notice {
                 machine.queue_troubleshooting_log_notice();
             }
+            // Locking is now this computer's setting, once (043 FR-013).
+            machine.queue_lock_moved_notice();
             // A backup a crash or forced quit cut short (003 research.md §7).
             backups::sweep_unfinished(&machine);
             // Copies of older backups a killed run left, read for a restore

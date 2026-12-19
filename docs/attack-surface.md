@@ -159,6 +159,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (a color mode and the collection's layout) and the slideshow's two options (030:
     a time of 5, 8, 15 or 30 seconds, and a boolean), write nothing but those to `machine.json`, and touch no database?
     What the page reads back is only what Rust hands it at start (`window.__HOPLODEX_APPEARANCE__`, `main.rs`).
+  - Does `update_lock_settings` (043, scoped) take only an idle time, one of `IDLE_MINUTES` (1, 2, 5, 10, 15, 30),
+    and a boolean, refuse any other time with a field error, write only `lock` to `machine.json`, and not write the database?
+    Can a `machine.json` that holds anything else for `lock` make the idle lock never lock (it reads as absent, so the defaults apply)?
   - Does `zoom` (033, unscoped) take only `in`, `out` or `reset`, set only the `main` web view's zoom,
     and only to one of `Zoom::STEPS` (100% to 200%), write nothing but `zoom` to `machine.json`, and touch no database?
   - Does `list_photo_refs` (030, scoped) return only each photo's id and owner, reading no image, name or other column?
@@ -1084,8 +1087,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     create every index and trigger again (the document-names index's among them),
     and run only inside the runner's transaction, after the backup in the older layout?
   - Can the page put in `machine.json` (recent paths, `backupLocations`, `madeBackups`, `pdfPreviewHold`,
-    the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`) only what its commands admit
-    (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick)?
+    the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`, the lock settings `lock`
+    and `lockNoticeShown`) only what its commands admit
+    (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick,
+    `update_lock_settings`' six times and a boolean)?
+    Does the migration `0016_remove_lock_settings` drop only the three lock columns, inside the runner's transaction,
+    after the backup in the older layout?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,
     rotate no backup and use no folder the user didn't choose?
 - **Accepted** ([009 research.md §19](../specs/009-upgrade-readiness/research.md)): an `fsync`-ignoring filesystem;

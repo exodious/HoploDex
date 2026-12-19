@@ -166,7 +166,7 @@ describe("DatabaseGuide with a database open", () => {
         keepCount: 10,
         location: { kind: "custom", path: "/mnt/usb/HoploDex backups", available: false },
       },
-      lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: true },
+      lock: { idleMinutes: 10, onScreenLock: true },
       review: { valueMonths: 12, verificationMonths: 12 },
     },
   } as DatabaseStatus;
@@ -230,11 +230,7 @@ describe("DatabaseGuide with a database open", () => {
   it("shows each lock setting the same way", () => {
     renderOpen();
 
-    expect(rows("Locking")).toEqual([
-      "After 10 minutes (default)",
-      "On (default)",
-      "On (default: off)",
-    ]);
+    expect(rows("Locking")).toEqual(["After 10 minutes (default)", "On (default)", "On (default)"]);
   });
 
   it("shows no settings with no database open", () => {

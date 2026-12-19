@@ -81,7 +81,12 @@ attachment storage, secure delete,
   saved choice and that its notice was queued: 013 data-model.md, the page's
   color mode, layout and slideshow options, `appearance`, since the incognito
   main web view keeps no storage, the main window's zoom, `zoom`, apart from
-  `appearance` so only the `zoom` command's steps can set it (033), and `backupLocations`, every backup location
+  `appearance` so only the `zoom` command's steps can set it (033), `lock`, this
+  computer's lock settings (043: `idleMinutes`, one of `models::database::IDLE_MINUTES`,
+  and `onScreenLock`; read leniently, so a value that isn't one of those reads as
+  absent and the defaults, 10 minutes and the screen lock on, apply; set only by
+  `update_lock_settings`), `lockNoticeShown` (the one-time notice that locking moved
+  here, `ChooserNotice::LockMoved`), and `backupLocations`, every backup location
   the user chose here for each database id: `backup_location` gives a database's stored location
   as this computer uses it, `default` unless it is one recorded, so a
   location a file arrives with is never used until it is chosen here, while
@@ -222,7 +227,10 @@ record (023 research.md §3). 036 adds `restore_value_date`, `confirm_value`'s
 Undo: it puts one record's `value_updated_on` back to a day (checked as a
 form's date is) or to none, and refuses a day when the record has no
 estimated value. `commands/databases.rs`'s
-`update_review_settings` saves the periods.
+`update_review_settings` saves the periods. `update_lock_settings` saves this
+computer's lock settings to `machine.json` only (043): the database is not written,
+so no backup becomes due; the `collection_settings` lock columns are gone (migration
+`0016_remove_lock_settings`).
 
 For 029, a record's place is its `storage_location_id` (`storage_locations`
 holds each place's name and notes; `models/storage_location.rs` has the name

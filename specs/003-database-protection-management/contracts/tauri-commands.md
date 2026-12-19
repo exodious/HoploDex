@@ -345,6 +345,8 @@ _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417
 - **Progress** (`move`): `backups_move:progress` `{ processed; total; showNow }` in bytes, copying and reading back each counted (research §22); `showNow` as for `backup:progress`. The first event, with the total, is sent within 100 ms, once the checks have passed. A same-drive move reports each file's bytes as it is linked.
 
 ### `update_lock_settings`
+
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): the command saves this computer's settings (`idleMinutes`, one of 1, 2, 5, 10, 15, 30, and `onScreenLock`) to `machine.json`; `idleEnabled` is gone._
 - **Input**: `{ idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean }`
 - **Output**: `CollectionSettings` · **Errors**: `VALIDATION_ERROR`
 - A collection change (FR-025, FR-034). Takes effect at once: the idle clock restarts.

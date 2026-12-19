@@ -1193,9 +1193,9 @@ for (const theme of ["Light", "Dark"] as const) {
     });
 
     // #34, #35: the settings' backup fields disable with automatic backups,
-    // the idle duration with the idle lock, and the passphrase choice waits
-    // for Save with its state line.
-    it("database settings with backups off, the idle lock off and Remember staged", async () => {
+    // and the passphrase choice waits for Save with its state line; 043: the
+    // locking choices, which belong to this computer and save as chosen.
+    it("database settings with backups off, Locking and Remember staged", async () => {
       await chooseMenuItem("button.hd-db-menu", "Database settings…");
       await $('[role="dialog"]').waitForExist();
 
@@ -1203,9 +1203,12 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`80-settings-backups-off-${suffix}`, { fullPage: true });
       await toggle("Make automatic backups");
 
-      await toggle("Lock after a period without use");
-      await shot(`81-settings-idle-lock-off-${suffix}`, { fullPage: true });
-      await toggle("Lock after a period without use");
+      await browser.execute(() =>
+        [...document.querySelectorAll('[role="dialog"] legend')]
+          .find((l) => l.textContent?.trim() === "Locking")
+          ?.scrollIntoView({ block: "center" }),
+      );
+      await shot(`81-settings-locking-${suffix}`, { fullPage: true });
 
       await toggle("Remember the passphrase on this computer");
       // The staged hint can sit below the dialog body's own scroll fold, so

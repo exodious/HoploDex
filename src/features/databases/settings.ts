@@ -1,15 +1,15 @@
 import { outOfReachText } from "./outOfReach";
 import type { BackupLocation, CollectionSettings } from "./types";
 
-/** A new database's backup and lock settings, as the `collection_settings`
- * defaults in src-tauri/core/src/db/migrations/0001_initial.sql give them
- * (003 FR-024, FR-026, FR-034, FR-038). */
+/** A new database's backup settings, as the `collection_settings` defaults in
+ * src-tauri/core/src/db/migrations/0001_initial.sql give them (003 FR-024, FR-026), and a
+ * computer's lock settings before it chooses, as `LockSettings::default` in
+ * src-tauri/core/src/models/database.rs gives them (043 FR-002). */
 export const DEFAULT_SETTINGS = {
   backupsEnabled: true,
   keepCount: 5,
-  idleEnabled: true,
   idleMinutes: 10,
-  onScreenLock: false,
+  onScreenLock: true,
 } as const;
 
 /** "1 minute", "15 minutes", "2 hours". */
@@ -69,24 +69,20 @@ export function backupRows(backups: CollectionSettings["backups"]): SettingRow[]
   ];
 }
 
-/** The lock settings of an open database, beside their defaults. */
+/** This computer's lock settings, beside their defaults. */
 export function lockRows(
   lock: CollectionSettings["lock"],
   screenLockSupported: boolean,
 ): SettingRow[] {
-  const idle = (enabled: boolean, minutes: number) =>
-    enabled ? `After ${minutesLabel(minutes)}` : "Off";
+  const idle = (minutes: number) => `After ${minutesLabel(minutes)}`;
   return [
     {
       label: "Lock when not in use",
-      value: idle(lock.idleEnabled, lock.idleMinutes),
-      defaultValue: idle(DEFAULT_SETTINGS.idleEnabled, DEFAULT_SETTINGS.idleMinutes),
+      value: idle(lock.idleMinutes),
+      defaultValue: idle(DEFAULT_SETTINGS.idleMinutes),
     },
-    {
-      label: "Lock at sleep",
-      value: onOff(lock.idleEnabled),
-      defaultValue: onOff(DEFAULT_SETTINGS.idleEnabled),
-    },
+    // Always on (043 FR-005), so it is never different from its default.
+    { label: "Lock at sleep", value: onOff(true), defaultValue: onOff(true) },
     {
       label: "Lock when the screen locks",
       value: onOff(screenLockSupported && lock.onScreenLock),

@@ -22,12 +22,12 @@ use crate::import_db_sources_test::{OTHER_PASSPHRASE, Other, open_typed, other_p
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::restore_sources_test::World;
 
-fn set_locks(world: &World, idle: bool, screen: bool) {
+fn set_locks(world: &World, screen: bool) {
     databases::update_lock_settings(
         &world.session,
         world.id(),
         &world.machine,
-        &LockSettingsInput { idle_enabled: idle, idle_minutes: 5, on_screen_lock: screen },
+        &LockSettingsInput { idle_minutes: 5, on_screen_lock: screen },
     )
     .unwrap();
 }
@@ -104,12 +104,12 @@ fn an_immediate_close_leaves_no_source_open() {
     assert!(!world.session.is_open());
 }
 
-// 032 FR-016: a screen lock and a sleep close the sources even where the
-// database's setting keeps it open, and say so.
+// 032 FR-016: a screen lock and a sleep close the sources, and say so, a screen
+// lock even where this computer's choice keeps the database open.
 #[test]
 fn a_screen_lock_and_a_sleep_close_the_sources_even_when_the_database_stays_open() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     with_two_open(&world);
 
     lifecycle::screen_locked(&world.session, &world.machine);
@@ -118,8 +118,7 @@ fn a_screen_lock_and_a_sleep_close_the_sources_even_when_the_database_stays_open
 
     with_two_open(&world);
     lifecycle::will_sleep(&world.session, &world.machine);
-    assert!(world.session.is_open());
-    assert_eq!(world.source_count(), 0);
+    assert!(!world.session.is_open(), "a sleep locks the database");
     assert_eq!(closed_events(&world), ["screen-lock", "sleep"]);
     assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(10)));
 }
@@ -129,7 +128,7 @@ fn a_screen_lock_and_a_sleep_close_the_sources_even_when_the_database_stays_open
 #[test]
 fn a_screen_lock_while_asking_installs_nothing() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     let other = Other::empty(&world, "Asking");
     let script = Scripted::silent();
     let asking = {
@@ -170,7 +169,7 @@ fn a_screen_lock_while_asking_installs_nothing() {
 #[test]
 fn a_lock_before_the_open_registers_stops_it() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     let other = Other::empty(&world, "Racing");
     let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
     let (session, machine) = (world.session.clone(), Arc::clone(&world.machine));
@@ -248,19 +247,18 @@ fn a_lock_stops_a_running_check() {
     let screen: fn(&World) = |world| lifecycle::screen_locked(&world.session, &world.machine);
     let sleep: fn(&World) = |world| lifecycle::will_sleep(&world.session, &world.machine);
     let shutdown: fn(&World) = |world| lifecycle::will_shut_down(&world.session, &world.machine);
-    // Name, idle lock on, lock on screen lock, the event, whether it closes the database.
-    let cases: [Case; 7] = [
+    // Name, unused, lock on screen lock, the event, whether it closes the database.
+    let cases: [Case; 6] = [
         ("lock now", true, true, manual, true),
         ("idle lock", true, true, idle, true),
         ("screen lock", true, true, screen, true),
         ("screen lock, staying open", true, false, screen, false),
         ("sleep", true, true, sleep, true),
-        ("sleep, staying open", false, false, sleep, false),
         ("shutdown", true, true, shutdown, true),
     ];
-    for (name, idle_on, screen_on, lock, closes) in cases {
+    for (name, _, screen_on, lock, closes) in cases {
         let world = World::new();
-        set_locks(&world, idle_on, screen_on);
+        set_locks(&world, screen_on);
 
         let err = lock_during_a_check(&world, lock).expect_err(name);
 
@@ -289,7 +287,7 @@ fn a_lock_stops_a_running_check() {
 #[test]
 fn a_sleep_stops_a_check_part_way() {
     let world = World::new();
-    set_locks(&world, true, true);
+    set_locks(&world, true);
     // Enough that the check takes well over a second, many times the wait below.
     let other = Other::make(&world, "Big", &other_passphrase(), |conn| {
         for n in 0..1500 {

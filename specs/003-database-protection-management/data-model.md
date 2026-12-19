@@ -33,6 +33,8 @@ Exactly one row. Created with defaults when the database is created.
 | `idle_lock_minutes` | INTEGER | 10 | `CHECK BETWEEN 1 AND 240` | FR-034 |
 | `lock_on_screen_lock` | INTEGER | 0 | `CHECK IN (0,1)` | FR-038 |
 
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): the three lock columns are removed by migration `0016_remove_lock_settings`; the lock settings are in `machine.json`._
+
 Changing any of these is a collection change (FR-025 lists backup and lock
 settings), so the table carries the change-tracking triggers below.
 

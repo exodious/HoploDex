@@ -88,9 +88,11 @@ database, and `cancel_upgrade` drops the slot or stops that backup.
 (`lock_generation`, raised by `lock_database`, `screen_locked`, `will_sleep` and
 `finish_on_wake` even with nothing open). An open, create or restore reads it
 before it derives a key, and once it has installed the database
-`lifecycle::honor_locks` locks it if one came that its own settings, or for a
-restore over the open database the replaced one's, say would have locked it, so
-a lock that found nothing yet to lock isn't lost (code scanning alerts 98, 99).
+`lifecycle::honor_locks` locks it if one came that this computer's lock settings
+(043: `machine.json`, read by `lifecycle::prepare` into the `OpenDatabase`) say
+would have locked it, so a lock that found nothing yet to lock isn't lost (code
+scanning alerts 98, 99). A sleep always locks; the idle time and the screen lock
+are the computer's, the same for every database.
 An open saves or refreshes the passphrase before that, as on success.
 
 `session/grants.rs` holds what the user handed the app outside the page, each

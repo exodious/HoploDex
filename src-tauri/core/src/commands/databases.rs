@@ -904,7 +904,8 @@ pub mod ops {
         })
     }
 
-    /// The backup and lock settings kept in the database, with the backup
+    /// The backup, review and photo settings kept in the database and this computer's
+    /// lock settings (043), with the backup
     /// folder resolved on this computer: a custom one only if it was chosen
     /// here (code scanning alert
     /// paths/cwe-73/src-tauri/src/services/backups.rs#resolve_folder). A backup
@@ -918,9 +919,8 @@ pub mod ops {
         let database_path = open.path.as_path();
         open.conn
             .query_row(
-                "SELECT backups_enabled, backup_keep_count, backup_location, idle_lock_enabled,
-                    idle_lock_minutes, lock_on_screen_lock, value_review_months,
-                    verification_review_months, photo_size, photo_details
+                "SELECT backups_enabled, backup_keep_count, backup_location,
+                    value_review_months, verification_review_months, photo_size, photo_details
              FROM collection_settings",
                 [],
                 |row| {
@@ -947,18 +947,12 @@ pub mod ops {
                                 chosen_elsewhere: location != stored,
                             },
                         },
-                        lock: LockSettings {
-                            idle_enabled: row.get(3)?,
-                            idle_minutes: crate::models::database::idle_minutes_in_range(
-                                row.get(4)?,
-                            ),
-                            on_screen_lock: row.get(5)?,
-                        },
+                        lock: machine.lock_settings(),
                         review: ReviewPeriods {
-                            value_months: row.get(6)?,
-                            verification_months: row.get(7)?,
+                            value_months: row.get(3)?,
+                            verification_months: row.get(4)?,
                         },
-                        photos: PhotoSettings::from_stored(row.get(8)?, row.get(9)?),
+                        photos: PhotoSettings::from_stored(row.get(5)?, row.get(6)?),
                     })
                 },
             )
@@ -1294,8 +1288,10 @@ pub mod ops {
         }
     }
 
-    /// Saves the lock settings (003 FR-034, FR-038), a change to the collection
-    /// (003 FR-025). They take effect at once: the idle time starts again.
+    /// Saves this computer's lock settings (003 FR-034, FR-038; 043 FR-010,
+    /// FR-011). They are not the collection's, so nothing is written to the
+    /// database and no backup becomes due. They take effect at once: the idle
+    /// time starts again.
     pub fn update_lock_settings(
         session: &Session,
         id: SessionId,
@@ -1303,21 +1299,12 @@ pub mod ops {
         input: &LockSettingsInput,
     ) -> Result<CollectionSettings, CommandError> {
         validate_lock_settings_input(input)?;
-        session.write(id, |conn| {
-            conn.execute(
-                "UPDATE collection_settings
-                 SET idle_lock_enabled = ?1, idle_lock_minutes = ?2, lock_on_screen_lock = ?3",
-                rusqlite::params![input.idle_enabled, input.idle_minutes, input.on_screen_lock],
-            )
-            .map(|_| ())
-            .map_err(CommandError::from_db)
-        })?;
-        let settings = LockSettings {
-            idle_enabled: input.idle_enabled,
-            idle_minutes: input.idle_minutes,
-            on_screen_lock: input.on_screen_lock,
-        };
+        let settings =
+            LockSettings { idle_minutes: input.idle_minutes, on_screen_lock: input.on_screen_lock };
+        // Refused with `DATABASE_CLOSED` for a session that isn't the open one,
+        // before anything is stored.
         session.inspect_mut(id, |open| {
+            machine.set_lock_settings(settings.clone());
             open.lock_settings = settings.clone();
             Ok(())
         })?;

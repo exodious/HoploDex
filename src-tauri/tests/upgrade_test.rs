@@ -36,7 +36,7 @@ use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::db::{self, cipher};
 use hoplodex_lib::models::database::{
     BackupLocationInput, BackupOutcome, BackupSettingsInput, CloseOutcome, CloseReason,
-    DatabaseStatus, Draft, DraftKind, DraftMode, NoteKind,
+    DatabaseStatus, Draft, DraftKind, DraftMode, LockSettings, NoteKind,
 };
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -2218,18 +2218,17 @@ fn a_sleep_or_shutdown_during_the_upgrade_lets_it_finish_and_leaves_it_closed() 
 /// connection dropped, the command ended with `OPERATION_STOPPED`. With it off
 /// the database opens with the upgraded note.
 #[test]
-fn a_screen_lock_during_the_upgrade_leaves_it_closed_only_when_the_setting_is_on() {
+fn a_screen_lock_during_the_upgrade_leaves_it_closed_only_when_this_computer_locks_at_a_screen_lock()
+ {
     for phase in ["backingUp", "upgrading"] {
         for lock_on in [true, false] {
             let label = format!("{phase}, setting {}", if lock_on { "on" } else { "off" });
             let world = World::new();
             // A multi-chunk file, for the lock to come between chunks.
             world.older_database(Older { extra_bytes: 3 << 20, ..Older::default() });
-            raw_exec(
-                &world.path(),
-                "UPDATE collection_settings SET lock_on_screen_lock = ?1",
-                rusqlite::params![lock_on],
-            );
+            world
+                .machine
+                .set_lock_settings(LockSettings { idle_minutes: 10, on_screen_lock: lock_on });
             let _scope = world.steps(&[STEP_A]);
             let id = world.waiting();
             let (session, machine) = (world.session.clone(), world.machine.clone());
@@ -2284,11 +2283,7 @@ fn a_screen_lock_between_the_check_and_the_install_still_locks_the_database() {
         let label = format!("setting {}", if lock_on { "on" } else { "off" });
         let world = World::new();
         world.older_database(Older::default());
-        raw_exec(
-            &world.path(),
-            "UPDATE collection_settings SET lock_on_screen_lock = ?1",
-            rusqlite::params![lock_on],
-        );
+        world.machine.set_lock_settings(LockSettings { idle_minutes: 10, on_screen_lock: lock_on });
         let (session, machine) = (world.session.clone(), world.machine.clone());
         let _scope = world
             .steps(&[STEP_A])

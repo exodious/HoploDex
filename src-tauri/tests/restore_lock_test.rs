@@ -16,12 +16,12 @@ use support::TEST_PASSPHRASE;
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::restore_sources_test::World;
 
-fn set_locks(world: &World, idle: bool, screen: bool) {
+fn set_locks(world: &World, screen: bool) {
     databases::update_lock_settings(
         &world.session,
         world.id(),
         &world.machine,
-        &LockSettingsInput { idle_enabled: idle, idle_minutes: 5, on_screen_lock: screen },
+        &LockSettingsInput { idle_minutes: 5, on_screen_lock: screen },
     )
     .unwrap();
 }
@@ -30,6 +30,20 @@ fn with_two_open(world: &World) {
     world.open_typed(&world.backup(1));
     world.open_typed(&world.backup(2));
     assert_eq!(world.source_count(), 2);
+}
+
+/// Opens the database again after a sleep locked it (043 FR-005).
+fn reopen(world: &World) {
+    if !world.session.is_open() {
+        lifecycle::open(
+            &world.session,
+            &world.machine,
+            &world.path(),
+            &support::passphrase(),
+            false,
+        )
+        .unwrap();
+    }
 }
 
 fn closed_events(world: &World) -> Vec<String> {
@@ -95,7 +109,7 @@ fn an_immediate_close_leaves_no_backup_open() {
 #[test]
 fn a_screen_lock_closes_the_backups_even_when_the_database_stays_open() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     with_two_open(&world);
 
     lifecycle::screen_locked(&world.session, &world.machine);
@@ -105,32 +119,28 @@ fn a_screen_lock_closes_the_backups_even_when_the_database_stays_open() {
     assert_eq!(closed_events(&world), ["screen-lock"]);
 }
 
-// 031 FR-029: a sleep the same, with the idle lock off.
+// 031 FR-029, 043 FR-005: a sleep the same: nothing stops the lock at sleep.
 #[test]
-fn a_sleep_closes_the_backups_even_when_the_database_stays_open() {
+fn a_sleep_closes_the_backups_and_locks_the_database() {
     let world = World::new();
-    set_locks(&world, false, false);
     with_two_open(&world);
 
     lifecycle::will_sleep(&world.session, &world.machine);
 
-    assert!(world.session.is_open());
-    assert_eq!(world.source_count(), 0);
+    assert!(!world.session.is_open());
     assert_eq!(closed_events(&world), ["sleep"]);
 }
 
-// 031 FR-029: a sleep first noticed on waking closes them too, where the
-// database stays open.
+// 031 FR-029: a sleep first noticed on waking closes them too, and locks.
 #[test]
 fn a_sleep_noticed_on_waking_closes_the_backups_too() {
     let world = World::new();
-    set_locks(&world, false, false);
     with_two_open(&world);
 
     lifecycle::finish_on_wake(&world.session, &world.machine);
 
-    assert!(world.session.is_open());
-    assert_eq!(world.source_count(), 0);
+    assert!(!world.session.is_open());
+    assert_eq!(closed_events(&world), ["sleep"]);
 }
 
 // 031 FR-029: the threads that drop the closed backups are waited for, so no
@@ -140,25 +150,29 @@ fn a_sleep_noticed_on_waking_closes_the_backups_too() {
 #[test]
 fn the_threads_dropping_closed_backups_are_waited_for() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     for round in 0..30 {
         for close in [
             |w: &World| lifecycle::screen_locked(&w.session, &w.machine),
             |w: &World| lifecycle::will_sleep(&w.session, &w.machine),
             |w: &World| lifecycle::finish_on_wake(&w.session, &w.machine),
         ] {
+            reopen(&world);
             with_two_open(&world);
             close(&world);
             assert!(
                 world.session.wait_restore_drops(std::time::Duration::from_secs(10)),
                 "{round}"
             );
-            assert_eq!(world.source_count(), 0);
+            if world.session.is_open() {
+                assert_eq!(world.source_count(), 0);
+            }
             assert_eq!(std::fs::read_dir(world.scratch.path()).unwrap().count(), 0);
         }
     }
     // A sixth backup closes the least recently used one, off the thread that
     // opened it: that drop is waited for too.
+    reopen(&world);
     for age in 1..=6 {
         world.open_typed(&world.backup(age));
     }
@@ -173,7 +187,7 @@ fn the_threads_dropping_closed_backups_are_waited_for() {
 #[test]
 fn a_screen_lock_while_asking_installs_nothing() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     let backup = world.backup(1);
     let script = Scripted::silent();
     let asking = {
@@ -215,7 +229,7 @@ fn a_screen_lock_while_asking_installs_nothing() {
 #[test]
 fn a_lock_before_the_open_registers_stops_it() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     let backup = world.backup(1);
     let script = Scripted::answering([Some((TEST_PASSPHRASE, None))]);
     let (session, machine) = (world.session.clone(), Arc::clone(&world.machine));
@@ -270,7 +284,7 @@ fn a_lock_and_a_close_stop_a_backup_still_being_opened() {
 #[test]
 fn a_screen_lock_and_a_sleep_stop_a_backup_still_being_opened() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
 
     let opening = opening_in_flight(&world);
     lifecycle::screen_locked(&world.session, &world.machine);
@@ -279,7 +293,7 @@ fn a_screen_lock_and_a_sleep_stop_a_backup_still_being_opened() {
     let opening = opening_in_flight(&world);
     lifecycle::will_sleep(&world.session, &world.machine);
     assert!(opening.join().unwrap(), "a sleep didn't stop it");
-    assert!(world.session.is_open());
+    assert!(!world.session.is_open(), "a sleep locks the database");
 }
 
 // 031 FR-029: only the opening of a backup is stopped by it; another
@@ -287,7 +301,7 @@ fn a_screen_lock_and_a_sleep_stop_a_backup_still_being_opened() {
 #[test]
 fn a_screen_lock_leaves_another_operation_running() {
     let world = World::new();
-    set_locks(&world, false, false);
+    set_locks(&world, false);
     let operation = world.session.operations().begin(OperationKind::Backup, None).unwrap();
 
     lifecycle::screen_locked(&world.session, &world.machine);

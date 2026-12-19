@@ -43,7 +43,7 @@ const DEFAULT_BACKUPS = `${FOLDER}/HoploDex backups`;
 function settings(location: CollectionSettings["backups"]["location"]): CollectionSettings {
   return {
     backups: { enabled: true, keepCount: 5, location },
-    lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+    lock: { idleMinutes: 10, onScreenLock: false },
     review: { valueMonths: 12, verificationMonths: 12 },
     photos: { size: "full", details: "keep" },
   };
@@ -527,13 +527,6 @@ describe("DatabaseSettingsDialog: Save waits for a change (issue #34)", () => {
     await user.clear(keep);
     await user.type(keep, "5");
     expect(save()).toHaveAttribute("aria-disabled", "true");
-
-    await user.click(screen.getByRole("combobox", { name: "After" }));
-    await user.click(screen.getByRole("option", { name: "30 minutes" }));
-    expect(save()).not.toHaveAttribute("aria-disabled");
-    await user.click(screen.getByRole("combobox", { name: "After" }));
-    await user.click(screen.getByRole("option", { name: "10 minutes" }));
-    expect(save()).toHaveAttribute("aria-disabled", "true");
   });
 
   it("notices a changed location", async () => {
@@ -905,85 +898,19 @@ describe("DatabaseSettingsDialog: Locking (003 contracts/ui-databases.md §7, FR
     return props;
   }
 
-  it("comes after Backups and before Documents and This computer", async () => {
+  it("comes after Documents, in the group of this computer's settings (043 FR-009)", async () => {
     await renderSettled();
 
     const sections = screen.getAllByRole("group");
-    // 023 FR-013: Reviews follows Locking, as collection settings too.
+    // 023 FR-013: Reviews follows Backups; 040 FR-007: Photos after Reviews.
     expect(sections.map((section) => section.querySelector("legend")?.textContent)).toEqual([
       "Backups",
-      "Locking",
       "Reviews",
-      // 040 FR-007: the database's photo answers, after Reviews.
       "Photos",
       "Documents",
+      "Locking",
       "This computer",
     ]);
-  });
-
-  it("offers the idle lock with its duration and says it also covers sleep", async () => {
-    const user = userEvent.setup();
-    renderSettings();
-
-    const idle = within(locking()).getByRole("checkbox", {
-      name: "Lock after a period without use",
-    });
-    expect(idle).toBeChecked();
-    expect(
-      within(locking()).getByText(
-        "Also locks when the computer goes to sleep. Turning this off stops both.",
-      ),
-    ).toBeInTheDocument();
-    const minutes = within(locking()).getByRole("combobox", { name: "After" });
-    expect(minutes).toHaveTextContent("10 minutes");
-    expect(minutes.closest(".hd-field")).toHaveClass("hd-field--third");
-
-    await user.click(minutes);
-    expect(screen.getAllByRole("option").map((option) => option.textContent)).toEqual([
-      "1 minute",
-      "2 minutes",
-      "5 minutes",
-      "10 minutes",
-      "15 minutes",
-      "30 minutes",
-      "1 hour",
-      "2 hours",
-      "4 hours",
-    ]);
-  });
-
-  it("enables the duration only while the idle lock is on", async () => {
-    const user = userEvent.setup();
-    renderSettings();
-
-    await user.click(
-      within(locking()).getByRole("checkbox", { name: "Lock after a period without use" }),
-    );
-
-    expect(within(locking()).getByRole("combobox", { name: "After" })).toBeDisabled();
-  });
-
-  it("saves the lock settings with Save", async () => {
-    const user = userEvent.setup();
-    const props = renderSettings({ ...status(), screenLockSupported: true });
-
-    await user.click(within(locking()).getByRole("combobox", { name: "After" }));
-    await user.click(screen.getByRole("option", { name: "30 minutes" }));
-    await user.click(
-      within(locking()).getByRole("checkbox", {
-        name: "Lock when the computer's screen locks",
-      }),
-    );
-    await user.click(screen.getByRole("button", { name: "Save" }));
-
-    await waitFor(() =>
-      expect(databasesService.updateLockSettings).toHaveBeenCalledWith(SCOPE, {
-        idleEnabled: true,
-        idleMinutes: 30,
-        onScreenLock: true,
-      }),
-    );
-    await waitFor(() => expect(props.onOpenChange).toHaveBeenCalledWith(false));
   });
 
   it("shows the screen-lock option as unavailable where the screen lock isn't reported", async () => {
@@ -1064,7 +991,7 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
   }
 
   // 003 US3-4a
-  it("sends the backup settings first and holds back the lock settings until the question is answered", async () => {
+  it("sends the backup settings first and saves the rest only once the question is answered", async () => {
     const user = userEvent.setup();
     vi.mocked(databasesService.updateBackupSettings)
       .mockRejectedValueOnce(atOldLocation())
@@ -1076,7 +1003,6 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
     expect(question).toHaveTextContent(
       `3 backups of the database (${formatBytes(636_000_000)}) are in ${DEFAULT_BACKUPS}.`,
     );
-    expect(databasesService.updateLockSettings).not.toHaveBeenCalled();
 
     await user.click(within(question).getByRole("button", { name: "Change location" }));
 
@@ -1087,7 +1013,6 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
       location: { kind: "chosen", token: picked(USB).token },
       existingBackups: "move",
     });
-    expect(databasesService.updateLockSettings).toHaveBeenCalled();
     expect(props.onSaved).toHaveBeenCalled();
     expect(await screen.findByText(`The backups were moved to ${USB}.`)).toBeInTheDocument();
   });
@@ -1212,7 +1137,6 @@ describe("DatabaseSettingsDialog: changing the location (003 contracts/ui-databa
     expect(banner).not.toHaveClass("hd-banner--error");
     expect(props.onSaved).toHaveBeenCalled();
     expect(props.onOpenChange).not.toHaveBeenCalled();
-    expect(databasesService.updateLockSettings).toHaveBeenCalled();
   });
 
   it("saves the location it kept open on as the current one, not the folder's spent choice, on the next Save", async () => {
@@ -1364,9 +1288,10 @@ describe("DatabaseSettingsDialog: Documents (007 contracts/ui-document-preview.m
     const legends = screen
       .getAllByRole("group")
       .map((section) => section.querySelector("legend")?.textContent);
-    // Locking, 023's Reviews, then 040's Photos: all the database's.
+    // 023's Reviews, then 040's Photos: the database's.
     expect(legends.indexOf("Documents")).toBe(legends.indexOf("Photos") + 1);
-    expect(legends.indexOf("This computer")).toBe(legends.indexOf("Documents") + 1);
+    expect(legends.indexOf("Locking")).toBe(legends.indexOf("Documents") + 1);
+    expect(legends.indexOf("This computer")).toBe(legends.indexOf("Locking") + 1);
     expect(documents()).toHaveTextContent(
       "Applies to every database on this computer. Saved for this computer as soon as you choose.",
     );
@@ -1508,25 +1433,6 @@ describe("014 US2 - Put One Field Back to Its Saved Value (Database settings)", 
     expect(screen.queryByText("Changed")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
   });
-
-  it("reverting Lock after a period without use puts back the duration it enabled (014 FR-012)", async () => {
-    const user = userEvent.setup();
-    const off = {
-      ...status(),
-      settings: { ...status().settings, lock: { ...status().settings.lock, idleEnabled: false } },
-    };
-    renderSettings(off);
-    await user.click(screen.getByRole("checkbox", { name: "Lock after a period without use" }));
-    await user.click(screen.getByRole("combobox", { name: /^After/ }));
-    const options = await screen.findAllByRole("option");
-    const other = options.find((o) => o.getAttribute("aria-selected") !== "true")!;
-    await user.click(other);
-    await user.click(
-      screen.getByRole("button", { name: /^Revert Lock after a period without use to/ }),
-    );
-    expect(screen.queryByText("Changed")).not.toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Save" })).toHaveAttribute("aria-disabled", "true");
-  });
 });
 
 describe("014 US3 - Save Only When There Is Something to Save (Database settings)", () => {
@@ -1574,24 +1480,6 @@ describe("014 US3 - Save Only When There Is Something to Save (Database settings
     await user.click(screen.getByRole("checkbox", { name: "Make automatic backups" }));
     expect(screen.queryByText("Changed")).not.toBeInTheDocument();
     expect(save()).toHaveAttribute("aria-disabled", "true");
-  });
-
-  it("neither marks nor saves a duration that the unticked idle lock disables (014 FR-005, FR-012, FR-014)", async () => {
-    const user = userEvent.setup();
-    renderSettings();
-    await user.click(screen.getByRole("combobox", { name: /^After/ }));
-    await user.click(screen.getByRole("option", { name: "30 minutes" }));
-    await user.click(screen.getByRole("checkbox", { name: "Lock after a period without use" }));
-    expect(screen.getAllByText("Changed")).toHaveLength(1);
-    expect(screen.queryByRole("button", { name: /^Revert After/ })).toBeNull();
-    await user.click(save());
-    await waitFor(() =>
-      expect(databasesService.updateLockSettings).toHaveBeenCalledWith(SCOPE, {
-        idleEnabled: false,
-        idleMinutes: 10,
-        onScreenLock: false,
-      }),
-    );
   });
 });
 
@@ -1670,9 +1558,11 @@ describe("DatabaseSettingsDialog: Reviews (023 US4)", () => {
     const user = userEvent.setup();
     renderSettings();
     await screen.findByText("There are no backups yet.");
-    await user.click(screen.getByRole("checkbox", { name: "Lock after a period without use" }));
+    const keep = screen.getByLabelText("Keep the latest");
+    await user.clear(keep);
+    await user.type(keep, "9");
     await user.click(screen.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(databasesService.updateLockSettings).toHaveBeenCalled());
+    await waitFor(() => expect(databasesService.updateBackupSettings).toHaveBeenCalled());
     expect(databasesService.updateReviewSettings).not.toHaveBeenCalled();
   });
 });

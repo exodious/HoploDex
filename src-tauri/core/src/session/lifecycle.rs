@@ -15,7 +15,7 @@ use crate::commands::databases::ops::folder_error;
 use crate::db;
 use crate::models::database::{
     BackupFailureReason, BackupOutcome, ChooserNotice, CloseOutcome, CloseReason, Draft,
-    LockSettings, OpenedBackupNote, OperationKind,
+    OpenedBackupNote, OperationKind,
 };
 use crate::services::backups::{self, BackupFailure, BackupJob, BackupKind, Due};
 use crate::services::file_swap;
@@ -65,7 +65,7 @@ pub fn create(
     let open = prepare(machine, conn, path)?;
     let id = open.session_id;
     session.install(open);
-    honor_locks(session, machine, locks, id, None)
+    honor_locks(session, machine, locks, id)
 }
 
 /// Opens the database at `path` with `passphrase` and makes it the open
@@ -124,7 +124,7 @@ pub fn open_then(
             let database_id = open.database_id.clone();
             session.install(open);
             on_opened(&database_id);
-            honor_locks(session, machine, locks, id, None)
+            honor_locks(session, machine, locks, id)
         }
         db::Opened::UpgradeDue { conn, steps_due, marker_seen } => Err(upgrade::wait_for_answer(
             session,
@@ -141,10 +141,8 @@ pub fn open_then(
 /// Locks the database an open, create or restore has just installed as the
 /// session `installed`, if a lock came since `since` that would have locked
 /// it had it been open then ([`Session::lock_due_since`]), as that lock would
-/// have: a sleep as an immediate close, any other as a normal one. Its own
-/// lock settings decide, and for a restore over the open database those of
-/// the database it `replaced` too, which was open when the lock came. Either
-/// way, a database no longer open when this returns ends the command with
+/// have: a sleep as an immediate close, any other as a normal one. This
+/// computer's lock settings decide (043 FR-008). A database no longer open when this returns ends the command with
 /// `DATABASE_CLOSED`, so the page never shows a session that is gone; the
 /// chooser has the lock's notice. Called with no operation of the caller's
 /// running, which an immediate close would stop and wait for.
@@ -153,9 +151,8 @@ pub(crate) fn honor_locks(
     machine: &MachineSettings,
     since: LockGeneration,
     installed: SessionId,
-    replaced: Option<&LockSettings>,
 ) -> Result<(), CommandError> {
-    if let Some(reason) = session.lock_due_since(since, replaced) {
+    if let Some(reason) = session.lock_due_since(since) {
         log::debug!("a lock came while the database was opened: {reason:?}");
         if reason == CloseReason::Sleep {
             close_immediate(session, machine, reason);
@@ -244,6 +241,8 @@ pub(crate) fn prepare(
         log::warn!("warming the suggestions failed: {}", crate::logging::db_error(&err));
     }
     let mut open = OpenDatabase::new(conn, path)?;
+    // How this computer locks, whatever the database holds (043 FR-001).
+    open.lock_settings = machine.lock_settings();
     open.notes.opened_backup = opened_backup;
     let location = machine.backup_location(&open.database_id, &location);
     machine.touch_recent(
@@ -790,9 +789,9 @@ pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     session.close_restore_sources("sleep");
     complete_immediate(session, machine);
     session.wait_closed(IMMEDIATE_WAIT);
-    let idle_lock_on = session.idle().settings().is_some_and(|settings| settings.idle_enabled);
-    // Without asking the session, which would wait for an export (037 FR-013).
-    if idle_lock_on && session.current_id() != SessionId::NONE {
+    // The lock at sleep can't be turned off (043 FR-005). Without asking the
+    // session, which would wait for an export (037 FR-013).
+    if session.idle().settings().is_some() && session.current_id() != SessionId::NONE {
         close_immediate(session, machine, CloseReason::Sleep);
     } else {
         session.operations().stop_with_session();
@@ -818,10 +817,9 @@ pub fn will_sleep(session: &Session, machine: &MachineSettings) {
         let closing = session.closing();
         closing.normal.is_some() || closing.immediate.is_some()
     };
-    let idle_lock_on = session.idle().settings().is_some_and(|settings| settings.idle_enabled);
     // The backup before an upgrade is stopped, as any operation is.
     let upgrading = session.operations().running_kind() == Some(OperationKind::Upgrade);
-    if closing || idle_lock_on || upgrading {
+    if closing || session.idle().settings().is_some() || upgrading {
         close_immediate(session, machine, CloseReason::Sleep);
     } else {
         // An export (037 FR-013) or an import's check (032 FR-016) stops at every sleep.
@@ -842,9 +840,7 @@ pub fn screen_locked(session: &Session, machine: &MachineSettings) {
     // An upgrade at work has no open database to lock. It stops nothing and
     // decides at its end whether to open (009 research.md §5).
     session.note_screen_lock_for_upgrade();
-    let lock_on_screen_lock =
-        session.idle().settings().is_some_and(|settings| settings.on_screen_lock);
-    if lock_on_screen_lock {
+    if machine.lock_settings().on_screen_lock {
         // Refused only when nothing is open any more.
         lock_with_staged(session, machine, CloseReason::ScreenLocked).ok();
     } else {
