@@ -1,4 +1,4 @@
-# Contract: Tauri commands changed by spec 042
+# Contract: Tauri commands changed by spec 043
 
 Only `update_lock_settings` and the response of `collection_settings`-bearing commands change. No command is added or removed, so `commands_list.rs`, `main.rs` and the capability files stay as they are.
 
@@ -31,4 +31,4 @@ Was `{ idleEnabled, idleMinutes, onScreenLock }` from the database. Now `{ idleM
 
 ## Sources amended
 
-003 `contracts/tauri-commands.md` (the `update_lock_settings` and `collection_settings` entries) gets an `_Amended by spec 042_` note beside each.
+003 `contracts/tauri-commands.md` (the `update_lock_settings` and `collection_settings` entries) gets an `_Amended by spec 043_` note beside each.

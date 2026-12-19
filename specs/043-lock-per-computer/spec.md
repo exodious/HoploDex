@@ -140,7 +140,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 
 **Amended earlier text**
 
-- **FR-018**: 003 FR-013, FR-034, FR-036, FR-037, FR-038, its Key Entities and its clarification about where the settings live get an italic "Amended by spec 042" note beside them. They are not rewritten.
+- **FR-018**: 003 FR-013, FR-034, FR-036, FR-037, FR-038, its Key Entities and its clarification about where the settings live get an italic "Amended by spec 043" note beside them. They are not rewritten.
 
 ### Key Entities
 

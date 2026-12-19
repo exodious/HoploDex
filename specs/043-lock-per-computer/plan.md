@@ -50,7 +50,7 @@ One E2E journey covers the stories that need the real app; the rest is cheaper b
 ## Project Structure
 
 ```text
-specs/042-lock-per-computer/
+specs/043-lock-per-computer/
 ├── spec.md  plan.md  research.md  data-model.md  quickstart.md  tasks.md
 ├── contracts/tauri-commands.md
 └── checklists/requirements.md

@@ -46,6 +46,6 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 7: Polish
 
-- [ ] T019 `docs/attack-surface.md`, `docs/architecture/models-and-services.md`, `docs/development/data-layout.md` (the step, the computer's settings), `specs/003-database-protection-management/` italic `_Amended by [spec 042](../042-lock-per-computer/spec.md): …_` notes on FR-013, FR-034, FR-036, FR-037, FR-038, Key Entities, the clarification, `data-model.md` and `contracts/tauri-commands.md`
+- [ ] T019 `docs/attack-surface.md`, `docs/architecture/models-and-services.md`, `docs/development/data-layout.md` (the step, the computer's settings), `specs/003-database-protection-management/` italic `_Amended by [spec 043](../043-lock-per-computer/spec.md): …_` notes on FR-013, FR-034, FR-036, FR-037, FR-038, Key Entities, the clarification, `data-model.md` and `contracts/tauri-commands.md`
 - [ ] T020 `e2e/screenshots/screens.e2e.ts`: the walk shows Locking under "This computer" and the notice; `RELEASING.md`/release-note text per spec.md
 - [ ] T021 Format, lint, `cargo nextest`, Vitest, E2E, `npm test` (citations, attack surface) in the dev container; screenshots before and after
