@@ -1585,6 +1585,9 @@ describe("Screenshots: replacing a record with a disposed row", () => {
 const SHARED = "Shared collection";
 const PENDING_TITLE = "Unsaved changes to Beretta 92FS — edit";
 
+/** The time limit of a test that reseeds. */
+const SEED_TIMEOUT = 120000;
+
 /** Replaces the sandbox's databases with a new seed (the pending changes of
  * "Shared collection" kept by `pendingFrom` when given, else by this build)
  * and starts the app on them. The seed won't write into a folder that
@@ -1621,7 +1624,10 @@ async function openSharedToPending() {
 }
 
 describe("Screenshots: pending changes kept by another version", () => {
-  it("offers to close the database, with no Resume editing", async () => {
+  it("offers to close the database, with no Resume editing", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed("1.2.0");
     await openSharedToPending();
     for (const theme of ["Light", "Dark"] as const) {
@@ -1633,7 +1639,10 @@ describe("Screenshots: pending changes kept by another version", () => {
 });
 
 describe("Screenshots: pending changes whose form couldn't be opened", () => {
-  it("keeps the dialog and says so", async () => {
+  it("keeps the dialog and says so", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await openSharedToPending();
     // The record loads when Resume editing is pressed; make that fail once the
@@ -1680,7 +1689,10 @@ describe("Screenshots: pending changes whose form couldn't be opened", () => {
 // collection was otherwise; resumed, it names the optic it adds, and where
 // the optic moves from, as they are now.
 describe("Screenshots: resumed pending changes with a Mounted list", () => {
-  it("names what it adds as it is now", async () => {
+  it("names what it adds as it is now", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await openSharedToPending();
     await clickButton("Resume editing");

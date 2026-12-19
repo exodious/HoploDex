@@ -1080,7 +1080,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     delete a copy another running instance still has open?
     At most five sources are open at once,
     and a sixth closes the one used least recently on the thread that installs it,
-    its copy securely deleted off that thread, which a shutdown and a quit wait for (`Session::wait_restore_drops`).
+    its copy securely deleted off that thread, which a shutdown and a quit wait for (`Session::wait_restore_drops`);
+    a process exit also waits, up to 30 seconds, for every such thread still running (`session::wait_for_tracked`),
+    since an exit under one that is using the database library crashes.
   - Importing from another database (032):
     is any HoploDex database, not only a backup of the open one, opened as the same read-only source (an `other` origin,
     `RESTORE_NOT_THIS_DATABASE` not applying), with the open database's own file still refused by file identity,
