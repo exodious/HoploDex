@@ -95,3 +95,24 @@ fn giving_up_on_a_file_goes_ahead_over_the_limit() {
 
     linked::give_up_file(&a.session, a.id(), &theirs, 1_000_000).unwrap();
 }
+
+// 042 FR-027, FR-011: a folder full of names planted for a known copy is looked
+// at in batches on a few threads of the folder's, not one thread per name, so a
+// cycle holding the session doesn't stall for seconds.
+#[test]
+fn a_folder_of_planted_names_is_looked_at_on_few_threads() {
+    use hoplodex_lib::services::link::testing::folder_threads;
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let theirs = copy_id(&a, false);
+    for number in 0..30_000u64 {
+        let name = format!("{theirs}-{}.hoplodex-changes", 1_000_000 + number);
+        std::fs::write(folder.path().join(name), b"junk").unwrap();
+    }
+    let before = folder_threads();
+
+    let _ = linked::exchange(&a.session, &a.machine, Why::Now);
+
+    let used = folder_threads() - before;
+    assert!(used < 5_000, "{used} threads of the folder's for 30,000 names");
+}

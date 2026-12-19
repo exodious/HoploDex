@@ -23,7 +23,7 @@ use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
 use hoplodex_lib::models::storage_location::StorageLocationInput;
-use hoplodex_lib::services::link::{Answer, Choice};
+use hoplodex_lib::services::link::{self, Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::session::{Session, lifecycle};
 use rusqlite::Connection;
@@ -657,4 +657,35 @@ fn make_older(source: &Path, path: &Path) {
             .unwrap();
         }
     }
+}
+
+// 042 FR-025, 003 FR-037: the check of the other file and its upgrade can't be
+// interrupted, so a lock that comes before each stops the comparison there,
+// before the next step makes anything keyed.
+fn locked_after(step: link::testing::Step, then: link::testing::Step) -> CommandError {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    let (session, machine) = (a.session.clone(), a.machine.clone());
+    let _lock = link::testing::run_at(step, move || lifecycle::screen_locked(&session, &machine));
+    // Reaching the next step would fail with something else.
+    let _reached = link::testing::fail_at(then);
+    let err = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase())
+        .expect_err("a lock stops the comparison");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty(), "no scratch copy is left");
+    err
+}
+
+#[test]
+fn a_lock_after_the_copy_stops_the_comparison_before_its_key_is_derived() {
+    use link::testing::Step;
+    let err = locked_after(Step::ComparisonCopied, Step::ComparisonChecked);
+    assert_eq!(err.code, "LINK_CANCELED");
+}
+
+#[test]
+fn a_lock_after_the_check_stops_the_comparison_before_its_upgrade() {
+    use link::testing::Step;
+    let err = locked_after(Step::ComparisonChecked, Step::ComparisonUpgraded);
+    assert_eq!(err.code, "LINK_CANCELED");
 }

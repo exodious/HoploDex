@@ -1506,12 +1506,25 @@ pub mod ops {
             Err(CopyError::Io(err)) => return Err(not_copied(err)),
         }
         drop(source);
+        // The check and the upgrade can't be interrupted, so a lock or a stop
+        // that came before each is seen first and nothing keyed is made after
+        // it (042 FR-025, 003 FR-037).
+        let stopped_meanwhile = || guard.is_canceled() || session.lock_generation() != locks;
+        link::testing::check(link::testing::Step::ComparisonCopied)?;
+        if stopped_meanwhile() {
+            return Err(stopped());
+        }
         let conn = db::check_copy(&scratch.0, passphrase).map_err(|err| match err {
             db::OpenError::PassphraseIncorrect => CommandError::passphrase_incorrect(None, None)
                 .on_field("passphrase", "That isn't this copy's passphrase."),
             _ => unreadable(),
         })?;
+        link::testing::check(link::testing::Step::ComparisonChecked)?;
+        if stopped_meanwhile() {
+            return Err(stopped());
+        }
         link::upgrade_copy(&conn, &scratch.0)?.map_err(|_| unreadable())?;
+        link::testing::check(link::testing::Step::ComparisonUpgraded)?;
         let mut held = CompareHeld { rows: Vec::new(), conn: Some(conn), _scratch: scratch };
         session.inspect_mut(id, |open| {
             // Nothing is held past a lock that came meanwhile (042 FR-025).

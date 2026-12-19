@@ -47,6 +47,8 @@ const PROBE: Duration = Duration::from_secs(3);
 const STALL: Duration = Duration::from_secs(20);
 /// And how many threads may still be waiting on one folder.
 const STUCK_MAX: usize = 32;
+/// How many names one thread of the folder's looks at.
+const STAT_BATCH: usize = 256;
 /// The threads not yet back, by folder, so one that hangs blocks no other.
 static RUNNING: Mutex<BTreeMap<PathBuf, usize>> = Mutex::new(BTreeMap::new());
 
@@ -91,6 +93,7 @@ fn apart<T: Send + 'static>(
     if (watched && STALLED.get()) || running().get(folder).is_some_and(|n| *n >= STUCK_MAX) {
         return Err(io::ErrorKind::TimedOut.into());
     }
+    super::testing::counted();
     let going = Arc::new(Going::default());
     let theirs = Arc::clone(&going);
     let path = folder.to_owned();
@@ -471,6 +474,45 @@ pub fn scan_with(
         // By number, not by name: a writer's next files come first.
         found.sort_by(|a, b| (&a.1, a.2).cmp(&(&b.1, b.2)));
     }
+    // One thread for a batch of names, not one per name, so that a folder full
+    // of planted names can't make a scan cost a thread each (042 FR-027).
+    let mut stats: HashMap<String, Option<(u64, SystemTime)>> = HashMap::new();
+    if let Some(watch) = &watch {
+        let wanted: Vec<&str> = found
+            .iter()
+            .filter(|(_, copy, number)| {
+                (rules.known)(copy)
+                    && !rules
+                        .applied
+                        .is_some_and(|a| a.get(copy.as_str()).is_some_and(|n| *number < *n))
+            })
+            .map(|(name, ..)| name.as_str())
+            .collect();
+        for batch in wanted.chunks(STAT_BATCH) {
+            if watch.canceled.as_ref().is_some_and(|c| c.load(Ordering::SeqCst)) {
+                return Err(canceled());
+            }
+            let paths: Vec<(String, PathBuf)> =
+                batch.iter().map(|n| ((*n).to_owned(), folder.join(n))).collect();
+            let got = apart(folder, STALL, move |going| {
+                Ok(paths
+                    .into_iter()
+                    .map(|(name, path)| {
+                        let at = fs::symlink_metadata(&path)
+                            .ok()
+                            .and_then(|m| Some((m.len(), m.modified().ok()?)));
+                        going.progress();
+                        (name, at)
+                    })
+                    .collect::<Vec<_>>())
+            });
+            match got {
+                Err(err) if gave_up(&err) => return Err(io_error(&err)),
+                Ok(done) => stats.extend(done),
+                Err(_) => {}
+            }
+        }
+    }
     for (name, copy, number) in found {
         let copy = copy.as_str();
         let path = folder.join(&name);
@@ -485,14 +527,7 @@ pub fn scan_with(
             if rules.applied.is_some_and(|applied| applied.get(copy).is_some_and(|n| number < *n)) {
                 continue;
             }
-            let meta = {
-                let path = path.clone();
-                match apart(folder, STALL, move |_| fs::symlink_metadata(&path)) {
-                    Err(err) if gave_up(&err) => return Err(io_error(&err)),
-                    meta => meta.ok(),
-                }
-            };
-            at = meta.and_then(|m| Some((m.len(), m.modified().ok()?)));
+            at = stats.get(&name).copied().flatten();
             if let Some((len, modified)) = at {
                 let seen = watch.seen.lock().unwrap_or_else(|e| e.into_inner());
                 let current = |s: &&Seen1| {

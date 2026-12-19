@@ -187,6 +187,9 @@ pub mod testing {
         Renamed,
         BeforeApplyCommit,
         FirstOpening,
+        ComparisonCopied,
+        ComparisonChecked,
+        ComparisonUpgraded,
     }
 
     type Hook = (Step, Box<dyn Fn()>);
@@ -217,6 +220,17 @@ pub mod testing {
         Stop(())
     }
 
+    static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// How many times folder I/O has been handed to a thread of its own.
+    pub fn folder_threads() -> usize {
+        THREADS.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn counted() {
+        THREADS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
     static HUNG: (Mutex<Vec<PathBuf>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
 
     /// The folder answers again once this is dropped.
@@ -241,7 +255,7 @@ pub mod testing {
         let _hung = HUNG.1.wait_while(hung, |all| all.iter().any(|p| path.starts_with(p)));
     }
 
-    pub(super) fn check(step: Step) -> Result<()> {
+    pub(crate) fn check(step: Step) -> Result<()> {
         HOOK.with_borrow(|hook| {
             if let Some((at, hook)) = hook
                 && *at == step
