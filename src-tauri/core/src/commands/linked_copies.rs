@@ -535,6 +535,20 @@ impl Step {
             applied: false,
         }
     }
+
+    /// What the comparison found besides changes: problems, held and refused
+    /// files.
+    fn describe(&mut self, comparison: &link::Comparison, names: &BTreeMap<String, String>) {
+        self.problems = problem_views(&comparison.problems, names);
+        self.held = held_views(&comparison.held, names);
+        self.refused = comparison
+            .refused
+            .iter()
+            .take(REFUSED_SHOWN)
+            .map(|(file, reason)| RefusedView { file: file.clone(), reason: *reason })
+            .collect();
+        self.refused_more = comparison.refused.len().saturating_sub(REFUSED_SHOWN);
+    }
 }
 
 /// How many refused files are kept and shown: the rest are counted (042
@@ -608,15 +622,7 @@ fn step(
         Err(err) => return Err(err),
     };
     let mut step = Step::of(Cycle::Nothing);
-    step.problems = problem_views(&comparison.problems, &names);
-    step.held = held_views(&comparison.held, &names);
-    step.refused = comparison
-        .refused
-        .iter()
-        .take(REFUSED_SHOWN)
-        .map(|(file, reason)| RefusedView { file: file.clone(), reason: *reason })
-        .collect();
-    step.refused_more = comparison.refused.len().saturating_sub(REFUSED_SHOWN);
+    step.describe(&comparison, &names);
     if link::notices(conn)?.iter().any(|n| n.needs_answer) {
         step.result = Cycle::NoticeWaiting;
         step.notice_waiting = true;
@@ -973,6 +979,7 @@ pub mod ops {
                 let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
                 if !still.is_empty() {
                     let mut found = Step::of(Cycle::Conflicts);
+                    found.describe(&comparison, &names);
                     let covered: BTreeSet<&String> =
                         still.iter().flat_map(|row| &row.keys).collect();
                     let ordinary: Vec<Conflict> = comparison
@@ -994,7 +1001,7 @@ pub mod ops {
                 found.summary = Some(summarize(&kept, &names, at));
                 found.applied = true;
                 found.written = link::write(conn, &folder)?.len();
-                found.problems = problem_views(&comparison.problems, &names);
+                found.describe(&comparison, &names);
                 Ok(found)
             })
         })?;

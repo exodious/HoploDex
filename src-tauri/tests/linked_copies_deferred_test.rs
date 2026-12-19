@@ -367,3 +367,25 @@ fn a_cycle_still_tidies_its_own_file_once_every_copy_has_applied_it() {
     let left: Vec<&String> = written.iter().filter(|n| folder.files().contains(*n)).collect();
     assert!(left.is_empty(), "every copy has applied it, so it is deleted: {left:?}");
 }
+
+// 042 FR-005, decision 4a: settling keeps listing the files a cycle refused
+// and the problems it found, not only the conflicts it was asked about.
+#[test]
+fn settling_keeps_the_refused_files_listed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "ST-1");
+    plant(&folder, &peer_of(&a), 1_000, false);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 1, "a planted file is listed as refused");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let choices = BTreeMap::from([(rows[0].key.clone(), Choice::Theirs)]);
+
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(a.conflict_count(), 0);
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 1, "the refused file is still listed after settling");
+}
