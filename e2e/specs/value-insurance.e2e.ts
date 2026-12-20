@@ -10,6 +10,7 @@ import {
   clickButton,
   expect,
   fill,
+  listedNames,
   settle,
 } from "../support/ui";
 import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } from "../support/ui";
@@ -1094,5 +1095,65 @@ describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () 
     await shot("029-delete-only-location");
     await clickButton("Cancel");
     await $('[role="alertdialog"]').waitForExist({ reverse: true });
+  });
+});
+
+// 039 US2: a database of its own, since the summary's amounts are the whole
+// collection's. Shapes, words and the other states are Vitest
+// (CoverageSummary.test.tsx).
+describe("039 US2 - A coverage summary at the top of the collection", () => {
+  before(async () => {
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Coverage summary" });
+  });
+
+  it("sums each coverage state over firearms and accessories, names a lapsing policy, ignores a search and opens Insurance (039 US2-1, US2-3, US2-4)", async () => {
+    await createDatedOptic({ make: "SumE2E", model: "Optic", estimatedValue: 150 });
+    // Schedule-only and ending soon: no unscheduled coverage, and one notice.
+    await addPolicy({
+      name: "SumE2E Rider",
+      policyNumber: "S-1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(10),
+    });
+    for (const [model, valueDollars, amountDollars] of [
+      ["Covered", "1000", "1000"],
+      ["Under", "600", "400"],
+      ["Uninsured", "300", undefined],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make: "SumE2E",
+        model,
+        serial: `SUM-${model}`,
+        valueDollars,
+      });
+      if (amountDollars) await assignCoverage({ policyName: "SumE2E Rider", amountDollars });
+    }
+    await goTo("Collection");
+
+    const legend = () =>
+      browser.execute(() =>
+        [...document.querySelectorAll(".hd-summary__legend li")].map((li) =>
+          (li.textContent ?? "").replace(/\s+/g, " ").trim(),
+        ),
+      );
+    const expected = [
+      "Covered$1,0001 firearm",
+      "Under-insured$200short1 firearm",
+      "Uninsured$4501 firearm and 1 accessory",
+    ];
+    await browser.waitUntil(async () => (await legend()).join() === expected.join(), {
+      timeoutMsg: `the legend read ${(await legend()).join()}`,
+    });
+    await expect($(".hd-summary__notice*=“SumE2E Rider” expires in 10 days")).toExist();
+
+    await search("Under");
+    await browser.waitUntil(async () => (await listedNames()).join() === "SumE2E Under");
+    expect(await legend()).toEqual(expected);
+    await search("");
+
+    await clickButton("Review insurance");
+    await expect($("h1=Insurance")).toBeDisplayed();
   });
 });
