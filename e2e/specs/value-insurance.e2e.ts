@@ -1355,11 +1355,22 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       serial: "WORDS-1",
       valueDollars: "99999999",
     });
-    // 400 CSS px, the narrowest window, and one with every column.
+    // The longest word the Type column shows.
+    await goTo("Collection");
+    await addFirearm({
+      make: "Typed",
+      model: "Record",
+      serial: "WORDS-2",
+      caliber: "9mm",
+      type: "Suppressor",
+    });
+    // 400 CSS px, the narrowest window, and ones with every column.
     for (const [width, percent] of [
       [800, 200],
       [800, 100],
+      [920, 100], // the Type column's narrowest
       [950, 100],
+      [1030, 100],
     ]) {
       await zoomTo(percent);
       await resizeWindow(width, 800);

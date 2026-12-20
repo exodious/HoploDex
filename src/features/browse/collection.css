@@ -605,11 +605,15 @@
 }
 
 /* In a table this narrow, the columns' percentages are less than the coverage
-   pill's longest word and a nine-figure value need (below 50em the value has
-   its own share, above). */
+   pill's longest word, "Suppressor" and a nine-figure value need (below 50em
+   the value has its own share, above). */
 @media (width < 64em) {
   .hd-table col.hd-col--coverage {
     width: 8.5rem !important;
+  }
+
+  .hd-table col.hd-col--type {
+    width: 7rem !important;
   }
 }
 
