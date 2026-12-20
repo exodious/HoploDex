@@ -257,6 +257,15 @@ for (003 FR-007).
     settings read came before the install: the database is then locked and the
     command ends with `OPERATION_STOPPED` too._
     _Amended by [spec 043](../043-lock-per-computer/research.md): this computer's screen-lock choice decides, not the database's `lock_on_screen_lock`, which is gone (043 FR-007). That is for a running upgrade; a waiting question is dismissed by any screen lock._
+    _Amended 2026-12-20: a sleep during a database upgrade now leaves the
+    database closed, and a wake after an unnoticed sleep does what an announced
+    sleep does. `lifecycle::finish_on_wake` dismisses a waiting upgrade
+    question, then stops a running upgrade: its backup stops, and the
+    `upgrading` phase finishes and leaves the database closed. Once the
+    database is installed, `upgrade_database` runs `lifecycle::honor_locks`, as
+    every open does, so a sleep that comes after the check above locks it too.
+    That replaces the second reading of the screen-lock flag; the check before
+    the install still reads it._
   - Neither leaves a chooser notice (FR-015: after an interruption, nothing
     more is reported).
 - **The result** is `DatabaseNotes.upgraded = { version, backupPath, atBackupLocation }`.

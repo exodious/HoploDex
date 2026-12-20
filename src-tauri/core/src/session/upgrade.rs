@@ -14,7 +14,7 @@ use crate::commands::CommandError;
 use crate::db::upgrade::reach;
 use crate::db::{self, SeenMarker, upgrade as runner};
 use crate::models::database::{
-    CloseReason, OpenedBackupNote, OperationKind, UpgradePhase, UpgradeProgress, UpgradedNote,
+    OpenedBackupNote, OperationKind, UpgradePhase, UpgradeProgress, UpgradedNote,
 };
 use crate::services::backups::{
     self, BackupFailure, BackupJob, BackupKind, ChosenFolder, LocationProblem,
@@ -176,6 +176,8 @@ pub fn upgrade_database(
     // lock so `cancel_upgrade` finds one or the other.
     // The generation is read in the same lock: a sleep, screen lock or
     // shutdown from here on finds the slot empty, and raises it (009 T098).
+    // The locks so far, for the check once the database is open (003 FR-037).
+    let locks = session.lock_generation();
     let (waiting, generation, operation, _working) = {
         let mut slot = session.awaiting();
         if slot.as_ref().is_none_or(|waiting| waiting.id != id) {
@@ -330,11 +332,11 @@ pub fn upgrade_database(
             &waiting.path,
         ));
     }
-    // A sleep or shutdown stopped the operation, which it can't do mid-upgrade,
-    // or a screen lock came while this computer locks when the screen locks
-    // (it stops nothing, 009 research.md §5): the database is upgraded, and
-    // stays closed, so this computer no longer has it open (003 FR-032,
-    // FR-038, FR-040; 043 FR-007).
+    // A sleep, a wake from an unannounced one, or a shutdown stopped the
+    // operation, which it can't do mid-upgrade, or a screen lock came while
+    // this computer locks when the screen locks (it stops nothing, 009
+    // research.md §5): the database is upgraded, and stays closed, so this
+    // computer no longer has it open (003 FR-032, FR-038, FR-040; 043 FR-007).
     if operation.is_canceled() || screen_lock_closes(session, machine) {
         if let Err(err) = db::clear_open_marker(&waiting.conn) {
             log::error!(
@@ -362,18 +364,13 @@ pub fn upgrade_database(
         at_backup_location,
     });
     reach!(&open.conn, Point::BeforeInstall);
+    let installed = open.session_id;
     session.install(open);
-    // `screen_locked` notes the lock (N) and later locks what is open (L);
-    // this function checks (C) and then installs (I). A lock whose N comes
-    // before C is caught by C, and one whose L comes after I finds the
-    // database open and locks it itself. One whose N comes after C and whose L
-    // comes before I found nothing to lock, so the flag is read once more now
-    // that the database is installed (C2). If both lock, the second finds
-    // nothing open, which is harmless.
-    if session.screen_locked_in_upgrade()
-        && session.idle().settings().is_some_and(|settings| settings.on_screen_lock)
-    {
-        lifecycle::lock_with_staged(session, machine, CloseReason::ScreenLocked).ok();
+    // A lock that came after the check above and found nothing open is honored
+    // now, as after every open. The operation ends first: an immediate close
+    // would wait for it.
+    drop(operation);
+    if lifecycle::honor_locks(session, machine, locks, installed).is_err() {
         return Err(CommandError::operation_stopped(OperationKind::Upgrade, None, None));
     }
     Ok(Upgraded { save_passphrase })

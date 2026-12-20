@@ -245,6 +245,10 @@ sleep in `upgrading`: upgraded, closed, `OPERATION_STOPPED` (research.md §5)._
 
 _Amended by [spec 043](../043-lock-per-computer/spec.md): it is this computer's "lock when the screen locks" that decides, not the database's._
 
+_Amended 2026-12-20: a wake after an unnoticed sleep dismisses a waiting upgrade
+question and stops a running upgrade, as an announced sleep does. A sleep or wake
+after the upgrade's last check also leaves the database closed (research.md §5)._
+
 ## Validation rules added
 
 | Rule | Where | Error |

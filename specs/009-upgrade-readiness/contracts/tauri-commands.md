@@ -166,6 +166,10 @@ _Amended 2026-11-21: **Input**: `{ awaitingId: number; backupFolderToken?: strin
     finishes, `OPERATION_STOPPED` is returned after this computer's open marker
     is cleared, so the database is upgraded, closed, and not shown as open
     here (003 FR-032, FR-040)._
+  - _Amended 2026-12-20: a wake after an unnoticed sleep does here what an
+    announced sleep does. A sleep or wake after the upgrade's last check also
+    ends in `OPERATION_STOPPED`, with the database upgraded and closed
+    (research.md §5)._
 
 ### `cancel_upgrade` (FR-010, FR-016)
 
