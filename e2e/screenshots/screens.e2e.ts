@@ -1590,8 +1590,9 @@ describe("Screenshots: replacing a record with a disposed row", () => {
 const SHARED = "Shared collection";
 const PENDING_TITLE = "Unsaved changes to Beretta 92FS — edit";
 
-/** The time limit of a test that reseeds. */
-const SEED_TIMEOUT = 120000;
+/** The time limit of a test that reseeds: the seed alone has taken 110 s on a
+ * slow CI runner. */
+const SEED_TIMEOUT = 240000;
 
 /** Replaces the sandbox's databases with a new seed (the pending changes of
  * "Shared collection" kept by `pendingFrom` when given, else by this build)
