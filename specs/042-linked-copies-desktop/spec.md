@@ -2,7 +2,7 @@
 
 **Created**: 2026-12-17
 
-**Status**: Draft
+**Status**: Built in [pull request #447](https://github.com/exodious/HoploDex/pull/447)
 
 **Input**: GitHub issue #442, "Work on a linked copy of a collection on a second computer (desktop screens)", over the core that [spec 041](../041-copy-changes/spec.md) built (issue #432, merged in #441). The issue and the owner's decisions are reproduced under [Source Request](#source-request) so this spec stands on its own.
 
@@ -105,6 +105,7 @@ When the same field of a record was changed on both copies, or the app's save ru
 1. **Given** a conflict, **When** changes arrive, **Then** none of the incoming changes apply, the clean ones included, the strip shows the conflict count, and this copy's own changes are still written.
 2. **Given** the *Settle conflicts* dialog, **When** a row has no choice, **Then** *Apply choices* is off.
 3. **Given** a record changed here and deleted on the other copy, **When** it is settled, **Then** the person chooses to keep it or delete it; and for one changed there and deleted here, to bring it back or leave it deleted.
+   _Amended 2026-12-19: the row does not yet say which copy deleted a record ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
 4. **Given** the app's save rules would refuse an incoming change (for example the same make, model and serial number added on both), **When** it arrives, **Then** it is shown as a conflict with the rule's message, and *Keep mine* settles it.
 5. **Given** choices are applied, **When** the other copy next reads, **Then** it takes the settlement without asking again, unless it settled the same conflict differently (041 decision 3).
 
@@ -191,6 +192,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 ### Functional Requirements
 
 - **FR-001**: *Linked copies* (Database menu) MUST hold everything about a link: this copy's name, the exchange folder, *Exchange now*, the list of copies, *Make a linked copy*, *Remove* for another copy, *Unlink this copy*, files that never arrived, files not read, and problems. An unlinked collection MUST show only an explanation and *Make a linked copy*.
+  _Amended 2026-12-19: the *Made* and *Last moved* columns and the approved wording of the unlinked view are deferred ([issue #454](https://github.com/exodious/HoploDex/issues/454))._
 - **FR-002**: The exchange folder MUST be chosen on each computer with the folder chooser, be remembered on that computer only, and never be stored in the collection or a changes file. A computer's settings saved by an older version MUST still load.
 - **FR-003**: Clean incoming changes, deletes included, MUST apply without a prompt (owner, 2026-12-16, decisions 1 and 1a).
 - **FR-004**: Changes MUST be read when a linked copy is opened and whenever a new file arrives while it is open (decision 2a), and written when it is closed, when it is locked and after a quiet stretch of 5 minutes with something saved since the last write.
@@ -198,9 +200,11 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **FR-006**: A change the app's save rules refuse MUST be treated as a conflict and asked about, with the rule's message (decision 3).
 - **FR-007**: Incoming changes MUST NOT be applied while a record form or a dialog that saves records is open; they MUST apply once it closes. (decided, question 8) An explicit *Settle conflicts* or a take from another copy does not override this: `settle_conflicts` and `apply_other_copy` refuse with `OPERATION_IN_PROGRESS`, applying and losing nothing, until the form is closed. A cycle and a settle ask again just before the apply commits, and roll it back if a form has opened (the owner, 2026-12-19).
 - **FR-008**: Each conflict row MUST show what this copy holds and what the other copy holds, and name the record. The core's change list gains a record label and, for a conflict, both values as text, a small change to 041's core that the owner approved (question 1).
+  _Amended 2026-12-19: blank values for some field groups and rows without a serial number are deferred ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
 - **FR-009**: A refused change MUST be shown on the item it refused. The core's refusal gains the item's key in its details, a small change to 041's core that the owner approved (question 2). Every refused save names it, a delete, a mount and an added photo or document included (the owner, 2026-12-19).
 - **FR-010**: A summary of what changed MUST list new, changed and deleted records with the copy that sent each, and MUST exist only in memory: dropped on dismissal, lock and close, and in no log line, file or database. A change held back because it points at a declined one is not listed (the owner, 2026-12-19).
 - **FR-011**: A lock or close MUST write unsent changes first; an unreachable folder MUST never delay or block it, and a notice MUST say the changes were not sent. Sleep and shutdown MUST write nothing. So that a folder that hangs holds nothing up, what is done in it runs apart from the session, given up on after 3 seconds with no answer or 20 without progress, and at once on a stop (the owner, 2026-12-19).
+  _Amended 2026-12-19: quitting the app waits up to 30 seconds for the exchange's background threads to finish (`EXIT_WAIT` in `session/mod.rs`), which the owner accepted; it fixes a crash at exit on macOS._
 - **FR-012**: Every notice MUST be answered by the person before anything else is applied or written; no screen answers for them. A removal MUST first show what it cannot take back. After an accepted removal the person MUST be offered a passphrase change.
 - **FR-013**: Making a linked copy MUST be refused while another copy's changes wait to be applied, with *Exchange now* offered (owner's earlier decision, option B; 041 FR-003).
 - **FR-014**: *Move this copy here* MUST need a ticked confirmation and the passphrase typed in the app's own dialog; a linked copy of another computer MUST never be opened.
@@ -209,6 +213,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **FR-017**: A copy's name MUST follow the database-name rule (120 characters, 200 bytes) and MUST never be taken from the computer.
 - **FR-018**: Applied and replaced changes files MUST be deleted only by the core's secure delete; the desktop MUST delete no changes file itself (constitution: deleted means gone).
 - **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. It is a strip under the header (decided, question 4). While *no folder here*, *folder not reachable*, *a problem* or *a move waiting* is shown, a summary not yet dismissed MUST stay reachable from a *What changed* button beside it.
+  _Amended 2026-12-19: the approved strip wording is deferred ([issue #454](https://github.com/exodious/HoploDex/issues/454))._
 - **FR-020**: An unlinked collection MUST behave exactly as before: one shared file, the open marker, "open anyway", nothing recorded and nothing written to a folder.
 - **FR-021**: Every new screen MUST follow the project's UI consistency rules (dialogs as forms with one primary button, the one Enter rule, native dialogs for passphrases) and join the screenshot walk.
 - **FR-022**: *Compare with another copy…* MUST pick the other copy's file with the file chooser (never a path typed in the page), MUST ask for its passphrase in the app's own passphrase window, and MUST refuse the open collection's own file and a file that is not a HoploDex collection (`LINK_COPY_UNREADABLE`).
@@ -223,6 +228,8 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 ### Key Entities
 
 - **Linked copy**: this collection's link state, name, and the other copies it knows, with when each was made, first opened, moved and last heard from (all from 041).
+  _Amended 2026-12-19: showing when each copy was first opened and its state on the screens is deferred ([issue #450](https://github.com/exodious/HoploDex/issues/450))._
+  _Amended 2026-12-19: the *Made* and *Last moved* columns are deferred ([issue #454](https://github.com/exodious/HoploDex/issues/454))._
 - **Exchange folder setting**: one path per recent database on this computer.
 - **Conflict**: a record, a field group, what each side holds, and a choice.
 - **Notice**: what happened, which copy did it, when it says and when first heard, and the answers allowed.
