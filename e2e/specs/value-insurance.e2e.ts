@@ -1269,7 +1269,34 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       startDate: "2020-01-01",
       endDate: isoDaysFromNow(20),
     });
-    // The toasts name the records too, and aren't what this measures.
+    // The toast names a record too.
+    await goTo("Collection");
+    await zoomTo(200);
+    await resizeWindow(800, 800); // 400 CSS px
+    await addFirearmWithValue({
+      make: "Toasted",
+      model: word,
+      serial: `${word}Toasted`,
+      valueDollars: "1",
+    });
+    await expect($(".hd-toast*=Toasted")).toExist();
+    const toast = await browser.execute(() => {
+      const toast = [...document.querySelectorAll(".hd-toast")].find((each) =>
+        each.textContent!.includes("Toasted"),
+      )!;
+      const box = toast.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(toast.querySelector("span")!);
+      return {
+        onScreen: box.left >= 0 && box.right <= document.documentElement.clientWidth,
+        textInside: [...range.getClientRects()].every(
+          (rect) => rect.left >= box.left && rect.right <= box.right,
+        ),
+        close: Math.round(toast.querySelector(".hd-toast__close")!.getBoundingClientRect().width),
+      };
+    });
+    expect(toast).toEqual({ onScreen: true, textInside: true, close: 26 });
+    // The toasts aren't what the rest of this measures.
     await browser.execute(() =>
       document.querySelectorAll<HTMLElement>(".hd-toast__close").forEach((b) => b.click()),
     );
