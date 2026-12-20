@@ -163,6 +163,8 @@ answer.
   restore, by `quit_application`, by sleep, screen lock and shutdown (with
   `system:clear-passphrase-fields`, which also closes the question in the
   chooser as Cancel), and by the app ending.
+  _Amended 2026-12-20: also by this computer's idle time without input, with
+  the same event (§5)._
 - **Kept** when the backup can't be made at the backup location (FR-012), so
   choosing a folder retries without the passphrase being typed again. It is
   put back in the slot, and the command's error names the problem.
@@ -226,6 +228,12 @@ for (003 FR-007).
   registry, begun when `upgrade_database` starts. Progress goes out as an
   `upgrade:progress` event, `{ phase: "backingUp" | "upgrading", processed,
   total, showNow }`.
+- **The idle time.** _Amended 2026-12-20: a waiting database (the question, or
+  the folder dialog after a refused backup) left without input for this
+  computer's idle time is dismissed as Cancel, with no message. It keeps its
+  own last input, which `note_activity` and the end of a native dialog restart;
+  the idle tick checks and takes it under the slot's lock. An upgrade at work
+  is left alone._
 - **Sleep and shutdown.** While the question is up, a sleep, screen lock or
   shutdown drops the waiting database (§4). Once **Upgrade** is chosen:
   - A shutdown or signal stops the operation, as `close_immediate` stops any.

@@ -22,6 +22,7 @@ use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
+use jiff::{SignedDuration, Timestamp};
 use rusqlite::{Connection, InterruptHandle};
 use serde::Serialize;
 
@@ -29,8 +30,8 @@ use crate::commands::CommandError;
 use crate::commands::import_export::ImportSessionStore;
 use crate::db;
 use crate::models::database::{
-    ChooserNotice, CloseReason, DatabaseNotes, Draft, LockSettings, OpenedBackupNote,
-    OperationKind, PendingState,
+    ChooserNotice, CloseReason, DatabaseNotes, Draft, IdlePauseReason, LockSettings,
+    OpenedBackupNote, OperationKind, PendingState,
 };
 use crate::services::passphrase::Passphrase;
 use crate::services::passphrase_dialog::Prompts;
@@ -441,6 +442,9 @@ pub struct AwaitingUpgrade {
     pub backup_folder: PathBuf,
     /// The backup location is the default one, made when missing.
     pub backup_folder_is_default: bool,
+    /// The last input while it waits, or the moment it went into the slot; its
+    /// idle time runs from here (009 FR-010). Set by the slot.
+    pub last_input: Timestamp,
 }
 
 /// A close under way.
@@ -1280,9 +1284,10 @@ impl SessionInner {
     /// is zeroized). Returns whether it is waiting.
     pub(crate) fn wait_for_upgrade(
         &self,
-        waiting: AwaitingUpgrade,
+        mut waiting: AwaitingUpgrade,
         generation: AwaitingGeneration,
     ) -> bool {
+        waiting.last_input = self.clock().now().timestamp();
         let (replaced, unplaced) = {
             let mut slot = self.awaiting();
             if self.generation(&slot) == generation {
@@ -1322,9 +1327,10 @@ impl SessionInner {
     /// is dropped here.
     pub(crate) fn put_back_for_upgrade(
         &self,
-        waiting: AwaitingUpgrade,
+        mut waiting: AwaitingUpgrade,
         generation: AwaitingGeneration,
     ) -> bool {
+        waiting.last_input = self.clock().now().timestamp();
         let mut slot = self.awaiting();
         if self.generation(&slot) != generation {
             drop(slot);
@@ -1333,6 +1339,31 @@ impl SessionInner {
         }
         *slot = Some(waiting);
         true
+    }
+
+    /// Input to the window starts the waiting database's idle time again.
+    pub(crate) fn restart_awaiting_idle(&self) {
+        let now = self.clock().now().timestamp();
+        if let Some(waiting) = self.awaiting().as_mut() {
+            waiting.last_input = now;
+        }
+    }
+
+    /// Drops the waiting database, as Cancel does, once it has had no input for
+    /// `limit` (009 FR-010). The check and the take are one step under the
+    /// slot's lock, so an Upgrade that took it is left alone. Returns whether
+    /// it was dropped.
+    pub(crate) fn drop_unanswered_upgrade(&self, limit: SignedDuration) -> bool {
+        let now = self.clock().now().timestamp();
+        let dropped = {
+            let mut slot = self.awaiting();
+            if self.idle().is_paused(IdlePauseReason::NativeDialog) {
+                return false;
+            }
+            slot.take_if(|waiting| now.duration_since(waiting.last_input) >= limit)
+        };
+        // Its connection closes outside the slot's lock.
+        dropped.is_some()
     }
 
     /// The `awaitingId` of the upgrade at work, or `SessionId::NONE`.

@@ -117,6 +117,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 **What locks, and when**
 
 - **FR-004**: An open database MUST lock after the idle time without input, as 003 FR-034 and FR-035 say. The idle time MUST be one of 1, 2, 5, 10, 15 or 30 minutes. There MUST be no way to turn the idle lock off.
+  _Amended 2026-12-20: the idle time also dismisses an unanswered upgrade question (009 FR-010)._
 - **FR-005**: An open database MUST lock when the computer goes to sleep or wakes from a sleep that wasn't announced, as 003 FR-037 says, with no setting that stops it.
 - **FR-006**: Where the operating system reports screen locks, an open database MUST lock when the screen locks as 003 FR-038 says, unless the collector has turned that off. Where it doesn't, the choice MUST be shown as unavailable with the reason, and nothing locks at a screen lock.
 - **FR-007**: A database waiting for its upgrade, or being upgraded, when the screen locks MUST be decided by the computer's choice alone (003 FR-038; 009 research.md §5).

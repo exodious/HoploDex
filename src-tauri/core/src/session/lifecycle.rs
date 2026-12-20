@@ -938,6 +938,12 @@ pub fn exchange_tick(
 /// One tick of the idle lock (003 FR-034, research.md §15): locks once the idle
 /// duration has passed since the last input. Returns whether it locked.
 pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
+    // An upgrade question left unanswered for the idle time is dismissed as
+    // Cancel; the chooser closes its dialog (009 FR-010).
+    let limit = session.idle().duration(machine.lock_settings().idle_minutes);
+    if session.drop_unanswered_upgrade(limit) {
+        session.events().emit("system:clear-passphrase-fields", json!({}));
+    }
     // An exchange of changes is no reason to hold off the lock (042): a lock
     // stops it.
     let running =

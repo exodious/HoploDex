@@ -5,6 +5,10 @@
 //! 1 s tick locks once the open database's idle duration has passed since
 //! the last input. A running operation, or a native file or folder dialog,
 //! pauses it, and the idle time starts again from zero once it is over.
+//!
+//! A database waiting for the answer to the upgrade question keeps its own
+//! last input (009 FR-010), so the settings here stay the open database's; the
+//! same tick, minute and dialog pause dismiss it.
 
 use std::collections::BTreeSet;
 use std::sync::{Mutex, MutexGuard};
@@ -118,6 +122,11 @@ impl IdleClock {
         }
     }
 
+    /// How long `idle_minutes` of idle time last.
+    pub fn duration(&self, idle_minutes: i64) -> SignedDuration {
+        SignedDuration::from_secs(idle_minutes * self.minute_seconds)
+    }
+
     /// Whether the clock is paused for `reason`.
     pub fn is_paused(&self, reason: IdlePauseReason) -> bool {
         self.lock().paused_by.contains(reason.as_str())
@@ -137,7 +146,7 @@ impl IdleClock {
             return false;
         }
         let last_input = *state.last_input.get_or_insert(now);
-        now - last_input >= SignedDuration::from_secs(settings.idle_minutes * self.minute_seconds)
+        now - last_input >= self.duration(settings.idle_minutes)
     }
 
     /// The open database's idle duration, for the lock's notice.
