@@ -301,8 +301,11 @@
   color: var(--ink-2);
 }
 
+/* 033 FR-008: where a name column is too narrow for a word beside the
+   thumbnail, the names go under it, so only an unbroken string is split. */
 .hd-row__identity {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
 }
@@ -317,7 +320,17 @@
 .hd-row__names {
   display: flex;
   flex-direction: column;
+  flex-grow: 1;
+  width: min-content;
   min-width: 0;
+  max-width: 100%;
+}
+
+/* `break-word`, unlike the cell's `anywhere`, counts a whole word as the
+   least width. */
+.hd-row__names,
+.hd-row__names .hd-mountline {
+  overflow-wrap: break-word;
 }
 
 .hd-row__name {
@@ -588,6 +601,21 @@
      on its <col> (GroupedTable). */
   .hd-table col.hd-col--value {
     width: 30% !important;
+  }
+}
+
+/* In a table this narrow, the columns' percentages are less than the coverage
+   pill's longest word and a nine-figure value need (below 50em the value has
+   its own share, above). */
+@media (width < 64em) {
+  .hd-table col.hd-col--coverage {
+    width: 8.5rem !important;
+  }
+}
+
+@media (50em <= width < 64em) {
+  .hd-table col.hd-col--value {
+    width: 8rem !important;
   }
 }
 

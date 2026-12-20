@@ -1338,7 +1338,63 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
     await expect($("li*=Commemorative Unscheduled")).toExist();
     expect(await sidewaysOverflow()).toEqual([]);
   });
+
+  it("keeps ordinary words whole in the lists (033 US3-1)", async () => {
+    await createAccessory({
+      kind: "Optic",
+      make: "Trijicon",
+      model: "Commemorative Reflector",
+      serialNumber: "A-1",
+      estimatedValue: 99999999,
+    });
+    // A save through the dialog reloads the lists.
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "Commemorative",
+      model: "Bicentennial",
+      serial: "WORDS-1",
+      valueDollars: "99999999",
+    });
+    // 400 CSS px, the narrowest window, and one with every column.
+    for (const [width, percent] of [
+      [800, 200],
+      [800, 100],
+      [950, 100],
+    ]) {
+      await zoomTo(percent);
+      await resizeWindow(width, 800);
+      for (const screen of ["Collection", "Accessories"] as const) {
+        await goTo(screen);
+        await browser.waitUntil(async () => (await $$(".hd-row__name").length) > 0);
+        const found = [await splitWords(), await textPastItsBox(), await sidewaysOverflow()];
+        expect([screen, width, percent, ...found]).toEqual([screen, width, percent, [], [], []]);
+      }
+    }
+  });
 });
+
+/** The words on the screen that are split over two lines; a line may end at a
+ * hyphen or a slash. Serial numbers, and runs of 30 characters or more, are
+ * unbroken strings, which may be split. */
+function splitWords() {
+  return browser.execute(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.parentElement!.closest(".hd-sr-only, .hd-serial")) continue;
+      for (const word of node.textContent!.matchAll(/[^\s/-]+/g)) {
+        if (word[0].length >= 30) continue;
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 1);
+        if (new Set(lines.map((r) => Math.round(r.top))).size > 1) found.push(word[0]);
+      }
+    }
+    return found;
+  });
+}
 
 /** How far each policy table's content ends past its card, or past its
  * disclosure for the over-limit list; negative is inside. */
