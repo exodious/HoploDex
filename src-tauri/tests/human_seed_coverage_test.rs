@@ -839,3 +839,41 @@ fn the_showcase_collection_has_photos_variety_and_steady_policies() {
         }
     }
 }
+
+// 042 quickstart M1 to M3, M6: the seeded "Linked collection" is on the recent
+// list with its exchange folder, a report of a new copy waits to be answered,
+// one change conflicts with its own, and a copy put back as it was is a problem.
+#[test]
+fn the_linked_collection_has_a_report_a_conflict_and_a_problem_waiting() {
+    use hoplodex_lib::services::link::{self, Problem, Status};
+
+    let dir = TempDir::new().unwrap();
+    let paths = human_seed::seed_sandbox(dir.path(), 0, None, false);
+    let machine = MachineSettings::load(&paths.config).unwrap();
+    let entry = machine.recent_entry(&paths.linked).expect("it is on the recent list");
+    let folder = entry.exchange_folder.expect("its exchange folder is chosen");
+    let conn = db::open_database(
+        &paths.linked,
+        &Passphrase::from_input(human_seed::PASSPHRASE.into()),
+        &machine.identity(),
+        false,
+    )
+    .unwrap()
+    .expect_ready();
+
+    let found = link::compare(&conn, &folder).unwrap();
+    assert!(
+        link::notices(&conn).unwrap().iter().any(|n| n.needs_answer),
+        "a report of a new copy waits"
+    );
+    assert!(found.problems.iter().any(|p| matches!(p, Problem::Numbering { .. })), "{found:?}");
+    for notice in link::notices(&conn).unwrap().iter().filter(|n| n.needs_answer) {
+        link::answer(&conn, &folder, &notice.id, link::Answer::Accept).unwrap();
+    }
+    let found = link::compare(&conn, &folder).unwrap();
+    assert_eq!(
+        found.changes.iter().filter(|c| c.status == Status::Conflict).count(),
+        1,
+        "{found:?}"
+    );
+}

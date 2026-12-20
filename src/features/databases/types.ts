@@ -93,6 +93,8 @@ export type ChooserNotice =
         | "outOfReach";
     }
   | { kind: "takenOver"; databasePath: string }
+  /** A close or lock couldn't send this linked copy's changes to its exchange folder (042 FR-011). */
+  | { kind: "changesNotSent"; databasePath: string }
   /** A close couldn't rebuild the file, so what was deleted is still to be
    * cleared from it (#417). */
   | { kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }

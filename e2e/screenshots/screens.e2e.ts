@@ -3,6 +3,7 @@ import path from "node:path";
 import {
   $,
   $$,
+  answerChooser,
   answerPassphrase,
   back,
   browser,
@@ -13,6 +14,7 @@ import {
   clickEl,
   fill,
   goTo,
+  holdBack,
   openMenu,
   openPhysicalGroup,
   pressEscape,
@@ -1585,6 +1587,9 @@ describe("Screenshots: replacing a record with a disposed row", () => {
 const SHARED = "Shared collection";
 const PENDING_TITLE = "Unsaved changes to Beretta 92FS — edit";
 
+/** The time limit of a test that reseeds. */
+const SEED_TIMEOUT = 120000;
+
 /** Replaces the sandbox's databases with a new seed (the pending changes of
  * "Shared collection" kept by `pendingFrom` when given, else by this build)
  * and starts the app on them. The seed won't write into a folder that
@@ -1621,7 +1626,10 @@ async function openSharedToPending() {
 }
 
 describe("Screenshots: pending changes kept by another version", () => {
-  it("offers to close the database, with no Resume editing", async () => {
+  it("offers to close the database, with no Resume editing", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed("1.2.0");
     await openSharedToPending();
     for (const theme of ["Light", "Dark"] as const) {
@@ -1633,7 +1641,10 @@ describe("Screenshots: pending changes kept by another version", () => {
 });
 
 describe("Screenshots: pending changes whose form couldn't be opened", () => {
-  it("keeps the dialog and says so", async () => {
+  it("keeps the dialog and says so", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await openSharedToPending();
     // The record loads when Resume editing is pressed; make that fail once the
@@ -1680,7 +1691,10 @@ describe("Screenshots: pending changes whose form couldn't be opened", () => {
 // collection was otherwise; resumed, it names the optic it adds, and where
 // the optic moves from, as they are now.
 describe("Screenshots: resumed pending changes with a Mounted list", () => {
-  it("names what it adds as it is now", async () => {
+  it("names what it adds as it is now", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await openSharedToPending();
     await clickButton("Resume editing");
@@ -2221,5 +2235,174 @@ describe("Screenshots: how photos are stored", () => {
       await closeDialog();
     }
     await chooseTheme("Light");
+  });
+});
+
+// 042: the seeded "Linked collection" has a report of a new copy waiting, one
+// conflict among the changes and a copy put back as it was. The strip shows
+// each state in turn as the person answers, then settles; Linked copies lists
+// the copies and the problem; Make a linked copy; the five steps of Compare
+// with another copy; What changed; Move this copy here.
+describe("Screenshots: linked copies (042)", () => {
+  const strip = ".hd-link-strip";
+
+  async function shotBothThemes(name: string, options: { fullPage?: boolean } = {}) {
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`${name}-${theme.toLowerCase()}`, options);
+    }
+    await chooseTheme("Light");
+  }
+
+  it("the report, the conflict, the settle and the list of copies", async () => {
+    if (await $("button.hd-db-menu").isExisting()) await switchDatabase();
+    await waitForChooser();
+    await selectChooserRow("Linked collection");
+    await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await $(strip).$("button=Review…").waitForExist({ timeout: 20000 });
+    for (const theme of ["Light", "Dark"] as const) {
+      await chooseTheme(theme);
+      await shot(`144-linked-report-waiting-${theme.toLowerCase()}`);
+    }
+    await chooseTheme("Light");
+    await clickButton("Review…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("145-linked-reports");
+    await clickButton("Accept");
+    await settle();
+    await closeDialog();
+
+    await $(strip).$("button=Settle…").waitForExist({ timeout: 20000 });
+    await shotBothThemes("146-linked-conflict-waiting");
+    await clickButton("Settle…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("147-linked-settle-conflicts");
+    await clickButton("Take everything theirs");
+    await clickButton("Apply choices");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $('[role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("148-linked-copies-list", { fullPage: true });
+    await closeDialog();
+  });
+
+  it("Make a linked copy", async () => {
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $('[role="dialog"]').waitForExist();
+    await clickButton("Make a linked copy…");
+    await $("h2=Make a linked copy").waitForExist();
+    await settle();
+    await shotBothThemes("149-linked-make-copy", { fullPage: true });
+    await closeDialog();
+    await closeDialog();
+  });
+
+  const laptopCopy = () =>
+    path.join(sandboxPath()!, "seed/Linked/other-computers/Laptop/Linked collection.hoplodex");
+
+  it("the five steps of Compare with another copy", async function () {
+    this.timeout(SEED_TIMEOUT);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await clickButton("Compare with another copy…");
+    await $("h2=Compare with another copy").waitForExist();
+    await settle();
+    await shotBothThemes("150-linked-compare-what-happened");
+    await clickButton("Next");
+    answerChooser(laptopCopy());
+    await clickButton("Choose file…");
+    await shotBothThemes("151-linked-compare-choose-file");
+    // Held back, so the step shows behind where the passphrase window would be.
+    await holdBack("compare_other_copy", 8000);
+    answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await clickButton("Next", { settles: false });
+    await shot("152-linked-compare-passphrase-light");
+    await $('[role="dialog"] [role="radiogroup"]').waitForExist({ timeout: 30000 });
+    await settle();
+    await shotBothThemes("153-linked-compare-differences", { fullPage: true });
+    await browser.execute(() =>
+      document
+        .querySelectorAll<HTMLInputElement>('[role="radiogroup"] label:first-child input')
+        .forEach((radio) => radio.click()),
+    );
+    await clickButton("Apply choices");
+    await $("button=Finish").waitForExist({ timeout: 20000 });
+    await shotBothThemes("154-linked-compare-done");
+    await clickButton("Finish");
+  });
+
+  it("What changed, once the problem's copy is removed", async function () {
+    this.timeout(SEED_TIMEOUT);
+    await $(strip).$("button=Linked copies…").click();
+    await $("h2=Linked copies").waitForExist();
+    await $('//tr[th="Workshop PC"]//button').click();
+    await $('[role="alertdialog"]').waitForExist();
+    await clickButton("Remove");
+    await clickButton("Exchange now");
+    await closeDialog();
+    await $(strip).$("button=What changed").waitForExist({ timeout: 20000 });
+    await clickButton("What changed");
+    await $("h2=What changed").waitForExist();
+    await settle();
+    await shotBothThemes("155-linked-what-changed", { fullPage: true });
+    await clickButton("Dismiss");
+    await switchDatabase();
+  });
+
+  it("Move this copy here, and what the strip says after", async function () {
+    this.timeout(SEED_TIMEOUT);
+    answerChooser(laptopCopy());
+    await clickButton("Open another database file…");
+    answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await clickButton("Open…");
+    await $("button=Move this copy here…").waitForExist({ timeout: 20000 });
+    await clickButton("Move this copy here…");
+    await $('[role="alertdialog"], [role="dialog"]').waitForExist();
+    await settle();
+    await shotBothThemes("156-linked-move-here");
+
+    await toggle("This copy is no longer used on any other computer");
+    const passphrase = process.env.HOPLODEX_E2E_SEED_PASSPHRASE!;
+    answerPassphrase(passphrase, passphrase);
+    await clickButton("Move");
+    await waitForCollection();
+    await $(strip).$("button=Choose folder…").waitForExist({ timeout: 20000 });
+    await shotBothThemes("157-linked-no-folder");
+
+    // An empty folder, so nothing in it asks for an answer first.
+    const folder = path.join(sandboxPath()!, "seed/Linked/Moved exchange");
+    fs.mkdirSync(folder, { recursive: true });
+    answerChooser(folder);
+    await clickButton("Choose folder…");
+    const says = (words: string) =>
+      browser.waitUntil(async () => (await $(strip).getText()).includes(words), {
+        timeout: 20000,
+        timeoutMsg: `the strip never said "${words}"`,
+      });
+    await says("Waiting for the other copies to accept this one.");
+    await shotBothThemes("158-linked-move-waiting");
+
+    fs.renameSync(folder, `${folder}.away`);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await clickButton("Exchange now");
+    await closeDialog();
+    await says("The exchange folder can't be reached.");
+    await shotBothThemes("159-linked-folder-unreachable");
+    fs.renameSync(`${folder}.away`, folder);
+    await switchDatabase();
+  });
+
+  it("Linked copies of an unlinked collection", async () => {
+    await selectChooserRow("Main collection");
+    await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $("h2=Linked copies").waitForExist();
+    await settle();
+    await shotBothThemes("160-linked-copies-unlinked");
+    await closeDialog();
+    await switchDatabase();
   });
 });

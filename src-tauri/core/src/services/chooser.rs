@@ -31,6 +31,12 @@ pub enum Pick {
     DatabaseFile,
     /// A backup file to restore records from (031 FR-002).
     BackupFile,
+    /// The folder linked copies exchange changes files through (042 FR-002).
+    ExchangeFolder,
+    /// The folder a new linked copy is made in (042 FR-013).
+    CopyFolder,
+    /// Another copy's file to compare with (042 FR-022).
+    OtherCopyFile,
 }
 
 /// Asks the user. Blocks until they answer, so a caller must not hold the

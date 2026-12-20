@@ -1,0 +1,140 @@
+/* Linked copies on the desktop (042). Built on the shared dialog, table,
+ * banner and button classes; only what is specific to these screens is here. */
+
+.hd-link-strip {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: var(--space-3, 12px);
+  padding: var(--space-2, 8px) var(--space-4, 16px);
+  border-bottom: 1px solid var(--border, #c8c8c8);
+  background: var(--surface-raised, transparent);
+}
+.hd-link-strip p {
+  margin: 0;
+}
+.hd-link-strip--urgent {
+  font-weight: 600;
+}
+
+.hd-link-rows {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4, 16px);
+}
+.hd-link-record {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-link-record__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3, 12px);
+}
+.hd-link-record h3 {
+  margin: 0;
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.hd-link-table tbody th,
+.hd-link-table tbody td {
+  vertical-align: top;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.hd-link-table tbody th {
+  font-weight: 600;
+}
+.hd-link-choices {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.hd-link-choices label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2, 8px);
+}
+.hd-link-refusal {
+  margin: 0;
+}
+.hd-link-bulk {
+  display: flex;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+}
+
+.hd-link-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3, 12px);
+}
+.hd-link-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+  overflow-wrap: anywhere;
+}
+.hd-link-list p {
+  margin: 0;
+}
+.hd-link-actions {
+  display: flex;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+}
+.hd-link-summary section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-link-summary h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.hd-link-summary__groups,
+.hd-link-summary__from {
+  color: var(--text-muted, inherit);
+}
+
+.hd-link-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2, 8px);
+}
+.hd-link-section h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+.hd-link-section p {
+  margin: 0;
+}
+.hd-link-inline {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3, 12px);
+  flex-wrap: wrap;
+}
+.hd-link-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  gap: var(--space-2, 8px);
+  flex-wrap: wrap;
+}
+.hd-link-steps li {
+  padding: 2px 10px;
+  border: 1px solid var(--border, #c8c8c8);
+  border-radius: 999px;
+}
+.hd-link-steps li[aria-current="step"] {
+  font-weight: 600;
+  border-color: currentColor;
+}

@@ -55,6 +55,15 @@ pub enum PickKind {
     /// A database file to import records from (`choose_import_database_file`,
     /// 032 FR-001), taken by its path as `BackupFile` is.
     ImportDatabase,
+    /// The folder linked copies exchange changes files through
+    /// (`choose_exchange_folder`, 042 FR-002).
+    ExchangeFolder,
+    /// The folder a new linked copy is made in (`choose_link_destination_folder`,
+    /// 042 FR-013).
+    CopyFolder,
+    /// Another copy's file to compare with (`choose_other_copy_file`, 042 FR-022),
+    /// taken by token.
+    OtherCopy,
 }
 
 struct Dropped {

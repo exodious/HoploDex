@@ -1,0 +1,909 @@
+//! What stays listed and when a cycle retries: an unsettled conflict through a
+//! cycle deferred by an open record form, settling when a save is refused too,
+//! and a failing quiet-stretch cycle (042 FR-005, FR-007, FR-009, decision 4a). Real encrypted databases and
+//! a real exchange folder; each "installation" has its own session and config.
+
+use crate::linked_copies_support::Folder;
+use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
+use crate::support::{self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase, test_session_at};
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, mpsc};
+use std::time::{Duration, Instant};
+
+use hoplodex_lib::commands::firearms::ops as firearms;
+use hoplodex_lib::commands::linked_copies::ops as linked;
+use hoplodex_lib::commands::linked_copies::{
+    Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, StripStatus, Why,
+};
+use hoplodex_lib::models::database::CloseReason;
+use hoplodex_lib::models::firearm::FirearmInput;
+use hoplodex_lib::services::disk_space;
+use hoplodex_lib::services::link::{Answer, Choice};
+use hoplodex_lib::services::machine_settings::MachineSettings;
+use hoplodex_lib::services::sandbox::{ByDocument, Reach};
+use hoplodex_lib::session::grants::PickKind;
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
+use tempfile::TempDir;
+
+pub(crate) struct Desk {
+    pub(crate) events: Arc<TestEvents>,
+    _dir: TempDir,
+    _config: TempDir,
+    pub(crate) machine: Arc<MachineSettings>,
+    pub(crate) session: Arc<Session>,
+    pub(crate) path: PathBuf,
+    pub(crate) clock: Arc<ManualClock>,
+}
+
+impl Desk {
+    pub(crate) fn empty() -> Self {
+        let config = TempDir::new().unwrap();
+        let clock = ManualClock::at("2026-12-17T09:00:00+00:00");
+        let (session, events) =
+            test_session_at(&config.path().join("opened-documents"), clock.clone());
+        let dir = TempDir::new().unwrap();
+        Self {
+            events,
+            path: dir.path().join("Mine.hoplodex"),
+            machine: Arc::new(MachineSettings::load(config.path()).unwrap()),
+            session: Arc::new(session),
+            _dir: dir,
+            _config: config,
+            clock,
+        }
+    }
+
+    pub(crate) fn id(&self) -> hoplodex_lib::session::SessionId {
+        self.session.current_id()
+    }
+
+    pub(crate) fn add(&self, model: &str, serial: &str) -> i64 {
+        self.session
+            .write(self.id(), |conn| {
+                firearms::create_firearm(
+                    conn,
+                    &support::firearm("Marigold", model, serial),
+                    false,
+                    None,
+                )
+                .map(|created| created.id)
+            })
+            .unwrap()
+    }
+
+    pub(crate) fn id_of(&self, serial: &str) -> i64 {
+        self.session
+            .read(self.id(), |conn| {
+                conn.query_row("SELECT id FROM firearms WHERE serial_number = ?1", [serial], |r| {
+                    r.get(0)
+                })
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+            })
+            .unwrap()
+    }
+
+    pub(crate) fn set_notes(&self, id: i64, notes: &str) {
+        self.session
+            .write(self.id(), |conn| {
+                let mut input = firearms::get_firearm(conn, id).map(|f| FirearmInput::from(&f))?;
+                input.notes = Some(notes.into());
+                firearms::update_firearm(conn, id, &input, false).map(|_| ())
+            })
+            .unwrap();
+    }
+
+    pub(crate) fn exchange(&self, why: Why) -> Cycle {
+        linked::exchange(&self.session, &self.machine, why).unwrap().result
+    }
+
+    pub(crate) fn accept_all(&self) {
+        let state = linked::get_link_state(&self.session, self.id()).unwrap();
+        for notice in state.notices.into_iter().filter(|n| n.needs_answer) {
+            linked::answer_link_notice(
+                &self.session,
+                &self.machine,
+                self.id(),
+                &notice.id,
+                Answer::Accept,
+            )
+            .unwrap();
+        }
+    }
+
+    pub(crate) fn notes(&self, id: i64) -> Option<String> {
+        self.session
+            .read(self.id(), |conn| firearms::get_firearm(conn, id).map(|f| f.notes))
+            .unwrap()
+    }
+
+    pub(crate) fn has_serial(&self, serial: &str) -> bool {
+        self.session
+            .read(self.id(), |conn| {
+                conn.query_row(
+                    "SELECT count(*) FROM firearms WHERE serial_number = ?1",
+                    [serial],
+                    |r| r.get::<_, i64>(0),
+                )
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+            })
+            .unwrap()
+            > 0
+    }
+
+    pub(crate) fn conflict_count(&self) -> usize {
+        linked::get_link_state(&self.session, self.id()).unwrap().conflict_count
+    }
+
+    pub(crate) fn listed(&self) -> usize {
+        linked::list_conflicts(&self.session, self.id()).unwrap().len()
+    }
+}
+
+/// Two linked copies that have met: each accepted the other and nothing waits.
+pub(crate) fn pair(folder: &Folder) -> (Desk, Desk) {
+    let a = Desk::empty();
+    lifecycle::create(&a.session, &a.machine, &a.path, &passphrase()).unwrap();
+    a.session
+        .write(a.id(), |conn| {
+            support::answer_photo_storage(conn);
+            Ok(())
+        })
+        .unwrap();
+    linked::set_exchange_folder(&a.session, &a.machine, a.id(), folder.path()).unwrap();
+    let b = Desk::empty();
+    linked::make_linked_copy(
+        &a.session,
+        &a.machine,
+        a.id(),
+        &passphrase(),
+        MakeLinkedCopy {
+            this_name: Some("Desk A".into()),
+            name: "Desk B".into(),
+            destination: b.path.clone(),
+        },
+    )
+    .unwrap();
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    linked::set_exchange_folder(&b.session, &b.machine, b.id(), folder.path()).unwrap();
+    converge(&[&a, &b]);
+    (a, b)
+}
+
+pub(crate) fn converge(desks: &[&Desk]) {
+    for _ in 0..6 {
+        for desk in desks {
+            desk.accept_all();
+            desk.exchange(Why::Now);
+        }
+    }
+}
+
+/// A record both copies hold, edited differently on each: one ordinary conflict.
+fn conflicted(a: &Desk, b: &Desk, serial: &str) -> i64 {
+    let shared = b.add("Anvil", serial);
+    converge(&[a, b]);
+    a.set_notes(a.id_of(serial), "from A");
+    b.set_notes(shared, "from B");
+    b.exchange(Why::Now);
+    a.id_of(serial)
+}
+
+#[test]
+fn a_deferred_cycle_keeps_the_unsettled_conflicts() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "DF-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1));
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    assert_eq!(a.exchange(Why::NewFile), Cycle::Deferred);
+
+    assert_eq!(a.conflict_count(), 1, "the banner stays while a form is open");
+    assert_eq!(a.listed(), 1, "the conflict is still there to settle");
+}
+
+#[test]
+fn a_refused_save_found_on_settling_keeps_the_ordinary_conflicts() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "RS-1");
+    // The same make, model and serial number added on both: the save rules
+    // refuse the second (041 FR-018). Only the ordinary conflict shows first.
+    a.add("Twin", "DUP-1");
+    b.add("Twin", "DUP-1");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 1);
+    let ordinary = rows[0].key.clone();
+
+    let first = BTreeMap::from([(ordinary.clone(), Choice::Theirs)]);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), first).unwrap();
+    assert_eq!(outcome.result, Cycle::Conflicts, "the rules refuse the twin");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 2, "the ordinary conflict is still asked: {rows:?}");
+    let refused = rows.iter().find(|r| r.refusal.is_some()).expect("the refused save").key.clone();
+
+    let second = BTreeMap::from([(ordinary, Choice::Theirs), (refused, Choice::Mine)]);
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), second).unwrap();
+
+    assert_eq!(a.conflict_count(), 0);
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    assert!(a.has_serial("DUP-1"));
+}
+
+#[test]
+fn a_failing_quiet_stretch_cycle_waits_another_stretch() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let tick = || lifecycle::exchange_tick(&a.session, &a.machine);
+    a.add("Anvil", "QS-1");
+    a.clock.advance(jiff::SignedDuration::from_secs(5 * 60));
+
+    // A folder that is gone fails the cycle on every OS; a read-only one doesn't on Windows.
+    let away = folder.path().with_extension("away");
+    std::fs::rename(folder.path(), &away).unwrap();
+    tick();
+    std::fs::rename(&away, folder.path()).unwrap();
+
+    let before = std::fs::read_dir(folder.path()).unwrap().count();
+    tick();
+    assert_eq!(
+        std::fs::read_dir(folder.path()).unwrap().count(),
+        before,
+        "the next attempt waits another quiet stretch"
+    );
+    a.clock.advance(jiff::SignedDuration::from_secs(5 * 60));
+    tick();
+    assert!(std::fs::read_dir(folder.path()).unwrap().count() > before);
+}
+
+#[test]
+fn settling_waits_for_an_open_record_form() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "FO-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    let err = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices.clone())
+        .expect_err("an explicit Settle doesn't override a form that is open (042 FR-007)");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1), "nothing lost");
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    assert_eq!(a.conflict_count(), 0);
+}
+
+#[test]
+fn unlinking_leaves_the_open_form_flag_alone() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    linked::unlink_collection(&a.session, &a.machine, a.id(), false).unwrap();
+
+    // The form is still open, so the refusal still comes before anything else.
+    let err = linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
+        .expect_err("a form is open");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+}
+
+/// A file at another copy's name that isn't a changes file, or declares a header
+/// as long as one may be, which a reader reads in full before it finds out.
+fn plant(folder: &Folder, copy: &str, number: u64, heavy: bool) {
+    let path = folder.path().join(format!("{copy}-{number}.hoplodex-changes"));
+    let mut bytes = Vec::new();
+    if heavy {
+        bytes.extend(b"HOPLOCHG");
+        bytes.extend(1u16.to_be_bytes());
+        bytes.extend((16u32 * 1024 * 1024).to_be_bytes());
+    } else {
+        bytes.extend(b"junk");
+    }
+    std::fs::write(&path, bytes).unwrap();
+    if heavy {
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(path)
+            .unwrap()
+            .set_len(14 + 64 + 16 * 1024 * 1024)
+            .unwrap();
+    }
+}
+
+fn peer_of(a: &Desk) -> String {
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    state.copies.into_iter().find(|c| !c.is_this_copy).expect("the other copy").id
+}
+
+// 042 FR-027: the refused list is the first 100 files and a count; anyone who
+// can reach the folder can plant names.
+#[test]
+fn only_the_first_hundred_refused_files_are_listed_and_the_rest_counted() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..300 {
+        plant(&folder, &peer, 1_000 + n, false);
+    }
+    // A scan reads a writer's next 64 files; what it read is remembered, so the
+    // next cycles go on from there.
+    for _ in 0..6 {
+        a.exchange(Why::Now);
+    }
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 100);
+    assert!(state.refused_more > 0, "{} more", state.refused_more);
+}
+
+// 042 FR-027: past the bytes a scan reads, the rest is said once, not read.
+#[test]
+fn a_folder_with_more_than_a_scan_reads_says_so() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    a.exchange(Why::Now);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
+}
+
+// A watched cycle reads a copy's own files for two purposes: the read drops
+// them, the header scan keeps them. Tidying (041 FR-040) must go on deleting
+// this copy's own file once every copy has applied it, as it does unwatched
+// (042 FR-027).
+#[test]
+fn a_cycle_still_tidies_its_own_file_once_every_copy_has_applied_it() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let before = folder.files();
+    a.add("Anvil", "TY-1");
+    a.exchange(Why::Now);
+    let written: Vec<String> = folder.files().difference(&before).cloned().collect();
+    assert!(!written.is_empty(), "the change reached the folder");
+
+    converge(&[&a, &b]);
+
+    let left: Vec<&String> = written.iter().filter(|n| folder.files().contains(*n)).collect();
+    assert!(left.is_empty(), "every copy has applied it, so it is deleted: {left:?}");
+}
+
+// 042 FR-005, decision 4a: settling keeps listing the files a cycle refused
+// and the problems it found, not only the conflicts it was asked about.
+#[test]
+fn settling_keeps_the_refused_files_listed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "ST-1");
+    plant(&folder, &peer_of(&a), 1_000, false);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 1, "a planted file is listed as refused");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let choices = BTreeMap::from([(rows[0].key.clone(), Choice::Theirs)]);
+
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(a.conflict_count(), 0);
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert_eq!(state.refused.len(), 1, "the refused file is still listed after settling");
+}
+
+// 042 FR-027: tidying, re-keying and pruning act on what the folder holds, so a
+// write from a folder that was read only in part is refused, whoever asks:
+// the cycle, or a command the person started, which is bounded too.
+#[test]
+fn a_write_from_part_of_a_folder_is_refused_and_a_cycle_says_so() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    let err = a
+        .session
+        .write(a.id(), |conn| hoplodex_lib::services::link::write(conn, folder.path()))
+        .expect_err("a write from part of the folder");
+    assert_eq!(err.code, "LINK_TOO_MANY_FILES");
+
+    a.exchange(Why::Now);
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    assert!(state.problems.iter().any(|p| p.kind == "tooMany"), "{:?}", state.problems);
+}
+
+// 042 FR-027: a folder read only in part is said once as one problem, also when
+// settling finds it in the comparison and the write after the apply refuses.
+#[test]
+fn settling_says_too_many_files_once() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "TM-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let peer = peer_of(&a);
+    for n in 0..8 {
+        plant(&folder, &peer, 1_000 + n, true);
+    }
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let choices = BTreeMap::from([(rows[0].key.clone(), Choice::Theirs)]);
+
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(a.notes(mine).as_deref(), Some("from B"));
+    let state = linked::get_link_state(&a.session, a.id()).unwrap();
+    let said = state.problems.iter().filter(|p| p.kind == "tooMany").count();
+    assert_eq!(said, 1, "{:?}", state.problems);
+}
+
+// 042 FR-005: a choice made against rows that have changed since they were
+// listed applies nothing; the rows are asked again with their new values.
+#[test]
+fn settling_rows_that_changed_since_they_were_listed_asks_again() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "ST-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    b.set_notes(b.id_of("ST-1"), "from B again");
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert!(rows[0].theirs.as_deref().is_some_and(|v| v.contains("again")), "{rows:?}");
+    assert!(rows[0].refusal.is_none());
+}
+
+// 042 FR-010: keeping mine takes nothing, so there is no "what changed" list.
+#[test]
+fn keeping_mine_on_every_conflict_lists_nothing_changed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "KM-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    linked::dismiss_changes_summary(&a.session, a.id()).unwrap();
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+
+    let choices = BTreeMap::from([(key, Choice::Mine)]);
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert!(linked::take_changes_summary(&a.session, a.id()).unwrap().is_none());
+}
+
+// 042 FR-004: when the read at the open reads nothing, the next listing runs a
+// cycle rather than taking what waits as already seen.
+#[test]
+fn a_read_lost_at_the_open_is_made_up_at_the_next_listing() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::Quit).unwrap();
+    b.add("Anvil", "LR-1");
+    b.exchange(Why::Now);
+
+    let away = folder.path().with_extension("away");
+    std::fs::rename(folder.path(), &away).unwrap();
+    lifecycle::open(&a.session, &a.machine, &a.path, &passphrase(), false).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while linked::get_link_state(&a.session, a.id()).unwrap().last_exchange_at.is_none() {
+        assert!(Instant::now() < deadline, "the read at the open never ended");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    std::fs::rename(&away, folder.path()).unwrap();
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    lifecycle::exchange_tick(&a.session, &a.machine);
+
+    assert!(a.has_serial("LR-1"));
+}
+
+// 042 FR-002: a folder that can be written in is accepted, whatever its
+// read-only attribute says (Windows marks writable folders with it).
+#[test]
+fn an_exchange_folder_is_judged_by_whether_it_can_be_written_in() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let other = TempDir::new().unwrap();
+    let original = std::fs::metadata(other.path()).unwrap().permissions();
+    let mut marked = original.clone();
+    marked.set_readonly(true);
+    std::fs::set_permissions(other.path(), marked).unwrap();
+    let probe = other.path().join("probe");
+    let writable = std::fs::write(&probe, b"x").is_ok();
+    if writable {
+        std::fs::remove_file(&probe).unwrap();
+    }
+
+    let accepted =
+        linked::set_exchange_folder(&a.session, &a.machine, a.id(), other.path()).is_ok();
+    std::fs::set_permissions(other.path(), original).unwrap();
+
+    assert_eq!(accepted, writable);
+    linked::set_exchange_folder(&a.session, &a.machine, a.id(), other.path()).unwrap();
+    assert!(
+        std::fs::read_dir(other.path()).unwrap().all(|e| !e
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .contains("probe")),
+        "the probe file is gone"
+    );
+}
+
+/// Opens a record form in `desk` from another thread the first time the exchange
+/// folder is read on this one, when the space for a working copy is asked for.
+fn open_a_form_during_the_read(
+    desk: &Desk,
+) -> (disk_space::testing::FakeSpaceGuard, Arc<AtomicBool>) {
+    let (session, machine, id) = (Arc::clone(&desk.session), Arc::clone(&desk.machine), desk.id());
+    let opened = Arc::new(AtomicBool::new(false));
+    let seam = Arc::clone(&opened);
+    let guard = disk_space::testing::fake_available_space(move |_| {
+        if !seam.swap(true, Ordering::SeqCst) {
+            let (session, machine) = (Arc::clone(&session), Arc::clone(&machine));
+            let (reported, report) = mpsc::channel();
+            std::thread::spawn(move || {
+                linked::set_record_form_open(&session, &machine, id, true).unwrap();
+                let _ = reported.send(());
+            });
+            // A report that waits for the cycle never arrives in time.
+            let _ = report.recv_timeout(Duration::from_secs(5));
+        }
+        None
+    });
+    (guard, opened)
+}
+
+// 042 FR-007: a form opened while a cycle reads the folder still defers the apply.
+#[test]
+fn a_form_opened_while_the_folder_is_read_defers_the_apply() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "MC-1");
+    b.exchange(Why::Now);
+
+    let (_seam, opened) = open_a_form_during_the_read(&a);
+    assert_eq!(a.exchange(Why::NewFile), Cycle::Deferred);
+
+    assert!(opened.load(Ordering::SeqCst), "the form was opened during the read");
+    assert!(!a.has_serial("MC-1"), "nothing applied");
+}
+
+// 042 FR-004, FR-007: what a deferred cycle put off is tried again at the next
+// listing, though no new file has arrived.
+#[test]
+fn a_deferred_cycle_is_tried_again_at_the_next_listing() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "RT-1");
+    b.exchange(Why::Now);
+    let tick = || lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    assert_eq!(a.exchange(Why::NewFile), Cycle::Deferred);
+
+    assert_eq!(tick(), None, "listings stay a minute apart");
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    assert_eq!(tick(), Some(Cycle::Deferred));
+}
+
+// The same when the deferred cycle's own write can't reach the folder. Unix
+// only: Windows won't rename a folder while a file in it is being read.
+#[cfg(unix)]
+#[test]
+fn a_deferred_cycle_whose_write_fails_is_tried_again() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Anvil", "WF-1");
+    b.exchange(Why::Now);
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    a.add("Anvil", "WF-2");
+
+    let away = folder.path().with_extension("away");
+    let (from, to) = (folder.path().to_owned(), away.clone());
+    let seam = disk_space::testing::fake_available_space(move |_| {
+        let _ = std::fs::rename(&from, &to);
+        None
+    });
+    assert_eq!(a.exchange(Why::NewFile), Cycle::FolderUnreachable);
+    drop(seam);
+    std::fs::rename(&away, folder.path()).unwrap();
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+
+    let ran = lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    assert_eq!(ran, Some(Cycle::Deferred));
+}
+
+// 042 FR-007: the same for an explicit Settle.
+#[test]
+fn a_form_opened_while_settling_reads_refuses_the_apply() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let mine = conflicted(&a, &b, "MS-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+
+    let (_seam, opened) = open_a_form_during_the_read(&a);
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+    let err = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices)
+        .expect_err("a form is open");
+
+    assert!(opened.load(Ordering::SeqCst), "the form was opened during the read");
+    assert_eq!(err.code, "OPERATION_IN_PROGRESS");
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
+}
+
+// 042 FR-005: a refused save that was listed stays listed when another is found.
+#[test]
+fn settling_keeps_the_refused_saves_already_listed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "KR-1");
+    let add_on_both = |serial: &str| {
+        a.add("Twin", serial);
+        b.add("Twin", serial);
+        b.exchange(Why::Now);
+    };
+    let refused = || -> Vec<String> {
+        let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+        rows.iter().filter(|r| r.refusal.is_some()).map(|r| r.key.clone()).collect()
+    };
+    let settle = || {
+        let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+        let choices = rows
+            .iter()
+            .map(|r| {
+                let choice = if r.refusal.is_some() { Choice::Mine } else { Choice::Theirs };
+                (r.key.clone(), choice)
+            })
+            .collect();
+        linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap().result
+    };
+    add_on_both("DUP-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    assert_eq!(settle(), Cycle::Conflicts, "the rules refuse the twin");
+    let first = refused();
+    assert_eq!(first.len(), 1);
+
+    add_on_both("DUP-2");
+    assert_eq!(settle(), Cycle::Conflicts, "and the second twin");
+    let both = refused();
+    assert_eq!(both.len(), 2, "{both:?}");
+    assert!(both.contains(&first[0]));
+
+    assert_eq!(settle(), Cycle::Applied);
+}
+
+// 042 FR-004: a form that held nothing back writes nothing when it closes.
+#[test]
+fn closing_a_form_that_deferred_nothing_writes_nothing() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let files = || std::fs::read_dir(folder.path()).unwrap().count();
+    let before = files();
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    a.add("Anvil", "NW-1");
+
+    let ran = linked::set_record_form_open(&a.session, &a.machine, a.id(), false).unwrap();
+
+    assert_eq!(ran.map(|o| o.result), None);
+    assert_eq!(files(), before, "the save waits for the quiet stretch");
+}
+
+// 042 FR-004: a folder that lists but can't be written is tried after the quiet
+// stretch, not at every listing.
+#[cfg(unix)]
+#[test]
+fn an_unwritable_folder_waits_for_the_quiet_stretch() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    a.add("Anvil", "UW-1");
+    let mode = |mode| {
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    mode(0o500);
+    let failed = a.exchange(Why::Now);
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    let ran = lifecycle::exchange_tick(&a.session, &a.machine).map(|o| o.result);
+    mode(0o700);
+
+    assert_eq!(failed, Cycle::FolderUnreachable);
+    assert_eq!(ran, None);
+}
+
+/// Until the guard is dropped, the exchange folder has no room left.
+fn no_room_in(folder: &Folder) -> disk_space::testing::FakeSpaceGuard {
+    let full = folder.path().to_owned();
+    disk_space::testing::fake_available_space(move |dir| (dir == full).then_some(0))
+}
+
+// 042 FR-005: a conflict found is said though this copy's file has no room, and
+// the same cycle doesn't run again at every listing.
+#[test]
+fn a_conflict_is_said_when_the_folder_has_no_room() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "FF-1");
+    let _full = no_room_in(&folder);
+    let status = || linked::get_link_state(&a.session, a.id()).unwrap().status;
+
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable);
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1));
+    assert_eq!(status(), StripStatus::Conflicts);
+    a.clock.advance(jiff::SignedDuration::from_secs(60));
+    assert!(lifecycle::exchange_tick(&a.session, &a.machine).is_none());
+
+    linked::set_record_form_open(&a.session, &a.machine, a.id(), true).unwrap();
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable, "the same when deferred");
+    assert_eq!(a.conflict_count(), 1);
+}
+
+#[test]
+fn a_full_folder_is_said_when_there_is_nothing_to_apply() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    a.add("Anvil", "FN-1");
+    let _full = no_room_in(&folder);
+
+    assert_eq!(a.exchange(Why::Now), Cycle::FolderUnreachable);
+    let status = linked::get_link_state(&a.session, a.id()).unwrap().status;
+    assert_eq!(status, StripStatus::FolderUnreachable);
+}
+
+#[cfg(unix)]
+#[test]
+fn a_conflict_is_said_when_the_folder_cannot_be_written() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    conflicted(&a, &b, "UC-1");
+    let mode = |mode| {
+        std::fs::set_permissions(folder.path(), std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    mode(0o500);
+    let ran = a.exchange(Why::Now);
+    mode(0o700);
+
+    assert_eq!(ran, Cycle::FolderUnreachable);
+    assert_eq!((a.conflict_count(), a.listed()), (1, 1));
+}
+
+// 042 FR-013, FR-017: a refused name or folder comes back on the field *Make a
+// linked copy* has for it, before any passphrase is asked.
+#[test]
+fn a_refused_name_or_folder_names_the_forms_field() {
+    let folder = Folder::new();
+    let (a, _b) = pair(&folder);
+    let other = TempDir::new().unwrap();
+    let refused = |name: &str, reach: &Reach| {
+        let token =
+            a.session.hold_pick(a.id(), PickKind::CopyFolder, other.path().to_owned()).unwrap();
+        let input = MakeLinkedCopyAsked {
+            this_name: None,
+            new_name: name.to_owned(),
+            destination_token: token,
+        };
+        let dialog = ScriptedDialog(Scripted::answering([]));
+        let err =
+            linked::make_linked_copy_asked(&a.session, &a.machine, &dialog, reach, a.id(), input)
+                .expect_err("refused");
+        err.field_errors.unwrap().into_keys().collect::<Vec<_>>()
+    };
+
+    assert_eq!(refused("Safe: cabin", &Reach::Unconfined), ["newName"]);
+    let nowhere =
+        Reach::flatpak(Vec::new(), Vec::new(), Arc::new(ByDocument(|_: &str, _: &Path| None)));
+    assert_eq!(refused("Study laptop", &nowhere), ["destination"]);
+}
+
+// 042 FR-008: a conflict names its field group as the rest of the app does (031).
+#[test]
+fn a_conflict_names_its_field_group_as_the_app_does() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let theirs = b.add("Anvil", "GL-1");
+    converge(&[&a, &b]);
+    let change = |desk: &Desk, id: i64, value: i64, day: &str, serial: &str| {
+        desk.session
+            .write(desk.id(), |conn| {
+                conn.execute(
+                    "UPDATE firearms SET estimated_value = ?1, value_updated_on = ?2,
+                         verified_on = ?2, serial_number = ?3 WHERE id = ?4",
+                    (value, day, serial, id),
+                )
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+            })
+            .unwrap();
+    };
+    change(&a, a.id_of("GL-1"), 62_000, "2026-12-01", "GL-1A");
+    change(&b, theirs, 65_000, "2026-12-02", "GL-1B");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let mut labels: Vec<&str> = rows.iter().map(|r| r.group_label.as_str()).collect();
+    labels.sort_unstable();
+    assert_eq!(labels, ["Estimated value", "Last verified", "Serial number"]);
+}
+
+// 042 FR-014: a file picked with "Open a database file…" is still the person's
+// pick after it moved here, for the open that follows.
+#[test]
+fn a_picked_copy_moved_here_then_opens() {
+    let folder = Folder::new();
+    let (_a, b) = pair(&folder);
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+    let here = Desk::empty();
+    std::fs::copy(&b.path, &here.path).unwrap();
+    here.session.hold_pick(SessionId::NONE, PickKind::DatabaseFile, here.path.clone()).unwrap();
+    let path = here.path.to_string_lossy().into_owned();
+    let dialog = ScriptedDialog(Scripted::answering([Some((TEST_PASSPHRASE, None))]));
+
+    linked::move_linked_copy_here_asked(&here.session, &here.machine, &dialog, &path).unwrap();
+
+    here.session
+        .take_pick_at(SessionId::NONE, PickKind::DatabaseFile, &here.path)
+        .expect("the pick the following open takes");
+}
+
+/// A full exchange folder, on this thread, until the guard is dropped.
+fn full(folder: &Folder) -> disk_space::testing::FakeSpaceGuard {
+    let short = folder.path().to_owned();
+    disk_space::testing::fake_available_space(move |dir| (dir == short).then_some(0))
+}
+
+// 042 FR-003, FR-010: what was applied is told and listed even though the write
+// after it failed, and the write is made later.
+#[test]
+fn a_write_that_fails_after_an_apply_still_tells_what_changed() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    a.add("Model 1", "SN-1");
+    a.exchange(Why::Now);
+    let told = b.events.payloads("collection:changed").len();
+
+    let space = full(&folder);
+    assert_eq!(b.exchange(Why::Now), Cycle::FolderUnreachable);
+    drop(space);
+
+    assert!(b.has_serial("SN-1"));
+    assert_eq!(b.events.payloads("collection:changed").len(), told + 1);
+    assert!(linked::take_changes_summary(&b.session, b.id()).unwrap().is_some());
+    assert_ne!(b.exchange(Why::Now), Cycle::FolderUnreachable);
+}
+
+// 042 FR-005: the same for a settle, whose choices are then no longer asked.
+#[test]
+fn a_write_that_fails_after_a_settle_keeps_the_settle() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let id = conflicted(&a, &b, "SN-1");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let choices: BTreeMap<String, Choice> = linked::list_conflicts(&a.session, a.id())
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.key, Choice::Theirs))
+        .collect();
+
+    let space = full(&folder);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+    drop(space);
+
+    assert_eq!(outcome.result, Cycle::FolderUnreachable);
+    assert_eq!(a.notes(id).as_deref(), Some("from B"));
+    assert_eq!(a.conflict_count(), 0);
+    assert!(linked::take_changes_summary(&a.session, a.id()).unwrap().is_some());
+}

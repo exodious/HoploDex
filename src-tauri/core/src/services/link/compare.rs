@@ -48,6 +48,9 @@ impl Item {
             field_group: self.group.clone(),
             from: from.to_owned(),
             status: self.status?,
+            label: None,
+            mine: None,
+            theirs: None,
         })
     }
 }

@@ -8,9 +8,12 @@
 
 mod apply;
 mod compare;
+mod display;
 mod folder;
+pub use folder::{Seen, Watch, watching};
 mod format;
 mod read;
+pub use read::upgrade_copy;
 mod record;
 mod state;
 mod values;
@@ -44,7 +47,8 @@ pub enum Status {
 }
 
 /// What the user chose for a listed item.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Choice {
     Theirs,
     Mine,
@@ -61,6 +65,13 @@ pub struct Change {
     /// The copy that says so.
     pub from: String,
     pub status: Status,
+    /// The record's name, read here for what is here and from the file for what
+    /// is added (042 Clarification 1).
+    pub label: Option<String>,
+    /// What each copy holds in the field group, as text, for a conflict (and
+    /// for every difference of a whole-copy comparison).
+    pub mine: Option<String>,
+    pub theirs: Option<String>,
 }
 
 /// Why a file waits.
@@ -93,6 +104,8 @@ pub enum Problem {
     Tampering { copy: String },
     /// Another copy is using this one's name or keys.
     LeftOut,
+    /// The folder holds more files than one read looks at (042 FR-027).
+    TooMany,
 }
 
 #[derive(Debug, Default, Serialize)]
@@ -128,7 +141,8 @@ pub struct Notice {
     pub needs_answer: bool,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub enum Answer {
     Accept,
     /// Removes the copy; for a removal, the sender.
@@ -160,7 +174,9 @@ pub struct LinkedCopy {
 /// Places for tests to stop a write or an apply.
 #[doc(hidden)]
 pub mod testing {
-    use std::cell::Cell;
+    use std::cell::{Cell, RefCell};
+    use std::path::{Path, PathBuf};
+    use std::sync::{Condvar, Mutex, PoisonError};
 
     use super::Result;
 
@@ -171,10 +187,16 @@ pub mod testing {
         Renamed,
         BeforeApplyCommit,
         FirstOpening,
+        ComparisonCopied,
+        ComparisonChecked,
+        ComparisonUpgraded,
     }
+
+    type Hook = (Step, Box<dyn Fn()>);
 
     thread_local! {
         static FAIL: Cell<Option<Step>> = const { Cell::new(None) };
+        static HOOK: RefCell<Option<Hook>> = const { RefCell::new(None) };
     }
 
     pub struct Stop(());
@@ -182,6 +204,7 @@ pub mod testing {
     impl Drop for Stop {
         fn drop(&mut self) {
             FAIL.set(None);
+            HOOK.take();
         }
     }
 
@@ -190,7 +213,56 @@ pub mod testing {
         Stop(())
     }
 
-    pub(super) fn check(step: Step) -> Result<()> {
+    /// Until the guard is dropped, `hook` runs each time this thread gets to
+    /// `step`.
+    pub fn run_at(step: Step, hook: impl Fn() + 'static) -> Stop {
+        HOOK.set(Some((step, Box::new(hook))));
+        Stop(())
+    }
+
+    static THREADS: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
+
+    /// How many times folder I/O has been handed to a thread of its own.
+    pub fn folder_threads() -> usize {
+        THREADS.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub(super) fn counted() {
+        THREADS.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    static HUNG: (Mutex<Vec<PathBuf>>, Condvar) = (Mutex::new(Vec::new()), Condvar::new());
+
+    /// The folder answers again once this is dropped.
+    pub struct Hung(PathBuf);
+
+    impl Drop for Hung {
+        fn drop(&mut self) {
+            HUNG.0.lock().unwrap_or_else(PoisonError::into_inner).retain(|p| *p != self.0);
+            HUNG.1.notify_all();
+        }
+    }
+
+    /// Until the guard is dropped, nothing done in `folder` comes back, as with
+    /// a share that hangs.
+    pub fn never_answers(folder: &Path) -> Hung {
+        HUNG.0.lock().unwrap_or_else(PoisonError::into_inner).push(folder.to_owned());
+        Hung(folder.to_owned())
+    }
+
+    pub(super) fn hold(path: &Path) {
+        let hung = HUNG.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let _hung = HUNG.1.wait_while(hung, |all| all.iter().any(|p| path.starts_with(p)));
+    }
+
+    pub(crate) fn check(step: Step) -> Result<()> {
+        HOOK.with_borrow(|hook| {
+            if let Some((at, hook)) = hook
+                && *at == step
+            {
+                hook();
+            }
+        });
         if FAIL.get() == Some(step) {
             return Err(super::internal());
         }
@@ -473,12 +545,26 @@ fn link_up(conn: &Connection, machine: &MachineIdentity, name: &str) -> Result<M
 }
 
 /// Reads the folder and writes what there is to say.
-fn write_changes(conn: &Connection, me: &Me, folder: &Path) -> Result<Vec<PathBuf>> {
+/// Whether `err` is a scan that stopped short of the whole folder.
+fn over(err: &CommandError) -> bool {
+    err.code == "LINK_TOO_MANY_FILES"
+}
+
+/// With `anyway`, a folder that holds more than a scan reads gets the changes
+/// file alone: nothing is tidied, re-keyed or pruned from part of it (042
+/// FR-027).
+fn write_changes(conn: &Connection, me: &Me, folder: &Path, anyway: bool) -> Result<Vec<PathBuf>> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     require_answered(conn, me)?;
     pass_applied_numbers(conn, me, &reading)?;
     write::sweep(folder, me)?;
-    let found = write::headers(conn, folder, me)?;
+    let found = match write::headers(conn, folder, me) {
+        Err(err) if anyway && over(&err) => {
+            let written = write::changes(conn, me, folder, &reading, true)?;
+            return Ok(written.into_iter().collect());
+        }
+        found => found?,
+    };
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;
@@ -502,10 +588,20 @@ fn pass_applied_numbers(conn: &Connection, me: &Me, reading: &read::Reading) -> 
 /// keys or applied changes not yet confirmed (041 FR-014), and the key supplements
 /// due (041 FR-040). Also deletes what every copy has had. Returns the new files.
 pub fn write(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    write_with(conn, folder, false)
+}
+
+/// The send before an unlink, which goes ahead however many files the folder
+/// holds (042 FR-015, FR-027).
+pub fn write_before_unlink(conn: &Connection, folder: &Path) -> Result<Vec<PathBuf>> {
+    write_with(conn, folder, true)
+}
+
+fn write_with(conn: &Connection, folder: &Path, anyway: bool) -> Result<Vec<PathBuf>> {
     folder::sweep_scratch(conn);
     let Some(me) = state::me(conn)? else { return Ok(Vec::new()) };
     require_answered(conn, &me)?;
-    write_changes(conn, &me, folder)
+    write_changes(conn, &me, folder, anyway)
 }
 
 /// Makes a linked copy of the collection at `destination`, turning the link on
@@ -593,7 +689,7 @@ fn add_copy(
         // The others are told first, so the new copy starts with all that was
         // sent.
         if others {
-            write_changes(conn, me, folder)?;
+            write_changes(conn, me, folder, false)?;
         }
         sql(conn.execute(
             "UPDATE link_copy SET confirmed_number = (SELECT last_number FROM link_self)
@@ -673,6 +769,41 @@ fn prepare_copy(
 
 // -- Reading ------------------------------------------------------------------
 
+/// `item` as a change, with the record's name and, for a conflict (or, with
+/// `every`, any difference), what each of the two collections holds. The other
+/// collection is opened only when the name isn't here or a choice is shown.
+fn change_with_words(
+    conn: &Connection,
+    other: &dyn Fn() -> Option<Rc<Connection>>,
+    item: &Item,
+    from: &str,
+    every: bool,
+) -> Option<Change> {
+    let mut change = item.change(from)?;
+    change.label = display::label(conn, &item.kind, &item.uid);
+    if change.label.is_none() || every || change.status == Status::Conflict {
+        let other = other();
+        fill_words(&mut change, conn, other.as_deref(), item, every);
+    }
+    Some(change)
+}
+
+fn fill_words(
+    change: &mut Change,
+    conn: &Connection,
+    other: Option<&Connection>,
+    item: &Item,
+    every: bool,
+) {
+    if change.label.is_none() {
+        change.label = other.and_then(|o| display::label(o, &item.kind, &item.uid));
+    }
+    if every || change.status == Status::Conflict {
+        change.mine = display::value(conn, &item.kind, &item.uid, &item.group);
+        change.theirs = other.and_then(|o| display::value(o, &item.kind, &item.uid, &item.group));
+    }
+}
+
 /// Lists what the waiting files say against what is here, and keeps what they
 /// tell of the copies.
 pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
@@ -680,9 +811,19 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
     within(conn, true, || {
         let reading = read::read(conn, &me, folder)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
+        let sources = read::sources(&reading.files);
         let changes = items
             .iter()
-            .filter_map(|item| item.change(&reading.files[item.source].found.writer))
+            .filter_map(|item| {
+                let other = || sources(item.source).ok();
+                change_with_words(
+                    conn,
+                    &other,
+                    item,
+                    &reading.files[item.source].found.writer,
+                    false,
+                )
+            })
             .collect();
         let mut problems = compare::mismatches(conn, &me, &reading)?;
         problems.extend(reading.problems);
@@ -770,10 +911,11 @@ fn apply_waiting(
     folder: &Path,
     choices: &BTreeMap<String, Choice>,
     keep: bool,
-) -> Result<()> {
+    veto: &dyn Fn() -> bool,
+) -> Result<BTreeSet<String>> {
     let me = linked(conn)?;
     require_answered(conn, &me)?;
-    let deleted = within(conn, keep, || {
+    let (deleted, held) = within(conn, keep, || {
         let reading = read::read(conn, &me, folder)?;
         require_answered(conn, &me)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
@@ -787,19 +929,43 @@ fn apply_waiting(
         note_applied(conn, &me, &reading)?;
         if keep {
             testing::check(Step::BeforeApplyCommit)?;
+            if veto() {
+                return Err(CommandError::new(VETOED, "The changes were left waiting."));
+            }
         }
-        Ok(deleted)
+        Ok((deleted, kept))
     })?;
     if keep && deleted {
         db::reclaim_deleted_record(conn);
     }
-    Ok(())
+    Ok(held)
 }
 
 /// Applies every ready file in one transaction, through the app's save rules
-/// (041 FR-021). A refusal saves nothing and leaves the files.
-pub fn apply(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
-    apply_waiting(conn, folder, choices, true)
+/// (041 FR-021). A refusal saves nothing and leaves the files. Returns the keys
+/// of the changes held back because they point at one that was declined.
+pub fn apply(
+    conn: &Connection,
+    folder: &Path,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<BTreeSet<String>> {
+    apply_unless(conn, folder, choices, &|| false).map(Option::unwrap_or_default)
+}
+
+const VETOED: &str = "LINK_APPLY_VETOED";
+
+/// [`apply`], asking `veto` just before the commit. None when it said no:
+/// nothing is applied and the files wait (042 FR-007).
+pub fn apply_unless(
+    conn: &Connection,
+    folder: &Path,
+    choices: &BTreeMap<String, Choice>,
+    veto: &dyn Fn() -> bool,
+) -> Result<Option<BTreeSet<String>>> {
+    match apply_waiting(conn, folder, choices, true, veto) {
+        Err(err) if err.code == VETOED => Ok(None),
+        held => held.map(Some),
+    }
 }
 
 /// Applies the choices and rolls everything back, to report what the save rules
@@ -816,7 +982,7 @@ pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice
         }
         Ok(())
     })?;
-    apply_waiting(conn, folder, &all, false)
+    apply_waiting(conn, folder, &all, false, &|| false).map(drop)
 }
 
 /// Gives up on a file that is gone for good, so what follows it can apply
@@ -827,6 +993,29 @@ pub fn give_up(conn: &Connection, copy_id: &str, number: u64) -> Result<()> {
 }
 
 // -- Copies and notices ---------------------------------------------------------
+
+/// This copy's identifier, or `None` when the collection isn't linked.
+pub fn own_copy(conn: &Connection) -> Result<Option<String>> {
+    Ok(state::me(conn)?.map(|me| me.copy))
+}
+
+/// Whether some linked copy has yet to confirm a file that carried this copy's
+/// move (042 US5-3).
+pub fn move_unconfirmed(conn: &Connection) -> Result<bool> {
+    let Some(me) = state::me(conn)? else { return Ok(false) };
+    Ok(write::replacements(conn, &me)?.iter().any(|r| r.reason == format::MOVE))
+}
+
+/// The names in `folder` that are finished changes files, in order. What
+/// else is there is not listed (042 research.md §3).
+pub fn finished_names(folder: &Path) -> Result<Vec<String>> {
+    Ok(folder::names(folder)?.into_iter().filter(|n| folder::parse_name(n).is_some()).collect())
+}
+
+/// The copy and number a finished name says.
+pub fn parse_file_name(name: &str) -> Option<(String, u64)> {
+    folder::parse_name(name).map(|(copy, number)| (copy.to_owned(), number))
+}
 
 pub fn copies(conn: &Connection) -> Result<Vec<LinkedCopy>> {
     let mut copies: Vec<LinkedCopy> = state::copies(conn)?
@@ -916,7 +1105,17 @@ fn remove(conn: &Connection, me: &Me, folder: &Path, copy: &str) -> Result<()> {
         }
         Ok(())
     })?;
-    write::reissue(conn, me, folder)
+    reissue_after_removal(conn, me, folder, &gone)
+}
+
+/// A removal goes ahead in a folder that holds more than a scan reads: the
+/// removed copies' files go by name, and the re-keying waits for a write that
+/// can read the folder (042 FR-027).
+fn reissue_after_removal(conn: &Connection, me: &Me, folder: &Path, gone: &[String]) -> Result<()> {
+    match write::reissue(conn, me, folder) {
+        Err(err) if over(&err) => write::delete_named(folder, gone),
+        done => done,
+    }
 }
 
 /// Writes now what a removal or an unlinking has to tell, unless a question
@@ -925,7 +1124,7 @@ fn tell(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     if state::unanswered(conn, &me.copy)? {
         return Ok(());
     }
-    write_changes(conn, me, folder).map(drop)
+    write_changes(conn, me, folder, true).map(drop)
 }
 
 pub fn remove_copy(conn: &Connection, folder: &Path, copy_id: &str) -> Result<()> {
@@ -976,7 +1175,8 @@ pub fn answer(conn: &Connection, folder: &Path, notice_id: &str, answer: Answer)
                 state::set_answer(conn, &notice.id, Some(mark))
             })?;
             if removal {
-                write::reissue(conn, &me, folder)?;
+                let gone = removed_with(conn, &me, &notice.about)?;
+                reissue_after_removal(conn, &me, folder, &gone)?;
             }
         }
         Answer::Remove | Answer::RemoveWithMaker => {
@@ -1062,7 +1262,12 @@ pub fn unlink(conn: &Connection, folder: &Path) -> Result<()> {
 fn write_changes_leaving(conn: &Connection, me: &Me, folder: &Path) -> Result<()> {
     let reading = within(conn, true, || read::read(conn, me, folder))?;
     write::sweep(folder, me)?;
-    let found = write::headers(conn, folder, me)?;
+    let found = match write::headers(conn, folder, me) {
+        Err(err) if over(&err) => {
+            return write::changes(conn, me, folder, &reading, false).map(drop);
+        }
+        found => found?,
+    };
     write::adopt(conn, me, &found)?;
     write::tidy(conn, me, &reading, &found)?;
     write::reissue(conn, me, folder)?;
@@ -1144,7 +1349,22 @@ pub fn compare_copy(
     passphrase: &Passphrase,
 ) -> Result<Comparison> {
     let (_file, other) = open_other(conn, other_path, passphrase)?;
-    let changes = differences(conn, &other)?.iter().filter_map(|i| i.change("")).collect();
+    compare_open(conn, &other)
+}
+
+/// [`compare_copy`] over a collection already open on `other`, which a caller
+/// may keep between listing the differences and applying the choices (042
+/// FR-025).
+pub fn compare_open(conn: &Connection, other: &Connection) -> Result<Comparison> {
+    let changes = differences(conn, other)?
+        .iter()
+        .filter_map(|item| {
+            let mut change = item.change("")?;
+            change.label = display::label(conn, &item.kind, &item.uid);
+            fill_words(&mut change, conn, Some(other), item, true);
+            Some(change)
+        })
+        .collect();
     Ok(Comparison { changes, ..Comparison::default() })
 }
 
@@ -1156,15 +1376,23 @@ pub fn apply_copy(
     passphrase: &Passphrase,
     choices: &BTreeMap<String, Choice>,
 ) -> Result<()> {
+    let (_file, other) = open_other(conn, other_path, passphrase)?;
+    apply_open(conn, &Rc::new(other), choices)
+}
+
+/// [`apply_copy`] over a collection already open on `other`.
+pub fn apply_open(
+    conn: &Connection,
+    other: &Rc<Connection>,
+    choices: &BTreeMap<String, Choice>,
+) -> Result<()> {
     let me = state::me(conn)?;
     if let Some(me) = &me {
         require_answered(conn, me)?;
     }
-    let (_file, other) = open_other(conn, other_path, passphrase)?;
-    let other = Rc::new(other);
     let source = |_| Ok(other.clone());
     within(conn, true, || {
-        let items = differences(conn, &other)?;
+        let items = differences(conn, other)?;
         let theirs = |i: &Item| choices.get(&i.key()) == Some(&Choice::Theirs);
         let kept = apply::pointing_at_declined(conn, &source, &items, &theirs)?;
         let chosen: Vec<&Item> =

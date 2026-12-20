@@ -8,6 +8,7 @@ import { useSessionScope } from "../session/sessionScope";
 import { createStorageLocation, updateStorageLocation } from "./storageLocationService";
 import type { StorageLocation } from "./types";
 import "../firearms/forms.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 export interface LocationFormDialogProps {
   open: boolean;
@@ -58,6 +59,7 @@ function LocationForm({
   onCancel: () => void;
 }) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const collection = useContext(CollectionContext);
   const [name, setName] = useState(location?.name ?? "");
   const [notes, setNotes] = useState(location?.notes ?? "");

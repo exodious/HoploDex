@@ -4,7 +4,7 @@ import {
   canClickScreen,
   clickScreen,
   logMark,
-  mainWindowCorner,
+  mainWindowEdge,
   pressCancelButton,
   pressInDialog,
   tickAcknowledgment,
@@ -308,21 +308,21 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
   it("keeps a real click on the main window from the page while it is up", async function () {
     if (!canClickScreen()) this.skip();
     await waitForChooser();
-    const corner = await mainWindowCorner();
+    const edge = await mainWindowEdge();
     await browser.execute(() => {
       (window as unknown as { __hdPresses?: number }).__hdPresses = 0;
     });
     let stop = await swallowPagePresses();
     try {
       // The point is the page's: a click there reaches it with no dialog up.
-      await clickScreen(corner);
+      await clickScreen(edge);
       await waitForPagePresses(1, "the click before the dialog");
 
       await stop();
       const mark = await openDialogFromChooser();
       stop = await swallowPagePresses();
-      await clickScreen(corner);
-      await clickScreen(corner);
+      await clickScreen(edge);
+      await clickScreen(edge);
       // Nothing to wait for but a press that shouldn't come.
       await browser.pause(1000);
       expect(await pagePresses()).toBe(1);
@@ -334,7 +334,7 @@ describe("003 US1 - Protect My Collection With My Own Passphrase", () => {
 
       await pressInDialog("Escape");
       await waitBackAtOpen(mark);
-      await clickScreen(corner);
+      await clickScreen(edge);
       await waitForPagePresses(2, "the click after the dialog");
       // The two clicks made while it was up mustn't arrive late either.
       await browser.pause(1000);

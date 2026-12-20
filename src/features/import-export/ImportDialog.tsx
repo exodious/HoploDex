@@ -37,6 +37,7 @@ import type {
   SnappedValue,
 } from "./types";
 import "./importExport.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 /** One of the import report's lists of what the import changed (004
  * contracts/ui-entry.md §8): a folded section, shown only when it has rows, in row
@@ -317,6 +318,7 @@ function SourceChoice({
  * documents, from another HoploDex database (032). */
 export function ImportDialog({ open, onOpenChange }: ImportDialogProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope, open);
   const [source, setSource] = useState<ImportSource>("spreadsheet");
   const [opened, setOpened] = useState<RestoreSourceInfo | null>(null);
   const [note, setNote] = useState<string | null>(null);

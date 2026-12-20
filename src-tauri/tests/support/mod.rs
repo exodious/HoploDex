@@ -214,13 +214,23 @@ impl SessionEvents for TestEvents {
 
 /// A clock the test sets and moves, with its own time zone, in place of the
 /// computer's.
-pub struct ManualClock(Mutex<jiff::ZonedDateTime>);
+pub struct ManualClock(Mutex<jiff::ZonedDateTime>, Mutex<Option<OnReading>>);
+
+/// How many readings to let pass, and what to run at the one after.
+type OnReading = (usize, Box<dyn FnOnce() + Send>);
 
 impl ManualClock {
     /// Starts at `rfc3339`, whose offset is the clock's time zone.
     #[allow(dead_code)]
     pub fn at(rfc3339: &str) -> Arc<Self> {
-        Arc::new(Self(Mutex::new(at_offset(rfc3339))))
+        Arc::new(Self(Mutex::new(at_offset(rfc3339)), Mutex::new(None)))
+    }
+
+    /// Runs `hook` once, at the reading after `skip` more, on the reader's
+    /// thread: to have something happen part-way through a command.
+    #[allow(dead_code)]
+    pub fn on_reading(&self, skip: usize, hook: impl FnOnce() + Send + 'static) {
+        *self.1.lock().unwrap() = Some((skip, Box::new(hook)));
     }
 
     #[allow(dead_code)]
@@ -246,6 +256,21 @@ pub fn at_offset(rfc3339: &str) -> jiff::ZonedDateTime {
 
 impl Clock for ManualClock {
     fn now(&self) -> jiff::ZonedDateTime {
+        let due = {
+            let mut pending = self.1.lock().unwrap();
+            match pending.as_mut() {
+                Some((0, _)) => pending.take(),
+                Some((skip, _)) => {
+                    *skip -= 1;
+                    None
+                }
+                None => None,
+            }
+        };
+        // Taken first: the hook reads the clock itself.
+        if let Some((_, hook)) = due {
+            hook();
+        }
         self.0.lock().unwrap().clone()
     }
 }

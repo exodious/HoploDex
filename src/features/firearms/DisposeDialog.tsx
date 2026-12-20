@@ -26,6 +26,7 @@ import type { RecordSubject, RecordSubjectProps } from "./recordSubject";
 import { DISPOSITION_TYPE_OPTIONS } from "./types";
 import type { DisposeInput, DispositionType } from "./types";
 import "./forms.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 const RECIPIENT_HINTS: Record<DispositionType, string> = {
   sold: "The buyer's name, or the dealer who took it.",
@@ -118,6 +119,7 @@ function DisposeForm({
   onCancel: () => void;
 }) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const target: DraftTarget = {
     formVersion: FORM_VERSION,
     kind: subject.kind,
