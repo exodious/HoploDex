@@ -59,6 +59,8 @@ Add forms use the same hook against the form as it opened (FR-019a), and show no
 
 **Decision**: `SettingsForm` keeps its own state and comparison (#100), one boolean per setting, and gives each its marker and revert (the keep count compared as a number, so "05" equals 5), shows markers and revert on Automatic backups, Keep, Location, the three locking settings and Remember the passphrase, and uses §3's Save and §4's question. Open documents and the backup actions stay outside (FR-001).
 
+_Amended by [spec 043](../043-lock-per-computer/spec.md): the locking settings save as soon as they are chosen and have no marker or revert._
+
 ## §10 Performance
 
 The comparison is a pass over a form's fields (at most about 40) on each render, independent of the collection's size; the candidates query is the existing one with one more excluded chain. SC-001's 100 ms holds at 10,000 items. Saving a Mounted list of n changes costs n `set_mount` calls in one transaction (each O(chain depth) since #233).

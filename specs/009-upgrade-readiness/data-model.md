@@ -243,6 +243,8 @@ _Amended 2026-10-17: a screen lock during `backingUp` or `upgrading` stops
 nothing, but with the database's "lock when the screen locks" on it ends like a
 sleep in `upgrading`: upgraded, closed, `OPERATION_STOPPED` (research.md §5)._
 
+_Amended by [spec 043](../043-lock-per-computer/spec.md): it is this computer's "lock when the screen locks" that decides, not the database's._
+
 ## Validation rules added
 
 | Rule | Where | Error |

@@ -555,7 +555,7 @@
   margin-bottom: 0;
 }
 
-/* How the open database is set up (the guide's backup and lock sections). A
+/* The settings in the guide's backup and lock sections. A
    mark at the left of a row says it differs from the default. */
 .hd-db-guide__settings {
   max-width: 70ch;
