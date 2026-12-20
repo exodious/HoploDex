@@ -88,7 +88,8 @@
     "serialize-javascript": "^7.0.7",
     "basic-ftp": "^6.2.1",
     "cheerio": {
-      "encoding-sniffer": "^1.0.2"
+      "encoding-sniffer": "^1.0.2",
+      "css-what": "^8.1.0"
     },
     "mocha": {
       "glob": "^14.0.6",
