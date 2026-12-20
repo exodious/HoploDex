@@ -36,7 +36,7 @@ use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::db::{self, cipher};
 use hoplodex_lib::models::database::{
     BackupLocationInput, BackupOutcome, BackupSettingsInput, CloseOutcome, CloseReason,
-    DatabaseStatus, Draft, DraftKind, DraftMode, LockSettings, NoteKind,
+    DatabaseStatus, Draft, DraftKind, DraftMode, IdlePauseReason, LockSettings, NoteKind,
 };
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -2384,4 +2384,199 @@ fn the_chosen_backup_folder_is_only_a_held_answer_for_the_waiting_database() {
     upgrade(&token).expect("the database still waited");
     assert_eq!(before_backups(chosen.path()).len(), 1);
     assert_eq!(upgrade(&token).unwrap_err().code, "VALIDATION_ERROR");
+}
+
+// ===========================================================================
+// 009 FR-010 (amended 2026-12-20): a question left unanswered for this
+// computer's idle time is dismissed, as Cancel.
+// ===========================================================================
+
+/// Advances the clock by `seconds` and runs the one-second idle tick once.
+fn tick_after(world: &World, seconds: i64) -> bool {
+    world.clock.advance(jiff::SignedDuration::from_secs(seconds));
+    lifecycle::idle_tick(&world.session, &world.machine)
+}
+
+fn still_waits(world: &World, id: u64) -> bool {
+    waiting::with_waiting_connection(&world.session, id, |_| ()).is_some()
+}
+
+/// An older database, at the upgrade question.
+fn asked() -> (World, u64, testing::Scope) {
+    let world = World::new();
+    world.older_database(Older::default());
+    let scope = world.steps(&[STEP_A]);
+    let id = world.waiting();
+    (world, id, scope)
+}
+
+/// Nothing is written or held, the chooser is told to close the dialog and
+/// nothing else is said.
+#[test]
+fn a_question_left_for_the_idle_time_is_dropped() {
+    let world = World::new();
+    world.older_database(Older::default());
+    let _scope = world.steps(&[STEP_A]);
+    let before = sha(&world.path());
+    let id = world.waiting();
+
+    tick_after(&world, 10 * 60);
+
+    assert!(!still_waits(&world, id), "the question is still waiting");
+    world.assert_dropped(id);
+    assert_eq!(sha(&world.path()), before, "nothing was written");
+    assert_eq!(world.events.payloads("system:clear-passphrase-fields").len(), 1);
+    assert_eq!(world.events.payloads("session:closed"), Vec::<Value>::new());
+    world.assert_no_notice();
+    let again = world.waiting();
+    assert_ne!(again, id, "the next open asks again");
+    world.cancel(again);
+}
+
+#[test]
+fn the_question_stays_until_the_idle_time_and_input_starts_it_again() {
+    let (world, id, _scope) = asked();
+
+    tick_after(&world, 10 * 60 - 1);
+    assert!(still_waits(&world, id), "dropped a second early");
+    databases::note_activity(&world.session);
+    tick_after(&world, 10 * 60 - 1);
+    assert!(still_waits(&world, id), "input did not start the time again");
+    tick_after(&world, 1);
+
+    assert!(!still_waits(&world, id));
+}
+
+#[test]
+fn the_question_times_out_at_this_computers_idle_time() {
+    let (world, id, _scope) = asked();
+    world.machine.set_lock_settings(LockSettings { idle_minutes: 2, on_screen_lock: true });
+
+    tick_after(&world, 2 * 60 - 1);
+    assert!(still_waits(&world, id));
+    tick_after(&world, 1);
+
+    assert!(!still_waits(&world, id));
+}
+
+/// The database still waits while another folder is asked for.
+#[test]
+fn a_refused_backup_starts_the_idle_time_again() {
+    let (world, id, _scope) = asked();
+    fs::write(world.default_folder(), b"not a folder").unwrap();
+    world.clock.advance(jiff::SignedDuration::from_mins(9));
+    assert_eq!(world.upgrade(id, None).unwrap_err().code, "BACKUP_LOCATION_UNAVAILABLE");
+
+    tick_after(&world, 9 * 60);
+    assert!(still_waits(&world, id), "timed from the question, not from the folder dialog");
+    tick_after(&world, 60);
+
+    assert!(!still_waits(&world, id));
+}
+
+#[test]
+fn a_native_folder_dialog_pauses_the_questions_idle_time() {
+    let (world, id, _scope) = asked();
+    databases::set_idle_paused(&world.session, IdlePauseReason::NativeDialog, true);
+
+    tick_after(&world, 30 * 60);
+    assert!(still_waits(&world, id), "dropped while paused");
+    databases::set_idle_paused(&world.session, IdlePauseReason::NativeDialog, false);
+    tick_after(&world, 10 * 60 - 1);
+    assert!(still_waits(&world, id), "the time did not start again after the dialog");
+    tick_after(&world, 1);
+
+    assert!(!still_waits(&world, id));
+}
+
+/// Guard: the idle time neither stops nor closes an upgrade, and the opened
+/// database counts its own from when it opened.
+#[test]
+fn the_idle_time_leaves_an_upgrade_under_way_alone() {
+    let world = World::new();
+    // A multi-chunk file, so the backup reports progress more than once.
+    world.older_database(Older { extra_bytes: 3 << 20, ..Older::default() });
+    let _scope = world.steps(&[STEP_A]);
+    let id = world.waiting();
+    let (session, machine, clock) =
+        (world.session.clone(), world.machine.clone(), world.clock.clone());
+    let phases = Arc::new(Mutex::new(Vec::new()));
+    let seen = phases.clone();
+    world.events.on_event(move |event, payload| {
+        if event == "upgrade:progress" {
+            seen.lock().unwrap().push(payload["phase"].clone());
+            clock.advance(jiff::SignedDuration::from_mins(11));
+            lifecycle::idle_tick(&session, &machine);
+        }
+    });
+
+    world.upgrade(id, None).expect("the idle time must not stop an upgrade");
+
+    for phase in ["backingUp", "upgrading"] {
+        assert!(phases.lock().unwrap().contains(&json!(phase)), "no tick during {phase}");
+    }
+    assert!(world.session.is_open());
+    // The app's next tick, a second on at most: the upgrade is over.
+    tick_after(&world, 0);
+    tick_after(&world, 10 * 60 - 1);
+    assert!(world.session.is_open(), "counted from before the database opened");
+    tick_after(&world, 1);
+    assert!(!world.session.is_open(), "the opened database has no idle lock");
+}
+
+/// Guard: however a waiting database goes, its timer goes with it.
+#[test]
+fn a_question_that_is_gone_leaves_no_timer_behind() {
+    type End = fn(&World, u64);
+    let ends: [(&str, Step, End); 4] = [
+        ("cancel", STEP_A, |world, id| world.cancel(id)),
+        ("failed upgrade", STEP_INVALID, |world, id| {
+            world.upgrade(id, None).unwrap_err();
+        }),
+        ("sleep", STEP_A, |world, _| lifecycle::will_sleep(&world.session, &world.machine)),
+        ("screen lock", STEP_A, |world, _| {
+            lifecycle::screen_locked(&world.session, &world.machine)
+        }),
+    ];
+    for (name, step, end) in ends {
+        let world = World::new();
+        world.older_database(Older::default());
+        let scope = world.steps(&[step]);
+        let id = world.waiting();
+        end(&world, id);
+        assert!(!still_waits(&world, id), "{name}");
+        drop(scope);
+        world.events.take();
+
+        assert!(!tick_after(&world, 60 * 60), "{name}");
+        assert_eq!(
+            world.events.payloads("system:clear-passphrase-fields"),
+            Vec::<Value>::new(),
+            "{name}"
+        );
+
+        let other = world.dir.path().join("Other.hoplodex");
+        lifecycle::create(&world.session, &world.machine, &other, &passphrase()).unwrap();
+        tick_after(&world, 10 * 60 - 1);
+        assert!(world.session.is_open(), "{name}: locked early");
+        tick_after(&world, 1);
+        assert!(!world.session.is_open(), "{name}: no idle lock");
+    }
+}
+
+/// Guard: a screen lock that this computer does not lock at leaves the open
+/// database's idle lock working.
+#[test]
+fn an_open_database_keeps_its_idle_lock_after_a_screen_lock_it_ignores() {
+    let world = World::new();
+    world.machine.set_lock_settings(LockSettings { idle_minutes: 10, on_screen_lock: false });
+    world.create();
+
+    lifecycle::screen_locked(&world.session, &world.machine);
+    assert!(world.session.is_open());
+    tick_after(&world, 10 * 60 - 1);
+    assert!(world.session.is_open());
+    tick_after(&world, 1);
+
+    assert!(!world.session.is_open());
 }
