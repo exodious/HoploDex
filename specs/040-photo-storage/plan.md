@@ -44,7 +44,7 @@ The database gains two settings, photo size and the details answer, both empty u
 | US4 | none | none | US4-1 to 3: Rust |
 | US5 | in the US1 journey | none | US5-1 to 3: Vitest (`DatabaseSettingsDialog.photos.test.tsx`, `PhotoStorageQuestion.test.tsx`) and Rust |
 
-_Amended 2026-12-19: each story now has a journey of its own in `photos-documents.e2e.ts`, `describe("040 US1 - …")` to `describe("040 US5 - …")`, so the table's US2 to US5 rows and the paragraph below no longer apply._
+_Amended 2026-12-19: each story now has a journey of its own in `photos-documents.e2e.ts`, `describe("040 US1 - …")` to `describe("040 US5 - …")`, so the table's US2 to US5 rows and the paragraph below no longer apply, and the US1 journey no longer changes an answer in Database settings (the US5 journey does)._
 
 One E2E journey covers the stories, as the approved test plan has it, rather than one per story: what differs between stories is what the backend stores, which the Rust tests show more cheaply. The upgrade is in `release_upgrade_test.rs`.
 

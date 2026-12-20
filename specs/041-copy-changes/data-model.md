@@ -137,3 +137,5 @@ Applying 10,000 changed records at once takes about 19 s, about 6 s of it
 recording; it is long-running work like an import, so a screen shows progress. A
 bulk edit of all 10,000 records takes about 1.0 s on this data with or without
 linking.
+
+_Amended 2026-12-19: there is no progress screen yet; [issue #448](https://github.com/exodious/HoploDex/issues/448) tracks that and the speed._
