@@ -392,3 +392,17 @@
   gap: var(--space-2);
   align-items: flex-start;
 }
+
+/* The wider padding pushes the schedule table out of its card at 200% zoom. */
+@media (max-width: 56.25em) {
+  .hd-mini-table th,
+  .hd-mini-table td {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .hd-mini-table {
+    width: calc(100% + 2 * var(--space-2));
+    margin-inline: calc(-1 * var(--space-2));
+  }
+}

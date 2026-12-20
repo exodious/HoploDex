@@ -20,19 +20,22 @@ function declared(css: postcss.Root, selector: string): Record<string, string> {
   return found;
 }
 
-/** Every left and right padding any rule gives the policy table's `tag` cells. */
-function sidePaddings(tag: "th" | "td"): string[] {
-  const sides = new Set<string>();
+/** The left and right padding the policy table's `tag` cells get, under each
+ *  media query that sets it ("" is every width). */
+function sidePaddings(tag: "th" | "td"): Record<string, string[]> {
+  const found: Record<string, Set<string>> = {};
   insurance.walkRules((rule) => {
     const cell = new RegExp(`^\\.hd-mini-table\\b.*\\b${tag}$`);
     if (!rule.selectors.some((s) => cell.test(s))) return;
+    const media = rule.parent?.type === "atrule" ? (rule.parent as postcss.AtRule).params : "";
     rule.walkDecls(/^padding/, (decl) => {
       const [top, right = top, , left = right] = decl.value.split(/\s+/);
+      const sides = (found[media] ??= new Set());
       if (decl.prop === "padding") sides.add(right).add(left);
       if (decl.prop === "padding-left" || decl.prop === "padding-right") sides.add(decl.value);
     });
   });
-  return [...sides];
+  return Object.fromEntries(Object.entries(found).map(([media, sides]) => [media, [...sides]]));
 }
 
 describe("the Insurance page's headings (039 FR-001)", () => {
@@ -51,7 +54,10 @@ describe("the Insurance page's headings (039 FR-001)", () => {
 
   it("gives the header the Collection header's side padding, matched in the cells", () => {
     const [, side] = declared(collection, ".hd-table :where(thead) th").padding.split(/\s+/);
-    expect(sidePaddings("th")).toEqual([side]);
-    expect(sidePaddings("td")).toEqual([side]);
+    // Narrower on a narrow window only, where the wider padding pushes the
+    // table out of its card.
+    const sides = { "": [side], "(max-width: 56.25em)": ["var(--space-2)"] };
+    expect(sidePaddings("th")).toEqual(sides);
+    expect(sidePaddings("td")).toEqual(sides);
   });
 });
