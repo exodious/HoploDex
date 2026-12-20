@@ -91,6 +91,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 3. **Given** a database an older HoploDex has not been updated to understand, **When** that HoploDex opens it after this upgrade, **Then** it refuses as it does for any database last used by a newer version: "…was last used by a newer version of HoploDex, which upgraded it. Update HoploDex to open it. The file has not been changed. A backup saved before that upgrade opens in this version…" (009 FR-018). Nothing in the file is changed by that attempt.
 4. **Given** a backup, an exported database or a file copied from another computer, **When** it is opened, restored or imported here, **Then** it has no say in how this computer locks.
 5. **Given** a database being upgraded, **When** the screen locks while it waits for or is in its upgrade, **Then** this computer's "lock when the screen locks" decides (003 FR-038), with no reading of the database for it.
+   _Amended 2026-12-19: any screen lock dismisses a waiting upgrade question as Cancel does (nothing written, the database closed, the passphrase cleared), whatever the choice; an upgrade already running follows this computer's choice._
 
 ---
 
@@ -119,6 +120,7 @@ The upgrade removes the three stored lock settings from each database, and a dat
 - **FR-005**: An open database MUST lock when the computer goes to sleep or wakes from a sleep that wasn't announced, as 003 FR-037 says, with no setting that stops it.
 - **FR-006**: Where the operating system reports screen locks, an open database MUST lock when the screen locks as 003 FR-038 says, unless the collector has turned that off. Where it doesn't, the choice MUST be shown as unavailable with the reason, and nothing locks at a screen lock.
 - **FR-007**: A database waiting for its upgrade, or being upgraded, when the screen locks MUST be decided by the computer's choice alone (003 FR-038; 009 research.md §5).
+  _Amended 2026-12-19: any screen lock dismisses a waiting upgrade question as Cancel does (nothing written, the database closed, the passphrase cleared), whatever the choice; an upgrade already running follows this computer's choice._
 - **FR-008**: A lock that comes while a database is being opened, restored or replaced MUST be honoured under the computer's settings, which the same operation can't change. A sleep during a restore stops the restore and leaves the file as it was (FR-005); a screen lock or Lock now during one still lock the restored database.
 
 **The settings**

@@ -1267,7 +1267,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await chooseMenuItem("button.hd-db-menu", "About databases and security");
       await $('[role="dialog"] .hd-db-guide').waitForExist();
       await shot(`23-database-guide-${suffix}`);
-      // How this database is set up, beside the defaults.
+      // How this computer locks, beside the defaults.
       await browser.execute(() =>
         document.querySelector(".hd-db-guide__settings")?.scrollIntoView({ block: "center" }),
       );

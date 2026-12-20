@@ -22,6 +22,8 @@ interface Section {
   /** The settings this section explains, as they apply to the open database,
    * beside their defaults. */
   settings?: (status: DatabaseStatus) => SettingRow[];
+  /** The heading of those settings, when they aren't the database's. */
+  settingsTitle?: string;
 }
 
 /** The guide's text (003 FR-030, contracts/ui-databases.md §11). The dialogs
@@ -53,6 +55,7 @@ const SECTIONS: Section[] = [
       "Some Linux desktops, such as a bare window manager with its own screen locker, lock the screen without telling other applications. There the screen-lock setting can look available but never lock HoploDex; use the idle lock or Lock now instead.",
     ],
     settings: (status) => lockRows(status.settings.lock, status.screenLockSupported),
+    settingsTitle: "How this computer locks",
   },
   {
     title: "Backups",
@@ -131,7 +134,10 @@ export function DatabaseGuide({ open, onOpenChange }: DatabaseGuideProps) {
             {onLinux &&
               section.linuxParagraphs?.map((paragraph, n) => <p key={`linux-${n}`}>{paragraph}</p>)}
             {status && section.settings && (
-              <DatabaseSettingsTable rows={section.settings(status)} />
+              <DatabaseSettingsTable
+                title={section.settingsTitle}
+                rows={section.settings(status)}
+              />
             )}
           </section>
         ))}
@@ -142,12 +148,18 @@ export function DatabaseGuide({ open, onOpenChange }: DatabaseGuideProps) {
 
 /** The settings that apply to the open database, one row each: its value, and
  * the default beside it, "(default)" when they are the same. */
-function DatabaseSettingsTable({ rows }: { rows: SettingRow[] }) {
+function DatabaseSettingsTable({
+  title = "How this database is set up",
+  rows,
+}: {
+  title?: string;
+  rows: SettingRow[];
+}) {
   const id = useId();
   return (
     <div className="hd-db-guide__settings" role="group" aria-labelledby={id}>
       <h4 id={id} className="hd-db-guide__settings-title">
-        How this database is set up
+        {title}
       </h4>
       <dl>
         {rows.map((row) => {

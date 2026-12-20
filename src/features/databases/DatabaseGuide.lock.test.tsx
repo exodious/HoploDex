@@ -34,7 +34,7 @@ describe("DatabaseGuide: locking is a setting of this computer (043 FR-012)", ()
 
   function lockRows(): string[] {
     const group = within(screen.getByRole("region", { name: "Locking" })).getByRole("group", {
-      name: "How this database is set up",
+      name: "How this computer locks",
     });
     return within(group)
       .getAllByRole("definition")
