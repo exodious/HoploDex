@@ -279,8 +279,11 @@
   );
 }
 
+/* The cells' side padding reaches into the card's, so their text stays in line
+   with the rest of the card and takes no width from a long record. */
 .hd-mini-table {
-  width: 100%;
+  width: calc(100% + 2 * var(--space-4));
+  margin-inline: calc(-1 * var(--space-4));
   border-collapse: collapse;
   font-size: var(--text-sm);
 }
@@ -306,6 +309,7 @@
 
 .hd-mini-table__serial {
   display: block;
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
   color: var(--ink-2);
 }
