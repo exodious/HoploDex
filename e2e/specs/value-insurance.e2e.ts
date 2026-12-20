@@ -1239,6 +1239,25 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       }
     }
   });
+
+  it("keeps the Not covered list of the longest amounts inside the page (033 US3-1)", async () => {
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "Commemorative",
+      model: "Unscheduled",
+      serial: "LONG-SERIAL-000000000000000000000001",
+      valueDollars: "99999999",
+    });
+    // Without the blanket, nothing takes it in.
+    await goTo("Insurance");
+    await clickInPolicyCard("WideE2E Blanket", "Delete WideE2E Blanket");
+    await clickButton("Delete policy");
+    await waitForPolicyGone("WideE2E Blanket");
+    await zoomTo(200);
+    await resizeWindow(800, 800); // 400 CSS px
+    await expect($("li*=Commemorative Unscheduled")).toExist();
+    expect(await sidewaysOverflow()).toEqual([]);
+  });
 });
 
 /** How far each policy table's content ends past its card, or past its
