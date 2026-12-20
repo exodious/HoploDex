@@ -1407,10 +1407,11 @@ pub mod ops {
     /// A native file or folder dialog opened or closed: the idle clock
     /// pauses while it is open (003 research.md §15).
     pub fn set_idle_paused(session: &Session, reason: IdlePauseReason, paused: bool) {
-        session.idle().set_paused(reason, paused, session.clock().now().timestamp());
+        // Restarted while still paused, so no tick sees the old time unpaused.
         if !paused {
             session.restart_awaiting_idle();
         }
+        session.idle().set_paused(reason, paused, session.clock().now().timestamp());
     }
 }
 

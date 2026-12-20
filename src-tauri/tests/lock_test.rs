@@ -1759,3 +1759,31 @@ fn a_pdf_preview_ends_with_every_lock_close_switch_sleep_and_shutdown() {
 fn a_tiff_preview_ends_with_every_lock_close_switch_sleep_and_shutdown() {
     a_preview_ends_with_every_way_the_collection_goes(Shown::Tiff);
 }
+
+/// 009 FR-010: a folder dialog open longer than the idle time closes with no
+/// tick able to dismiss the question between the unpause and the new start.
+#[test]
+fn ending_a_folder_dialog_restarts_the_questions_time_before_it_unpauses() {
+    use crate::upgrade_test::{Older, STEP_A, World};
+
+    let world = World::new();
+    world.older_database(Older::default());
+    let _scope = world.steps(&[STEP_A]);
+    let id = world.waiting();
+    databases::set_idle_paused(&world.session, IdlePauseReason::NativeDialog, true);
+    world.clock.advance(jiff::SignedDuration::from_mins(30));
+
+    // A tick between the two clock readings that ending the pause makes.
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    world.clock.on_reading(1, move || {
+        lifecycle::idle_tick(&session, &machine);
+    });
+    databases::set_idle_paused(&world.session, IdlePauseReason::NativeDialog, false);
+
+    let waits = hoplodex_lib::session::upgrade::testing::with_waiting_connection(
+        &world.session,
+        id,
+        |_| (),
+    );
+    assert!(waits.is_some(), "dismissed as the folder dialog closed");
+}
