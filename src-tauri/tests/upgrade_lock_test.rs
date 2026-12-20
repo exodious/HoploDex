@@ -1,18 +1,15 @@
 //! A screen lock while a database is upgraded is decided by this computer's
 //! settings alone (043 FR-007, US4-5), on the world `upgrade_test` builds.
 
-#[cfg(feature = "mock-keyring")]
 use crate::support::{TEST_PASSPHRASE, passphrase};
 use crate::upgrade_test::{Older, STEP_A, World, as_json, marker_of};
 
-#[cfg(feature = "mock-keyring")]
 use hoplodex_lib::commands::databases::ops::{self as databases, Unlock};
 use hoplodex_lib::db::upgrade::testing::Point;
 #[cfg(feature = "mock-keyring")]
 use hoplodex_lib::services::keyring::Keyring;
-#[cfg(feature = "mock-keyring")]
 use hoplodex_lib::services::sandbox::Reach;
-use hoplodex_lib::session::lifecycle;
+use hoplodex_lib::session::{lifecycle, upgrade};
 use serde_json::json;
 
 /// 043 FR-007, US4-5: a screen lock that comes while the database is upgraded is
@@ -49,18 +46,10 @@ fn a_screen_lock_during_the_upgrade_follows_this_computers_choice() {
     }
 }
 
-/// 003 FR-017, FR-018: a passphrase the user asked to have remembered is saved
-/// though a sleep locks the upgraded database as soon as it is installed.
-#[cfg(feature = "mock-keyring")]
-#[test]
-fn a_remembered_passphrase_is_saved_when_a_sleep_locks_the_upgraded_database() {
-    let world = World::with_machine(|machine| machine.with_keyring(Keyring::mock(None)));
-    world.older_database(Older::default());
-    let (session, machine) = (world.session.clone(), world.machine.clone());
-    let _scope = world
-        .steps(&[STEP_A])
-        .at_point(Point::BeforeInstall, move |_| lifecycle::will_sleep(&session, &machine));
-    let id = databases::open_database(
+/// Opens the older database asking to have the passphrase remembered, and
+/// returns what waits for the upgrade question.
+fn waiting_to_remember(world: &World) -> u64 {
+    databases::open_database(
         &world.session,
         &world.machine,
         world.path().to_str().unwrap(),
@@ -70,9 +59,48 @@ fn a_remembered_passphrase_is_saved_when_a_sleep_locks_the_upgraded_database() {
     )
     .expect_err("an older database must ask first")
     .awaiting_id()
-    .expect("the refusal names what waits");
+    .expect("the refusal names what waits")
+    .get()
+}
 
-    let stopped = world.upgrade(id.get(), None).unwrap_err();
+/// 003 FR-017, FR-018: the passphrase to remember is handed over to be saved
+/// though a sleep locks the upgraded database as soon as it is installed. No
+/// keyring is needed, so this runs in every test run.
+#[test]
+fn a_sleep_that_locks_the_upgraded_database_still_saves_the_passphrase() {
+    let world = World::new();
+    world.older_database(Older::default());
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    let _scope = world
+        .steps(&[STEP_A])
+        .at_point(Point::BeforeInstall, move |_| lifecycle::will_sleep(&session, &machine));
+    let id = waiting_to_remember(&world);
+    let mut saved = Vec::new();
+
+    let stopped =
+        upgrade::upgrade_database(&world.session, &world.machine, id, None, |path, _, typed| {
+            saved.push((path.to_owned(), typed.as_str().to_owned()))
+        })
+        .unwrap_err();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED", "{stopped:?}");
+    assert!(!world.session.is_open(), "the database ends locked");
+    assert_eq!(saved, [(world.path(), TEST_PASSPHRASE.to_owned())]);
+}
+
+/// 003 FR-017, FR-018: the same, down to the keyring entry.
+#[cfg(feature = "mock-keyring")]
+#[test]
+fn a_remembered_passphrase_is_saved_when_a_sleep_locks_the_upgraded_database() {
+    let world = World::with_machine(|machine| machine.with_keyring(Keyring::mock(None)));
+    world.older_database(Older::default());
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    let _scope = world
+        .steps(&[STEP_A])
+        .at_point(Point::BeforeInstall, move |_| lifecycle::will_sleep(&session, &machine));
+    let id = waiting_to_remember(&world);
+
+    let stopped = world.upgrade(id, None).unwrap_err();
 
     assert_eq!(stopped.code, "OPERATION_STOPPED", "{stopped:?}");
     assert!(!world.session.is_open(), "the database ends locked");
