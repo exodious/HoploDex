@@ -542,8 +542,8 @@ impl Session {
 
     /// Closes every backup opened to restore records from, deleting any
     /// temporary copy, and tells the page when there were any (031 FR-029).
-    /// A screen lock and a sleep call it even when the database stays open,
-    /// as they drop a held backup check: a source holds a key and a decrypted
+    /// A screen lock calls it even when the database stays open, and a sleep
+    /// before it locks, as they drop a held backup check: a source holds a key and a decrypted
     /// view of another file, and so does a held comparison with another copy
     /// (042 FR-025). The sources go out of the session's mutex before
     /// they are dropped, so securely deleting a large copy never holds it.
@@ -603,7 +603,7 @@ impl Session {
     }
 }
 
-/// What a screen lock or a sleep takes out of an open database that stays open:
+/// What a screen lock or a sleep takes out of an open database before any lock:
 /// its restore sources and its held comparison with another copy.
 type Held = (
     Vec<crate::services::restore::RestoreSource>,

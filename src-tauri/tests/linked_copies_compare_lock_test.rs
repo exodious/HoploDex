@@ -629,7 +629,10 @@ fn a_copy_in_an_older_layout_is_compared() {
 fn make_older(source: &Path, path: &Path) {
     let steps: Vec<(&str, &str)> = db::MIGRATIONS
         .iter()
-        .filter(|(name, _)| !["0014_record_numbers", "0015_linked_copies"].contains(name))
+        .filter(|(name, _)| {
+            !["0014_record_numbers", "0015_linked_copies", "0016_remove_lock_settings"]
+                .contains(name)
+        })
         .copied()
         .collect();
     let open = |file: &Path| {
@@ -641,13 +644,18 @@ fn make_older(source: &Path, path: &Path) {
     let (conn, source) = (open(path), open(source));
     db::upgrade::upgrade(&conn, &steps, None, &mut |_, _| {}).unwrap();
     for table in ["collection_settings", "firearms", "app_state"] {
-        let columns: Vec<String> = conn
-            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let names_in = |conn: &Connection| -> Vec<String> {
+            conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        // The older layout still has the lock columns, which keep their defaults.
+        let kept = names_in(&source);
+        let columns: Vec<String> =
+            names_in(&conn).into_iter().filter(|name| kept.contains(name)).collect();
         let names = columns.join(", ");
         let marks = vec!["?"; columns.len()].join(", ");
         let mut rows = source.prepare(&format!("SELECT {names} FROM {table}")).unwrap();

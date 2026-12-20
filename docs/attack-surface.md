@@ -680,7 +680,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     by `reclaim_deleted_record`'s own path, and are the working databases beside the collection
     (`.link-<id>-<hex>.hoplodex`) and every changes file removed only through `secure_delete`?
     The same for the comparison copy of another collection (`.compare-<id>-<hex>.hoplodex`, 042): dropped with its connection at
-    a discard, an apply, a lock, a close and a quit, and at a screen lock and a sleep that leave the database open
+    a discard, an apply, a lock, a close and a quit, at every sleep, and at a screen lock that leaves the database open
     (`Session::close_restore_sources`, which tells the page with `compare:ended`: it holds another copy's derived key
     and decrypted pages), and any a stopped process left deleted at the next open of that collection;
     and are the summary's record labels and a conflict's two values in memory only (`ExchangeState`, `CompareHeld`)?

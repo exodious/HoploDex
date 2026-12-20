@@ -1324,7 +1324,7 @@ fn a_sleep_lock_cut_short_after_its_first_step_is_finished_on_waking() {
 }
 
 #[test]
-fn a_wake_notices_an_unseen_sleep_and_locks_with_the_idle_lock_on() {
+fn a_wake_notices_an_unseen_sleep_and_locks() {
     let world = World::new();
     world.create();
 
