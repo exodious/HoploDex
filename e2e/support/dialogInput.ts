@@ -175,19 +175,21 @@ export interface ScreenPoint {
   y: number;
 }
 
-/** How far into the main window from its bottom-left corner
- * {@link mainWindowCorner} is, in screen pixels (points on macOS). */
-const CORNER_INSET = 32;
+/** How far into the main window from its left edge
+ * {@link mainWindowEdge} is, in screen pixels (points on macOS). */
+const EDGE_INSET = 32;
 
-/** A point on the screen inside the main window, near its bottom-left corner,
- * which no OS's passphrase dialog covers: macOS's sheet hangs from the top
- * middle, and GTK's and Windows' dialogs are centered on the window. Call it
- * while no dialog is up: on Linux the page must see the pointer, and on
- * Windows the window is brought to the front. */
-export async function mainWindowCorner(): Promise<ScreenPoint> {
+/** A point on the screen inside the main window, near its left edge and a
+ * quarter of the way down, which no OS's passphrase dialog covers: macOS's
+ * sheet hangs from the top middle, and GTK's and Windows' dialogs are
+ * centered on the window. Not near the bottom: Windows places each new window
+ * a step lower, and the taskbar then covers it. Call it while no dialog is up:
+ * on Linux the page must see the pointer, and on Windows the window is brought
+ * to the front. */
+export async function mainWindowEdge(): Promise<ScreenPoint> {
   if (process.platform === "linux") {
     const height = await browser.execute(() => window.innerHeight);
-    return screenPoint(CORNER_INSET, height - CORNER_INSET);
+    return screenPoint(EDGE_INSET, Math.round(height / 4));
   }
   const [x, y, , height] =
     process.platform === "darwin"
@@ -195,7 +197,7 @@ export async function mainWindowCorner(): Promise<ScreenPoint> {
       : windowsRealInput(["bounds", String(appPid())])
           .split(" ")
           .map(Number);
-  return { x: x + CORNER_INSET, y: y + height - CORNER_INSET };
+  return { x: x + EDGE_INSET, y: y + Math.round(height / 4) };
 }
 
 /** A real left click at `point`, to whatever window is there (see

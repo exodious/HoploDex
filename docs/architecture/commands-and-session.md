@@ -271,3 +271,62 @@ connection is dropped. Any stop or failure removes the file and what SQLite keep
 overwritten first. As the app exits (a quit, or the OS ending it) only each file's first
 chunk is overwritten, and the exit waits for the removal. See
 [specs/037-export-database/research.md](../../specs/037-export-database/research.md).
+
+## Linked copies on the desktop (042)
+
+`commands/linked_copies.rs` is the desktop half of 041's linked copies. `ops::run` is
+the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
+report that needs an answer, defer the apply while a record form is open (the page's
+`set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
+`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
+rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+Every refused save names a key, so each becomes a row; a change held back because it points at a
+declined one is neither listed nor counted.
+A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
+shows, in a cycle and in a settle, as the one *too many files* problem. Removing a copy,
+unlinking and giving up on a file go ahead, by names only; tidying and re-keying wait.
+It runs as the operation `Exchange`, which a lock, close or sleep stops
+(`set_stops_with_session`), and the idle lock ignores; so do the writes the person asks
+for (settle, make a copy, take from another copy, answer, remove, give up, unlink) and a
+comparison, which copies and checks the other file outside the session's lock. The
+open-form flag is kept outside the session's mutex, so a form opened while a cycle or a
+settle reads the folder is known, and `link::apply_unless` asks again just before it commits,
+rolling back if one has opened, or if the folder's finished files changed since the changes
+were listed, so that all that is applied is listed: the cycle defers and a settle asks for a
+retry. *Settle conflicts* answers the
+rows the page was listed: a conflict new or changed since asks again, and so does *Compare
+with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). An apply that waited on a
+form or a comparison runs as a cycle when it closes or is discarded or applied, and only then
+(a form that held nothing back writes nothing); a comparison
+that a screen lock or a sleep drops is made up at the next listing. A cycle that was deferred,
+or couldn't read the folder, records no listing, so it is tried again a minute later; one whose
+write failed waits for the quiet stretch. Its triggers are an open (a tracked
+background thread), a new name in the exchange folder, or no listing recorded yet (a listing every 60 s,
+`ops::tick`), the quiet stretch of 300 s after a save (`session::exchange::ExchangeState`,
+set from `Session::write`), the page's *Exchange now*, and a close or lock, where
+`ops::send_at_close` writes the unsent changes before the connection closes. The preview
+is ended and `session:closing` emitted first, so the page is cleared before the folder is
+touched (007 FR-014), and a write that fails leaves `ChooserNotice::ChangesNotSent` without
+failing the close. The send, like every cycle and write, holds the session's mutex, but what it
+does in the exchange folder runs on a thread of its own (`link/folder.rs`, `apart`), which the
+caller stops waiting for on a stop, after 3 s with no answer to the first look, or after 20 s
+without progress; so a share that hangs holds up neither the close nor a sleep (042 FR-011,
+003 FR-037). A thread left behind holds paths and encrypted bytes only, and no more than 32 are
+left in any one folder. That send
+takes no operation slot, so a move of backups or an import holding it doesn't hold it up.
+It has its own stop handle (`session::CloseSend`), which only a close that becomes
+immediate (a sleep or shutdown) uses, not a quit: the copy of the database into a changes
+file stops at its next chunk, nothing is published, the same notice is left, and the
+unfinished temporary file is swept by the next write. An immediate close waits for a
+stopped exchange to unwind but gives no *operation stopped* notice for it.
+Once a cycle or a settle has applied something, a write that then fails doesn't lose it:
+the change is told and summarised, and the result is *folder unreachable*. The
+exchange folder is a per-computer setting on the recent entry (`machine.json`). The
+choosers hold grants (`PickKind::ExchangeFolder`, `CopyFolder`, `OtherCopy`), and the
+passphrase of a new copy, a moved copy or another copy to compare with is typed only in
+the native dialog (`make_linked_copy_asked`, `move_linked_copy_here_asked`,
+`compare_other_copy_asked`). Comparing with another copy keeps a comparison copy beside
+the collection (`.compare-<id>-<hex>.hoplodex`) and its open connection in the session
+until a discard, an apply, a lock, a close or a quit, and deletes it securely
+(`link::compare_open`, `link::apply_open`). A 1 s clock thread in `main.rs` calls
+`lifecycle::exchange_tick`. See [specs/042-linked-copies-desktop](../../specs/042-linked-copies-desktop/spec.md).

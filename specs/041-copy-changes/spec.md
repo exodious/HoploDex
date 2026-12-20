@@ -212,12 +212,16 @@ The fingerprint is a SHA-256 over every exchanged value, in order of kind and id
 | neither had seen the other's, same value | nothing to choose |
 | neither had seen the other's, different values | **conflict** |
 
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a listed change also carries the record's label and, for a conflict, both values as text, so the screens can show them._
+
 - **FR-018** An **added** record is listed as new. A **deleted** record is listed as a delete, or as a conflict (delete or keep) if it was changed here unseen, including a photo or document added. A record **changed there but deleted here** is a conflict (bring back or stay deleted).
 
   _Amended 2026-12-13: a delete of a location, a mount host or an insurance policy is also a conflict (delete or keep) when this copy has newly pointed something at it that the other copy has not seen: a firearm or accessory moved into the location (or a policy set to apply there), an accessory or firearm mounted on the host, a firearm or accessory scheduled on the policy. The same holds the other way round: what another copy points at a location, mount host or insurance policy deleted here is a conflict (bring back or stay deleted), and so is another copy's delete of one that the files being applied point something at. Staying deleted sends the emptied link to the other copies._
 - **FR-019** Each listed item is **take theirs** or **keep mine**, and every conflict needs a choice. "Keep mine" is itself a change that goes to the other copies, so the copies stay the same. When a deleted record is brought back, the copy that still has it sends its photos and documents in its next file.
 - **FR-020** A trial run applies the choices and rolls everything back, to report what the save rules would refuse (for example the same make, model and serial number added on both).
 - **FR-021** Apply saves through the app's normal save rules, in one transaction, all waiting files or none. **A file is never applied twice**, nor is its re-issue (FR-031). A refusal or a stop saves nothing and leaves the files. A damaged or truncated file, one not signed by a current copy of this link, or one from a newer HoploDex is refused with nothing changed; an older one is read through a temporary copy.
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a save a refusal stops also names the item's key in the error's details (`key`, or `keys` for a group), so the desktop can show it as a conflict row._
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): every refused save names a key, deletes, mounts and attachments included; an apply can be turned down just before it commits and returns the keys it held back (042 FR-007, FR-009, FR-010)._
 
 ## Settling on either copy
 
@@ -228,6 +232,7 @@ Both copies change a record's notes. Each sees the conflict when it reads the ot
 - **FR-022** When two copies have applied all of each other's changes and neither has any unsent, their fingerprints must be equal; compare reports it if not.
 - **FR-023** It also reports a copy whose numbering went backwards or repeated (an old backup put back, a file-manager copy in use), and lets the caller give up on a file that is gone for good.
 - **FR-024** **Whole-copy fallback:** compare the other copy's collection file with the one you keep, as restore compares a backup (plus storage location), apply your choices, then make a new linked copy from the result and retire the other. Nothing is deleted on its own: a record only the kept copy has stays.
+  _Amended by [spec 042](../042-linked-copies-desktop/spec.md): `compare_copy` and `apply_copy` are also offered split at an open connection (`compare_open`, `apply_open`), so a caller can keep the other copy open between listing and applying; their behavior is unchanged._
 
 ## Unlinking
 
@@ -262,6 +267,7 @@ Both copies change a record's notes. Each sees the conflict when it reads the ot
 A copy you don't know is lost or broken into could add another. So nothing joins unseen.
 
 - **FR-035** **Every other copy is told** when a copy is made or moved. The core reports a notice: which copy was made or moved, **which copy did it** (a move is done by the moved copy itself), when that copy says it did, and when this copy first heard. The notice is signed by the copy that did it, however it arrives, so it can't be passed off as another's. A new copy's first opening is listed too and needs no answer of its own (FR-038).
+  _Amended 2026-12-19: showing a new copy's first opening and each copy's state on the desktop screens is deferred ([issue #450](https://github.com/exodious/HoploDex/issues/450))._
 - **FR-036** **Until a copy answers** such a notice, it locks nothing to the new copy (or the new keys), applies nothing signed by it, and, as with a removal (FR-030), writes and applies nothing else either. The answers: **accept**, **remove it**, or for a new copy **remove it and the copy that made it**. Each copy answers for itself; an acceptance never travels. On accepting, it writes a key supplement so the new or moved copy can read its waiting files (FR-040).
 - **FR-037** **Telling copies apart.** Each copy has **a name you give it**, when you turn linking on and when you make a copy. It travels only inside the encrypted files, never in a file name or the unencrypted header, and is never taken from the computer. The core reports the **list of linked copies**: name, who made it and when, when first opened, when last moved, and when this copy last heard from it.
 

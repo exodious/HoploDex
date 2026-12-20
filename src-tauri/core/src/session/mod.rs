@@ -5,6 +5,7 @@
 //! connection and no pool.
 
 pub mod clock;
+pub mod exchange;
 pub mod fingerprint;
 pub mod grants;
 pub mod idle;
@@ -17,7 +18,7 @@ pub mod upgrade;
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::Duration;
 
@@ -109,6 +110,10 @@ pub struct OpenDatabase {
     /// nothing else: whatever drops the `OpenDatabase` closes them and
     /// deletes any temporary copy. They hold no passphrase.
     pub restore_sources: crate::services::restore::RestoreSources,
+    /// What this open knows of its linked copies (042): memory only, so every
+    /// path that drops the `OpenDatabase` drops it, a comparison's scratch copy
+    /// included.
+    pub exchange: exchange::ExchangeState,
 }
 
 /// The last [`SessionId`] handed out.
@@ -188,6 +193,7 @@ impl OpenDatabase {
             external_open_confirmed: false,
             imports: ImportSessionStore::new(),
             restore_sources: crate::services::restore::RestoreSources::default(),
+            exchange: exchange::ExchangeState::default(),
         })
     }
 
@@ -203,6 +209,47 @@ impl OpenDatabase {
             helper.shutdown();
         }
         self.preview.take()
+    }
+}
+
+/// The tracked threads still running, in any session.
+static TRACKED: AtomicUsize = AtomicUsize::new(0);
+
+/// How long a process exit waits for them.
+const EXIT_WAIT: Duration = Duration::from_secs(30);
+
+/// One running tracked thread. An exit that tears SQLCipher down under one
+/// crashes, so the first registers a wait that runs before that teardown.
+struct Tracked;
+
+impl Tracked {
+    fn start() -> Self {
+        static AT_EXIT: std::sync::Once = std::sync::Once::new();
+        AT_EXIT.call_once(|| {
+            // The C runtime's, on every platform (`libc` is a Unix-only
+            // dependency).
+            unsafe extern "C" {
+                fn atexit(callback: extern "C" fn()) -> std::ffi::c_int;
+            }
+            // SAFETY: `wait_for_tracked` is a plain function that neither
+            // unwinds nor touches anything but a static.
+            unsafe { atexit(wait_for_tracked) };
+        });
+        TRACKED.fetch_add(1, Ordering::SeqCst);
+        Self
+    }
+}
+
+impl Drop for Tracked {
+    fn drop(&mut self) {
+        TRACKED.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+extern "C" fn wait_for_tracked() {
+    let deadline = std::time::Instant::now() + EXIT_WAIT;
+    while TRACKED.load(Ordering::SeqCst) > 0 && std::time::Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(5));
     }
 }
 
@@ -254,6 +301,10 @@ pub struct SessionInner {
     /// Read without the mutex, by work running outside it (008 research.md
     /// §1, §11); the accessors still compare under the mutex.
     current: AtomicU64,
+    /// The [`SessionId`] in which the page has a record form open (042 FR-007),
+    /// or 0. Outside the mutex, which a cycle holds while it reads, so that a
+    /// form opened meanwhile is known before anything is applied.
+    form_open: AtomicU64,
     events: Arc<dyn SessionEvents>,
     /// Where `open_document` puts decrypted copies, deleted at every close
     /// (003 FR-022). `None` where nothing makes them.
@@ -406,6 +457,16 @@ pub(crate) struct Closing {
     /// A quit came while that normal close was under way, so it starts or
     /// finishes no rebuild (#417).
     pub(crate) quitting: bool,
+    /// The send of a linked copy's changes a normal close is making (042
+    /// FR-011). It takes no operation slot, so another operation can't hold
+    /// it up.
+    pub(crate) send: Option<CloseSend>,
+}
+
+/// What an immediate close stops that send with.
+pub(crate) struct CloseSend {
+    pub(crate) canceled: Arc<AtomicBool>,
+    pub(crate) interrupt: InterruptHandle,
 }
 
 /// An immediate close, from its first step to its last.
@@ -434,6 +495,7 @@ impl Session {
         Self(Arc::new(SessionInner {
             open: Mutex::new(None),
             current: AtomicU64::new(0),
+            form_open: AtomicU64::new(0),
             events,
             opened_documents_dir,
             web_view_folders: Vec::new(),
@@ -482,7 +544,8 @@ impl Session {
     /// temporary copy, and tells the page when there were any (031 FR-029).
     /// A screen lock and a sleep call it even when the database stays open,
     /// as they drop a held backup check: a source holds a key and a decrypted
-    /// view of another file. The sources go out of the session's mutex before
+    /// view of another file, and so does a held comparison with another copy
+    /// (042 FR-025). The sources go out of the session's mutex before
     /// they are dropped, so securely deleting a large copy never holds it.
     /// A running operation holds the mutex, and a sleep must stop it before
     /// anything waits for it: so when it is held this closes the sources from
@@ -492,14 +555,14 @@ impl Session {
         // first) is no source yet, but holds its key and a copy: stop it too.
         self.stop_restore_source_open();
         let taken = match self.open.try_lock() {
-            Ok(mut open) => open.as_mut().map(|open| open.restore_sources.take_all()),
+            Ok(mut open) => open.as_mut().map(take_held),
             Err(std::sync::TryLockError::WouldBlock) => {
                 let session = self.shared();
                 let reason = reason.to_owned();
                 self.spawn_tracked(move || {
                     let taken = {
                         let mut open = session.lock();
-                        open.as_mut().map(|open| open.restore_sources.take_all())
+                        open.as_mut().map(take_held)
                     };
                     session.announce_closed_sources(taken.unwrap_or_default(), &reason);
                 });
@@ -517,11 +580,13 @@ impl Session {
         self.operations().stop_kind(OperationKind::OpenRestoreSource)
     }
 
-    fn announce_closed_sources(
-        &self,
-        taken: Vec<crate::services::restore::RestoreSource>,
-        reason: &str,
-    ) {
+    fn announce_closed_sources(&self, taken: Held, reason: &str) {
+        let (taken, compare) = taken;
+        if let Some(compare) = compare {
+            // Its scratch copy is securely deleted on a thread of its own too.
+            self.drop_in_background(compare);
+            self.events().emit("compare:ended", serde_json::json!({ "reason": reason }));
+        }
         if !taken.is_empty() {
             // Securely deleting a large temporary copy takes a while, and a
             // sleep or shutdown can't wait for it before the lock: a thread
@@ -538,7 +603,44 @@ impl Session {
     }
 }
 
+/// What a screen lock or a sleep takes out of an open database that stays open:
+/// its restore sources and its held comparison with another copy.
+type Held = (
+    Vec<crate::services::restore::RestoreSource>,
+    Option<crate::commands::linked_copies::CompareHeld>,
+);
+
+fn take_held(open: &mut OpenDatabase) -> Held {
+    let compare = open.exchange.compare.take();
+    // What waited on the comparison is read at the next listing.
+    if compare.is_some() {
+        open.exchange.folder_names = None;
+    }
+    (open.restore_sources.take_all(), compare)
+}
+
 impl SessionInner {
+    /// Notes whether a record form is open in the session `id` (042 FR-007).
+    /// Returns whether one was noted before.
+    pub(crate) fn set_record_form_open(
+        &self,
+        id: SessionId,
+        open: bool,
+    ) -> Result<bool, CommandError> {
+        if self.current_id() != id {
+            return Err(CommandError::database_closed());
+        }
+        Ok(if open {
+            self.form_open.swap(id.get(), Ordering::SeqCst) == id.get()
+        } else {
+            self.form_open.compare_exchange(id.get(), 0, Ordering::SeqCst, Ordering::SeqCst).is_ok()
+        })
+    }
+
+    pub(crate) fn record_form_open(&self, id: SessionId) -> bool {
+        self.form_open.load(Ordering::SeqCst) == id.get()
+    }
+
     /// What this run may reach (011 research.md §5).
     pub fn reach(&self) -> &Arc<Reach> {
         &self.reach
@@ -791,10 +893,15 @@ impl SessionInner {
 
     /// Runs `work` on a thread of its own, which [`Self::wait_restore_drops`]
     /// waits for. Finished threads are forgotten as each new one starts.
+    /// A process exit waits for them too.
     pub fn spawn_tracked(&self, work: impl FnOnce() + Send + 'static) {
+        let running = Tracked::start();
         let mut drops = self.source_drops.lock().expect("session mutex poisoned");
         drops.retain(|handle| !handle.is_finished());
-        drops.push(std::thread::spawn(work));
+        drops.push(std::thread::spawn(move || {
+            let _running = running;
+            work();
+        }));
     }
 
     /// Waits up to `timeout` for the threads deleting closed restore sources.
@@ -1013,6 +1120,13 @@ impl SessionInner {
             && let Err(err) = db::record_saved_version(&open.conn)
         {
             log::warn!("could not record the saving version: {}", crate::logging::db_error(&err));
+        }
+        // 042 FR-004: a save starts the quiet stretch after which changes are sent.
+        if record_version && !open.storage_lost && open.conn.total_changes() != changes_before {
+            open.exchange.note_saved(self.clock.now().timestamp().as_second());
+        }
+        if open.exchange.sent.take() {
+            open.exchange.saved_since_write = false;
         }
         if !open.storage_lost {
             match FileFingerprint::capture(&open.path) {

@@ -51,6 +51,8 @@ text_enum!(OperationKind {
     CheckImport => "checkImport",
     // #417: the copy and check a close or lock makes after a delete.
     Rebuild => "rebuild",
+    // 042: one exchange of changes with the other linked copies.
+    Exchange => "exchange",
 });
 
 text_enum!(DraftKind {
@@ -264,6 +266,11 @@ pub enum ChooserNotice {
         database_path: String,
         #[serde(default)]
         disk_nearly_full: bool,
+    },
+    /// 042 FR-011: a close or lock couldn't send this copy's changes to the
+    /// exchange folder, so they wait for the next time it is open.
+    ChangesNotSent {
+        database_path: String,
     },
     OperationStopped {
         database_path: String,
@@ -772,7 +779,7 @@ const MAX_NAME_BYTES: usize = 200;
 /// Characters a file name can't hold on at least one supported OS.
 const FORBIDDEN_NAME_CHARS: &[char] = &['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
 
-fn name_problem(name: &str) -> Option<&'static str> {
+pub fn name_problem(name: &str) -> Option<&'static str> {
     if name.is_empty() {
         Some("Enter a name.")
     } else if name.chars().count() > MAX_NAME_CHARS {

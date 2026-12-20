@@ -787,6 +787,9 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
 const SHARED = "Shared collection";
 const BERETTA_LABEL = "Beretta 92FS — edit";
 
+/** The time limit of a test that reseeds. */
+const SEED_TIMEOUT = 120000;
+
 /** Replaces the sandbox's databases with a new seed, the pending changes of
  * "Shared collection" kept by `pendingFrom` when given (else by this build),
  * and starts the app on them. The app is stopped and the earlier seed's folder
@@ -821,7 +824,10 @@ async function footerButtons(): Promise<string[]> {
 }
 
 describe("008 US4 - Pending Changes Kept by Another Version (was us9-locking)", () => {
-  it("pending changes from another version: close, then reopen", async () => {
+  it("pending changes from another version: close, then reopen", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed("1.2.0");
 
     const text = await openSharedToPending();
@@ -847,7 +853,10 @@ describe("008 US4 - Pending Changes Kept by Another Version (was us9-locking)", 
 // now the "Micro T-2" on the Tikka; and it unmounts the Surefire, which is no
 // longer on the Beretta.
 describe("014 US5 - Change What Is Mounted, and Save It with the Record", () => {
-  it("a resumed Mounted list names records as they are now, and keeps no change that no longer applies (014 FR-020, FR-025)", async () => {
+  it("a resumed Mounted list names records as they are now, and keeps no change that no longer applies (014 FR-020, FR-025)", async function () {
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await openSharedToPending();
     await clickButton("Resume editing");
@@ -923,6 +932,9 @@ describe("Issue #44 - Enter on a radio", () => {
   // Enter in the create, open and change dialogs.
   it("takes over, then Enter on a radio submits nothing", async function () {
     skipWithoutRealInput(this);
+    // Reseeding takes about a minute on a CI runner (the seed's linked
+    // collection runs real key derivations), so the shared 60 s isn't enough.
+    this.timeout(SEED_TIMEOUT);
     await reseed();
     await waitForChooser();
     if ((await selectedChooserRow()) !== SHARED) await selectChooserRow(SHARED);

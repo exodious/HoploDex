@@ -30,6 +30,7 @@ import {
 import type { CoveragePlace } from "./coverage";
 import type { AssignCoverageInput, BlanketSummary } from "./types";
 import "../firearms/forms.css";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 
 const NOT_SCHEDULED = "none";
 
@@ -157,6 +158,7 @@ function CoverageForm({
   );
   const [initialAmount] = useState(() => dollarsToInput(subject.scheduledCoverageAmount));
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const target: DraftTarget = {
     formVersion: FORM_VERSION,
     kind: subject.kind,

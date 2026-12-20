@@ -39,6 +39,7 @@ import { NewAccessoryDialog } from "../mounts/NewAccessoryDialog";
 import { accessoryNameText } from "../mounts/recordNames";
 import type { RecordLabel } from "../mounts/types";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { AccessoryForm } from "./AccessoryForm";
 import * as accessoriesService from "./accessoriesService";
 import type { Accessory, AccessoryDetail, AccessoryInput } from "./types";
@@ -78,6 +79,7 @@ export function AccessoryRecordPage({ id }: AccessoryRecordPageProps) {
   const [accessory, setAccessory] = useState<AccessoryDetail | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [dialog, setDialog] = useState<RecordDialog | null>(null);
+  useRecordFormOpen(scope, dialog === "delete");
   // The edit form opens at its Mounted list from "Change what's mounted…" (014 FR-028).
   const [editAtMounted, setEditAtMounted] = useState(false);
   // The action bar, which the pinned strip waits to scroll away (#47): the

@@ -230,6 +230,21 @@ fn tick_idle_clock(app: AppHandle) {
     }
 }
 
+/// The linked copies' 1 s tick: the quiet stretch after a save and the
+/// exchange folder's listing (042 FR-004). Apart from the idle clock,
+/// since a cycle reads and writes files.
+fn tick_exchange_clock(app: AppHandle) {
+    let spawned = thread::Builder::new().name("exchange-clock".into()).spawn(move || {
+        loop {
+            thread::sleep(Duration::from_secs(1));
+            lifecycle::exchange_tick(&app.state::<Session>(), &app.state::<MachineSettings>());
+        }
+    });
+    if let Err(err) = spawned {
+        log::error!("could not start the exchange clock: {err}");
+    }
+}
+
 /// What this run may reach on the filesystem (011 research.md §5): inside a
 /// Flatpak, the grants `/.flatpak-info` lists; everywhere else, and on macOS
 /// and Windows always, everything.
@@ -596,6 +611,7 @@ fn main() {
             platform::keep_session_end_from_loop();
             handle_system_events(app.handle().clone(), events);
             tick_idle_clock(app.handle().clone());
+            tick_exchange_clock(app.handle().clone());
             // The main window is built here rather than from tauri.conf.json
             // so its web view gets a data folder of its own, apart from the
             // preview surface's (007 research.md §6). Same title and sizes as the
@@ -805,6 +821,26 @@ fn main() {
             hoplodex_lib::commands::import_database::apply_import,
             hoplodex_lib::commands::export_database::choose_export_database_folder,
             hoplodex_lib::commands::export_database::export_to_new_database,
+            hoplodex_lib::commands::linked_copies::get_link_state,
+            hoplodex_lib::commands::linked_copies::choose_exchange_folder,
+            hoplodex_lib::commands::linked_copies::choose_link_destination_folder,
+            hoplodex_lib::commands::linked_copies::choose_other_copy_file,
+            hoplodex_lib::commands::linked_copies::set_exchange_folder,
+            hoplodex_lib::commands::linked_copies::make_linked_copy,
+            hoplodex_lib::commands::linked_copies::exchange_now,
+            hoplodex_lib::commands::linked_copies::list_conflicts,
+            hoplodex_lib::commands::linked_copies::settle_conflicts,
+            hoplodex_lib::commands::linked_copies::answer_link_notice,
+            hoplodex_lib::commands::linked_copies::remove_linked_copy,
+            hoplodex_lib::commands::linked_copies::give_up_file,
+            hoplodex_lib::commands::linked_copies::unlink_collection,
+            hoplodex_lib::commands::linked_copies::take_changes_summary,
+            hoplodex_lib::commands::linked_copies::dismiss_changes_summary,
+            hoplodex_lib::commands::linked_copies::set_record_form_open,
+            hoplodex_lib::commands::linked_copies::move_linked_copy_here,
+            hoplodex_lib::commands::linked_copies::compare_other_copy,
+            hoplodex_lib::commands::linked_copies::apply_other_copy,
+            hoplodex_lib::commands::linked_copies::discard_other_copy,
             hoplodex_lib::commands::backups::delete_all_backups,
             hoplodex_lib::commands::backups::change_passphrase,
             hoplodex_lib::commands::firearms::create_firearm,

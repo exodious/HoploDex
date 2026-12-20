@@ -49,6 +49,7 @@ import { accessoryNameText, recordNameText } from "../mounts/recordNames";
 import type { MountDetail, RecordLabel } from "../mounts/types";
 import { reviewDateErrors, valueDateFor } from "../review/valueDate";
 import { useSessionScope } from "../session/sessionScope";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
 import { resumedValues, useDirtyForm, useResumedDraftTaken } from "../session/usePendingDraft";
 import type { DraftTarget } from "../session/usePendingDraft";
 import type { Accessory, AccessoryInput } from "./types";
@@ -309,6 +310,7 @@ export function AccessoryForm({
   focusField,
 }: AccessoryFormProps) {
   const scope = useSessionScope();
+  useRecordFormOpen(scope);
   const kinds = useAccessoryKinds();
   const target: DraftTarget = {
     formVersion: FORM_VERSION,

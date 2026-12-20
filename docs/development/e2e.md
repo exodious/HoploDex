@@ -34,6 +34,13 @@ debugging, run one spec file at a time, so the log isn't interleaved:
 HOPLODEX_E2E_WORKERS=1 npm run test:e2e
 ```
 
+## Linked copies
+
+`linked-copies.e2e.ts` (042) has its own setup: a collection and an exchange
+folder under the scratch documents folder. The second computer is a second
+launch of the app with its own configuration directory, since the harness runs
+one app at a time, so its stories run in order and share that state.
+
 ## Writing a spec
 
 Two WebdriverIO 10 rules to keep in mind when writing a spec or a helper:

@@ -2,6 +2,8 @@ import { useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Dialog } from "../../components";
 import { useCollection } from "../app/collectionStore";
+import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
+import { useSessionScope } from "../session/sessionScope";
 import type { RecordRef } from "../mounts/types";
 import { countMove } from "./moveCounts";
 import { LocationSelect } from "./LocationSelect";
@@ -49,6 +51,7 @@ function MoveForm({
   onMove,
   onCancel,
 }: Pick<MoveToLocationDialogProps, "chosen" | "onMove"> & { onCancel: () => void }) {
+  useRecordFormOpen(useSessionScope());
   const collection = useCollection();
   const [place, setPlace] = useState<number | null | undefined>(undefined);
   const [busy, setBusy] = useState(false);
