@@ -17,6 +17,7 @@ import { DEFAULT_SORT } from "./types";
 import type { BrowseState, FirearmSummary } from "./types";
 import type { InsurancePolicy } from "../insurance/types";
 import { toIso } from "../../lib/dates";
+import type { AccessorySummary } from "../accessories/types";
 import { render } from "../../test/sessionScope";
 
 const listFirearms = vi.fn();
@@ -380,6 +381,85 @@ describe("the coverage summary's expiring policies (001 FR-028)", () => {
 
     await screen.findByRole("button", { name: "Group by, None" });
     expect(document.querySelector(".hd-summary__notice")).toBeNull();
+  });
+
+  // 039 FR-003: the summary counts accessories, so a collection with no
+  // firearm still opens with it, over the "Start the record" block.
+  describe("with no firearm (039 FR-003)", () => {
+    const sling: AccessorySummary = {
+      storageLocationId: null,
+      id: 3,
+      accessoryKindId: 10,
+      kindName: "Sling",
+      genericThumbnailKey: "sling",
+      make: "Magpul",
+      model: "MS1",
+      serialNumber: null,
+      caliber: null,
+      cartridge: null,
+      status: "active",
+      thumbnailPhotoId: null,
+      estimatedValue: 180,
+      valueUpdatedOn: null,
+      verifiedOn: null,
+      valueOverdue: false,
+      verificationDue: false,
+      insuranceWarning: "uninsured",
+      insurancePolicyId: null,
+      scheduledCoverageAmount: null,
+      mountedOn: null,
+      mountedCounts: { firearms: 0, accessories: 0 },
+    };
+    const ended = {
+      ...policyEndingIn(1, "Cabin Policy", -10),
+      expiringWarning: false,
+      expiredWarning: true,
+    };
+
+    const emptyOfFirearms = (state: Partial<CollectionState>) =>
+      renderPage(undefined, { ...collection, firearms: [], firearmsById: new Map(), ...state });
+
+    const expectTheStartBlock = () => {
+      expect(screen.getByRole("heading", { name: "Start the record" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Add firearm" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Import a spreadsheet" })).toBeInTheDocument();
+    };
+
+    beforeEach(() => {
+      listFirearms.mockReset().mockResolvedValue({ groups: [] });
+    });
+
+    it("shows a valued accessory in the summary", () => {
+      emptyOfFirearms({ accessories: [sling] });
+
+      expect(document.querySelector(".hd-summary__legend")).toHaveTextContent(
+        "Uninsured$1801 accessory",
+      );
+      expectTheStartBlock();
+    });
+
+    it("shows an expired policy's notice with no valued record", () => {
+      emptyOfFirearms({ policies: [ended] });
+
+      expect(document.querySelector(".hd-summary__notice")).toHaveTextContent(
+        "“Cabin Policy” has expired",
+      );
+      expectTheStartBlock();
+    });
+
+    it("shows no summary for an accessory with no value and no policy", () => {
+      emptyOfFirearms({ accessories: [{ ...sling, estimatedValue: null }] });
+
+      expectTheStartBlock();
+      expect(document.querySelector(".hd-summary")).toBeNull();
+    });
+
+    it("shows no summary with nothing recorded", () => {
+      emptyOfFirearms({});
+
+      expectTheStartBlock();
+      expect(document.querySelector(".hd-summary")).toBeNull();
+    });
   });
 });
 
