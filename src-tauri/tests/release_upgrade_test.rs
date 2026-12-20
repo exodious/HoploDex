@@ -399,6 +399,15 @@ fn declared_change(step: &str, expected: &mut Picture, actual: &Picture) {
         // Released steps go here, each with the change it makes to the rows
         // (0001 to 0003 are what the fixtures were made with).
         //
+        // 043 FR-014: the settings row loses the three lock settings and keeps
+        // every other value.
+        "0016_remove_lock_settings" => {
+            for row in expected.tables.get_mut("collection_settings").unwrap() {
+                for column in ["idle_lock_enabled", "idle_lock_minutes", "lock_on_screen_lock"] {
+                    assert!(row.remove(column).is_some(), "{column} was there to remove");
+                }
+            }
+        }
         // 040 FR-008: the settings gain both photo answers, unanswered.
         step if step.ends_with("_photo_storage") => {
             for row in expected.tables.get_mut("collection_settings").unwrap() {
@@ -918,6 +927,64 @@ fn a_stored_release_gains_unanswered_photo_settings() {
         assert_eq!(answers, (None, None), "{}", release.version);
         assert!(!before.tables["photos"].is_empty(), "the fixture has photos");
         assert_eq!(world.open_picture().tables["photos"], before.tables["photos"]);
+    }
+}
+
+/// 043 FR-014, US4-1, SC-003: every stored release database loses the three
+/// lock settings, and every other setting in the row, and every record, stays.
+#[test]
+fn a_stored_release_loses_the_lock_settings_and_keeps_the_rest() {
+    let _serial = one_at_a_time();
+    for release in RELEASES {
+        let world = World::new();
+        let path = world.copy_of(release);
+        let before = picture(&raw_connection(&path, release.passphrase));
+        let kept: Vec<_> = before.tables["collection_settings"]
+            .iter()
+            .map(|row| {
+                row.iter()
+                    .filter(|(column, _)| !column.contains("lock"))
+                    .map(|(column, cell)| (column.clone(), cell.clone()))
+                    .collect::<BTreeMap<_, _>>()
+            })
+            .collect();
+        let id = awaiting_id(&world.open(&path, release).unwrap_err());
+        databases::upgrade_database(&world.session, &world.machine, id, None).unwrap();
+
+        let columns: Vec<String> = world
+            .session
+            .inspect(world.session.current_id(), |open| {
+                let mut statement = open
+                    .conn
+                    .prepare("SELECT name FROM pragma_table_info('collection_settings')")
+                    .map_err(CommandError::from_db)?;
+                let names = statement
+                    .query_map([], |row| row.get(0))
+                    .map_err(CommandError::from_db)?
+                    .collect::<Result<_, _>>()
+                    .map_err(CommandError::from_db)?;
+                Ok(names)
+            })
+            .unwrap();
+        assert!(
+            columns.iter().all(|column| !column.contains("lock")),
+            "{}: {columns:?}",
+            release.version
+        );
+        let after = world.open_picture();
+        let settings: Vec<_> = after.tables["collection_settings"]
+            .iter()
+            .map(|row| row.iter().map(|(c, v)| (c.clone(), v.clone())).collect::<BTreeMap<_, _>>())
+            .collect();
+        for (kept, now) in kept.iter().zip(&settings) {
+            for (column, cell) in kept {
+                // The photo answers are the one step's own addition.
+                if column.starts_with("photo_") {
+                    continue;
+                }
+                assert_eq!(&now[column], cell, "{}: {column}", release.version);
+            }
+        }
     }
 }
 

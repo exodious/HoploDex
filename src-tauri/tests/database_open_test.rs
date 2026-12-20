@@ -68,10 +68,10 @@ fn a_database_open_elsewhere_in_this_process_is_in_use_even_with_a_wrong_passphr
     assert!(matches!(right, Err(OpenError::InUse)), "{right:?}");
     assert!(matches!(wrong, Err(OpenError::InUse)), "{wrong:?}");
     // The first connection is unaffected.
-    db.conn.execute("UPDATE collection_settings SET idle_lock_minutes = 12", []).unwrap();
+    db.conn.execute("UPDATE collection_settings SET backup_keep_count = 12", []).unwrap();
     let minutes: i64 = db
         .conn
-        .query_row("SELECT idle_lock_minutes FROM collection_settings", [], |r| r.get(0))
+        .query_row("SELECT backup_keep_count FROM collection_settings", [], |r| r.get(0))
         .unwrap();
     assert_eq!(minutes, 12);
 }

@@ -30,7 +30,7 @@ function settings(photos: Photos): CollectionSettings & { photos: Photos } {
       keepCount: 5,
       location: { kind: "default", path: `${FOLDER}/HoploDex backups`, available: true },
     },
-    lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+    lock: { idleMinutes: 10, onScreenLock: false },
     review: { valueMonths: 12, verificationMonths: 12 },
     photos,
   };

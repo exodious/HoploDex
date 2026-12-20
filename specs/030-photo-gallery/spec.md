@@ -33,6 +33,7 @@ Below is each question with the text of the chosen option, quoted as it was aske
 - Q13: The minimum gap before the same item comes up again: counted how? (the issue's question) → **A**: "in photos: 10 other photos. If there aren't enough other items for that, the gap is as long as they allow, and never twice in a row. Pausing and skipping don't distort it. It also holds across a reshuffle."
 - Q14: "If one item has many more photos than the rest, only its photos may be left in a round." → **A**: "never twice in a row wins. The round ends early and a new one starts, so some of that item's photos wait for a later round. If only one item has photos, they simply follow each other." Option B, not chosen, read: "every photo is shown in every round; the gap shrinks as needed, even to back to back."
 - Q15: The idle lock while the show plays? → **A**: "unchanged. With the defaults, the database locks after 10 minutes of watching without input. You can set a longer idle time in Database settings (up to 240 minutes)." The question said: "In either case HoploDex doesn't hold off the computer's screen saver or sleep, which would need a new native dependency."
+  _Amended by [spec 043](../043-lock-per-computer/spec.md): the idle time is this computer's setting, at most 30 minutes._
 - Q16: Does it follow the Collection page's search and filters, including the photo filter (#14)? → **A**: "no. It always draws from everything with photos, narrowed only by its own options."
 
 ## Terms

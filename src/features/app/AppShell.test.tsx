@@ -303,7 +303,7 @@ const session = {
         keepCount: 5,
         location: { kind: "default", path: "/tmp/HoploDex backups", available: true },
       },
-      lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: false },
+      lock: { idleMinutes: 10, onScreenLock: false },
       review: { valueMonths: 12, verificationMonths: 12 },
     },
   },

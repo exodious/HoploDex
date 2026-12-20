@@ -15,7 +15,7 @@ use crate::models::database::{IdlePauseReason, LockSettings};
 
 #[derive(Default)]
 struct State {
-    /// The open database's lock settings; `None` while nothing is open,
+    /// This computer's lock settings while a database is open; `None` otherwise,
     /// when there is nothing to lock.
     settings: Option<LockSettings>,
     /// The last input, or the moment the idle time last started again.
@@ -136,9 +136,6 @@ impl IdleClock {
             state.last_input = Some(now);
             return false;
         }
-        if !settings.idle_enabled {
-            return false;
-        }
         let last_input = *state.last_input.get_or_insert(now);
         now - last_input >= SignedDuration::from_secs(settings.idle_minutes * self.minute_seconds)
     }
@@ -148,7 +145,7 @@ impl IdleClock {
         self.lock().settings.as_ref().map(|settings| settings.idle_minutes)
     }
 
-    /// The open database's lock settings, if one is open.
+    /// This computer's lock settings, if a database is open.
     pub fn settings(&self) -> Option<LockSettings> {
         self.lock().settings.clone()
     }
@@ -164,7 +161,7 @@ mod tests {
     }
 
     fn settings(idle_minutes: i64) -> LockSettings {
-        LockSettings { idle_enabled: true, idle_minutes, on_screen_lock: false }
+        LockSettings { idle_minutes, on_screen_lock: false }
     }
 
     #[test]

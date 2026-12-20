@@ -42,6 +42,8 @@ type ImportList = {
 
 _Amended 2026-12-10: it runs as the operation `CheckImport`, which a lock, close, screen lock, sleep and shutdown stop, a screen lock or sleep that leaves the database open included (`OPERATION_STOPPED`); a lock or sleep that closes the database may also say so in the chooser. The idle clock is paused while it runs, so the idle time starts once it ends (032 FR-018; [commands and session](../../../docs/architecture/commands-and-session.md))._
 
+_Amended by [spec 043](../../043-lock-per-computer/spec.md): a sleep always locks, so only a screen lock can leave the database open._
+
 Plans the import without writing, for the confirmation and the policy questions. `choices: ImportChoice[]`. A choice naming a row the source does not hold, a `how` that does not fit its row, or the same row twice: `VALIDATION_ERROR`.
 
 ## `apply_import(sourceId, choices, answers, confirmed) -> ImportResult`

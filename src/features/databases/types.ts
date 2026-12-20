@@ -99,7 +99,9 @@ export type ChooserNotice =
    * cleared from it (#417). */
   | { kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }
   /** The troubleshooting log is on by the version's default (013 FR-020). */
-  | { kind: "troubleshootingLog" };
+  | { kind: "troubleshootingLog" }
+  /** Locking is now a setting of this computer (043 FR-013). */
+  | { kind: "lockMoved" };
 
 /** Where backups go, resolved on this computer. */
 export interface BackupLocation {
@@ -123,8 +125,9 @@ export interface CollectionSettings {
     /** `path` is resolved on this computer. */
     location: BackupLocation;
   };
-  /** `idleMinutes` is 1–240. */
-  lock: { idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean };
+  /** This computer's lock settings (043), the same for every database:
+   * `idleMinutes` is one of 1, 2, 5, 10, 15, 30. */
+  lock: { idleMinutes: number; onScreenLock: boolean };
   /** 023 FR-013: how old a value or a verification may get, in months. */
   review: ReviewPeriods;
   photos: PhotoSettings;

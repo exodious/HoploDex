@@ -761,14 +761,15 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     await chooseMainCollection();
     await unlock(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
     await recordPreviewEvents();
-    // Scripted clicks aren't input to the idle clock, so its 3 s run from Save
+    // Scripted clicks aren't input to the idle clock, so its 3 s run from the choice
     // and the lock could come before the PDF is ready. Hold it until then.
     await setIdlePaused(true);
 
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
     await selectOption("After", "1 minute");
-    await clickButton("Save");
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",

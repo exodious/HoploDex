@@ -5,7 +5,9 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use hoplodex_lib::models::database::{BackupFailureReason, ChooserNotice, OperationKind};
+use hoplodex_lib::models::database::{
+    BackupFailureReason, ChooserNotice, LockSettings, OperationKind,
+};
 use hoplodex_lib::models::document_opening::DocumentOpening;
 use hoplodex_lib::models::troubleshooting_log::LogChoice;
 use hoplodex_lib::services::backups;
@@ -908,6 +910,130 @@ fn the_troubleshooting_log_notice_is_queued_once() {
     drop(settings);
     let settings = MachineSettings::load(dir.path()).unwrap();
     settings.queue_troubleshooting_log_notice();
+    assert_eq!(settings.take_notices(), vec![]);
+}
+
+/// 043 FR-001, FR-002: the lock settings are this computer's, kept in the file
+/// beside the other choices; absent they read as the defaults (10 minutes, the
+/// screen lock on) and the file isn't rewritten for them.
+#[test]
+fn the_lock_settings_read_as_the_defaults_until_chosen_and_survive_a_reload() {
+    let dir = TempDir::new().unwrap();
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    assert_eq!(settings.lock_settings(), LockSettings { idle_minutes: 10, on_screen_lock: true });
+    let written = fs::read_to_string(dir.path().join("machine.json")).unwrap();
+    assert!(!written.contains("\"lock\""), "nothing is written for the defaults: {written}");
+
+    settings.set_lock_settings(LockSettings { idle_minutes: 2, on_screen_lock: false });
+    drop(settings);
+
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    assert_eq!(settings.lock_settings(), LockSettings { idle_minutes: 2, on_screen_lock: false });
+    let written: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(dir.path().join("machine.json")).unwrap())
+            .unwrap();
+    assert_eq!(written["lock"], serde_json::json!({ "idleMinutes": 2, "onScreenLock": false }));
+    assert_eq!(written["version"], 1, "an earlier version still reads the file");
+}
+
+/// 043 FR-002, 009 research.md §15: a time that isn't one of the six, a value
+/// of the wrong type or something that isn't an object reads as the defaults, and the
+/// rest of the file is kept.
+#[test]
+fn a_lock_setting_this_version_cannot_use_reads_as_the_default_and_keeps_the_rest() {
+    for lock in [
+        serde_json::json!({ "idleMinutes": 7, "onScreenLock": false }),
+        serde_json::json!({ "idleMinutes": 0, "onScreenLock": false }),
+        serde_json::json!({ "idleMinutes": 240, "onScreenLock": false }),
+        serde_json::json!({ "idleMinutes": "10", "onScreenLock": false }),
+        serde_json::json!("often"),
+        serde_json::json!(null),
+    ] {
+        let dir = TempDir::new().unwrap();
+        let settings = MachineSettings::load(dir.path()).unwrap();
+        let id = settings.machine_id();
+        settings.set_troubleshooting_log(LogChoice::Off);
+        drop(settings);
+        let path = dir.path().join("machine.json");
+        let mut file: serde_json::Value =
+            serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+        file["lock"] = lock.clone();
+        fs::write(&path, file.to_string()).unwrap();
+
+        let settings = MachineSettings::load(dir.path()).unwrap();
+
+        assert_eq!(settings.lock_settings().idle_minutes, 10, "{lock}");
+        assert!(settings.lock_settings().on_screen_lock, "{lock}: the screen lock reads as on");
+        assert_eq!(settings.machine_id(), id, "{lock}: the file is still this computer's");
+        assert_eq!(settings.troubleshooting_log(), Some(LogChoice::Off), "{lock}");
+    }
+}
+
+/// 043 FR-004: each of the six times is kept as it is.
+#[test]
+fn each_of_the_six_idle_times_is_kept() {
+    let dir = TempDir::new().unwrap();
+    for idle_minutes in [1, 2, 5, 10, 15, 30] {
+        let settings = MachineSettings::load(dir.path()).unwrap();
+        settings.set_lock_settings(LockSettings { idle_minutes, on_screen_lock: true });
+        drop(settings);
+        assert_eq!(
+            MachineSettings::load(dir.path()).unwrap().lock_settings().idle_minutes,
+            idle_minutes
+        );
+    }
+}
+
+/// 043 FR-013, US3-1, US3-2: a computer whose file came from an earlier version
+/// is told once, however many starts follow; a computer with no file is told
+/// nothing, since nothing changed for it.
+#[test]
+fn the_lock_moved_notice_is_queued_once_on_a_computer_that_already_had_a_file() {
+    let dir = TempDir::new().unwrap();
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    let id = settings.machine_id();
+    settings.queue_lock_moved_notice();
+    assert_eq!(settings.take_notices(), vec![], "a new computer has nothing to be told");
+    drop(settings);
+
+    // The file an earlier version wrote: no lock, no record of the notice.
+    let path = dir.path().join("machine.json");
+    let mut file: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    let fields = file.as_object_mut().unwrap();
+    fields.remove("lock");
+    fields.remove("lockNoticeShown");
+    fs::write(&path, file.to_string()).unwrap();
+
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    assert_eq!(settings.machine_id(), id);
+    settings.queue_lock_moved_notice();
+    settings.queue_lock_moved_notice();
+    assert_eq!(settings.take_notices(), vec![ChooserNotice::LockMoved]);
+    drop(settings);
+
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    settings.queue_lock_moved_notice();
+    assert_eq!(settings.take_notices(), vec![], "never queued again");
+}
+
+/// 043 US3-4: the notice waits in the file until the chooser shows it.
+#[test]
+fn a_queued_lock_moved_notice_survives_a_restart_until_taken() {
+    let dir = TempDir::new().unwrap();
+    drop(MachineSettings::load(dir.path()).unwrap());
+    let path = dir.path().join("machine.json");
+    let mut file: serde_json::Value =
+        serde_json::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
+    file.as_object_mut().unwrap().remove("lockNoticeShown");
+    fs::write(&path, file.to_string()).unwrap();
+    let settings = MachineSettings::load(dir.path()).unwrap();
+    settings.queue_lock_moved_notice();
+    drop(settings);
+
+    let settings = MachineSettings::load(dir.path()).unwrap();
+
+    assert_eq!(settings.take_notices(), vec![ChooserNotice::LockMoved]);
     assert_eq!(settings.take_notices(), vec![]);
 }
 

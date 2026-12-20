@@ -124,17 +124,15 @@ fn a_new_database_is_fully_encrypted_with_the_pinned_settings_and_state() {
     assert!(database_id.chars().all(|c| c.is_ascii_digit() || ('a'..='f').contains(&c)));
     assert_eq!(changes_waiting, 0, "creating a database is not a change to back up");
 
-    let settings: (i64, i64, String, i64, i64, i64) = db
+    let settings: (i64, i64, String) = db
         .conn
         .query_row(
-            "SELECT backups_enabled, backup_keep_count, backup_location, idle_lock_enabled,
-                    idle_lock_minutes, lock_on_screen_lock
-             FROM collection_settings",
+            "SELECT backups_enabled, backup_keep_count, backup_location FROM collection_settings",
             [],
-            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?, r.get(5)?)),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .unwrap();
-    assert_eq!(settings, (1, 5, "default".to_owned(), 1, 10, 0));
+    assert_eq!(settings, (1, 5, "default".to_owned()));
 }
 
 /// The tests key with the test KDF only when built with `test-kdf`, and then
@@ -225,7 +223,7 @@ fn verify_passphrase_checks_a_candidate_without_touching_the_open_file() {
         "the probe copy must be deleted whatever the result"
     );
     // The connection still works.
-    db.conn.execute("UPDATE collection_settings SET idle_lock_minutes = 11", []).unwrap();
+    db.conn.execute("UPDATE collection_settings SET backup_keep_count = 11", []).unwrap();
 }
 
 // --- 003 US1: through `commands::databases::ops` ----------------------------
@@ -486,9 +484,8 @@ mod through_commands {
             world.folder.path().join("HoploDex backups").to_string_lossy()
         );
         assert!(status.settings.backups.location.available);
-        assert!(status.settings.lock.idle_enabled);
         assert_eq!(status.settings.lock.idle_minutes, 10);
-        assert!(!status.settings.lock.on_screen_lock);
+        assert!(status.settings.lock.on_screen_lock, "on by default (043 FR-006)");
         assert!(!status.passphrase_saved);
         assert!(status.pending_changes.is_none());
     }

@@ -412,7 +412,6 @@ fn a_lock_close_quit_or_sleep_stops_the_copy_and_leaves_no_file() {
         collection(&world);
         let mut settings = world.session.idle().settings().unwrap();
         settings.on_screen_lock = true;
-        settings.idle_enabled = false;
         world.session.idle().start(settings, world.session.clock().now().timestamp());
         let folder = world.dir.path().join("Exports");
         let wanted = input(&world, &folder, "Stopped", "all");

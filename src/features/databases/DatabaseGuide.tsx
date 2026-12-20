@@ -19,9 +19,11 @@ interface Section {
   paragraphs: ReactNode[];
   /** Paragraphs shown after `paragraphs` on Linux only. */
   linuxParagraphs?: ReactNode[];
-  /** The open database's settings this section explains, beside their
-   * defaults. */
+  /** The settings this section explains, as they apply to the open database,
+   * beside their defaults. */
   settings?: (status: DatabaseStatus) => SettingRow[];
+  /** The heading of those settings, when they aren't the database's. */
+  settingsTitle?: string;
 }
 
 /** The guide's text (003 FR-030, contracts/ui-databases.md §11). The dialogs
@@ -48,11 +50,12 @@ const SECTIONS: Section[] = [
     title: "Locking",
     paragraphs: [
       "Lock now (Ctrl+L, or ⌘L on a Mac) closes the database completely: its data is cleared from memory, opened document copies are deleted, a backup is made if one is due, and the database is released for other computers. Unlocking is opening it again with its passphrase.",
-      `By default a database also locks after ${minutesLabel(DEFAULT_SETTINGS.idleMinutes)} without use, and when the computer goes to sleep. Only typing, clicking and touching in HoploDex counts as use. Turning the idle lock off in Database settings stops both. Locking when the computer's screen locks is a separate setting, off by default.`,
+      `How a computer locks is a setting of that computer, not of a database: it applies to every database on this computer, and you can change it in Database settings, with the settings that apply to this computer. By default a database locks after ${minutesLabel(DEFAULT_SETTINGS.idleMinutes)} without use, when the computer goes to sleep, and when the computer's screen locks, where it reports that. Only typing, clicking and touching in HoploDex counts as use. The time can be 1, 2, 5, 10, 15 or 30 minutes, and the idle lock and the lock at sleep can't be turned off.`,
       "If you were in the middle of editing a firearm or a policy, the unsaved changes are kept inside the database, encrypted like the rest of it, and offered the next time it opens, on any computer. Nothing else you had typed is kept, and passphrases never are.",
       "Some Linux desktops, such as a bare window manager with its own screen locker, lock the screen without telling other applications. There the screen-lock setting can look available but never lock HoploDex; use the idle lock or Lock now instead.",
     ],
     settings: (status) => lockRows(status.settings.lock, status.screenLockSupported),
+    settingsTitle: "How this computer locks",
   },
   {
     title: "Backups",
@@ -81,7 +84,7 @@ const SECTIONS: Section[] = [
       "A database file opens on Windows, macOS and Linux with its passphrase alone. You can copy it to another computer, or keep it on a network drive or in a synced folder and use it from several.",
       "Use it on one computer at a time. While it is open, the database records which computer has it open and since when, and another computer that tries to open it is told so and refused. The mark is cleared when the database is closed normally.",
       "If that computer crashed, lost its connection, or hasn't finished syncing, you can choose Take over. If the other computer does still have the database open, or its latest changes haven't synced yet, changes can be lost. Once it notices, the other computer stops saving to the database.",
-      "The backup and lock settings travel inside the database, so it works the same way on every computer. The list of recent databases and a remembered passphrase stay on each computer. A backup folder chosen on one computer may not exist on another. There, Database settings shows the folder as not available, and HoploDex tells you when a backup couldn't be made, so you can choose another folder on that computer.",
+      "The backup settings travel inside the database, so it works the same way on every computer. How a computer locks, the list of recent databases and a remembered passphrase stay on each computer. A backup folder chosen on one computer may not exist on another. There, Database settings shows the folder as not available, and HoploDex tells you when a backup couldn't be made, so you can choose another folder on that computer.",
     ],
     // 011 FR-009, 011 research.md §11: text, not a command, so it needs no
     // backend help to know it is a Flatpak and reads correctly on any Linux install.
@@ -131,7 +134,10 @@ export function DatabaseGuide({ open, onOpenChange }: DatabaseGuideProps) {
             {onLinux &&
               section.linuxParagraphs?.map((paragraph, n) => <p key={`linux-${n}`}>{paragraph}</p>)}
             {status && section.settings && (
-              <DatabaseSettingsTable rows={section.settings(status)} />
+              <DatabaseSettingsTable
+                title={section.settingsTitle}
+                rows={section.settings(status)}
+              />
             )}
           </section>
         ))}
@@ -140,14 +146,20 @@ export function DatabaseGuide({ open, onOpenChange }: DatabaseGuideProps) {
   );
 }
 
-/** How the open database is set up, one row a setting: its value, and
+/** The settings that apply to the open database, one row each: its value, and
  * the default beside it, "(default)" when they are the same. */
-function DatabaseSettingsTable({ rows }: { rows: SettingRow[] }) {
+function DatabaseSettingsTable({
+  title = "How this database is set up",
+  rows,
+}: {
+  title?: string;
+  rows: SettingRow[];
+}) {
   const id = useId();
   return (
     <div className="hd-db-guide__settings" role="group" aria-labelledby={id}>
       <h4 id={id} className="hd-db-guide__settings-title">
-        How this database is set up
+        {title}
       </h4>
       <dl>
         {rows.map((row) => {

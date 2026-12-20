@@ -170,10 +170,15 @@ function stoppedText(notice: Extract<ChooserNotice, { kind: "operationStopped" }
 const TROUBLESHOOTING_LOG_NOTICE =
   "While HoploDex is before version 1.0, it keeps a troubleshooting log on this computer, up to 4 MiB and for up to 14 days. It is designed to leave out your records, file names, passphrases and how many items you have. Nothing is sent anywhere, and you can read it before you share it. You can turn it off in About.";
 
+/** 043 FR-013: locking is now a setting of this computer, not of each database. */
+const LOCK_MOVED_NOTICE =
+  "Locking is now a setting of this computer, not of each database. It locks after 10 minutes without use, at sleep, and when the screen locks where this computer reports it, for every database you open here. Locking choices stored in your databases are no longer used. To change this, open a database and choose Database settings.";
+
 /** A notice's sentence (003 contracts/ui-databases.md §1 "Notices"), or `null`
  * for one with nothing to say, such as an ordinary close. */
 function noticeText(notice: ChooserNotice): string | null {
   if (notice.kind === "troubleshootingLog") return TROUBLESHOOTING_LOG_NOTICE;
+  if (notice.kind === "lockMoved") return LOCK_MOVED_NOTICE;
   const name = `“${databaseNameOf(notice.databasePath)}”`;
   switch (notice.kind) {
     case "closed":
@@ -220,7 +225,8 @@ function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] 
         notice.reason === "insufficientSpace" ||
         notice.reason === "outOfReach");
     const turnOffLog = notice.kind === "troubleshootingLog";
-    const name = turnOffLog ? "" : databaseNameOf(notice.databasePath);
+    const name =
+      turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
     return text ? [{ id: firstId + index, text, name, changeLocation, turnOffLog }] : [];
   });
 }

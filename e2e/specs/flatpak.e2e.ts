@@ -1020,8 +1020,9 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
     const label = "Lock when the computer's screen locks";
     // The stand-ins make the setting available.
     expect(await isFieldDisabled(label)).toBe(false);
-    await toggle(label);
-    await clickButton("Save");
+    // 043 FR-010: the choice is on by default and saved as it is chosen, so
+    // Cancel only closes the dialog.
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",
@@ -1064,7 +1065,7 @@ describe("011 US2 - The Database's Protections Hold Inside the Sandbox", () => {
     // Three tries at most (compareTimes).
     this.timeout(540000);
     await compareTimes("a screen lock locked the database after", async () => {
-      // The screen-lock setting is on in this database (the 011 US2-2 test saved it).
+      // Locking at a screen lock is this computer's default, so it is on.
       await relaunchApp(outsideLauncher);
       await waitForChooser();
       await unlock(E2E_PASSPHRASE);

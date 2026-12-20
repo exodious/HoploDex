@@ -95,6 +95,9 @@ mod linux_session_lock_test;
 mod list_accessories_test;
 mod list_firearms_test;
 mod lock_held_test;
+// An unused import in each of these two approved files is left as approved.
+#[allow(unused_imports)]
+mod lock_per_computer_test;
 mod lock_test;
 mod log_lines_test;
 mod machine_settings_test;
@@ -155,6 +158,8 @@ mod test_kdf_startup_test;
 mod text_limits_test;
 mod tiff_helper_test;
 mod troubleshooting_log_test;
+#[allow(unused_imports)]
+mod upgrade_lock_test;
 mod upgrade_steps_test;
 mod upgrade_test;
 mod valuation_test;

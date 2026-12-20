@@ -46,7 +46,7 @@ import "../firearms/forms.css";
 import "./databases.css";
 
 /** The idle durations offered, in minutes (003 FR-034). */
-const IDLE_MINUTES = [1, 2, 5, 10, 15, 30, 60, 120, 240];
+const IDLE_MINUTES = [1, 2, 5, 10, 15, 30];
 
 /** How many backups may be kept: 1 to the backend's `MAX_KEEP_COUNT`
  * (src-tauri/core/src/models/database.rs), which stays the authority. */
@@ -69,17 +69,19 @@ export interface DatabaseSettingsDialogProps {
   onSaved: (settings: CollectionSettings) => void;
   /** "Restore from a backup…" was chosen. */
   onRestore: () => void;
-  /** The passphrase was saved on this computer, or forgotten. */
+  /** The passphrase was saved on this computer or forgotten, or a lock choice
+   * was saved: the status is to be read again. */
   onPassphraseSavedChange: () => void;
 }
 
 /** The open database's settings (003 contracts/ui-databases.md §7): its
  * backups, where they go and how many are kept (003 FR-024, FR-026), what they
- * are (003 FR-029), restoring from one, and deleting them all, and when it
- * locks (003 FR-034, FR-038), and whether this computer remembers its
- * passphrase (003 FR-017), which all apply with Save, like every other form,
- * and which Cancel discards. Save waits until something differs from what
- * is saved (#34). */
+ * are (003 FR-029), restoring from one, and deleting them all, and whether
+ * this computer remembers its passphrase (003 FR-017), which all apply with
+ * Save, like every other form, and which Cancel discards. Save waits until
+ * something differs from what is saved (#34). When this computer locks (003
+ * FR-034, FR-038) is saved as soon as it is chosen, and Cancel leaves it saved
+ * (043 FR-010). */
 export function DatabaseSettingsDialog({
   open,
   onOpenChange,
@@ -184,7 +186,9 @@ function SettingsForm({
   const [enabled, setEnabled] = useState(saved.enabled);
   const [keepCount, setKeepCount] = useState(String(saved.keepCount));
   const [location, setLocation] = useState<ShownLocation>(savedLocation);
+  // This computer's lock settings (043): saved as chosen, not with Save.
   const [lock, setLock] = useState(status.settings.lock);
+  const [lockPending, setLockPending] = useState(false);
   // 023 FR-013: how old a value or a verification may get.
   const [review, setReview] = useState(status.settings.review);
   // 040 FR-007: how added photos are stored, unanswered until chosen.
@@ -249,9 +253,18 @@ function SettingsForm({
     };
   }
 
-  function lockInput(): CollectionSettings["lock"] {
-    const savedLock = status.settings.lock;
-    return lock.idleEnabled ? lock : { ...lock, idleMinutes: savedLock.idleMinutes };
+  /** Saves a lock choice for this computer at once (043 FR-010). The control stays at the old
+   * value, busy, until the backend has answered, and stays there if it refused. */
+  async function chooseLock(next: CollectionSettings["lock"]) {
+    setLockPending(true);
+    try {
+      setLock((await databasesService.updateLockSettings(scope, next)).lock);
+      onPassphraseSavedChange();
+    } catch (e) {
+      toast(e instanceof CommandFailure ? e.message : "The setting couldn't be saved.", "error");
+    } finally {
+      setLockPending(false);
+    }
   }
 
   function showSaveError(e: unknown) {
@@ -264,11 +277,11 @@ function SettingsForm({
       setServerError(e instanceof CommandFailure ? e.message : "The settings couldn't be saved.");
   }
 
-  /** The backup settings are through: the lock settings follow, then what
+  /** The backup settings are through: the review and photo settings follow, then what
    * happened to the old location's backups is said (003 contracts/ui-databases.md
    * §7 "Afterwards"). */
   async function finish(backupsSaved: BackupSettingsSaved, oldFolder?: string) {
-    let settings = await databasesService.updateLockSettings(scope, lockInput());
+    let settings = backupsSaved.settings;
     if (changes.valueMonths || changes.verificationMonths) {
       settings = await databasesService.updateReviewSettings(scope, review);
     }
@@ -290,7 +303,7 @@ function SettingsForm({
     onSaved(settings);
   }
 
-  /** Saves the backup and lock settings, backup settings first: the lock settings wait until those
+  /** Saves the backup, review and photo settings, backup settings first: the others wait until those
    * are through, which may take a question and a move first. Nothing is sent when they are what
    * is saved, as when only the passphrase was staged. */
   async function save(existingBackups?: ExistingBackupsChoice) {
@@ -400,7 +413,6 @@ function SettingsForm({
 
   const isDefault = location.input.kind === "default" || !!location.chosenElsewhere;
   const savedInput = savedLocation().input;
-  const savedLock = status.settings.lock;
   // Which settings differ from what is saved (#34; 014 FR-001, FR-002): Save
   // waits for one, and each shows its marker and revert. The count is
   // compared as the number it saves, so "05" is 5.
@@ -416,9 +428,6 @@ function SettingsForm({
       enabled &&
       location.input.kind !== savedInput.kind &&
       !(savedInput.kind === "current" && location.path === saved.location.path),
-    idleEnabled: lock.idleEnabled !== savedLock.idleEnabled,
-    idleMinutes: lock.idleEnabled && lock.idleMinutes !== savedLock.idleMinutes,
-    onScreenLock: lock.onScreenLock !== savedLock.onScreenLock,
     valueMonths: review.valueMonths !== status.settings.review.valueMonths,
     verificationMonths: review.verificationMonths !== status.settings.review.verificationMonths,
     photoSize: photos.size !== status.settings.photos.size,
@@ -435,22 +444,6 @@ function SettingsForm({
     revert: () => void,
   ): FieldChange | undefined =>
     changes[field] ? { saved: savedText(savedValue), onRevert: revert } : undefined;
-  const lockChanges = {
-    // 014 FR-012: turned back off, the duration it enables goes back too.
-    idleEnabled: changeFor("idleEnabled", checked(savedLock.idleEnabled), () =>
-      setLock((current) => ({
-        ...current,
-        idleEnabled: savedLock.idleEnabled,
-        ...(savedLock.idleEnabled ? {} : { idleMinutes: savedLock.idleMinutes }),
-      })),
-    ),
-    idleMinutes: changeFor("idleMinutes", minutesLabel(savedLock.idleMinutes), () =>
-      setLock((current) => ({ ...current, idleMinutes: savedLock.idleMinutes })),
-    ),
-    onScreenLock: changeFor("onScreenLock", checked(savedLock.onScreenLock), () =>
-      setLock((current) => ({ ...current, onScreenLock: savedLock.onScreenLock })),
-    ),
-  };
   const savedReview = status.settings.review;
   const reviewChanges = {
     valueMonths: changeFor("valueMonths", periodLabel(savedReview.valueMonths), () =>
@@ -600,13 +593,6 @@ function SettingsForm({
             </ul>
             <BackupActions name={status.name} disabled={saving} onRestore={onRestore} />
           </fieldset>
-          <LockingSection
-            status={status}
-            lock={lock}
-            disabled={saving}
-            onChange={setLock}
-            changes={lockChanges}
-          />
           <ReviewsSection
             review={review}
             disabled={saving}
@@ -629,6 +615,13 @@ function SettingsForm({
             </p>
           </fieldset>
           <DocumentsSection />
+          <LockingSection
+            status={status}
+            lock={lock}
+            pending={lockPending}
+            disabled={saving}
+            onChoose={(next) => void chooseLock(next)}
+          />
           <ThisComputer
             status={status}
             passphraseSaved={passphraseSaved}
@@ -750,8 +743,7 @@ function periodLabel(months: number): string {
 
 /** How old a value or a verification may get before the Filter menu and the
  * Insurance page count it as out of date (023 FR-013; 023
- * contracts/ui-review-dates.md §7). Collection data, saved with Save, as the
- * lock settings are. */
+ * contracts/ui-review-dates.md §7). Collection data, saved with Save. */
 function ReviewsSection({
   review,
   disabled,
@@ -793,44 +785,32 @@ function ReviewsSection({
   );
 }
 
-/** When the database locks (003 FR-034, FR-036, FR-038;
- * 003 contracts/ui-databases.md §7 "Locking"). */
+/** When this computer locks (003 FR-034, FR-036, FR-038; 043 FR-009, FR-010). It is this
+ * computer's setting, not the database's: it is saved as soon as it is chosen, and the dialog's
+ * Save and Cancel leave it alone. The control stays at the old value, busy, until the backend
+ * has answered. */
 function LockingSection({
   status,
   lock,
+  pending,
   disabled,
-  onChange,
-  changes,
+  onChoose,
 }: {
   status: DatabaseStatus;
   lock: CollectionSettings["lock"];
+  pending: boolean;
   disabled: boolean;
-  onChange: (lock: CollectionSettings["lock"]) => void;
-  /** Each setting's marker and revert while it differs from what is saved (014 FR-001). */
-  changes: Partial<Record<keyof CollectionSettings["lock"], FieldChange>>;
+  onChoose: (lock: CollectionSettings["lock"]) => void;
 }) {
-  // A duration set some other way is still shown as it is.
-  const offered = IDLE_MINUTES.includes(lock.idleMinutes)
-    ? IDLE_MINUTES
-    : [...IDLE_MINUTES, lock.idleMinutes].sort((a, b) => a - b);
   return (
     <fieldset className="hd-form-section hd-form-fieldset">
       <legend className="hd-form-subgroup__title">Locking</legend>
-      <Checkbox
-        label="Lock after a period without use"
-        checked={lock.idleEnabled}
-        disabled={disabled}
-        onCheckedChange={(idleEnabled) => onChange({ ...lock, idleEnabled })}
-        change={changes.idleEnabled}
-        hint="Also locks when the computer goes to sleep. Turning this off stops both."
-      />
       <Select
         label="After"
         value={String(lock.idleMinutes)}
-        disabled={disabled || !lock.idleEnabled}
-        onValueChange={(value) => onChange({ ...lock, idleMinutes: Number(value) })}
-        change={changes.idleMinutes}
-        options={offered.map((minutes) => ({
+        disabled={disabled || pending}
+        onValueChange={(value) => onChoose({ ...lock, idleMinutes: Number(value) })}
+        options={IDLE_MINUTES.map((minutes) => ({
           value: String(minutes),
           label: minutesLabel(minutes),
         }))}
@@ -839,20 +819,23 @@ function LockingSection({
       <Checkbox
         label="Lock when the computer's screen locks"
         checked={status.screenLockSupported && lock.onScreenLock}
-        disabled={disabled || !status.screenLockSupported}
-        onCheckedChange={(onScreenLock) => onChange({ ...lock, onScreenLock })}
-        change={changes.onScreenLock}
+        disabled={disabled || pending || !status.screenLockSupported}
+        onCheckedChange={(onScreenLock) => onChoose({ ...lock, onScreenLock })}
         hint={
           status.screenLockSupported
             ? undefined
             : "Not available: this computer doesn't tell applications when the screen locks."
         }
       />
+      <p className="hd-field__hint">
+        Applies to every database on this computer. Saved for this computer as soon as you choose.
+      </p>
       <ul className="hd-settings-statements">
         <li>
           Locking closes the database: its data is cleared from memory, opened document copies are
           deleted, a backup is made if one is due, and it&apos;s released for other computers.
         </li>
+        <li>It also locks when the computer goes to sleep, whatever is chosen here.</li>
         {status.passphraseSaved && (
           <li>
             Because the passphrase is saved on this computer, anyone using this computer account can

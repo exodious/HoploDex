@@ -353,6 +353,8 @@ triggers that run
 `app_state`, `pending_changes`, `schema_migrations` and the FTS5 tables have
 none.
 
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): `collection_settings` no longer holds lock settings; they are this computer's, in `machine.json`._
+
 **Why triggers**: the flag is set inside the same transaction as the change,
 so it is on disk the moment the first change of a session commits, which is
 what FR-025 asks for ("a crash cannot lose that fact"). It covers every
@@ -749,6 +751,8 @@ notices: closing a laptop's lid locks the screen and then sleeps, and the
 sleep notice must not wait behind the lock's backup. The
 idle-lock switch only decides whether `WillSleep` closes a database that is
 open and not closing.
+
+_Amended by [spec 043](../043-lock-per-computer/spec.md): there is no idle-lock switch; a sleep, or one the watchdog notices, always locks an open database (043 FR-005)._
 
 **Clearing passphrase fields** (FR-007): on `WillSleep` and `ScreenLocked`
 the backend always emits `system:clear-passphrase-fields`, whatever the

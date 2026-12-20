@@ -154,7 +154,7 @@ describe("DatabaseGuide", () => {
   });
 });
 
-// The open database's settings, beside the defaults.
+// The settings that apply to the open database, beside the defaults.
 describe("DatabaseGuide with a database open", () => {
   const status = {
     name: "Main collection",
@@ -166,7 +166,7 @@ describe("DatabaseGuide with a database open", () => {
         keepCount: 10,
         location: { kind: "custom", path: "/mnt/usb/HoploDex backups", available: false },
       },
-      lock: { idleEnabled: true, idleMinutes: 10, onScreenLock: true },
+      lock: { idleMinutes: 10, onScreenLock: true },
       review: { valueMonths: 12, verificationMonths: 12 },
     },
   } as DatabaseStatus;
@@ -181,12 +181,26 @@ describe("DatabaseGuide with a database open", () => {
 
   function rows(section: string): string[] {
     const group = within(screen.getByRole("region", { name: section })).getByRole("group", {
-      name: "How this database is set up",
+      name: section === "Locking" ? "How this computer locks" : "How this database is set up",
     });
     return within(group)
       .getAllByRole("definition")
       .map((value) => value.textContent ?? "");
   }
+
+  // 043 FR-012: nobody changed anything where the computer can't report it.
+  it("does not mark the screen-lock row as changed where screen locks can't be reported", () => {
+    render(
+      <SessionContext.Provider
+        value={{ status: { ...status, screenLockSupported: false } } as SessionState}
+      >
+        <DatabaseGuide open onOpenChange={vi.fn()} />
+      </SessionContext.Provider>,
+    );
+
+    const screenLock = rows("Locking")[2];
+    expect(screenLock).toBe("Off (default)Not available on this computer");
+  });
 
   it("shows each backup setting, with its default when it was changed", () => {
     renderOpen();
@@ -230,11 +244,7 @@ describe("DatabaseGuide with a database open", () => {
   it("shows each lock setting the same way", () => {
     renderOpen();
 
-    expect(rows("Locking")).toEqual([
-      "After 10 minutes (default)",
-      "On (default)",
-      "On (default: off)",
-    ]);
+    expect(rows("Locking")).toEqual(["After 10 minutes (default)", "On (default)", "On (default)"]);
   });
 
   it("shows no settings with no database open", () => {

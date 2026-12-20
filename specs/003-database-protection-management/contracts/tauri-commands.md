@@ -127,6 +127,8 @@ type ChooserNotice =
 
 _Amended by [spec 013](../../013-troubleshooting-log/data-model.md): `ChooserNotice` also takes `{ kind: "troubleshootingLog" }`, with no fields._
 
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): `ChooserNotice` also takes `{ kind: "lockMoved" }`, with no fields._
+
 _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): `ChooserNotice` also takes `{ kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }`, and `OperationKind` also takes `"rebuild"` ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
 type CloseReason =
@@ -143,6 +145,8 @@ type CollectionSettings = {
   };
   lock: { idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean };   // 1–240
 };
+
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): `lock` is `{ idleMinutes: number; onScreenLock: boolean }`, this computer's settings, with `idleMinutes` one of 1, 2, 5, 10, 15, 30; `idleEnabled` is gone._
 
 _Amended by [spec 011](../../011-flatpak/contracts/tauri-commands.md#shared-types-amended): the backup `location` (`BackupLocation`) also carries `unavailableReason?: "outOfReach"`, set only inside a Flatpak when `available` is false because the custom folder is outside what that copy may reach (011 FR-004)._
 
@@ -231,6 +235,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `
   _Amended 2026-11-21: **Input**: `{ folderToken?: string; name: string }`. `folderToken` is what the new unscoped command `choose_database_folder` returned: no input, it opens the system's folder chooser from Rust while nothing is open and returns `{ token: string; path: string } | null` (`null` when canceled). Without a token the database goes in the suggested folder `get_chooser_state` reports, which the backend computes again. A token that isn't a held answer is `VALIDATION_ERROR` ("Choose it again: that choice is no longer available."), before the passphrase is asked for. A create that fails leaves the token for another try; one that succeeds uses it up._
 
   _Amended 2026-11-23 (code scanning alerts 98, 99): a "Lock now", a screen lock or a sleep that comes while the database is created still locks it once it is open, by its own lock settings, as it would have had it been open then (FR-033, FR-037, FR-038): the command fails with `DATABASE_CLOSED` ("The database opened, and HoploDex locked it at once because …"), and the chooser has the lock's `closed` notice._
+
+  _Amended by [spec 043](../../043-lock-per-computer/spec.md): here and under `open_database` and `restore_backup`, the settings that decide are this computer's, not the database's own (043 FR-008)._
 
 ### `open_database` 🔑
 - **Input**: `{ path: string; passphrase?: string; useSavedPassphrase?: boolean; rememberPassphrase?: boolean; takeOver?: boolean }`. Exactly one of `passphrase` or `useSavedPassphrase: true` is given.
@@ -350,6 +356,8 @@ _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417
 - **Progress** (`move`): `backups_move:progress` `{ processed; total; showNow }` in bytes, copying and reading back each counted (research §22); `showNow` as for `backup:progress`. The first event, with the total, is sent within 100 ms, once the checks have passed. A same-drive move reports each file's bytes as it is linked.
 
 ### `update_lock_settings`
+
+_Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md): the command saves this computer's settings (`idleMinutes`, one of 1, 2, 5, 10, 15, 30, and `onScreenLock`) to `machine.json`; `idleEnabled` is gone._
 - **Input**: `{ idleEnabled: boolean; idleMinutes: number; onScreenLock: boolean }`
 - **Output**: `CollectionSettings` · **Errors**: `VALIDATION_ERROR`
 - A collection change (FR-025, FR-034). Takes effect at once: the idle clock restarts.

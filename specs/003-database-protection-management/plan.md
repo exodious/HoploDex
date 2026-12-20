@@ -30,6 +30,8 @@ Triggers on every collection table record "changes waiting" in the same
 transaction as the change. Housekeeping stays trigger-free, so opening and
 closing never make a backup due.
 
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): `collection_settings` no longer holds lock settings; they are this computer's, in `machine.json`._
+
 Copies rest on SQLCipher behavior confirmed by a spike. Backups and restores
 are chunked byte copies (exact progress, stoppable between chunks), stamped
 by attaching them without a key, since they share the main file's salt. A

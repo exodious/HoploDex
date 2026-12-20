@@ -348,6 +348,7 @@ The owner has settled these.
 - Calling "write the next file" at lock or on a timer, and the timer's length (decided with that work).
 - Moving a new copy, or the folder, between computers.
 - Database settings (backups, locking, review intervals, photo storage choice): only records and what belongs to them are exchanged.
+  _Amended by [spec 043](../043-lock-per-computer/spec.md): locking is no longer a database setting but a setting of each computer. It still isn't exchanged._
 - Unsaved form edits.
 
 ## Source Request

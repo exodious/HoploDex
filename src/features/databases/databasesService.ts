@@ -123,8 +123,8 @@ export function updateBackupSettings(
   return scope.invoke<BackupSettingsSaved>("update_backup_settings", { ...input });
 }
 
-/** Saves the open database's lock settings (003 FR-034, FR-038). The idle time
- * starts again. */
+/** Saves this computer's lock settings (003 FR-034, FR-038; 043 FR-010). The
+ * idle time starts again. */
 export function updateLockSettings(
   scope: SessionScope,
   input: LockSettingsInput,

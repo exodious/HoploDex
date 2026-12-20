@@ -528,7 +528,7 @@ fn close_and_lock_write_before_the_connection_closes() {
         &a.session,
         a.id(),
         &a.machine,
-        &LockSettingsInput { idle_enabled: true, idle_minutes: 5, on_screen_lock: true },
+        &LockSettingsInput { idle_minutes: 5, on_screen_lock: true },
     )
     .unwrap();
     edit(&a);

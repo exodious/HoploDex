@@ -33,6 +33,8 @@ Exactly one row. Created with defaults when the database is created.
 | `idle_lock_minutes` | INTEGER | 10 | `CHECK BETWEEN 1 AND 240` | FR-034 |
 | `lock_on_screen_lock` | INTEGER | 0 | `CHECK IN (0,1)` | FR-038 |
 
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): the three lock columns are removed by migration `0016_remove_lock_settings`; the lock settings are in `machine.json`._
+
 Changing any of these is a collection change (FR-025 lists backup and lock
 settings), so the table carries the change-tracking triggers below.
 
@@ -290,6 +292,7 @@ The backend never holds a passphrase between commands (FR-007, research §1).
   §6). Writes are refused with `DATABASE_UNAVAILABLE`, and the next
   Closing(normal) skips the backup (`failed`) and the marker clear and writes
   nothing.
+- _Amended by [spec 043](../043-lock-per-computer/data-model.md): a sleep always locks, so the "idle lock on" and "idle-lock setting" conditions here no longer apply, and `lock_settings` is this computer's._
 - A **sleep during Closing(normal)** turns it into Closing(immediate) from
   that point, whatever the idle-lock setting: the running backup is stopped
   and its changes stay waiting (FR-037, research §14).
@@ -329,3 +332,5 @@ still open.
 | `existingBackups: "move"` | the new folder is available and has room for every backup to be moved, plus 5% | `BACKUP_LOCATION_UNAVAILABLE`, `INSUFFICIENT_SPACE` |
 | `idle_lock_minutes` | 1–240 | `VALIDATION_ERROR` |
 | Pending draft | `values_json` ≤ 1 MiB; `kind`/`mode` pair valid | `VALIDATION_ERROR` |
+
+_Amended by [spec 043](../043-lock-per-computer/data-model.md): `idle_lock_minutes` is gone; the idle time is one of 1, 2, 5, 10, 15 or 30 minutes._

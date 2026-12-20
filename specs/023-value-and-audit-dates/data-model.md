@@ -34,6 +34,8 @@ The verification date is what the save sends (blank: none), or today from `mark_
 
 These are collection data. Changing them is a change to the collection, as the lock settings are (003 FR-025).
 
+_Amended by [spec 043](../043-lock-per-computer/spec.md): the lock settings are now this computer's; the periods are still the database's._
+
 _Amended 2026-12-14 (#423): the labels are now "Value out of date after" and "Check due after"._
 
 ## Derived values (never stored)

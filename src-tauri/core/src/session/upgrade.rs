@@ -331,12 +331,11 @@ pub fn upgrade_database(
         ));
     }
     // A sleep or shutdown stopped the operation, which it can't do mid-upgrade,
-    // or a screen lock came while the database's "lock when the screen locks"
-    // is on (it stops nothing, 009 research.md §5): the database is upgraded,
-    // and stays closed, so this computer no longer has it open (003 FR-032,
-    // FR-038, FR-040). Read in the upgraded layout, since the older one need
-    // not keep the column.
-    if operation.is_canceled() || screen_lock_closes(session, &waiting) {
+    // or a screen lock came while this computer locks when the screen locks
+    // (it stops nothing, 009 research.md §5): the database is upgraded, and
+    // stays closed, so this computer no longer has it open (003 FR-032,
+    // FR-038, FR-040; 043 FR-007).
+    if operation.is_canceled() || screen_lock_closes(session, machine) {
         if let Err(err) = db::clear_open_marker(&waiting.conn) {
             log::error!(
                 "could not clear the open marker of {}: {}",
@@ -364,13 +363,13 @@ pub fn upgrade_database(
     });
     reach!(&open.conn, Point::BeforeInstall);
     session.install(open);
-    // `screen_locked` notes the lock (N) and then reads the open database's
-    // settings (R); this function checks (C) and then installs (I). A lock
-    // whose N comes before C is caught by C, and one whose R comes after I
-    // finds the database open and locks it itself. One whose N comes after C
-    // and whose R comes before I found nothing to lock, so the flag is read
-    // once more now that the settings are in place (C2). If both lock, the
-    // second finds nothing open, which is harmless.
+    // `screen_locked` notes the lock (N) and later locks what is open (L);
+    // this function checks (C) and then installs (I). A lock whose N comes
+    // before C is caught by C, and one whose L comes after I finds the
+    // database open and locks it itself. One whose N comes after C and whose L
+    // comes before I found nothing to lock, so the flag is read once more now
+    // that the database is installed (C2). If both lock, the second finds
+    // nothing open, which is harmless.
     if session.screen_locked_in_upgrade()
         && session.idle().settings().is_some_and(|settings| settings.on_screen_lock)
     {
@@ -380,25 +379,11 @@ pub fn upgrade_database(
     Ok(Upgraded { save_passphrase })
 }
 
-/// Whether a screen lock came since Upgrade was chosen and the database is to
-/// lock when the screen locks (003 FR-038). If the setting can't be read it
-/// counts as on: the database stays closed rather than open behind a locked
-/// screen.
-fn screen_lock_closes(session: &Session, waiting: &AwaitingUpgrade) -> bool {
-    session.screen_locked_in_upgrade()
-        && waiting
-            .conn
-            .query_row("SELECT lock_on_screen_lock FROM collection_settings", [], |row| {
-                row.get::<_, bool>(0)
-            })
-            .unwrap_or_else(|err| {
-                log::error!(
-                    "could not read the screen lock setting of {}: {}",
-                    crate::logging::place(&waiting.path),
-                    crate::logging::db_error(&err)
-                );
-                true
-            })
+/// Whether a screen lock came since Upgrade was chosen and this computer locks
+/// when the screen locks (003 FR-038; 043 FR-007). Nothing is read from the
+/// database being upgraded.
+fn screen_lock_closes(session: &Session, machine: &MachineSettings) -> bool {
+    session.screen_locked_in_upgrade() && machine.lock_settings().on_screen_lock
 }
 
 /// The database waits again, as `error` says why it couldn't go on (the

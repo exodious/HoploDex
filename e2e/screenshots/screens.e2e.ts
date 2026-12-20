@@ -1195,9 +1195,9 @@ for (const theme of ["Light", "Dark"] as const) {
     });
 
     // #34, #35: the settings' backup fields disable with automatic backups,
-    // the idle duration with the idle lock, and the passphrase choice waits
-    // for Save with its state line.
-    it("database settings with backups off, the idle lock off and Remember staged", async () => {
+    // and the passphrase choice waits for Save with its state line; 043: the
+    // locking choices, which belong to this computer and save as chosen.
+    it("database settings with backups off, Locking and Remember staged", async () => {
       await chooseMenuItem("button.hd-db-menu", "Database settings…");
       await $('[role="dialog"]').waitForExist();
 
@@ -1205,9 +1205,12 @@ for (const theme of ["Light", "Dark"] as const) {
       await shot(`80-settings-backups-off-${suffix}`, { fullPage: true });
       await toggle("Make automatic backups");
 
-      await toggle("Lock after a period without use");
-      await shot(`81-settings-idle-lock-off-${suffix}`, { fullPage: true });
-      await toggle("Lock after a period without use");
+      await browser.execute(() =>
+        [...document.querySelectorAll('[role="dialog"] legend')]
+          .find((l) => l.textContent?.trim() === "Locking")
+          ?.scrollIntoView({ block: "center" }),
+      );
+      await shot(`81-settings-locking-${suffix}`, { fullPage: true });
 
       await toggle("Remember the passphrase on this computer");
       // The staged hint can sit below the dialog body's own scroll fold, so
@@ -1266,7 +1269,7 @@ for (const theme of ["Light", "Dark"] as const) {
       await chooseMenuItem("button.hd-db-menu", "About databases and security");
       await $('[role="dialog"] .hd-db-guide').waitForExist();
       await shot(`23-database-guide-${suffix}`);
-      // How this database is set up, beside the defaults.
+      // How this computer locks, beside the defaults.
       await browser.execute(() =>
         document.querySelector(".hd-db-guide__settings")?.scrollIntoView({ block: "center" }),
       );
@@ -2095,6 +2098,27 @@ describe("Screenshots: About HoploDex", () => {
     process.env.HOPLODEX_LOG = "off";
     await relaunchApp();
     await waitForChooser();
+  });
+
+  // 043 FR-013: the notice that locking moved, which only a computer whose
+  // settings file an earlier version wrote gets. A new sandbox's file is made
+  // with the notice already shown, so this starts it from one without.
+  it("the notice that locking is now a setting of this computer", async () => {
+    await killApp();
+    const { identifier } = JSON.parse(
+      fs.readFileSync(path.join(repoRoot, "src-tauri", "tauri.conf.json"), "utf8"),
+    ) as { identifier: string };
+    const file = path.join(process.env.HOPLODEX_E2E_CONFIG_HOME!, identifier, "machine.json");
+    const machine = JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>;
+    delete machine.lock;
+    delete machine.lockNoticeShown;
+    fs.writeFileSync(file, JSON.stringify(machine, null, 2));
+    await relaunchApp();
+    await waitForChooser();
+    await chooseTheme("Light");
+    await settleChooserPlate();
+    await $(".hd-chooser__notice").waitForExist();
+    await shotBothThemes("144-lock-moved-notice");
   });
 
   it("the chooser's About, its license, a component and no match", async () => {

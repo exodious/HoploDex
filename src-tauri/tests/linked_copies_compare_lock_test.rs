@@ -100,12 +100,12 @@ fn comparing() -> (Folder, Desk, Desk) {
         })
         .unwrap();
     linked::set_exchange_folder(&a.session, &a.machine, a.id(), folder.path()).unwrap();
-    // Neither lock option closes the database, so what stays is the question.
+    // No screen lock, and an idle time no test reaches, so what stays is the question.
     databases::update_lock_settings(
         &a.session,
         a.id(),
         &a.machine,
-        &LockSettingsInput { idle_enabled: false, idle_minutes: 5, on_screen_lock: false },
+        &LockSettingsInput { idle_minutes: 30, on_screen_lock: false },
     )
     .unwrap();
     let b = Desk::empty();
@@ -152,11 +152,16 @@ fn a_screen_lock_that_leaves_the_database_open_drops_the_comparison() {
     assert_dropped(&a, "a screen lock");
 }
 
+// 043 FR-005: no setting keeps a database open through a sleep, so the
+// comparison goes and the database locks.
 #[test]
-fn a_sleep_that_leaves_the_database_open_drops_the_comparison() {
+fn a_sleep_drops_the_comparison_and_locks() {
     let (_folder, a, _b) = comparing();
     lifecycle::will_sleep(&a.session, &a.machine);
-    assert_dropped(&a, "a sleep");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty(), "the scratch copy is gone");
+    assert_eq!(a.events.payloads("compare:ended").len(), 1, "the page is told");
+    assert!(a.session.current_id() == hoplodex_lib::session::SessionId::NONE, "locked");
 }
 
 #[test]
@@ -554,7 +559,7 @@ fn a_sleep_waits_for_the_stopped_exchange() {
         &a.session,
         a.id(),
         &a.machine,
-        &LockSettingsInput { idle_enabled: true, idle_minutes: 5, on_screen_lock: false },
+        &LockSettingsInput { idle_minutes: 5, on_screen_lock: false },
     )
     .unwrap();
     let operation = a.session.operations().begin(OperationKind::Exchange, None).unwrap();
@@ -624,7 +629,10 @@ fn a_copy_in_an_older_layout_is_compared() {
 fn make_older(source: &Path, path: &Path) {
     let steps: Vec<(&str, &str)> = db::MIGRATIONS
         .iter()
-        .filter(|(name, _)| !["0014_record_numbers", "0015_linked_copies"].contains(name))
+        .filter(|(name, _)| {
+            !["0014_record_numbers", "0015_linked_copies", "0016_remove_lock_settings"]
+                .contains(name)
+        })
         .copied()
         .collect();
     let open = |file: &Path| {
@@ -636,13 +644,18 @@ fn make_older(source: &Path, path: &Path) {
     let (conn, source) = (open(path), open(source));
     db::upgrade::upgrade(&conn, &steps, None, &mut |_, _| {}).unwrap();
     for table in ["collection_settings", "firearms", "app_state"] {
-        let columns: Vec<String> = conn
-            .prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
-            .unwrap()
-            .query_map([], |row| row.get(0))
-            .unwrap()
-            .collect::<Result<_, _>>()
-            .unwrap();
+        let names_in = |conn: &Connection| -> Vec<String> {
+            conn.prepare(&format!("SELECT name FROM pragma_table_info('{table}')"))
+                .unwrap()
+                .query_map([], |row| row.get(0))
+                .unwrap()
+                .collect::<Result<_, _>>()
+                .unwrap()
+        };
+        // The older layout still has the lock columns, which keep their defaults.
+        let kept = names_in(&source);
+        let columns: Vec<String> =
+            names_in(&conn).into_iter().filter(|name| kept.contains(name)).collect();
         let names = columns.join(", ");
         let marks = vec!["?"; columns.len()].join(", ");
         let mut rows = source.prepare(&format!("SELECT {names} FROM {table}")).unwrap();

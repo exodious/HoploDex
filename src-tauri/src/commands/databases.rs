@@ -340,7 +340,6 @@ pub async fn skip_backup(session: State<'_, Session>) -> Result<(), CommandError
 
 #[tauri::command]
 pub async fn update_lock_settings(
-    idle_enabled: bool,
     idle_minutes: i64,
     on_screen_lock: bool,
     session: ScopedSession,
@@ -350,7 +349,7 @@ pub async fn update_lock_settings(
         &session.session,
         session.id,
         &machine,
-        &LockSettingsInput { idle_enabled, idle_minutes, on_screen_lock },
+        &LockSettingsInput { idle_minutes, on_screen_lock },
     )
 }
 

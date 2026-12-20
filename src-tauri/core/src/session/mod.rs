@@ -70,7 +70,8 @@ pub struct OpenDatabase {
     /// The notes this open reports once: a backup opened directly, a
     /// restore. `disk_encryption` is not used here: it is kept in the file.
     pub notes: DatabaseNotes,
-    /// The lock settings kept in the file, for the idle clock (003 FR-034).
+    /// How this computer locks, for the idle clock (003 FR-034, 043 FR-001):
+    /// the defaults until `lifecycle::prepare` sets the computer's own.
     pub lock_settings: LockSettings,
     /// The one open document preview, if any. It lives and dies with this
     /// value, so every path that drops the `OpenDatabase` (lock, close,
@@ -170,20 +171,6 @@ impl OpenDatabase {
         // Every open starts a row in `Unresolved`, even one a session ended
         // while `Resuming` (008 research.md §6).
         let pending = if has_pending { PendingState::Unresolved } else { PendingState::None };
-        let lock_settings = conn
-            .query_row(
-                "SELECT idle_lock_enabled, idle_lock_minutes, lock_on_screen_lock
-                 FROM collection_settings",
-                [],
-                |row| {
-                    Ok(LockSettings {
-                        idle_enabled: row.get(0)?,
-                        idle_minutes: crate::models::database::idle_minutes_in_range(row.get(1)?),
-                        on_screen_lock: row.get(2)?,
-                    })
-                },
-            )
-            .map_err(CommandError::from_db)?;
         let fingerprint =
             FileFingerprint::capture(path).map_err(|_| CommandError::database_unavailable(path))?;
         let interrupt = conn.get_interrupt_handle();
@@ -198,7 +185,7 @@ impl OpenDatabase {
             fingerprint,
             storage_lost: false,
             notes: DatabaseNotes::default(),
-            lock_settings,
+            lock_settings: LockSettings::default(),
             preview: None,
             preview_seq: 0,
             preview_loading: None,
@@ -555,8 +542,8 @@ impl Session {
 
     /// Closes every backup opened to restore records from, deleting any
     /// temporary copy, and tells the page when there were any (031 FR-029).
-    /// A screen lock and a sleep call it even when the database stays open,
-    /// as they drop a held backup check: a source holds a key and a decrypted
+    /// A screen lock calls it even when the database stays open, and a sleep
+    /// before it locks, as they drop a held backup check: a source holds a key and a decrypted
     /// view of another file, and so does a held comparison with another copy
     /// (042 FR-025). The sources go out of the session's mutex before
     /// they are dropped, so securely deleting a large copy never holds it.
@@ -616,7 +603,7 @@ impl Session {
     }
 }
 
-/// What a screen lock or a sleep takes out of an open database that stays open:
+/// What a screen lock or a sleep takes out of an open database before any lock:
 /// its restore sources and its held comparison with another copy.
 type Held = (
     Vec<crate::services::restore::RestoreSource>,
@@ -969,9 +956,9 @@ impl SessionInner {
     }
 
     /// An operation that closed and reopened the database in place (a
-    /// restore, a passphrase change) put `open` back: its lock settings
-    /// may have changed with it, and its session id is the current one (a
-    /// restore's is new, a passphrase change's is the one it had).
+    /// restore, a passphrase change) put `open` back: the idle time starts
+    /// again, and its session id is the current one (a restore's is new, a
+    /// passphrase change's is the one it had).
     pub(crate) fn reinstalled(&self, open: &OpenDatabase) {
         self.current.store(open.session_id.get(), Ordering::SeqCst);
         self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());
@@ -1190,7 +1177,7 @@ impl SessionInner {
     }
 
     /// Makes `open` the session's database, and starts the idle clock on
-    /// its lock settings.
+    /// this computer's lock settings.
     pub fn install(&self, mut open: OpenDatabase) {
         let kept = self
             .kept_restore_notes
@@ -1422,27 +1409,21 @@ impl SessionInner {
     }
 
     /// The lock that the database just installed is due, if one came since
-    /// `since` that would have locked it, or the database `replaced` had the
-    /// settings of, had it been open then: any "Lock now", a screen lock with
-    /// "lock when the screen locks" on, a sleep with the idle lock on (003
-    /// FR-033, FR-037, FR-038). Read after the install, so a screen lock or
+    /// `since` that would have locked it, had it been open then: any "Lock
+    /// now", a screen lock with "lock when the screen locks" on, a sleep (003
+    /// FR-033, FR-037, FR-038; 043 FR-008). Read after the install, so a screen lock or
     /// sleep noted after this read finds the database and locks it itself; a
     /// "Lock now" noted then is for the session it names, which a restore
     /// may have ended, and is not caught (code scanning alert
     /// plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open).
-    pub(crate) fn lock_due_since(
-        &self,
-        since: LockGeneration,
-        replaced: Option<&LockSettings>,
-    ) -> Option<CloseReason> {
+    pub(crate) fn lock_due_since(&self, since: LockGeneration) -> Option<CloseReason> {
         let seen = self.lock_generation();
         let settings = self.idle.settings()?;
-        let either = |on: fn(&LockSettings) -> bool| on(&settings) || replaced.is_some_and(on);
         if seen.user != since.user {
             Some(CloseReason::LockedByUser)
-        } else if seen.screen != since.screen && either(|lock| lock.on_screen_lock) {
+        } else if seen.screen != since.screen && settings.on_screen_lock {
             Some(CloseReason::ScreenLocked)
-        } else if seen.sleep != since.sleep && either(|lock| lock.idle_enabled) {
+        } else if seen.sleep != since.sleep {
             Some(CloseReason::Sleep)
         } else {
             None

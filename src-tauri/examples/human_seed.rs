@@ -10,8 +10,9 @@
 //! The sandbox (`--dir`) holds two databases, both protected by
 //! [`PASSPHRASE`], under `<dir>/HoploDex/`, and the `machine.json` that lists
 //! them under `<dir>/config/io.github.exodious.HoploDex/` (the app finds it through
-//! `XDG_CONFIG_HOME=<dir>/config`):
-//! - "Main collection": the full collection, with non-default backup and lock
+//! `XDG_CONFIG_HOME=<dir>/config`). It seeds no lock: the lock is a setting of
+//! this computer, not a database column (043 FR-001, FR-015):
+//! - "Main collection": the full collection, with non-default backup
 //!   settings, backed up (two backups, yesterday's and today's, in
 //!   `<dir>/Backups`) and closed cleanly;
 //! - "Shared collection": a few firearms and accessories, changes waiting for
@@ -363,8 +364,7 @@ pub fn seed_sandbox_with(
     );
     must(
         shared.execute_batch(
-            "UPDATE collection_settings SET backups_enabled = 0, idle_lock_enabled = 0,
-                                            lock_on_screen_lock = 1,
+            "UPDATE collection_settings SET backups_enabled = 0,
                                             -- 023 FR-013: periods other than a year.
                                             value_review_months = 24,
                                             verification_review_months = 6;",
@@ -417,7 +417,7 @@ pub fn seed_sandbox_with(
     must(
         main.execute(
             "UPDATE collection_settings SET backups_enabled = 1, backup_keep_count = 3,
-                    backup_location = ?1, idle_lock_enabled = 1, idle_lock_minutes = 15",
+                    backup_location = ?1",
             [paths.main_backups.to_string_lossy()],
         ),
         "the main database's settings",

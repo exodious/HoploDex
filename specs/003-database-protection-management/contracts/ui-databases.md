@@ -430,6 +430,8 @@ through, so the lock settings wait too:
   passphrase is saved on this computer, anyone using this computer account
   can reopen the database after it locks."
 
+_Amended by [spec 043](../../043-lock-per-computer/spec.md): **Locking** holds this computer's settings, saved as chosen rather than with **Save**. There is no idle-lock checkbox, the times are 1, 2, 5, 10, 15 or 30 minutes, and the screen-lock choice is on by default ([043 FR-009, FR-010](../../043-lock-per-computer/spec.md#functional-requirements))._
+
 **This computer** (acts at once, not with **Save**)
 
 _Amended 2026-10-13: it waits for **Save** like the rest of the form (#34). The control is a `Checkbox` "Remember the passphrase on this computer", ticked while the passphrase is saved. Ticking it, or unticking it, only stages the choice, with the state line under it saying what **Save** will do ("When you click Save, you'll be asked for the passphrase to remember it." / "The saved passphrase will be forgotten when you click Save. The database will then ask for its passphrase each time it opens."), and **Cancel** discards it without touching the keyring. **Save** does the passphrase first, then the other settings: forgetting calls the keyring and, if that fails, saves nothing ("... Nothing was saved."); remembering shows the FR-017 confirmation (§8) with the "Passphrase" field then, not before, and canceling it returns to the form with nothing saved and the choice still staged. The passphrase is read from that field when confirmed and is not kept after the call. When the passphrase step succeeds and the settings then fail, the dialog stays open, says "The passphrase is now remembered on this computer." (or "The saved passphrase was forgotten.") beside the settings' own error, and the checkbox shows the state as it now is. Where this computer has no keyring and nothing is saved, there is no checkbox, only the unavailable text. The text below is what the section said before._
@@ -568,6 +570,8 @@ value with its default beside it, "10 (default: 5)", or "(default)" when
 unchanged, a changed row marked at its left. It is reachable from the database menu,
 the disk-encryption note, and "see About databases and security" links in
 the change-passphrase and backup texts.
+
+_Amended by [spec 043](../../043-lock-per-computer/spec.md): locking is described as this computer's setting, on by default at a screen lock too, with this computer's values (043 FR-012)._
 
 ## 12. Export dialog wording (FR-031)
 

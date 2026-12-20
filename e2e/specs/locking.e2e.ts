@@ -15,10 +15,15 @@ import {
   startScreenSavers,
   stopScreenSavers,
 } from "../support/osEvents";
+import { repoRoot } from "../support/build";
 import { auditBar } from "../support/review";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
-import { sandboxPath, seedCollection } from "../support/sandbox";
-import { sendSystemNotice, skipWithoutSystemNotices } from "../support/systemNotices";
+import { copyReleaseFixture, sandboxPath, seedCollection } from "../support/sandbox";
+import {
+  canSendSystemNotice,
+  sendSystemNotice,
+  skipWithoutSystemNotices,
+} from "../support/systemNotices";
 import {
   $,
   $$,
@@ -136,6 +141,128 @@ async function resumeNoticedNotes(notes: string) {
   await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
 }
 
+// 043: locking is a setting of this computer. Stories 1 and 2 come first in the
+// file, so the sandbox's settings file is still without lock settings: the
+// defaults apply. Stories 3 and 4 are at its end, since they rewrite that file.
+const idleLock = (name: string, minutes: number) =>
+  `HoploDex locked “${name}” after ${minutes} ${minutes === 1 ? "minute" : "minutes"} without use.`;
+
+/** Opens the database the last test left, if a lock has put the chooser up. */
+async function openLeftDatabase() {
+  if (await $(".hd-chooser__title").isExisting()) await unlock(E2E_PASSPHRASE);
+}
+
+/** Whether the labeled checkbox of the open dialog is checked. */
+async function isChecked(label: string): Promise<boolean> {
+  return browser.execute((label: string) => {
+    const labelEl = [...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    const box = labelEl && document.getElementById(labelEl.htmlFor);
+    if (box instanceof HTMLInputElement) return box.checked;
+    return box?.getAttribute("aria-checked") === "true";
+  }, label);
+}
+
+describe("043 US1 - A Computer Locks Safely Without Being Set Up", () => {
+  const NAME = "Default A";
+
+  it("locks after 10 minutes without use, with nothing set (043 US1-1)", async () => {
+    await createDatabase({ folder, name: NAME });
+    // 10 minutes are 30 seconds here, with the idle minute scaled to 3 seconds.
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 60000,
+      interval: 500,
+      timeoutMsg: "the default idle lock never locked",
+    });
+    expect(await chooserSays(idleLock(NAME, 10))).toBe(true);
+  });
+
+  it("locks at a sleep, with nothing set (043 US1-2)", async function () {
+    if (process.platform !== "linux") skipWithoutSystemNotices(this, "sleep", "wake");
+    await openLeftDatabase();
+    if (process.platform === "linux") emitPrepareForSleep(true);
+    else sendSystemNotice("sleep");
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 10000,
+      timeoutMsg: "the sleep never locked the database",
+    });
+    await waitForChooser();
+    expect(await chooserSays(`HoploDex locked “${NAME}”.`)).toBe(true);
+    if (process.platform === "linux") {
+      emitPrepareForSleep(false);
+      await browser.waitUntil(() => holdsInhibitor("sleep"), {
+        timeout: 10000,
+        timeoutMsg: "the sleep inhibitor was not taken again after waking",
+      });
+    } else sendSystemNotice("wake");
+  });
+
+  it("has the screen-lock choice on and locks when the screen does, where the OS reports it, and shows it unavailable where not (043 US1-3, US1-4)", async function () {
+    await openLeftDatabase();
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    const available = !(await isFieldDisabled(SCREEN_LOCK));
+    const checked = await isChecked(SCREEN_LOCK);
+    const reason = (
+      await browser.execute(() => document.querySelector('[role="dialog"]')?.textContent ?? "")
+    ).includes("Not available: this computer doesn't tell applications when the screen locks.");
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+
+    if (!available) {
+      expect(checked).toBe(false);
+      expect(reason).toBe(true);
+      return;
+    }
+    expect(checked).toBe(true);
+    // shortcut: macOS can't send the notices in every setup, so the lock itself is
+    // not driven there; Rust covers it (lock_per_computer_test.rs).
+    if (process.platform !== "linux" && !canSendSystemNotice("screenLocked")) return;
+    if (process.platform === "linux") emitSessionLock(true);
+    else sendSystemNotice("screenLocked");
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 10000,
+      timeoutMsg: "the screen lock never locked the database",
+    });
+    await waitForChooser();
+    expect(await chooserSays(`HoploDex locked “${NAME}”.`)).toBe(true);
+    if (process.platform === "linux") emitSessionLock(false);
+    else sendSystemNotice("screenUnlocked");
+  });
+});
+
+describe("043 US2 - Choose How This Computer Locks, For Every Database", () => {
+  /** Chooses the idle time in Database settings, which saves it as it is chosen. */
+  async function chooseIdleTime(label: string) {
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    await selectOption("After", label);
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  }
+
+  it("applies the time chosen in one database to another, saved as it is chosen (043 US2-1, US2-5)", async () => {
+    await openLeftDatabase();
+    await chooseIdleTime("2 minutes");
+    await pressLockShortcut();
+    await waitForChooser();
+    await createDatabase({ folder, name: "Default B" });
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 30000,
+      interval: 500,
+      timeoutMsg: "the 2 minutes chosen in the other database never applied",
+    });
+    expect(await chooserSays(idleLock("Default B", 2))).toBe(true);
+
+    // Leave the computer as the stories after this one expect it.
+    await unlock(E2E_PASSPHRASE);
+    await chooseIdleTime("10 minutes");
+    await pressLockShortcut();
+    await waitForChooser();
+  });
+});
+
 describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", () => {
   // One journey for the story: lock with Ctrl+L while a form has unsaved input,
   // then resume it at the next open (003 US6-1, US6-2, US6-6 and US6-7). What the
@@ -221,8 +348,9 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   it("locks after the idle duration set in its settings", async () => {
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await $('[role="dialog"]').waitForExist();
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
     await selectOption("After", "1 minute");
-    await clickButton("Save");
+    await clickButton("Cancel");
     await browser.waitUntil(async () => !(await $('[role="dialog"]').isExisting()), {
       timeout: 5000,
       timeoutMsg: "the settings never closed",
@@ -242,14 +370,13 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
   it("locks during a slideshow, and ends its full screen", async () => {
     const idleAfter = (idleMinutes: number) =>
       invokeCommand("update_lock_settings", {
-        idleEnabled: true,
         idleMinutes,
         onScreenLock: false,
       });
     // The idle lock above left the chooser, and its one minute (3 s here).
     await submitPassphrase(E2E_PASSPHRASE);
     await waitForCollection();
-    await idleAfter(240);
+    await idleAfter(30);
     await openFirearm("Lockable One");
     await attachFile('input[aria-label="Add photos"]', {
       name: "photo.png",
@@ -285,8 +412,7 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await submitPassphrase(E2E_PASSPHRASE);
     await waitForCollection();
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
-      idleMinutes: 240,
+      idleMinutes: 30,
       onScreenLock: false,
     });
     for (const model of ["Two", "Three"]) {
@@ -319,7 +445,6 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     // Leave what the next tests expect, as the slideshow's test did: the idle
     // lock at one minute, and the chooser showing.
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
       idleMinutes: 1,
       onScreenLock: false,
     });
@@ -358,14 +483,13 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await clickButton("Cancel");
   });
 
-  it("003 US6-4a, 003 FR-037, 003 FR-039: logind's PrepareForSleep locks at once with the idle lock on, keeping a form's unsaved input, and lets go of the sleep inhibitor (Linux)", async function () {
+  it("003 US6-4a, 003 FR-037, 003 FR-039: logind's PrepareForSleep locks at once, keeping a form's unsaved input, and lets go of the sleep inhibitor (Linux)", async function () {
     skipWithoutOsEvents(this);
     await waitForChooser();
     await createDatabase({ folder, name: NOTICES });
-    // The idle lock is on, as in every new database, and too long to lock first.
+    // The idle time is too long to lock first.
     await invokeCommand("update_lock_settings", {
-      idleEnabled: true,
-      idleMinutes: 240,
+      idleMinutes: 30,
       onScreenLock: false,
     });
     await addFirearm(noticed);
@@ -397,7 +521,8 @@ describe("003 US6 - Lock the Application When I Step Away (was us9-locking)", ()
     await $('[role="dialog"]').waitForExist();
     expect(await isFieldDisabled(SCREEN_LOCK)).toBe(false);
     await toggle(SCREEN_LOCK);
-    await clickButton("Save");
+    // 043 FR-010: saved as it is chosen, so Cancel only closes the dialog.
+    await clickButton("Cancel");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
 
     const reports: [string, (locked: boolean) => void][] = [
@@ -854,8 +979,8 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
   const NAME = "System notices";
   const EDIT = `Edit ${firearm.make} ${firearm.model}`;
 
-  const lockSettings = (idleEnabled: boolean, onScreenLock: boolean) =>
-    invokeCommand("update_lock_settings", { idleEnabled, idleMinutes: 240, onScreenLock });
+  const lockSettings = (onScreenLock: boolean) =>
+    invokeCommand("update_lock_settings", { idleMinutes: 30, onScreenLock });
 
   /** Leaves the edit form without saving it, back on the record. */
   async function discardEdit() {
@@ -899,13 +1024,13 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
 
   it("locks when the screen locks only with the option on, keeping unsaved input, and the unlock opens nothing (003 US6-4d, FR-038)", async function () {
     skipWithoutSystemNotices(this, "screenLocked", "screenUnlocked");
-    await lockSettings(true, false);
+    await lockSettings(false);
     await editNotes("typed before a screen lock that locks nothing");
     sendSystemNotice("screenLocked");
     sendSystemNotice("screenUnlocked");
     await stillEditing("typed before a screen lock that locks nothing");
 
-    await lockSettings(true, true);
+    await lockSettings(true);
     await editNotes("typed before the screen lock");
     sendSystemNotice("screenLocked");
     await waitForChooser();
@@ -917,15 +1042,9 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     await resumeKept("typed before the screen lock");
   });
 
-  it("locks at a sleep with the idle lock on, keeping unsaved input, and not with it off (003 US6-4a, US6-4b)", async function () {
+  it("locks at a sleep, keeping unsaved input (003 US6-4a; 043 FR-005)", async function () {
     skipWithoutSystemNotices(this, "sleep", "wake");
-    await lockSettings(false, false);
-    await editNotes("typed before a sleep that locks nothing");
-    sendSystemNotice("sleep");
-    sendSystemNotice("wake");
-    await stillEditing("typed before a sleep that locks nothing");
-
-    await lockSettings(true, false);
+    await lockSettings(false);
     await editNotes("typed before the sleep");
     // Windows waits for the app's answer to the suspend, so the lock is done.
     sendSystemNotice("sleep");
@@ -951,5 +1070,112 @@ describe("003 US6 - Lock the Application When I Step Away", () => {
     await waitForChooser();
     expect(await selectedChooserRow()).toBe(NAME);
     await resumeKept("typed before the sign-out");
+  });
+});
+
+/** This computer's settings file, which the app reads when it starts. */
+function machineFile(): string {
+  const { identifier } = JSON.parse(
+    fs.readFileSync(path.join(repoRoot, "src-tauri", "tauri.conf.json"), "utf8"),
+  ) as { identifier: string };
+  return path.join(process.env.HOPLODEX_E2E_CONFIG_HOME!, identifier, "machine.json");
+}
+
+type Machine = { recentDatabases?: unknown[]; lock?: unknown; lockNoticeShown?: unknown };
+
+/** Ends the app, lets `edit` change its settings file, and starts it again. */
+async function restartWithMachine(edit: (machine: Machine) => void) {
+  await killApp();
+  const file = machineFile();
+  const machine = JSON.parse(fs.readFileSync(file, "utf8")) as Machine;
+  edit(machine);
+  fs.writeFileSync(file, JSON.stringify(machine, null, 2));
+  await relaunchApp();
+  await waitForChooser();
+}
+
+describe("043 US3 - Be Told Once That Locking Moved", () => {
+  const NOTICE = ".hd-chooser__notice*=Locking is now a setting of this computer";
+
+  it("shows the notice once for a computer whose settings an earlier version wrote, dismisses it, and shows none to a new one (043 US3-1 to US3-3)", async () => {
+    // A settings file from before this version has no lock settings and no
+    // mark that the notice was shown.
+    await restartWithMachine((machine) => {
+      delete machine.lock;
+      delete machine.lockNoticeShown;
+    });
+    await $(NOTICE).waitForExist();
+
+    // The notice stays on the chooser until it is dismissed; one queued and not
+    // shown before a quit is shown at the next start (043 US3-4, Rust:
+    // machine_settings_test.rs), which no journey can quit in time to show.
+    await $('.hd-chooser__notice [aria-label="Dismiss"]').click();
+    await $(NOTICE).waitForExist({ reverse: true });
+
+    await relaunchApp();
+    await waitForChooser();
+    expect(await $(NOTICE).isExisting()).toBe(false);
+    expect((JSON.parse(fs.readFileSync(machineFile(), "utf8")) as Machine).lockNoticeShown).toBe(
+      true,
+    );
+
+    // A new installation has no settings file, and nothing changed for it.
+    await killApp();
+    fs.rmSync(machineFile());
+    await relaunchApp();
+    await waitForChooser();
+    expect(await $(NOTICE).isExisting()).toBe(false);
+    expect((JSON.parse(fs.readFileSync(machineFile(), "utf8")) as Machine).lockNoticeShown).toBe(
+      true,
+    );
+  });
+});
+
+// The database an earlier release made is stored in the repository
+// (src-tauri/tests/fixtures/releases/0.1.0.hoplodex); 009 US3 upgrades a copy.
+describe("043 US4 - The Database No Longer Holds Lock Settings", () => {
+  const FIXTURE_PASSPHRASE = "release fixture 0.1.0";
+  const NAME = "Older locks";
+
+  it("upgrades a database from an earlier release, and it then locks by this computer's setting, which it has no say in (043 US4-1, US4-4)", async () => {
+    const copy = copyReleaseFixture(`${scratchDocuments()}/Older`, NAME);
+    // The computer chooses 1 minute; the database, from before, stored 15.
+    await restartWithMachine((machine) => {
+      machine.lock = { idleMinutes: 1, onScreenLock: true };
+      machine.recentDatabases = [
+        {
+          path: copy.path,
+          name: NAME,
+          lastOpenedAt: new Date().toISOString(),
+          databaseId: null,
+          backupFolder: null,
+          passphraseSaved: false,
+          leftModifiedAt: null,
+          located: false,
+        },
+        ...(machine.recentDatabases ?? []),
+      ];
+    });
+    if ((await selectedChooserRow()) !== NAME) await selectChooserRow(NAME);
+    await submitPassphrase(FIXTURE_PASSPHRASE);
+    await $('[role="alertdialog"]').waitForExist({ timeout: 10000 });
+    await settle();
+    await clickButton("Upgrade");
+
+    // The copy was locked mid-edit by the earlier version: its pending change
+    // is offered first (009 FR-015), and discarded to reach the collection.
+    await $('[role="dialog"]').waitForExist({ timeout: 20000 });
+    await settle();
+    await clickButton("Discard changes");
+    await $('[role="alertdialog"]').waitForExist();
+    await clickButton("Discard changes");
+    await waitForCollection();
+
+    await browser.waitUntil(async () => $(".hd-chooser__title").isExisting(), {
+      timeout: 60000,
+      interval: 500,
+      timeoutMsg: "the upgraded database never locked",
+    });
+    expect(await chooserSays(idleLock(NAME, 1))).toBe(true);
   });
 });

@@ -65,7 +65,7 @@ fn checking_a_passphrase_keeps_the_lock() {
 
     assert_eq!(open_from_another_process(&db.path()), "in-use");
     // And the connection still writes.
-    db.conn.execute("UPDATE collection_settings SET idle_lock_minutes = 11", []).unwrap();
+    db.conn.execute("UPDATE collection_settings SET backup_keep_count = 11", []).unwrap();
 }
 
 #[test]
