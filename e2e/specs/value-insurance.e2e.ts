@@ -1184,7 +1184,7 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
     for (const [model, valueDollars, amountDollars] of [
       ["Presentation", "99999999", "1"],
       ["Exhibition", "99999999", undefined],
-      ["Grade Limited Edition Engraved Anniversary Presentation Special Issue", "2400", "2000"],
+      ["Grade Limited Edition Engraved Anniversary Presentation Special Issue", "99999999", "99999599"],
     ] as const) {
       await goTo("Collection");
       await addFirearmWithValue({
@@ -1213,6 +1213,7 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       }
       for (const [width, zoom] of [
         [1000, 100], // two cards to a row
+        [1112, 100], // two, the status badge at its widest just short of four columns
         [1120, 100], // two, each just wide enough for four columns
         [1440, 100], // three
         [800, 200], // 400 CSS px

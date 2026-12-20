@@ -319,8 +319,9 @@
   text-align: right;
 }
 
-/* Four columns need 28rem: on a narrower card (two or three to a row, or a
-   narrow page) the status goes under the record's name (033 FR-008). */
+/* Four columns need just over 30rem with the longest amounts and the badge at
+   its widest: on a narrower card (two or three to a row, or a narrow page) the
+   status goes under the record's name (033 FR-008). */
 .hd-policy__block {
   container-type: inline-size;
 }
@@ -332,7 +333,7 @@
   max-width: 7.5rem;
 }
 
-@container (width < 29rem) {
+@container (width < 30.5rem) {
   .hd-mini-table--scheduled {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto auto;
