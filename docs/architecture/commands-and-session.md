@@ -80,7 +80,7 @@ stages the open form's unsaved input and writes it as pending changes on a lock;
 `open_database` fails with `UPGRADE_NEEDED` and leaves the keyed, unwritten
 database in `Session`'s `awaiting_upgrade` slot (separate from `OpenDatabase`,
 so no collection command reaches it; one slot, dropped by any open, create or
-restore, a quit, sleep, unannounced wake, screen lock or shutdown),
+restore, a quit, sleep, wake, screen lock or shutdown),
 `upgrade_database` takes the backup before the upgrade, runs
 `db::upgrade::upgrade` and installs the database, and `cancel_upgrade` drops the
 slot or stops that backup. A sleep or wake stops a running upgrade: its backup
