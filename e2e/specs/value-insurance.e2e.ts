@@ -1184,7 +1184,11 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
     for (const [model, valueDollars, amountDollars] of [
       ["Presentation", "99999999", "1"],
       ["Exhibition", "99999999", undefined],
-      ["Grade Limited Edition Engraved Anniversary Presentation Special Issue", "99999999", "99999599"],
+      [
+        "Grade Limited Edition Engraved Anniversary Presentation Special Issue",
+        "99999999",
+        "99999599",
+      ],
     ] as const) {
       await goTo("Collection");
       await addFirearmWithValue({
