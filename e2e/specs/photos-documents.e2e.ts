@@ -39,6 +39,13 @@ import { openFirearm, rowThumbnail } from "../support/ui";
 import { createAccessory } from "../support/accessories";
 import { answerPhotoStorage, createDatabase } from "../support/ui";
 import { relaunchApp } from "../support/app";
+import {
+  CAMERA_MARKER,
+  LOCATION_MARKER,
+  VIDEO_MARKER,
+  pngPhoto,
+  withVideo,
+} from "../support/photoFixtures";
 import { chooseRowAction, closeViewer, openDocument } from "../support/documentPreview";
 import { shot } from "../support/screenshots";
 
@@ -1237,8 +1244,9 @@ describe("030 US4 - Include Accessory Photos", () => {
   });
 });
 
-// 040 US1: one journey. The refusals, Cancel, the batch and the settings'
-// states are Rust and Vitest (photo_storage_test.rs, PhotoStorageQuestion.test.tsx,
+// 040: a journey per story, each with a database of its own, since the answers
+// differ. The refusals, Cancel, the batch and each example of each rule are
+// Rust and Vitest (photo_storage_test.rs, PhotoStorageQuestion.test.tsx,
 // DatabaseSettingsDialog.photos.test.tsx).
 describe("040 US1 - Choose How the Database Stores Photos", () => {
   before(async () => {
@@ -1253,7 +1261,7 @@ describe("040 US1 - Choose How the Database Stores Photos", () => {
     });
   });
 
-  it("asks before the first photo, stores it with the answers and shows them in Database settings (040 US1-1, US5-3)", async () => {
+  it("asks before the first photo, stores it with the answers and shows them in Database settings (040 US1-1)", async () => {
     const photo = path.join(scratchDocuments(), "first-photo.png");
     fs.writeFileSync(photo, Buffer.from(SAMPLE_PNG_BASE64, "base64"));
     await dropFiles([photo]);
@@ -1270,12 +1278,179 @@ describe("040 US1 - Choose How the Database Stores Photos", () => {
     await chooseMenuItem("button.hd-db-menu", "Database settings…");
     await expect($('input[type="radio"][value="smaller"]')).toBeChecked();
     await expect($('input[type="radio"][value="removeLocation"]')).toBeChecked();
-    await clickEl("span=Keep all");
+    await clickButton("Cancel");
+  });
+});
+
+/** A database of its own, on the page of a new record to add photos to. */
+async function photoRecord(name: string): Promise<number> {
+  await switchDatabase();
+  await createDatabase({ name });
+  await addFirearm({
+    make: "E2EPhoto",
+    model: name,
+    caliber: "9mm",
+    type: "Handgun",
+    serial: "PS-1",
+  });
+  const listed = (await invokeCommand("list_firearms", { input: {} })) as {
+    groups: { firearms: { id: number }[] }[];
+  };
+  return listed.groups[0].firearms[0].id;
+}
+
+/** `bytes` as a file to drop. */
+function photoFile(name: string, bytes: Buffer): string {
+  const file = path.join(scratchDocuments(), name);
+  fs.writeFileSync(file, bytes);
+  return file;
+}
+
+/** The record's photos as stored, in the order they were added. */
+async function storedPhotos(firearm: number): Promise<{ mimeType: string; bytes: Buffer }[]> {
+  const photos = (await invokeCommand("list_photos", {
+    owner: { kind: "firearm", id: firearm },
+  })) as { id: number; mimeType: string }[];
+  const stored = [];
+  for (const { id, mimeType } of [...photos].sort((a, b) => a.id - b.id)) {
+    const bytes = (await invokeCommand("get_photo_original", { photoId: id })) as number[];
+    stored.push({ mimeType, bytes: Buffer.from(bytes) });
+  }
+  return stored;
+}
+
+/** Waits for the record to show `count` photos, and returns them as stored. */
+async function addedPhotos(firearm: number, count: number) {
+  await browser.waitUntil(async () => (await $$(".hd-photo").length) === count, {
+    timeout: 15000,
+    timeoutMsg: `the record never showed ${count} photos`,
+  });
+  return storedPhotos(firearm);
+}
+
+/** Drops the first photo of a database and answers the question it asks. */
+async function addFirstPhoto(file: string, ...answers: string[]) {
+  await dropFiles([file]);
+  await $("h2=How should this database store photos?").waitForExist({ timeout: 8000 });
+  for (const answer of answers) await clickEl(`span=${answer}`);
+  await clickButton("Add photo");
+  await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 15000 });
+}
+
+async function changePhotoAnswers(...answers: string[]) {
+  await chooseMenuItem("button.hd-db-menu", "Database settings…");
+  await $('[role="dialog"]').waitForExist();
+  for (const answer of answers) await clickEl(`span=${answer}`);
+  await clickButton("Save");
+  await $('[role="dialog"]').waitForExist({ reverse: true });
+}
+
+/** A PNG's or JPEG's long side, from its header. */
+function longSide(bytes: Buffer): number {
+  if (bytes[0] === 0x89) return Math.max(bytes.readUInt32BE(16), bytes.readUInt32BE(20));
+  for (let at = 2; at + 9 < bytes.length; at += 2 + bytes.readUInt16BE(at + 2)) {
+    // A frame header: SOF0 to SOF2.
+    if (bytes[at + 1] >= 0xc0 && bytes[at + 1] <= 0xc2) {
+      return Math.max(bytes.readUInt16BE(at + 5), bytes.readUInt16BE(at + 7));
+    }
+  }
+  throw new Error("no JPEG frame header");
+}
+
+describe("040 US2 - Store Full Size or Smaller Copies", () => {
+  it("stores a smaller copy of a large photo and a small one untouched, and under Full size the large one as it is (040 US2-1 to US2-3)", async () => {
+    const firearm = await photoRecord("Photo sizes");
+    const large = pngPhoto({ width: 3600, height: 400, noisy: true });
+    const small = pngPhoto();
+
+    await addFirstPhoto(photoFile("large.png", large), "Smaller copies", "Keep all");
+    await dropFiles([photoFile("small.png", small)]);
+    const [copy, untouched] = await addedPhotos(firearm, 2);
+
+    expect(copy.mimeType).toBe("image/jpeg");
+    expect(longSide(copy.bytes)).toBeLessThanOrEqual(3200);
+    expect(copy.bytes.length).toBeLessThan(large.length);
+    expect(untouched.bytes.equals(small)).toBe(true);
+
+    await changePhotoAnswers("Full size");
+    await dropFiles([photoFile("large-again.png", large)]);
+    const stored = await addedPhotos(firearm, 3);
+    expect(stored[2].mimeType).toBe("image/png");
+    expect(stored[2].bytes.equals(large)).toBe(true);
+  });
+});
+
+describe("040 US3 - Keep or Remove the Details Saved Inside Photos", () => {
+  it("keeps the location and camera details, removes the location alone, or removes both, as answered (040 US3-1 to US3-3)", async () => {
+    const firearm = await photoRecord("Photo details");
+    const photo = pngPhoto({ details: true });
+    const found = (bytes: Buffer) => ({
+      location: bytes.includes(LOCATION_MARKER),
+      camera: bytes.includes(CAMERA_MARKER),
+    });
+
+    await addFirstPhoto(photoFile("keep.png", photo), "Full size", "Keep all");
+    const [kept] = await addedPhotos(firearm, 1);
+    // Both markers, which also shows that the fixture carries them.
+    expect(found(kept.bytes)).toEqual({ location: true, camera: true });
+
+    await changePhotoAnswers("Remove location only");
+    await dropFiles([photoFile("no-location.png", photo)]);
+    expect(found((await addedPhotos(firearm, 2))[1].bytes)).toEqual({
+      location: false,
+      camera: true,
+    });
+
+    await changePhotoAnswers("Remove all");
+    await dropFiles([photoFile("no-details.png", photo)]);
+    expect(found((await addedPhotos(firearm, 3))[2].bytes)).toEqual({
+      location: false,
+      camera: false,
+    });
+  });
+});
+
+describe("040 US4 - Never Store a Video", () => {
+  it("stores a photo's still without the video appended to it, even at full size with all details (040 US4-1)", async () => {
+    const firearm = await photoRecord("Photo videos");
+    const still = pngPhoto({ details: true });
+
+    await addFirstPhoto(photoFile("motion.png", withVideo(still)), "Full size", "Keep all");
+    const [stored] = await addedPhotos(firearm, 1);
+
+    expect(stored.bytes.includes("ftyp")).toBe(false);
+    expect(stored.bytes.includes(VIDEO_MARKER)).toBe(false);
+    expect(stored.bytes.equals(still)).toBe(true);
+  });
+});
+
+describe("040 US5 - Change the Answers in Database Settings", () => {
+  it("answers one question before the first photo, then changes the answers without touching stored photos (040 US5-1 to US5-3)", async () => {
+    const firearm = await photoRecord("Photo answers");
+    const photo = pngPhoto({ details: true });
+
+    await chooseMenuItem("button.hd-db-menu", "Database settings…");
+    await $('[role="dialog"]').waitForExist();
+    await expect($('[role="dialog"]*=Not chosen yet')).toExist();
+    await clickEl("span=Full size");
     await clickButton("Save");
     await $('[role="dialog"]').waitForExist({ reverse: true });
 
-    await chooseMenuItem("button.hd-db-menu", "Database settings…");
-    await expect($('input[type="radio"][value="keep"]')).toBeChecked();
-    await clickButton("Cancel");
+    // The question opens with the answer already given.
+    await dropFiles([photoFile("first.png", photo)]);
+    await $("h2=How should this database store photos?").waitForExist({ timeout: 8000 });
+    await expect($('input[type="radio"][value="full"]')).toBeChecked();
+    await clickEl("span=Keep all");
+    await clickButton("Add photo");
+    await $('[role="dialog"]').waitForExist({ reverse: true });
+    const [first] = await addedPhotos(firearm, 1);
+    expect(first.bytes.equals(photo)).toBe(true);
+
+    await changePhotoAnswers("Remove all");
+    await dropFiles([photoFile("second.png", photo)]);
+    const [unchanged, second] = await addedPhotos(firearm, 2);
+    expect(unchanged.bytes.equals(first.bytes)).toBe(true);
+    expect(second.bytes.includes(LOCATION_MARKER)).toBe(false);
+    expect(second.bytes.includes(CAMERA_MARKER)).toBe(false);
   });
 });

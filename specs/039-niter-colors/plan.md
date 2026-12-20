@@ -50,6 +50,8 @@ The desktop app takes the Niter palette on whole surfaces (a blue top bar with a
 | US2 | the walk's collection shots and Insurance shot | `CoverageSummary.test.tsx` (US2-1 to US2-3, US2-5: accessories counted, shapes and words, notices, nothing without value); `CollectionPage.test.tsx` (US2-4: unchanged by a filter; policy notices from 001 FR-028) |
 | US3 | the walk's sorted-by-Last-verified shot | `review_dates_test.rs` and the unit test (FR-006); `CollectionPage.test.tsx` (US3-1 to US3-3: rows and tiles, by sort and by filter, no mark otherwise) |
 
+_Amended 2026-12-19: US2 and US3 each have an E2E journey of their own now (`value-insurance.e2e.ts`, `browse-search.e2e.ts`). US1 is a look, checked by the screenshot walk and the token tests, so it has no journey: an exception to the journey per story, approved by the maintainer._
+
 No screen is added. The walk gains the list sorted by Last verified (shot 140).
 
 ## Project Structure

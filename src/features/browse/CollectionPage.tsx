@@ -227,6 +227,8 @@ export function CollectionPage({ browse, onBrowseChange }: CollectionPageProps) 
     return (
       <>
         <PageHeader activeCount={0} valueDollars={0} disposedCount={0} />
+        {/* 039 FR-003: accessories are counted with no firearm recorded. */}
+        <CoverageSummary />
         <div className="hd-empty">
           <h2 className="hd-empty__title">Start the record</h2>
           <p className="hd-empty__text">

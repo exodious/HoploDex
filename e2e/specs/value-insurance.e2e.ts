@@ -10,6 +10,7 @@ import {
   clickButton,
   expect,
   fill,
+  listedNames,
   settle,
 } from "../support/ui";
 import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } from "../support/ui";
@@ -20,6 +21,7 @@ import { addLocation, clickRowButton, locationRow, pickLocations } from "../supp
 import { invokeCommand } from "../support/ui";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
 import { resizeWindow, shot } from "../support/screenshots";
+import { sidewaysOverflow, zoomTo } from "../support/zoom";
 import {
   createDatedOptic,
   inputBoxes,
@@ -1096,3 +1098,350 @@ describe("029 US2 - Insure Each Location with Its Own Unscheduled Coverage", () 
     await $('[role="alertdialog"]').waitForExist({ reverse: true });
   });
 });
+
+// 039 US2: a database of its own, since the summary's amounts are the whole
+// collection's. Shapes, words and the other states are Vitest
+// (CoverageSummary.test.tsx).
+describe("039 US2 - A coverage summary at the top of the collection", () => {
+  before(async () => {
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Coverage summary" });
+  });
+
+  it("sums each coverage state over firearms and accessories, names a lapsing policy, ignores a search and opens Insurance (039 US2-1, US2-3, US2-4)", async () => {
+    await createDatedOptic({ make: "SumE2E", model: "Optic", estimatedValue: 150 });
+    // Schedule-only and ending soon: no unscheduled coverage, and one notice.
+    await addPolicy({
+      name: "SumE2E Rider",
+      policyNumber: "S-1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(10),
+    });
+    for (const [model, valueDollars, amountDollars] of [
+      ["Covered", "1000", "1000"],
+      ["Under", "600", "400"],
+      ["Uninsured", "300", undefined],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make: "SumE2E",
+        model,
+        serial: `SUM-${model}`,
+        valueDollars,
+      });
+      if (amountDollars) await assignCoverage({ policyName: "SumE2E Rider", amountDollars });
+    }
+    await goTo("Collection");
+
+    const legend = () =>
+      browser.execute(() =>
+        [...document.querySelectorAll(".hd-summary__legend li")].map((li) =>
+          (li.textContent ?? "").replace(/\s+/g, " ").trim(),
+        ),
+      );
+    const expected = [
+      "Covered$1,0001 firearm",
+      "Under-insured$200short1 firearm",
+      "Uninsured$4501 firearm and 1 accessory",
+    ];
+    await browser.waitUntil(async () => (await legend()).join() === expected.join(), {
+      timeoutMsg: `the legend read ${(await legend()).join()}`,
+    });
+    await expect($(".hd-summary__notice*=“SumE2E Rider” expires in 10 days")).toExist();
+
+    await search("Under");
+    await browser.waitUntil(async () => (await listedNames()).join() === "SumE2E Under");
+    expect(await legend()).toEqual(expected);
+    await search("");
+
+    await clickButton("Review insurance");
+    await expect($("h1=Insurance")).toBeDisplayed();
+  });
+});
+
+// 033 FR-008: the longest amounts make the policy tables wider than a card gets
+// where two or three share a row, or in the narrowest page.
+describe("033 US3 - The Layout Holds at Every Zoom", () => {
+  before(async () => {
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Wide schedule" });
+    await addPolicy({
+      name: "WideE2E Schedule",
+      policyNumber: "W-1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(400),
+    });
+    await addPolicy({
+      name: "WideE2E Blanket",
+      policyNumber: "W-2",
+      unscheduledLimitDollars: "99999999",
+      perRecordLimitDollars: "1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(400),
+    });
+    // The long name squeezes the other columns, which mustn't break the short
+    // shortfall's badge.
+    for (const [model, valueDollars, amountDollars] of [
+      ["Presentation", "99999999", "1"],
+      ["Exhibition", "99999999", undefined],
+      [
+        "Grade Limited Edition Engraved Anniversary Presentation Special Issue",
+        "99999999",
+        "99999599",
+      ],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make: "Commemorative",
+        model,
+        serial: `LONG-SERIAL-00000000000000000001-${model.length}`,
+        valueDollars,
+      });
+      if (amountDollars) {
+        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars });
+      }
+    }
+  });
+  after(async () => {
+    await zoomTo(100);
+    await resizeWindow(1200, 800);
+  });
+
+  it("keeps the policy tables of the longest amounts inside their cards (033 US3-1)", async () => {
+    for (const policy of [null, "WideE2E Schedule", "WideE2E Blanket"]) {
+      await zoomTo(100);
+      await goTo("Insurance");
+      if (policy) await clickEl(`button.hd-policy__open=${policy}`);
+      if (policy !== "WideE2E Schedule") {
+        await clickEl(".hd-policy__over button[aria-expanded]");
+      }
+      for (const [width, zoom] of [
+        [1000, 100], // two cards to a row
+        [1112, 100], // two, the status badge at its widest just short of four columns
+        [1120, 100], // two, each just wide enough for four columns
+        [1440, 100], // three
+        [800, 200], // 400 CSS px
+      ]) {
+        await zoomTo(zoom);
+        await resizeWindow(width, 800);
+        const overhangs = await tableOverhangs();
+        expect(overhangs.length).toBe(policy ? 1 : 2);
+        for (const [, past] of overhangs) expect(past).toBeLessThan(0);
+        expect(await sidewaysOverflow()).toEqual([]);
+      }
+      // At the default window size, "$400 short" stays on one line.
+      await zoomTo(100);
+      await resizeWindow(1200, 800);
+      if (policy !== "WideE2E Blanket") {
+        const height = await browser.execute(
+          () =>
+            [...document.querySelectorAll(".hd-mini-table__status .hd-badge")]
+              .find((badge) => badge.textContent!.trim() === "$400 short")!
+              .getBoundingClientRect().height,
+        );
+        expect(height).toBeLessThan(30);
+      }
+    }
+  });
+
+  it("wraps words with no space to break at inside their cards (033 US3-1)", async () => {
+    const word = "Supercalifragilisticexpialidociousantidisestablishmentarian";
+    // Listed in the schedule table, then over the blanket's limit per record.
+    for (const [make, amountDollars] of [
+      ["Unbroken", "1"],
+      ["Loose", undefined],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make,
+        model: word,
+        serial: `${word}${make}`,
+        valueDollars: "99999999",
+      });
+      if (amountDollars) {
+        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars });
+      }
+    }
+    // Lapsing soon, so the Collection's summary names it too.
+    await addPolicy({
+      name: `${word}Rider`,
+      policyNumber: `${word}2`,
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(20),
+    });
+    // The toast names a record too.
+    await goTo("Collection");
+    await zoomTo(200);
+    await resizeWindow(800, 800); // 400 CSS px
+    await addFirearmWithValue({
+      make: "Toasted",
+      model: word,
+      serial: `${word}Toasted`,
+      valueDollars: "1",
+    });
+    await expect($(".hd-toast*=Toasted")).toExist();
+    const toast = await browser.execute(() => {
+      const toast = [...document.querySelectorAll(".hd-toast")].find((each) =>
+        each.textContent!.includes("Toasted"),
+      )!;
+      const box = toast.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(toast.querySelector("span")!);
+      return {
+        onScreen: box.left >= 0 && box.right <= document.documentElement.clientWidth,
+        textInside: [...range.getClientRects()].every(
+          (rect) => rect.left >= box.left && rect.right <= box.right,
+        ),
+        close: Math.round(toast.querySelector(".hd-toast__close")!.getBoundingClientRect().width),
+      };
+    });
+    expect(toast).toEqual({ onScreen: true, textInside: true, close: 26 });
+    // The toasts aren't what the rest of this measures.
+    await browser.execute(() =>
+      document.querySelectorAll<HTMLElement>(".hd-toast__close").forEach((b) => b.click()),
+    );
+    await $(".hd-toast").waitForExist({ reverse: true });
+    await goTo("Insurance");
+    await clickEl(".hd-policy__over button[aria-expanded=false]");
+    for (const [width, zoom] of [
+      [1000, 100],
+      [1200, 100],
+      [1440, 100],
+      [800, 200], // 400 CSS px
+    ]) {
+      await zoomTo(zoom);
+      await resizeWindow(width, 800);
+      expect(await textPastItsBox()).toEqual([]);
+      expect(await sidewaysOverflow()).toEqual([]);
+    }
+    await goTo("Collection");
+    await expect($(".hd-summary__notice")).toExist();
+    expect(await textPastItsBox()).toEqual([]);
+    expect(await sidewaysOverflow()).toEqual([]);
+  });
+
+  it("keeps the Not covered list of the longest amounts inside the page (033 US3-1)", async () => {
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "Commemorative",
+      model: "Unscheduled",
+      serial: "LONG-SERIAL-000000000000000000000001",
+      valueDollars: "99999999",
+    });
+    // Without the blanket, nothing takes it in.
+    await goTo("Insurance");
+    await clickInPolicyCard("WideE2E Blanket", "Delete WideE2E Blanket");
+    await clickButton("Delete policy");
+    await waitForPolicyGone("WideE2E Blanket");
+    await zoomTo(200);
+    await resizeWindow(800, 800); // 400 CSS px
+    await expect($("li*=Commemorative Unscheduled")).toExist();
+    expect(await sidewaysOverflow()).toEqual([]);
+  });
+
+  it("keeps ordinary words whole in the lists (033 US3-1)", async () => {
+    await createAccessory({
+      kind: "Optic",
+      make: "Trijicon",
+      model: "Commemorative Reflector",
+      serialNumber: "A-1",
+      estimatedValue: 99999999,
+    });
+    // A save through the dialog reloads the lists.
+    await goTo("Collection");
+    await addFirearmWithValue({
+      make: "Commemorative",
+      model: "Bicentennial",
+      serial: "WORDS-1",
+      valueDollars: "99999999",
+    });
+    // The longest word the Type column shows.
+    await goTo("Collection");
+    await addFirearm({
+      make: "Typed",
+      model: "Record",
+      serial: "WORDS-2",
+      caliber: "9mm",
+      type: "Suppressor",
+    });
+    // 400 CSS px, the narrowest window, and ones with every column.
+    for (const [width, percent] of [
+      [800, 200],
+      [800, 100],
+      [920, 100], // the Type column's narrowest
+      [950, 100],
+      [1030, 100],
+    ]) {
+      await zoomTo(percent);
+      await resizeWindow(width, 800);
+      for (const screen of ["Collection", "Accessories"] as const) {
+        await goTo(screen);
+        await browser.waitUntil(async () => (await $$(".hd-row__name").length) > 0);
+        const found = [await splitWords(), await textPastItsBox(), await sidewaysOverflow()];
+        expect([screen, width, percent, ...found]).toEqual([screen, width, percent, [], [], []]);
+      }
+    }
+  });
+});
+
+/** The words on the screen that are split over two lines; a line may end at a
+ * hyphen or a slash. Serial numbers, and runs of 30 characters or more, are
+ * unbroken strings, which may be split. */
+function splitWords() {
+  return browser.execute(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      if (node.parentElement!.closest(".hd-sr-only, .hd-serial")) continue;
+      for (const word of node.textContent!.matchAll(/[^\s/-]+/g)) {
+        if (word[0].length >= 30) continue;
+        const range = document.createRange();
+        range.setStart(node, word.index);
+        range.setEnd(node, word.index + word[0].length);
+        const lines = [...range.getClientRects()].filter((r) => r.width > 1);
+        if (new Set(lines.map((r) => Math.round(r.top))).size > 1) found.push(word[0]);
+      }
+    }
+    return found;
+  });
+}
+
+/** How far each policy table's content ends past its card, or past its
+ * disclosure for the over-limit list; negative is inside. */
+function tableOverhangs() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("article.hd-policy table")].map((table) => {
+      const box = table.closest(".hd-disclosure") ?? table.closest("article")!;
+      const drawn = [table, ...table.querySelectorAll("*")].filter(
+        (el) => !el.closest(".hd-sr-only, th:has(> .hd-sr-only)"),
+      );
+      const right = Math.max(...drawn.map((el) => el.getBoundingClientRect().right));
+      return [
+        table.classList.contains("hd-mini-table--scheduled") ? "sched" : "over",
+        Math.round((right - box.getBoundingClientRect().right) * 10) / 10,
+        Math.round(table.closest(".hd-policy__block")!.getBoundingClientRect().width),
+      ] as const;
+    }),
+  );
+}
+
+/** Each element whose text draws past the right edge of its cell, list row,
+ * disclosure, card or page, with how far. */
+function textPastItsBox() {
+  return browser.execute(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement!;
+      if (el.closest(".hd-sr-only")) continue;
+      const box = el.closest("td, th, li, .hd-disclosure, article, .hd-summary, main")!;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const right = Math.max(0, ...[...range.getClientRects()].map((rect) => rect.right));
+      const past = Math.round(right - box.getBoundingClientRect().right);
+      if (past > 1) found.push(`${box.tagName} ${el.className || el.tagName} ${past}`);
+    }
+    return found;
+  });
+}
