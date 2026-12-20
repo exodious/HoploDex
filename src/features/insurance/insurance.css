@@ -318,6 +318,56 @@
   text-align: right;
 }
 
+/* Four columns need 28rem: on a narrower card (two or three to a row, or a
+   narrow page) the status goes under the record's name (033 FR-008). */
+.hd-policy__block {
+  container-type: inline-size;
+}
+
+@container (width < 29rem) {
+  .hd-mini-table--scheduled {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .hd-mini-table--scheduled :is(thead, tbody, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .hd-mini-table--scheduled tbody .hd-table__num {
+    display: flex;
+    grid-row: 1 / span 2;
+    justify-content: flex-end;
+    align-items: center;
+  }
+
+  .hd-mini-table--scheduled td:nth-child(2) {
+    grid-column: 2;
+  }
+
+  .hd-mini-table--scheduled td:nth-child(3) {
+    grid-column: 3;
+  }
+
+  .hd-mini-table--scheduled .hd-mini-table__status {
+    grid-area: 2 / 1;
+    margin-top: -6px;
+    border-top: 0;
+    text-align: left;
+  }
+
+  /* The status column has no heading to show. */
+  .hd-mini-table--scheduled th:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
 /* ── Firearm link lists ──────────────────────────────────────────────── */
 
 .hd-gaps {

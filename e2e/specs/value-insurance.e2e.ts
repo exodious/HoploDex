@@ -21,6 +21,7 @@ import { addLocation, clickRowButton, locationRow, pickLocations } from "../supp
 import { invokeCommand } from "../support/ui";
 import { clickEl, dropFiles, pressEscape, scratchDocuments, search } from "../support/ui";
 import { resizeWindow, shot } from "../support/screenshots";
+import { sidewaysOverflow, zoomTo } from "../support/zoom";
 import {
   createDatedOptic,
   inputBoxes,
@@ -1155,5 +1156,51 @@ describe("039 US2 - A coverage summary at the top of the collection", () => {
 
     await clickButton("Review insurance");
     await expect($("h1=Insurance")).toBeDisplayed();
+  });
+});
+
+// 033 FR-008: the longest amounts make the schedule's four columns wider than a
+// card gets where two or three share a row, or in the narrowest page.
+describe("033 US3 - The Layout Holds at Every Zoom", () => {
+  before(async () => {
+    if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
+    await createDatabase({ name: "Wide schedule" });
+    await addPolicy({
+      name: "WideE2E Schedule",
+      policyNumber: "W-1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(400),
+    });
+    await addFirearmWithValue({
+      make: "Commemorative",
+      model: "Presentation",
+      serial: "LONG-SERIAL-00000000000000000001",
+      valueDollars: "99999999",
+    });
+    await assignCoverage({ policyName: "WideE2E Schedule", amountDollars: "99999999" });
+    await goTo("Insurance");
+  });
+  after(async () => {
+    await zoomTo(100);
+    await resizeWindow(1200, 800);
+  });
+
+  it("keeps a schedule of the longest amounts inside its card (033 US3-1)", async () => {
+    for (const [width, zoom] of [
+      [1000, 100], // two cards to a row
+      [1440, 100], // three
+      [800, 200], // 400 CSS px
+    ]) {
+      await resizeWindow(width, 800);
+      await zoomTo(zoom);
+      // How far the table ends past its card; negative is inside.
+      const past = await browser.execute(() => {
+        const card = document.querySelector("article.hd-policy")!;
+        const table = card.querySelector("table")!;
+        return table.getBoundingClientRect().right - card.getBoundingClientRect().right;
+      });
+      expect(past).toBeLessThan(0);
+    }
+    expect(await sidewaysOverflow()).toEqual([]);
   });
 });
