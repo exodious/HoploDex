@@ -1179,19 +1179,22 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       startDate: "2020-01-01",
       endDate: isoDaysFromNow(400),
     });
-    for (const [model, scheduled] of [
-      ["Presentation", true],
-      ["Exhibition", false],
+    // The long name squeezes the other columns, which mustn't break the short
+    // shortfall's badge.
+    for (const [model, valueDollars, amountDollars] of [
+      ["Presentation", "99999999", "1"],
+      ["Exhibition", "99999999", undefined],
+      ["Grade Limited Edition Engraved Anniversary Presentation Special Issue", "2400", "2000"],
     ] as const) {
       await goTo("Collection");
       await addFirearmWithValue({
         make: "Commemorative",
         model,
-        serial: `LONG-SERIAL-00000000000000000001-${model}`,
-        valueDollars: "99999999",
+        serial: `LONG-SERIAL-00000000000000000001-${model.length}`,
+        valueDollars,
       });
-      if (scheduled) {
-        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars: "1" });
+      if (amountDollars) {
+        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars });
       }
     }
   });
@@ -1220,6 +1223,18 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
         expect(overhangs.length).toBe(policy ? 1 : 2);
         for (const [, past] of overhangs) expect(past).toBeLessThan(0);
         expect(await sidewaysOverflow()).toEqual([]);
+      }
+      // At the default window size, "$400 short" stays on one line.
+      await zoomTo(100);
+      await resizeWindow(1200, 800);
+      if (policy !== "WideE2E Blanket") {
+        const height = await browser.execute(
+          () =>
+            [...document.querySelectorAll(".hd-mini-table__status .hd-badge")]
+              .find((badge) => badge.textContent!.trim() === "$400 short")!
+              .getBoundingClientRect().height,
+        );
+        expect(height).toBeLessThan(30);
       }
     }
   });

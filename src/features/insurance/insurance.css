@@ -325,6 +325,13 @@
   container-type: inline-size;
 }
 
+/* The status badge wraps only past this width: a short one isn't broken over
+   two lines to give a long name more room. */
+.hd-mini-table__status .hd-badge {
+  width: max-content;
+  max-width: 7.5rem;
+}
+
 @container (width < 29rem) {
   .hd-mini-table--scheduled {
     display: grid;
@@ -357,6 +364,10 @@
     margin-top: -6px;
     border-top: 0;
     text-align: left;
+  }
+
+  .hd-mini-table--scheduled .hd-mini-table__status .hd-badge {
+    max-width: 100%;
   }
 
   /* The status column has no heading to show. */
