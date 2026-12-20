@@ -303,25 +303,27 @@ function OverLimitList({
         open={open}
         onOpenChange={setOpen}
       >
-        <table className="hd-mini-table">
-          <thead>
-            <tr>
-              <th scope="col">{kindHeading(countKinds(over.map((unit) => unit.record)))}</th>
-              <th scope="col" className="hd-table__num">
+        <table className="hd-mini-table hd-mini-table--over" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {kindHeading(countKinds(over.map((unit) => unit.record)))}
+              </th>
+              <th scope="col" role="columnheader" className="hd-table__num">
                 Value
               </th>
-              <th scope="col" className="hd-table__num">
+              <th scope="col" role="columnheader" className="hd-table__num">
                 Short by
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {over.map((unit) => {
               const label = named.get(refKey(unit.record));
               const mounted = others(unit);
               return (
-                <tr key={refKey(unit.record)}>
-                  <td>
+                <tr key={refKey(unit.record)} role="row">
+                  <td role="cell">
                     {label && <RecordLink label={label} />}
                     {mounted > 0 && (
                       <span className="hd-muted">
@@ -333,8 +335,12 @@ function OverLimitList({
                       <span className="hd-serial hd-mini-table__serial">{label.serialNumber}</span>
                     )}
                   </td>
-                  <td className="hd-table__num hd-num">{formatDollars(unit.value)}</td>
-                  <td className="hd-table__num hd-num">{formatDollars(unit.short)}</td>
+                  <td role="cell" className="hd-table__num hd-num">
+                    {formatDollars(unit.value)}
+                  </td>
+                  <td role="cell" className="hd-table__num hd-num">
+                    {formatDollars(unit.short)}
+                  </td>
                 </tr>
               );
             })}

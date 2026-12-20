@@ -182,7 +182,8 @@
 }
 
 /* 026 FR-011: the folded list's warning line wraps in a narrow card. */
-.hd-policy__over .hd-badge {
+.hd-policy__over .hd-badge,
+.hd-mini-table__status .hd-badge {
   height: auto;
   min-height: 22px;
   padding-block: 2px;
@@ -365,6 +366,31 @@
     height: 1px;
     overflow: hidden;
     clip-path: inset(50%);
+  }
+}
+
+@container (width < 21rem) {
+  .hd-mini-table--over,
+  .hd-mini-table--over :is(thead, tbody) {
+    display: block;
+  }
+
+  .hd-mini-table--over tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hd-mini-table--over tr > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .hd-mini-table--over thead tr > :first-child {
+    border-bottom: 0;
+  }
+
+  .hd-mini-table--over tbody td + td {
+    margin-top: -6px;
+    border-top: 0;
   }
 }
 

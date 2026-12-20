@@ -1159,8 +1159,8 @@ describe("039 US2 - A coverage summary at the top of the collection", () => {
   });
 });
 
-// 033 FR-008: the longest amounts make the schedule's four columns wider than a
-// card gets where two or three share a row, or in the narrowest page.
+// 033 FR-008: the longest amounts make the policy tables wider than a card gets
+// where two or three share a row, or in the narrowest page.
 describe("033 US3 - The Layout Holds at Every Zoom", () => {
   before(async () => {
     if (!(await $("button=Create a new database…").isExisting())) await switchDatabase();
@@ -1171,36 +1171,75 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
       startDate: "2020-01-01",
       endDate: isoDaysFromNow(400),
     });
-    await addFirearmWithValue({
-      make: "Commemorative",
-      model: "Presentation",
-      serial: "LONG-SERIAL-00000000000000000001",
-      valueDollars: "99999999",
+    await addPolicy({
+      name: "WideE2E Blanket",
+      policyNumber: "W-2",
+      unscheduledLimitDollars: "99999999",
+      perRecordLimitDollars: "1",
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(400),
     });
-    await assignCoverage({ policyName: "WideE2E Schedule", amountDollars: "99999999" });
-    await goTo("Insurance");
+    for (const [model, scheduled] of [
+      ["Presentation", true],
+      ["Exhibition", false],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make: "Commemorative",
+        model,
+        serial: `LONG-SERIAL-00000000000000000001-${model}`,
+        valueDollars: "99999999",
+      });
+      if (scheduled) {
+        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars: "1" });
+      }
+    }
   });
   after(async () => {
     await zoomTo(100);
     await resizeWindow(1200, 800);
   });
 
-  it("keeps a schedule of the longest amounts inside its card (033 US3-1)", async () => {
-    for (const [width, zoom] of [
-      [1000, 100], // two cards to a row
-      [1440, 100], // three
-      [800, 200], // 400 CSS px
-    ]) {
-      await resizeWindow(width, 800);
-      await zoomTo(zoom);
-      // How far the table ends past its card; negative is inside.
-      const past = await browser.execute(() => {
-        const card = document.querySelector("article.hd-policy")!;
-        const table = card.querySelector("table")!;
-        return table.getBoundingClientRect().right - card.getBoundingClientRect().right;
-      });
-      expect(past).toBeLessThan(0);
+  it("keeps the policy tables of the longest amounts inside their cards (033 US3-1)", async () => {
+    for (const policy of [null, "WideE2E Schedule", "WideE2E Blanket"]) {
+      await zoomTo(100);
+      await goTo("Insurance");
+      if (policy) await clickEl(`button.hd-policy__open=${policy}`);
+      if (policy !== "WideE2E Schedule") {
+        await clickEl(".hd-policy__over button[aria-expanded]");
+      }
+      for (const [width, zoom] of [
+        [1000, 100], // two cards to a row
+        [1120, 100], // two, each just wide enough for four columns
+        [1440, 100], // three
+        [800, 200], // 400 CSS px
+      ]) {
+        await zoomTo(zoom);
+        await resizeWindow(width, 800);
+        const overhangs = await tableOverhangs();
+        expect(overhangs.length).toBe(policy ? 1 : 2);
+        for (const [, past] of overhangs) expect(past).toBeLessThan(0);
+        expect(await sidewaysOverflow()).toEqual([]);
+      }
     }
-    expect(await sidewaysOverflow()).toEqual([]);
   });
 });
+
+/** How far each policy table's content ends past its card, or past its
+ * disclosure for the over-limit list; negative is inside. */
+function tableOverhangs() {
+  return browser.execute(() =>
+    [...document.querySelectorAll("article.hd-policy table")].map((table) => {
+      const box = table.closest(".hd-disclosure") ?? table.closest("article")!;
+      const drawn = [table, ...table.querySelectorAll("*")].filter(
+        (el) => !el.closest(".hd-sr-only, th:has(> .hd-sr-only)"),
+      );
+      const right = Math.max(...drawn.map((el) => el.getBoundingClientRect().right));
+      return [
+        table.classList.contains("hd-mini-table--scheduled") ? "sched" : "over",
+        Math.round((right - box.getBoundingClientRect().right) * 10) / 10,
+        Math.round(table.closest(".hd-policy__block")!.getBoundingClientRect().width),
+      ] as const;
+    }),
+  );
+}
