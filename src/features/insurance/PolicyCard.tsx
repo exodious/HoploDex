@@ -303,25 +303,27 @@ function OverLimitList({
         open={open}
         onOpenChange={setOpen}
       >
-        <table className="hd-mini-table">
-          <thead>
-            <tr>
-              <th scope="col">{kindHeading(countKinds(over.map((unit) => unit.record)))}</th>
-              <th scope="col" className="hd-table__num">
+        <table className="hd-mini-table hd-mini-table--over" role="table">
+          <thead role="rowgroup">
+            <tr role="row">
+              <th scope="col" role="columnheader">
+                {kindHeading(countKinds(over.map((unit) => unit.record)))}
+              </th>
+              <th scope="col" role="columnheader" className="hd-table__num">
                 Value
               </th>
-              <th scope="col" className="hd-table__num">
+              <th scope="col" role="columnheader" className="hd-table__num">
                 Short by
               </th>
             </tr>
           </thead>
-          <tbody>
+          <tbody role="rowgroup">
             {over.map((unit) => {
               const label = named.get(refKey(unit.record));
               const mounted = others(unit);
               return (
-                <tr key={refKey(unit.record)}>
-                  <td>
+                <tr key={refKey(unit.record)} role="row">
+                  <td role="cell">
                     {label && <RecordLink label={label} />}
                     {mounted > 0 && (
                       <span className="hd-muted">
@@ -333,8 +335,12 @@ function OverLimitList({
                       <span className="hd-serial hd-mini-table__serial">{label.serialNumber}</span>
                     )}
                   </td>
-                  <td className="hd-table__num hd-num">{formatDollars(unit.value)}</td>
-                  <td className="hd-table__num hd-num">{formatDollars(unit.short)}</td>
+                  <td role="cell" className="hd-table__num hd-num">
+                    {formatDollars(unit.value)}
+                  </td>
+                  <td role="cell" className="hd-table__num hd-num">
+                    {formatDollars(unit.short)}
+                  </td>
                 </tr>
               );
             })}
@@ -405,31 +411,33 @@ function ScheduledTable({
   expired: boolean;
 }) {
   return (
-    <table className="hd-mini-table">
-      <thead>
-        <tr>
-          <th scope="col">
+    // The roles are spelled out: on a narrow card the rows are laid out as a
+    // grid (033 FR-008), and a table laid out otherwise can lose them.
+    <table className="hd-mini-table hd-mini-table--scheduled" role="table">
+      <thead role="rowgroup">
+        <tr role="row">
+          <th scope="col" role="columnheader">
             {kindHeading(countKinds(records.map((record) => record.label.record)))}
           </th>
-          <th scope="col" className="hd-table__num">
+          <th scope="col" role="columnheader" className="hd-table__num">
             Value
           </th>
-          <th scope="col" className="hd-table__num">
+          <th scope="col" role="columnheader" className="hd-table__num">
             Scheduled
           </th>
-          <th scope="col">
+          <th scope="col" role="columnheader">
             <span className="hd-sr-only">Status</span>
           </th>
         </tr>
       </thead>
-      <tbody>
+      <tbody role="rowgroup">
         {records.map((record) => {
           const key = refKey(record.label.record);
           const entry = amounts.get(key);
           const shortfall = entry ? entry.estimatedValue - entry.scheduledAmount : 0;
           return (
-            <tr key={key}>
-              <td>
+            <tr key={key} role="row">
+              <td role="cell">
                 <RecordLink label={record.label} />
                 {record.label.serialNumber && (
                   <span className="hd-serial hd-mini-table__serial">
@@ -437,11 +445,13 @@ function ScheduledTable({
                   </span>
                 )}
               </td>
-              <td className="hd-table__num hd-num">{formatDollars(record.estimatedValue)}</td>
-              <td className="hd-table__num hd-num">
+              <td role="cell" className="hd-table__num hd-num">
+                {formatDollars(record.estimatedValue)}
+              </td>
+              <td role="cell" className="hd-table__num hd-num">
                 {formatDollars(entry?.scheduledAmount ?? null)}
               </td>
-              <td className="hd-mini-table__status">
+              <td role="cell" className="hd-mini-table__status">
                 {!record.estimatedValue ? (
                   <span className="hd-muted">
                     {record.estimatedValue === 0 ? "Valued at $0" : "No value set"}

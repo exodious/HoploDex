@@ -552,6 +552,59 @@ describe("AccessoriesPage tiles (006 contracts/ui-accessories.md §2, FR-007a)",
   });
 });
 
+// 039 US3: the date lines of a list sorted or filtered by a date, marked when
+// the date is past its period or missing. A screen reader also hears which.
+describe("AccessoriesPage date highlight (039 US3)", () => {
+  const dated = [
+    summary({
+      id: 11,
+      model: "Old",
+      valueUpdatedOn: "2020-01-01",
+      verifiedOn: "2020-02-02",
+      valueOverdue: true,
+      verificationDue: true,
+    }),
+    summary({ id: 12, model: "Never", valueOverdue: true, verificationDue: true }),
+    summary({ id: 13, model: "Recent", valueUpdatedOn: "2025-08-14", verifiedOn: "2025-09-15" }),
+  ];
+  const VALUE = {
+    marked: ["Value updated Jan 1, 2020, out of date", "Value date not recorded, out of date"],
+    quiet: "Value updated Aug 14, 2025",
+  };
+  const VERIFIED = {
+    marked: ["Verified Feb 2, 2020, due for a check", "Never verified, due for a check"],
+    quiet: "Verified Sep 15, 2025",
+  };
+
+  const marked = () =>
+    [...document.querySelectorAll(".hd-mountline--overdue")].map((line) => line.textContent);
+
+  const cases: [string, Partial<Browse>, typeof VALUE][] = [
+    ["sorted by Last verified", { sort: { by: "verified_on", direction: "asc" } }, VERIFIED],
+    ["sorted by Value updated", { sort: { by: "value_updated_on", direction: "asc" } }, VALUE],
+    ["filtered by Last verified", { lastVerified: "over" }, VERIFIED],
+    ["filtered by Value updated", { valueUpdated: "over" }, VALUE],
+  ];
+
+  describe.each(["list", "tile"] as const)("in the %s view", (view) => {
+    it.each(cases)("marks only the old and missing dates %s", async (_, browse, lines) => {
+      renderPage({ view, ...browse }, { all: dated, active: dated });
+
+      await waitFor(() => expect(marked()).toEqual(lines.marked));
+      const recent = screen.getByText(lines.quiet);
+      expect(recent).not.toHaveClass("hd-mountline--overdue");
+    });
+
+    it("marks nothing sorted by Make & model", async () => {
+      renderPage({ view }, { all: dated, active: dated });
+
+      await screen.findByText("Leupold Recent · Optic");
+      expect(marked()).toEqual([]);
+      expect(screen.queryByText(/verified|^Value /i)).not.toBeInTheDocument();
+    });
+  });
+});
+
 describe("AccessoriesPage empty state (006 contracts/ui-accessories.md §2)", () => {
   it("says 'No accessories recorded yet.' with the Add accessory button", async () => {
     renderPage({}, { all: [], active: [] });

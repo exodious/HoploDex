@@ -56,10 +56,10 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T023 [P] Seed both settings: both databases answered, so seeding adds photos: "Main collection" Full size and Keep all, "Shared collection" Smaller copies and Remove location only (`src-tauri/examples/human_seed.rs`, `examples/support/`); `tests/human_seed_coverage_test.rs` passes
 - [x] T024 [P] Time adding a 50 MP photo in `src-tauri/tests/performance_test.rs` (SC-004); a result over 1 s goes to the owner
 - [x] T025 [P] `docs/architecture/`, `docs/attack-surface.md` (`untrusted-images`, `ipc-commands`), and amendment notes beside `add_photo` in `specs/001-firearms-inventory/contracts/tauri-commands.md` and FR-007 and FR-008 in its `spec.md`
-- [ ] T026 Format, lint, tests, E2E, dependency and license audit, and screenshots in the Linux dev container
-- [ ] T027 [P] On macOS, read the tests and E2E of the pull request's CI run
-- [ ] T028 [P] On Windows, read the tests and E2E of the pull request's CI run
-- [ ] T029 Security review of the pull request's diff; description with `Closes #418`, security and performance notes, screenshots
+- [x] T026 Format, lint, tests, E2E, dependency and license audit, and screenshots in the Linux dev container
+- [x] T027 [P] On macOS, read the tests and E2E of the pull request's CI run
+- [x] T028 [P] On Windows, read the tests and E2E of the pull request's CI run
+- [x] T029 Security review of the pull request's diff; description with `Closes #418`, security and performance notes, screenshots
 - [ ] T030 Close-out (plan.md): recheck the open issues for any this partly settles
 
 ## Dependencies

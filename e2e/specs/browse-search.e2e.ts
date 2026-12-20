@@ -1274,3 +1274,78 @@ describe("035 US3 - Correct What a Group of Records Are", () => {
     await search("");
   });
 });
+
+// 039 US3: a database of its own, so that the marked lines can be named
+// exactly. Tiles and the words are Vitest (CollectionPage.test.tsx,
+// AccessoriesPage.test.tsx).
+describe("039 US3 - Dates past their period stand out while a list is sorted or filtered by them", () => {
+  const old = isoDaysFromNow(-500);
+  const recent = isoDaysFromNow(-10);
+
+  before(async () => {
+    await switchDatabase();
+    await createDatabase({ name: "Marked dates" });
+    // Made through the backend; the firearms added after them reload the collection.
+    for (const [model, date] of [
+      ["Old", old],
+      ["Recent", recent],
+    ] as const) {
+      await createDatedOptic({
+        make: "MarkE2E",
+        model,
+        estimatedValue: 500,
+        valueUpdatedOn: date,
+        verifiedOn: date,
+      });
+    }
+    for (const [model, date] of [
+      ["Old", old],
+      ["Recent", recent],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearm({
+        make: "MarkE2E",
+        model,
+        serial: `MARK-${model}`,
+        caliber: "9mm",
+        type: "Handgun",
+        valueDollars: "800",
+      });
+      await clickButton("Edit");
+      await fill("Value updated", date);
+      await fill("Last verified", date);
+      await clickButton("Save changes");
+      await $('[role="dialog"]').waitForExist({ reverse: true });
+    }
+  });
+
+  it("marks only the old record's date, sorted or filtered by it, on the Collection and Accessories lists (039 US3-1 to US3-3)", async () => {
+    const valueLine = `Value updated ${await shownDay(old)}`;
+    const verifiedLine = `Verified ${await shownDay(old)}`;
+    const markedAre = async (lines: string[]) =>
+      browser.waitUntil(async () => (await overdueLines()).join("|") === lines.join("|"), {
+        timeoutMsg: `the marked lines never read ${lines.join("|") || "nothing"}`,
+      });
+
+    for (const list of ["Collection", "Accessories"] as const) {
+      await goTo(list);
+      await sortBy("Last verified");
+      await markedAre([`${verifiedLine}, due for a check`]);
+      expect(await listedLines()).toContain(`Verified ${await shownDay(recent)}`);
+      await sortBy("Value updated");
+      await markedAre([`${valueLine}, out of date`]);
+      expect(await listedLines()).toContain(`Value updated ${await shownDay(recent)}`);
+
+      await sortBy("Make & model");
+      await markedAre([]);
+      expect(await listedLines()).toEqual([]);
+
+      await filterBy("Last verified", "Over a year ago");
+      await markedAre([`${verifiedLine}, due for a check`]);
+      await clickButton("Reset all");
+      await filterBy("Value updated", "Over a year ago");
+      await markedAre([`${valueLine}, out of date`]);
+      await clickButton("Reset all");
+    }
+  });
+});
