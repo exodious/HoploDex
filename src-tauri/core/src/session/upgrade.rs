@@ -28,14 +28,6 @@ use crate::session::{
     database_name, lifecycle,
 };
 
-/// What a successful [`upgrade_database`] leaves for its caller: the database
-/// is open in the session.
-pub struct Upgraded {
-    /// A typed passphrase the open was to save or refresh in the keyring
-    /// (003 FR-017, FR-018). It is dropped, and wiped, with this value.
-    pub save_passphrase: Option<Passphrase>,
-}
-
 /// Puts the database `db::open_database` found in an older layout in the
 /// waiting slot (009 research.md §4 step 3), and returns the
 /// `UPGRADE_NEEDED` the open fails with. Nothing has been written to the
@@ -165,12 +157,17 @@ impl Drop for Working<'_> {
 ///
 /// `backup_folder` is a folder the user chose for this one backup
 /// (009 FR-012); without it the backup goes to the database's backup location.
+///
+/// `save` is called once the upgraded database is installed, before a lock that
+/// came meanwhile is honored, with its path, its id and the typed passphrase the
+/// open was to save or refresh in the keyring, if any (003 FR-017, FR-018).
 pub fn upgrade_database(
     session: &Session,
     machine: &MachineSettings,
     awaiting_id: u64,
     backup_folder: Option<&Path>,
-) -> Result<Upgraded, CommandError> {
+    save: impl FnOnce(&Path, &str, &Passphrase),
+) -> Result<(), CommandError> {
     let id = SessionId::from_request(awaiting_id).ok_or_else(CommandError::database_closed)?;
     // 1. Take the waiting database, and begin the operation, under the slot's
     // lock so `cancel_upgrade` finds one or the other.
@@ -365,15 +362,19 @@ pub fn upgrade_database(
     });
     reach!(&open.conn, Point::BeforeInstall);
     let installed = open.session_id;
+    let database_id = open.database_id.clone();
     session.install(open);
     // A lock that came after the check above and found nothing open is honored
     // now, as after every open. The operation ends first: an immediate close
     // would wait for it.
     drop(operation);
+    if let Some(passphrase) = &save_passphrase {
+        save(&path, &database_id, passphrase);
+    }
     if lifecycle::honor_locks(session, machine, locks, installed).is_err() {
         return Err(CommandError::operation_stopped(OperationKind::Upgrade, None, None));
     }
-    Ok(Upgraded { save_passphrase })
+    Ok(())
 }
 
 /// Whether a screen lock came since Upgrade was chosen and this computer locks
