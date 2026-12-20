@@ -315,6 +315,18 @@
   color: var(--ink-2);
 }
 
+/* A name, serial or number with no space to break at wraps inside its card
+   (033 FR-008). Amounts aren't named here: they are never broken. */
+.hd-mini-table .hd-link,
+.hd-linklist .hd-link,
+.hd-linklist__serial,
+.hd-linklist__note,
+.hd-policy__meta,
+.hd-policy__note,
+.hd-policy__alert {
+  overflow-wrap: anywhere;
+}
+
 .hd-mini-table__status {
   text-align: right;
 }

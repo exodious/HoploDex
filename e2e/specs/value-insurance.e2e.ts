@@ -1244,6 +1244,55 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
     }
   });
 
+  it("wraps words with no space to break at inside their cards (033 US3-1)", async () => {
+    const word = "Supercalifragilisticexpialidociousantidisestablishmentarian";
+    // Listed in the schedule table, then over the blanket's limit per record.
+    for (const [make, amountDollars] of [
+      ["Unbroken", "1"],
+      ["Loose", undefined],
+    ] as const) {
+      await goTo("Collection");
+      await addFirearmWithValue({
+        make,
+        model: word,
+        serial: `${word}${make}`,
+        valueDollars: "99999999",
+      });
+      if (amountDollars) {
+        await assignCoverage({ policyName: "WideE2E Schedule", amountDollars });
+      }
+    }
+    // Lapsing soon, so the Collection's summary names it too.
+    await addPolicy({
+      name: `${word}Rider`,
+      policyNumber: `${word}2`,
+      startDate: "2020-01-01",
+      endDate: isoDaysFromNow(20),
+    });
+    // The toasts name the records too, and aren't what this measures.
+    await browser.execute(() =>
+      document.querySelectorAll<HTMLElement>(".hd-toast__close").forEach((b) => b.click()),
+    );
+    await $(".hd-toast").waitForExist({ reverse: true });
+    await goTo("Insurance");
+    await clickEl(".hd-policy__over button[aria-expanded=false]");
+    for (const [width, zoom] of [
+      [1000, 100],
+      [1200, 100],
+      [1440, 100],
+      [800, 200], // 400 CSS px
+    ]) {
+      await zoomTo(zoom);
+      await resizeWindow(width, 800);
+      expect(await textPastItsBox()).toEqual([]);
+      expect(await sidewaysOverflow()).toEqual([]);
+    }
+    await goTo("Collection");
+    await expect($(".hd-summary__notice")).toExist();
+    expect(await textPastItsBox()).toEqual([]);
+    expect(await sidewaysOverflow()).toEqual([]);
+  });
+
   it("keeps the Not covered list of the longest amounts inside the page (033 US3-1)", async () => {
     await goTo("Collection");
     await addFirearmWithValue({
@@ -1281,4 +1330,24 @@ function tableOverhangs() {
       ] as const;
     }),
   );
+}
+
+/** Each element whose text draws past the right edge of its cell, list row,
+ * disclosure, card or page, with how far. */
+function textPastItsBox() {
+  return browser.execute(() => {
+    const found: string[] = [];
+    const walker = document.createTreeWalker(document.querySelector("main")!, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const el = walker.currentNode.parentElement!;
+      if (el.closest(".hd-sr-only")) continue;
+      const box = el.closest("td, th, li, .hd-disclosure, article, .hd-summary, main")!;
+      const range = document.createRange();
+      range.selectNodeContents(walker.currentNode);
+      const right = Math.max(0, ...[...range.getClientRects()].map((rect) => rect.right));
+      const past = Math.round(right - box.getBoundingClientRect().right);
+      if (past > 1) found.push(`${box.tagName} ${el.className || el.tagName} ${past}`);
+    }
+    return found;
+  });
 }

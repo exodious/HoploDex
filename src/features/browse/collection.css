@@ -44,6 +44,8 @@
   display: inline-flex;
   align-items: center;
   gap: var(--space-1);
+  /* A long policy name with no space wraps (033 FR-008). */
+  overflow-wrap: anywhere;
   padding: 3px var(--space-2);
   border-radius: var(--radius-sm);
   background: var(--blaze-wash);
