@@ -617,12 +617,20 @@ pub mod ops {
             remove_copy(&new);
             return Err(stopped());
         }
+        operation.set_replacing(true);
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::reach(
+            crate::db::upgrade::testing::Point::BeforeReplace,
+            &path,
+            Some(&open.conn),
+        )?;
         let database_id = open.database_id.clone();
         let ended_session = open.session_id;
         // Its file is about to be replaced, so nothing more is written to it.
         drop(slot.take());
         session.clear_opened_documents();
         if let Err(err) = file_swap::replace(&path) {
+            operation.set_replacing(false);
             // The original is unchanged, but closed, and the backend never
             // holds its passphrase (003 FR-007): the user opens it again.
             session.forget_open();

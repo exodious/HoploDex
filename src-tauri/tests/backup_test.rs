@@ -632,6 +632,57 @@ fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database()
     assert_eq!(left, hoplodex_lib::services::machine_settings::modified_at(&world.path()));
 }
 
+/// 003 FR-037: a sleep that comes once a restore is replacing the file locks,
+/// and doesn't say the restore was stopped and the database left as it was.
+#[test]
+fn a_sleep_while_the_file_is_replaced_does_not_report_the_restore_stopped() {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.open();
+    world.change();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let sleeper = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&sleeper);
+    let _scope = db::upgrade::testing::scope(world.dir.path()).at_point(
+        db::upgrade::testing::Point::BeforeReplace,
+        move |_| {
+            let (session, machine) = (session.clone(), MachineSettings::load(&config).unwrap());
+            let asleep = session.clone();
+            *slot.lock().unwrap() =
+                Some(std::thread::spawn(move || lifecycle::will_sleep(&asleep, &machine)));
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !session.closing_immediately() {
+                assert!(Instant::now() < deadline, "the sleep never began");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        },
+    );
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    sleeper.lock().unwrap().take().expect("the sleep came").join().unwrap();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open());
+    let kinds: Vec<_> = notices(&world.events).iter().map(|n| n["kind"].clone()).collect();
+    assert_eq!(kinds, ["closed"], "the lock is reported, and nothing as stopped");
+    world.open();
+    assert_eq!(world.firearm_count(), 1, "the restore was applied");
+}
+
 /// 003 FR-018, FR-034: an idle lock while the keyring is asked after an open
 /// is a lock too, and the open says so.
 #[test]

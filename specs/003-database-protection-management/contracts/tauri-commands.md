@@ -466,6 +466,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `
 
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also sent at every wake, so a sleep HoploDex was not told of clears the fields too._
 
+_Amended 2026-12-21: a restore that has reached the point of replacing the file isn't stopped by a sleep, so it has no `operationStopped` notice; the lock's `closed` notice still comes. `session:closed`, emitted first, may still name it in `stoppedOperation`, which the page doesn't show._
+
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also emitted when an unanswered upgrade question is dismissed after the idle time (009 FR-010)._
 
 ---

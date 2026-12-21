@@ -37,6 +37,8 @@ struct Running {
     unmounted: AtomicU64,
     /// The folder a move of backups is moving them from.
     folder: Mutex<Option<String>>,
+    /// A restore past its last check, replacing the file.
+    replacing: AtomicBool,
 }
 
 /// Kept in the session.
@@ -77,6 +79,11 @@ impl StoppedOperation {
     /// What it recorded with [`OperationGuard::record_folder`].
     pub fn folder(&self) -> Option<String> {
         self.0.folder.lock().expect("operation folder mutex poisoned").clone()
+    }
+
+    /// Whether it went on to replace the file, so wasn't stopped after all.
+    pub fn is_replacing(&self) -> bool {
+        self.0.replacing.load(Ordering::SeqCst)
     }
 }
 
@@ -137,6 +144,13 @@ impl OperationGuard<'_> {
     /// A lock, close, quit or sleep stops it from now on (037 FR-013).
     pub fn set_stops_with_session(&self) {
         self.running.stops_with_session.store(true, Ordering::SeqCst);
+    }
+
+    /// Set once it is past its last check and replaces the file, so a sleep
+    /// from here on doesn't report it stopped (003 FR-037); cleared if the
+    /// replacement fails.
+    pub fn set_replacing(&self, replacing: bool) {
+        self.running.replacing.store(replacing, Ordering::SeqCst);
     }
 
     /// Records how far it has got (rows imported, backups deleted), for the
@@ -203,6 +217,7 @@ impl Operations {
             undecided: AtomicU64::new(0),
             unmounted: AtomicU64::new(0),
             folder: Mutex::new(None),
+            replacing: AtomicBool::new(false),
         });
         *running = Some(Arc::clone(&registered));
         Ok(OperationGuard { operations: self, running: registered })
