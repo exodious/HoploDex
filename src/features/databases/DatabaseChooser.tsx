@@ -210,12 +210,20 @@ interface ShownNotice {
   id: number;
   text: string;
   name: string;
+  /** The database it is about; empty for one that is about none. Databases of one name in
+   * different folders are told apart by it. */
+  path: string;
   changeLocation: boolean;
   /** 013 FR-020: the notice about the log offers to turn it off. */
   turnOffLog: boolean;
 }
 
-/** The notices worth a line, each sentence once, numbered from `firstId`. */
+/** Whether two listed notices say the same of the same database. */
+function sameNotice(a: ShownNotice, b: ShownNotice): boolean {
+  return a.text === b.text && a.path === b.path;
+}
+
+/** The notices worth a line, each sentence once per database, numbered from `firstId`. */
 function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] {
   return notices
     .flatMap((notice, index) => {
@@ -230,9 +238,10 @@ function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] 
       const turnOffLog = notice.kind === "troubleshootingLog";
       const name =
         turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
-      return text ? [{ id: firstId + index, text, name, changeLocation, turnOffLog }] : [];
+      const path = "databasePath" in notice ? notice.databasePath : "";
+      return text ? [{ id: firstId + index, text, name, path, changeLocation, turnOffLog }] : [];
     })
-    .filter((notice, index, all) => all.findIndex((n) => n.text === notice.text) === index);
+    .filter((notice, index, all) => all.findIndex((n) => sameNotice(n, notice)) === index);
 }
 
 /** Why the last open of a row failed. */
@@ -309,7 +318,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
   }, [selectPath]);
 
   /** Reads the list again, adding any notices that came to those listed, each
-   * sentence once. */
+   * sentence once per database. */
   const reload = useCallback(() => {
     databasesService.getChooserState().then(
       (loaded) => {
@@ -317,7 +326,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
         const added = shownNotices(loaded.notices, noticeCount.current);
         noticeCount.current += loaded.notices.length;
         setNotices((current) => [
-          ...current.filter((old) => !added.some((notice) => notice.text === old.text)),
+          ...current.filter((old) => !added.some((notice) => sameNotice(notice, old))),
           ...added,
         ]);
       },

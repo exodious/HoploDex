@@ -1179,6 +1179,23 @@ describe("DatabaseChooser after a lock (003 US6, contracts/ui-databases.md §1, 
     expect(screen.getAllByText(/while an export was running/)).toHaveLength(1);
   });
 
+  it("lists a sentence for each of two databases of one name in different folders", async () => {
+    const twin = recent("Main collection", "/mnt/nas/family", "2026-09-20T10:00:00Z");
+    const locked = (databasePath: string) =>
+      ({ kind: "closed", databasePath, reason: "screenLocked" }) as const;
+    vi.mocked(databasesService.getChooserState).mockResolvedValue(
+      chooserState({
+        recent: [main, twin],
+        notices: [locked(main.path), locked(twin.path), locked(twin.path)],
+      }),
+    );
+    renderChooser(undefined, main.path);
+
+    await waitFor(() =>
+      expect(screen.getAllByText("HoploDex locked “Main collection”.")).toHaveLength(2),
+    );
+  });
+
   // 003 US6-1: the chooser shows the locked database selected, its passphrase prompt open.
   it("selects the locked database with its passphrase field focused", async () => {
     vi.mocked(databasesService.getChooserState).mockResolvedValue(

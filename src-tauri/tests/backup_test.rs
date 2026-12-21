@@ -592,11 +592,23 @@ fn the_upgrade_stamp_is_cleared_when_a_backup_is_restored() {
     assert_eq!(restored, None);
 }
 
-/// 003 FR-018: a quit while the keyring is asked during a restore over the
-/// open database finds nothing open, so the database isn't reopened after it.
+/// 003 FR-018: a quit or a shutdown while the keyring is asked during a restore
+/// over the open database finds nothing open, so the database isn't reopened
+/// after it.
 #[cfg(feature = "upgrade-test-steps")]
 #[test]
 fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database() {
+    the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::quit);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database() {
+    the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::will_shut_down);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_while_the_keyring_asks_during_a_restore(end: fn(&Session, &MachineSettings)) {
     let world = World::new();
     world.create();
     let id = world.database_id();
@@ -609,7 +621,7 @@ fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database()
     let (session, config) = (world.session.clone(), world._config.path().to_owned());
     let _scope =
         db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
-            lifecycle::quit(&session, &MachineSettings::load(&config).unwrap());
+            end(&session, &MachineSettings::load(&config).unwrap());
         });
 
     let err = backups_ops::restore_backup(
