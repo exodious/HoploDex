@@ -730,6 +730,26 @@ describe("033 US3 - The Layout Holds at Every Zoom", () => {
     expect(found).toEqual({});
   });
 
+  // 033 US3-1, FR-008 (#468): the tabs' own row stays within the bar.
+  it("keeps the top bar's tabs and buttons inside the bar", async () => {
+    await goTo("Collection");
+    const outside = await browser.execute(() => {
+      const bar = document.querySelector(".hd-topbar")!.getBoundingClientRect();
+      return [...document.querySelectorAll(".hd-topbar button, .hd-topbar .hd-segmented")]
+        .filter((el) => {
+          const box = el.getBoundingClientRect();
+          return (
+            box.top < bar.top ||
+            box.bottom > bar.bottom ||
+            box.left < bar.left ||
+            box.right > bar.right
+          );
+        })
+        .map((el) => el.textContent || el.getAttribute("aria-label"));
+    });
+    expect(outside).toEqual([]);
+  });
+
   // 033 US3-2, FR-009: the cap is still 100rem of the zoomed page.
   it("keeps the page's width cap at 100rem", async () => {
     const cap = await browser.execute(
