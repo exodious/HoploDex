@@ -72,7 +72,8 @@ their names and hosts from the collection as it is now
 is open and renders the collection's providers only while a database is, keyed
 by that open, so a close or switch drops all collection state; it also handles
 the unsaved-changes question, pending changes after a lock, Ctrl/⌘+L and idle
-activity.
+activity, which the chooser also reports while an upgrade waits for an answer
+or a backup folder.
 
 `features/databases/` holds the chooser, create dialog, database menu and its
 dialogs (settings, change passphrase, restore, the guide); its `plate/` is the
