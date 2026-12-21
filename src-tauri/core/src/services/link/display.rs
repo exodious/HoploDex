@@ -1,5 +1,6 @@
 //! How a listed change reads on a screen (042 Clarification 1): the record's
-//! name and, for a choice, what each copy holds in the field group, as text.
+//! name and, for a choice, what each copy holds in the field group or did, as
+//! text.
 //! Built from the readers restore's comparison uses (031), so the words agree
 //! with it. Nothing here is written anywhere.
 

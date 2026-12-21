@@ -58,6 +58,7 @@ Held in the session while the compare dialog is open: the scratch copy's path (d
 | `new`, `changed`, `deleted` | lists of `{ label, groups[], from }`; a photo or document is listed under its record |
 
 Labels are read from the local collection (research §8): for a deletion before the apply, otherwise after it.
+_Amended 2026-12-21: every label is read when the changes are compared, before the apply, from the local collection, or from the changes file for what this copy doesn't hold; a firearm's or accessory's ends with its serial number, and each record has one line ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
 
 ### Status (what the strip shows)
 
