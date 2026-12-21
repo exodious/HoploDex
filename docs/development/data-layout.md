@@ -43,8 +43,8 @@ hooks are compiled only with the Cargo feature `upgrade-test-steps`, which
 `dir` and until the scope is dropped, extra steps (`extra_steps`), failures
 forced at a named point (`fail_at`: before the backup, during the copy, at the
 stamp, before the rename, after step *n*, at the link check, before the commit),
-hooks that run at one (`at_point`) and a hook that runs before a saved
-passphrase is refreshed (`before_passphrase_refresh`). Two shared test steps exist so that
+hooks that run at one (`at_point`) and a hook that runs before a passphrase is
+saved or refreshed (`before_passphrase_refresh`). Two shared test steps exist so that
 every test program runs the same text: `testing::PHOTOS_REBUILD` (a rebuild of
 a table that others link to, changing a `CHECK` and recreating its indexes and
 triggers) and `testing::HISTORY_UID_FILL` (a rebuild that adds a required
