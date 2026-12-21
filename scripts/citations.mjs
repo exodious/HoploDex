@@ -309,19 +309,19 @@ function journeys(specs, root) {
  */
 function exceptions(plan) {
   const text = plan.replace(
-    /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))|<!--[\s\S]*?(?:-->|(?![\s\S]))/gm,
+    /^[ \t]*(`{3,}|~{3,})[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))|<!--[\s\S]*?(?:-->|(?![\s\S]))/gm,
     "\n\n",
   );
   const section = /^## Test Levels.*$([\s\S]*?)(?=^##? |(?![\s\S]))/m.exec(text)?.[1] ?? "";
   const excused = new Set();
   for (const block of section.split(
-    /\n(?=[ \t]*\n|\*\*No E2E journey|#|[ \t]*(?:[-*+]|\d+[.)]) |[ \t]*\|)/,
+    /\n(?=[ \t]*\n|[ \t]*\*\*No E2E journey|#|[ \t]*(?:[-*+]|\d+[.)]) |[ \t]*\|)/,
   )) {
     const [, story, reason] =
       /^\*\*No E2E journey for US(\d+)\*\*:\s+([\s\S]*?\.)\s+Approved\s+by\s+the\s+maintainer\s+on\s+\d{4}-\d{2}-\d{2}\./.exec(
         block,
       ) ?? [];
-    if (story && !/^(?:(?:TBD|TODO)?\.)$|<[^<>]*>/.test(reason)) excused.add(story);
+    if (story && !/^(?:(?:TBD|TODO)?\.)$|<[^<>]*>/i.test(reason)) excused.add(story);
   }
   return excused;
 }

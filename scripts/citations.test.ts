@@ -256,6 +256,14 @@ describe("story coverage", () => {
     expect(uncovered(found, "040 US2")).toBe(false);
   });
 
+  it("does not let an exception borrow an indented next line's approval", () => {
+    const found = report({
+      [SPEC]: stories(1, 2),
+      [PLAN]: plan(`**No E2E journey for US1**: Nobody was asked.\n  ${exception(2)}`),
+    });
+    expect(uncovered(found, "040 US1")).toBe(true);
+  });
+
   const marker = "**No E2E journey for US1**:";
   const reason = "The real app can't show it.";
   it.each([
