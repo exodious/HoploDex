@@ -7,6 +7,7 @@
 
 use std::collections::HashSet;
 
+use rusqlite::types::{FromSql, ValueRef};
 use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::{Map, Value};
 
@@ -1384,15 +1385,14 @@ fn words(column: &str) -> &'static str {
 /// (`types.ts`'s `*_OPTIONS`; `Origin`, `AcquisitionType` and `Condition`
 /// carry the same labels). Every other string is shown as stored.
 pub(crate) fn enum_label(column: &str, text: &str) -> Option<String> {
-    let quoted = || Value::String(text.to_owned());
+    // The column's own parser, not a deserializer: `text` can come from another copy.
+    let stored = ValueRef::from(text);
     match column {
-        "origin" => serde_json::from_value::<Origin>(quoted()).ok().map(|v| v.label().to_owned()),
+        "origin" => Origin::column_result(stored).ok().map(|v| v.label().to_owned()),
         "acquisitionType" => {
-            serde_json::from_value::<AcquisitionType>(quoted()).ok().map(|v| v.label().to_owned())
+            AcquisitionType::column_result(stored).ok().map(|v| v.label().to_owned())
         }
-        "condition" => {
-            serde_json::from_value::<Condition>(quoted()).ok().map(|v| v.label().to_owned())
-        }
+        "condition" => Condition::column_result(stored).ok().map(|v| v.label().to_owned()),
         "status" => match text {
             "active" => Some("Active".to_owned()),
             "disposed" => Some("Disposed".to_owned()),
