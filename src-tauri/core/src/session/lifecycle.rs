@@ -966,15 +966,13 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     }
     // An exchange of changes is no reason to hold off the lock (042): a lock
     // stops it.
-    // Nor is the restore that stepped away to ask the keyring: its page is
-    // still up, with no database open (003 FR-034).
-    let away = session.is_away();
-    let running = !away
-        && session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
+    let running =
+        session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }
     // Which sends the page of a restore that stepped away to the chooser.
+    let away = session.is_away();
     session.note_lock(CloseReason::Idle);
     if away {
         return true;
