@@ -625,6 +625,11 @@ fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database()
 
     assert_eq!(err.code, "DATABASE_CLOSED");
     assert!(!world.session.is_open());
+    // The restored file is how this computer left it, for the chooser's
+    // "changed since" (003 FR-040).
+    let left = world.machine.recent_entry(&world.path()).unwrap().left_modified_at;
+    assert!(left.is_some());
+    assert_eq!(left, hoplodex_lib::services::machine_settings::modified_at(&world.path()));
 }
 
 // --- Failures, skips and progress -------------------------------------------

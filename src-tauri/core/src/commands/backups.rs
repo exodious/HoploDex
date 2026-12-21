@@ -28,7 +28,7 @@ pub mod ops {
     use crate::services::disk_space;
     use crate::services::file_swap;
     use crate::services::link;
-    use crate::services::machine_settings::MachineSettings;
+    use crate::services::machine_settings::{self, MachineSettings};
     use crate::services::passphrase::{Passphrase, new_passphrase_problem};
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step,
@@ -637,6 +637,9 @@ pub mod ops {
             );
             return Err(err);
         }
+        // Recorded now, since a lock may keep the database from being reopened
+        // and so closed; a reopen clears it (003 FR-040).
+        machine.set_left_modified(&path, machine_settings::modified_at(&path));
         backups::rotate(
             machine,
             &path,
