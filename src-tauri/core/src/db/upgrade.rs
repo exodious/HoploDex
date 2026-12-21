@@ -640,8 +640,8 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             self.with(|entry| entry.hooks.push((point, Arc::new(hook))))
         }
 
-        /// Runs `hook` each time a saved passphrase of a database in the
-        /// folder is about to be refreshed in the keyring, open or not.
+        /// Runs `hook` each time the passphrase of a database in the folder is
+        /// about to be saved or refreshed in the keyring, open or not.
         pub fn before_passphrase_refresh(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
             self.with(|entry| entry.passphrase_refresh = Some(Arc::new(hook)))
         }
@@ -672,7 +672,7 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             .unwrap_or_default()
     }
 
-    /// Called before the keyring call that refreshes the saved passphrase of
+    /// Called before the keyring call that saves or refreshes the passphrase of
     /// the database at `database_path`; runs its folder's hook outside the
     /// registry's lock.
     pub fn passphrase_refresh(database_path: &Path) {

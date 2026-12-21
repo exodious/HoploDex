@@ -303,6 +303,10 @@ pub mod ops {
             if let Unlock::Typed { passphrase, .. } = unlock
                 && (remember || saved_for.as_deref() == Some(opened))
             {
+                // Nothing more is typed, so the passphrase dialog, still up,
+                // no longer holds off the idle lock while the keyring asks.
+                let now = session.clock().now().timestamp();
+                session.idle().set_paused(IdlePauseReason::NativeDialog, false, now);
                 save_for(machine, path, opened, passphrase);
             }
         };
@@ -676,6 +680,8 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::passphrase_refresh(path);
         let saved = machine.keyring().save(database_id, passphrase).is_ok();
         machine.set_passphrase_saved(path, database_id, saved);
         saved
@@ -699,11 +705,7 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
-        is_saved(machine, path, database_id) && {
-            #[cfg(feature = "upgrade-test-steps")]
-            crate::db::upgrade::testing::passphrase_refresh(path);
-            save_for(machine, path, database_id, passphrase)
-        }
+        is_saved(machine, path, database_id) && save_for(machine, path, database_id, passphrase)
     }
 
     /// Whether this computer knows of backups of the database at `path`,

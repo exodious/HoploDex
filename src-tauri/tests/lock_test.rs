@@ -5,6 +5,8 @@
 //! OS's notices are the lifecycle calls `main.rs` makes for them, some from
 //! another thread while an operation runs, as they arrive in the app.
 
+#[cfg(feature = "mock-keyring")]
+use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
 use crate::{preview_support, support};
 
 use std::fs;
@@ -1929,6 +1931,33 @@ fn a_sleep_while_the_keyring_asks_after_an_open_locks_it() {
     assert_says_locked_at_once(opened, "open");
     assert!(!world.session.is_open(), "the database ends locked");
     assert!(!world.closed_file().2, "no longer marked open here");
+}
+
+/// 003 FR-018, FR-033: the passphrase dialog, still up while the keyring asks,
+/// no longer holds off the idle lock.
+#[cfg(feature = "mock-keyring")]
+#[test]
+fn the_idle_lock_runs_while_the_keyring_asks_after_a_typed_open() {
+    let world = Arc::new(World::new());
+    world.created_and_closed();
+    let idle = Arc::clone(&world);
+    let _scope = db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+        idle.minutes(30);
+        assert!(idle.tick(), "the idle lock is due");
+    });
+    let dialog = ScriptedDialog(Scripted::answering([Some((TEST_PASSPHRASE, None))]));
+
+    let opened = databases::open_database_typed(
+        &world.session,
+        &world.machine,
+        &dialog,
+        &world.path_text(),
+        true,
+        false,
+    );
+
+    assert_says_locked_at_once(opened, "open");
+    assert!(!world.session.is_open(), "the database ends locked");
 }
 
 /// 003 FR-033: a database opened while the keyring still asks after an open is

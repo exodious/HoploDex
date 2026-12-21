@@ -76,7 +76,8 @@ attachment storage, secure delete,
   busy, while `ask`'s step tries what was typed, and shows a `Retry` under its
   field. `native::Controller` is what every OS's dialog shows, from `checks`
   (the rules as typed) and `strength` (the `zxcvbn` crate's estimate, which
-  replaced the page's strength worker); the idle lock waits while one is up),
+  replaced the page's strength worker); the idle lock waits while one is up,
+  except while the keyring is asked to save the passphrase after an open),
 - `machine_settings` (`machine.json`, which also keeps the troubleshooting log's
   saved choice and that its notice was queued: 013 data-model.md, the page's
   color mode, layout and slideshow options, `appearance`, since the incognito
