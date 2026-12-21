@@ -80,20 +80,23 @@ stages the open form's unsaved input and writes it as pending changes on a lock;
 `open_database` fails with `UPGRADE_NEEDED` and leaves the keyed, unwritten
 database in `Session`'s `awaiting_upgrade` slot (separate from `OpenDatabase`,
 so no collection command reaches it; one slot, dropped by any open, create or
-restore, a quit, sleep, screen lock or shutdown), `upgrade_database` takes the
-backup before the upgrade, runs `db::upgrade::upgrade` and installs the
-database, and `cancel_upgrade` drops the slot or stops that backup.
+restore, a quit, sleep, wake, screen lock or shutdown),
+`upgrade_database` takes the backup before the upgrade, runs
+`db::upgrade::upgrade` and installs the database, and `cancel_upgrade` drops the
+slot or stops that backup. A sleep or wake stops a running upgrade: its backup
+ends, and past the backup the upgrade finishes and the database stays closed.
 
 `Session` also counts the "Lock now"s, screen locks and sleeps that have come
 (`lock_generation`, raised by `lock_database`, `screen_locked`, `will_sleep` and
 `finish_on_wake` even with nothing open). An open, create or restore reads it
-before it derives a key, and once it has installed the database
+before it derives a key (an upgrade, as it takes the waiting database), and once
+it has installed the database
 `lifecycle::honor_locks` locks it if one came that this computer's lock settings
 (043: `machine.json`, read by `lifecycle::prepare` into the `OpenDatabase`) say
 would have locked it, so a lock that found nothing yet to lock isn't lost (code
 scanning alerts 98, 99). A sleep always locks; the idle time and the screen lock
 are the computer's, the same for every database.
-An open saves or refreshes the passphrase before that, as on success.
+An open or upgrade saves or refreshes the passphrase before that, as on success.
 
 `session/grants.rs` holds what the user handed the app outside the page, each
 under the session it arrived in: the paths of files dropped onto the main window

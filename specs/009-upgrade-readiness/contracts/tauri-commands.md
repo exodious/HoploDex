@@ -66,6 +66,9 @@ identifiers are in no IPC type (FR-003).
 - **Remembering the passphrase.** `rememberPassphrase` (and the refresh of a
   saved passphrase that failed, 003 FR-018) takes effect when the upgrade
   succeeds, not at this refusal.
+  _Amended 2026-12-20: it also takes effect when a lock that came too late to
+  stop the upgrade closes the upgraded database as soon as it is installed,
+  though `upgrade_database` then returns `OPERATION_STOPPED`._
 - **Any database already waiting is dropped first**, as an open switches
   away from an open database.
 
@@ -166,6 +169,10 @@ _Amended 2026-11-21: **Input**: `{ awaitingId: number; backupFolderToken?: strin
     finishes, `OPERATION_STOPPED` is returned after this computer's open marker
     is cleared, so the database is upgraded, closed, and not shown as open
     here (003 FR-032, FR-040)._
+  - _Amended 2026-12-20: a wake after an unnoticed sleep does here what an
+    announced sleep does. A sleep or wake after the upgrade's last check also
+    ends in `OPERATION_STOPPED`, with the database upgraded and closed
+    (research.md §5)._
 
 ### `cancel_upgrade` (FR-010, FR-016)
 

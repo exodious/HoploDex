@@ -14,6 +14,8 @@ scripts/dev-container.sh bash -c 'npm run build && npm run test:e2e -- --spec e2
 scripts/dev-container.sh bash -c 'npm run build && npm run screenshots'
 ```
 
+_Amended 2026-12-20: the `mock-keyring` filter above is no longer complete; the current one is in [test isolation](../../docs/development/test-isolation.md)._
+
 `cargo test --features test-kdf` runs the `integration` program and, as a
 program of its own, `release_upgrade_test` (it keys with the pinned KDF, which
 a `test-kdf` build can choose only for a whole process; `Cargo.toml`'s
