@@ -1000,6 +1000,50 @@ fn users_of_a_deleted_location_are_named_from_every_waiting_file() {
 }
 
 #[test]
+fn a_deleted_location_does_not_name_records_that_already_used_it() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shed = a
+        .session
+        .write(a.id(), |conn| {
+            let input = StorageLocationInput { name: "Shed".into(), notes: None };
+            locations::create_storage_location(conn, &input).map(|made| made.id)
+        })
+        .unwrap();
+    let edited = a.add("Anvil", "OLD-USE-1");
+    let documented = a.add("Anvil", "OLD-USE-2");
+    a.session
+        .write(a.id(), |conn| {
+            let records = [RecordRef::Firearm(edited), RecordRef::Firearm(documented)];
+            locations::move_to_storage_location(conn, &records, Some(shed)).map(drop)
+        })
+        .unwrap();
+    converge(&[&a, &b]);
+    a.session
+        .write(a.id(), |conn| {
+            firearms::delete_firearm(conn, edited, true)?;
+            firearms::delete_firearm(conn, documented, true)?;
+            locations::delete_storage_location(conn, shed, None).map(drop)
+        })
+        .unwrap();
+    b.session
+        .write(b.id(), |conn| {
+            let mut input = firearms::get_firearm(conn, edited).map(|f| FirearmInput::from(&f))?;
+            input.notes = Some("still here".into());
+            firearms::update_firearm(conn, edited, &input, false).map(drop)
+        })
+        .unwrap();
+    add_document(&b, documented);
+
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+
+    let row = rows.iter().find(|r| r.kind == "location").unwrap();
+    assert_eq!(row.theirs.as_deref(), Some("In the collection"));
+}
+
+#[test]
 fn a_main_photo_added_in_an_earlier_waiting_file_is_named() {
     let folder = Folder::new();
     let (a, b) = pair(&folder);

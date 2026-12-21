@@ -399,9 +399,18 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             }
         }
         for x in &items {
-            for (kind, uid, _) in brought(&*sources(x.source)?, &items, x)? {
+            let user = (x.kind.clone(), x.uid.clone());
+            let word = words.get(&user);
+            for (kind, uid, group) in brought(&*sources(x.source)?, &items, x)? {
+                if x.act == Act::Add
+                    && !word.is_some_and(|w| {
+                        matches!(w.presence, Some((true, _))) || w.groups.contains_key(&group)
+                    })
+                {
+                    continue;
+                }
                 let found: &mut BTreeMap<_, _> = users.entry((kind, uid)).or_default();
-                found.entry((x.kind.clone(), x.uid.clone())).or_insert(x.source);
+                found.entry(user.clone()).or_insert(x.source);
             }
         }
     }
