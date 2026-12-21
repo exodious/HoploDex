@@ -1941,10 +1941,11 @@ fn the_idle_lock_runs_while_the_keyring_asks_after_a_typed_open() {
     let world = Arc::new(World::new());
     world.created_and_closed();
     let idle = Arc::clone(&world);
-    let _scope = db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
-        idle.minutes(30);
-        assert!(idle.tick(), "the idle lock is due");
-    });
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            idle.minutes(30);
+            assert!(idle.tick(), "the idle lock is due");
+        });
     let dialog = ScriptedDialog(Scripted::answering([Some((TEST_PASSPHRASE, None))]));
 
     let opened = databases::open_database_typed(
