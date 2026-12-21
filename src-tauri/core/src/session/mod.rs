@@ -1521,6 +1521,11 @@ impl SessionInner {
             let Some(away) = away.as_mut().filter(|away| away.left.is_none()) else {
                 return;
             };
+            // Only the session the restore stepped away from: a shutdown has
+            // ended it, or another database is open now, and neither is left.
+            if self.current_id() != away.id {
+                return;
+            }
             away.left = Some(reason);
             (
                 away.id,

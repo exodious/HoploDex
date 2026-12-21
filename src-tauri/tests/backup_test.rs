@@ -31,7 +31,7 @@ use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::machine_settings::{MachineSettings, UnfinishedBackup};
 use hoplodex_lib::services::sandbox::{Need, Reach};
 use hoplodex_lib::session::scoped::Target;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use serde_json::{Value, json};
 use support::{ManualClock, TestEvents, passphrase, peek, test_session_at};
 use tempfile::TempDir;
@@ -607,8 +607,25 @@ fn a_shutdown_while_the_keyring_asks_during_a_restore_does_not_reopen_the_databa
     the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::will_shut_down);
 }
 
+/// 003 FR-033: a lock that comes after a shutdown has ended the session a
+/// restore stepped away from does not send the page to the chooser again.
 #[cfg(feature = "upgrade-test-steps")]
-fn the_app_ends_while_the_keyring_asks_during_a_restore(end: fn(&Session, &MachineSettings)) {
+#[test]
+fn a_lock_after_a_shutdown_during_a_restore_does_not_leave_for_the_chooser_again() {
+    let (world, ended) =
+        the_app_ends_while_the_keyring_asks_during_a_restore(|session, machine| {
+            lifecycle::will_shut_down(session, machine);
+            lifecycle::will_sleep(session, machine);
+        });
+    let told = world.events.payloads("session:closed");
+    assert_eq!(told.iter().filter(|p| p["sessionId"] == json!(ended)).count(), 1);
+    assert!(notices(&world.events).is_empty(), "{:?}", notices(&world.events));
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_while_the_keyring_asks_during_a_restore(
+    end: fn(&Session, &MachineSettings),
+) -> (World, SessionId) {
     let world = World::new();
     world.create();
     let id = world.database_id();
@@ -617,6 +634,7 @@ fn the_app_ends_while_the_keyring_asks_during_a_restore(end: fn(&Session, &Machi
     let backup = world.backups_in(&world.default_folder(), &id).remove(0);
     world.machine.set_passphrase_saved(&world.path(), &id, true);
     world.open();
+    let ended = world.session.current_id();
     world.clock.advance(jiff::SignedDuration::from_hours(1));
     let (session, config) = (world.session.clone(), world._config.path().to_owned());
     let _scope =
@@ -642,6 +660,7 @@ fn the_app_ends_while_the_keyring_asks_during_a_restore(end: fn(&Session, &Machi
     let left = world.machine.recent_entry(&world.path()).unwrap().left_modified_at;
     assert!(left.is_some());
     assert_eq!(left, hoplodex_lib::services::machine_settings::modified_at(&world.path()));
+    (world, ended)
 }
 
 /// 003 FR-037: a sleep that comes once a restore is replacing the file locks,
