@@ -104,7 +104,7 @@ pub fn open_then(
     // derived: a sleep, screen lock or shutdown during the derivation raises
     // it, and the database is not put in the slot (009 research.md §4).
     let generation = session.drop_awaiting_upgrade();
-    // Likewise a "Lock now", screen lock or sleep, which the database is
+    // Likewise any lock, the idle lock included, which the database is
     // locked for once installed (code scanning alert
     // plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open).
     let locks = session.lock_generation();

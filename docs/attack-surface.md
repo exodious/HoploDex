@@ -729,7 +729,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and does a failure to subclass tao's window only log?
     The hidden `HoploDexSystemMessages` window takes power,
     session and end-session messages from any process of the user: can any of them do more than lock or end the app?
-  - Is a "Lock now", screen lock or sleep that comes while a database is opened,
+  - Is a "Lock now", screen lock, sleep or idle lock that comes while a database is opened,
     created, restored or upgraded still honored once it is installed (`Session::lock_generation`, `lifecycle::honor_locks`;
     code scanning alerts 98, 99)?
     Can a keyring that prompts after an open, upgrade or restore hold that lock off:
