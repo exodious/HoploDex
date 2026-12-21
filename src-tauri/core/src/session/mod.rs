@@ -283,8 +283,8 @@ impl std::ops::Deref for Session {
 pub struct AwaitingGeneration(u64);
 
 /// How many "Lock now"s, screen locks and sleeps have come in this run, read
-/// as an open, create or restore begins: what it installs is locked if one of
-/// them came meanwhile (code scanning alerts
+/// as an open, create, restore or upgrade begins: what it installs is locked if
+/// one of them came meanwhile (code scanning alerts
 /// plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open and
 /// plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
@@ -1305,8 +1305,8 @@ impl SessionInner {
 
     /// Drops the waiting database, if there is one: its connection closes, the
     /// file's lock is released and the key cleared, and nothing was written.
-    /// Called when any open, create or restore begins, at quit, sleep, screen
-    /// lock and shutdown (009 research.md §4). Raises the slot's generation,
+    /// Called when any open, create or restore begins, at quit, sleep, wake,
+    /// screen lock and shutdown (009 research.md §4). Raises the slot's generation,
     /// and returns the new one: what an open that begins here passes to
     /// [`wait_for_upgrade`](Self::wait_for_upgrade).
     pub fn drop_awaiting_upgrade(&self) -> AwaitingGeneration {
@@ -1421,7 +1421,8 @@ impl SessionInner {
     }
 
     /// The locks that have come so far: what an open, create or restore reads
-    /// before it derives a key, to pass to [`lock_due_since`](Self::lock_due_since).
+    /// before it derives a key, and an upgrade as it starts, to pass to
+    /// [`lock_due_since`](Self::lock_due_since).
     pub fn lock_generation(&self) -> LockGeneration {
         *self.locks_seen.lock().expect("session mutex poisoned")
     }

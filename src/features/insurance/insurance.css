@@ -9,6 +9,7 @@
   margin-bottom: var(--space-4);
   padding-bottom: var(--space-2);
   border-bottom: 1px solid var(--ink);
+  color: var(--head-ink);
   font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: 700;
@@ -118,6 +119,7 @@
 }
 
 .hd-policy__name {
+  color: var(--head-ink);
   font-family: var(--font-display);
   font-size: 1.75rem;
   font-weight: 700;
@@ -180,7 +182,8 @@
 }
 
 /* 026 FR-011: the folded list's warning line wraps in a narrow card. */
-.hd-policy__over .hd-badge {
+.hd-policy__over .hd-badge,
+.hd-mini-table__status .hd-badge {
   height: auto;
   min-height: 22px;
   padding-block: 2px;
@@ -277,41 +280,142 @@
   );
 }
 
+/* The cells' side padding reaches into the card's, so their text stays in line
+   with the rest of the card and takes no width from a long record. */
 .hd-mini-table {
-  width: 100%;
+  width: calc(100% + 2 * var(--space-4));
+  margin-inline: calc(-1 * var(--space-4));
   border-collapse: collapse;
   font-size: var(--text-sm);
 }
 
+/* 039 FR-001: the header as the Collection table's. */
 .hd-mini-table th {
-  padding: 4px 0;
+  padding: 6px var(--space-4);
+  border-bottom: 2px solid var(--trim);
+  background: var(--head);
   font-size: 0.6875rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   text-align: left;
-  color: var(--ink-2);
+  color: var(--head-ink);
 }
 
 .hd-mini-table td {
-  padding: 7px 0;
+  padding: 7px var(--space-4);
   border-top: 1px solid var(--rule);
   vertical-align: middle;
 }
 
-.hd-mini-table td + td,
-.hd-mini-table th + th {
-  padding-left: var(--space-3);
-}
-
 .hd-mini-table__serial {
   display: block;
+  overflow-wrap: anywhere;
   font-size: 0.75rem;
   color: var(--ink-2);
 }
 
+/* A name, serial or number with no space to break at wraps inside its card
+   (033 FR-008). Amounts aren't named here: they are never broken. */
+.hd-mini-table .hd-link,
+.hd-linklist .hd-link,
+.hd-linklist__serial,
+.hd-linklist__note,
+.hd-policy__meta,
+.hd-policy__note,
+.hd-policy__alert {
+  overflow-wrap: anywhere;
+}
+
 .hd-mini-table__status {
   text-align: right;
+}
+
+/* Four columns need just over 30rem with the longest amounts and the badge at
+   its widest: on a narrower card (two or three to a row, or a narrow page) the
+   status goes under the record's name (033 FR-008). */
+.hd-policy__block {
+  container-type: inline-size;
+}
+
+/* The status badge wraps only past this width: a short one isn't broken over
+   two lines to give a long name more room. */
+.hd-mini-table__status .hd-badge {
+  width: max-content;
+  max-width: 7.5rem;
+}
+
+@container (width < 30.5rem) {
+  .hd-mini-table--scheduled {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+  }
+
+  .hd-mini-table--scheduled :is(thead, tbody, tr) {
+    display: grid;
+    grid-column: 1 / -1;
+    grid-template-columns: subgrid;
+  }
+
+  .hd-mini-table--scheduled tbody .hd-table__num {
+    display: flex;
+    grid-row: 1 / span 2;
+    justify-content: flex-end;
+    align-items: center;
+  }
+
+  .hd-mini-table--scheduled td:nth-child(2) {
+    grid-column: 2;
+  }
+
+  .hd-mini-table--scheduled td:nth-child(3) {
+    grid-column: 3;
+  }
+
+  .hd-mini-table--scheduled .hd-mini-table__status {
+    grid-area: 2 / 1;
+    margin-top: -6px;
+    border-top: 0;
+    text-align: left;
+  }
+
+  .hd-mini-table--scheduled .hd-mini-table__status .hd-badge {
+    max-width: 100%;
+  }
+
+  /* The status column has no heading to show. */
+  .hd-mini-table--scheduled th:last-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+@container (width < 21rem) {
+  .hd-mini-table--over,
+  .hd-mini-table--over :is(thead, tbody) {
+    display: block;
+  }
+
+  .hd-mini-table--over tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .hd-mini-table--over tr > :first-child {
+    grid-column: 1 / -1;
+  }
+
+  .hd-mini-table--over thead tr > :first-child {
+    border-bottom: 0;
+  }
+
+  .hd-mini-table--over tbody td + td {
+    margin-top: -6px;
+    border-top: 0;
+  }
 }
 
 /* ── Firearm link lists ──────────────────────────────────────────────── */
@@ -330,13 +434,16 @@
 
 .hd-linklist:not(.hd-linklist--inline) li {
   display: flex;
+  /* A long serial and amount don't fit beside the name in the narrowest page. */
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: var(--space-3);
+  gap: 0 var(--space-3);
   padding: 7px 0;
   border-bottom: 1px solid var(--rule);
 }
 
 .hd-linklist__title {
+  color: var(--head-ink);
   font-size: var(--text-md);
   font-weight: 700;
 }
@@ -386,4 +493,18 @@
   display: flex;
   gap: var(--space-2);
   align-items: flex-start;
+}
+
+/* The wider padding pushes the schedule table out of its card at 200% zoom. */
+@media (max-width: 56.25em) {
+  .hd-mini-table th,
+  .hd-mini-table td {
+    padding-left: var(--space-2);
+    padding-right: var(--space-2);
+  }
+
+  .hd-mini-table {
+    width: calc(100% + 2 * var(--space-2));
+    margin-inline: calc(-1 * var(--space-2));
+  }
 }

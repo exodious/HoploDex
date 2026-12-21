@@ -28,6 +28,8 @@ non-destructive `ConfirmDialog`:
   is closed untouched.
 - **A sleep or screen lock** (`system:clear-passphrase-fields`) closes the
   question as Cancel, since the backend has dropped the waiting database.
+  _Amended 2026-12-20: a wake after an unnoticed sleep dismisses a waiting
+  upgrade question too, with the same event._
   _Amended 2026-12-20: so does this computer's idle time without input, with
   the same event, for this dialog and the folder dialog (§3). An Upgrade or a
   folder choice that arrives just after closes quietly._

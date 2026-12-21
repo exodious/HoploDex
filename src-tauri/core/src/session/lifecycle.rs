@@ -160,10 +160,10 @@ pub fn open_then(
     }
 }
 
-/// Locks the database an open, create or restore has just installed as the
-/// session `installed`, if a lock came since `since` that would have locked
-/// it had it been open then ([`Session::lock_due_since`]), as that lock would
-/// have: a sleep as an immediate close, any other as a normal one. This
+/// Locks the database an open, create, restore or upgrade has just installed
+/// as the session `installed`, if a lock came since `since` that would have
+/// locked it had it been open then ([`Session::lock_due_since`]), as that lock
+/// would have: a sleep as an immediate close, any other as a normal one. This
 /// computer's lock settings decide (043 FR-008). A database no longer open when this returns ends the command with
 /// `DATABASE_CLOSED`, so the page never shows a session that is gone; the
 /// chooser has the lock's notice. Called with no operation of the caller's
@@ -838,7 +838,8 @@ fn stopped_notice(path: &Path, stopped: &StoppedOperation) -> ChooserNotice {
 /// Finishes, on waking, whatever an immediate close did not get to before
 /// the computer slept: steps 1 to 3 before any command is accepted, then
 /// the rest (003 FR-037). A sleep the OS gave no usable notice of is only
-/// noticed now, and locks now (003 research.md §14, 043 FR-005).
+/// noticed now, and does now what [`will_sleep`] does (003 research.md §14,
+/// 043 FR-005).
 pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     log::debug!("the computer woke");
     session.note_lock(CloseReason::Sleep);
@@ -847,11 +848,19 @@ pub fn finish_on_wake(session: &Session, machine: &MachineSettings) {
     session.prompts().dismiss_all();
     session.drop_backup_check();
     session.close_restore_sources("sleep");
+    // As `will_sleep`: a waiting upgrade question goes. Dropped before the
+    // running operation is read below, so an upgrade chosen first is by then
+    // registered, and stopped.
+    session.events().emit("system:clear-passphrase-fields", json!({}));
+    session.drop_awaiting_upgrade();
     complete_immediate(session, machine);
     session.wait_closed(IMMEDIATE_WAIT);
+    // Read before whether a database is open: an upgrade that ends between the
+    // two has installed one.
+    let upgrading = session.operations().running_kind() == Some(OperationKind::Upgrade);
     // The lock at sleep can't be turned off (043 FR-005). Without asking the
     // session, which would wait for an export (037 FR-013).
-    if session.idle().settings().is_some() && session.current_id() != SessionId::NONE {
+    if upgrading || session.idle().settings().is_some() && session.current_id() != SessionId::NONE {
         close_immediate(session, machine, CloseReason::Sleep);
     } else {
         session.operations().stop_with_session();

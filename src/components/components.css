@@ -1143,6 +1143,14 @@
   box-shadow: var(--shadow-float);
   pointer-events: auto;
   animation: hd-toast-in 200ms var(--ease-out);
+  /* A record's name with no space to break at wraps (033 FR-008). */
+  overflow-wrap: anywhere;
+}
+
+/* The wrapping text takes the squeeze, not the icon or the close button. */
+.hd-toast > svg,
+.hd-toast__close {
+  flex: none;
 }
 
 .hd-toast--warning svg:first-child,

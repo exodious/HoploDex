@@ -346,12 +346,6 @@ pub mod ops {
         }
     }
 
-    /// The open database's id, as the session has it: what a passphrase is
-    /// saved under, never an id a recent entry the page can move carries.
-    fn open_database_id(session: &Session) -> Option<String> {
-        session.inspect(session.current_id(), |open| Ok(open.database_id.clone())).ok()
-    }
-
     /// The quoted name a dialog calls the database at `path` by.
     pub(crate) fn quoted_name(path: &Path) -> String {
         format!("\u{201C}{}\u{201D}", display_name(&crate::session::database_name(path)))
@@ -632,18 +626,15 @@ pub mod ops {
         awaiting_id: u64,
         backup_folder: Option<&Path>,
     ) -> Result<DatabaseStatus, CommandError> {
-        let upgraded = crate::session::upgrade::upgrade_database(
+        crate::session::upgrade::upgrade_database(
             session,
             machine,
             awaiting_id,
             backup_folder,
+            |path, id, passphrase| {
+                save_for(machine, path, id, passphrase);
+            },
         )?;
-        if let Some(passphrase) = &upgraded.save_passphrase
-            && let Some(path) = session.open_path()
-            && let Some(id) = open_database_id(session)
-        {
-            save_for(machine, &path, &id, passphrase);
-        }
         database_status(session, machine)
     }
 

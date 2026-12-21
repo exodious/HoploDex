@@ -1802,14 +1802,16 @@ fn quitting_drops_the_waiting_database() {
     world.assert_dropped(id);
 }
 
-/// 009 research.md §4: sleep, screen lock and shutdown drop it (the first two
-/// with `system:clear-passphrase-fields`, which closes the question in the
-/// chooser as Cancel), whatever the lock settings.
+/// 009 research.md §4: sleep, screen lock and shutdown drop it, as does a wake
+/// from a sleep that was not announced (003 FR-037, 043 FR-005). All but
+/// shutdown send `system:clear-passphrase-fields`, which closes the question in
+/// the chooser as Cancel, whatever the lock settings.
 #[test]
 fn sleep_screen_lock_and_shutdown_drop_the_waiting_database() {
     type Event = fn(&Session, &MachineSettings);
-    let events: [(&str, Event, bool); 3] = [
+    let events: [(&str, Event, bool); 4] = [
         ("sleep", lifecycle::will_sleep, true),
+        ("wake", lifecycle::finish_on_wake, true),
         ("screen lock", lifecycle::screen_locked, true),
         ("shutdown", lifecycle::will_shut_down, false),
     ];
@@ -2082,8 +2084,9 @@ fn a_failure_in_the_second_of_two_steps_leaves_neither() {
 type SystemEvent = fn(&Session, &MachineSettings);
 
 /// The events that drop a waiting database (009 research.md §4).
-const DROPPING_EVENTS: [(&str, SystemEvent); 3] = [
+const DROPPING_EVENTS: [(&str, SystemEvent); 4] = [
     ("sleep", lifecycle::will_sleep),
+    ("wake", lifecycle::finish_on_wake),
     ("screen lock", lifecycle::screen_locked),
     ("shutdown", lifecycle::will_shut_down),
 ];
@@ -2312,6 +2315,92 @@ fn a_screen_lock_between_the_check_and_the_install_still_locks_the_database() {
             assert!(world.session.is_open(), "{label}");
         }
     }
+}
+
+/// The upgrade finished and the database was left closed: `OPERATION_STOPPED`
+/// for the upgrade, nothing open or held, no open marker, the backup complete.
+fn assert_upgraded_and_closed(world: &World, id: u64, stopped: CommandError, label: &str) {
+    assert_eq!(stopped.code, "OPERATION_STOPPED", "{label}: {stopped:?}");
+    assert_eq!(details(&stopped)["operation"], json!("upgrade"), "{label}");
+    assert!(!world.session.is_open(), "{label}: the database stays closed");
+    assert!(!is_held(&world.path()), "{label}: the connection is dropped");
+    let closed = world.closed();
+    assert_eq!(
+        applied_steps(&closed).last().map(String::as_str),
+        Some("9001_test_a"),
+        "{label}: the upgrade finished"
+    );
+    assert_eq!(marker_of(&closed), None, "{label}: no computer has it open");
+    assert_eq!(before_backups(&world.default_folder()).len(), 1, "{label}");
+    assert!(no_partials(&world.default_folder()), "{label}");
+    assert_eq!(world.upgrade(id, None).unwrap_err().code, "DATABASE_CLOSED", "{label}");
+}
+
+/// 003 FR-037, 043 FR-005: a sleep that comes after the upgrade's last check
+/// and before the database is installed, announced or only noticed at the wake,
+/// leaves it upgraded and closed.
+#[test]
+fn a_sleep_between_the_check_and_the_install_leaves_the_database_closed() {
+    let events: [(&str, SystemEvent); 2] =
+        [("sleep", lifecycle::will_sleep), ("wake", lifecycle::finish_on_wake)];
+    for (name, event) in events {
+        let world = World::new();
+        world.older_database(Older::default());
+        let (session, machine) = (world.session.clone(), world.machine.clone());
+        let _scope = world
+            .steps(&[STEP_A])
+            .at_point(Point::BeforeInstall, move |_| event(&session, &machine));
+        let id = world.waiting();
+
+        let stopped = world.upgrade(id, None).expect_err(name);
+
+        assert_upgraded_and_closed(&world, id, stopped, name);
+    }
+}
+
+/// 003 FR-037, 043 FR-005, 043 US1-2: a wake from a sleep that was not
+/// announced does to an upgrade what the announced sleep does: the backup is
+/// stopped, and an upgrade under way finishes and leaves the database closed.
+#[test]
+fn a_wake_during_the_upgrade_leaves_the_database_closed() {
+    let (world, id, before, _scope) = waiting_big();
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    world.at_progress(
+        |p| p["phase"] == "backingUp" && p["processed"].as_u64().unwrap() > 0,
+        move || lifecycle::finish_on_wake(&session, &machine),
+    );
+    let stopped = world.upgrade(id, None).expect_err("a wake during the backup");
+    assert_stopped(&world, id, &before, stopped);
+    drop(_scope);
+
+    let world = World::new();
+    world.older_database(Older::default());
+    let _scope = world.steps(&[STEP_A]);
+    let id = world.waiting();
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    world.at_progress(
+        |p| p["phase"] == "upgrading",
+        move || lifecycle::finish_on_wake(&session, &machine),
+    );
+    let stopped = world.upgrade(id, None).expect_err("a wake during the upgrade");
+    assert_upgraded_and_closed(&world, id, stopped, "a wake during the upgrade");
+}
+
+/// 003 FR-037, 043 FR-005: a wake noticed once the upgraded database is open
+/// locks it.
+#[test]
+fn a_wake_after_the_upgrade_locks_the_database() {
+    let world = World::new();
+    world.older_database(Older::default());
+    let _scope = world.steps(&[STEP_A]);
+    let id = world.waiting();
+    world.upgrade(id, None).unwrap();
+    assert!(world.session.is_open());
+
+    lifecycle::finish_on_wake(&world.session, &world.machine);
+
+    assert!(!world.session.is_open());
+    assert!(!is_held(&world.path()));
 }
 
 /// Caps the database at the pages it has, so a step that adds rows runs out of

@@ -460,6 +460,8 @@ sleep stops it (FR-037).
 
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `session:closing` and `session:closed` carry `sessionId`, and `import_collection:progress` carries `phase`._
 
+_Amended 2026-12-20: `system:clear-passphrase-fields` is also sent at every wake, so a sleep HoploDex was not told of clears the fields too._
+
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also emitted when an unanswered upgrade question is dismissed after the idle time (009 FR-010)._
 
 ---
