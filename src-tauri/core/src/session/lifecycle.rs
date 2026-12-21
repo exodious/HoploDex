@@ -184,7 +184,9 @@ pub(crate) fn honor_locks(
         log::debug!("a lock came while the database was opened: {reason:?}");
         // With nothing open, a close still under way is waited for.
         let current = session.current_id();
-        if current == installed || current == SessionId::NONE {
+        if current == SessionId::NONE {
+            session.wait_closed(IMMEDIATE_WAIT);
+        } else if current == installed {
             if reason == CloseReason::Sleep {
                 close_immediate(session, machine, reason);
             } else {

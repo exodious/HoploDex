@@ -23,7 +23,7 @@ use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{
     BackupFailureReason, BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput,
-    CloseOutcome, CloseReason, ExistingBackupsChoice, NoteKind,
+    CloseOutcome, CloseReason, ExistingBackupsChoice, NoteKind, OperationKind,
 };
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -656,6 +656,33 @@ fn an_idle_lock_while_the_keyring_asks_after_an_open_is_reported_as_a_lock() {
     assert_eq!(err.code, "DATABASE_CLOSED");
     assert!(err.message.contains("locked it at once"), "{err:?}");
     assert!(!world.session.is_open());
+}
+
+/// 003 FR-033, FR-037: a keyring that answers after a sleep has locked the
+/// opened database leaves alone what was started since, such as an upgrade.
+#[test]
+fn a_late_keyring_answer_after_a_sleep_does_not_stop_a_later_operation() {
+    let world = World::new();
+    world.create();
+    world.close();
+    let mut later = None;
+
+    let err = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| {
+            lifecycle::will_sleep(&world.session, &world.machine);
+            later = Some(world.session.operations().begin(OperationKind::Upgrade, None).unwrap());
+        },
+    )
+    .unwrap_err();
+
+    assert!(err.message.contains("locked it at once"), "{err:?}");
+    assert!(later.is_some());
+    assert!(!world.session.operations().is_canceled());
 }
 
 /// 003 FR-028 (#240): a database opened again from the chooser, while the
