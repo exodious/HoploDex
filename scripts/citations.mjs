@@ -14,6 +14,10 @@
 // `describe()` titles name a story by its spec's own heading (docs/development/e2e.md,
 // "E2E files").
 //
+// Across the whole tree it also checks that every user story in spec 040 and
+// later has an E2E journey or an approved exception in its plan.md (#462;
+// docs/development/citations-and-attack-surface.md).
+//
 // `node scripts/citations.mjs [file …]` lists what's wrong, in every checked
 // file or in the ones named; `scripts/citations.test.ts` runs it in Vitest.
 
@@ -46,6 +50,17 @@ const PROSE = String.raw`\bUser Stor(?:y|ies) \d+|\bScenarios? \d+|\bspec(?:'s)?
 /** What may join a citation to the one before it, which then names the spec. */
 const JOINER = /^(?:,? (?:and|or|to) |, |,? and |,? or | ?[/–-] ?| |'s |: )$/;
 
+const STORY_HEADING = /^### User Story (\d+) - (.+?)(?: \(Priority: P\d+\))?\s*$/;
+
+/** A top-level `describe()` and its title. */
+const TOP_DESCRIBE = /^describe\(\s*(["'`])(.*?)\1/gm;
+
+/** A title naming a story: spec, story number, heading. */
+const STORY_TITLE = /^(\d{3}) US(\d+) - (.+?)(?: \(was [\w-]+\))?$/;
+
+/** The first spec whose every user story needs a journey or an exception (#462). */
+const COVERAGE_FROM = "040";
+
 /** Every spec under `specs/`: its number, folder, documents and what they define. */
 export function loadSpecs(root = ROOT) {
   const specs = new Map();
@@ -67,7 +82,7 @@ export function loadSpecs(root = ROOT) {
     const stories = new Map();
     const lines = spec.split("\n");
     for (let i = 0; i < lines.length; i++) {
-      const heading = /^### User Story (\d+) - (.+?)(?: \(Priority: P\d+\))?\s*$/.exec(lines[i]);
+      const heading = STORY_HEADING.exec(lines[i]);
       if (!heading) continue;
       const scenarios = new Set();
       for (let j = i + 1; j < lines.length && !/^#{1,3} /.test(lines[j]); j++) {
@@ -232,12 +247,12 @@ export function checkText(text, specs) {
 export function checkE2eDescribes(text, specs) {
   const problems = [];
   let stories = 0;
-  const titles = [...text.matchAll(/^describe\(\s*(["'`])(.*?)\1/gm)];
+  const titles = [...text.matchAll(TOP_DESCRIBE)];
   for (const match of titles) {
     const title = match[2];
     const line = text.slice(0, match.index).split("\n").length;
     if (/^Issue #\d+ - \S/.test(title)) continue;
-    const story = /^(\d{3}) US(\d+) - (.+?)(?: \(was [\w-]+\))?$/.exec(title);
+    const story = STORY_TITLE.exec(title);
     const found = story && specs.get(story[1])?.stories.get(story[2]);
     if (!story) {
       problems.push({
@@ -261,6 +276,101 @@ export function checkE2eDescribes(text, specs) {
     problems.push({ line: 1, token: "", message: "no describe() names a story" });
   }
   return problems;
+}
+
+/** The stories, as `040 US1`, that have a journey in `e2e/specs/`, read from disk. */
+function journeys(specs, root) {
+  const dir = path.join(root, "e2e", "specs");
+  const found = new Set();
+  for (const name of fs.existsSync(dir) ? fs.readdirSync(dir) : []) {
+    if (!name.endsWith(".e2e.ts")) continue;
+    // Drops block comments, stepping over line comments and strings that hold `/*`.
+    const text = fs
+      .readFileSync(path.join(dir, name), "utf8")
+      .replace(
+        /(\/\/.*|"(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|\/\*[\s\S]*?\*\//g,
+        (_match, kept) => kept ?? "",
+      );
+    for (const [, , title] of text.matchAll(TOP_DESCRIBE)) {
+      const [, spec, story, heading] = STORY_TITLE.exec(title) ?? [];
+      if (spec && specs.get(spec)?.stories.get(story)?.title === heading) {
+        found.add(`${spec} US${story}`);
+      }
+    }
+  }
+  return found;
+}
+
+/**
+ * The story numbers a plan excuses from a journey: under "## Test Levels",
+ * outside code fences and HTML comments, each marker line with its own reason
+ * and dated approval before the next blank line, marker, heading, list item or
+ * table row.
+ */
+function exceptions(plan) {
+  const text = plan.replace(
+    /^[ \t]*(```|~~~)[\s\S]*?(?:^[ \t]*\1|(?![\s\S]))|<!--[\s\S]*?(?:-->|(?![\s\S]))/gm,
+    "\n\n",
+  );
+  const section = /^## Test Levels.*$([\s\S]*?)(?=^##? |(?![\s\S]))/m.exec(text)?.[1] ?? "";
+  const excused = new Set();
+  for (const block of section.split(
+    /\n(?=[ \t]*\n|\*\*No E2E journey|#|[ \t]*(?:[-*+]|\d+[.)]) |[ \t]*\|)/,
+  )) {
+    const [, story, reason] =
+      /^\*\*No E2E journey for US(\d+)\*\*:\s+([\s\S]*?\.)\s+Approved\s+by\s+the\s+maintainer\s+on\s+\d{4}-\d{2}-\d{2}\./.exec(
+        block,
+      ) ?? [];
+    if (story && !/^(?:(?:TBD|TODO)?\.)$|<[^<>]*>/.test(reason)) excused.add(story);
+  }
+  return excused;
+}
+
+/**
+ * From spec 040 on: each user story with neither a journey nor an exception,
+ * and what would hide one, a story heading not in the template's form or a
+ * spec number used twice (#462).
+ */
+function checkStoryCoverage(specs, root) {
+  const report = [];
+  const covered = journeys(specs, root);
+  const folders = new Map();
+  for (const dir of fs.readdirSync(path.join(root, "specs")).sort()) {
+    const number = /^(\d{3})-/.exec(dir)?.[1];
+    if (!number || number < COVERAGE_FROM) continue;
+    const file = `specs/${dir}/spec.md`;
+    if (folders.has(number)) {
+      report.push(
+        `${file}:1: specs/${folders.get(number)} and specs/${dir} share number ${number}`,
+      );
+    }
+    folders.set(number, dir);
+    if (!fs.existsSync(path.join(root, file))) continue;
+    fs.readFileSync(path.join(root, file), "utf8")
+      .split("\n")
+      .forEach((line, index) => {
+        if (/^#{2,4}\s+User Story\b/.test(line) && !STORY_HEADING.test(line)) {
+          report.push(
+            `${file}:${index + 1}: "${line.trim()}" isn't "### User Story <n> - <heading>"`,
+          );
+        }
+      });
+  }
+  for (const [number, spec] of specs) {
+    if (number < COVERAGE_FROM) continue;
+    const excused = exceptions(spec.docs.get("plan.md") ?? "");
+    for (const [story, { title }] of spec.stories) {
+      const id = `${number} US${story}`;
+      if (covered.has(id) || excused.has(story)) continue;
+      report.push(
+        `specs/${spec.dir}/spec.md:1: ${id} (${title}) has no E2E journey: add ` +
+          `describe("${id} - ${title}") in e2e/specs/, or, with the maintainer's approval, ` +
+          `"**No E2E journey for US${story}**: <why>. Approved by the maintainer on YYYY-MM-DD." ` +
+          `under "## Test Levels" in specs/${spec.dir}/plan.md`,
+      );
+    }
+  }
+  return report;
 }
 
 /**
@@ -333,11 +443,14 @@ export function checkedFiles(root = ROOT) {
   );
 }
 
-/** Every problem in `files` (relative to `root`), as `file:line: message`. */
-export function check(files = checkedFiles(), root = ROOT) {
+/**
+ * Every problem in `files` (relative to `root`), as `file:line: message`; with
+ * no `files`, in every checked file and in the specs' story coverage.
+ */
+export function check(files, root = ROOT) {
   const specs = loadSpecs(root);
-  const report = [];
-  for (const file of files) {
+  const report = files ? [] : checkStoryCoverage(specs, root);
+  for (const file of files ?? checkedFiles(root)) {
     let text;
     try {
       const bytes = fs.readFileSync(path.join(root, file));

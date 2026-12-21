@@ -34,6 +34,33 @@ it names. It also checks the E2E `describe()` titles ([E2E files](e2e.md#e2e-fil
 spec that has that ID, not that it is the right spec: FR-001 to FR-017 exist
 in every one, so check what the cited text says.
 
+## E2E journey per user story
+
+From spec 040 on (#462), the same check also fails when a user story has
+neither an E2E journey nor a stated exception. It runs with `npm test` and
+`node scripts/citations.mjs` without file names. A journey is a top-level
+`describe("<spec> US<n> - <the story's heading>")` in `e2e/specs/*.e2e.ts`
+([E2E files](e2e.md#e2e-files)); a skipped, nested or commented-out one does not
+count.
+
+An exception is for a story that can't run in the real app, approved by the
+maintainer first. It goes in the spec's `plan.md`, under `## Test Levels`,
+after the table:
+
+```markdown
+**No E2E journey for US3**: <why it can't run in the real app>. Approved by the maintainer on YYYY-MM-DD.
+```
+
+The line starts with that marker and may wrap, but its approval comes before
+the next blank line, marker, heading, list item or table row. The reason is not
+empty, `TBD`, `TODO` or a `<…>` placeholder, and ends with a period. Text in a
+code fence or HTML comment is ignored.
+
+In those specs it also reports a `User Story` heading that isn't
+`### User Story <n> - <heading>`, and two spec folders with one number. It can't
+tell whether a journey walks its story, who wrote an approval or whether the
+reason is true: that is for review.
+
 ## Attack surface list
 
 `docs/attack-surface.md` is the one definition of the attack surface the
