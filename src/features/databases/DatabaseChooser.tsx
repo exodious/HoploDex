@@ -32,9 +32,11 @@ import { setTroubleshootingLog } from "../app/troubleshootingLog";
 import "../app/AppShell.css";
 import "./databases.css";
 
-/** Sent when the screen locks or the computer is going to sleep (003 FR-007).
- * The backend has already taken any passphrase dialog down and dropped a
- * database waiting for its upgrade; the chooser closes the question. */
+/** Sent when the screen locks, the computer goes to sleep or wakes (003
+ * FR-007), or an upgrade question goes unanswered for the idle time (009
+ * FR-010). The backend has already dropped any database waiting for its
+ * upgrade (and, at a lock or sleep, taken any passphrase dialog down); the
+ * chooser closes the question. */
 const CLEAR_PASSPHRASE_FIELDS = "system:clear-passphrase-fields";
 
 const WELCOME =
