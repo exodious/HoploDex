@@ -1831,3 +1831,95 @@ describe("DatabaseChooser's About HoploDex button (010 US1-1, 010 FR-001)", () =
     expect(await screen.findByRole("button", { name: "About HoploDex" })).toBeInTheDocument();
   });
 });
+
+describe("DatabaseChooser once a database is locked as it opens (003 FR-018)", () => {
+  const saved = chooserState({
+    keyringAvailable: true,
+    recent: [{ ...main, passphraseSaved: true }, shared],
+  });
+
+  function failure(code: string, details?: Record<string, unknown>) {
+    return new CommandFailure({ code, message: `backend ${code}`, details });
+  }
+
+  beforeEach(() => {
+    vi.mocked(databasesService.getChooserState).mockReset().mockResolvedValue(saved);
+    vi.mocked(databasesService.getChooserState).mockResolvedValueOnce(
+      chooserState({ keyringAvailable: true }),
+    );
+    vi.mocked(databasesService.onUpgradeProgress)
+      .mockReset()
+      .mockReturnValue(() => {});
+  });
+
+  /** The row as the save left it: it opens with no passphrase to type. */
+  async function expectSaved() {
+    await waitFor(() => expect(openOf("Main collection")).toHaveAccessibleName("Open"));
+    expect(
+      screen.queryByRole("checkbox", { name: "Remember on this computer" }),
+    ).not.toBeInTheDocument();
+  }
+
+  it("shows the passphrase saved during the open", async () => {
+    const user = userEvent.setup();
+    renderChooser({ openDatabase: vi.fn().mockRejectedValue(failure("DATABASE_CLOSED")) });
+    await user.click(await findOpen("Main collection"));
+
+    await expectSaved();
+    expect(screen.getByText("backend DATABASE_CLOSED")).toBeInTheDocument();
+  });
+
+  it("shows a saved passphrase that had failed as updated", async () => {
+    vi.mocked(databasesService.getChooserState).mockReset().mockResolvedValue(saved);
+    const user = userEvent.setup();
+    renderChooser({
+      openDatabase: vi
+        .fn()
+        .mockRejectedValueOnce(failure("PASSPHRASE_INCORRECT", { savedPassphraseFailed: true }))
+        .mockRejectedValueOnce(failure("DATABASE_CLOSED")),
+    });
+    await user.click(await findOpen("Main collection"));
+    await waitFor(() => expect(openOf("Main collection")).toHaveAccessibleName("Open…"));
+    await user.click(openOf("Main collection"));
+
+    await expectSaved();
+  });
+
+  it("shows the passphrase saved during an upgrade", async () => {
+    const user = userEvent.setup();
+    renderChooser({
+      openDatabase: vi.fn().mockRejectedValue(
+        failure("UPGRADE_NEEDED", {
+          awaitingId: 3,
+          version: "0.1.0",
+          backupFolder: "/home/sam/Documents/HoploDex/HoploDex backups",
+        }),
+      ),
+      upgradeDatabase: vi.fn().mockRejectedValue(failure("OPERATION_STOPPED")),
+    });
+    await user.click(await findOpen("Main collection"));
+    await user.click(
+      within(await screen.findByRole("alertdialog")).getByRole("button", { name: "Upgrade" }),
+    );
+
+    await expectSaved();
+  });
+
+  it("lists the same lock sentence once when a second lock repeats it", async () => {
+    const locked = chooserState({
+      notices: [{ kind: "closed", databasePath: main.path, reason: "screenLocked" }],
+    });
+    vi.mocked(databasesService.getChooserState).mockReset().mockResolvedValue(locked);
+    let noticesCame = () => {};
+    vi.mocked(databasesService.onChooserNotices).mockImplementation((handler) => {
+      noticesCame = handler;
+      return () => {};
+    });
+    renderChooser();
+    await screen.findByText("HoploDex locked “Main collection”.");
+
+    await act(async () => noticesCame());
+
+    expect(screen.getAllByText("HoploDex locked “Main collection”.")).toHaveLength(1);
+  });
+});

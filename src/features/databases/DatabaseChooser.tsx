@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../../components";
 import { CommandFailure, listen } from "../../services/tauriClient";
@@ -306,23 +306,26 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
     };
   }, [selectPath]);
 
+  /** Reads the list again, adding any notices that came to those listed, each
+   * sentence once. */
+  const reload = useCallback(() => {
+    databasesService.getChooserState().then(
+      (loaded) => {
+        setState(loaded);
+        const added = shownNotices(loaded.notices, noticeCount.current);
+        noticeCount.current += loaded.notices.length;
+        setNotices((current) => [
+          ...current.filter((old) => !added.some((notice) => notice.text === old.text)),
+          ...added,
+        ]);
+      },
+      () => {},
+    );
+  }, []);
+
   // Notices that come once the chooser shows, such as what a sleep stopped
-  // (003 FR-037), are added to those already listed.
-  useEffect(
-    () =>
-      databasesService.onChooserNotices(() => {
-        databasesService.getChooserState().then(
-          (loaded) => {
-            setState(loaded);
-            const added = shownNotices(loaded.notices, noticeCount.current);
-            noticeCount.current += loaded.notices.length;
-            setNotices((current) => [...current, ...added]);
-          },
-          () => {},
-        );
-      }),
-    [],
-  );
+  // (003 FR-037).
+  useEffect(() => databasesService.onChooserNotices(reload), [reload]);
 
   const rows = useMemo<ChooserRow[]>(() => {
     const known: ChooserRow[] = (state?.recent ?? []).map(
@@ -354,6 +357,12 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
 
   /** Shows why an open, or an upgrade, failed in the row. */
   function showFailure(row: ChooserRow, error: unknown) {
+    // Locked as it opened: the passphrase has been saved since the list was
+    // read (003 FR-018).
+    if (error instanceof CommandFailure && error.code === "DATABASE_CLOSED") {
+      setSavedFailed((current) => new Set([...current].filter((path) => path !== row.path)));
+      reload();
+    }
     if (savedPassphraseFailed(error)) {
       setSavedFailed((current) => new Set(current).add(row.path));
     }
@@ -466,7 +475,11 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
       // A backup stopped by Cancel says nothing (009 contracts/ui.md §2), nor
       // does a question dismissed just before this answer (009 FR-010).
       const quiet = ["OPERATION_STOPPED", "DATABASE_CLOSED"];
-      if (!(error instanceof CommandFailure && quiet.includes(error.code))) {
+      if (error instanceof CommandFailure && quiet.includes(error.code)) {
+        // A lock after the upgrade answers this way, with the passphrase saved
+        // by then (003 FR-018).
+        reload();
+      } else {
         showFailure(row, error);
       }
       return;
