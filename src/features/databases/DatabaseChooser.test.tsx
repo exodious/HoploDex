@@ -1155,6 +1155,30 @@ describe("DatabaseChooser after a lock (003 US6, contracts/ui-databases.md §1, 
     expect(screen.getByText("HoploDex locked “Main collection”.")).toBeInTheDocument();
   });
 
+  it("lists a sentence once when one read holds it twice, the first read and later ones", async () => {
+    let noticesCame = () => {};
+    vi.mocked(databasesService.onChooserNotices).mockImplementation((handler) => {
+      noticesCame = handler;
+      return () => {};
+    });
+    const locked = { kind: "closed", databasePath: main.path, reason: "screenLocked" } as const;
+    const stopped = {
+      kind: "operationStopped",
+      databasePath: main.path,
+      operation: "export",
+    } as const;
+    vi.mocked(databasesService.getChooserState)
+      .mockResolvedValueOnce(chooserState({ notices: [locked, locked] }))
+      .mockResolvedValueOnce(chooserState({ notices: [stopped, stopped] }));
+    renderChooser(undefined, main.path);
+    await screen.findByRole("button", { name: "Shared collection, /mnt/nas/family" });
+    expect(screen.getAllByText("HoploDex locked “Main collection”.")).toHaveLength(1);
+
+    await act(async () => noticesCame());
+
+    expect(screen.getAllByText(/while an export was running/)).toHaveLength(1);
+  });
+
   // 003 US6-1: the chooser shows the locked database selected, its passphrase prompt open.
   it("selects the locked database with its passphrase field focused", async () => {
     vi.mocked(databasesService.getChooserState).mockResolvedValue(

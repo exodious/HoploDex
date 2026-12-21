@@ -215,22 +215,24 @@ interface ShownNotice {
   turnOffLog: boolean;
 }
 
-/** The notices worth a line, numbered from `firstId`. */
+/** The notices worth a line, each sentence once, numbered from `firstId`. */
 function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] {
-  return notices.flatMap((notice, index) => {
-    const text = noticeText(notice);
-    // A backup location that let it down can be changed once the database
-    // is open again.
-    const changeLocation =
-      notice.kind === "backupFailed" &&
-      (notice.reason === "locationUnavailable" ||
-        notice.reason === "insufficientSpace" ||
-        notice.reason === "outOfReach");
-    const turnOffLog = notice.kind === "troubleshootingLog";
-    const name =
-      turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
-    return text ? [{ id: firstId + index, text, name, changeLocation, turnOffLog }] : [];
-  });
+  return notices
+    .flatMap((notice, index) => {
+      const text = noticeText(notice);
+      // A backup location that let it down can be changed once the database
+      // is open again.
+      const changeLocation =
+        notice.kind === "backupFailed" &&
+        (notice.reason === "locationUnavailable" ||
+          notice.reason === "insufficientSpace" ||
+          notice.reason === "outOfReach");
+      const turnOffLog = notice.kind === "troubleshootingLog";
+      const name =
+        turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
+      return text ? [{ id: firstId + index, text, name, changeLocation, turnOffLog }] : [];
+    })
+    .filter((notice, index, all) => all.findIndex((n) => n.text === notice.text) === index);
 }
 
 /** Why the last open of a row failed. */
