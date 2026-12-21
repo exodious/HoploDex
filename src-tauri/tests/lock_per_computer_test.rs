@@ -4,7 +4,7 @@
 //! use, at sleep, and when the screen locks. Real SQLCipher files in temp
 //! directories, on the world `lock_test` builds.
 
-use crate::lock_test::{World, join, replacing, restore_open, screen_lock, sleep};
+use crate::lock_test::{World, join, replacing, restore_open, screen_lock};
 use crate::support::{self, TEST_PASSPHRASE, TestDb, passphrase};
 
 use std::sync::Arc;
@@ -310,7 +310,7 @@ fn a_sleep_during_a_restore_always_locks_the_restored_database() {
     let world = Arc::new(World::new());
     let backup = backed_up(&world);
     this_computer(&world, 30, false);
-    let locker = world.lock_at("restore:progress", replacing, sleep());
+    let locker = world.sleep_at("restore:progress", replacing);
 
     let restored = restore_open(&world, &backup);
     join(&world, &locker);
