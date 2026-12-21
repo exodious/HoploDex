@@ -97,7 +97,16 @@ it has installed the database
 would have locked it, so a lock that found nothing yet to lock isn't lost (code
 scanning alerts 98, 99). A sleep always locks; the idle time and the screen lock
 are the computer's, the same for every database.
-An open or upgrade saves or refreshes the passphrase before that, as on success.
+An open or upgrade saves or refreshes the passphrase after that, whether or not
+it locked, as on success, then runs `honor_locks` once more, so a lock that came
+during the save gets the same answer. `honor_locks` closes only the database it
+was given.
+
+A restore refreshes a saved passphrase before it reopens the restored database.
+A restore over the open one, with a passphrase to refresh, first lets go of the
+slot and its operation (`Session::step_away`): until `step_back`, a lock (the
+idle tick included) ends the session for the page at once, as a close would
+(`Session::leave`), and the restored database is not reopened.
 
 `session/grants.rs` holds what the user handed the app outside the page, each
 under the session it arrived in: the paths of files dropped onto the main window

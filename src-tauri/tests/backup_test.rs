@@ -592,6 +592,41 @@ fn the_upgrade_stamp_is_cleared_when_a_backup_is_restored() {
     assert_eq!(restored, None);
 }
 
+/// 003 FR-018: a quit while the keyring is asked during a restore over the
+/// open database finds nothing open, so the database isn't reopened after it.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database() {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            lifecycle::quit(&session, &MachineSettings::load(&config).unwrap());
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open());
+}
+
 // --- Failures, skips and progress -------------------------------------------
 
 fn assert_failed_and_waiting(world: &World, outcome: CloseOutcome, reason: BackupFailureReason) {

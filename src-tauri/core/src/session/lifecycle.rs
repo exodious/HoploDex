@@ -88,9 +88,9 @@ pub fn open(
     open_then(session, machine, path, passphrase, take_over, |_| {})
 }
 
-/// [`open`], calling `on_opened` with the database's id once it is installed,
-/// before a lock that came meanwhile is honored: what the passphrase opened
-/// is saved for even when it locks at once (003 FR-018).
+/// [`open`], calling `on_opened` with the database's id once it is installed
+/// and a lock that came meanwhile is honored: what the passphrase opened is
+/// saved for even when it locks at once (003 FR-018).
 pub fn open_then(
     session: &Session,
     machine: &MachineSettings,
@@ -124,8 +124,11 @@ pub fn open_then(
             let id = open.session_id;
             let database_id = open.database_id.clone();
             session.install(open);
+            // Checked again afterwards, so a lock that comes during
+            // `on_opened` gets the same answer.
+            let locked = honor_locks(session, machine, locks, id);
             on_opened(&database_id);
-            honor_locks(session, machine, locks, id)?;
+            locked.and_then(|()| honor_locks(session, machine, locks, id))?;
             // A comparison copy a stopped process left is deleted (042 FR-025);
             // what other copies wrote is read in the background (042 FR-004).
             if let Some(dir) = path.parent() {
@@ -164,23 +167,30 @@ pub fn open_then(
 /// as the session `installed`, if a lock came since `since` that would have
 /// locked it had it been open then ([`Session::lock_due_since`]), as that lock
 /// would have: a sleep as an immediate close, any other as a normal one. This
-/// computer's lock settings decide (043 FR-008). A database no longer open when this returns ends the command with
-/// `DATABASE_CLOSED`, so the page never shows a session that is gone; the
-/// chooser has the lock's notice. Called with no operation of the caller's
-/// running, which an immediate close would stop and wait for.
+/// computer's lock settings decide (043 FR-008). Only `installed` is closed:
+/// another database open by now is left alone (003 FR-033). A database no
+/// longer open when this returns ends the command with `DATABASE_CLOSED`, so
+/// the page never shows a session that is gone; the chooser has the lock's
+/// notice. Called with no operation of the caller's running, which an
+/// immediate close would stop and wait for.
 pub(crate) fn honor_locks(
     session: &Session,
     machine: &MachineSettings,
     since: LockGeneration,
     installed: SessionId,
 ) -> Result<(), CommandError> {
-    if let Some(reason) = session.lock_due_since(since) {
+    let on_screen_lock = machine.lock_settings().on_screen_lock;
+    if let Some(reason) = session.lock_due_since(since, on_screen_lock) {
         log::debug!("a lock came while the database was opened: {reason:?}");
-        if reason == CloseReason::Sleep {
-            close_immediate(session, machine, reason);
-        } else {
-            // Refused only when the lock itself found the database and closed it.
-            lock_with_staged(session, machine, reason).ok();
+        // With nothing open, a close still under way is waited for.
+        let current = session.current_id();
+        if current == installed || current == SessionId::NONE {
+            if reason == CloseReason::Sleep {
+                close_immediate(session, machine, reason);
+            } else {
+                // Refused only when the lock itself found the database and closed it.
+                lock_with_staged(session, machine, reason).ok();
+            }
         }
         return Err(locked_meanwhile(reason));
     }
@@ -195,8 +205,9 @@ pub(crate) fn honor_locks(
 }
 
 /// The refusal of an open, create or restore whose database was locked as
-/// soon as it was installed ([`honor_locks`]).
-fn locked_meanwhile(reason: CloseReason) -> CommandError {
+/// soon as it was installed ([`honor_locks`]), and of a restore that a lock
+/// left before it reopened the database.
+pub(crate) fn locked_meanwhile(reason: CloseReason) -> CommandError {
     let why = match reason {
         CloseReason::Sleep => "the computer went to sleep",
         CloseReason::ScreenLocked => "the screen locked",
@@ -955,10 +966,16 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     }
     // An exchange of changes is no reason to hold off the lock (042): a lock
     // stops it.
-    let running =
-        session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
+    // Nor is the restore that stepped away to ask the keyring: its page is
+    // still up, with no database open (003 FR-034).
+    let away = session.is_away();
+    let running = !away
+        && session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
+    }
+    if away {
+        return session.leave(CloseReason::Idle);
     }
     lock_with_staged(session, machine, CloseReason::Idle).is_ok()
 }

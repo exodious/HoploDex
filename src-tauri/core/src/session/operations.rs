@@ -213,6 +213,11 @@ impl Operations {
         self.exiting.store(true, Ordering::SeqCst);
     }
 
+    /// Whether [`set_exiting`](Self::set_exiting) was called.
+    pub(crate) fn is_exiting(&self) -> bool {
+        self.exiting.load(Ordering::SeqCst)
+    }
+
     pub fn is_running(&self) -> bool {
         self.lock().is_some()
     }

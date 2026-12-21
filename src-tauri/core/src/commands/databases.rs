@@ -681,6 +681,14 @@ pub mod ops {
         saved
     }
 
+    /// Whether this computer has a passphrase saved for the database
+    /// `database_id`, listed at `path`.
+    pub(crate) fn is_saved(machine: &MachineSettings, path: &Path, database_id: &str) -> bool {
+        machine.recent_entry(path).is_some_and(|entry| {
+            entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
+        })
+    }
+
     /// Replaces the passphrase saved for the database at `path`, if one is,
     /// with `passphrase`, the one it opens with now: after a passphrase
     /// change (003 FR-018) or a restore (003 research.md §8). Returns whether one is
@@ -691,10 +699,7 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
-        let was_saved = machine.recent_entry(path).is_some_and(|entry| {
-            entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
-        });
-        was_saved && {
+        is_saved(machine, path, database_id) && {
             #[cfg(feature = "upgrade-test-steps")]
             crate::db::upgrade::testing::passphrase_refresh(path);
             save_for(machine, path, database_id, passphrase)

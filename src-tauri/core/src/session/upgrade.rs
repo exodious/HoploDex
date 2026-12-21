@@ -160,7 +160,7 @@ impl Drop for Working<'_> {
 /// `backup_folder` is a folder the user chose for this one backup
 /// (009 FR-012); without it the backup goes to the database's backup location.
 ///
-/// `save` is called once the upgraded database is installed, before a lock that
+/// `save` is called once the upgraded database is installed and a lock that
 /// came meanwhile is honored, with its path, its id and the typed passphrase the
 /// open was to save or refresh in the keyring, if any (003 FR-017, FR-018).
 pub fn upgrade_database(
@@ -370,10 +370,13 @@ pub fn upgrade_database(
     // now, as after every open. The operation ends first: an immediate close
     // would wait for it.
     drop(operation);
+    // Checked again after `save`, for a lock that comes during it.
+    let locked = lifecycle::honor_locks(session, machine, locks, installed);
     if let Some(passphrase) = &save_passphrase {
         save(&path, &database_id, passphrase);
     }
-    if lifecycle::honor_locks(session, machine, locks, installed).is_err() {
+    let locked = locked.and_then(|()| lifecycle::honor_locks(session, machine, locks, installed));
+    if locked.is_err() {
         return Err(CommandError::operation_stopped(OperationKind::Upgrade, None, None));
     }
     Ok(())
