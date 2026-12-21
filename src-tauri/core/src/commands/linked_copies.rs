@@ -402,15 +402,20 @@ fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bo
 /// What a taken set of changes did, for the "what changed" list. Photos and
 /// documents are listed under their record.
 fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) -> Summary {
-    // By record too: two with the same name stay two lines.
-    type Key = (String, String, String);
+    // By record: two with the same name stay two lines.
+    type Key = (String, String);
     let mut new: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     let mut changed: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     let mut deleted: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
-    for change in changes {
-        let label = change.label.clone().unwrap_or_default();
+    let mut labels: BTreeMap<Key, String> = BTreeMap::new();
+    let mut ordered = changes.to_vec();
+    // A field's name for the record stands over a photo's or document's, which
+    // may be the file's newer one.
+    ordered.sort_by_key(|c| matches!(c.kind.as_str(), "photo" | "document"));
+    for change in ordered {
         let from = name_of(names, &change.from).to_owned();
-        let key = (label, from, change.record.clone());
+        let key = (from, change.record.clone());
+        labels.entry(key.clone()).or_insert_with(|| change.label.clone().unwrap_or_default());
         match (change.kind.as_str(), change.field_group.as_str()) {
             ("photo", _) => {
                 changed.entry(key).or_default().insert("Photos".into());
@@ -430,13 +435,16 @@ fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) 
         }
     }
     let lines = |map: BTreeMap<Key, BTreeSet<String>>| {
-        map.into_iter()
-            .map(|((label, from, _), groups)| Line {
-                label,
+        let mut lines: Vec<Line> = map
+            .into_iter()
+            .map(|(key, groups)| Line {
+                label: labels[&key].clone(),
                 groups: groups.into_iter().collect(),
-                from,
+                from: key.0,
             })
-            .collect()
+            .collect();
+        lines.sort_by(|a, b| (&a.label, &a.from).cmp(&(&b.label, &b.from)));
+        lines
     };
     Summary { at, new: lines(new), changed: lines(changed), deleted: lines(deleted) }
 }

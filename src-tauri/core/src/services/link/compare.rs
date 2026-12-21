@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::read::{self, File, Reading};
 use super::state::{self, Me, sql};
-use super::{Change, CopyState, Problem, Result, Status, values};
+use super::{Change, CopyState, Problem, Result, Status, display, values};
+use crate::services::restore::compare::Attachment;
 
 /// What taking an item does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -36,6 +37,8 @@ pub struct Item {
     /// For a record, policy or place deleted on one copy: what the other did
     /// with it that the deleting copy hasn't seen (042 FR-008).
     pub unseen: Vec<Unseen>,
+    /// The other copy's main photo, where another waiting file adds it.
+    pub photo: Option<Attachment>,
 }
 
 /// One thing the other copy of a delete hasn't seen.
@@ -45,8 +48,8 @@ pub enum Unseen {
     Group(String),
     /// A photo or document added to it.
     Attached(&'static str),
-    /// A record or policy, by kind and identifier, that now uses it.
-    UsedBy(String, String),
+    /// The name of a record or policy that now uses it.
+    UsedBy(String),
 }
 
 impl Item {
@@ -161,12 +164,8 @@ impl Own {
             attached(&mut found, conn, kind, uid, &added)?;
         }
         for (k, u, group) in values::pointing_at(conn, kind, uid)? {
-            let user = Unseen::UsedBy(k, u);
-            if let Unseen::UsedBy(k, u) = &user
-                && self.unseen(k, u, &[group.as_str(), "added"], seen)
-                && !found.contains(&user)
-            {
-                found.push(user);
+            if self.unseen(&k, &u, &[group.as_str(), "added"], seen) {
+                found.extend(display::label(conn, &k, &u).map(Unseen::UsedBy));
             }
         }
         Ok(found)
@@ -229,6 +228,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         act,
         status,
         unseen: Vec::new(),
+        photo: None,
     };
     let status = |conflict: bool| Some(if conflict { Status::Conflict } else { Status::Change });
 
@@ -400,11 +400,8 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
         for x in &items {
             for (kind, uid, _) in brought(&*sources(x.source)?, &items, x)? {
-                let found: &mut Vec<Unseen> = users.entry((kind, uid)).or_default();
-                let user = Unseen::UsedBy(x.kind.clone(), x.uid.clone());
-                if !found.contains(&user) {
-                    found.push(user);
-                }
+                let found: &mut BTreeMap<_, _> = users.entry((kind, uid)).or_default();
+                found.entry((x.kind.clone(), x.uid.clone())).or_insert(x.source);
             }
         }
     }
@@ -414,17 +411,33 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             continue;
         }
         let thing = (x.kind.clone(), x.uid.clone());
-        if let Some(word) = words.get(&thing) {
-            x.unseen.extend(word.groups.keys().cloned().map(Unseen::Group));
-            // One sent again whole carries what it already had.
-            if word.presence.is_none() {
-                // The file that names the main photo, where one does.
-                let source = sources(word.groups.get("mainPhoto").copied().unwrap_or(x.source))?;
-                let added = added.get(&thing).map_or(&[][..], Vec::as_slice);
-                attached(&mut x.unseen, &source, &x.kind, &x.uid, added)?;
-            }
+        let word = words.get(&thing);
+        x.unseen.extend(word.into_iter().flat_map(|w| w.groups.keys().cloned().map(Unseen::Group)));
+        // One sent again whole carries what it already had.
+        if word.is_none_or(|w| w.presence.is_none()) {
+            // The file that names the main photo, where one does.
+            let named = word.and_then(|w| w.groups.get("mainPhoto").copied());
+            let source = sources(named.unwrap_or(x.source))?;
+            let added = added.get(&thing).map_or(&[][..], Vec::as_slice);
+            attached(&mut x.unseen, &source, &x.kind, &x.uid, added)?;
         }
-        x.unseen.extend(users.remove(&thing).unwrap_or_default());
+        for ((kind, uid), i) in users.remove(&thing).unwrap_or_default() {
+            let name = match display::label(conn, &kind, &uid) {
+                Some(name) => Some(name),
+                None => display::label(&*sources(i)?, &kind, &uid),
+            };
+            x.unseen.extend(name.map(Unseen::UsedBy));
+        }
+    }
+    for x in items.iter_mut().filter(|x| x.group == "mainPhoto") {
+        let source = sources(x.source)?;
+        if let Some(id) = values::id_of(&source, &x.kind, &x.uid)?
+            && let Some(main) = values::main_photo(&source, &x.kind, id)?
+            && let Some(&Words { presence: Some((true, i)), .. }) =
+                words.get(&("photo".to_owned(), main.clone()))
+        {
+            x.photo = display::attachment(&*sources(i)?, "photo", &main);
+        }
     }
     Ok(items)
 }

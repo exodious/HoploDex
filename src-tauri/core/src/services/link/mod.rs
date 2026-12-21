@@ -1309,6 +1309,7 @@ fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
         act,
         status: Some(Status::Change),
         unseen: Vec::new(),
+        photo: None,
     }
 }
 

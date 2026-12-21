@@ -1267,6 +1267,7 @@ pub(crate) fn dollars(amount: i64) -> String {
 }
 
 /// A photo or document row, without its bytes.
+#[derive(Debug, Clone)]
 pub struct Attachment {
     pub id: i64,
     pub uid: String,

@@ -5,7 +5,9 @@
 
 use crate::linked_copies_support::Folder;
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
-use crate::support::{self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase, test_session_at};
+use crate::support::{
+    self, ManualClock, TEST_PASSPHRASE, TestEvents, passphrase, sample_png_bytes, test_session_at,
+};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
@@ -13,13 +15,18 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, mpsc};
 use std::time::{Duration, Instant};
 
+use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{
     Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, StripStatus, Why,
 };
+use hoplodex_lib::commands::photos::ops as photos;
+use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
+use hoplodex_lib::models::record::RecordRef;
+use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::link::{Answer, Choice};
 use hoplodex_lib::services::machine_settings::MachineSettings;
@@ -906,4 +913,131 @@ fn a_write_that_fails_after_a_settle_keeps_the_settle() {
     assert_eq!(a.notes(id).as_deref(), Some("from B"));
     assert_eq!(a.conflict_count(), 0);
     assert!(linked::take_changes_summary(&a.session, a.id()).unwrap().is_some());
+}
+
+// -- 042 FR-008: what the rows and "What changed" say ----------------------------
+
+fn add_document(desk: &Desk, firearm: i64) {
+    desk.session
+        .write(desk.id(), |conn| {
+            documents::add_document(
+                conn,
+                RecordRef::Firearm(firearm),
+                b"%PDF-1.4\n%%EOF\n",
+                "receipt.pdf",
+            )
+            .map(drop)
+        })
+        .unwrap();
+}
+
+fn add_photo(desk: &Desk, firearm: i64, name: &str) -> i64 {
+    desk.session
+        .write(desk.id(), |conn| {
+            photos::add_photo(conn, RecordRef::Firearm(firearm), &sample_png_bytes(), name)
+                .map(|added| added.id)
+        })
+        .unwrap()
+}
+
+fn set_main_photo(desk: &Desk, firearm: i64, photo: i64) {
+    desk.session
+        .write(desk.id(), |conn| {
+            photos::set_thumbnail_photo(conn, RecordRef::Firearm(firearm), photo).map(drop)
+        })
+        .unwrap();
+}
+
+#[test]
+fn deleted_here_with_only_a_document_added_there_says_so() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let gone = a.add("Anvil", "DOC-1");
+    converge(&[&a, &b]);
+    a.session.write(a.id(), |conn| firearms::delete_firearm(conn, gone, true).map(drop)).unwrap();
+    add_document(&b, gone);
+
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+
+    assert_eq!(rows[0].theirs.as_deref(), Some("Changed there (document added)"));
+}
+
+#[test]
+fn users_of_a_deleted_location_are_named_from_every_waiting_file() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shed = a
+        .session
+        .write(a.id(), |conn| {
+            let input = StorageLocationInput { name: "Shed".into(), notes: None };
+            locations::create_storage_location(conn, &input).map(|made| made.id)
+        })
+        .unwrap();
+    converge(&[&a, &b]);
+    a.session
+        .write(a.id(), |conn| locations::delete_storage_location(conn, shed, None).map(drop))
+        .unwrap();
+    for serial in ["USE-1", "USE-2"] {
+        let added = b.add("Anvil", serial);
+        b.session
+            .write(b.id(), |conn| {
+                let record = [RecordRef::Firearm(added)];
+                locations::move_to_storage_location(conn, &record, Some(shed)).map(drop)
+            })
+            .unwrap();
+        b.exchange(Why::Now);
+    }
+
+    a.exchange(Why::Now);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+
+    let said = rows.iter().find(|r| r.kind == "location").unwrap().theirs.clone().unwrap();
+    for name in ["Marigold Anvil \u{b7} USE-1", "Marigold Anvil \u{b7} USE-2"] {
+        assert!(said.contains(&format!("{name} now uses it")), "{said:?}");
+    }
+}
+
+#[test]
+fn a_main_photo_added_in_an_earlier_waiting_file_is_named() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shared = a.add("Anvil", "MAIN-1");
+    add_photo(&a, shared, "front.png");
+    let left = add_photo(&a, shared, "left.png");
+    converge(&[&a, &b]);
+    set_main_photo(&a, shared, left);
+    let right = add_photo(&b, shared, "right.png");
+    b.exchange(Why::Now);
+    set_main_photo(&b, shared, right);
+    b.exchange(Why::Now);
+
+    a.exchange(Why::Now);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+
+    let row = rows.iter().find(|r| r.field_group == "mainPhoto").unwrap();
+    assert_eq!(row.theirs.as_deref(), Some("right.png"));
+}
+
+#[test]
+fn what_changed_keeps_one_line_for_a_record_renamed_and_given_a_document() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shared = a.add("Anvil", "OLD-1");
+    converge(&[&a, &b]);
+    linked::take_changes_summary(&a.session, a.id()).unwrap();
+    b.session
+        .write(b.id(), |conn| {
+            let input = support::firearm("Marigold", "Anvil", "NEW-1");
+            firearms::update_firearm(conn, shared, &input, false).map(drop)
+        })
+        .unwrap();
+    add_document(&b, shared);
+
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+    let summary = linked::take_changes_summary(&a.session, a.id()).unwrap().expect("a summary");
+
+    assert_eq!(summary.changed.len(), 1, "{:?}", summary.changed);
 }

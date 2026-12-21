@@ -110,7 +110,7 @@ pub fn values(
     // is from comparing with a whole collection, where nothing was deleted.
     let exchanging = item.status == Some(super::Status::Conflict);
     match item.group.as_str() {
-        "deleted" => (Some(unseen("here", conn, other, item)), said("Deleted")),
+        "deleted" => (Some(unseen("here", item)), said("Deleted")),
         "added" => {
             let mine = match () {
                 () if exchanging => "Deleted",
@@ -118,30 +118,28 @@ pub fn values(
                 () => "Not here",
             };
             let theirs = if is_attachment(kind) {
-                other.and_then(|o| file(o, kind, uid))
+                other.and_then(|o| attachment(o, kind, uid)).map(|a| a.describe())
             } else if exchanging {
-                Some(unseen("there", conn, other, item))
+                Some(unseen("there", item))
             } else {
                 said("In the collection")
             };
             (said(mine), theirs)
         }
-        "mainPhoto" => main_photos(conn, other, kind, uid),
+        "mainPhoto" => main_photos(conn, other, item),
         group => (value(conn, kind, uid, group), other.and_then(|o| value(o, kind, uid, group))),
     }
 }
 
 /// "Changed here (notes, photo added)".
-fn unseen(place: &str, conn: &Connection, other: Option<&Connection>, item: &Item) -> String {
+fn unseen(place: &str, item: &Item) -> String {
     let parts: Vec<String> = item
         .unseen
         .iter()
-        .filter_map(|one| match one {
-            Unseen::Group(group) => Some(group_label(&item.kind, group).to_lowercase()),
-            Unseen::Attached(kind) => Some(format!("{kind} added")),
-            Unseen::UsedBy(kind, uid) => label(conn, kind, uid)
-                .or_else(|| other.and_then(|o| label(o, kind, uid)))
-                .map(|name| format!("{name} now uses it")),
+        .map(|one| match one {
+            Unseen::Group(group) => group_label(&item.kind, group).to_lowercase(),
+            Unseen::Attached(kind) => format!("{kind} added"),
+            Unseen::UsedBy(name) => format!("{name} now uses it"),
         })
         .collect();
     if parts.is_empty() {
@@ -151,8 +149,8 @@ fn unseen(place: &str, conn: &Connection, other: Option<&Connection>, item: &Ite
     }
 }
 
-/// A photo's or document's name, size and date added.
-fn file(conn: &Connection, kind: &str, uid: &str) -> Option<String> {
+/// A photo or document, as its name, size and date added describe it.
+pub fn attachment(conn: &Connection, kind: &str, uid: &str) -> Option<Attachment> {
     let bytes = if kind == "photo" { "original_bytes" } else { "file_bytes" };
     conn.query_row(
         &format!(
@@ -173,40 +171,32 @@ fn file(conn: &Connection, kind: &str, uid: &str) -> Option<String> {
     .optional()
     .ok()
     .flatten()
-    .map(|found| found.describe())
 }
 
 /// Each side's main photo by file name; by name, size and date when the names
 /// alone don't tell them apart. A changes file may hold only the identifier,
-/// so its name is then looked up here.
+/// so the photo is then looked up here or taken from the file that adds it.
 fn main_photos(
     conn: &Connection,
     other: Option<&Connection>,
-    kind: &str,
-    uid: &str,
+    item: &Item,
 ) -> (Option<String>, Option<String>) {
-    let chosen = |side: &Connection| {
-        let id = values::id_of(side, kind, uid).ok().flatten()?;
-        Some(values::main_photo(side, kind, id).ok().flatten())
-    };
-    let name = |side: &Connection, photo: &str| {
-        text(side, "SELECT original_filename FROM photos WHERE uid = ?1", photo)
-    };
     let sides = [Some(conn), other].map(|side| {
         let side = side?;
-        Some(chosen(side)?.map(|photo| {
-            let holder = if name(side, &photo).is_some() { side } else { conn };
-            (holder, name(holder, &photo), photo)
+        let id = values::id_of(side, &item.kind, &item.uid).ok().flatten()?;
+        Some(values::main_photo(side, &item.kind, id).ok().flatten().map(|photo| {
+            attachment(side, "photo", &photo)
+                .or_else(|| attachment(conn, "photo", &photo))
+                .or_else(|| item.photo.clone())
         }))
     });
-    let same = matches!(&sides, [Some(Some(a)), Some(Some(b))] if a.1 == b.1);
+    let same = matches!(&sides, [Some(Some(Some(a))), Some(Some(Some(b)))] if a.name == b.name);
     let [mine, theirs] = sides.map(|side| {
         Some(match side? {
             None => "None".to_owned(),
-            Some((holder, name, photo)) => {
-                let full = same.then(|| file(holder, "photo", &photo)).flatten();
-                full.or(name).unwrap_or_else(|| "A photo".to_owned())
-            }
+            Some(None) => "A photo".to_owned(),
+            Some(Some(photo)) if same => photo.describe(),
+            Some(Some(photo)) => photo.name,
         })
     });
     (mine, theirs)
