@@ -694,7 +694,11 @@ pub mod ops {
         let was_saved = machine.recent_entry(path).is_some_and(|entry| {
             entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
         });
-        was_saved && save_for(machine, path, database_id, passphrase)
+        was_saved && {
+            #[cfg(feature = "upgrade-test-steps")]
+            crate::db::upgrade::testing::passphrase_refresh(path);
+            save_for(machine, path, database_id, passphrase)
+        }
     }
 
     /// Whether this computer knows of backups of the database at `path`,

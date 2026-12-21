@@ -1787,3 +1787,454 @@ fn ending_a_folder_dialog_restarts_the_questions_time_before_it_unpauses() {
     );
     assert!(waits.is_some(), "dismissed as the folder dialog closed");
 }
+
+// --- A saved passphrase is saved or refreshed after the lock checks (003 FR-018) ---
+//
+// These tests have no keyring: an open hands over to a function of the test's,
+// and a restore has the `before_passphrase_refresh` test point.
+
+/// How long a test waits, while the keyring is being asked, for something that
+/// must happen meanwhile.
+const WHILE_ASKING: Duration = Duration::from_secs(5);
+
+/// Whether `done` became true within [`WHILE_ASKING`].
+fn within_deadline(done: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + WHILE_ASKING;
+    while !done() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        thread::sleep(Duration::from_millis(1));
+    }
+    true
+}
+
+/// Whether a connection holds `path`, so the database is open: another's first
+/// keyed read is refused by the exclusive lock.
+fn is_held(path: &Path) -> bool {
+    let conn = rusqlite::Connection::open(path).unwrap();
+    conn.pragma_update(None, "key", TEST_PASSPHRASE).unwrap();
+    db::cipher::apply_cipher_settings(&conn, "main").unwrap();
+    conn.pragma_update(None, "locking_mode", "EXCLUSIVE").unwrap();
+    conn.busy_timeout(Duration::ZERO).unwrap();
+    match conn.query_row("SELECT count(*) FROM sqlite_schema", [], |r| r.get::<_, i64>(0)) {
+        Ok(_) => false,
+        Err(err) => {
+            assert!(err.to_string().contains("database is locked"), "{err}");
+            true
+        }
+    }
+}
+
+type Spawned = Arc<Mutex<Option<JoinHandle<()>>>>;
+
+impl World {
+    /// "Mine" created and closed again. Returns the session it was, now ended.
+    fn created_and_closed(&self) -> hoplodex_lib::session::SessionId {
+        self.create();
+        let id = self.session.current_id();
+        lifecycle::close_normal(&self.session, id, &self.machine, CloseReason::Closed).unwrap();
+        id
+    }
+
+    /// Marks "Mine"'s passphrase as saved on this computer, so a restore
+    /// refreshes it. The refresh itself fails, with no keyring.
+    fn mark_saved(&self) {
+        let id = self.machine.recent_entry(&self.path()).unwrap().database_id.unwrap();
+        self.machine.set_passphrase_saved(&self.path(), &id, true);
+    }
+
+    /// Whether the page has been told that `session` closed.
+    fn told_closed(&self, session: &Value) -> bool {
+        self.events.payloads("session:closed").iter().any(|p| p["sessionId"] == *session)
+    }
+
+    /// How many messages the chooser has that `reason` locked "Mine".
+    fn lock_messages(&self, reason: &str) -> usize {
+        let path = self.path_text();
+        self.notices()
+            .iter()
+            .filter(|n| n["kind"] == "closed" && n["reason"] == reason && n["databasePath"] == path)
+            .count()
+    }
+
+    /// Runs `work` with the world on its own thread, kept in `spawned`, as the
+    /// OS or the page does while the keyring is being asked.
+    fn meanwhile(self: &Arc<Self>, spawned: &Spawned, work: impl FnOnce(&World) + Send + 'static) {
+        let world = Arc::clone(self);
+        *spawned.lock().unwrap() = Some(thread::spawn(move || work(&world)));
+    }
+}
+
+/// Asserts that `result` is the refusal of an open or restore that was locked
+/// as soon as it opened.
+fn assert_says_locked_at_once<T>(result: Result<T, CommandError>, label: &str) {
+    let err = result.err().unwrap_or_else(|| panic!("{label}: reported success"));
+    assert_eq!(err.code, "DATABASE_CLOSED", "{label}: {err:?}");
+    assert!(err.message.contains("locked it at once"), "{label}: {err:?}");
+}
+
+/// 003 FR-018, FR-033: a lock that comes while a database is opened is honored
+/// before the open hands over what it saves the passphrase for.
+#[test]
+fn an_open_locks_before_the_passphrase_is_saved() {
+    let world = Arc::new(World::new());
+    let ended = world.created_and_closed();
+    let other = world.dir.path().join("Other.hoplodex");
+    lifecycle::create(&world.session, &world.machine, &other, &passphrase()).unwrap();
+    // "Lock now" as the other database closes for the switch, naming an ended
+    // session: it is noted, and locks nothing by itself.
+    let locker = Arc::clone(&world);
+    world.events.on_event(move |name, payload| {
+        if name == "session:closing" && payload["reason"] == "switched" {
+            assert!(
+                databases::lock_database(&locker.session, ended, &locker.machine, None).is_err()
+            );
+        }
+    });
+    let mut saves = Vec::new();
+
+    let opened = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |database_id| saves.push((world.session.is_open(), database_id.to_owned())),
+    );
+    world.events.on_event(|_, _| {});
+
+    let id = world.machine.recent_entry(&world.path()).unwrap().database_id.unwrap();
+    assert_eq!(saves, [(false, id)], "saved once, with nothing open");
+    assert_eq!(world.lock_messages("lockedByUser"), 1);
+    assert_says_locked_at_once(opened, "open");
+}
+
+/// 003 FR-033, FR-037: a sleep while the keyring asks locks the opened
+/// database at once, and the open says so.
+#[test]
+fn a_sleep_while_the_keyring_asks_after_an_open_locks_it() {
+    let world = World::new();
+    world.created_and_closed();
+
+    let opened = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| lifecycle::will_sleep(&world.session, &world.machine),
+    );
+
+    assert_says_locked_at_once(opened, "open");
+    assert!(!world.session.is_open(), "the database ends locked");
+    assert!(!world.closed_file().2, "no longer marked open here");
+}
+
+/// 003 FR-033: a database opened while the keyring still asks after an open is
+/// never locked by that open.
+#[test]
+fn a_database_opened_while_the_keyring_asks_is_not_locked_by_the_earlier_open() {
+    let world = World::new();
+    world.created_and_closed();
+    let other = world.dir.path().join("Other.hoplodex");
+    let mut other_id = None;
+
+    let opened = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| {
+            lifecycle::will_sleep(&world.session, &world.machine);
+            lifecycle::create(&world.session, &world.machine, &other, &passphrase()).unwrap();
+            other_id = Some(world.database_id());
+        },
+    );
+
+    assert_says_locked_at_once(opened, "open");
+    assert!(world.session.is_open(), "the database opened since stays open");
+    assert_eq!(Some(world.database_id()), other_id);
+}
+
+/// 003 FR-018: a restore over the open database refreshes the saved passphrase
+/// with no database open.
+#[test]
+fn a_restore_over_the_open_database_refreshes_the_passphrase_with_nothing_open() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    world.mark_saved();
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let (seen, path) = (Arc::clone(&held), world.path());
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .before_passphrase_refresh(move || seen.lock().unwrap().push(is_held(&path)));
+
+    restore_open(&world, &backup).unwrap();
+
+    assert_eq!(*held.lock().unwrap(), [false], "open at the refresh");
+    assert!(world.session.is_open(), "with no lock the restored database is open");
+}
+
+/// 003 FR-018: the same for a restore of a database that no longer opens.
+#[test]
+fn a_damaged_restore_refreshes_the_passphrase_with_nothing_open() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    world.mark_saved();
+    lifecycle::close_normal(
+        &world.session,
+        world.session.current_id(),
+        &world.machine,
+        CloseReason::Closed,
+    )
+    .unwrap();
+    let held = Arc::new(Mutex::new(Vec::new()));
+    let (seen, path) = (Arc::clone(&held), world.path());
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .before_passphrase_refresh(move || seen.lock().unwrap().push(is_held(&path)));
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::At(&world.path_text()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    assert_eq!(*held.lock().unwrap(), [false], "open at the refresh");
+    assert!(world.session.is_open(), "with no lock the restored database is open");
+}
+
+/// What a lock during a restore had done by the time the keyring answered, and
+/// once the restore had ended.
+#[derive(Debug, PartialEq)]
+struct Locked {
+    /// By the time the keyring answered: the page told, the chooser's one
+    /// message waiting, and a database held open.
+    page_told: bool,
+    message_waiting: bool,
+    open_while_asking: bool,
+    /// Afterwards. One session closed means the restored database was not
+    /// opened and locked again.
+    says_locked_at_once: bool,
+    messages: usize,
+    sessions_closed: usize,
+    open: bool,
+    marked_open: bool,
+}
+
+/// 003 FR-018, FR-033, FR-037, FR-038: any lock while the keyring asks, during
+/// a restore over the open database, sends the page to the chooser at once, and
+/// the restored database is not opened.
+#[test]
+fn a_lock_while_the_keyring_asks_during_a_restore_leaves_for_the_chooser_at_once() {
+    // Gathered for every lock, so a failure shows them all.
+    let mut outcomes = Vec::new();
+    for reason in ["lockedByUser", "screenLocked", "sleep", "idle"] {
+        let world = Arc::new(World::new());
+        let backup = world.backed_up();
+        world.set_lock(10, true);
+        world.mark_saved();
+        let ended = world.session.current_id();
+        let ended_json = json!(ended);
+        let closes_before = world.events.payloads("session:closed").len();
+        let (locker, seen) = (Spawned::default(), Arc::new(Mutex::new(None)));
+        let (asking, spawned, found) = (Arc::clone(&world), Arc::clone(&locker), Arc::clone(&seen));
+        let _scope =
+            db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+                asking.meanwhile(&spawned, move |world| match reason {
+                    "lockedByUser" => {
+                        databases::lock_database(&world.session, ended, &world.machine, None).ok();
+                    }
+                    "screenLocked" => lifecycle::screen_locked(&world.session, &world.machine),
+                    "sleep" => lifecycle::will_sleep(&world.session, &world.machine),
+                    _ => {
+                        world.minutes(11);
+                        world.tick();
+                    }
+                });
+                within_deadline(|| {
+                    asking.told_closed(&ended_json) && asking.lock_messages(reason) == 1
+                });
+                *found.lock().unwrap() = Some((
+                    asking.told_closed(&ended_json),
+                    asking.lock_messages(reason) == 1,
+                    is_held(&asking.path()),
+                ));
+            });
+
+        let restored = restore_open(&world, &backup);
+        join(&world, &locker);
+
+        let (page_told, message_waiting, open_while_asking) =
+            seen.lock().unwrap().take().expect("the keyring was asked");
+        outcomes.push((
+            reason,
+            Locked {
+                page_told,
+                message_waiting,
+                open_while_asking,
+                says_locked_at_once: restored.is_err_and(|err| {
+                    err.code == "DATABASE_CLOSED" && err.message.contains("locked it at once")
+                }),
+                messages: world.lock_messages(reason),
+                sessions_closed: world.events.payloads("session:closed").len() - closes_before,
+                open: world.session.is_open(),
+                // The file of a database left open can't be read.
+                marked_open: world.session.is_open() || world.closed_file().2,
+            },
+        ));
+    }
+
+    let expected = || Locked {
+        page_told: true,
+        message_waiting: true,
+        open_while_asking: false,
+        says_locked_at_once: true,
+        messages: 1,
+        sessions_closed: 1,
+        open: false,
+        marked_open: false,
+    };
+    assert_eq!(
+        outcomes,
+        ["lockedByUser", "screenLocked", "sleep", "idle"].map(|reason| (reason, expected()))
+    );
+}
+
+/// 003 FR-038: a lock that came during the restore, before the keyring is asked,
+/// has sent the page to the chooser by then.
+#[test]
+fn a_lock_before_the_keyring_is_asked_during_a_restore_has_left_for_the_chooser() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    world.set_lock(10, true);
+    world.mark_saved();
+    let ended = json!(world.session.current_id());
+    let seen = Arc::new(Mutex::new(None));
+    let (asking, found) = (Arc::clone(&world), Arc::clone(&seen));
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            *found.lock().unwrap() =
+                Some((asking.told_closed(&ended), asking.lock_messages("screenLocked")));
+        });
+    let locker = world.lock_at("restore:progress", replacing, screen_lock());
+
+    let restored = restore_open(&world, &backup);
+    join(&world, &locker);
+    world.events.on_event(|_, _| {});
+
+    assert_eq!(*seen.lock().unwrap(), Some((true, 1)), "told before the keyring was asked");
+    assert_says_locked_at_once(restored, "screen lock");
+}
+
+/// 003 FR-038: with "lock when the screen locks" off, a screen lock changes
+/// nothing during a restore.
+#[test]
+fn a_screen_lock_with_the_option_off_does_not_interrupt_a_restore() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    world.set_lock(10, false);
+    world.mark_saved();
+    let ended = json!(world.session.current_id());
+    let (locker, seen) = (Spawned::default(), Arc::new(Mutex::new(None)));
+    let (asking, spawned, found) = (Arc::clone(&world), Arc::clone(&locker), Arc::clone(&seen));
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            asking.meanwhile(&spawned, |world| {
+                lifecycle::screen_locked(&world.session, &world.machine)
+            });
+            assert!(within_deadline(|| {
+                spawned.lock().unwrap().as_ref().is_some_and(JoinHandle::is_finished)
+            }));
+            *found.lock().unwrap() =
+                Some((asking.told_closed(&ended), asking.lock_messages("screenLocked")));
+        });
+
+    let restored = restore_open(&world, &backup);
+    join(&world, &locker);
+
+    assert_eq!(*seen.lock().unwrap(), Some((false, 0)), "nothing was announced");
+    restored.unwrap();
+    assert!(world.session.is_open(), "the restored database is open");
+}
+
+/// 003 FR-033: a database opened from the chooser after a restore left for it,
+/// while the keyring still asks, is left alone by the restore.
+#[test]
+fn a_database_opened_after_a_restore_left_for_the_chooser_is_left_alone() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    let mine = world.database_id();
+    world.mark_saved();
+    let ended = world.session.current_id();
+    let ended_json = json!(ended);
+    let other = world.dir.path().join("Other.hoplodex");
+    let (locker, opener) = (Spawned::default(), Spawned::default());
+    let opened_meanwhile = Arc::new(AtomicBool::new(false));
+    let (asking, lock, open, found) = (
+        Arc::clone(&world),
+        Arc::clone(&locker),
+        Arc::clone(&opener),
+        Arc::clone(&opened_meanwhile),
+    );
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            asking.meanwhile(&lock, move |world| {
+                databases::lock_database(&world.session, ended, &world.machine, None).ok();
+            });
+            within_deadline(|| asking.told_closed(&ended_json));
+            let other = other.clone();
+            asking.meanwhile(&open, move |world| {
+                lifecycle::create(&world.session, &world.machine, &other, &passphrase()).unwrap();
+            });
+            let done = within_deadline(|| {
+                open.lock().unwrap().as_ref().is_some_and(JoinHandle::is_finished)
+            });
+            found.store(done, Ordering::SeqCst);
+        });
+
+    let restored = restore_open(&world, &backup);
+    join(&world, &locker);
+    join(&world, &opener);
+
+    assert!(
+        opened_meanwhile.load(Ordering::SeqCst),
+        "another database opens while the keyring asks"
+    );
+    assert_says_locked_at_once(restored, "lock now");
+    assert!(world.session.is_open(), "the database opened since stays open");
+    assert_ne!(world.database_id(), mine, "and the restored one did not take its place");
+}
+
+/// 003 FR-028 (#240): after a lock left the restored database unopened, its
+/// next open still says which backup's passphrase it opens with.
+#[test]
+fn the_next_open_after_a_lock_during_a_restore_still_names_the_backups_passphrase() {
+    let world = Arc::new(World::new());
+    let backup = world.backed_up();
+    world.mark_saved();
+    let ended = world.session.current_id();
+    let ended_json = json!(ended);
+    let locker = Spawned::default();
+    let (asking, spawned) = (Arc::clone(&world), Arc::clone(&locker));
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            asking.meanwhile(&spawned, move |world| {
+                databases::lock_database(&world.session, ended, &world.machine, None).ok();
+            });
+            within_deadline(|| asking.told_closed(&ended_json));
+        });
+
+    let restored = restore_open(&world, &backup);
+    join(&world, &locker);
+    assert_says_locked_at_once(restored, "lock now");
+    world.open();
+
+    let status = databases::database_status(&world.session, &world.machine).unwrap();
+    assert!(status.notes.restored_with_passphrase_of.is_some(), "{:?}", status.notes);
+}

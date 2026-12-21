@@ -571,6 +571,7 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         extra_steps: Vec<(&'static str, &'static str)>,
         failures: Vec<Point>,
         hooks: Vec<(Point, Hook)>,
+        passphrase_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
     }
 
     static REGISTRY: Mutex<Option<HashMap<PathBuf, Entry>>> = Mutex::new(None);
@@ -639,6 +640,12 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             self.with(|entry| entry.hooks.push((point, Arc::new(hook))))
         }
 
+        /// Runs `hook` each time a saved passphrase of a database in the
+        /// folder is about to be refreshed in the keyring, open or not.
+        pub fn before_passphrase_refresh(self, hook: impl Fn() + Send + Sync + 'static) -> Self {
+            self.with(|entry| entry.passphrase_refresh = Some(Arc::new(hook)))
+        }
+
         /// Stops forcing failures, so a retry can succeed.
         pub fn clear_failures(&self) {
             if let Some(entry) = registry().as_mut().and_then(|r| r.get_mut(&self.key)) {
@@ -663,6 +670,19 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             .and_then(|r| r.get(&key))
             .map(|entry| entry.extra_steps.clone())
             .unwrap_or_default()
+    }
+
+    /// Called before the keyring call that refreshes the saved passphrase of
+    /// the database at `database_path`; runs its folder's hook outside the
+    /// registry's lock.
+    pub fn passphrase_refresh(database_path: &Path) {
+        let hook = registry()
+            .as_ref()
+            .and_then(|r| r.get(&key_of_file(database_path)))
+            .and_then(|entry| entry.passphrase_refresh.clone());
+        if let Some(hook) = hook {
+            hook();
+        }
     }
 
     /// Called by the runner and `services::backups` at each [`Point`] with the
