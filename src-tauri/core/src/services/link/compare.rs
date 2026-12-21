@@ -8,7 +8,8 @@ use rusqlite::{Connection, OptionalExtension};
 
 use super::read::{self, File, Reading};
 use super::state::{self, Me, sql};
-use super::{Change, CopyState, Problem, Result, Status, values};
+use super::{Change, CopyState, Problem, Result, Status, display, values};
+use crate::services::restore::compare::Attachment;
 
 /// What taking an item does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -33,6 +34,22 @@ pub struct Item {
     pub act: Act,
     /// `None` for what is taken without being listed.
     pub status: Option<Status>,
+    /// For a record, policy or place deleted on one copy: what the other did
+    /// with it that the deleting copy hasn't seen (042 FR-008).
+    pub unseen: Vec<Unseen>,
+    /// The other copy's main photo, where another waiting file adds it.
+    pub photo: Option<Attachment>,
+}
+
+/// One thing the other copy of a delete hasn't seen.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unseen {
+    /// A changed field group.
+    Group(String),
+    /// A photo or document added to it.
+    Attached(&'static str),
+    /// The name of a record or policy that now uses it.
+    UsedBy(String),
 }
 
 impl Item {
@@ -49,6 +66,7 @@ impl Item {
             from: from.to_owned(),
             status: self.status?,
             label: None,
+            record: self.uid.clone(),
             mine: None,
             theirs: None,
         })
@@ -119,6 +137,40 @@ impl Own {
         })
     }
 
+    /// What this copy did with a thing that a writer that had applied its files
+    /// up to `seen` hasn't seen.
+    fn changes(&self, conn: &Connection, kind: &str, uid: &str, seen: u64) -> Result<Vec<Unseen>> {
+        let mut found = Vec::new();
+        if let Some(marks) = self.0.get(&(kind.to_owned(), uid.to_owned())) {
+            let mut groups: Vec<&String> = marks
+                .iter()
+                .filter(|(g, n)| g != "added" && g != "deleted" && unseen(*n, seen))
+                .map(|(group, _)| group)
+                .collect();
+            groups.sort();
+            found.extend(groups.into_iter().cloned().map(Unseen::Group));
+        }
+        // One sent again whole carries what it already had.
+        if !self.unseen(kind, uid, &["added"], seen) {
+            let mut added = Vec::new();
+            for ((k, u), marks) in &self.0 {
+                if is_attachment(k)
+                    && marks.iter().any(|(group, n)| group == "added" && unseen(*n, seen))
+                    && owner_of(conn, k, u)?.is_some_and(|o| o.0 == kind && o.1 == uid)
+                {
+                    added.push((k.as_str(), u.as_str()));
+                }
+            }
+            attached(&mut found, conn, kind, uid, &added)?;
+        }
+        for (k, u, group) in values::pointing_at(conn, kind, uid)? {
+            if self.unseen(&k, &u, &[group.as_str(), "added"], seen) {
+                found.extend(display::label(conn, &k, &u).map(Unseen::UsedBy));
+            }
+        }
+        Ok(found)
+    }
+
     /// Whether a photo or document added to the record here is unseen.
     fn attached_unseen(&self, conn: &Connection, kind: &str, uid: &str, seen: u64) -> Result<bool> {
         for ((attachment, attached), marks) in &self.0 {
@@ -175,6 +227,8 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         source,
         act,
         status,
+        unseen: Vec::new(),
+        photo: None,
     };
     let status = |conflict: bool| Some(if conflict { Status::Conflict } else { Status::Change });
 
@@ -326,7 +380,101 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         }
         next += 1;
     }
+
+    // What the rows about a delete say of the copy that didn't delete.
+    let deletes = |x: &Item| {
+        x.status == Some(Status::Conflict)
+            && matches!(x.group.as_str(), "added" | "deleted")
+            && !is_attachment(&x.kind)
+    };
+    let (mut added, mut users) = (BTreeMap::new(), BTreeMap::new());
+    if items.iter().any(|x| deletes(x) && x.group == "added") {
+        // By owner, what the files add to it; by target, what takes to it.
+        for ((kind, uid), word) in &words {
+            if is_attachment(kind)
+                && let Some((true, i)) = word.presence
+                && let Some(owner) = owner_of(&*sources(i)?, kind, uid)?
+            {
+                added.entry(owner).or_insert_with(Vec::new).push((kind.as_str(), uid.as_str()));
+            }
+        }
+        for x in &items {
+            let user = (x.kind.clone(), x.uid.clone());
+            let word = words.get(&user);
+            for (kind, uid, group) in brought(&*sources(x.source)?, &items, x)? {
+                if x.act == Act::Add
+                    && !word.is_some_and(|w| {
+                        matches!(w.presence, Some((true, _))) || w.groups.contains_key(&group)
+                    })
+                {
+                    continue;
+                }
+                let found: &mut BTreeMap<_, _> = users.entry((kind, uid)).or_default();
+                found.entry(user.clone()).or_insert(x.source);
+            }
+        }
+    }
+    for x in items.iter_mut().filter(|x| deletes(x)) {
+        if x.group == "deleted" {
+            x.unseen = own.changes(conn, &x.kind, &x.uid, seen(x.source))?;
+            continue;
+        }
+        let thing = (x.kind.clone(), x.uid.clone());
+        let word = words.get(&thing);
+        x.unseen.extend(word.into_iter().flat_map(|w| w.groups.keys().cloned().map(Unseen::Group)));
+        // One sent again whole carries what it already had.
+        if word.is_none_or(|w| w.presence.is_none()) {
+            // The file that names the main photo, where one does.
+            let named = word.and_then(|w| w.groups.get("mainPhoto").copied());
+            let source = sources(named.unwrap_or(x.source))?;
+            let added = added.get(&thing).map_or(&[][..], Vec::as_slice);
+            attached(&mut x.unseen, &source, &x.kind, &x.uid, added)?;
+        }
+        for ((kind, uid), i) in users.remove(&thing).unwrap_or_default() {
+            let name = match display::label(conn, &kind, &uid) {
+                Some(name) => Some(name),
+                None => display::label(&*sources(i)?, &kind, &uid),
+            };
+            x.unseen.extend(name.map(Unseen::UsedBy));
+        }
+    }
+    for x in items.iter_mut().filter(|x| x.group == "mainPhoto") {
+        let source = sources(x.source)?;
+        if let Some(id) = values::id_of(&source, &x.kind, &x.uid)?
+            && let Some(main) = values::main_photo(&source, &x.kind, id)?
+            && let Some(&Words { presence: Some((true, i)), .. }) =
+                words.get(&("photo".to_owned(), main.clone()))
+        {
+            x.photo = display::attachment(&*sources(i)?, "photo", &main);
+        }
+    }
     Ok(items)
+}
+
+/// Lists the photos and documents `added` to a thing. A main photo that is one
+/// of them says nothing more than "photo added", as for a record's first photo,
+/// which becomes its main one by itself.
+fn attached(
+    unseen: &mut Vec<Unseen>,
+    conn: &Connection,
+    kind: &str,
+    uid: &str,
+    added: &[(&str, &str)],
+) -> Result<()> {
+    let main_photo = Unseen::Group("mainPhoto".to_owned());
+    if unseen.contains(&main_photo)
+        && let Some(id) = values::id_of(conn, kind, uid)?
+        && let Some(main) = values::main_photo(conn, kind, id)?
+        && added.iter().any(|(k, u)| *k == "photo" && *u == main)
+    {
+        unseen.retain(|one| *one != main_photo);
+    }
+    for attachment in ["photo", "document"] {
+        if added.iter().any(|(k, _)| *k == attachment) {
+            unseen.push(Unseen::Attached(attachment));
+        }
+    }
+    Ok(())
 }
 
 /// What taking `item` would point at, as `source` has it: each target's kind

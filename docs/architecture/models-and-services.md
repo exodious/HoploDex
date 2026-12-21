@@ -314,6 +314,8 @@ is checked before its database is opened; the databases are then opened as
 needed, a few at a time), `compare.rs` the listed changes and
 conflicts, and `apply.rs` saves them through the app's own `ops` and 031's
 photo, document and policy copies. `values.rs` reads one field group for
-comparing and the fingerprint, `display.rs` a record's label and a field group's
-value as text for the screens (042), and `state.rs` the link tables. A file's bytes are
+comparing and the fingerprint, `display.rs` the words for the screens (042): a
+record's label with its serial number, and what each copy holds or did (for a
+delete conflict, `compare.rs` gathers what the deleting copy hasn't seen), and
+`state.rs` the link tables. A file's bytes are
 in `specs/041-copy-changes/spec.md`.

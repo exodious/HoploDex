@@ -345,7 +345,8 @@
     display: grid;
     grid-template-columns: auto minmax(0, 1fr);
     grid-template-rows: 56px 40px;
-    column-gap: var(--space-3);
+    /* No row gap, the compact bar's above included: the rows fill the bar (#468). */
+    gap: 0 var(--space-3);
   }
 
   .hd-topbar__inner .hd-tabs {
