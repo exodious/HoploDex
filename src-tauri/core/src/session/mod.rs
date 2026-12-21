@@ -282,8 +282,8 @@ impl std::ops::Deref for Session {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AwaitingGeneration(u64);
 
-/// How many "Lock now"s, screen locks and sleeps have come in this run, read
-/// as an open, create, restore or upgrade begins: what it installs is locked if
+/// How many "Lock now"s, screen locks, sleeps and idle locks have come in this
+/// run, read as an open, create, restore or upgrade begins: what it installs is locked if
 /// one of them came meanwhile (code scanning alerts
 /// plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open and
 /// plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open).
@@ -292,6 +292,7 @@ pub struct LockGeneration {
     user: u64,
     screen: u64,
     sleep: u64,
+    idle: u64,
 }
 
 /// The session a restore let go of while it asks the keyring (003 FR-018): no
@@ -299,6 +300,9 @@ pub struct LockGeneration {
 struct SteppedAway {
     id: SessionId,
     path: PathBuf,
+    database_id: String,
+    /// When the backup restored from was made.
+    made_at: Option<String>,
     /// The locks that had come when the restore began.
     since: LockGeneration,
     /// This computer's lock settings.
@@ -1443,8 +1447,8 @@ impl SessionInner {
         *self.locks_seen.lock().expect("session mutex poisoned")
     }
 
-    /// A "Lock now", screen lock or sleep came, whether or not anything is
-    /// open. Raised before the lock looks for an open database, so one that
+    /// A "Lock now", screen lock, sleep or idle lock came, whether or not
+    /// anything is open. Raised before the lock looks for an open database, so one that
     /// finds nothing yet is still seen by the open that installs it.
     pub(crate) fn note_lock(&self, reason: CloseReason) {
         let mut seen = self.locks_seen.lock().expect("session mutex poisoned");
@@ -1452,6 +1456,7 @@ impl SessionInner {
             CloseReason::LockedByUser => seen.user += 1,
             CloseReason::ScreenLocked => seen.screen += 1,
             CloseReason::Sleep => seen.sleep += 1,
+            CloseReason::Idle => seen.idle += 1,
             _ => {}
         }
         drop(seen);
@@ -1466,18 +1471,29 @@ impl SessionInner {
         &self,
         id: SessionId,
         path: &Path,
+        database_id: &str,
+        made_at: Option<String>,
         since: LockGeneration,
         settings: LockSettings,
     ) {
-        let away = SteppedAway { id, path: path.to_owned(), since, settings, left: None };
+        let away = SteppedAway {
+            id,
+            path: path.to_owned(),
+            database_id: database_id.to_owned(),
+            made_at,
+            since,
+            settings,
+            left: None,
+        };
         *self.stepped_away.lock().expect("session mutex poisoned") = Some(away);
         self.leave_if_due();
     }
 
-    /// Ends [`step_away`](Self::step_away): the lock that sent the page to the
-    /// chooser, if one did.
-    pub(crate) fn step_back(&self) -> Option<CloseReason> {
-        self.stepped_away.lock().expect("session mutex poisoned").take().and_then(|away| away.left)
+    /// Ends the [`step_away`](Self::step_away) of the session `id`: the lock
+    /// that sent the page to the chooser, if one did.
+    pub(crate) fn step_back(&self, id: SessionId) -> Option<CloseReason> {
+        let mut away = self.stepped_away.lock().expect("session mutex poisoned");
+        away.take_if(|away| away.id == id).and_then(|away| away.left)
     }
 
     /// Whether a restore has stepped away and its page is still up.
@@ -1498,19 +1514,27 @@ impl SessionInner {
     }
 
     /// Sends the page of a restore that stepped away to the chooser, for a lock
-    /// of `reason`, as a close would. False when there is no such page.
-    pub(crate) fn leave(&self, reason: CloseReason) -> bool {
-        let (id, path, idle_minutes) = {
+    /// of `reason`, as a close would.
+    fn leave(&self, reason: CloseReason) {
+        let (id, path, database_id, made_at, idle_minutes) = {
             let mut away = self.stepped_away.lock().expect("session mutex poisoned");
             let Some(away) = away.as_mut().filter(|away| away.left.is_none()) else {
-                return false;
+                return;
             };
             away.left = Some(reason);
-            (away.id, away.path.clone(), away.settings.idle_minutes)
+            (
+                away.id,
+                away.path.clone(),
+                away.database_id.clone(),
+                away.made_at.clone(),
+                away.settings.idle_minutes,
+            )
         };
+        // Before the page hears of it, so an open from the chooser finds it.
+        self.keep_restored_passphrase_note(&database_id, made_at);
         // A sleep that came while the restore copied has said so itself.
         if self.closing().immediate.is_some() {
-            return true;
+            return;
         }
         self.set_last_closed(&path);
         self.forget_open();
@@ -1524,7 +1548,6 @@ impl SessionInner {
             "session:closed",
             serde_json::json!({ "reason": reason, "databasePath": path, "sessionId": id }),
         );
-        true
     }
 
     /// Keeps, for the next open of the database `database_id`, that a restore
@@ -1542,7 +1565,8 @@ impl SessionInner {
     /// The lock that the database just installed is due, if one came since
     /// `since` that would have locked it, had it been open then: any "Lock
     /// now", a screen lock with "lock when the screen locks" on
-    /// (`on_screen_lock`), a sleep (003 FR-033, FR-037, FR-038; 043 FR-008).
+    /// (`on_screen_lock`), a sleep, an idle lock (003 FR-033, FR-034, FR-037,
+    /// FR-038; 043 FR-008).
     /// Read after the install, so a screen lock or
     /// sleep noted after this read finds the database and locks it itself; a
     /// "Lock now" noted then is for the session it names, which a restore
@@ -1560,6 +1584,8 @@ impl SessionInner {
             Some(CloseReason::ScreenLocked)
         } else if seen.sleep != since.sleep {
             Some(CloseReason::Sleep)
+        } else if seen.idle != since.idle {
+            Some(CloseReason::Idle)
         } else {
             None
         }

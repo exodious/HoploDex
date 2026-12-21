@@ -632,6 +632,153 @@ fn a_quit_while_the_keyring_asks_during_a_restore_does_not_reopen_the_database()
     assert_eq!(left, hoplodex_lib::services::machine_settings::modified_at(&world.path()));
 }
 
+/// 003 FR-018, FR-034: an idle lock while the keyring is asked after an open
+/// is a lock too, and the open says so.
+#[test]
+fn an_idle_lock_while_the_keyring_asks_after_an_open_is_reported_as_a_lock() {
+    let world = World::new();
+    world.create();
+    world.close();
+
+    let err = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| {
+            world.clock.advance(jiff::SignedDuration::from_hours(1));
+            assert!(lifecycle::idle_tick(&world.session, &world.machine));
+        },
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(err.message.contains("locked it at once"), "{err:?}");
+    assert!(!world.session.is_open());
+}
+
+/// 003 FR-028 (#240): a database opened again from the chooser, while the
+/// keyring is still asked, already says which backup's passphrase it opens
+/// with, and says it only once.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn an_open_while_the_keyring_asks_after_a_lock_names_the_backups_passphrase() {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let ended = world.session.current_id();
+    let (session, config, path) =
+        (world.session.clone(), world._config.path().to_owned(), world.path());
+    let shown = Arc::new(Mutex::new(None));
+    let found = shown.clone();
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            databases::lock_database(&session, ended, &machine, None).ok();
+            lifecycle::open(&session, &machine, &path, &passphrase(), false).unwrap();
+            let status = databases::database_status(&session, &machine).unwrap();
+            *found.lock().unwrap() = Some(status.notes.restored_with_passphrase_of.is_some());
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(ended),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    assert_eq!(*shown.lock().unwrap(), Some(true));
+    world.close();
+    world.open();
+    let status = databases::database_status(&world.session, &world.machine).unwrap();
+    assert_eq!(status.notes.restored_with_passphrase_of, None);
+}
+
+/// 003 FR-033: a restore whose keyring answers late leaves alone a later
+/// restore that is still asking, so a lock still reaches the later one's page.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_late_keyring_answer_does_not_stop_a_lock_reaching_a_later_restore() {
+    let world = World::new();
+    let other = world.dir.path().join("Other.hoplodex");
+    let mut backups = Vec::new();
+    for path in [world.path(), other.clone()] {
+        lifecycle::create(&world.session, &world.machine, &path, &passphrase()).unwrap();
+        let id = world.database_id();
+        world.change();
+        assert_eq!(world.close().backup, BackupOutcome::Made);
+        backups.push(world.backups_in(&world.default_folder(), &id).remove(0).path);
+        world.machine.set_passphrase_saved(&path, &id, true);
+    }
+    let later_backup = backups.remove(1);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let first = world.session.current_id();
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let (asked, asking) = std::sync::mpsc::channel();
+    let (answer, answered) = std::sync::mpsc::channel::<()>();
+    let (asking, answered) = (Mutex::new(asking), Mutex::new(answered));
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let later = Arc::new(Mutex::new(None));
+    let spawned = later.clone();
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                asked.send(()).unwrap();
+                answered.lock().unwrap().recv().unwrap();
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            databases::lock_database(&session, first, &machine, None).ok();
+            lifecycle::open(&session, &machine, &other, &passphrase(), false).unwrap();
+            let id = session.current_id();
+            let (session, backup) = (session.clone(), later_backup.clone());
+            let restore = std::thread::spawn(move || {
+                backups_ops::restore_backup(
+                    &session,
+                    &machine,
+                    &backup,
+                    &passphrase(),
+                    Target::Open(id),
+                    false,
+                    &Reach::Unconfined,
+                )
+                .map(|_| ())
+            });
+            *spawned.lock().unwrap() = Some((id, restore));
+            asking.lock().unwrap().recv_timeout(Duration::from_secs(60)).unwrap();
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backups[0],
+        &passphrase(),
+        Target::Open(first),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let (id, restore) = later.lock().unwrap().take().unwrap();
+    databases::lock_database(&world.session, id, &world.machine, None).ok();
+    let told = world.events.payloads("session:closed").iter().any(|p| p["sessionId"] == json!(id));
+    answer.send(()).unwrap();
+    restore.join().unwrap().unwrap_err();
+
+    assert!(told, "the lock sent the later restore's page to the chooser at once");
+}
+
 // --- Failures, skips and progress -------------------------------------------
 
 fn assert_failed_and_waiting(world: &World, outcome: CloseOutcome, reason: BackupFailureReason) {

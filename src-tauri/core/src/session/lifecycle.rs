@@ -974,8 +974,10 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }
+    // Which sends the page of a restore that stepped away to the chooser.
+    session.note_lock(CloseReason::Idle);
     if away {
-        return session.leave(CloseReason::Idle);
+        return true;
     }
     lock_with_staged(session, machine, CloseReason::Idle).is_ok()
 }

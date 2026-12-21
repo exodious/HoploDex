@@ -654,14 +654,21 @@ pub mod ops {
         // the page to the chooser at once.
         let mut operation = Some(operation);
         if is_saved(machine, &path, &database_id) {
-            session.step_away(ended_session, &path, locks, machine.lock_settings());
+            session.step_away(
+                ended_session,
+                &path,
+                &database_id,
+                restored.made_at.clone(),
+                locks,
+                machine.lock_settings(),
+            );
             operation = None;
             drop(slot);
             refresh_saved(machine, &path, &database_id, passphrase);
             // Taken before stepping back, so a lock from here on finds either
             // the page away or the database once it is back.
             slot = session.hold_for_close();
-            let left = session.step_back();
+            let left = session.step_back(ended_session);
             // Not reopened after a lock, or when the session ended otherwise
             // meanwhile (a shutdown, another database opened), or the app is
             // quitting: with nothing open, the quit didn't wait for this.
@@ -669,7 +676,9 @@ pub mod ops {
                 || session.current_id() != ended_session
                 || session.operations().is_exiting()
             {
-                session.keep_restored_passphrase_note(&database_id, restored.made_at);
+                if left.is_none() {
+                    session.keep_restored_passphrase_note(&database_id, restored.made_at);
+                }
                 return Err(
                     left.map_or_else(CommandError::database_closed, lifecycle::locked_meanwhile)
                 );

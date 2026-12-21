@@ -87,9 +87,9 @@ time without input, checked by the idle tick against the slot's own last input),
 slot or stops that backup. A sleep or wake stops a running upgrade: its backup
 ends, and past the backup the upgrade finishes and the database stays closed.
 
-`Session` also counts the "Lock now"s, screen locks and sleeps that have come
-(`lock_generation`, raised by `lock_database`, `screen_locked`, `will_sleep` and
-`finish_on_wake` even with nothing open). An open, create or restore reads it
+`Session` also counts the "Lock now"s, screen locks, sleeps and idle locks that
+have come (`lock_generation`, raised by `lock_database`, `screen_locked`,
+`will_sleep` and `finish_on_wake` even with nothing open, and by `idle_tick`). An open, create or restore reads it
 before it derives a key (an upgrade, as it takes the waiting database), and once
 it has installed the database
 `lifecycle::honor_locks` locks it if one came that this computer's lock settings
