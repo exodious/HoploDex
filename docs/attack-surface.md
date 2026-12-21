@@ -732,6 +732,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Is a "Lock now", screen lock or sleep that comes while a database is opened,
     created, restored or upgraded still honored once it is installed (`Session::lock_generation`, `lifecycle::honor_locks`;
     code scanning alerts 98, 99)?
+    Can a keyring that prompts after an open, upgrade or restore hold that lock off:
+    is the passphrase saved only once the database is locked, and in a restore with none open (`Session::step_away`)?
   - On a lock, are the key dropped,
     the session's web-view state ended (`SessionScope.end()`) and late responses dropped (#69)?
   - Is a pending draft written only inside the encrypted file?
