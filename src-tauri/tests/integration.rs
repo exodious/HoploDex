@@ -90,6 +90,7 @@ mod linked_copies_move_test;
 mod linked_copies_over_limit_test;
 mod linked_copies_restored_test;
 mod linked_copies_test;
+mod linked_copies_words_test;
 mod linux_session_end_test;
 mod linux_session_lock_test;
 mod list_accessories_test;

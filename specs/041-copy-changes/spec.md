@@ -213,6 +213,7 @@ The fingerprint is a SHA-256 over every exchanged value, in order of kind and id
 | neither had seen the other's, different values | **conflict** |
 
   _Amended by [spec 042](../042-linked-copies-desktop/spec.md): a listed change also carries the record's label and, for a conflict, both values as text, so the screens can show them._
+  _Amended 2026-12-21: the label ends with the record's serial number, and added and deleted things, storage locations, coverage, mounts, main photos and disposition histories have words too, so a delete conflict also gathers what the deleting copy hasn't seen ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
   _Amended 2026-12-19: a copy with no other linked copy drops its unsent marks when it makes one; the new copy starts with those values._
 
 - **FR-018** An **added** record is listed as new. A **deleted** record is listed as a delete, or as a conflict (delete or keep) if it was changed here unseen, including a photo or document added. A record **changed there but deleted here** is a conflict (bring back or stay deleted).
