@@ -758,6 +758,8 @@ _Amended by [spec 043](../043-lock-per-computer/spec.md): there is no idle-lock 
 the backend always emits `system:clear-passphrase-fields`, whatever the
 settings and whether or not a database is open. Every passphrase field
 listens for it and resets.
+_Amended 2026-12-20: `lifecycle::finish_on_wake` emits it too, so a sleep
+HoploDex was not told of clears them as well._
 
 **Alternatives considered**: `tauri-plugin-*` community power plugins
 (rejected: none covers all three operating systems and all four notices, and
