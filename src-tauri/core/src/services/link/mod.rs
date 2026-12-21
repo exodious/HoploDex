@@ -9,6 +9,7 @@
 mod apply;
 mod compare;
 mod display;
+pub(crate) use display::group_label;
 mod folder;
 pub use folder::{Seen, Watch, watching};
 mod format;
@@ -68,6 +69,9 @@ pub struct Change {
     /// The record's name, read here for what is here and from the file for what
     /// is added (042 Clarification 1).
     pub label: Option<String>,
+    /// The identifier of that record: a photo's or document's is its owner's.
+    #[serde(skip)]
+    pub record: String,
     /// What each copy holds in the field group, as text, for a conflict (and
     /// for every difference of a whole-copy comparison).
     pub mine: Option<String>,
@@ -781,6 +785,9 @@ fn change_with_words(
 ) -> Option<Change> {
     let mut change = item.change(from)?;
     change.label = display::label(conn, &item.kind, &item.uid);
+    if let Some(record) = display::owner(conn, &item.kind, &item.uid) {
+        change.record = record;
+    }
     if change.label.is_none() || every || change.status == Status::Conflict {
         let other = other();
         fill_words(&mut change, conn, other.as_deref(), item, every);
@@ -797,10 +804,12 @@ fn fill_words(
 ) {
     if change.label.is_none() {
         change.label = other.and_then(|o| display::label(o, &item.kind, &item.uid));
+        if let Some(record) = other.and_then(|o| display::owner(o, &item.kind, &item.uid)) {
+            change.record = record;
+        }
     }
     if every || change.status == Status::Conflict {
-        change.mine = display::value(conn, &item.kind, &item.uid, &item.group);
-        change.theirs = other.and_then(|o| display::value(o, &item.kind, &item.uid, &item.group));
+        (change.mine, change.theirs) = display::values(conn, other, item);
     }
 }
 
@@ -1299,6 +1308,7 @@ fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
         source: 0,
         act,
         status: Some(Status::Change),
+        unseen: Vec::new(),
     }
 }
 
@@ -1361,6 +1371,9 @@ pub fn compare_open(conn: &Connection, other: &Connection) -> Result<Comparison>
         .filter_map(|item| {
             let mut change = item.change("")?;
             change.label = display::label(conn, &item.kind, &item.uid);
+            if let Some(record) = display::owner(conn, &item.kind, &item.uid) {
+                change.record = record;
+            }
             fill_words(&mut change, conn, Some(other), item, true);
             Some(change)
         })

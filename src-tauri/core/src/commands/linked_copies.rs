@@ -16,10 +16,11 @@ use serde_json::json;
 use crate::commands::CommandError;
 use crate::db;
 use crate::models::database::{ChooserNotice, OperationKind};
-use crate::services::link::{self, Answer, Change, Choice, NoticeKind, Problem, Status};
+use crate::services::link::{
+    self, Answer, Change, Choice, NoticeKind, Problem, Status, group_label,
+};
 use crate::services::machine_settings::MachineSettings;
 use crate::services::passphrase::Passphrase;
-use crate::services::restore::compare::groups_of;
 use crate::session::operations::OperationGuard;
 use crate::session::{OpenDatabase, Session, SessionId};
 
@@ -366,32 +367,6 @@ fn name_of<'a>(names: &'a BTreeMap<String, String>, id: &'a str) -> &'a str {
     names.get(id).map_or(id, String::as_str)
 }
 
-/// The words for a field group of a kind of thing.
-fn group_label(kind: &str, group: &str) -> String {
-    let record = match kind {
-        "firearm" => Some(crate::models::restore::Kind::Firearm),
-        "accessory" => Some(crate::models::restore::Kind::Accessory),
-        "policy" => Some(crate::models::restore::Kind::Policy),
-        _ => None,
-    };
-    if let Some(found) = record.and_then(|k| groups_of(k).iter().find(|g| g.name == group)) {
-        return found.label.to_owned();
-    }
-    match group {
-        "storageLocation" => "Storage location",
-        "coverage" => "Insurance coverage",
-        "mainPhoto" => "Main photo",
-        "mount" => "Mounted on",
-        "dispositionHistory" => "Disposition history",
-        "name" => "Name",
-        "notes" => "Notes",
-        "added" => "Added",
-        "deleted" => "Deleted",
-        other => return other.to_owned(),
-    }
-    .to_owned()
-}
-
 fn choices_for(change: &Change, whole_copy: bool) -> Vec<ChoiceOption> {
     let pair = |mine, theirs| {
         vec![
@@ -427,14 +402,15 @@ fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bo
 /// What a taken set of changes did, for the "what changed" list. Photos and
 /// documents are listed under their record.
 fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) -> Summary {
-    type Key = (String, String);
+    // By record too: two with the same name stay two lines.
+    type Key = (String, String, String);
     let mut new: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     let mut changed: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     let mut deleted: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     for change in changes {
         let label = change.label.clone().unwrap_or_default();
         let from = name_of(names, &change.from).to_owned();
-        let key = (label, from);
+        let key = (label, from, change.record.clone());
         match (change.kind.as_str(), change.field_group.as_str()) {
             ("photo", _) => {
                 changed.entry(key).or_default().insert("Photos".into());
@@ -455,7 +431,7 @@ fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) 
     }
     let lines = |map: BTreeMap<Key, BTreeSet<String>>| {
         map.into_iter()
-            .map(|((label, from), groups)| Line {
+            .map(|((label, from, _), groups)| Line {
                 label,
                 groups: groups.into_iter().collect(),
                 from,

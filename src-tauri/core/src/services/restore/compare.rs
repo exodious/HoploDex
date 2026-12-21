@@ -1254,7 +1254,7 @@ fn amount_text(amount: Option<i64>) -> String {
     amount.map_or_else(|| "no amount".to_owned(), dollars)
 }
 
-fn dollars(amount: i64) -> String {
+pub(crate) fn dollars(amount: i64) -> String {
     let digits = amount.abs().to_string();
     let mut grouped = String::new();
     for (i, c) in digits.chars().enumerate() {
@@ -1276,7 +1276,7 @@ pub struct Attachment {
 }
 
 impl Attachment {
-    fn describe(&self) -> String {
+    pub(crate) fn describe(&self) -> String {
         format!(
             "{}, {}, added {}",
             self.name,
@@ -1382,7 +1382,7 @@ fn words(column: &str) -> &'static str {
 /// An enum column's stored text as the record page shows it
 /// (`types.ts`'s `*_OPTIONS`; `Origin`, `AcquisitionType` and `Condition`
 /// carry the same labels). Every other string is shown as stored.
-fn enum_label(column: &str, text: &str) -> Option<String> {
+pub(crate) fn enum_label(column: &str, text: &str) -> Option<String> {
     let quoted = || Value::String(text.to_owned());
     match column {
         "origin" => serde_json::from_value::<Origin>(quoted()).ok().map(|v| v.label().to_owned()),
