@@ -72,8 +72,8 @@ pub struct Change {
     /// The identifier of that record: a photo's or document's is its owner's.
     #[serde(skip)]
     pub record: String,
-    /// What each copy holds in the field group, as text, for a conflict (and
-    /// for every difference of a whole-copy comparison).
+    /// What each copy holds in the field group, or did about a delete, as text,
+    /// for a conflict (and for every difference of a whole-copy comparison).
     pub mine: Option<String>,
     pub theirs: Option<String>,
 }

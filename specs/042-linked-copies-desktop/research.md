@@ -74,6 +74,7 @@ The contract (`contracts/tauri-commands.md`) types `mine`, `theirs` and `label` 
 ## §8 The *what changed* summary comes from the local database
 
 **Decision.** The cycle builds the summary from the comparison's changes (kind, uid, field group, sending copy) and plain `SELECT`s on the open collection: a record's label (`make model`, or an accessory's or policy's or location's name) read **before** the apply for deletions (apply wipes them) and **after** it for adds and changes; photos and documents are listed under their record. It holds strings only, in the session, in memory: dropped on dismissal, lock and close (`OpenDatabase` is dropped with the session), never serialised, never logged (`logging.rs`: no record value, no name).
+_Amended 2026-12-21: what a label reads is now in [data-model](data-model.md) ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
 
 **Why not the core.** The core's `compare` is private to `services::link`; its helpers (`owner_of`) are not exported, and the plan changes nothing there.
 
