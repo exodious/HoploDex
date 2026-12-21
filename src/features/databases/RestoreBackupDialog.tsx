@@ -39,6 +39,9 @@ export interface RestoreBackupDialogProps {
   /** Opens the backup settings, offered when the backup location stops the
    * restore. */
   onChangeLocation?: () => void;
+  /** With `databasePath`: the restore finished, and the database it opened
+   * was locked at once. The dialog has closed. */
+  onLocked?: (error: CommandFailure) => void;
 }
 
 /** Restores a database from one of its backups (003 contracts/ui-databases.md
@@ -52,6 +55,7 @@ export function RestoreBackupDialog({
   name,
   databasePath,
   onChangeLocation,
+  onLocked,
 }: RestoreBackupDialogProps) {
   // None from the chooser, where the database restored isn't open (`databasePath`).
   const scope = useContext(SessionScopeContext);
@@ -87,6 +91,7 @@ export function RestoreBackupDialog({
         name={name}
         databasePath={databasePath}
         onChangeLocation={onChangeLocation}
+        onLocked={onLocked}
         onRunningChange={setRunning}
         onDone={() => onOpenChange(false)}
       />
@@ -99,6 +104,7 @@ function RestoreForm({
   name,
   databasePath,
   onChangeLocation,
+  onLocked,
   onRunningChange,
   onDone,
 }: {
@@ -106,6 +112,7 @@ function RestoreForm({
   name: string;
   databasePath?: string;
   onChangeLocation?: () => void;
+  onLocked?: (error: CommandFailure) => void;
   onRunningChange: (running: boolean) => void;
   onDone: () => void;
 }) {
@@ -175,6 +182,11 @@ function RestoreForm({
     } catch (error) {
       setRunning(false);
       onRunningChange(false);
+      if (databasePath && error instanceof CommandFailure && error.code === "DATABASE_CLOSED") {
+        onDone();
+        onLocked?.(error);
+        return;
+      }
       showFailure(error);
     }
   }

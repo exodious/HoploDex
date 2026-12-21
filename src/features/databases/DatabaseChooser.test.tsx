@@ -804,6 +804,50 @@ describe("DatabaseChooser (003 US3)", () => {
     ).not.toBeInTheDocument();
   });
 
+  it("offers no more restore once a damaged one is restored and locked at once", async () => {
+    const at = "2026-09-25T14:30:05";
+    vi.mocked(databasesService.listBackups).mockResolvedValue({
+      folder: "/home/sam/Documents/HoploDex/HoploDex backups",
+      available: true,
+      backups: [
+        {
+          path: "/home/sam/Documents/HoploDex/HoploDex backups/Main collection.hoplodex",
+          fileName: "Main collection.hoplodex",
+          madeAt: at,
+          sizeBytes: 1000,
+          beforeUpgradeTo: null,
+        },
+      ],
+    });
+    vi.mocked(databasesService.checkBackup).mockResolvedValue({ checkId: 7, upgradeTo: null });
+    const locked =
+      "The database opened, and HoploDex locked it at once because the screen locked meanwhile.";
+    const user = userEvent.setup();
+    renderChooser({
+      openDatabase: vi.fn().mockRejectedValue(
+        new CommandFailure({
+          code: "DATABASE_DAMAGED",
+          message: "This database is damaged and can't be opened.",
+          details: { backupsAvailable: true },
+        }),
+      ),
+      restoreBackup: vi
+        .fn()
+        .mockRejectedValue(new CommandFailure({ code: "DATABASE_CLOSED", message: locked })),
+    });
+    await user.click(await findOpen("Main collection"));
+    await user.click(await screen.findByRole("button", { name: "Restore from a backup…" }));
+    await user.click(await screen.findByRole("button", { name: "Restore…" }));
+    const confirm = await screen.findByRole("alertdialog");
+    await user.click(within(confirm).getByRole("button", { name: "Restore" }));
+
+    expect(await screen.findByText(locked)).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(
+      screen.queryByRole("button", { name: "Restore from a backup…" }),
+    ).not.toBeInTheDocument();
+  });
+
   it("offers restoring when the passphrase didn't open a database that has backups", async () => {
     await openFailing(
       new CommandFailure({

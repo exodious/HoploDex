@@ -789,6 +789,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
                     onOpenChange={(open) => !open && setRestoring(null)}
                     name={restoring.name}
                     databasePath={restoring.path}
+                    onLocked={(error) => showFailure(restoring, error)}
                   />
                 )}
                 {upgrade && (
