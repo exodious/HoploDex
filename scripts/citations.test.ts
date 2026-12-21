@@ -1,6 +1,6 @@
 // The spec citation check (#121, scripts/citations.mjs): its rules on small
 // texts against the real specs, then the whole tree.
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
@@ -151,5 +151,200 @@ describe("spec citations", () => {
   // A whole-tree read; under the full suite's load it can pass 5 s.
   it("finds nothing wrong in the code, tests and tooling", { timeout: 30_000 }, () => {
     expect(check()).toEqual([]);
+  });
+});
+
+// Every user story in spec 040 and later has an E2E journey or an approved
+// exception (#462), each case on a temporary tree of specs and E2E files.
+describe("story coverage", () => {
+  const roots: string[] = [];
+  afterAll(() => {
+    for (const root of roots) fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function tree(files: Record<string, string>): string {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "hoplodex-coverage-"));
+    roots.push(root);
+    for (const [name, text] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(root, name)), { recursive: true });
+      fs.writeFileSync(path.join(root, name), text);
+    }
+    return root;
+  }
+
+  const report = (files: Record<string, string>): string[] => check(undefined, tree(files));
+
+  /** Whether the report says `id` (`040 US1`) has no journey and no exception. */
+  const uncovered = (lines: string[], id: string) =>
+    lines.some((line) => new RegExp(`${id}(?!\\d)`).test(line) && line.includes("No E2E journey"));
+
+  const stories = (...numbers: number[]) =>
+    numbers.map((n) => `### User Story ${n} - Story ${n} (Priority: P1)\n\nText.\n`).join("\n");
+
+  const journey = (spec: string, n: number) =>
+    `describe("${spec} US${n} - Story ${n}", () => {});\n`;
+
+  const APPROVED = "Approved by the maintainer on 2026-12-20.";
+  const exception = (n: number) =>
+    `**No E2E journey for US${n}**: The real app can't show it. ${APPROVED}`;
+
+  const plan = (body: string) =>
+    `# Plan\n\n## Test Levels\n\n| Story | E2E journey |\n|-------|-------------|\n| US1 | none |\n\n${body}\n\n## Project Structure\n`;
+
+  const SPEC = "specs/040-a/spec.md";
+  const PLAN = "specs/040-a/plan.md";
+  const E2E = "e2e/specs/coverage-fixture.e2e.ts";
+
+  it("accepts a journey, also with the old file name, and reports a story without one", () => {
+    const found = report({
+      [SPEC]: stories(1, 2, 3),
+      [E2E]: journey("040", 1) + 'describe("040 US2 - Story 2 (was us2-old-name)", () => {});\n',
+    });
+    expect(uncovered(found, "040 US1")).toBe(false);
+    expect(uncovered(found, "040 US2")).toBe(false);
+    expect(uncovered(found, "040 US3")).toBe(true);
+  });
+
+  it("names the spec, story, heading and both ways to fix it, with no plan.md", () => {
+    const found = report({ [SPEC]: stories(1) });
+    expect(found).toHaveLength(1);
+    expect(found[0]).toContain("040 US1");
+    expect(found[0]).toContain("Story 1");
+    expect(found[0]).toContain("describe(");
+    expect(found[0]).toContain("**No E2E journey for US1**");
+  });
+
+  it.each([
+    ["describe.skip", E2E, 'describe.skip("040 US1 - Story 1", () => {});\n'],
+    ["a nested describe", E2E, `describe("Issue #1 - x", () => {\n  ${journey("040", 1)}});\n`],
+    ["a describe in a block comment", E2E, `/*\n${journey("040", 1)}*/\n`],
+    ["a wrong heading", E2E, 'describe("040 US1 - Another heading", () => {});\n'],
+    ["a describe outside e2e/specs", "e2e/screenshots/coverage-fixture.e2e.ts", journey("040", 1)],
+  ])("does not count %s", (_name, file, text) => {
+    expect(uncovered(report({ [SPEC]: stories(1), [file]: text }), "040 US1")).toBe(true);
+  });
+
+  it("accepts an approved exception, also wrapped, for its own story only", () => {
+    const found = report({
+      [SPEC]: stories(1, 2, 3),
+      [PLAN]: plan(
+        `${exception(1)}\n\n**No E2E journey for US2**: The real app can't\nshow it. Approved by the\nmaintainer on 2026-12-20.`,
+      ),
+    });
+    expect(uncovered(found, "040 US1")).toBe(false);
+    expect(uncovered(found, "040 US2")).toBe(false);
+    expect(uncovered(found, "040 US3")).toBe(true);
+  });
+
+  it("does not let an exception cover another story or another spec", () => {
+    const found = report({
+      [SPEC]: stories(1, 10),
+      [PLAN]: plan(exception(1)),
+      "specs/042-b/spec.md": stories(1),
+    });
+    expect(uncovered(found, "040 US1")).toBe(false);
+    expect(uncovered(found, "040 US10")).toBe(true);
+    expect(uncovered(found, "042 US1")).toBe(true);
+  });
+
+  it("does not let an exception borrow the next line's approval", () => {
+    const found = report({
+      [SPEC]: stories(1, 2),
+      [PLAN]: plan(`**No E2E journey for US1**: Nobody was asked.\n${exception(2)}`),
+    });
+    expect(uncovered(found, "040 US1")).toBe(true);
+    expect(uncovered(found, "040 US2")).toBe(false);
+  });
+
+  it("does not let an exception borrow an indented next line's approval", () => {
+    const found = report({
+      [SPEC]: stories(1, 2),
+      [PLAN]: plan(`**No E2E journey for US1**: Nobody was asked.\n  ${exception(2)}`),
+    });
+    expect(uncovered(found, "040 US1")).toBe(true);
+  });
+
+  const marker = "**No E2E journey for US1**:";
+  const reason = "The real app can't show it.";
+  it.each([
+    ["a marker in a list item", `- ${exception(1)}`],
+    ["a marker after other text", `Note: ${exception(1)}`],
+    ["an empty reason", `${marker} ${APPROVED}`],
+    ["a TBD reason", `${marker} TBD. ${APPROVED}`],
+    ["a TODO reason", `${marker} TODO. ${APPROVED}`],
+    ["a placeholder reason", `${marker} <why it can't run in the real app>. ${APPROVED}`],
+    ["a reason without a period", `${marker} The real app can't show it ${APPROVED}`],
+    [
+      "an approval still to be given",
+      `${marker} ${reason} To be approved by the maintainer on 2026-12-20.`,
+    ],
+    [
+      "an approval not capitalized",
+      `${marker} ${reason} approved by the maintainer on 2026-12-20.`,
+    ],
+    ["a date not filled in", `${marker} ${reason} Approved by the maintainer on YYYY-MM-DD.`],
+    ["an approval after a blank line", `${marker} ${reason}\n\n${APPROVED}`],
+    ["an approval after a heading", `${marker} ${reason}\n### Note\n${APPROVED}`],
+    ["an approval in a list item", `${marker} ${reason}\n- ${APPROVED}`],
+    ["an approval in a table row", `${marker} ${reason}\n| ${APPROVED} |`],
+    ["an exception in a code fence", `\`\`\`markdown\n${exception(1)}\n\`\`\``],
+    ["an exception in an HTML comment", `<!--\n${exception(1)}\n-->`],
+  ])("does not accept %s", (_name, body) => {
+    expect(uncovered(report({ [SPEC]: stories(1), [PLAN]: plan(body) }), "040 US1")).toBe(true);
+  });
+
+  it("does not accept an exception outside Test Levels", () => {
+    const found = report({
+      [SPEC]: stories(1),
+      [PLAN]: `${plan("")}\n${exception(1)}\n`,
+    });
+    expect(uncovered(found, "040 US1")).toBe(true);
+  });
+
+  it("takes no exception from the unedited plan template", () => {
+    const template = fs.readFileSync(
+      path.join(ROOT, ".specify/templates/plan-template.md"),
+      "utf8",
+    );
+    const found = report({ [SPEC]: stories(1, 2, 3), [PLAN]: template });
+    for (const id of ["040 US1", "040 US2", "040 US3"]) expect(uncovered(found, id)).toBe(true);
+  });
+
+  it("reports a User Story heading not in the template's form", () => {
+    const found = report({
+      [SPEC]: `${stories(1)}\n### User Story 2 – En dash (Priority: P2)\n`,
+      [E2E]: journey("040", 1),
+    });
+    expect(found).toEqual([expect.stringContaining("User Story 2 – En dash")]);
+  });
+
+  it("reports two spec folders with one number", () => {
+    const found = report({
+      "specs/044-first/spec.md": "# First\n",
+      "specs/044-second/spec.md": "# Second\n",
+    });
+    expect(found.some((line) => line.includes("044-first") && line.includes("044-second"))).toBe(
+      true,
+    );
+  });
+
+  it("checks specs from 040 on and leaves earlier ones alone", () => {
+    const found = report({
+      "specs/039-old/spec.md": `${stories(1)}\n### User Story 2 – En dash\n`,
+      "specs/039-twin/spec.md": "# Twin\n",
+      [SPEC]: stories(1),
+    });
+    expect(found).toHaveLength(1);
+    expect(uncovered(found, "040 US1")).toBe(true);
+  });
+
+  it("reads E2E files from disk, and only when no files are named", () => {
+    const root = tree({ [SPEC]: stories(1, 2), [E2E]: journey("040", 1) });
+    // A repository that tracks nothing: the journey still counts.
+    execFileSync("git", ["-C", root, "init", "--quiet"]);
+    const whole = check(undefined, root);
+    expect(uncovered(whole, "040 US1")).toBe(false);
+    expect(uncovered(whole, "040 US2")).toBe(true);
+    expect(check([E2E], root)).toEqual([]);
   });
 });

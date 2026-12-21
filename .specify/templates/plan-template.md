@@ -59,6 +59,9 @@ plan departs from these defaults.*
   `describe("[###] US1 - [the story's heading]")` in the existing E2E file
   whose setup it shares, whatever spec that file began with. Every file adds
   start-up time on every OS, so a new file needs a reason here (docs/development/e2e.md).
+  `npm test` fails a story with no journey, unless the maintainer approved
+  leaving it out and this line follows the table:
+  `**No E2E journey for US<n>**: <why it can't run in the real app>. Approved by the maintainer on YYYY-MM-DD.`
 - **E2E, one test per error mechanism per form or dialog**, not one per rule:
   a field error (the backend's `fieldErrors` land on the right field), an
   overridable warning (the `confirmedWarnings` resend), and a refusal whose
