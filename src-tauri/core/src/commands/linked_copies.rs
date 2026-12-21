@@ -399,9 +399,14 @@ fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bo
     }
 }
 
-/// What a taken set of changes did, for the "what changed" list. Photos and
-/// documents are listed under their record.
-fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) -> Summary {
+/// What a taken set of changes did, for the "what changed" list, built after
+/// the apply. Photos and documents are listed under their record.
+fn summarize(
+    conn: &Connection,
+    changes: &[&Change],
+    names: &BTreeMap<String, String>,
+    at: String,
+) -> Summary {
     // By record: two with the same name stay two lines.
     type Key = (String, String);
     let mut new: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
@@ -409,13 +414,18 @@ fn summarize(changes: &[&Change], names: &BTreeMap<String, String>, at: String) 
     let mut deleted: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
     let mut labels: BTreeMap<Key, String> = BTreeMap::new();
     let mut ordered = changes.to_vec();
-    // A field's name for the record stands over a photo's or document's, which
-    // may be the file's newer one.
+    // A field's change stands over a photo's or document's deletion, whose name
+    // was read before the apply.
     ordered.sort_by_key(|c| matches!(c.kind.as_str(), "photo" | "document"));
     for change in ordered {
         let from = name_of(names, &change.from).to_owned();
         let key = (from, change.record.clone());
-        labels.entry(key.clone()).or_insert_with(|| change.label.clone().unwrap_or_default());
+        // Named as it is now; what was deleted, as it was (042 research.md §8).
+        labels.entry(key.clone()).or_insert_with(|| {
+            link::label(conn, &change.kind, &change.uid)
+                .or_else(|| change.label.clone())
+                .unwrap_or_default()
+        });
         match (change.kind.as_str(), change.field_group.as_str()) {
             ("photo", _) => {
                 changed.entry(key).or_default().insert("Photos".into());
@@ -709,7 +719,7 @@ fn step(
     let taken: Vec<&Change> =
         comparison.changes.iter().filter(|c| !held.contains(&c.key)).collect();
     if !taken.is_empty() {
-        step.summary = Some(summarize(&taken, &names, at));
+        step.summary = Some(summarize(conn, &taken, &names, at));
         step.applied = true;
         step.result = Cycle::Applied;
     }
@@ -1146,7 +1156,7 @@ pub mod ops {
             let kept: Vec<&Change> =
                 comparison.changes.iter().filter(|c| taken(c) && !held.contains(&c.key)).collect();
             let mut found = Step::of(Cycle::Applied);
-            found.summary = (!kept.is_empty()).then(|| summarize(&kept, &names, at));
+            found.summary = (!kept.is_empty()).then(|| summarize(conn, &kept, &names, at));
             found.applied = true;
             found.describe(&comparison, &names);
             write_out(conn, &folder, &mut found)?;

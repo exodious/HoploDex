@@ -19,7 +19,7 @@ use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{
-    Cycle, MakeLinkedCopy, MakeLinkedCopyAsked, StripStatus, Why,
+    Cycle, Line, MakeLinkedCopy, MakeLinkedCopyAsked, StripStatus, Why,
 };
 use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::commands::storage_locations::ops as locations;
@@ -1084,4 +1084,65 @@ fn what_changed_keeps_one_line_for_a_record_renamed_and_given_a_document() {
     let summary = linked::take_changes_summary(&a.session, a.id()).unwrap().expect("a summary");
 
     assert_eq!(summary.changed.len(), 1, "{:?}", summary.changed);
+}
+
+// 042 FR-010, research.md §8: a changed record is named as it is after the
+// apply, a deleted one as it was.
+#[test]
+fn what_changed_names_changed_records_as_they_are_now() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let corrected = a.add("Anvil", "OLD-9");
+    a.add("Anvil", "GONE-1");
+    a.session
+        .write(a.id(), |conn| {
+            let mut input = support::firearm("Marigold", "Anvil", "");
+            input.serial_number = None;
+            input.no_serial_attested = true;
+            firearms::create_firearm(conn, &input, false, None).map(drop)
+        })
+        .unwrap();
+    converge(&[&a, &b]);
+    linked::take_changes_summary(&a.session, a.id()).unwrap();
+    let rename = |desk: &Desk, id: i64, serial: &str| {
+        let input = support::firearm("Marigold", "Anvil", serial);
+        desk.session
+            .write(desk.id(), |conn| firearms::update_firearm(conn, id, &input, false).map(drop))
+            .unwrap();
+    };
+    // Row numbers are each copy's own.
+    let (corrected_there, gone) = (b.id_of("OLD-9"), b.id_of("GONE-1"));
+    let unnumbered_there: i64 = b
+        .session
+        .read(b.id(), |conn| {
+            conn.query_row("SELECT id FROM firearms WHERE serial_number IS NULL", [], |r| r.get(0))
+                .map_err(hoplodex_lib::commands::CommandError::from_db)
+        })
+        .unwrap();
+    rename(&b, corrected_there, "NEW-9");
+    rename(&b, unnumbered_there, "ADDED-1");
+    b.session.write(b.id(), |conn| firearms::delete_firearm(conn, gone, true).map(drop)).unwrap();
+
+    b.exchange(Why::Now);
+    a.exchange(Why::Now);
+    let summary = linked::take_changes_summary(&a.session, a.id()).unwrap().expect("a summary");
+
+    let labels =
+        |lines: &[Line]| -> Vec<String> { lines.iter().map(|line| line.label.clone()).collect() };
+    assert_eq!(labels(&summary.changed), ["Marigold Anvil · ADDED-1", "Marigold Anvil · NEW-9"]);
+    assert_eq!(labels(&summary.deleted), ["Marigold Anvil · GONE-1"]);
+
+    // The same after settling a conflict.
+    linked::dismiss_changes_summary(&a.session, a.id()).unwrap();
+    a.set_notes(corrected, "mine");
+    b.set_notes(corrected_there, "theirs");
+    rename(&b, corrected_there, "NEWER-9");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    let choices = rows.iter().map(|row| (row.key.clone(), Choice::Theirs)).collect();
+    linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+    let summary = linked::take_changes_summary(&a.session, a.id()).unwrap().expect("a summary");
+
+    assert_eq!(labels(&summary.changed), ["Marigold Anvil · NEWER-9"]);
 }

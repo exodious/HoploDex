@@ -9,7 +9,7 @@
 mod apply;
 mod compare;
 mod display;
-pub(crate) use display::group_label;
+pub(crate) use display::{group_label, label};
 mod folder;
 pub use folder::{Seen, Watch, watching};
 mod format;
