@@ -7,6 +7,7 @@
 
 use std::path::Path;
 
+use jiff::Timestamp;
 use rusqlite::Connection;
 
 use crate::APP_VERSION;
@@ -119,6 +120,7 @@ fn describe(
         save_passphrase: None,
         backup_folder: backups::resolve_folder(path, location),
         backup_folder_is_default: location == "default",
+        last_input: Timestamp::UNIX_EPOCH,
     })
 }
 

@@ -1065,7 +1065,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     (rotation deleting another database's backups by the first 8 digits of its id, or by a copied id).
   - Is a pending draft from another HoploDex version (#78) parsed safely?
   - Is the awaiting-upgrade slot unreachable by collection commands, and dropped on any open, lock,
-    sleep, wake, shutdown or quit?
+    sleep, wake, shutdown or quit, and after this computer's idle time without input, with an upgrade under way left alone?
   - Does the before-upgrade backup's folder go through the `paths` checks,
     with an exclusive create and secure deletion of a partial file?
   - Restoring records (031): is a backup opened as a restore source only read-only

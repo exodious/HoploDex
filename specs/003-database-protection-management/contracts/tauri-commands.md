@@ -310,6 +310,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): f
 ### `set_idle_paused`
 - **Input**: `{ reason: "nativeDialog"; paused: boolean }` → **Output**: `null`
 
+_Amended 2026-12-20: `note_activity`, and the end of a `set_idle_paused` pause, also restart the idle time of a database waiting for its upgrade ([009 research.md §5](../../009-upgrade-readiness/research.md))._
+
 ### `close_database`
 - **Input**: `{ reason: "closed" | "switched" }` → **Output**: `CloseOutcome`
 - The normal close (FR-010, FR-022, FR-025, FR-032). Emits `session:closing`, then, if a backup runs, `backup:progress`, then `session:closed`. Within the application a database is closed by locking it (`lock_database`); this command remains for the "couldn't be shown" panel (contracts/ui-databases.md §13, research §17).
@@ -459,6 +461,8 @@ sleep stops it (FR-037).
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `session:closing` and `session:closed` carry `sessionId`, and `import_collection:progress` carries `phase`._
 
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also sent at every wake, so a sleep HoploDex was not told of clears the fields too._
+
+_Amended 2026-12-20: `system:clear-passphrase-fields` is also emitted when an unanswered upgrade question is dismissed after the idle time (009 FR-010)._
 
 ---
 

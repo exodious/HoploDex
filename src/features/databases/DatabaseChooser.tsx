@@ -5,7 +5,7 @@ import { CommandFailure, listen } from "../../services/tauriClient";
 import { BrandMark } from "../app/BrandMark";
 import { ThemeToggle } from "../app/ThemeToggle";
 import { useSession } from "../session/sessionStore";
-import { withIdlePaused } from "../session/useIdleActivity";
+import { useIdleActivity, withIdlePaused } from "../session/useIdleActivity";
 import { CreateDatabaseDialog } from "./CreateDatabaseDialog";
 import * as databasesService from "./databasesService";
 import { backupProblemOf } from "./backupProblem";
@@ -32,9 +32,11 @@ import { setTroubleshootingLog } from "../app/troubleshootingLog";
 import "../app/AppShell.css";
 import "./databases.css";
 
-/** Sent when the screen locks or the computer is going to sleep (003 FR-007).
- * The backend has already taken any passphrase dialog down and dropped a
- * database waiting for its upgrade; the chooser closes the question. */
+/** Sent when the screen locks, the computer goes to sleep or wakes (003
+ * FR-007), or an upgrade question goes unanswered for the idle time (009
+ * FR-010). The backend has already dropped any database waiting for its
+ * upgrade (and, at a lock or sleep, taken any passphrase dialog down); the
+ * chooser closes the question. */
 const CLEAR_PASSPHRASE_FIELDS = "system:clear-passphrase-fields";
 
 const WELCOME =
@@ -461,8 +463,10 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
       }
       setUpgrade(null);
       setOpening(null);
-      // A backup stopped by Cancel says nothing (009 contracts/ui.md §2).
-      if (!(error instanceof CommandFailure && error.code === "OPERATION_STOPPED")) {
+      // A backup stopped by Cancel says nothing (009 contracts/ui.md §2), nor
+      // does a question dismissed just before this answer (009 FR-010).
+      const quiet = ["OPERATION_STOPPED", "DATABASE_CLOSED"];
+      if (!(error instanceof CommandFailure && quiet.includes(error.code))) {
         showFailure(row, error);
       }
       return;
@@ -471,9 +475,10 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
     setOpening(null);
   }
 
-  // A sleep or a screen lock drops the waiting database, so its question
-  // closes as Cancel (009 contracts/ui.md §1).
+  // A sleep, a screen lock or the idle time drops the waiting database, so its
+  // question closes as Cancel (009 contracts/ui.md §1). Input keeps it.
   const waitingId = upgrade && upgrade.stage !== "running" ? upgrade.awaitingId : null;
+  useIdleActivity(waitingId !== null);
   useEffect(() => {
     if (waitingId === null) return;
     return listen<unknown>(CLEAR_PASSPHRASE_FIELDS, () => {

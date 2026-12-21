@@ -8,10 +8,12 @@ import { SessionContext } from "../session/sessionStore";
 import type { SessionState } from "../session/sessionStore";
 import { DatabaseChooser } from "./DatabaseChooser";
 import * as databasesService from "./databasesService";
+import * as sessionService from "../session/sessionService";
 import { setTroubleshootingLog } from "../app/troubleshootingLog";
 import type { ChooserState, RecentDatabase, UpgradeProgress } from "./types";
 
 vi.mock("./databasesService");
+vi.mock("../session/sessionService");
 vi.mock("../app/troubleshootingLog");
 
 /** The backend's events, sent by the test. */
@@ -1433,6 +1435,43 @@ describe("DatabaseChooser and an upgrade (009 US3)", () => {
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
+  // 009 FR-010 (amended 2026-12-20): input to the window keeps the question.
+  it("reports input while the question is up, and not once it is closed", async () => {
+    const { user } = await openUpgrading();
+    const asked = await question();
+    vi.mocked(sessionService.noteActivity).mockClear();
+
+    await user.keyboard("{Shift}");
+    expect(sessionService.noteActivity).toHaveBeenCalled();
+
+    await user.click(within(asked).getByRole("button", { name: "Cancel" }));
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    vi.mocked(sessionService.noteActivity).mockClear();
+    await user.keyboard("{Shift}");
+    expect(sessionService.noteActivity).not.toHaveBeenCalled();
+  });
+
+  // 009 FR-010: the backend dropped the database just before Upgrade reached it.
+  it("closes quietly when Upgrade arrives after the question was dismissed", async () => {
+    const { upgradeDatabase } = await upgradeRefusedWith(refusal("DATABASE_CLOSED", {}));
+
+    expect(upgradeDatabase).toHaveBeenCalledExactlyOnceWith(7);
+    await waitFor(() => expect(openOf("Main collection")).toBeEnabled());
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  // 009 FR-010
+  it("closes the question with no message when the backend dismisses it", async () => {
+    await openUpgrading();
+    await question();
+
+    act(() => events.send(CLEAR_PASSPHRASE_FIELDS));
+
+    await waitFor(() => expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument());
+    expect(openOf("Main collection")).toBeEnabled();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
   // 009 FR-016
   it("shows the progress dialog once the backup's first progress says showNow", async () => {
     const upgradeDatabase = vi.fn(() => new Promise<void>(() => {}));
@@ -1655,6 +1694,45 @@ describe("DatabaseChooser and an upgrade (009 US3)", () => {
       ).toBeInTheDocument();
       expect(upgradeDatabase).toHaveBeenCalledTimes(1);
       expect(databasesService.cancelUpgrade).not.toHaveBeenCalled();
+    });
+
+    // 009 FR-010
+    it("reports input while the folder dialog is up", async () => {
+      const { user } = await askedForAFolder();
+      vi.mocked(sessionService.noteActivity).mockClear();
+
+      await user.keyboard("{Shift}");
+
+      await waitFor(() => expect(sessionService.noteActivity).toHaveBeenCalled(), {
+        timeout: 1500,
+      });
+    });
+
+    // 009 FR-010
+    it("closes quietly when a folder choice arrives after the dismissal", async () => {
+      vi.mocked(databasesService.chooseUpgradeBackupFolder).mockResolvedValue({
+        token: "t1",
+        path: "/mnt/usb/Backups",
+      });
+      const { user, upgradeDatabase, asked } = await askedForAFolder();
+      upgradeDatabase.mockReset().mockRejectedValue(refusal("DATABASE_CLOSED", {}));
+
+      await user.click(within(asked).getByRole("button", { name: "Choose a folder…" }));
+
+      await waitFor(() => expect(upgradeDatabase).toHaveBeenCalledWith(7, "t1"));
+      await waitFor(() => expect(openOf("Main collection")).toBeEnabled());
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    });
+
+    // 009 FR-010
+    it("closes the folder dialog with no message when the backend dismisses it", async () => {
+      await askedForAFolder();
+
+      act(() => events.send(CLEAR_PASSPHRASE_FIELDS));
+
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+      expect(openOf("Main collection")).toBeEnabled();
+      expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
     it("Cancel gives up on the upgrade and returns to the chooser with no message", async () => {

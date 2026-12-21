@@ -193,6 +193,9 @@ by quit, sleep, screen lock and shutdown, and after a canceled backup or a
 failed upgrade. It is put back when the backup can't be made at its location
 (FR-012).
 
+_Amended 2026-12-20: it also holds `last_input`, set as it goes into the slot and
+by input, and is dropped after this computer's idle time without it._
+
 ### `BackupKind` (new, `services::backups`)
 
 `Regular` or `BeforeUpgrade { to_version }`, passed in `BackupJob`. It decides

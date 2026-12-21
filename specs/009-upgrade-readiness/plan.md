@@ -347,6 +347,8 @@ on a closed one unless the owner asks.
 | One step that only `e2e` builds apply (`9000_e2e_upgrade_check`), and an `e2e`-only hold on each upgrade phase (`HOPLODEX_E2E_UPGRADE_PHASE_SECONDS`) | The US3 journey needs a database older than the app, and until 0.2.0 no shipped step makes one. The screenshot walk and the screen-reader check need each phase on screen, and the stored 0.1.0 database upgrades in well under a second | Building a second app binary for one spec would double the E2E build time on every OS. Screenshots of a larger database would still race the phases |
 | Lenient reading of `machine.json` (research.md §15), beyond the spec's database layout | The downgrade the spec supports (FR-013, FR-018) runs 0.1.0 against a later `machine.json`; today that loses the recent list. It must ship in 0.1.0 to help at all | Leaving it means the first downgrade a beta tester makes empties their recent list |
 
+_Amended 2026-12-20: this computer's idle time without input also drops the waiting database ([research.md §5](research.md))._
+
 ## Post-Design Constitution Check
 
 *Re-evaluated after Phase 1 (research.md, data-model.md, contracts/,
