@@ -42,6 +42,8 @@
 
 **Decision**: originals through `get_photo_original`, as the record's photo viewer reads them, into blob URLs. The next photo is loaded and decoded while the current one is up; only the previous, current and next URLs are kept, and the rest are revoked. The crossfade is CSS, off under `prefers-reduced-motion`. A photo that fails to load or decode shows a message in its place.
 
+_Amended 2026-12-21 ([#449](https://github.com/exodious/HoploDex/issues/449)): the next photo is asked for only once the current one is in, one request at a time, with the thumbnail standing in meanwhile ([frontend](../../docs/architecture/frontend.md))._
+
 ## §7 Where it lives in the app
 
 **Decision**: a `slideshow` route. The shell shows the slideshow in place of the top bar and page, so nothing under it can take focus. Its state (order, history, position, paused, caption) is kept by the shell, as the lists' browse state is, so the back trail returns to it from a record. The Collection button starts a new one. Locking unmounts the shell, which ends the full screen and drops the state.
