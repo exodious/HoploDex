@@ -34,10 +34,10 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   const [state, setState] = useState<LinkState | null>(null);
   const [shown, setShown] = useState<Shown>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
-  const [settleRound, setSettleRound] = useState(0);
   const [refusedAgain, setRefusedAgain] = useState(false);
   const [summary, setSummary] = useState<ChangesSummary | null>(null);
   const [compareWith, setCompareWith] = useState<string | null>(null);
+  const [others, setOthers] = useState<ChangesSummary>();
 
   const reload = useCallback(async () => {
     try {
@@ -103,6 +103,9 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   async function showSettle() {
     try {
       setConflicts(await service.listConflicts(scope));
+      // Read after the rows, so what is shown is never older than what a
+      // settle is checked against (042 FR-009).
+      setOthers((await service.getLinkState(scope)).otherChanges);
       setRefusedAgain(false);
       setShown("settle");
     } catch (e) {
@@ -125,6 +128,8 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   async function dismissChanges() {
     setShown(null);
     await attempt(() => service.dismissChangesSummary(scope), "The list couldn't be dismissed.");
+    // The strip and its buttons have gone: focus goes to the page (042 FR-019).
+    document.querySelector("main")?.focus();
   }
 
   if (!state?.linked && !open && shown === null) return null;
@@ -148,6 +153,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         onShowChanges={() => void showChanges()}
         onDismissChanges={() => void dismissChanges()}
         onChooseFolder={() => void chooseFolder()}
+        onTryAgain={() => void attempt(() => service.exchangeNow(scope), "Couldn't exchange.")}
         onOpenLinkedCopies={() => onOpenChange(true)}
       />
       <LinkedCopiesDialog
@@ -169,6 +175,10 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         onUnlink={({ sendFirst }) =>
           attempt(() => service.unlinkCollection(scope, sendFirst), "It couldn't be unlinked.")
         }
+        onNotices={() => {
+          onOpenChange(false);
+          setShown("notices");
+        }}
         onCompare={(id) => {
           onOpenChange(false);
           setCompareWith(id);
@@ -176,17 +186,17 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         }}
       />
       <SettleConflictsDialog
-        key={settleRound}
         open={shown === "settle"}
         conflicts={conflicts}
+        others={others}
         refusedAgain={refusedAgain}
         onOpenChange={(next) => !next && setShown(null)}
         onApply={async (choices) => {
           const outcome = await service.settleConflicts(scope, choices);
           if (outcome.result === "conflicts") {
             setConflicts(await service.listConflicts(scope));
+            setOthers((await service.getLinkState(scope)).otherChanges);
             setRefusedAgain(true);
-            setSettleRound((round) => round + 1);
           } else {
             setShown(null);
           }
@@ -195,7 +205,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
       />
       <NoticesDialog
         open={shown === "notices"}
-        notices={linkState.notices.filter((notice) => notice.needsAnswer)}
+        notices={linkState.notices}
         onOpenChange={(next) => !next && setShown(null)}
         onAnswer={(id, answer) =>
           attempt(async () => {
@@ -229,6 +239,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
       <CompareOtherCopyDialog
         open={shown === "compare"}
         otherName={linkState.copies.find((copy) => copy.id === compareWith)?.name}
+        problem={linkState.problems.find((p) => p.copyId === compareWith)?.kind}
         onChooseFile={() => service.chooseOtherCopyFile(scope)}
         onCompare={(token) => service.compareOtherCopy(scope, token)}
         onApply={async (choices) => {

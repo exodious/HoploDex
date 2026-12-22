@@ -38,6 +38,9 @@ pub struct ExchangeState {
     pub conflicts: Vec<Conflict>,
     /// The rows the page was last given to settle.
     pub listed: Vec<Conflict>,
+    /// What applies along with a settle, and as the page was last given it.
+    pub others: Option<crate::commands::linked_copies::Others>,
+    pub listed_others: std::collections::BTreeMap<String, Option<String>>,
     pub summary: Option<Summary>,
     pub problems: Vec<ProblemView>,
     pub held: Vec<HeldView>,

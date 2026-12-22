@@ -26,8 +26,8 @@ describe("042 US2 - StatusStrip", () => {
     const unlinked = renderStrip(linkState({ linked: false, status: "none" }));
     expect(unlinked.container).toBeEmptyDOMElement();
     unlinked.unmount();
-    const quiet = renderStrip(linkState({ status: "none" }));
-    expect(quiet.container).toBeEmptyDOMElement();
+    renderStrip(linkState({ status: "none" }));
+    expect(screen.getByRole("status")).toBeEmptyDOMElement();
   });
 
   it("names a conflict and settles it from the strip", async () => {
@@ -55,7 +55,7 @@ describe("042 US2 - StatusStrip", () => {
   });
 
   it.each([
-    ["folderUnreachable", /can.?t be reached/i],
+    ["folderUnreachable", /can.?t reach/i],
     ["problem", /no longer|problem|doesn.?t match|don.?t match/i],
     ["moveWaiting", /waiting|accept/i],
   ] as const)("says %s and opens Linked copies", async (status, words) => {

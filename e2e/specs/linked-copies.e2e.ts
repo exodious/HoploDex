@@ -28,6 +28,8 @@ import {
 } from "../support/ui";
 import { killApp, relaunchApp } from "../support/app";
 import { sandboxPath, seedCollection } from "../support/sandbox";
+import { resizeWindow } from "../support/screenshots";
+import { sidewaysOverflow, zoomTo } from "../support/zoom";
 
 /**
  * End-to-end coverage of 042 against the real built app. The cycle, its
@@ -102,6 +104,66 @@ describe("042 US1 - Make a Linked Copy and Start Exchanging", () => {
     await $(`span=${exchange}`).waitForExist();
     await pressEscape();
   });
+
+  it("lists what is known of each copy, in a narrow window too (042 FR-001)", async () => {
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $("h3=This copy").waitForExist();
+    const table = await $('[role="dialog"] table').getText();
+    for (const column of ["Made", "First opened", "Last moved", "Last heard from"]) {
+      expect(table).toContain(column);
+    }
+    // The narrowest window the app allows (800px), where the columns still
+    // fit; at 200% each copy is a block and each value is labelled. The page's
+    // own size is what is restored: getWindowSize reports no height here.
+    const [width, height] = await browser.execute(() => [window.innerWidth, window.innerHeight]);
+    await resizeWindow(800, height);
+    try {
+      expect(await sidewaysOverflow()).toEqual([]);
+      await zoomTo(200);
+      await expect($$("span.hd-link-cell-label")[0]).toBeDisplayed();
+      expect(await sidewaysOverflow()).toEqual([]);
+    } finally {
+      await zoomTo(100);
+      await resizeWindow(width, height);
+    }
+    await pressEscape();
+  });
+
+  it("tells the first computer that the second opened its copy (042 FR-012)", async function () {
+    this.timeout(180000);
+    first = process.env.HOPLODEX_E2E_CONFIG_HOME!;
+    second = path.join(sandboxPath()!, "second-computer");
+    fs.mkdirSync(second, { recursive: true });
+    await switchDatabase();
+
+    await switchComputer(second);
+    answerChooser(`${theirs}/Second computer.hoplodex`);
+    await clickButton("Open another database file…");
+    answerPassphrase(E2E_PASSPHRASE);
+    await clickButton("Open…");
+    await waitForCollection();
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $("h3=This copy").waitForExist();
+    answerChooser(exchange);
+    await clickButton("Change…");
+    await $(`span=${exchange}`).waitForExist();
+    await pressEscape();
+    await switchDatabase();
+
+    await openOnFirst();
+    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
+    await $("button=Notices…").waitForExist({ timeout: 20000 });
+    await clickButton("Notices…");
+    await $("h2=Notices").waitForExist();
+    const notices = await $$('[role="dialog"]').map((dialog) => dialog.getText());
+    expect(notices.join()).toContain("Second computer was opened for the first time");
+    // It is only read: nothing to answer (042 FR-012).
+    await expect($("button=Accept")).not.toExist();
+    await pressEscape();
+    await $("h2=Notices").waitForExist({ reverse: true });
+    await pressEscape();
+    await $("h2=Linked copies").waitForExist({ reverse: true });
+  });
 });
 
 /** The first computer's configuration, and the second's. */
@@ -159,9 +221,6 @@ async function setNotes(model: string, notes: string) {
 describe("042 US2 - Changes Flow Both Ways Without Asking", () => {
   it("brings both copies to the same records, each edited and closed in turn", async function () {
     this.timeout(180000);
-    first = process.env.HOPLODEX_E2E_CONFIG_HOME!;
-    second = path.join(sandboxPath()!, "second-computer");
-    fs.mkdirSync(second, { recursive: true });
     await addFirearm({
       make: "Marigold",
       model: "Anvil",
@@ -171,18 +230,7 @@ describe("042 US2 - Changes Flow Both Ways Without Asking", () => {
     });
     await switchDatabase();
 
-    await switchComputer(second);
-    answerChooser(`${theirs}/Second computer.hoplodex`);
-    await clickButton("Open another database file…");
-    answerPassphrase(E2E_PASSPHRASE);
-    await clickButton("Open…");
-    await waitForCollection();
-    await chooseMenuItem("button.hd-db-menu", "Linked copies…");
-    await $("h3=This copy").waitForExist();
-    answerChooser(exchange);
-    await clickButton("Change…");
-    await $(`span=${exchange}`).waitForExist();
-    await pressEscape();
+    await openOnSecond();
     await listed("Anvil");
     await addFirearm({
       make: "Marigold",
@@ -211,6 +259,13 @@ describe("042 US3 - Settle a Conflict", () => {
     await openOnFirst();
     await setNotes("Anvil", "from the first");
     await setNotes("Beacon", "also from the first");
+    await addFirearm({
+      make: "Marigold",
+      model: "Cedar",
+      type: "Rifle",
+      caliber: ".22 LR",
+      serial: "E2E-3",
+    });
     await switchDatabase();
 
     // The second computer edits before it can read the first's change.
@@ -222,6 +277,14 @@ describe("042 US3 - Settle a Conflict", () => {
     await exchangeNow();
     await $("button=Settle…").waitForExist({ timeout: 20000 });
     await clickButton("Settle…");
+    // What applies with the choices is shown on request (042 FR-009).
+    await $("button=Show it").waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain(
+      "1 other change from other copies applies with these.",
+    );
+    await clickButton("Show it");
+    await $("button=Hide it").waitForExist();
+    expect(await $('[role="dialog"]').getText()).toContain("Cedar");
     await clickButton("Take everything theirs");
     await browser.execute(() =>
       [...document.querySelectorAll(".hd-link-record")]
@@ -275,7 +338,7 @@ async function clickOnCopy(name: string) {
 async function review() {
   await $("button=Review…").waitForExist({ timeout: 20000 });
   await clickButton("Review…");
-  await $("h2=Copies waiting for your answer").waitForExist();
+  await $("h2=Notices").waitForExist();
   return $('[role="dialog"]').getText();
 }
 
@@ -301,6 +364,9 @@ describe("042 US4 - Answer a Notice and Remove a Lost Copy", () => {
     // Nothing is written while the report is unanswered (042 US4-1).
     await openOnSecond();
     await $("button=Review…").waitForExist({ timeout: 20000 });
+    expect(await $("main").parentElement().getText()).toContain(
+      "A new copy, “Third computer”, wants to join this collection.",
+    );
     expect(await $("main").parentElement().getText()).toContain(
       "Nothing is sent or applied until you answer.",
     );
@@ -396,7 +462,7 @@ describe("042 US5 - Move a Copy to a New Computer", () => {
     // The other copy is asked to accept the move.
     await openOnFirst();
     await $("button=Review…").waitForExist({ timeout: 20000 });
-    expect(await $("body").getText()).toContain("A copy is waiting for your answer.");
+    expect(await $("body").getText()).toContain("“Second computer” moved to another computer.");
     expect(await review()).toContain("Second computer moved to another computer");
     await clickButton("Accept");
     await pressEscape();
@@ -422,7 +488,8 @@ describe("042 US6 - Unlink, and See What Has Gone Wrong", () => {
     fs.renameSync(exchange, `${exchange}.away`);
     await exchangeNow();
     await browser.waitUntil(
-      async () => (await $("body").getText()).includes("The exchange folder can't be reached."),
+      async () =>
+        (await $("body").getText()).includes("Can't reach the exchange folder; your changes wait."),
       { timeout: 20000, timeoutMsg: "the unreachable folder never showed" },
     );
 
@@ -502,16 +569,18 @@ describe("042 US7 - Compare with Another Copy When Copies No Longer Match", () =
     await $("h2=Compare with another copy").waitForExist();
     await clickButton("Next");
     const seed = path.join(sandboxPath()!, "seed", "Linked");
+    // This copy's own file is refused as it is chosen, before any passphrase
+    // is asked (042 FR-022).
+    answerChooser(path.join(seed, "Linked collection.hoplodex"));
+    await clickButton("Choose file…");
+    await $("p*=That is this collection's own file.").waitForExist();
+    expect(await isButtonDisabled("Next")).toBe(true);
     answerChooser(path.join(seed, "other-computers", "Workshop PC", "Linked collection.hoplodex"));
     await clickButton("Choose file…");
     answerPassphrase(passphrase);
     await clickButton("Next");
     await $$('[role="dialog"] [role="radiogroup"]')[0].waitForExist({ timeout: 30000 });
-    await browser.execute(() =>
-      document
-        .querySelectorAll<HTMLInputElement>('[role="radiogroup"] label:first-child input')
-        .forEach((radio) => radio.click()),
-    );
+    await clickButton("Keep all mine");
     await clickButton("Apply choices");
     await $("button=Finish").waitForExist({ timeout: 20000 });
     // The scratch copy is gone once the dialog closes.

@@ -193,6 +193,8 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 ### Functional Requirements
 
 - **FR-001**: *Linked copies* (Database menu) MUST hold everything about a link: this copy's name, the exchange folder, *Exchange now*, the list of copies, *Make a linked copy*, *Remove* for another copy, *Unlink this copy*, files that never arrived, files not read, and problems. An unlinked collection MUST show only an explanation and *Make a linked copy*.
+
+  _Amended 2026-12-22: the list shows made by and when, first opened, last moved and last heard from, badges a left or removed copy, and leads to *Notices*, which lists openings and departures without buttons (#450, #454). An unlinked collection shows two paragraphs saying what linking is for._
   _Amended 2026-12-19: the *Made* and *Last moved* columns and the approved wording of the unlinked view are deferred ([issue #454](https://github.com/exodious/HoploDex/issues/454))._
 - **FR-002**: The exchange folder MUST be chosen on each computer with the folder chooser, be remembered on that computer only, and never be stored in the collection or a changes file. A computer's settings saved by an older version MUST still load.
 - **FR-003**: Clean incoming changes, deletes included, MUST apply without a prompt (owner, 2026-12-16, decisions 1 and 1a).
@@ -215,15 +217,21 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **FR-017**: A copy's name MUST follow the database-name rule (120 characters, 200 bytes) and MUST never be taken from the computer.
 - **FR-018**: Applied and replaced changes files MUST be deleted only by the core's secure delete; the desktop MUST delete no changes file itself (constitution: deleted means gone).
 - **FR-019**: The status strip MUST show the most urgent of: a notice waiting, conflicts, no folder here, folder not reachable, a problem, a move waiting to be accepted, and what changed. An unlinked collection MUST show none. It is a strip under the header (decided, question 4). While *no folder here*, *folder not reachable*, *a problem* or *a move waiting* is shown, a summary not yet dismissed MUST stay reachable from a *What changed* button beside it.
+
+  _Amended 2026-12-22: the strip says which question waits, counting waiting questions per copy; counts applied records once each over any number of applies, with their sender; offers *Try again* for an unreachable folder; and keeps its live region when it has nothing to say (#454). *Settle conflicts* says how many other changes apply with the choices and lists them, and applies none that wasn't shown._
   _Amended 2026-12-19: the approved strip wording is deferred ([issue #454](https://github.com/exodious/HoploDex/issues/454))._
 - **FR-020**: An unlinked collection MUST behave exactly as before: one shared file, the open marker, "open anyway", nothing recorded and nothing written to a folder.
 - **FR-021**: Every new screen MUST follow the project's UI consistency rules (dialogs as forms with one primary button, the one Enter rule, native dialogs for passphrases) and join the screenshot walk.
 - **FR-022**: *Compare with another copy…* MUST pick the other copy's file with the file chooser (never a path typed in the page), MUST ask for its passphrase in the app's own passphrase window, and MUST refuse the open collection's own file and a file that is not a HoploDex collection (`LINK_COPY_UNREADABLE`).
+
+  _Amended 2026-12-22: the open collection's own file, an unreadable one, one that isn't whole 4,096-byte pages and an unencrypted database are refused as the file is chosen, before the passphrase window (#452). What passes and is still no collection is found when it is opened._
   _Amended 2026-12-19: asking before the two refusals is deferred ([issue #452](https://github.com/exodious/HoploDex/issues/452))._
 - **FR-023**: The comparison MUST list every difference with no default choice; a record only the other copy holds MUST be added only by *Add it*, and nothing MUST be deleted from this copy.
 - **FR-024**: Applying MUST be all-or-nothing and MUST need every notice answered first (the core's rule); the scratch copy MUST be securely deleted when the dialog closes, on lock, and when the app stops.
 - **FR-025**: After the apply, the dialog MUST offer *Make a linked copy…* and MUST NOT remove or unlink any copy on its own.
 - **FR-026**: The compare flow MUST guide the person one step at a time (what happened, choose the file, passphrase, choose per difference, make a linked copy), with a line or two of text per step and one main action, never one long explanation up front (the owner's condition for question 7).
+
+  _Amended 2026-12-22: step 2 has *Back*, and step 4 has *Keep all mine* and *Take all theirs*, for the list and for each record (#452)._
   _Amended 2026-12-19: the bulk choices in step 4 are deferred ([issue #452](https://github.com/exodious/HoploDex/issues/452))._
 - **FR-027**: The automatic exchange MUST NOT let a folder full of planted files hold up the app. Every scan of the exchange folder MUST read at most 1,000 files or 64 MB of headers and list at most 100,000 names, and say once, as one problem, that the folder holds too many files, and nothing that acts on the listing (tidying, re-keying, pruning) MAY be done from a listing cut short; a scan run by the automatic exchange MUST also read at most each writer's next 64 files, none below what is already applied, and open no file named for a writer that is neither this copy nor a known copy; MUST check for a stop (a lock, a close, a quit) at every file; MUST list at most 100 refused files and count the rest; and MUST NOT read a file again that it has already read, applied or refused, while its size and time are unchanged, since a finished file is written once (a file that could not be opened or read has not been read, and is tried again). What it has read is kept in memory only, with the open collection, so a lock, a close or a new launch starts with none (the owner, 2026-12-19: "it shouldn't re-read files it already read. These files are supposed to be write once anyway, so it shouldn't affect legitimate files and it would further limit the impact of malicious ones"; and: "I don't expect it to remember what it's already read between app launches"). This is the fourth small, additive change to 041's core, which the owner approved with the limits as proposed. Removing a copy, unlinking and giving up on a file go ahead over the limit, by names only: the removed copy's files are deleted by name, the send before an unlink writes its changes file, and tidying and re-keying wait for a write that can read the folder (the owner, 2026-12-19).
 
@@ -252,6 +260,8 @@ When *Linked copies* reports that copies no longer match, the person can choose 
   _Amended 2026-12-19: not yet measured at 10,000 firearms and 10,000 accessories for the desktop layer ([issue #451](https://github.com/exodious/HoploDex/issues/451))._
 - **SC-008**: A summary's record names appear in no database, file or log.
 - **SC-009**: Each step of the compare flow shows no more than about 40 words of explanation plus its controls, and a person who has never seen it reaches the end without leaving the dialog (an E2E journey and the text length are tested).
+
+  _Amended 2026-12-22: the approved wording of step 5 is 46 words, so its limit is 50._
 
 ## Assumptions
 

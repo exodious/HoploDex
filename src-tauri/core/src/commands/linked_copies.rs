@@ -125,16 +125,62 @@ pub struct Line {
     pub label: String,
     pub groups: Vec<String>,
     pub from: String,
+    /// The other copies that changed the same record.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub also_from: Vec<String>,
+    /// One line per record, however often changes to it arrive.
+    #[serde(skip)]
+    pub record: String,
 }
 
 /// What the last apply changed, until dismissed (042 FR-010).
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
+    /// Empty for changes not yet applied.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub at: String,
     pub new: Vec<Line>,
     pub changed: Vec<Line>,
     pub deleted: Vec<Line>,
+}
+
+/// How many records the applied changes are, and their one sender if there is
+/// one (042 FR-019).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Applied {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub from: Option<String>,
+    pub new: usize,
+    pub changed: usize,
+    pub deleted: usize,
+}
+
+impl Applied {
+    fn of(summary: &Summary) -> Self {
+        let lines = [&summary.new, &summary.changed, &summary.deleted];
+        let senders: BTreeSet<&String> = lines
+            .iter()
+            .flat_map(|list| list.iter())
+            .flat_map(|line| std::iter::once(&line.from).chain(&line.also_from))
+            .collect();
+        Self {
+            from: (senders.len() == 1).then(|| senders.into_iter().next().cloned()).flatten(),
+            new: summary.new.len(),
+            changed: summary.changed.len(),
+            deleted: summary.deleted.len(),
+        }
+    }
+}
+
+/// The changes that need no choice and apply along with a settle (042 FR-009):
+/// what is listed, and each one's incoming value, to tell a newer one (042
+/// FR-005).
+#[derive(Debug, Clone)]
+pub struct Others {
+    pub summary: Summary,
+    pub seen: BTreeMap<String, Option<String>>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -216,6 +262,10 @@ pub struct LinkState {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub last_exchange_at: Option<String>,
     pub has_summary: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub applied: Option<Applied>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub other_changes: Option<Summary>,
 }
 
 /// What the page sends to make a linked copy (042 contracts/tauri-commands.md).
@@ -440,64 +490,132 @@ fn conflict_of(change: &Change, names: &BTreeMap<String, String>, whole_copy: bo
     }
 }
 
-/// What a taken set of changes did, for the "what changed" list, built after
-/// the apply. Photos and documents are listed under their record.
+/// Which list a record's line is in.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Did {
+    New,
+    Changed,
+    Deleted,
+}
+
+/// Summary lines by record, so that each is counted once (042 FR-019).
+#[derive(Default)]
+struct Lines(BTreeMap<String, (Did, Line)>);
+
+impl Lines {
+    fn of(summary: Summary) -> Self {
+        let mut lines = Self::default();
+        for (did, list) in [
+            (Did::New, summary.new),
+            (Did::Changed, summary.changed),
+            (Did::Deleted, summary.deleted),
+        ] {
+            for line in list {
+                lines.add(did, line);
+            }
+        }
+        lines
+    }
+
+    /// Adds what came after: a delete stands over everything, a record added
+    /// stays new however it changes, and one brought back is new again.
+    fn add(&mut self, did: Did, mut line: Line) {
+        let mut did = did;
+        if let Some((was, earlier)) = self.0.remove(&line.record) {
+            if did == Did::Changed {
+                did = was;
+            }
+            let mut senders = vec![earlier.from];
+            senders.extend(earlier.also_from);
+            senders.push(line.from);
+            senders.extend(line.also_from);
+            let mut once = BTreeSet::new();
+            senders.retain(|name| once.insert(name.clone()));
+            line.from = senders.remove(0);
+            line.also_from = senders;
+            line.groups.extend(earlier.groups);
+            line.groups.sort();
+            line.groups.dedup();
+        }
+        if did != Did::Changed {
+            line.groups.clear();
+        }
+        self.0.insert(line.record.clone(), (did, line));
+    }
+
+    fn summary(self, at: String) -> Summary {
+        let mut summary = Summary { at, new: vec![], changed: vec![], deleted: vec![] };
+        for (did, line) in self.0.into_values() {
+            match did {
+                Did::New => summary.new.push(line),
+                Did::Changed => summary.changed.push(line),
+                Did::Deleted => summary.deleted.push(line),
+            }
+        }
+        for list in [&mut summary.new, &mut summary.changed, &mut summary.deleted] {
+            list.sort_by(|a, b| (&a.label, &a.from).cmp(&(&b.label, &b.from)));
+        }
+        summary
+    }
+}
+
+/// What a set of changes does, for the "what changed" list (built after the
+/// apply) and the list of what applies with a settle. Photos and documents are
+/// listed under their record.
 fn summarize(
     conn: &Connection,
     changes: &[&Change],
     names: &BTreeMap<String, String>,
     at: String,
 ) -> Summary {
-    // By record: two with the same name stay two lines.
-    type Key = (String, String);
-    let mut new: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
-    let mut changed: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
-    let mut deleted: BTreeMap<Key, BTreeSet<String>> = BTreeMap::new();
-    let mut labels: BTreeMap<Key, String> = BTreeMap::new();
+    let mut lines = Lines::default();
+    let mut labels: BTreeMap<&str, String> = BTreeMap::new();
     let mut ordered = changes.to_vec();
     // A field's change stands over a photo's or document's deletion, whose name
     // was read before the apply.
     ordered.sort_by_key(|c| matches!(c.kind.as_str(), "photo" | "document"));
     for change in ordered {
-        let from = name_of(names, &change.from).to_owned();
-        let key = (from, change.record.clone());
         // Named as it is now; what was deleted, as it was (042 research.md §8).
-        labels.entry(key.clone()).or_insert_with(|| {
+        let label = labels.entry(&change.record).or_insert_with(|| {
             link::label(conn, &change.kind, &change.uid)
                 .or_else(|| change.label.clone())
                 .unwrap_or_default()
         });
-        match (change.kind.as_str(), change.field_group.as_str()) {
-            ("photo", _) => {
-                changed.entry(key).or_default().insert("Photos".into());
-            }
-            ("document", _) => {
-                changed.entry(key).or_default().insert("Documents".into());
-            }
-            (_, "added") => {
-                new.entry(key).or_default();
-            }
-            (_, "deleted") => {
-                deleted.entry(key).or_default();
-            }
-            (kind, group) => {
-                changed.entry(key).or_default().insert(group_label(kind, group));
-            }
-        }
+        let (did, group) = match (change.kind.as_str(), change.field_group.as_str()) {
+            ("photo", _) => (Did::Changed, Some("Photos".to_owned())),
+            ("document", _) => (Did::Changed, Some("Documents".to_owned())),
+            (_, "added") => (Did::New, None),
+            (_, "deleted") => (Did::Deleted, None),
+            (kind, group) => (Did::Changed, Some(group_label(kind, group))),
+        };
+        lines.add(
+            did,
+            Line {
+                label: label.clone(),
+                groups: group.into_iter().collect(),
+                from: name_of(names, &change.from).to_owned(),
+                also_from: Vec::new(),
+                record: change.record.clone(),
+            },
+        );
     }
-    let lines = |map: BTreeMap<Key, BTreeSet<String>>| {
-        let mut lines: Vec<Line> = map
-            .into_iter()
-            .map(|(key, groups)| Line {
-                label: labels[&key].clone(),
-                groups: groups.into_iter().collect(),
-                from: key.0,
-            })
-            .collect();
-        lines.sort_by(|a, b| (&a.label, &a.from).cmp(&(&b.label, &b.from)));
-        lines
-    };
-    Summary { at, new: lines(new), changed: lines(changed), deleted: lines(deleted) }
+    lines.summary(at)
+}
+
+/// The changes a settle would apply without asking: none of `rows`'.
+fn others_of(
+    conn: &Connection,
+    changes: &[Change],
+    rows: &[Conflict],
+    names: &BTreeMap<String, String>,
+) -> Others {
+    let asked: BTreeSet<&String> = rows.iter().flat_map(|row| &row.keys).collect();
+    let rest: Vec<&Change> =
+        changes.iter().filter(|c| c.status == Status::Change && !asked.contains(&c.key)).collect();
+    Others {
+        summary: summarize(conn, &rest, names, String::new()),
+        seen: rest.iter().map(|c| (c.key.clone(), c.incoming.clone())).collect(),
+    }
 }
 
 /// The keys a refused save names (042 Clarification 2). A database, file or
@@ -587,6 +705,7 @@ struct Step {
     result: Cycle,
     written: usize,
     conflicts: Vec<Conflict>,
+    others: Option<Others>,
     summary: Option<Summary>,
     problems: Vec<ProblemView>,
     held: Vec<HeldView>,
@@ -606,6 +725,7 @@ impl Step {
             result,
             written: 0,
             conflicts: Vec::new(),
+            others: None,
             summary: None,
             problems: Vec::new(),
             held: Vec::new(),
@@ -746,6 +866,7 @@ fn step(
     };
     if !conflicts.is_empty() {
         step.result = Cycle::Conflicts;
+        step.others = Some(others_of(conn, &comparison.changes, &conflicts, &names));
         step.conflicts = conflicts;
         write_out(conn, folder, &mut step)?;
         return Ok(step);
@@ -883,6 +1004,7 @@ pub mod ops {
             let read = !(found.deferred || found.unread);
             if read {
                 state.conflicts = found.conflicts.clone();
+                state.others = found.others.clone();
                 state.problems = found.problems.clone();
                 state.held = found.held.clone();
                 state.refused = found.refused.clone();
@@ -891,12 +1013,12 @@ pub mod ops {
             if let Some(summary) = &found.summary {
                 state.summary = Some(match state.summary.take() {
                     // Until dismissed, what each apply changed is added to it.
-                    Some(mut earlier) => {
-                        earlier.at = summary.at.clone();
-                        earlier.new.extend(summary.new.clone());
-                        earlier.changed.extend(summary.changed.clone());
-                        earlier.deleted.extend(summary.deleted.clone());
-                        earlier
+                    Some(earlier) => {
+                        let mut lines = Lines::of(earlier);
+                        for (did, line) in Lines::of(summary.clone()).0.into_values() {
+                            lines.add(did, line);
+                        }
+                        lines.summary(summary.at.clone())
                     }
                     None => summary.clone(),
                 });
@@ -1031,6 +1153,8 @@ pub mod ops {
                     refused_more: 0,
                     last_exchange_at: None,
                     has_summary: false,
+                    applied: None,
+                    other_changes: None,
                 });
             };
             let names = copy_names(conn)?;
@@ -1083,6 +1207,8 @@ pub mod ops {
                 refused_more: state.refused_more,
                 last_exchange_at: state.last_cycle_at.clone(),
                 has_summary: state.summary.is_some(),
+                applied: state.summary.as_ref().map(Applied::of),
+                other_changes: state.others.as_ref().map(|others| others.summary.clone()),
             })
         })
     }
@@ -1092,6 +1218,8 @@ pub mod ops {
         session.inspect_mut(id, |open| {
             link::own_copy(&open.conn)?.ok_or_else(not_linked)?;
             open.exchange.listed = open.exchange.conflicts.clone();
+            open.exchange.listed_others =
+                open.exchange.others.as_ref().map(|o| o.seen.clone()).unwrap_or_default();
             Ok(open.exchange.listed.clone())
         })
     }
@@ -1136,7 +1264,9 @@ pub mod ops {
         let (copy, folder) = linked(session, id)?;
         let folder = folder.ok_or_else(no_folder)?;
         // What the person was shown, which a cycle may since have replaced.
-        let listed = session.inspect(id, |open| Ok(open.exchange.listed.clone()))?;
+        let (listed, listed_others) = session.inspect(id, |open| {
+            Ok((open.exchange.listed.clone(), open.exchange.listed_others.clone()))
+        })?;
         let all = expand(&listed, &choices)?;
         let at = now_text(session);
         let names = listing(&folder, &copy);
@@ -1157,7 +1287,14 @@ pub mod ops {
                                 || (&row.mine, &row.theirs) == (&c.mine, &c.theirs))
                     })
                 });
-            if stale || !still.is_empty() {
+            // So is one that needs no choice and wasn't shown, or has a newer
+            // value: nothing is applied that the person didn't see.
+            let unshown =
+                comparison.changes.iter().filter(|c| c.status == Status::Change).any(|c| {
+                    listed_others.get(&c.key) != Some(&c.incoming)
+                        && !listed.iter().any(|row| row.keys.contains(&c.key))
+                });
+            if stale || unshown || !still.is_empty() {
                 let mut found = Step::of(Cycle::Conflicts);
                 found.describe(&comparison, &names);
                 // Refused saves already listed are declined in `all`, so `still`
@@ -1179,6 +1316,7 @@ pub mod ops {
                     .map(|c| conflict_of(c, &names, false))
                     .collect();
                 found.conflicts = ordinary.into_iter().chain(rows).collect();
+                found.others = Some(others_of(conn, &comparison.changes, &found.conflicts, &names));
                 return Ok(found);
             }
             if guard.is_canceled() {

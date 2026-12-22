@@ -303,7 +303,10 @@ the one exchange cycle: read what the other copies wrote (`link::compare`), stop
 report that needs an answer, defer the apply while a record form is open (the page's
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
 `OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
-rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+rows for *Settle conflicts* (with a list of the changes that need no choice, without which a
+settle applies nothing), otherwise apply, keep a summary of record labels in memory, one line per
+record, and write. `check_other_copy` refuses a wrong file for *Compare* before its passphrase
+is asked.
 Every refused save names a key, so each becomes a row; a change held back because it points at a
 declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)

@@ -253,6 +253,7 @@ fn cycle_applies_clean_changes_and_lists_them() {
     let edited = b.add("Marigold", "Anvil", "ED-1");
     let doomed = b.add("Marigold", "Zephyr", "DEL-1");
     converge(&[&a, &b]);
+    linked::dismiss_changes_summary(&a.session, a.id()).unwrap();
     let a_edited = a.id_of("ED-1");
     b.add("Marigold", "Newcomer", "NEW-1");
     b.set_notes(edited, "range gun");

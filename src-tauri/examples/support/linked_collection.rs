@@ -157,6 +157,9 @@ pub fn seed(path: &Path, here: &MachineIdentity) -> (String, std::path::PathBuf)
         "a copy still to be answered",
     );
     note(&laptop, "LK-2", "New grips fitted");
+    // A change that conflicts with nothing, so *Settle* has one to show.
+    let added = base("Smith & Wesson", "M&P 15", "LK-3", "5.56", RIFLE);
+    must(firearm_ops::create_firearm(&laptop, &added, false, None), "a linked firearm");
     must(link::write(&laptop, &folder), "writing");
     note(&main, "LK-2", "Sights replaced");
     must(

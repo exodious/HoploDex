@@ -30,13 +30,19 @@ _Amended 2026-12-19: problems carry `copyId`, and a held file is named by its co
 
 Reads memory and the link tables; never the folder. Names are plain text. `linked: false` for an unlinked collection, with everything else absent.
 
+_Amended 2026-12-22: the state also has `applied?: { from?: string; new: number; changed: number; deleted: number }` (the summary's counts, and its sender when there is one) and `otherChanges?: { new: Line[]; changed: Line[]; deleted: Line[] }` (what applies with a settle)._
+
 ### `take_changes_summary` and `dismiss_changes_summary`
 
 `take_changes_summary` returns `{ at; new: Line[]; changed: Line[]; deleted: Line[] }` with `Line = { label; groups: string[]; from }` (the summary stays until dismissed); `dismiss_changes_summary` drops it. Memory only.
 
+_Amended 2026-12-22: one `Line` per record, with `alsoFrom?: string[]` naming the other copies that changed it._
+
 ### `list_conflicts`
 
 Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; groupLabel; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read. A row for a refused save stands for every change it was for; those keys stay in the backend. `settle_conflicts` answers the rows this returned: one that is new or has other values by then comes back as `conflicts`, with nothing applied.
+
+_Amended 2026-12-22: `settle_conflicts` also comes back as `conflicts`, with nothing applied, when a change that needs no choice wasn't in `otherChanges` when the rows were listed, or has a newer value._
 
 ## Setting the folder
 
@@ -108,4 +114,6 @@ The page is one dialog of five steps (spec FR-026); the commands serve steps 2 t
 _Amended 2026-12-19: the picker is `choose_other_copy_file`._
 
 - `compare_other_copy({ token })`: `token` from the file chooser (`choose_other_copy_file`'s grant); the native passphrase dialog asks for the other copy's passphrase; returns `Conflict[]` where every row has `mine`, `theirs` and `label` (the core's `compare_copy` lists differences with no clean/conflict split, so every row needs a choice). Errors: `LINK_COPY_UNREADABLE`, `PASSPHRASE_INCORRECT`, `PASSPHRASE_CANCELED`, `VALIDATION_ERROR` (the open collection's own file).
+
+  _Amended 2026-12-22: `choose_other_copy_file` and `compare_other_copy` both check the file first (`check_other_copy`), so the wrong ones are refused before the passphrase dialog._
 - `apply_other_copy({ choices: { [key]: "mine"|"theirs" } })`: `link::apply_open`; all or nothing; `LINK_CHOICE_NEEDED` if a row lacks a choice, `OPERATION_IN_PROGRESS` while a record form or saving dialog is open (FR-007; the comparison stays held), `LINK_ROWS_CHANGED` with `details.rows: Conflict[]` when a difference is new or has other values since it was listed (nothing is taken; choose on these rows), and the scratch copy is securely deleted when the dialog closes, on lock and when the app stops, whichever way (`discard_other_copy` closes it early on Cancel or Finish). No cycle applies while the comparison is held; one runs when it is discarded or applied. Output `{ applied: number }`.

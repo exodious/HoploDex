@@ -41,6 +41,21 @@ pub struct Item {
     pub photo: Option<Attachment>,
 }
 
+/// What `source` would have taken for `item`, as one string to compare: a
+/// field group's value, an added record's every value, an added attachment's
+/// description. A delete has none.
+pub(super) fn incoming(source: &Connection, item: &Item) -> Result<Option<String>> {
+    let (kind, uid) = (item.kind.as_str(), item.uid.as_str());
+    Ok(match item.act {
+        Act::Delete | Act::Kept => None,
+        Act::Group => values::group(source, kind, uid, &item.group)?,
+        Act::Add if is_attachment(kind) => {
+            display::attachment(source, kind, uid).map(|a| a.describe())
+        }
+        Act::Add => values::everything(source, kind, uid)?,
+    })
+}
+
 /// One thing the other copy of a delete hasn't seen.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unseen {
@@ -59,6 +74,7 @@ impl Item {
 
     pub fn change(&self, from: &str) -> Option<Change> {
         Some(Change {
+            incoming: None,
             key: self.key(),
             kind: self.kind.clone(),
             uid: self.uid.clone(),

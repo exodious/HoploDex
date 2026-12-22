@@ -1190,6 +1190,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Does the veto asked just before the commit (`link::apply_unless`: a record form open in the session, or a folder file that
     wasn't there when the changes were listed) roll the whole apply back and leave the files waiting (`LINK_APPLY_VETOED`)?
     Is a change held back because it points at a declined one returned as a key, never applied, and left out of the summary?
+    Before the passphrase window, `check_other_copy` (042) reads the picked file's metadata and, of a regular
+    file that is whole 4,096-byte pages, its first 16 bytes: is nothing else read or written, is a pipe or a
+    device never opened, and does the check run on the sandbox's reach first?
   - Does an open refuse another installation's linked copy before anything is written, a move being the only way across?
   - Is the database of a file built beside the collection, never in the shared folder, and securely deleted,
     one a stopped process left included?
@@ -1204,7 +1207,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), as do the writes the person asks for and a comparison,
     stopped by a lock, a close, a sleep and a quit (the send at a close only by a sleep or shutdown),
     and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
-  - Is the summary of what changed (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows) kept in memory only, never in the database, the log or an event,
+  - Is the summary of what changed, and the list of what applies with a settle (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows) kept in memory only, never in the database, the log or an event,
     and gone with the session (`session::exchange::ExchangeState`)?
     Do a close or lock write the unsent changes before the connection closes, only after the preview is ended and the page told to
     let go, and does a folder that can't be written never fail the close (`ops::send_at_close`, `ChooserNotice::ChangesNotSent`)?

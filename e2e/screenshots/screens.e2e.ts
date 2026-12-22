@@ -53,6 +53,7 @@ import {
   shot,
   shotDisplay,
 } from "../support/screenshots";
+import { zoomTo } from "../support/zoom";
 
 /**
  * The standard screenshot set for pull requests that change the UI: the main
@@ -2304,6 +2305,9 @@ describe("Screenshots: linked copies (042)", () => {
     await $('[role="dialog"]').waitForExist();
     await settle();
     await shotBothThemes("147-linked-settle-conflicts");
+    await $("button*=Show ").click();
+    await $("button*=Hide ").waitForExist();
+    await shotBothThemes("147b-linked-settle-others", { fullPage: true });
     await clickButton("Take everything theirs");
     await clickButton("Apply choices");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
@@ -2312,6 +2316,17 @@ describe("Screenshots: linked copies (042)", () => {
     await $('[role="dialog"]').waitForExist();
     await settle();
     await shotBothThemes("148-linked-copies-list", { fullPage: true });
+    await resizeWindow(800, SCREENSHOT_WINDOW.height);
+    await shotBothThemes("148b-linked-copies-list-narrow", { fullPage: true });
+    await zoomTo(200);
+    await shotBothThemes("148d-linked-copies-list-200", { fullPage: true });
+    await zoomTo(100);
+    await resizeWindow(SCREENSHOT_WINDOW.width, SCREENSHOT_WINDOW.height);
+    await clickButton("Notices…");
+    await $("h2=Notices").waitForExist();
+    await settle();
+    await shotBothThemes("148c-linked-notices");
+    await closeDialog();
     await closeDialog();
   });
 
@@ -2414,7 +2429,7 @@ describe("Screenshots: linked copies (042)", () => {
     await chooseMenuItem("button.hd-db-menu", "Linked copies…");
     await clickButton("Exchange now");
     await closeDialog();
-    await says("The exchange folder can't be reached.");
+    await says("Can't reach the exchange folder; your changes wait.");
     await shotBothThemes("159-linked-folder-unreachable");
     fs.renameSync(`${folder}.away`, folder);
     await switchDatabase();

@@ -76,6 +76,10 @@ pub struct Change {
     /// for a conflict (and for every difference of a whole-copy comparison).
     pub mine: Option<String>,
     pub theirs: Option<String>,
+    /// The value an exchange would take, to tell a newer one from the one
+    /// that was shown (042 FR-005). Never sent to the page.
+    #[serde(skip)]
+    pub incoming: Option<String>,
 }
 
 /// Why a file waits.
@@ -825,13 +829,18 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
             .iter()
             .filter_map(|item| {
                 let other = || sources(item.source).ok();
-                change_with_words(
+                let mut change = change_with_words(
                     conn,
                     &other,
                     item,
                     &reading.files[item.source].found.writer,
                     false,
-                )
+                )?;
+                if change.status == Status::Change {
+                    change.incoming =
+                        other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                }
+                Some(change)
             })
             .collect();
         let mut problems = compare::mismatches(conn, &me, &reading)?;

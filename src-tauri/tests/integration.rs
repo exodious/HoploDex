@@ -89,6 +89,7 @@ mod linked_copies_late_test;
 mod linked_copies_move_test;
 mod linked_copies_over_limit_test;
 mod linked_copies_restored_test;
+mod linked_copies_screens_test;
 mod linked_copies_test;
 mod linked_copies_words_test;
 mod linux_session_end_test;
