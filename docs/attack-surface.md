@@ -625,7 +625,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and `Unlock::Saved` finds no passphrase for it, until a typed open succeeds there (code scanning alert 85).
   - Are keyring entries only `passphrase:<database id>`?
     In the Flatpak, is the Secret portal's store used, and never the Secret Service or `oo7::Keyring::new()`?
-  - When a keyring save started after an open, upgrade or restore finishes after the recent entry was forgotten or removed, does it forget what it stored (`refresh_saved`), so no `passphrase:<id>` entry is left for a database the user dropped?
+  - When a keyring save started after an open, upgrade or restore finishes after the recent entry was forgotten or removed, does it forget what it stored (`save_for`), so no `passphrase:<id>` entry is left for a database the user dropped?
   - The macOS `.app` is signed ad-hoc with the hardened runtime on and no entitlements (`signingIdentity: "-"`,
     `hardenedRuntime: true`, #19), and its designated requirement is its cdhash.
     Can a same-user process still run code inside the genuine HoploDex and so read a saved passphrase from the keychain without a prompt?

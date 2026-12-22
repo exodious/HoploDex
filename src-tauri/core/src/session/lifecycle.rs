@@ -228,20 +228,26 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
-    // A restore asking the keyring has let go of the session: it ends first.
-    session.wait_stepped_back(IMMEDIATE_WAIT);
-    let closing_under_way = {
-        let mut closing = session.closing();
-        closing.quitting = closing.normal.is_some();
-        closing.quitting
-    };
-    if closing_under_way {
-        // A rebuild stops, removing its copy (#417), and the close finishes.
-        session.operations().stop_kind(OperationKind::Rebuild);
-        session.wait_closed(IMMEDIATE_WAIT);
-    } else if session.is_open() {
-        // It can only fail when nothing is open any more.
-        close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
+    // A restore asking the keyring has let go of the session: it ends first,
+    // after any other database open by now is closed.
+    loop {
+        let another_open = session.wait_stepped_back(IMMEDIATE_WAIT);
+        let closing_under_way = {
+            let mut closing = session.closing();
+            closing.quitting = closing.normal.is_some();
+            closing.quitting
+        };
+        if closing_under_way {
+            // A rebuild stops, removing its copy (#417), and the close finishes.
+            session.operations().stop_kind(OperationKind::Rebuild);
+            session.wait_closed(IMMEDIATE_WAIT);
+        } else if session.is_open() {
+            // It can only fail when nothing is open any more.
+            close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
+        }
+        if !another_open {
+            break;
+        }
     }
     // A closed restore source's copy may still be being securely deleted on
     // its own thread, from an eviction or a lock; the exit that follows must
@@ -948,8 +954,14 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.drop_backup_check();
     session.close_restore_sources("closed");
     session.operations().set_exiting();
-    session.wait_stepped_back(IMMEDIATE_WAIT);
-    close_immediate(session, machine, CloseReason::Shutdown);
+    // As in `quit`: another database is closed before the wait for the restore.
+    loop {
+        let another_open = session.wait_stepped_back(IMMEDIATE_WAIT);
+        close_immediate(session, machine, CloseReason::Shutdown);
+        if !another_open {
+            break;
+        }
+    }
     wait_export_removed(session);
 }
 

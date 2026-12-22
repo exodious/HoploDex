@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
 use rusqlite::{Connection, InterruptHandle};
@@ -1531,14 +1531,30 @@ impl SessionInner {
 
     /// Waits, for at most `timeout`, for a restore that stepped away to step
     /// back: a quit or a shutdown waits for the keyring's answer, as it did
-    /// when the restore held the session across it.
-    pub(crate) fn wait_stepped_back(&self, timeout: Duration) {
-        let away = self.stepped_away.lock().expect("session mutex poisoned");
-        drop(
-            self.stepped_back
-                .wait_timeout_while(away, timeout, |away| away.is_some())
-                .expect("session mutex poisoned"),
-        );
+    /// when the restore held the session across it. Stops waiting, and returns
+    /// true, while another database is the session's: the caller closes that
+    /// one first and waits again.
+    pub(crate) fn wait_stepped_back(&self, timeout: Duration) -> bool {
+        let deadline = Instant::now() + timeout;
+        let mut away = self.stepped_away.lock().expect("session mutex poisoned");
+        loop {
+            let Some(id) = away.as_ref().map(|away| away.id) else { return false };
+            // Read without the slot, which the restore takes before this mutex.
+            let current = self.current_id();
+            if current != SessionId::NONE && current != id {
+                return true;
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                return false;
+            }
+            // In slices: an open doesn't signal `stepped_back`.
+            away = self
+                .stepped_back
+                .wait_timeout(away, left.min(Duration::from_millis(50)))
+                .expect("session mutex poisoned")
+                .0;
+        }
     }
 
     /// Whether a restore has stepped away, its page is still up, and the

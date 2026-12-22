@@ -620,6 +620,106 @@ fn a_lock_after_a_shutdown_during_a_restore_does_not_leave_for_the_chooser_again
     assert!(notices(&world.events).is_empty(), "{:?}", notices(&world.events));
 }
 
+/// 003 FR-018: a quit or a shutdown that comes while the keyring is asked
+/// during a restore whose page has left for the chooser closes a database that
+/// is open, or opened meanwhile, before it waits for the keyring's answer.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_closes_the_database_open_at_that_time_first() {
+    the_app_ends_while_another_database_is_open(lifecycle::quit, true);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_closes_the_database_open_at_that_time_first() {
+    the_app_ends_while_another_database_is_open(lifecycle::will_shut_down, true);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_closes_a_database_opened_while_it_waits() {
+    the_app_ends_while_another_database_is_open(lifecycle::quit, false);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_closes_a_database_opened_while_it_waits() {
+    the_app_ends_while_another_database_is_open(lifecycle::will_shut_down, false);
+}
+
+/// A restore with a remembered passphrase is held at the keyring, its page
+/// leaves for the chooser by a lock, and another database is opened: `end`
+/// closes that one while the keyring is still unanswered (opened before `end`
+/// starts, or after it is already waiting), then finishes once the keyring
+/// answers, and the restore does not reopen its database.
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_while_another_database_is_open(
+    end: fn(&Session, &MachineSettings),
+    open_before_ending: bool,
+) {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let other = world.dir.path().join("Other.hoplodex");
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let ending = Arc::new(Mutex::new(None));
+    let closed_while_asking = Arc::new(Mutex::new(None));
+    let (spawned, seen) = (ending.clone(), closed_while_asking.clone());
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            // The page leaves for the chooser.
+            lifecycle::screen_locked(&session, &machine);
+            let (asleep, ender_machine) =
+                (session.clone(), MachineSettings::load(&config).unwrap());
+            let start = move || std::thread::spawn(move || end(&asleep, &ender_machine));
+            let ender = if open_before_ending {
+                lifecycle::create(&session, &machine, &other, &passphrase()).unwrap();
+                start()
+            } else {
+                let ender = start();
+                // Long enough for the end to be waiting with nothing open.
+                std::thread::sleep(Duration::from_millis(300));
+                lifecycle::create(&session, &machine, &other, &passphrase()).unwrap();
+                ender
+            };
+            // Far shorter than the wait for the keyring, so a failure ends here.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while session.is_open() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            *seen.lock().unwrap() = Some(!session.is_open() && !ender.is_finished());
+            *spawned.lock().unwrap() = Some(ender);
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    ender.join().unwrap();
+
+    assert_eq!(
+        *closed_while_asking.lock().unwrap(),
+        Some(true),
+        "the other database was closed while the keyring was unanswered"
+    );
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open(), "the restore did not reopen its database");
+}
+
 /// Runs `end` from another thread while the keyring is asked during a restore
 /// over the open database: it must not return while the keyring's call is
 /// held, must return once it ends, and the restore must not reopen the
