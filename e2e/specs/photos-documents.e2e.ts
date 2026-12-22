@@ -575,12 +575,18 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
       expect(drawn).toEqual({ size: [20, 40], top: [255, 0, 0], bottom: [0, 0, 255] });
     };
 
-    await upright(".hd-plate__figure img.hd-plate__photo");
-    await clickEl('button[aria-label="View turned.png"]');
-    await upright('[role="dialog"] img.hd-viewer__image');
-    await pressEscape();
-    await $('[role="dialog"]').waitForExist({ reverse: true });
-    await switchDatabase();
+    // Back to the chooser whatever happens, where the next story starts.
+    try {
+      await upright(".hd-plate__figure img.hd-plate__photo");
+      await clickEl('button[aria-label="View turned.png"]');
+      await upright('[role="dialog"] img.hd-viewer__image');
+    } finally {
+      if (await $('[role="dialog"]').isExisting()) {
+        await pressEscape();
+        await $('[role="dialog"]').waitForExist({ reverse: true });
+      }
+      await switchDatabase();
+    }
   });
 });
 
