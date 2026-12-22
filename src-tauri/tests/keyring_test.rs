@@ -585,6 +585,127 @@ fn a_passphrase_change_updates_the_saved_one_and_a_restore_sets_the_backups() {
     world.open("Main", Unlock::Saved).unwrap();
 }
 
+/// Runs `act`, with the session, the machine settings and the database's
+/// path, each time the keyring is about to be asked to save a passphrase of a
+/// database in the world's folder.
+fn while_the_keyring_asks(
+    world: &World,
+    act: fn(&Session, &MachineSettings, &str),
+) -> db::upgrade::testing::Scope {
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    let path = world.path_text("Main");
+    db::upgrade::testing::scope(world.folder.path())
+        .before_passphrase_refresh(move || act(&session, &machine, &path))
+}
+
+fn forget(session: &Session, machine: &MachineSettings, path: &str) {
+    ops::forget_saved_passphrase(session, machine, Target::At(path)).unwrap();
+}
+
+fn remove(_: &Session, machine: &MachineSettings, path: &str) {
+    ops::remove_recent_database(machine, path);
+}
+
+/// A saved database, closed, with a backup of it.
+fn saved_and_backed_up(world: &World) -> (String, String) {
+    world.create("Main");
+    let id = world.database_id();
+    world.add_firearm("A1");
+    world.save(TEST_PASSPHRASE).unwrap();
+    world.close();
+    world.open("Main", Unlock::Saved).unwrap();
+    let backup = backups_ops::list_backups(
+        &world.session,
+        &world.machine,
+        Target::Open(world.session.current_id()),
+    )
+    .unwrap()
+    .backups
+    .last()
+    .expect("the first close made a backup")
+    .path
+    .clone();
+    (id, backup)
+}
+
+/// 003 FR-018: the keyring's late answer doesn't keep a passphrase the user
+/// forgot, or of a database the user removed from the list, while it was
+/// asked: after a typed open to remember it, ...
+#[test]
+fn a_database_removed_while_the_keyring_asks_after_an_open_keeps_no_passphrase() {
+    let world = World::new();
+    world.create("Main");
+    let id = world.database_id();
+    world.close();
+    let _scope = while_the_keyring_asks(&world, remove);
+
+    world.open_remembering("Main");
+
+    assert_eq!(stored(&id), None);
+    assert!(world.machine.recent_entry(&world.path("Main")).is_none());
+}
+
+/// ... after a typed open that refreshes a saved one, ...
+#[test]
+fn a_passphrase_forgotten_while_the_keyring_asks_after_an_open_is_not_kept() {
+    let world = World::new();
+    world.create("Main");
+    let id = world.database_id();
+    world.save(TEST_PASSPHRASE).unwrap();
+    world.close();
+    let _scope = while_the_keyring_asks(&world, forget);
+
+    world.open_typed("Main", TEST_PASSPHRASE).unwrap();
+
+    assert_eq!(stored(&id), None);
+    assert!(!world.saved_flag("Main"));
+}
+
+/// ... after a restore over the open database, ...
+#[test]
+fn a_passphrase_forgotten_while_the_keyring_asks_after_a_restore_is_not_kept() {
+    let world = World::new();
+    let (id, backup) = saved_and_backed_up(&world);
+    let _scope = while_the_keyring_asks(&world, forget);
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    assert_eq!(stored(&id), None);
+    assert!(!world.saved_flag("Main"));
+}
+
+/// ... and after a restore of a database that no longer opens.
+#[test]
+fn a_passphrase_forgotten_while_the_keyring_asks_after_a_damaged_restore_is_not_kept() {
+    let world = World::new();
+    let (id, backup) = saved_and_backed_up(&world);
+    world.close();
+    let _scope = while_the_keyring_asks(&world, forget);
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::At(&world.path_text("Main")),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap();
+
+    assert_eq!(stored(&id), None);
+    assert!(!world.saved_flag("Main"));
+}
+
 #[test]
 fn a_change_without_a_saved_passphrase_saves_nothing() {
     let world = World::new();

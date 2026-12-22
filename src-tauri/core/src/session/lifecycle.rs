@@ -228,6 +228,8 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
+    // A restore asking the keyring has let go of the session: it ends first.
+    session.wait_stepped_back(IMMEDIATE_WAIT);
     let closing_under_way = {
         let mut closing = session.closing();
         closing.quitting = closing.normal.is_some();
@@ -943,6 +945,7 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.drop_backup_check();
     session.close_restore_sources("closed");
     session.operations().set_exiting();
+    session.wait_stepped_back(IMMEDIATE_WAIT);
     close_immediate(session, machine, CloseReason::Shutdown);
     wait_export_removed(session);
 }

@@ -405,6 +405,8 @@ pub struct SessionInner {
     kept_restore_notes: Mutex<HashMap<String, DatabaseNotes>>,
     /// Set from [`Session::step_away`] to [`Session::step_back`].
     stepped_away: Mutex<Option<SteppedAway>>,
+    /// Signaled when `stepped_away` is emptied.
+    stepped_back: Condvar,
 }
 
 /// A checked backup and its passphrase, waiting for the restore's
@@ -543,6 +545,7 @@ impl Session {
             grants: Mutex::default(),
             kept_restore_notes: Mutex::new(HashMap::new()),
             stepped_away: Mutex::new(None),
+            stepped_back: Condvar::new(),
         }))
     }
 
@@ -1493,13 +1496,29 @@ impl SessionInner {
     /// that sent the page to the chooser, if one did.
     pub(crate) fn step_back(&self, id: SessionId) -> Option<CloseReason> {
         let mut away = self.stepped_away.lock().expect("session mutex poisoned");
-        away.take_if(|away| away.id == id).and_then(|away| away.left)
+        let left = away.take_if(|away| away.id == id).and_then(|away| away.left);
+        self.stepped_back.notify_all();
+        left
     }
 
-    /// Whether a restore has stepped away and its page is still up.
+    /// Waits, for at most `timeout`, for a restore that stepped away to step
+    /// back: a quit or a shutdown waits for the keyring's answer, as it did
+    /// when the restore held the session across it.
+    pub(crate) fn wait_stepped_back(&self, timeout: Duration) {
+        let away = self.stepped_away.lock().expect("session mutex poisoned");
+        drop(
+            self.stepped_back
+                .wait_timeout_while(away, timeout, |away| away.is_some())
+                .expect("session mutex poisoned"),
+        );
+    }
+
+    /// Whether a restore has stepped away, its page is still up, and the
+    /// database it left is still the session's: another one opened since is
+    /// no part of it.
     pub(crate) fn is_away(&self) -> bool {
         let away = self.stepped_away.lock().expect("session mutex poisoned");
-        away.as_ref().is_some_and(|away| away.left.is_none())
+        away.as_ref().is_some_and(|away| away.left.is_none() && self.current_id() == away.id)
     }
 
     fn leave_if_due(&self) {

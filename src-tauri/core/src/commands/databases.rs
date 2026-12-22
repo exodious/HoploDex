@@ -680,9 +680,21 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
+        let was_saved = is_saved(machine, path, database_id);
         #[cfg(feature = "upgrade-test-steps")]
         crate::db::upgrade::testing::passphrase_refresh(path);
         let saved = machine.keyring().save(database_id, passphrase).is_ok();
+        // The keyring may have taken long to answer: a passphrase the user
+        // forgot meanwhile, or of a database taken off the list, isn't kept.
+        let wanted = machine.recent_entry(path).is_some_and(|entry| {
+            entry.database_id.as_deref() == Some(database_id)
+                && (entry.passphrase_saved || !was_saved)
+        });
+        if saved && !wanted {
+            // Logged by the keyring.
+            let _ = machine.keyring().forget(database_id);
+            return false;
+        }
         machine.set_passphrase_saved(path, database_id, saved);
         saved
     }
