@@ -35,6 +35,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
   const [shown, setShown] = useState<Shown>(null);
   const [conflicts, setConflicts] = useState<Conflict[]>([]);
   const [refusedAgain, setRefusedAgain] = useState(false);
+  const [arrived, setArrived] = useState(false);
   const [summary, setSummary] = useState<ChangesSummary | null>(null);
   const [compareWith, setCompareWith] = useState<string | null>(null);
   const [others, setOthers] = useState<ChangesSummary>();
@@ -190,17 +191,23 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
         conflicts={conflicts}
         others={others}
         refusedAgain={refusedAgain}
+        arrived={arrived}
         onOpenChange={(next) => !next && setShown(null)}
         onApply={async (choices) => {
           const outcome = await service.settleConflicts(scope, choices);
-          if (outcome.result === "conflicts") {
-            setConflicts(await service.listConflicts(scope));
+          const rows = outcome.result === "conflicts" ? await service.listConflicts(scope) : null;
+          if (rows?.length) {
+            setConflicts(rows);
             setOthers((await service.getLinkState(scope)).otherChanges);
+            setArrived(outcome.arrived !== false);
             setRefusedAgain(true);
-          } else {
-            setShown(null);
+            await reload();
+            return;
           }
-          await reload();
+          setShown(null);
+          // Nothing left to choose: what arrived applies as it always does.
+          if (rows) await attempt(() => service.exchangeNow(scope), "Couldn't exchange.");
+          else await reload();
         }}
       />
       <NoticesDialog

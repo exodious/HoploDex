@@ -88,6 +88,7 @@ mod linked_copies_hung_test;
 mod linked_copies_late_test;
 mod linked_copies_move_test;
 mod linked_copies_over_limit_test;
+mod linked_copies_relist_test;
 mod linked_copies_restored_test;
 mod linked_copies_screens_test;
 mod linked_copies_test;

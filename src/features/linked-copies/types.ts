@@ -125,6 +125,8 @@ export interface CycleOutcome {
     | "deferred"
     | "busy";
   written: number;
+  /** A settle applied nothing because something arrived. */
+  arrived?: boolean;
 }
 
 /** A file or folder the person picked, with the words to show for it. */

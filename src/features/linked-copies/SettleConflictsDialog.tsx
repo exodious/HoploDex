@@ -14,6 +14,8 @@ interface Props {
   others?: ChangesSummary;
   /** The choices came back: nothing was applied, and these are the rows now. */
   refusedAgain?: boolean;
+  /** Something arrived, which is why they came back. */
+  arrived?: boolean;
   onApply: (choices: Record<string, Choice>) => void | Promise<unknown>;
   onOpenChange: (open: boolean) => void;
 }
@@ -73,6 +75,7 @@ export function SettleConflictsDialog({
   conflicts,
   others,
   refusedAgain = false,
+  arrived = false,
   onApply,
   onOpenChange,
 }: Props) {
@@ -93,6 +96,7 @@ export function SettleConflictsDialog({
         conflicts={conflicts}
         others={others}
         refusedAgain={refusedAgain}
+        arrived={arrived}
         onApply={onApply}
         onCancel={() => onOpenChange(false)}
         pending={pending}
@@ -106,12 +110,14 @@ function SettleForm({
   conflicts,
   others,
   refusedAgain,
+  arrived,
   onApply,
   onCancel,
   pending,
   setPending,
 }: Pick<Props, "conflicts" | "others" | "onApply"> & {
   refusedAgain: boolean;
+  arrived: boolean;
   onCancel: () => void;
   pending: boolean;
   setPending: (pending: boolean) => void;
@@ -123,7 +129,9 @@ function SettleForm({
   if (listed !== conflicts) {
     setListed(conflicts);
     setChosen(kept(chosen, listed, conflicts));
-    setRefusedNow(conflicts.some((row) => row.refusal && !listed.some((r) => r.key === row.key)));
+    setRefusedNow(
+      conflicts.some((row) => row.refusal && !listed.some((r) => r.key === row.key && r.refusal)),
+    );
   }
   const complete = conflicts.length > 0 && conflicts.every((row) => chosen[row.key]);
 
@@ -147,11 +155,15 @@ function SettleForm({
   return (
     <form className="hd-dialog__form" onSubmit={(e) => void submit(e)} noValidate>
       <div className="hd-dialog__body hd-form-section">
-        {refusedAgain && !error && (
+        {refusedAgain && !error && refusedNow && (
           <p className="hd-banner hd-banner--error" role="alert">
-            {refusedNow
-              ? "The save rules refused some changes again, and nothing was applied. Choose for the rows below."
-              : "More changes arrived, and nothing was applied. Check the list, then apply again."}
+            The save rules refused some changes again, and nothing was applied. Choose for the rows
+            below.
+          </p>
+        )}
+        {refusedAgain && !error && arrived && (
+          <p className="hd-banner hd-banner--error" role="alert">
+            More changes arrived, and nothing was applied. Check the list, then apply again.
           </p>
         )}
         {error && (

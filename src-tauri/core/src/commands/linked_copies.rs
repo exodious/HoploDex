@@ -61,11 +61,14 @@ pub enum Cycle {
 pub struct Outcome {
     pub result: Cycle,
     pub written: usize,
+    /// A settle applied nothing because something arrived that wasn't shown,
+    /// not only because the save rules refused a choice.
+    pub arrived: bool,
 }
 
 impl Outcome {
     fn of(result: Cycle) -> Self {
-        Self { result, written: 0 }
+        Self { result, written: 0, arrived: false }
     }
 }
 
@@ -175,8 +178,8 @@ impl Applied {
 }
 
 /// The changes that need no choice and apply along with a settle (042 FR-009):
-/// what is listed, and each one's incoming value, to tell a newer one (042
-/// FR-005).
+/// what is listed, and the incoming value of every change, those asked about
+/// too, to tell a newer one (042 FR-005).
 #[derive(Debug, Clone)]
 pub struct Others {
     pub summary: Summary,
@@ -614,7 +617,7 @@ fn others_of(
         changes.iter().filter(|c| c.status == Status::Change && !asked.contains(&c.key)).collect();
     Others {
         summary: summarize(conn, &rest, names, String::new()),
-        seen: rest.iter().map(|c| (c.key.clone(), c.incoming.clone())).collect(),
+        seen: changes.iter().map(|c| (c.key.clone(), c.incoming.clone())).collect(),
     }
 }
 
@@ -704,6 +707,7 @@ fn is_unreachable(err: &CommandError) -> bool {
 struct Step {
     result: Cycle,
     written: usize,
+    arrived: bool,
     conflicts: Vec<Conflict>,
     others: Option<Others>,
     summary: Option<Summary>,
@@ -724,6 +728,7 @@ impl Step {
         Self {
             result,
             written: 0,
+            arrived: false,
             conflicts: Vec::new(),
             others: None,
             summary: None,
@@ -1117,7 +1122,7 @@ pub mod ops {
         drop(guard);
         keep(session, id, &found, names);
         log::debug!("exchanged changes: {:?}", found.result);
-        Ok(Outcome { result: found.result, written: found.written })
+        Ok(Outcome { result: found.result, written: found.written, arrived: found.arrived })
     }
 
     /// Runs one cycle of the open collection (042 FR-003, FR-004).
@@ -1287,15 +1292,13 @@ pub mod ops {
                                 || (&row.mine, &row.theirs) == (&c.mine, &c.theirs))
                     })
                 });
-            // So is one that needs no choice and wasn't shown, or has a newer
-            // value: nothing is applied that the person didn't see.
+            // So is any change that wasn't shown, or has a newer value: nothing
+            // is applied that the person didn't see.
             let unshown =
-                comparison.changes.iter().filter(|c| c.status == Status::Change).any(|c| {
-                    listed_others.get(&c.key) != Some(&c.incoming)
-                        && !listed.iter().any(|row| row.keys.contains(&c.key))
-                });
+                comparison.changes.iter().any(|c| listed_others.get(&c.key) != Some(&c.incoming));
             if stale || unshown || !still.is_empty() {
                 let mut found = Step::of(Cycle::Conflicts);
+                found.arrived = stale || unshown;
                 found.describe(&comparison, &names);
                 // Refused saves already listed are declined in `all`, so `still`
                 // lacks them.
@@ -1345,7 +1348,7 @@ pub mod ops {
             Ok(found)
         })?;
         keep(session, id, &found, names);
-        Ok(Outcome { result: found.result, written: found.written })
+        Ok(Outcome { result: found.result, written: found.written, arrived: found.arrived })
     }
 
     /// Whether files can be listed and made in `folder`. Tried rather than read

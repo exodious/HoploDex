@@ -825,6 +825,20 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
         let reading = read::read(conn, &me, folder)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
         let sources = read::sources(&reading.files);
+        // What an added record brings with it, unlisted: part of its value, so
+        // that a later edit, photo or document of it counts as newer.
+        let mut along: BTreeMap<(String, String), String> = BTreeMap::new();
+        for item in items.iter().filter(|i| i.status.is_none()) {
+            let Ok(source) = sources(item.source) else { continue };
+            let owner = if compare::is_attachment(&item.kind) {
+                compare::owner_of(&source, &item.kind, &item.uid)?
+            } else {
+                Some((item.kind.clone(), item.uid.clone()))
+            };
+            let Some(owner) = owner else { continue };
+            let value = compare::incoming(&source, item)?.unwrap_or_default();
+            *along.entry(owner).or_default() += &format!("{}={value};", item.key());
+        }
         let changes = items
             .iter()
             .filter_map(|item| {
@@ -836,9 +850,11 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
                     &reading.files[item.source].found.writer,
                     false,
                 )?;
-                if change.status == Status::Change {
-                    change.incoming =
-                        other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                change.incoming = other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                if item.act == compare::Act::Add
+                    && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
+                {
+                    change.incoming.get_or_insert_default().push_str(more);
                 }
                 Some(change)
             })
