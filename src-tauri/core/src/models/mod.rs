@@ -16,8 +16,8 @@ macro_rules! text_enum {
         }
 
         impl rusqlite::types::ToSql for $name {
-            fn to_sql(&self) -> rusqlite::Result<rusqlite::types::ToSqlOutput<'_>> {
-                Ok(rusqlite::types::ToSqlOutput::from(self.as_str()))
+            fn to_sql(&self, a: rusqlite::types::Assign) -> rusqlite::Result<()> {
+                self.as_str().to_sql(a)
             }
         }
 
