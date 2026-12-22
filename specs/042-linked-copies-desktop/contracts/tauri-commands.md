@@ -16,7 +16,7 @@ output: {
         | "problem" | "moveWaiting" | "changed";
   conflictCount: number;
   copies: { id; name; madeBy?; madeAt; firstOpenedAt?; movedAt?; heardAt?; state: "linked"|"left"|"removed" }[];
-  notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; aboutId; by; name?: string; at; receivedAt; needsAnswer }[];
+  notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; by; name?: string; at; receivedAt; needsAnswer }[];
   problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy; copyId? } | { kind: "leftOut" } | { kind: "tooMany" })[];
   held: { copyId; copyName; number; reason: "predecessor"|"key" }[];
   refused: { file: string; reason: "damaged"|"signature"|"otherLink"|"newer" }[]; // the first 100
@@ -30,7 +30,7 @@ _Amended 2026-12-19: problems carry `copyId`, and a held file is named by its co
 
 Reads memory and the link tables; never the folder. Names are plain text. `linked: false` for an unlinked collection, with everything else absent.
 
-_Amended 2026-12-22: the state also has `applied?: { from?: string; new: number; changed: number; deleted: number }` (the summary's counts, and its sender when there is one) and `otherChanges?: { new: Line[]; changed: Line[]; deleted: Line[] }` (what applies with a settle)._
+_Amended 2026-12-22: the state also has `applied?: { from?: string; new: number; changed: number; deleted: number }` (the summary's counts, and its sender when there is one) and `otherChanges?: { new: Line[]; changed: Line[]; deleted: Line[] }` (what applies with a settle). Each notice also has `aboutId`, the id of the copy it is about._
 
 ### `take_changes_summary` and `dismiss_changes_summary`
 
