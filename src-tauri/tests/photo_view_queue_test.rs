@@ -117,7 +117,9 @@ fn a_close_at_any_step_sends_nothing_and_never_waits_for_the_view() {
         without_waiting("the close", move || {
             lifecycle::close_normal(&session, id, &machine, CloseReason::Quit).unwrap();
         });
-        let Err(refused) = view.finish() else { panic!("bytes were sent after a close at {step:?}") };
+        let Err(refused) = view.finish() else {
+            panic!("bytes were sent after a close at {step:?}")
+        };
         assert_eq!(refused.code, "DATABASE_CLOSED", "closed at {step:?}");
     }
 }
@@ -146,7 +148,9 @@ fn a_photo_deleted_while_its_view_waits_is_not_found() {
     view.wait_for(ViewStep::Waiting);
     let (session, photo) = (world.session.clone(), world.photo);
     without_waiting("the delete", move || {
-        session.write(session.current_id(), |conn| photos::delete_photo(conn, photo, true)).unwrap();
+        session
+            .write(session.current_id(), |conn| photos::delete_photo(conn, photo, true))
+            .unwrap();
     });
     let Err(refused) = view.finish() else { panic!("the photo was read before the view waited") };
     assert_eq!(refused.code, "NOT_FOUND");

@@ -1093,7 +1093,8 @@ fn letters_of(png: &[u8]) -> Vec<String> {
         .rows()
         .map(|row| {
             row.map(|pixel| {
-                (b'A'..=b'F').find(|&l| letter_color(l) == pixel.0).expect("a changed color") as char
+                (b'A'..=b'F').find(|&l| letter_color(l) == pixel.0).expect("a changed color")
+                    as char
             })
             .collect()
         })
@@ -1183,9 +1184,8 @@ fn the_display_copy_keeps_depth_transparency_and_the_color_chunks() {
     let picture = image::load_from_memory(&shown).unwrap();
     assert_eq!((picture.width(), picture.height()), (1, 2), "turned");
     assert_eq!(picture.color(), image::ColorType::Rgba16);
-    let words = |p: [u8; 8]| {
-        image::Rgba([0, 2, 4, 6].map(|i| u16::from_be_bytes([p[i], p[i + 1]])))
-    };
+    let words =
+        |p: [u8; 8]| image::Rgba([0, 2, 4, 6].map(|i| u16::from_be_bytes([p[i], p[i + 1]])));
     let picture = picture.into_rgba16();
     assert_eq!((picture[(0, 0)], picture[(0, 1)]), (words(left), words(right)));
     let chunks = png_chunks(&shown);
