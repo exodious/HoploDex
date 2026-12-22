@@ -311,6 +311,16 @@ struct SteppedAway {
     left: Option<CloseReason>,
 }
 
+/// What [`Session::wait_stepped_back`] came to.
+pub(crate) enum SteppedBack {
+    /// No restore had stepped away.
+    NoneAway,
+    /// Every restore has stepped back, or the time is up.
+    Done,
+    /// Another database is the session's.
+    Another(SessionId),
+}
+
 /// What a [`Session`] holds.
 pub struct SessionInner {
     open: Mutex<Option<OpenDatabase>>,
@@ -404,8 +414,9 @@ pub struct SessionInner {
     /// were dismissed, by the database's id: put back at its next open in
     /// this run (#240). Only memory, and never a passphrase.
     kept_restore_notes: Mutex<HashMap<String, DatabaseNotes>>,
-    /// Set from [`Session::step_away`] to [`Session::step_back`].
-    stepped_away: Mutex<Option<SteppedAway>>,
+    /// One per restore from its [`Session::step_away`] to its
+    /// [`Session::step_back`], the newest last.
+    stepped_away: Mutex<Vec<SteppedAway>>,
     /// Signaled when `stepped_away` is emptied.
     stepped_back: Condvar,
 }
@@ -545,7 +556,7 @@ impl Session {
             open_elsewhere: Mutex::new(None),
             grants: Mutex::default(),
             kept_restore_notes: Mutex::new(HashMap::new()),
-            stepped_away: Mutex::new(None),
+            stepped_away: Mutex::new(Vec::new()),
             stepped_back: Condvar::new(),
         }))
     }
@@ -1517,36 +1528,42 @@ impl SessionInner {
             settings,
             left: None,
         };
-        *self.stepped_away.lock().expect("session mutex poisoned") = Some(away);
+        self.stepped_away.lock().expect("session mutex poisoned").push(away);
     }
 
     /// Ends the [`step_away`](Self::step_away) of the session `id`: the lock
     /// that sent the page to the chooser, if one did.
     pub(crate) fn step_back(&self, id: SessionId) -> Option<CloseReason> {
         let mut away = self.stepped_away.lock().expect("session mutex poisoned");
-        let left = away.take_if(|away| away.id == id).and_then(|away| away.left);
+        let ours = away.iter().position(|away| away.id == id);
+        let left = ours.and_then(|at| away.remove(at).left);
         self.stepped_back.notify_all();
         left
     }
 
-    /// Waits, for at most `timeout`, for a restore that stepped away to step
-    /// back: a quit or a shutdown waits for the keyring's answer, as it did
-    /// when the restore held the session across it. Stops waiting, and returns
-    /// true, while another database is the session's: the caller closes that
+    /// Waits, for at most `timeout`, for every restore that stepped away to
+    /// step back: a quit or a shutdown waits for the keyring's answer, as it
+    /// did when the restore held the session across it. Stops waiting while
+    /// another database than `tried` is the session's: the caller closes that
     /// one first and waits again.
-    pub(crate) fn wait_stepped_back(&self, timeout: Duration) -> bool {
+    pub(crate) fn wait_stepped_back(&self, timeout: Duration, tried: SessionId) -> SteppedBack {
         let deadline = Instant::now() + timeout;
         let mut away = self.stepped_away.lock().expect("session mutex poisoned");
-        loop {
-            let Some(id) = away.as_ref().map(|away| away.id) else { return false };
+        if away.is_empty() {
+            return SteppedBack::NoneAway;
+        }
+        while !away.is_empty() {
             // Read without the slot, which the restore takes before this mutex.
             let current = self.current_id();
-            if current != SessionId::NONE && current != id {
-                return true;
+            if current != SessionId::NONE
+                && current != tried
+                && away.iter().all(|away| away.id != current)
+            {
+                return SteppedBack::Another(current);
             }
             let left = deadline.saturating_duration_since(Instant::now());
             if left.is_zero() {
-                return false;
+                break;
             }
             // In slices: an open doesn't signal `stepped_back`.
             away = self
@@ -1555,6 +1572,7 @@ impl SessionInner {
                 .expect("session mutex poisoned")
                 .0;
         }
+        SteppedBack::Done
     }
 
     /// Whether a restore has stepped away, its page is still up, and the
@@ -1562,12 +1580,12 @@ impl SessionInner {
     /// no part of it.
     pub(crate) fn is_away(&self) -> bool {
         let away = self.stepped_away.lock().expect("session mutex poisoned");
-        away.as_ref().is_some_and(|away| away.left.is_none() && self.current_id() == away.id)
+        away.last().is_some_and(|away| away.left.is_none() && self.current_id() == away.id)
     }
 
     pub(crate) fn leave_if_due(&self) {
         let (since, on_screen_lock) =
-            match self.stepped_away.lock().expect("session mutex poisoned").as_ref() {
+            match self.stepped_away.lock().expect("session mutex poisoned").last() {
                 Some(away) if away.left.is_none() => (away.since, away.settings.on_screen_lock),
                 _ => return,
             };
@@ -1581,7 +1599,7 @@ impl SessionInner {
     fn leave(&self, reason: CloseReason) {
         let (id, path, database_id, made_at, idle_minutes) = {
             let mut away = self.stepped_away.lock().expect("session mutex poisoned");
-            let Some(away) = away.as_mut().filter(|away| away.left.is_none()) else {
+            let Some(away) = away.last_mut().filter(|away| away.left.is_none()) else {
                 return;
             };
             // Only the session the restore stepped away from: a shutdown has

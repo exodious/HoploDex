@@ -28,8 +28,8 @@ use crate::services::suggestions;
 use crate::session::fingerprint::{FileFingerprint, FingerprintCheck};
 use crate::session::operations::StoppedOperation;
 use crate::session::{
-    ImmediateClose, LockGeneration, OpenDatabase, Session, SessionId, SessionInner, pending,
-    rebuild, upgrade,
+    ImmediateClose, LockGeneration, OpenDatabase, Session, SessionId, SessionInner, SteppedBack,
+    pending, rebuild, upgrade,
 };
 
 /// How long a sleep or shutdown waits for a close already under way, or
@@ -228,10 +228,7 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
-    // A restore asking the keyring has let go of the session: it ends first,
-    // after any other database open by now is closed.
-    loop {
-        let another_open = session.wait_stepped_back(IMMEDIATE_WAIT);
+    close_around_restores(session, || {
         let closing_under_way = {
             let mut closing = session.closing();
             closing.quitting = closing.normal.is_some();
@@ -245,15 +242,36 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
             // It can only fail when nothing is open any more.
             close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
         }
-        if !another_open {
-            break;
-        }
-    }
+    });
     // A closed restore source's copy may still be being securely deleted on
     // its own thread, from an eviction or a lock; the exit that follows must
     // not cut it short (031 FR-029).
     session.wait_restore_drops(IMMEDIATE_WAIT);
     wait_export_removed(session);
+}
+
+/// Runs a quit's or a shutdown's `close` once no restore is asking the keyring
+/// with the session let go of, closing any other database open by then before
+/// it waits. Each further round needs a newly opened database, or a restore
+/// that stepped away during the first `close`, so it always ends.
+fn close_around_restores(session: &Session, close: impl Fn()) {
+    let mut tried = SessionId::NONE;
+    let mut first = true;
+    loop {
+        let waited = session.wait_stepped_back(IMMEDIATE_WAIT, tried);
+        close();
+        match waited {
+            SteppedBack::Another(id) => tried = id,
+            SteppedBack::NoneAway
+                if first
+                    && !matches!(
+                        session.wait_stepped_back(Duration::ZERO, tried),
+                        SteppedBack::NoneAway
+                    ) => {}
+            _ => break,
+        }
+        first = false;
+    }
 }
 
 /// The exit that follows must not cut short the removal of a part-made export,
@@ -954,14 +972,7 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.drop_backup_check();
     session.close_restore_sources("closed");
     session.operations().set_exiting();
-    // As in `quit`: another database is closed before the wait for the restore.
-    loop {
-        let another_open = session.wait_stepped_back(IMMEDIATE_WAIT);
-        close_immediate(session, machine, CloseReason::Shutdown);
-        if !another_open {
-            break;
-        }
-    }
+    close_around_restores(session, || close_immediate(session, machine, CloseReason::Shutdown));
     wait_export_removed(session);
 }
 
