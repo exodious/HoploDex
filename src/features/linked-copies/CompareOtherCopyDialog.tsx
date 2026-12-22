@@ -53,18 +53,24 @@ const WRONG = {
   tampering: "sent changes that don't add up.",
 } as const;
 
-function whatHappened(otherName?: string, problem?: LinkProblem["kind"]) {
+/** A line of a step's text, or one with its pictured bold opening. */
+type Line = string | [bold: string, rest: string];
+
+function whatHappened(otherName?: string, problem?: LinkProblem["kind"]): Line[] {
   const can =
     "You can compare this collection with the other copy's file and choose what to keep from each. Nothing is deleted from this copy.";
   if (!otherName) return [can];
-  const wrong =
+  const wrong: Line =
     problem === "numbering" || problem === "tampering"
-      ? `“${otherName}” ${WRONG[problem]}`
-      : `“${otherName}” and this copy no longer hold the same records. Sending changes can't fix that.`;
+      ? [`“${otherName}” ${WRONG[problem]}`, ""]
+      : [
+          `“${otherName}” and this copy no longer hold the same records.`,
+          "Sending changes can't fix that.",
+        ];
   return [wrong, can];
 }
 
-function done(applied: number, otherName?: string) {
+function done(applied: number, otherName?: string): Line[] {
   const from = otherName ? `“${otherName}”` : "the other copy";
   const taken =
     applied === 0
@@ -74,7 +80,7 @@ function done(applied: number, otherName?: string) {
     ? `for “${otherName}”, then remove the old “${otherName}” from the list.`
     : "for the other computer, then remove the old copy from the list.";
   return [
-    `Done. ${taken} This copy now holds what you chose.`,
+    [`Done. ${taken}`, "This copy now holds what you chose."],
     `To use both computers again, make a new linked copy from this one ${then} The app does neither on its own.`,
   ];
 }
@@ -162,7 +168,10 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
       `${otherName ? `Choose the collection file of “${otherName}”.` : "Choose the other copy's collection file."} If it is on the other computer, copy it here first.`,
     ],
     [
-      `Type the passphrase of ${otherName ? `“${otherName}”` : "the other copy"} in the passphrase window.`,
+      [
+        `Type the passphrase of ${otherName ? `“${otherName}”` : "the other copy"} in the passphrase window.`,
+        "",
+      ] as Line,
       "The window is open in front of this one. Nothing is typed on this page.",
     ],
     [
@@ -188,25 +197,39 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
           ))}
         </ol>
         <div className="hd-link-section" data-testid="step-text">
-          {text.map((line) => (
-            <p key={line}>{line}</p>
-          ))}
+          {text.map((line) =>
+            typeof line === "string" ? (
+              <p key={line}>{line}</p>
+            ) : (
+              <p key={line[0]}>
+                <strong>{line[0]}</strong> {line[1]}
+              </p>
+            ),
+          )}
+          {step === 1 && (
+            <>
+              <div className="hd-link-inline">
+                <Button icon="upload" onClick={() => void chooseFile()}>
+                  Choose file…
+                </Button>
+                <output>{file?.label}</output>
+              </div>
+              <p>Next, the app asks for that copy's passphrase in its own window.</p>
+            </>
+          )}
         </div>
         {problem && (
           <p className="hd-banner hd-banner--error" role="alert">
             {problem}
           </p>
         )}
-        {step === 1 && (
-          <div className="hd-link-inline">
-            <Button onClick={() => void chooseFile()}>
-              <Icon name="folder" />
-              Choose file…
+        {step === 4 && (
+          <div className="hd-link-actions">
+            <Button variant="primary" icon="plus" onClick={onMakeLinkedCopy}>
+              Make a linked copy…
             </Button>
-            <output>{file?.label}</output>
           </div>
         )}
-        {step === 1 && <p>Next, the app asks for that copy's passphrase in its own window.</p>}
         {step === 3 && (
           <>
             <div className="hd-link-record__head">
@@ -228,12 +251,9 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
       </div>
       <footer className="hd-dialog__footer">
         {step === 4 ? (
-          <>
-            <Button onClick={onMakeLinkedCopy}>Make a linked copy…</Button>
-            <Button type="button" variant="primary" onClick={() => close(props)}>
-              Finish
-            </Button>
-          </>
+          <Button type="button" variant="primary" onClick={() => close(props)}>
+            Finish
+          </Button>
         ) : (
           <>
             <Button disabled={pending} onClick={() => close(props)}>

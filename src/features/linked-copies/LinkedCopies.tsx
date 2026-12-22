@@ -133,7 +133,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
     document.querySelector("main")?.focus();
   }
 
-  if (!state?.linked && !open && shown === null) return null;
+  if (state && !state.linked && !open && shown === null) return null;
   const linkState: LinkState = state ?? {
     linked: false,
     status: "none",
@@ -149,6 +149,7 @@ export function LinkedCopies({ open, onOpenChange }: Props) {
     <>
       <StatusStrip
         state={linkState}
+        loading={!state}
         onSettle={() => void showSettle()}
         onReview={() => setShown("notices")}
         onShowChanges={() => void showChanges()}

@@ -112,12 +112,13 @@ describe("042 US1 - Make a Linked Copy and Start Exchanging", () => {
     for (const column of ["Made", "First opened", "Last moved", "Last heard from"]) {
       expect(table).toContain(column);
     }
-    // The narrowest window the app allows (800px), where the columns still
-    // fit; at 200% each copy is a block and each value is labelled. The page's
+    // The narrowest window the app allows (800px), and 200% zoom: each copy is
+    // a block and each value is labelled. The page's
     // own size is what is restored: getWindowSize reports no height here.
     const [width, height] = await browser.execute(() => [window.innerWidth, window.innerHeight]);
     await resizeWindow(800, height);
     try {
+      await expect($$("span.hd-link-cell-label")[0]).toBeDisplayed();
       expect(await sidewaysOverflow()).toEqual([]);
       await zoomTo(200);
       await expect($$("span.hd-link-cell-label")[0]).toBeDisplayed();

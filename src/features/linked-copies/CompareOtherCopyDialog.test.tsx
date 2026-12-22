@@ -76,7 +76,7 @@ describe("042 US7 - CompareOtherCopyDialog", () => {
     await next();
     expect(currentStep()).toHaveTextContent("Choose the file");
     expect(screen.getByRole("button", { name: "Next" })).toBeDisabled();
-    expect(screen.getByText(/passphrase in its own window/)).toBeInTheDocument();
+    expect(stepText()).toHaveTextContent(/passphrase/i);
     expect(words(stepText().textContent)).toBeLessThanOrEqual(40);
     await userEvent.click(screen.getByRole("button", { name: "Choose file…" }));
     expect(props.onChooseFile).toHaveBeenCalledTimes(1);

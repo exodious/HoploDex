@@ -262,7 +262,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **SC-008**: A summary's record names appear in no database, file or log.
 - **SC-009**: Each step of the compare flow shows no more than about 40 words of explanation plus its controls, and a person who has never seen it reaches the end without leaving the dialog (an E2E journey and the text length are tested).
 
-  _Amended 2026-12-22: the approved wording of step 5 is 46 words, so its limit is 50._
+  _Amended 2026-12-22: the approved wording of step 5 is 47 words (48 with no copy named), so its limit is 50._
 
 ## Assumptions
 

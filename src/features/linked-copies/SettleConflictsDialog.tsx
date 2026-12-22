@@ -157,8 +157,8 @@ function SettleForm({
       <div className="hd-dialog__body hd-form-section">
         {refusedAgain && !error && refusedNow && (
           <p className="hd-banner hd-banner--error" role="alert">
-            The save rules refused some changes again, and nothing was applied. Choose for the rows
-            below.
+            The save rules refused some changes again, and nothing was applied. Choose again for the
+            rows below.
           </p>
         )}
         {refusedAgain && !error && arrived && (

@@ -85,12 +85,9 @@ export function LinkedCopiesDialog({
         title="Linked copies"
         size="md"
         footer={
-          <>
-            <Button onClick={() => onOpenChange(false)}>Close</Button>
-            <Button variant="primary" icon="plus" onClick={onMakeCopy}>
-              Make a linked copy…
-            </Button>
-          </>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
         }
       >
         <div className="hd-link-section">
@@ -103,6 +100,9 @@ export function LinkedCopiesDialog({
             If you only share one file between computers, nothing here changes: it still opens on
             one computer at a time.
           </p>
+          <Button variant="primary" icon="plus" onClick={onMakeCopy}>
+            Make a linked copy…
+          </Button>
         </div>
       </Dialog>
     );
@@ -117,8 +117,8 @@ export function LinkedCopiesDialog({
       footer={
         <>
           <Button
-            variant="danger"
-            className="hd-link-footer__start"
+            variant="ghost"
+            className="hd-link-footer__start hd-link-unlink"
             onClick={() => {
               setSendFirst(true);
               setUnlinking(true);

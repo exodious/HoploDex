@@ -2311,6 +2311,8 @@ describe("Screenshots: linked copies (042)", () => {
     await clickButton("Take everything theirs");
     await clickButton("Apply choices");
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
+    await $(strip).$("button=Linked copies…").waitForExist({ timeout: 20000 });
+    await shotBothThemes("147c-linked-strip-problem");
 
     await chooseMenuItem("button.hd-db-menu", "Linked copies…");
     await $('[role="dialog"]').waitForExist();
@@ -2352,14 +2354,37 @@ describe("Screenshots: linked copies (042)", () => {
     await settle();
     await shotBothThemes("150-linked-compare-what-happened");
     await clickButton("Next");
+    // The open collection's own file is refused as it is chosen.
+    answerChooser(path.join(sandboxPath()!, "seed/Linked/Linked collection.hoplodex"));
+    await clickButton("Choose file…");
+    await $('[role="dialog"] [role="alert"]').waitForExist();
+    await shotBothThemes("151b-linked-compare-refused-file");
     answerChooser(laptopCopy());
     await clickButton("Choose file…");
     await shotBothThemes("151-linked-compare-choose-file");
     // Held back, so the step shows behind where the passphrase window would be.
-    await holdBack("compare_other_copy", 8000);
+    await holdBack("compare_other_copy", 20000);
     answerPassphrase(process.env.HOPLODEX_E2E_SEED_PASSPHRASE!);
     await clickButton("Next", { settles: false });
-    await shot("152-linked-compare-passphrase-light");
+    // The command is held, so the app is busy until it ends: set the count
+    // aside while the step is shot, and put it back.
+    const busy = (count: number) =>
+      browser.execute((n: number) => {
+        const page = window as unknown as { __hoplodexBusy?: number };
+        const was = page.__hoplodexBusy ?? 0;
+        page.__hoplodexBusy = n;
+        return was;
+      }, count);
+    const was = await busy(0);
+    // Changing the theme's setting would count as work again, so only the
+    // page's attribute changes.
+    for (const theme of ["light", "dark", "light"]) {
+      await browser.execute((t: string) => {
+        document.documentElement.setAttribute("data-theme", t);
+      }, theme);
+      await shot(`152-linked-compare-passphrase-${theme}`);
+    }
+    await busy(was);
     await $('[role="dialog"] [role="radiogroup"]').waitForExist({ timeout: 30000 });
     await settle();
     await shotBothThemes("153-linked-compare-differences", { fullPage: true });
@@ -2384,6 +2409,7 @@ describe("Screenshots: linked copies (042)", () => {
     await clickButton("Exchange now");
     await closeDialog();
     await $(strip).$("button=What changed").waitForExist({ timeout: 20000 });
+    await shotBothThemes("155a-linked-strip-applied");
     await clickButton("What changed");
     await $("h2=What changed").waitForExist();
     await settle();

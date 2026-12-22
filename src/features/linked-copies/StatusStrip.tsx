@@ -12,6 +12,8 @@ interface Props {
   onChooseFolder: () => void;
   onTryAgain?: () => void;
   onOpenLinkedCopies: () => void;
+  /** Not read yet: the empty live region only. */
+  loading?: boolean;
 }
 
 const WAIT = "Nothing is sent or applied until you answer.";
@@ -68,11 +70,12 @@ export function StatusStrip({
   onChooseFolder,
   onTryAgain,
   onOpenLinkedCopies,
+  loading,
 }: Props) {
-  if (!state.linked) return null;
+  if (!state.linked && !loading) return null;
   const linkedCopies = <Button onClick={onOpenLinkedCopies}>Linked copies…</Button>;
   let words: [string, string?] | null = null;
-  let tone: "warn" | "ok" | "info" = "warn";
+  let tone: "warn" | "alert" | "ok" | "info" = "warn";
   let actions: React.ReactNode = null;
   const n = state.conflictCount;
   switch (state.status) {
@@ -89,6 +92,7 @@ export function StatusStrip({
       break;
     case "noticeWaiting":
       words = question(state);
+      tone = "alert";
       actions = (
         <Button variant="primary" onClick={onReview}>
           Review…
@@ -136,7 +140,8 @@ export function StatusStrip({
       );
       break;
   }
-  const icon: IconName = tone === "ok" ? "check" : tone === "info" ? "clock" : "alert";
+  const icons = { warn: "alert", alert: "shield", ok: "check", info: "clock" } as const;
+  const icon: IconName = icons[tone];
   return (
     <div className={words ? `hd-link-strip hd-link-strip--${tone}` : undefined}>
       {words && <Icon name={icon} />}

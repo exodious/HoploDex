@@ -22,6 +22,10 @@
   background: var(--blaze-wash);
   color: var(--blaze-ink);
 }
+.hd-link-strip--alert {
+  background: var(--danger-wash);
+  color: var(--danger);
+}
 .hd-link-strip--ok {
   background: var(--od-wash);
   color: var(--od);
@@ -113,7 +117,7 @@
 }
 .hd-link-summary__groups,
 .hd-link-summary__from {
-  color: var(--text-muted, inherit);
+  color: var(--ink-2);
 }
 
 .hd-link-section {
@@ -144,7 +148,7 @@
 }
 .hd-link-steps li {
   padding: 2px 10px;
-  border: 1px solid var(--border, #c8c8c8);
+  border: 1px solid var(--rule);
   border-radius: 999px;
 }
 .hd-link-steps li[aria-current="step"] {
@@ -171,7 +175,7 @@
 .hd-link-summary__lines > li {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
-  border-bottom: 1px solid var(--border, #c8c8c8);
+  border-bottom: 1px solid var(--rule);
   padding-bottom: var(--space-2, 8px);
 }
 .hd-link-summary__label {
@@ -205,6 +209,10 @@
 .hd-link-footer__start {
   margin-inline-end: auto;
 }
+.hd-link-unlink,
+.hd-link-unlink:hover:not(:disabled) {
+  color: var(--danger);
+}
 .hd-link-steps__mark {
   display: inline-flex;
   margin-inline-end: 6px;
@@ -212,7 +220,7 @@
 
 /* A narrow window, or 200% zoom: each copy is a block, each value labelled
    (042 FR-001). */
-@media (max-width: 760px) {
+@media (max-width: 800px) {
   .hd-link-copies thead {
     position: absolute;
     width: 1px;
@@ -231,6 +239,18 @@
   .hd-link-copies td:empty {
     display: none;
   }
+  /* Rules only between copies. */
+  .hd-link-copies tbody tr {
+    padding-block: var(--space-2, 8px);
+    border-bottom: 1px solid var(--rule);
+  }
+  .hd-link-copies tbody tr:last-child {
+    border-bottom: 0;
+  }
+  .hd-link-copies tbody :is(th, td) {
+    padding-block: 2px;
+    border-bottom: 0;
+  }
   /* A long value wraps beside its label, not under it. */
   .hd-link-copies td:has(> .hd-link-cell-label) {
     display: grid;
@@ -238,7 +258,7 @@
   }
   .hd-link-cell-label {
     display: inline-block;
-    font-weight: 600;
+    color: var(--ink-2);
   }
   .hd-link-summary__lines > li {
     grid-template-columns: minmax(0, 1fr);
