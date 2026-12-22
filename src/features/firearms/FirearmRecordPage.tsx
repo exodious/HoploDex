@@ -694,6 +694,9 @@ export function PlateFigure({
 }) {
   const scope = useSessionScope();
   const [original, setOriginal] = useState<string | null>(null);
+  // How far the original with this URL has come up: loaded, then faded in.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [covering, setCovering] = useState<string | null>(null);
 
   useEffect(() => {
     setOriginal(null);
@@ -722,12 +725,24 @@ export function PlateFigure({
 
   return (
     <div className="hd-plate__figure">
-      <FirearmThumbnail
-        className="hd-plate__thumb"
-        thumbnailPhotoId={thumbnailPhotoId}
-        genericThumbnailKey={typeKey}
-      />
-      {original && <img className="hd-plate__photo" src={original} alt="" />}
+      {/* Gone once the original has covered it: an older thumbnail may be turned
+          differently and show around it (#449). */}
+      {!(original && covering === original) && (
+        <FirearmThumbnail
+          className="hd-plate__thumb"
+          thumbnailPhotoId={thumbnailPhotoId}
+          genericThumbnailKey={typeKey}
+        />
+      )}
+      {original && (
+        <img
+          className={`hd-plate__photo${loaded === original ? " hd-plate__photo--loaded" : ""}`}
+          src={original}
+          alt=""
+          onLoad={() => setLoaded(original)}
+          onAnimationEnd={() => setCovering(original)}
+        />
+      )}
     </div>
   );
 }

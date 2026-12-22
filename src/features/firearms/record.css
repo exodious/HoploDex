@@ -55,7 +55,13 @@
   object-fit: contain;
 }
 
-.hd-plate__photo {
+/* The fade starts once the picture has loaded, so the thumbnail under it is
+   only removed when there is something to see in its place. */
+.hd-plate__photo:not(.hd-plate__photo--loaded) {
+  opacity: 0;
+}
+
+.hd-plate__photo--loaded {
   animation: hd-fade-in 240ms var(--ease-out);
 }
 
