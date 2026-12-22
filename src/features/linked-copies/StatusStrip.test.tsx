@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StatusStrip } from "./StatusStrip";
-import { linkState } from "./testData";
+import { linkState, notice } from "./testData";
 
 // 042 US2, US3, US4, FR-019: the strip under the header shows the one most
 // urgent state the backend derived, with its action beside the words, and
@@ -71,6 +71,19 @@ describe("042 US2 - StatusStrip", () => {
     expect(strip.onShowChanges).toHaveBeenCalledTimes(1);
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(strip.onDismissChanges).toHaveBeenCalledTimes(1);
+  });
+
+  it("counts two waiting copies that share a name as two notices", () => {
+    renderStrip(
+      linkState({
+        status: "noticeWaiting",
+        notices: [
+          notice({ id: "n1", about: "Laptop", aboutId: "c3" }),
+          notice({ id: "n2", about: "Laptop", aboutId: "c4" }),
+        ],
+      }),
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("2 notices are waiting for your answer.");
   });
 
   it("shows one message at a time", () => {

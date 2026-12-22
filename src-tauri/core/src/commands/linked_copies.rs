@@ -210,6 +210,7 @@ pub struct NoticeView {
     pub id: String,
     pub kind: String,
     pub about: String,
+    pub about_id: String,
     pub by: String,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub name: Option<String>,
@@ -1185,6 +1186,7 @@ pub mod ops {
                         .and_then(|v| v.as_str().map(str::to_owned))
                         .unwrap_or_default(),
                     about: n.name.clone().unwrap_or_else(|| name_of(&names, &n.about).to_owned()),
+                    about_id: n.about,
                     by: name_of(&names, &n.by).to_owned(),
                     name: n.name,
                     id: n.id,

@@ -120,7 +120,8 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
       setStep(1);
       // Canceling the passphrase window is the person's own answer, not a fault.
       if (!(e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED")) {
-        setFile(null);
+        const refused = ["LINK_COPY_UNREADABLE", "VALIDATION_ERROR"];
+        if (e instanceof CommandFailure && refused.includes(e.code)) setFile(null);
         setProblem(e instanceof Error ? e.message : "That copy couldn't be opened.");
       }
     }

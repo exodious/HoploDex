@@ -31,6 +31,7 @@ export interface LinkNotice {
   id: string;
   kind: LinkNoticeKind;
   about: string;
+  aboutId?: string;
   by: string;
   name?: string;
   at: string;

@@ -20,7 +20,7 @@ const WAIT = "Nothing is sent or applied until you answer.";
  * each other are one question (042 FR-019). */
 function question(state: LinkState): [string, string?] {
   const waiting = state.notices.filter((notice) => notice.needsAnswer);
-  const copies = new Set(waiting.map((notice) => notice.about));
+  const copies = new Set(waiting.map((notice) => notice.aboutId ?? notice.about));
   if (copies.size > 1) return [`${copies.size} notices are waiting for your answer.`, WAIT];
   const notice = waiting.find((n) => n.kind === "tampering") ?? waiting[0];
   switch (notice?.kind) {

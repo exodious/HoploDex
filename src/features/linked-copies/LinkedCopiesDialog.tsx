@@ -192,10 +192,7 @@ export function LinkedCopiesDialog({
                   <Cell label="Made">
                     {copy.madeBy ? `by ${copy.madeBy}, ${when(copy.madeAt)}` : "—"}
                   </Cell>
-                  {/* The copy linking started on was opened when it was made. */}
-                  <Cell label="First opened">
-                    {when(copy.firstOpenedAt ?? (copy.madeBy ? undefined : copy.madeAt))}
-                  </Cell>
+                  <Cell label="First opened">{when(copy.firstOpenedAt)}</Cell>
                   <Cell label="Last moved">{when(copy.movedAt)}</Cell>
                   <Cell label="Last heard from">
                     {copy.isThisCopy ? "—" : when(copy.heardAt, true)}

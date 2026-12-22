@@ -16,7 +16,7 @@ output: {
         | "problem" | "moveWaiting" | "changed";
   conflictCount: number;
   copies: { id; name; madeBy?; madeAt; firstOpenedAt?; movedAt?; heardAt?; state: "linked"|"left"|"removed" }[];
-  notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; by; name?: string; at; receivedAt; needsAnswer }[];
+  notices: { id; kind: "made"|"opened"|"moved"|"removed"|"left"|"tampering"; about; aboutId; by; name?: string; at; receivedAt; needsAnswer }[];
   problems: ({ kind: "mismatch"|"numbering"|"tampering"; copy; copyId? } | { kind: "leftOut" } | { kind: "tooMany" })[];
   held: { copyId; copyName; number; reason: "predecessor"|"key" }[];
   refused: { file: string; reason: "damaged"|"signature"|"otherLink"|"newer" }[]; // the first 100
