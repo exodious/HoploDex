@@ -144,6 +144,7 @@ mod restore_lock_test;
 mod restore_sources_test;
 mod restore_test;
 mod review_dates_test;
+mod rollback_cache_test;
 mod sandbox_reach_test;
 mod scratch_ownership_test;
 mod seed_sandbox_test;
