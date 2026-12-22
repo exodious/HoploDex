@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { onePhotoAtATime } from "../media/onePhotoAtATime";
 import type { ReactNode } from "react";
 import { Badge, Button, ConfirmDialog, Dialog, Icon, useToast } from "../../components";
 import { formatDate } from "../../lib/dates";
@@ -699,10 +700,14 @@ export function PlateFigure({
     if (thumbnailPhotoId == null) return;
     let url: string | null = null;
     let canceled = false;
-    mediaService
-      .getPhotoOriginal(scope, thumbnailPhotoId)
+    onePhotoAtATime(
+      scope,
+      "header",
+      () => !canceled,
+      () => mediaService.getPhotoOriginal(scope, thumbnailPhotoId),
+    )
       .then((buffer) => {
-        if (canceled) return;
+        if (canceled || !buffer) return;
         url = URL.createObjectURL(new Blob([buffer]));
         setOriginal(url);
       })

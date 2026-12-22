@@ -117,7 +117,7 @@ export function Slideshow({
   }, [session]);
 
   // 030 FR-009: the time counts from when the photo is on screen.
-  const onScreen = shown != null && shown.photo.id === current?.id;
+  const onScreen = shown != null && !shown.waiting && shown.photo.id === current?.id;
   useEffect(() => {
     if (!session.playing || !onScreen || (count ?? 0) < 2) return;
     const timer = setTimeout(() => go(1), seconds * 1000);

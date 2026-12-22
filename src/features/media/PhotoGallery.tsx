@@ -1,4 +1,5 @@
 import { useContext, useEffect, useRef, useState } from "react";
+import { onePhotoAtATime } from "./onePhotoAtATime";
 import { useSessionScope } from "../session/sessionScope";
 import { CollectionContext } from "../app/collectionStore";
 import { useRecordFormOpen } from "../linked-copies/useRecordFormOpen";
@@ -373,10 +374,14 @@ function PhotoViewer({
     let canceled = false;
     setOriginalUrl(null);
     setCantShow(null);
-    mediaService
-      .getPhotoOriginal(scope, photo.id)
+    onePhotoAtATime(
+      scope,
+      "viewer",
+      () => !canceled,
+      () => mediaService.getPhotoOriginal(scope, photo.id),
+    )
       .then((buffer) => {
-        if (canceled) return;
+        if (canceled || !buffer) return;
         url = URL.createObjectURL(new Blob([buffer], { type: photo.mimeType }));
         setOriginalUrl(url);
       })

@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
 import { getFirearm } from "../firearms/firearmsService";
 import { isTooLarge } from "../media/attachmentLimits";
-import { getPhotoOriginal } from "../media/mediaService";
+import { bytesToDataUrl } from "../../lib/bytes";
+import { getPhotoOriginal, getPhotoThumbnail } from "../media/mediaService";
+import { onePhotoAtATime } from "../media/onePhotoAtATime";
 import { useSessionScope } from "../session/sessionScope";
 import type { SessionScope } from "../session/sessionScope";
 import type { PhotoRef } from "./order";
@@ -19,7 +21,12 @@ export interface Slide {
   /** 030 FR-020: a firearm's, which its summary doesn't carry. */
   year: number | null;
   country: string | null;
+  /** The thumbnail, standing in until the photo arrives. */
+  waiting?: boolean;
 }
+
+/** How long a photo may take before its thumbnail stands in. */
+const THUMBNAIL_AFTER_MS = 100;
 
 async function readPhoto(
   scope: SessionScope,
@@ -41,13 +48,19 @@ async function readPhoto(
   }
 }
 
-async function load(scope: SessionScope, photo: PhotoRef): Promise<Slide> {
+/** Null when the photo was no longer wanted by the time its turn to be asked for came. */
+async function load(
+  scope: SessionScope,
+  photo: PhotoRef,
+  wanted: () => boolean,
+): Promise<Slide | null> {
   const [read, firearm] = await Promise.all([
-    readPhoto(scope, photo.id),
+    onePhotoAtATime(scope, "slideshow", wanted, () => readPhoto(scope, photo.id)),
     photo.owner.kind === "firearm"
       ? getFirearm(scope, photo.owner.id).catch(() => null)
       : Promise.resolve(null),
   ]);
+  if (!read) return null;
   return {
     photo,
     ...read,
@@ -65,7 +78,9 @@ export function useSlides(
   behind: PhotoRef | undefined,
 ): { shown: Slide | null; leaving: Slide | null } {
   const scope = useSessionScope();
-  const held = useRef(new Map<number, Promise<Slide>>());
+  const held = useRef(new Map<number, Promise<Slide | null>>());
+  // The photos whose turn to be asked for is still worth taking.
+  const wantedIds = useRef<(number | undefined)[]>([]);
   const [slides, setSlides] = useState<{ shown: Slide | null; leaving: Slide | null }>({
     shown: null,
     leaving: null,
@@ -74,8 +89,9 @@ export function useSlides(
   useEffect(() => {
     const cache = held.current;
     return () => {
+      wantedIds.current = [];
       for (const slide of cache.values()) {
-        void slide.then((s) => s.url && URL.revokeObjectURL(s.url));
+        void slide.then((s) => s?.url && URL.revokeObjectURL(s.url));
       }
       cache.clear();
     };
@@ -83,10 +99,14 @@ export function useSlides(
 
   useEffect(() => {
     let canceled = false;
+    wantedIds.current = [current?.id, ahead?.id];
     const read = (photo: PhotoRef) => {
       let slide = held.current.get(photo.id);
       if (!slide) {
-        slide = load(scope, photo);
+        slide = load(scope, photo, () => wantedIds.current.includes(photo.id)).then((loaded) => {
+          if (!loaded) held.current.delete(photo.id);
+          return loaded;
+        });
         held.current.set(photo.id, slide);
       }
       return slide;
@@ -95,15 +115,35 @@ export function useSlides(
       setSlides({ shown: null, leaving: null });
       return;
     }
+    const show = (slide: Slide) =>
+      setSlides((was) => {
+        const same = was.shown?.photo.id === slide.photo.id;
+        if (same && !was.shown?.waiting) return was;
+        // The photo replacing its own thumbnail starts no second crossfade.
+        return { shown: slide, leaving: same ? was.leaving : was.shown };
+      });
+    let arrived = false;
+    const standIn = setTimeout(() => {
+      getPhotoThumbnail(scope, current.id)
+        .then((bytes) => {
+          if (canceled || arrived) return;
+          const url = bytesToDataUrl(new Uint8Array(bytes), "image/jpeg");
+          const none = { image: null, problem: null, year: null, country: null };
+          show({ photo: current, url, ...none, waiting: true });
+        })
+        .catch(() => {
+          // The photo before stays until the full one arrives.
+        });
+    }, THUMBNAIL_AFTER_MS);
     void read(current).then((slide) => {
-      if (canceled) return;
-      setSlides((was) =>
-        was.shown?.photo.id === slide.photo.id ? was : { shown: slide, leaving: was.shown },
-      );
+      arrived = true;
+      clearTimeout(standIn);
+      if (!canceled && slide) show(slide);
     });
     if (ahead) void read(ahead);
     return () => {
       canceled = true;
+      clearTimeout(standIn);
     };
   }, [scope, current, ahead]);
 
@@ -114,7 +154,7 @@ export function useSlides(
     for (const [id, slide] of held.current) {
       if (wanted.has(id)) continue;
       held.current.delete(id);
-      void slide.then((s) => s.url && URL.revokeObjectURL(s.url));
+      void slide.then((s) => s?.url && URL.revokeObjectURL(s.url));
     }
   }, [current, ahead, behind, slides]);
 
