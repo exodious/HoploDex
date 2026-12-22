@@ -18,8 +18,17 @@ use std::sync::Arc;
 pub use hoplodex_core::services::chooser::*;
 
 use crate::commands::CommandError;
+use crate::commands::linked_copies::check_other_copy;
+use crate::services::sandbox::{Need, Reach};
 use crate::session::grants::PickKind;
 use crate::session::{Session, SessionId};
+
+fn within_reach<R: tauri::Runtime>(
+    app: &tauri::AppHandle<R>,
+    path: &std::path::Path,
+) -> Result<(), CommandError> {
+    tauri::Manager::state::<Arc<Reach>>(app).check(path, Need::ReadFile).map(|_| ())
+}
 
 /// The OS's chooser, on `tauri-plugin-dialog`, parented to the main window.
 pub struct NativeChooser<R: tauri::Runtime> {
@@ -33,6 +42,10 @@ impl<R: tauri::Runtime> NativeChooser<R> {
 }
 
 impl<R: tauri::Runtime> Chooser for NativeChooser<R> {
+    fn within_reach(&self, path: &std::path::Path) -> Result<(), CommandError> {
+        within_reach(&self.app, path)
+    }
+
     fn pick(&self, pick: Pick) -> Vec<PathBuf> {
         use tauri_plugin_dialog::{DialogExt, FilePath};
 
@@ -119,6 +132,10 @@ impl<R: tauri::Runtime> SandboxChooser<R> {
 
 #[cfg(target_os = "linux")]
 impl<R: tauri::Runtime> Chooser for SandboxChooser<R> {
+    fn within_reach(&self, path: &std::path::Path) -> Result<(), CommandError> {
+        within_reach(&self.portal.app, path)
+    }
+
     fn pick(&self, pick: Pick) -> Vec<PathBuf> {
         if uses_the_portal(pick) {
             return self.portal.pick(pick);
@@ -210,12 +227,27 @@ pub async fn choose(
     if !still_for() {
         return Err(CommandError::database_closed());
     }
-    let picked =
-        tauri::async_runtime::spawn_blocking(move || chooser.pick(pick)).await.map_err(|_| {
-            // Not the error's text: it can carry a panic's message.
-            log::error!("the chooser's thread failed");
-            CommandError::new("INTERNAL_ERROR", "The chooser couldn't be shown.")
-        })?;
+    // Another copy's file is checked as it is chosen (042 FR-022).
+    let own = match pick {
+        Pick::OtherCopyFile => Some(session.inspect(id, |open| Ok(open.path.clone()))?),
+        _ => None,
+    };
+    let picked = tauri::async_runtime::spawn_blocking(move || {
+        let picked = chooser.pick(pick);
+        if let Some(own) = own {
+            for path in &picked {
+                chooser.within_reach(path)?;
+                check_other_copy(&own, path)?;
+            }
+        }
+        Ok::<_, CommandError>(picked)
+    })
+    .await
+    .map_err(|_| {
+        // Not the error's text: it can carry a panic's message.
+        log::error!("the chooser's thread failed");
+        CommandError::new("INTERNAL_ERROR", "The chooser couldn't be shown.")
+    })??;
     if !still_for() {
         return Err(CommandError::database_closed());
     }

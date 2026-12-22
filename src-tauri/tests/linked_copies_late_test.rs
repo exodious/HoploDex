@@ -78,6 +78,10 @@ fn a_file_arriving_while_settling_asks_for_a_retry() {
     assert!(!err.message.contains("form"), "no form is open: {}", err.message);
     assert_eq!(a.notes(mine).as_deref(), Some("from A"), "nothing applied");
 
+    let again = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices.clone()).unwrap();
+    assert_eq!(again.result, Cycle::Conflicts);
+    assert_eq!(a.notes(mine).as_deref(), Some("from A"));
+    linked::list_conflicts(&a.session, a.id()).unwrap(); // shown
     linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
     assert_eq!(a.notes(mine).as_deref(), Some("from B"));
     assert!(a.has_serial("LT-4"));

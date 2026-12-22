@@ -31,6 +31,8 @@ pub struct Item {
     pub group: String,
     /// Which of the sources says so.
     pub source: usize,
+    /// The newest source holding it: what an added thing is saved from.
+    pub newest: usize,
     pub act: Act,
     /// `None` for what is taken without being listed.
     pub status: Option<Status>,
@@ -39,6 +41,21 @@ pub struct Item {
     pub unseen: Vec<Unseen>,
     /// The other copy's main photo, where another waiting file adds it.
     pub photo: Option<Attachment>,
+}
+
+/// What `source` would have taken for `item`, as one string to compare: a
+/// field group's value, an added record's every value, an added attachment's
+/// description. A delete has none.
+pub(super) fn incoming(source: &Connection, item: &Item) -> Result<Option<String>> {
+    let (kind, uid) = (item.kind.as_str(), item.uid.as_str());
+    Ok(match item.act {
+        Act::Delete | Act::Kept => None,
+        Act::Group => values::group(source, kind, uid, &item.group)?,
+        Act::Add if is_attachment(kind) => {
+            display::attachment(source, kind, uid).map(|a| a.describe())
+        }
+        Act::Add => values::everything(source, kind, uid)?,
+    })
 }
 
 /// One thing the other copy of a delete hasn't seen.
@@ -59,6 +76,7 @@ impl Item {
 
     pub fn change(&self, from: &str) -> Option<Change> {
         Some(Change {
+            incoming: None,
             key: self.key(),
             kind: self.kind.clone(),
             uid: self.uid.clone(),
@@ -225,6 +243,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
         uid: uid.to_owned(),
         group: group.to_owned(),
         source,
+        newest: source,
         act,
         status,
         unseen: Vec::new(),
@@ -248,7 +267,10 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
             }
             Some((true, i)) if !here => {
                 let conflict = own.unseen(kind, uid, &["deleted"], seen(i));
-                items.push(item(kind, uid, "added", i, Act::Add, status(conflict)));
+                let mut add = item(kind, uid, "added", i, Act::Add, status(conflict));
+                let files = word.groups.values().copied().chain([i]);
+                add.newest = files.max_by_key(|&j| position(ready, j)).unwrap_or(i);
+                items.push(add);
                 for (group, &later) in &word.groups {
                     // Taken along with the record.
                     items.push(item(kind, uid, group, later, Act::Group, None));

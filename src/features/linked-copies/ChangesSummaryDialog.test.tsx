@@ -47,7 +47,7 @@ describe("042 US2 - ChangesSummaryDialog", () => {
     }
     expect(screen.getByRole("heading", { name: "Changed (2)" })).toBeInTheDocument();
     expect(screen.getByText(/Notes, Storage location/)).toBeInTheDocument();
-    expect(screen.getByText(/from Garage laptop/)).toBeInTheDocument();
+    expect(screen.getByText(/from “Garage laptop”/)).toBeInTheDocument();
   });
 
   it("leaves out a group with nothing in it", () => {
@@ -56,9 +56,9 @@ describe("042 US2 - ChangesSummaryDialog", () => {
     expect(screen.queryByRole("heading", { name: /^Deleted/ })).toBeNull();
   });
 
-  it("says it is kept only until closed, and Dismiss drops it", async () => {
+  it("says it is kept until dismissed or locked, and Dismiss drops it", async () => {
     const { onDismiss } = renderSummary();
-    expect(screen.getByText(/until you close this or lock/i)).toBeInTheDocument();
+    expect(screen.getByText(/kept until you dismiss it or lock/i)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });

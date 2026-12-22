@@ -44,6 +44,11 @@ pub enum Pick {
 /// couldn't be shown, is no paths.
 pub trait Chooser: Send + Sync {
     fn pick(&self, pick: Pick) -> Vec<PathBuf>;
+
+    /// The sandbox's refusal of reading `path`, where the app runs in one.
+    fn within_reach(&self, _path: &std::path::Path) -> Result<(), crate::commands::CommandError> {
+        Ok(())
+    }
 }
 
 /// A file or folder the user picked: the token a command takes it by, and its

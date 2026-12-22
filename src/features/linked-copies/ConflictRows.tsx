@@ -58,7 +58,7 @@ export function ConflictRows({ rows, chosen, onChoose, otherName, shortcuts = fa
           <table className="hd-table hd-link-table">
             <thead>
               <tr>
-                <th scope="col">What</th>
+                <th scope="col">Field</th>
                 <th scope="col">This copy</th>
                 <th scope="col">{otherName(record.rows[0])}</th>
                 <th scope="col">Your choice</th>
