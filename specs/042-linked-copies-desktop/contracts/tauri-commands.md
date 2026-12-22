@@ -42,7 +42,7 @@ _Amended 2026-12-22: one `Line` per record, with `alsoFrom?: string[]` naming th
 
 Returns `Conflict[]` (data-model): `{ key; kind; uid; fieldGroup; groupLabel; from; label?; mine?; theirs?; refusal?; choices }`. Reads the last comparison; no folder read. A row for a refused save stands for every change it was for; those keys stay in the backend. `settle_conflicts` answers the rows this returned: one that is new or has other values by then comes back as `conflicts`, with nothing applied.
 
-_Amended 2026-12-22: `settle_conflicts` also comes back as `conflicts`, with nothing applied, when a change that needs no choice wasn't in `otherChanges` when the rows were listed, or has a newer value. The outcome's `arrived` says so, apart from a refused choice; with no row left to ask, the page closes *Settle* and runs an exchange._
+_Amended 2026-12-22: `settle_conflicts` also comes back as `conflicts`, with nothing applied, when any change, asked about or not, is new since the rows were listed or has a newer value (an added record's later fields, photos and documents are part of its value); a refused save with such a value is tried again. The outcome's `arrived` says so, apart from a refused choice; with no row left to ask, the page closes *Settle* and runs an exchange._
 
 ## Setting the folder
 
