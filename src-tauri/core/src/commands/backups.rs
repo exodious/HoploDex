@@ -672,6 +672,7 @@ pub mod ops {
             );
             operation = None;
             drop(slot);
+            session.leave_if_due();
             refresh_saved(machine, &path, &database_id, passphrase);
             // Taken before stepping back, so a lock from here on finds either
             // the page away or the database once it is back.

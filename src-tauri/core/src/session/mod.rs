@@ -1495,7 +1495,10 @@ impl SessionInner {
     /// A restore that has closed the session `id` of the database at `path`,
     /// and is about to ask the keyring: until [`step_back`](Self::step_back), a
     /// lock sends the page to the chooser at once, one that came since `since`
-    /// included (003 FR-033, FR-037, FR-038).
+    /// included (003 FR-033, FR-037, FR-038). The caller calls
+    /// [`leave_if_due`](Self::leave_if_due) once it has let go of the session
+    /// slot, which sends the page to the chooser for a lock already noted, so a
+    /// lock noted before or during the keyring save reaches the page at once.
     pub(crate) fn step_away(
         &self,
         id: SessionId,
@@ -1515,7 +1518,6 @@ impl SessionInner {
             left: None,
         };
         *self.stepped_away.lock().expect("session mutex poisoned") = Some(away);
-        self.leave_if_due();
     }
 
     /// Ends the [`step_away`](Self::step_away) of the session `id`: the lock
@@ -1547,7 +1549,7 @@ impl SessionInner {
         away.as_ref().is_some_and(|away| away.left.is_none() && self.current_id() == away.id)
     }
 
-    fn leave_if_due(&self) {
+    pub(crate) fn leave_if_due(&self) {
         let (since, on_screen_lock) =
             match self.stepped_away.lock().expect("session mutex poisoned").as_ref() {
                 Some(away) if away.left.is_none() => (away.since, away.settings.on_screen_lock),
