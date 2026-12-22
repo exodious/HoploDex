@@ -13,7 +13,7 @@ vi.mock("../../services/tauriClient", async (importOriginal) => ({
 }));
 
 describe("PlateFigure: the thumbnail under the full picture (040 FR-021)", () => {
-  it("stays until the picture has faded in, then goes", async () => {
+  it("shows until the picture has faded in, then is hidden", async () => {
     vi.mocked(tauriClient.invoke).mockImplementation(async () => new ArrayBuffer(4));
     URL.createObjectURL = vi.fn(() => "blob:original");
     URL.revokeObjectURL = vi.fn();
@@ -28,14 +28,15 @@ describe("PlateFigure: the thumbnail under the full picture (040 FR-021)", () =>
       expect(found).not.toBeNull();
       return found!;
     });
-    expect(thumbnail()).not.toBeNull();
+    const covered = "hd-plate__thumb--covered";
+    expect(thumbnail()).not.toHaveClass(covered);
 
     fireEvent.load(photo);
-    expect(thumbnail()).not.toBeNull();
+    expect(thumbnail()).not.toHaveClass(covered);
 
     // jsdom has no AnimationEvent, so React listens for the prefixed name.
     fireEvent(photo, new Event("webkitAnimationEnd", { bubbles: true }));
-    expect(thumbnail()).toBeNull();
+    expect(thumbnail()).toHaveClass(covered);
     expect(container.querySelector("img.hd-plate__photo")).not.toBeNull();
   });
 });

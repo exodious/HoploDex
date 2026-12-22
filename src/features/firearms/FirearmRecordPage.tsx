@@ -725,15 +725,13 @@ export function PlateFigure({
 
   return (
     <div className="hd-plate__figure">
-      {/* Gone once the original has covered it: an older thumbnail may be turned
-          differently and show around it (#449). */}
-      {!(original && covering === original) && (
-        <FirearmThumbnail
-          className="hd-plate__thumb"
-          thumbnailPhotoId={thumbnailPhotoId}
-          genericThumbnailKey={typeKey}
-        />
-      )}
+      {/* Hidden once the original has covered it: an older thumbnail may be
+          turned differently and show around it (#449). */}
+      <FirearmThumbnail
+        className={`hd-plate__thumb${original && covering === original ? " hd-plate__thumb--covered" : ""}`}
+        thumbnailPhotoId={thumbnailPhotoId}
+        genericThumbnailKey={typeKey}
+      />
       {original && (
         <img
           className={`hd-plate__photo${loaded === original ? " hd-plate__photo--loaded" : ""}`}
