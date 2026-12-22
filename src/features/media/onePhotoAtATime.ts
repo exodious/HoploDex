@@ -19,6 +19,10 @@ export function onePhotoAtATime<T>(
   const queue = queues.get(scope) ?? {};
   queues.set(scope, queue);
   const result = (queue[screen] ?? Promise.resolve()).then(() => (wanted() ? request() : null));
-  queue[screen] = result.catch(() => undefined);
+  // Only that it has settled: the photo itself is the caller's alone (003 FR-036).
+  queue[screen] = result.then(
+    () => undefined,
+    () => undefined,
+  );
   return result;
 }

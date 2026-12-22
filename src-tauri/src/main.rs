@@ -135,8 +135,13 @@ fn exit_on_termination_signals(app: tauri::AppHandle) {
             _ = hangup.recv() => {}
             _ = interrupt.recv() => {}
         }
-        // The close waits on other threads, so it runs off the runtime.
-        tauri::async_runtime::spawn_blocking(move || end_for_the_os(&app));
+        // The close waits on other threads, so it runs off the runtime, on a
+        // thread of its own.
+        let spawned =
+            thread::Builder::new().name("termination".into()).spawn(move || end_for_the_os(&app));
+        if let Err(err) = spawned {
+            log::error!("could not close for the termination signal: {err}");
+        }
     });
 }
 
