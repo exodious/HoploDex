@@ -1,9 +1,10 @@
 import { useState } from "react";
 import type { FormEvent } from "react";
-import { Button, Dialog } from "../../components";
+import { Button, Dialog, Icon } from "../../components";
 import { CommandFailure } from "../../services/tauriClient";
+import { choosing, kept } from "./choosing";
 import { ConflictRows } from "./ConflictRows";
-import type { Choice, Conflict, Picked } from "./types";
+import type { Choice, Conflict, LinkProblem, Picked } from "./types";
 import "./linked-copies.css";
 
 // Compare with another copy, one short step at a time (042 FR-022 to FR-026):
@@ -16,6 +17,8 @@ interface Props {
   /** The copy that does not match, named as it names itself; none when the
    * comparison wasn't opened from that copy's problem. */
   otherName?: string;
+  /** What was found wrong with that copy. */
+  problem?: LinkProblem["kind"];
   onChooseFile: () => Promise<Picked | null>;
   /** Opens the file the token names; the passphrase is asked in the app's own window. */
   onCompare: (token: string) => Promise<Conflict[]>;
@@ -45,6 +48,37 @@ export function CompareOtherCopyDialog(props: Props) {
   );
 }
 
+const WRONG = {
+  numbering: "has files out of order.",
+  tampering: "sent changes that don't add up.",
+} as const;
+
+function whatHappened(otherName?: string, problem?: LinkProblem["kind"]) {
+  const can =
+    "You can compare this collection with the other copy's file and choose what to keep from each. Nothing is deleted from this copy.";
+  if (!otherName) return [can];
+  const wrong =
+    problem === "numbering" || problem === "tampering"
+      ? `“${otherName}” ${WRONG[problem]}`
+      : `“${otherName}” and this copy no longer hold the same records. Sending changes can't fix that.`;
+  return [wrong, can];
+}
+
+function done(applied: number, otherName?: string) {
+  const from = otherName ? `“${otherName}”` : "the other copy";
+  const taken =
+    applied === 0
+      ? `Nothing was taken from ${from}.`
+      : `${applied} ${applied === 1 ? "change was" : "changes were"} taken from ${from}.`;
+  const then = otherName
+    ? `for “${otherName}”, then remove the old “${otherName}” from the list.`
+    : "for the other computer, then remove the old copy from the list.";
+  return [
+    `Done. ${taken} This copy now holds what you chose.`,
+    `To use both computers again, make a new linked copy from this one ${then} The app does neither on its own.`,
+  ];
+}
+
 function close({ onDiscard, onOpenChange }: Pick<Props, "onDiscard" | "onOpenChange">) {
   void onDiscard();
   onOpenChange(false);
@@ -67,6 +101,8 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
       const picked = await onChooseFile();
       if (picked) setFile(picked);
     } catch (e) {
+      // A refused file replaces any earlier choice (042 FR-022).
+      setFile(null);
       setProblem(e instanceof Error ? e.message : "That file couldn't be chosen.");
     }
   }
@@ -83,8 +119,10 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
     } catch (e) {
       setStep(1);
       // Canceling the passphrase window is the person's own answer, not a fault.
-      if (!(e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED"))
+      if (!(e instanceof CommandFailure && e.code === "PASSPHRASE_CANCELED")) {
+        setFile(null);
         setProblem(e instanceof Error ? e.message : "That copy couldn't be opened.");
+      }
     }
   }
 
@@ -99,8 +137,9 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
       setStep(4);
     } catch (e) {
       if (e instanceof CommandFailure && e.code === "LINK_ROWS_CHANGED") {
-        setRows(e.details?.rows as Conflict[]);
-        setChosen({});
+        const now = e.details?.rows as Conflict[];
+        setRows(now);
+        setChosen(kept(chosen, rows, now));
       }
       setProblem(e instanceof Error ? e.message : "The choices couldn't be applied.");
     } finally {
@@ -116,14 +155,21 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
     setStep(1);
   }
 
-  const from = otherName ?? "the other copy";
   const text = [
-    `${otherName ? `${otherName} and this copy no longer match. ` : ""}You can take what you choose from ${otherName ? "that" : "another"} copy. Nothing is deleted from this copy.`,
-    "Choose the other copy's file. Next, HoploDex asks for that copy's passphrase.",
-    "Enter that copy's passphrase in the passphrase window. It is never typed here.",
-    `Choose what to take from ${from}. Nothing is chosen for you.`,
-    `Took ${applied} ${applied === 1 ? "change" : "changes"} from ${from}. To keep the copies together from now on, make a linked copy.`,
+    whatHappened(otherName, props.problem),
+    [
+      `${otherName ? `Choose the collection file of “${otherName}”.` : "Choose the other copy's collection file."} If it is on the other computer, copy it here first.`,
+    ],
+    [
+      `Type the passphrase of ${otherName ? `“${otherName}”` : "the other copy"} in the passphrase window.`,
+      "The window is open in front of this one. Nothing is typed on this page.",
+    ],
+    [
+      "Choose for each difference. Nothing is applied until every row has a choice, and nothing is deleted from this copy.",
+    ],
+    done(applied, otherName),
   ][step];
+  const all = (to: Choice) => setChosen((now) => ({ ...now, ...choosing(to, rows) }));
 
   return (
     <form className="hd-dialog__form" onSubmit={(e) => void apply(e)} noValidate>
@@ -132,12 +178,19 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
         <ol className="hd-link-steps" aria-label="Steps">
           {STEPS.map((name, index) => (
             <li key={name} aria-current={index === step ? "step" : undefined}>
+              <span aria-hidden="true" className="hd-link-steps__mark">
+                {index < step ? <Icon name="check" size={14} /> : index + 1}
+              </span>
               {name}
               {index < step && <span className="hd-sr-only"> (done)</span>}
             </li>
           ))}
         </ol>
-        <p data-testid="step-text">{text}</p>
+        <div className="hd-link-section" data-testid="step-text">
+          {text.map((line) => (
+            <p key={line}>{line}</p>
+          ))}
+        </div>
         {problem && (
           <p className="hd-banner hd-banner--error" role="alert">
             {problem}
@@ -145,18 +198,29 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
         )}
         {step === 1 && (
           <div className="hd-link-inline">
-            <Button onClick={() => void chooseFile()}>Choose file…</Button>
+            <Button onClick={() => void chooseFile()}>
+              <Icon name="folder" />
+              Choose file…
+            </Button>
             <output>{file?.label}</output>
           </div>
         )}
+        {step === 1 && <p>Next, the app asks for that copy's passphrase in its own window.</p>}
         {step === 3 && (
           <>
-            <h3>{`${rows.length} ${rows.length === 1 ? "difference" : "differences"}`}</h3>
+            <div className="hd-link-record__head">
+              <h3>{`${rows.length} ${rows.length === 1 ? "difference" : "differences"}`}</h3>
+              <div className="hd-link-bulk">
+                <Button onClick={() => all("mine")}>Keep all mine</Button>
+                <Button onClick={() => all("theirs")}>Take all theirs</Button>
+              </div>
+            </div>
             <ConflictRows
               rows={rows}
               chosen={chosen}
               onChoose={(changes) => setChosen((now) => ({ ...now, ...changes }))}
               otherName={() => otherName ?? "The other copy"}
+              shortcuts
             />
           </>
         )}
@@ -174,6 +238,16 @@ function Steps(props: Props & { pending: boolean; setPending: (pending: boolean)
             <Button disabled={pending} onClick={() => close(props)}>
               Cancel
             </Button>
+            {step === 1 && (
+              <Button
+                onClick={() => {
+                  setProblem(null);
+                  setStep(0);
+                }}
+              >
+                Back
+              </Button>
+            )}
             {step === 3 && (
               <Button disabled={pending} onClick={back}>
                 Back

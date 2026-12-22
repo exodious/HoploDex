@@ -304,8 +304,49 @@ pub fn sweep_compare_scratch(dir: &Path, database_id: &str) {
     }
 }
 
-/// A file shorter than one page cannot be a collection.
+/// A collection is whole pages of this length, and never shorter than one.
 const ONE_PAGE: u64 = 4096;
+
+/// How an unencrypted database begins.
+const PLAINTEXT_HEADER: &[u8] = b"SQLite format 3\0";
+
+fn unreadable_copy(message: &str) -> CommandError {
+    CommandError::new("LINK_COPY_UNREADABLE", message)
+}
+
+/// Refuses a file that cannot be another copy's, before its passphrase is asked
+/// (042 FR-022). Reads its length and first bytes; one that passes and is still
+/// no collection is found when it is opened.
+pub fn check_other_copy(own: &Path, other: &Path) -> Result<(), CommandError> {
+    let same = crate::session::fingerprint::FileId::of(other)
+        .ok()
+        .zip(crate::session::fingerprint::FileId::of(own).ok())
+        .is_some_and(|(a, b)| a == b);
+    if same {
+        return Err(CommandError::validation(
+            "That is this collection's own file.",
+            [("file".to_owned(), "Choose another copy's file.".to_owned())].into(),
+        ));
+    }
+    let cannot_read = || unreadable_copy("That file can't be read.");
+    // Asked first: opening a pipe would wait for a writer.
+    if !std::fs::metadata(other).is_ok_and(|m| m.is_file()) {
+        return Err(cannot_read());
+    }
+    let mut file = std::fs::File::open(other).map_err(|_| cannot_read())?;
+    let length = file.metadata().map_err(|_| cannot_read())?.len();
+    if length < ONE_PAGE || !length.is_multiple_of(ONE_PAGE) {
+        return Err(unreadable_copy(
+            "That file isn't a complete HoploDex collection. Check that the copy finished.",
+        ));
+    }
+    let mut header = [0; PLAINTEXT_HEADER.len()];
+    std::io::Read::read_exact(&mut file, &mut header).map_err(|_| cannot_read())?;
+    if header == PLAINTEXT_HEADER {
+        return Err(unreadable_copy("That file isn't a HoploDex collection."));
+    }
+    Ok(())
+}
 
 fn not_linked() -> CommandError {
     CommandError::new("LINK_NOT_LINKED", "This collection has no linked copies.")
@@ -1460,19 +1501,7 @@ pub mod ops {
         let locks = session.lock_generation();
         let (own, database_id) =
             session.inspect(id, |open| Ok((open.path.clone(), open.database_id.clone())))?;
-        let same = crate::session::fingerprint::FileId::of(other)
-            .ok()
-            .zip(crate::session::fingerprint::FileId::of(&own).ok())
-            .is_some_and(|(a, b)| a == b);
-        if same {
-            return Err(CommandError::validation(
-                "That is this collection's own file.",
-                [("file".to_owned(), "Choose another copy's file.".to_owned())].into(),
-            ));
-        }
-        if std::fs::metadata(other).map_or(true, |m| !m.is_file() || m.len() < ONE_PAGE) {
-            return Err(unreadable());
-        }
+        check_other_copy(&own, other)?;
         // The other file is copied and checked outside the session's lock, so
         // a lock or a sleep doesn't wait for it.
         let guard = begin_exchange(session, id, true)?;
@@ -1852,6 +1881,8 @@ pub mod ops {
         file: &Path,
     ) -> R<Vec<Conflict>> {
         reach.check(file, Need::ReadFile)?;
+        let own = session.inspect(id, |open| Ok(open.path.clone()))?;
+        check_other_copy(&own, file)?;
         let quoted = quoted_name(file);
         let request = Request {
             shape: Shape::Enter,
