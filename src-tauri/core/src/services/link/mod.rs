@@ -842,7 +842,7 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
         let changes = items
             .iter()
             .filter_map(|item| {
-                let other = || sources(item.source).ok();
+                let other = || sources(item.newest).ok();
                 let mut change = change_with_words(
                     conn,
                     &other,
@@ -1331,6 +1331,7 @@ fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
         uid: uid.into(),
         group: group.into(),
         source: 0,
+        newest: 0,
         act,
         status: Some(Status::Change),
         unseen: Vec::new(),

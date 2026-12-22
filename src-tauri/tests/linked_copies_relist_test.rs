@@ -12,6 +12,7 @@ use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::linked_copies::ops as linked;
 use hoplodex_lib::commands::linked_copies::{Cycle, Outcome, Why};
 use hoplodex_lib::commands::photos::ops as photos;
+use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::link::Choice;
 
@@ -144,4 +145,52 @@ fn a_listed_conflict_now_clean_with_a_newer_value_is_asked_again() {
     b.exchange(Why::Now);
 
     asked_again(&a, choices);
+}
+
+/// Both copies add the same make, model and serial, which the save rules refuse
+/// (041 FR-018). The other corrects its serial after this one listed the row.
+fn corrected_after_listing(a: &Desk, b: &Desk, to: &str) -> BTreeMap<String, Choice> {
+    a.add("Twin", "DUP-1");
+    b.add("Twin", "DUP-1");
+    b.exchange(Why::Now);
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let choices = shown(a, Choice::Mine);
+    let id = b.id_of("DUP-1");
+    b.session
+        .write(b.id(), |conn| {
+            let mut input = firearms::get_firearm(conn, id).map(|f| FirearmInput::from(&f))?;
+            input.serial_number = Some(to.into());
+            firearms::update_firearm(conn, id, &input, false).map(|_| ())
+        })
+        .unwrap();
+    b.exchange(Why::Now);
+    choices
+}
+
+#[test]
+fn a_refused_record_corrected_since_is_not_declined() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let choices = corrected_after_listing(&a, &b, "DUP-2");
+
+    settle(&a, choices);
+    a.exchange(Why::Now);
+
+    assert!(a.has_serial("DUP-2"));
+}
+
+#[test]
+fn a_refused_record_still_refused_with_a_newer_value_is_shown_again() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    a.add("Twin", "DUP-2");
+    let choices = corrected_after_listing(&a, &b, "DUP-2");
+
+    let outcome = settle(&a, choices);
+
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    assert!(outcome.arrived);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 1, "{rows:?}");
+    assert!(rows[0].label.as_deref().unwrap().ends_with("DUP-2"), "{rows:?}");
 }

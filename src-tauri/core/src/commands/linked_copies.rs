@@ -1284,7 +1284,16 @@ pub mod ops {
             let files = || link::finished_names(&folder).ok();
             let before = files();
             let comparison = link::compare(conn, &folder)?;
-            let still = refusals(conn, &folder, &all, &comparison.changes, &names)?;
+            // A refused save stays listed until one of its changes has a newer
+            // value, which is then tried.
+            let newer = |c: &Change| listed_others.get(&c.key) != Some(&c.incoming);
+            let (retried, standing): (Vec<&Conflict>, Vec<&Conflict>) =
+                listed.iter().filter(|row| row.refusal.is_some()).partition(|row| {
+                    comparison.changes.iter().any(|c| row.keys.contains(&c.key) && newer(c))
+                });
+            let mut declined = all.clone();
+            declined.retain(|key, _| !retried.iter().any(|row| row.keys.contains(key)));
+            let still = refusals(conn, &folder, &declined, &comparison.changes, &names)?;
             // A conflict that is new, or whose values changed, is asked again.
             let stale =
                 comparison.changes.iter().filter(|c| c.status == Status::Conflict).any(|c| {
@@ -1296,20 +1305,15 @@ pub mod ops {
                 });
             // So is any change that wasn't shown, or has a newer value: nothing
             // is applied that the person didn't see.
-            let unshown =
-                comparison.changes.iter().any(|c| listed_others.get(&c.key) != Some(&c.incoming));
+            let unshown = comparison.changes.iter().any(newer);
             if stale || unshown || !still.is_empty() {
                 let mut found = Step::of(Cycle::Conflicts);
                 found.arrived = stale || unshown;
                 found.describe(&comparison, &names);
-                // Refused saves already listed are declined in `all`, so `still`
-                // lacks them.
-                let rows: Vec<Conflict> = listed
-                    .iter()
-                    .filter(|row| {
-                        row.refusal.is_some()
-                            && comparison.changes.iter().any(|c| row.keys.contains(&c.key))
-                    })
+                // Refused saves still listed are declined, so `still` lacks them.
+                let rows: Vec<Conflict> = standing
+                    .into_iter()
+                    .filter(|row| comparison.changes.iter().any(|c| row.keys.contains(&c.key)))
                     .cloned()
                     .chain(still)
                     .collect();
