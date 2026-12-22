@@ -5,19 +5,23 @@
 
 use crate::support::TestDb;
 
-/// The bug showed about once in 6,000 rollbacks, so this many miss it about
-/// once in 3,400 runs.
-const ROLLBACKS: u32 = 50_000;
+/// The bug shows about 1.5 times in 10,000 of these rollbacks, so one run on
+/// an affected SQLCipher misses it about 1 time in 5 (the owner's choice of
+/// run time over certainty; every later run is another try).
+const ROLLBACKS: u32 = 10_000;
 
 #[test]
 fn the_schema_stays_readable_after_each_of_many_rollbacks() {
     let db = TestDb::new();
+    db.conn.execute_batch("CREATE TABLE grows (x)").unwrap();
     let mut schema =
         db.conn.prepare("SELECT type, name, sql FROM sqlite_schema ORDER BY type, name").unwrap();
 
     for rollback in 1..=ROLLBACKS {
-        // A schema change always journals page 1.
-        db.conn.execute_batch("BEGIN IMMEDIATE; CREATE TABLE rolled_back (x); ROLLBACK;").unwrap();
+        // An insert that grows the file journals page 1.
+        db.conn
+            .execute_batch("BEGIN IMMEDIATE; INSERT INTO grows VALUES (zeroblob(16384)); ROLLBACK;")
+            .unwrap();
         let read =
             schema.query_map([], |_| Ok(())).and_then(Iterator::collect::<Result<Vec<_>, _>>);
         if let Err(error) = read {
