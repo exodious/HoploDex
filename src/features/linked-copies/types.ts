@@ -31,6 +31,7 @@ export interface LinkNotice {
   id: string;
   kind: LinkNoticeKind;
   about: string;
+  aboutId?: string;
   by: string;
   name?: string;
   at: string;
@@ -71,6 +72,10 @@ export interface LinkState {
   refusedMore?: number;
   lastExchangeAt?: string;
   hasSummary: boolean;
+  /** The applied records counted, and their sender when there is only one. */
+  applied?: { from?: string; new: number; changed: number; deleted: number };
+  /** What applies along with a settle, needing no choice. */
+  otherChanges?: ChangesSummary;
 }
 
 export type Choice = "mine" | "theirs";
@@ -96,10 +101,13 @@ export interface SummaryLine {
   label: string;
   groups: string[];
   from: string;
+  /** The other copies that changed the same record. */
+  alsoFrom?: string[];
 }
 
 export interface ChangesSummary {
-  at: string;
+  /** Empty for changes not yet applied. */
+  at?: string;
   new: SummaryLine[];
   changed: SummaryLine[];
   deleted: SummaryLine[];
@@ -118,6 +126,8 @@ export interface CycleOutcome {
     | "deferred"
     | "busy";
   written: number;
+  /** A settle applied nothing because something arrived. */
+  arrived?: boolean;
 }
 
 /** A file or folder the person picked, with the words to show for it. */

@@ -358,8 +358,9 @@ on `compare:ended` (a screen lock or a sleep dropped it), and shows the
 (`SettleConflictsDialog`, no default choice), *What changed* (`ChangesSummaryDialog`),
 the reports (`NoticesDialog`), *Linked copies* (`LinkedCopiesDialog`, with
 `MakeLinkedCopyForm`) and the five-step *Compare with another copy*
-(`CompareOtherCopyDialog`, which lists the rows again, with nothing chosen, when they
-changed since it showed them). The chooser's `MoveHereDialog` takes a linked copy of
+(`CompareOtherCopyDialog`). *Settle* and *Compare* list the rows again when they changed
+since they were shown, keeping the choice of each unchanged row (`choosing.ts`). *What
+changed* and *Settle*'s list of other changes share `SummaryGroups`. The chooser's `MoveHereDialog` takes a linked copy of
 another computer. A record form, and each dialog that saves records (the disposal, coverage,
 storage-location, delete-location, delete-policy, move-to-location, add-to-location, bulk-edit, import,
 restore-from-backup and restore-a-disposed-record dialogs, and the confirmations that write records:

@@ -439,3 +439,8 @@
 .hd-backlink:hover .hd-backlink__kbd {
   color: var(--ink-2);
 }
+
+/* Focused only by the app, when what had focus has gone (042 FR-019). */
+.hd-main:focus {
+  outline: none;
+}
