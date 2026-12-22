@@ -315,7 +315,8 @@ struct SteppedAway {
 pub struct SessionInner {
     open: Mutex<Option<OpenDatabase>>,
     /// The open database's [`SessionId`], or 0 (`SessionId::NONE`) with
-    /// nothing open: set by `install`, cleared by `take` and `forget_open`.
+    /// nothing open: set by `install`, cleared by `forget_open` and
+    /// `forget_open_if`, which `take` calls.
     /// Read without the mutex, by work running outside it (008 research.md
     /// §1, §11); the accessors still compare under the mutex.
     current: AtomicU64,
@@ -978,7 +979,7 @@ impl SessionInner {
 
     /// The path of the database last made the open one, if it is still
     /// open as far as the session knows.
-    pub(crate) fn open_path(&self) -> Option<PathBuf> {
+    pub fn open_path(&self) -> Option<PathBuf> {
         self.open_path.lock().expect("session mutex poisoned").clone()
     }
 
@@ -1218,9 +1219,9 @@ impl SessionInner {
             open.notes.restored_with_passphrase_of = kept.restored_with_passphrase_of;
             open.notes.damaged_file_kept_at = kept.damaged_file_kept_at;
         }
+        let mut slot = self.lock();
         self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());
         *self.open_path.lock().expect("session mutex poisoned") = Some(open.path.clone());
-        let mut slot = self.lock();
         self.current.store(open.session_id.get(), Ordering::SeqCst);
         *slot = Some(open);
     }
@@ -1236,10 +1237,16 @@ impl SessionInner {
             if slot.as_ref().is_none_or(|open| open.session_id != id) {
                 return None;
             }
-            self.current.store(0, Ordering::SeqCst);
             slot.take()
         };
-        self.forget_open();
+        #[cfg(feature = "upgrade-test-steps")]
+        if let Some(open) = &taken {
+            crate::db::upgrade::testing::session_clear(
+                &open.path,
+                crate::db::upgrade::testing::Clearing::Take,
+            );
+        }
+        self.forget_open_if(id);
         taken
     }
 
@@ -1273,8 +1280,27 @@ impl SessionInner {
     /// Nothing is open any more, however it closed: the idle clock stops,
     /// and the dialogs asked for the open database go with it, as does a
     /// backup checked to restore over it (only one is ever open).
+    ///
+    /// For a caller that holds the slot itself, so nothing can be installed
+    /// meanwhile; any other uses [`Self::forget_open_if`].
     pub(crate) fn forget_open(&self) {
         self.current.store(0, Ordering::SeqCst);
+        self.clear_open_state();
+    }
+
+    /// [`Self::forget_open`] for the session `id` only: with the slot held,
+    /// the state is cleared when `id` is still the current session, so a
+    /// database installed since keeps its own. Whether it was cleared.
+    pub(crate) fn forget_open_if(&self, id: SessionId) -> bool {
+        let _slot = self.lock();
+        if self.current.compare_exchange(id.get(), 0, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return false;
+        }
+        self.clear_open_state();
+        true
+    }
+
+    fn clear_open_state(&self) {
         self.idle.stop();
         *self.open_path.lock().expect("session mutex poisoned") = None;
         self.prompts.dismiss_bound();
@@ -1560,8 +1586,15 @@ impl SessionInner {
         if self.closing().immediate.is_some() {
             return;
         }
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::session_clear(
+            &path,
+            crate::db::upgrade::testing::Clearing::Leave,
+        );
+        if !self.forget_open_if(id) {
+            return;
+        }
         self.set_last_closed(&path);
-        self.forget_open();
         let path = path.to_string_lossy().into_owned();
         self.events().notice(ChooserNotice::Closed {
             reason,

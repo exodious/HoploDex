@@ -759,8 +759,11 @@ fn complete_immediate(session: &Session, machine: &MachineSettings) {
         }
         immediate.completing = true;
     }
-    let open = session.hold_for_close().take();
-    session.forget_open();
+    let (open, ended) = {
+        let mut slot = session.hold_for_close();
+        (slot.take(), session.current_id())
+    };
+    session.forget_open_if(ended);
     if let Some(open) = open {
         // A sleep or shutdown: a lock, as far as the restore's notes go (#240).
         session.keep_restore_notes(&open);
@@ -1141,7 +1144,7 @@ pub(crate) fn close_taken_over(session: &SessionInner, mut open: OpenDatabase) {
         }),
     );
     session.set_last_closed(&open.path);
-    session.forget_open();
+    session.forget_open_if(open.session_id);
     drop(open);
     session.clear_opened_documents();
 }

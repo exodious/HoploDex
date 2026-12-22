@@ -737,6 +737,107 @@ fn a_lock_while_the_keyring_asks_reaches_a_database_opened_meanwhile(
     assert!(!world.session.is_open());
 }
 
+/// The database installed meanwhile is the session's, with its own state: its
+/// id is current, its idle clock runs and its path is set.
+#[cfg(feature = "upgrade-test-steps")]
+fn assert_second_database_kept_its_state(world: &World, second: &Path) {
+    assert!(world.session.is_open(), "the second database is open");
+    assert_ne!(world.session.current_id(), SessionId::default());
+    assert!(world.session.idle().idle_minutes().is_some(), "its idle clock runs");
+    assert_eq!(world.session.open_path().as_deref(), Some(second));
+}
+
+/// A lock always reaches the open database: the session state is cleared only
+/// for the session it belongs to, so a page leaving for the chooser leaves a
+/// database installed at that moment alone.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_restore_page_leaving_for_the_chooser_keeps_the_state_of_a_database_installed_at_that_step() {
+    use db::upgrade::testing::Clearing;
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let second = world.dir.path().join("Other.hoplodex");
+    let (session, config, clock) =
+        (world.session.clone(), world._config.path().to_owned(), world.clock.clone());
+    let (installed, path) = (Arc::new(Mutex::new(None)), second.clone());
+    let seen = installed.clone();
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .before_session_clear({
+            let (session, config) = (world.session.clone(), world._config.path().to_owned());
+            move |clearing| {
+                assert_eq!(clearing, Clearing::Leave);
+                let machine = MachineSettings::load(&config).unwrap();
+                lifecycle::create(&session, &machine, &path, &passphrase()).unwrap();
+                *seen.lock().unwrap() = Some(session.current_id());
+            }
+        })
+        .before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            clock.advance(jiff::SignedDuration::from_hours(2));
+            assert!(lifecycle::idle_tick(&session, &machine));
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    let second_id = installed.lock().unwrap().expect("a database was installed at the step");
+    assert_eq!(world.session.current_id(), second_id);
+    assert_second_database_kept_its_state(&world, &second);
+    lifecycle::will_sleep(&world.session, &world.machine);
+    assert!(!world.session.is_open(), "a later sleep closes it");
+}
+
+/// The same for a database taken from the session: one installed at that
+/// step keeps its state.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn taking_a_database_keeps_the_state_of_one_installed_at_that_step() {
+    use db::upgrade::testing::Clearing;
+    let world = World::new();
+    world.create();
+    let first = world.session.current_id();
+    let second = world.dir.path().join("Other.hoplodex");
+    let installed = Arc::new(Mutex::new(None));
+    let (seen, path) = (installed.clone(), second.clone());
+    let _scope = db::upgrade::testing::scope(world.dir.path()).before_session_clear({
+        let (session, config) = (world.session.clone(), world._config.path().to_owned());
+        move |clearing| {
+            assert_eq!(clearing, Clearing::Take);
+            // Once: the later lock closes the second database by a take too.
+            if seen.lock().unwrap().is_some() {
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            lifecycle::create(&session, &machine, &path, &passphrase()).unwrap();
+            *seen.lock().unwrap() = Some(session.current_id());
+        }
+    });
+
+    let taken = world.session.take(first).expect("the first database was open");
+    drop(taken);
+
+    let second_id = installed.lock().unwrap().expect("a database was installed at the step");
+    assert_eq!(world.session.current_id(), second_id);
+    assert_second_database_kept_its_state(&world, &second);
+    lifecycle::screen_locked(&world.session, &world.machine);
+    assert!(!world.session.is_open(), "a later screen lock closes it");
+}
+
 /// 003 FR-037: a sleep that comes once a restore is replacing the file locks,
 /// and doesn't say the restore was stopped and the database left as it was.
 #[test]

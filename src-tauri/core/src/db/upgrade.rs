@@ -575,6 +575,15 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         failures: Vec<Point>,
         hooks: Vec<(Point, Hook)>,
         passphrase_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
+        session_clear: Option<Arc<dyn Fn(Clearing) + Send + Sync>>,
+    }
+
+    /// Which close is about to clear the session's state: a restore's page
+    /// leaving for the chooser, or the database being taken from the session.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Clearing {
+        Leave,
+        Take,
     }
 
     static REGISTRY: Mutex<Option<HashMap<PathBuf, Entry>>> = Mutex::new(None);
@@ -649,6 +658,12 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             self.with(|entry| entry.passphrase_refresh = Some(Arc::new(hook)))
         }
 
+        /// Runs `hook` each time the state of a database in the folder is
+        /// about to be cleared by a leave or a take.
+        pub fn before_session_clear(self, hook: impl Fn(Clearing) + Send + Sync + 'static) -> Self {
+            self.with(|entry| entry.session_clear = Some(Arc::new(hook)))
+        }
+
         /// Stops forcing failures, so a retry can succeed.
         pub fn clear_failures(&self) {
             if let Some(entry) = registry().as_mut().and_then(|r| r.get_mut(&self.key)) {
@@ -685,6 +700,19 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             .and_then(|entry| entry.passphrase_refresh.clone());
         if let Some(hook) = hook {
             hook();
+        }
+    }
+
+    /// Called before a leave or a take clears the session's state for the
+    /// database at `database_path`; runs its folder's hook outside the
+    /// registry's lock.
+    pub fn session_clear(database_path: &Path, clearing: Clearing) {
+        let hook = registry()
+            .as_ref()
+            .and_then(|r| r.get(&key_of_file(database_path)))
+            .and_then(|entry| entry.session_clear.clone());
+        if let Some(hook) = hook {
+            hook(clearing);
         }
     }
 
