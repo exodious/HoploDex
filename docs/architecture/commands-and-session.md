@@ -107,9 +107,11 @@ A restore over the open one, with a passphrase to refresh, first lets go of the
 slot and its operation (`Session::step_away`): until `step_back`, a lock (the
 idle tick included) ends the session for the page at once, as a close would
 (`Session::leave`), and the restored database is not reopened. A quit or a
-shutdown waits there for `step_back` (`Session::wait_stepped_back`), and a lock
-reaches only the session the restore stepped away from, not a database opened
-meanwhile. A saved passphrase is kept only if its recent entry still exists and
+shutdown waits there for `step_back` (`Session::wait_stepped_back`), closing
+another database open by then before it waits. That leave reaches only the
+session the restore stepped away from, not a database opened meanwhile, and
+clears the session's state only while that session is still current
+(`Session::forget_open_if`, as `Session::take` does). A saved passphrase is kept only if its recent entry still exists and
 still says it is saved when the keyring answers (`save_for`). A restore marks
 its operation as replacing (`OperationGuard::set_replacing`) once past its last
 check, so a sleep from then on doesn't report it stopped
