@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, Checkbox, ConfirmDialog, Dialog } from "../../components";
 import { CancelFirst } from "./CancelFirst";
 import { CANNOT_TAKE_BACK } from "./cannotTakeBack";
+import { readOnly } from "./readOnly";
 import type { HeldFile, LinkState } from "./types";
 import "./linked-copies.css";
 
@@ -16,13 +17,31 @@ interface Props {
   onGiveUp: (copyId: string, number: number) => void | Promise<unknown>;
   onUnlink: (input: { sendFirst: boolean }) => void | Promise<unknown>;
   onCompare: (copyId: string) => void;
+  onNotices?: () => void;
 }
 
-const when = (iso?: string) => {
+/** A date, with its time for what happens often. */
+const when = (iso?: string, time = false) => {
   if (!iso) return "—";
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : date.toLocaleString();
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, {
+    dateStyle: "medium",
+    ...(time && { timeStyle: "short" }),
+  });
 };
+
+const BADGES = { left: "Left", removed: "Removed" } as const;
+
+/** A value in the list of copies, with its label for when the columns stack. */
+function Cell({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <td>
+      <span className="hd-link-cell-label">{label} </span>
+      {children}
+    </td>
+  );
+}
 
 const PROBLEMS = {
   mismatch: "doesn't match this collection",
@@ -44,6 +63,7 @@ export function LinkedCopiesDialog({
   onGiveUp,
   onUnlink,
   onCompare,
+  onNotices,
 }: Props) {
   const [removing, setRemoving] = useState<string | null>(null);
   const [givingUp, setGivingUp] = useState<HeldFile | null>(null);
@@ -54,58 +74,105 @@ export function LinkedCopiesDialog({
   const comparable = (problem: LinkState["problems"][number]) =>
     (problem.kind === "mismatch" || problem.kind === "numbering" || problem.kind === "tampering") &&
     !!problem.copyId;
+  const missing = state.held.filter((file) => file.reason === "predecessor");
+  const unread = state.held.filter((file) => file.reason !== "predecessor");
 
   if (!state.linked) {
     return (
-      <Dialog open={open} onOpenChange={onOpenChange} title="Linked copies" size="md">
-        <div className="hd-link-section">
-          <p>
-            A linked copy lets you work on this collection on a second computer. Each computer keeps
-            its own copy, and they pass changes to each other through a folder you choose.
-          </p>
-          <p>Each copy still opens on one computer at a time.</p>
-          <div className="hd-link-actions">
-            <Button variant="primary" onClick={onMakeCopy}>
+      <Dialog
+        open={open}
+        onOpenChange={onOpenChange}
+        title="Linked copies"
+        size="md"
+        footer={
+          <>
+            <Button onClick={() => onOpenChange(false)}>Close</Button>
+            <Button variant="primary" icon="plus" onClick={onMakeCopy}>
               Make a linked copy…
             </Button>
-          </div>
+          </>
+        }
+      >
+        <div className="hd-link-section">
+          <p>
+            This collection is not linked. Link it to work on a copy on another computer: each
+            computer keeps its own copy, and they pass their changes to each other through a folder
+            both can reach. Nobody opens the database over a network or a slow connection.
+          </p>
+          <p>
+            If you only share one file between computers, nothing here changes: it still opens on
+            one computer at a time.
+          </p>
         </div>
       </Dialog>
     );
   }
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange} title="Linked copies" size="lg">
+    <Dialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title="Linked copies"
+      size="lg"
+      footer={
+        <>
+          <Button
+            variant="danger"
+            className="hd-link-footer__start"
+            onClick={() => {
+              setSendFirst(true);
+              setUnlinking(true);
+            }}
+          >
+            Unlink this copy…
+          </Button>
+          {/* The footer's way in, when no problem row above offers it. */}
+          {state.problems.some((p) => p.kind !== "tooMany") && !state.problems.some(comparable) && (
+            <Button onClick={() => onCompare("")}>Compare with another copy…</Button>
+          )}
+          <Button variant="primary" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </>
+      }
+    >
       <div className="hd-link-rows">
         <div className="hd-link-section">
           <h3>This copy</h3>
-          <p>{state.name}</p>
-          <div className="hd-link-inline">
-            <span>Exchange folder:</span>
-            {state.exchangeFolder ? (
-              <span>{state.exchangeFolder}</span>
-            ) : (
-              <span>None chosen on this computer</span>
-            )}
-            <Button size="sm" onClick={onChangeFolder}>
-              Change…
-            </Button>
-          </div>
-          <div className="hd-link-inline">
-            <span>{`Last exchange: ${when(state.lastExchangeAt)}`}</span>
-            <Button size="sm" onClick={onExchangeNow}>
-              Exchange now
-            </Button>
-          </div>
+          <dl className="hd-link-facts">
+            <dt>Name</dt>
+            <dd>{state.name}</dd>
+            <dt>Exchange folder</dt>
+            <dd>
+              <span>{state.exchangeFolder ?? "None chosen on this computer"}</span>
+              <Button size="sm" onClick={onChangeFolder}>
+                Change…
+              </Button>
+            </dd>
+            <dt>Last exchange</dt>
+            <dd>
+              <span>{when(state.lastExchangeAt, true)}</span>
+              <Button size="sm" icon="revert" onClick={onExchangeNow}>
+                Exchange now
+              </Button>
+            </dd>
+          </dl>
         </div>
 
         <div className="hd-link-section">
-          <h3>Copies</h3>
-          <table className="hd-table hd-link-table">
+          <div className="hd-link-record__head">
+            <h3>Copies</h3>
+            <Button size="sm" icon="plus" onClick={onMakeCopy}>
+              Make a linked copy…
+            </Button>
+          </div>
+          <table className="hd-table hd-link-table hd-link-copies">
             <thead>
               <tr>
                 <th scope="col">Name</th>
-                <th scope="col">Made by</th>
+                <th scope="col">Made</th>
+                <th scope="col">First opened</th>
+                <th scope="col">Last moved</th>
                 <th scope="col">Last heard from</th>
                 <th scope="col">
                   <span className="hd-sr-only">Actions</span>
@@ -115,9 +182,24 @@ export function LinkedCopiesDialog({
             <tbody>
               {state.copies.map((copy) => (
                 <tr key={copy.id}>
-                  <th scope="row">{copy.name}</th>
-                  <td>{copy.madeBy ?? "—"}</td>
-                  <td>{copy.isThisCopy ? "This copy" : when(copy.heardAt)}</td>
+                  <th scope="row">
+                    <span>{copy.name}</span>
+                    {copy.isThisCopy && <span className="hd-badge hd-badge--info">This copy</span>}
+                    {copy.state !== "linked" && (
+                      <span className="hd-badge hd-badge--neutral">{BADGES[copy.state]}</span>
+                    )}
+                  </th>
+                  <Cell label="Made">
+                    {copy.madeBy ? `by ${copy.madeBy}, ${when(copy.madeAt)}` : "—"}
+                  </Cell>
+                  {/* The copy linking started on was opened when it was made. */}
+                  <Cell label="First opened">
+                    {when(copy.firstOpenedAt ?? (copy.madeBy ? undefined : copy.madeAt))}
+                  </Cell>
+                  <Cell label="Last moved">{when(copy.movedAt)}</Cell>
+                  <Cell label="Last heard from">
+                    {copy.isThisCopy ? "—" : when(copy.heardAt, true)}
+                  </Cell>
                   <td>
                     {!copy.isThisCopy && copy.state === "linked" && (
                       <Button size="sm" onClick={() => setRemoving(copy.id)}>
@@ -129,29 +211,46 @@ export function LinkedCopiesDialog({
               ))}
             </tbody>
           </table>
-          <div className="hd-link-actions">
-            <Button onClick={onMakeCopy}>Make a linked copy…</Button>
-          </div>
+          <p>
+            A copy that stays away keeps its waiting files in the folder until it returns or you
+            remove it.
+          </p>
+          {onNotices && state.notices.some((n) => n.needsAnswer || readOnly(n)) && (
+            <div className="hd-link-actions">
+              <Button onClick={onNotices}>Notices…</Button>
+            </div>
+          )}
         </div>
 
-        {state.held.length > 0 && (
+        <div className="hd-link-section">
+          <h3>
+            Files that haven't arrived<span className="hd-sr-only"> — </span>
+          </h3>
+          {missing.length === 0 ? (
+            <p>None.</p>
+          ) : (
+            <ul className="hd-link-list">
+              {missing.map((file) => (
+                <li key={`${file.copyId}-${file.number}`}>
+                  <p>{`A file from ${file.copyName} hasn't arrived (number ${file.number}).`}</p>
+                  <div className="hd-link-actions">
+                    <Button size="sm" onClick={() => setGivingUp(file)}>
+                      Give up on it…
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+
+        {unread.length > 0 && (
           <div className="hd-link-section">
             <h3>Files not read yet</h3>
             <ul className="hd-link-list">
-              {state.held.map((file) => (
+              {unread.map((file) => (
                 <li key={`${file.copyId}-${file.number}`}>
-                  {file.reason === "predecessor" ? (
-                    <>
-                      <p>{`A file from ${file.copyName} hasn't arrived (number ${file.number}).`}</p>
-                      <div className="hd-link-actions">
-                        <Button size="sm" onClick={() => setGivingUp(file)}>
-                          Give up on it…
-                        </Button>
-                      </div>
-                    </>
-                  ) : (
-                    <p>{`Changes from ${file.copyName} can’t be read here yet. Waiting for that copy.`}</p>
-                  )}
+                  <p>{`Changes from ${file.copyName} can’t be read here yet. Waiting for that copy.`}</p>
                 </li>
               ))}
             </ul>
@@ -204,22 +303,6 @@ export function LinkedCopiesDialog({
             </ul>
           </div>
         )}
-
-        <div className="hd-link-actions">
-          {/* The footer's way in, when no problem row above offers it. */}
-          {state.problems.some((p) => p.kind !== "tooMany") && !state.problems.some(comparable) && (
-            <Button onClick={() => onCompare("")}>Compare with another copy…</Button>
-          )}
-          <Button
-            variant="danger"
-            onClick={() => {
-              setSendFirst(true);
-              setUnlinking(true);
-            }}
-          >
-            Unlink this copy…
-          </Button>
-        </div>
       </div>
 
       <ConfirmDialog

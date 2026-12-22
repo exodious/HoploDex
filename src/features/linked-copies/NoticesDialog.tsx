@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Button, ConfirmDialog, Dialog } from "../../components";
 import { CancelFirst } from "./CancelFirst";
 import { CANNOT_TAKE_BACK } from "./cannotTakeBack";
+import { readOnly } from "./readOnly";
 import type { LinkNotice, NoticeAnswer } from "./types";
 import "./linked-copies.css";
 
@@ -48,16 +49,20 @@ export function NoticesDialog({ open, notices, onAnswer, onOpenChange }: Props) 
     notice: LinkNotice;
     answer: "remove" | "removeWithMaker";
   } | null>(null);
+  // What waits first, then the openings and departures that are only read; an
+  // answered notice of another kind isn't listed again (042 FR-012).
+  const waiting = notices.filter((notice) => notice.needsAnswer);
+  const listed = [...waiting, ...notices.filter((notice) => readOnly(notice))];
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title="Copies waiting for your answer"
-      description="Nothing is sent or applied until you answer."
+      title="Notices"
+      description={waiting.length > 0 ? "Nothing is sent or applied until you answer." : undefined}
       size="md"
     >
       <ul className="hd-link-list">
-        {notices.map((notice) => (
+        {listed.map((notice) => (
           <li key={notice.id}>
             <p>
               <strong>{notice.about}</strong> {WHAT[notice.kind]}
