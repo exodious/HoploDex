@@ -321,10 +321,11 @@ pub mod ops {
         insert_photo(conn, owner, photo)
     }
 
-    /// Held through each decode of [`add_photo_in_session`], and for a dropped
-    /// photo from before its file is read, so that they run one at a time: each
-    /// may take the whole decode budget, and several at once would add up, as
-    /// would the files held in memory while they wait. A lock never takes it.
+    /// Held through each decode of [`add_photo_in_session`], for a dropped
+    /// photo from before its file is read, and through each turn of
+    /// [`view_photo`], so that they run one at a time: each may take the whole
+    /// decode budget, and several at once would add up, as would the files held
+    /// in memory while they wait. A lock never takes it.
     pub static DECODING: Mutex<()> = Mutex::new(());
 
     /// [`add_photo`] for session `id`, decoding between two holds of the

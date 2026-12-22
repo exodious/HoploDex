@@ -683,7 +683,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
 }
 
 /** The plate's picture: the designated photo at full resolution (the
- * small thumbnail shows until the original loads), or the type drawing.
+ * small thumbnail shows until the original has faded in), or the type drawing.
  * Shared with the accessory record page (006 contracts/ui-accessories.md §12). */
 export function PlateFigure({
   thumbnailPhotoId,

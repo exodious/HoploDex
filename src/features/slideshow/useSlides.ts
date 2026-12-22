@@ -72,9 +72,10 @@ async function load(
   return read && { photo, ...read, ...(await made) };
 }
 
-/** The slide to show for `current`: the one before it until it is ready. Also
- * reads `ahead` and `behind`, and lets go of every other photo
- * (030 research.md §6). `leaving` is the slide a crossfade is fading out. */
+/** The slide to show for `current`: the one before it until it is ready, or
+ * its thumbnail if that takes a while. Also reads `ahead`, keeps `behind`, and
+ * lets go of every other photo (030 research.md §6). `leaving` is the slide a
+ * crossfade is fading out. */
 export function useSlides(
   current: PhotoRef | undefined,
   ahead: PhotoRef | undefined,
