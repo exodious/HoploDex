@@ -18,7 +18,7 @@ export interface Slide {
   problem: string | null;
   /** The decoded photo, which the caption's color is read from. */
   image: HTMLImageElement | null;
-  /** 030 FR-020: a firearm's, which its summary doesn't carry. */
+  /** 030 FR-020: a firearm's. */
   year: number | null;
   country: string | null;
   /** The thumbnail, standing in until the photo arrives. */
@@ -48,25 +48,28 @@ async function readPhoto(
   }
 }
 
+/** 030 FR-020: a firearm's year and country, which its summary doesn't carry. */
+async function readMade(
+  scope: SessionScope,
+  { owner }: PhotoRef,
+): Promise<Pick<Slide, "year" | "country">> {
+  const firearm =
+    owner.kind === "firearm" ? await getFirearm(scope, owner.id).catch(() => null) : null;
+  return {
+    year: firearm?.yearOfManufacture ?? null,
+    country: firearm?.countryOfManufacture ?? null,
+  };
+}
+
 /** Null when the photo was no longer wanted by the time its turn to be asked for came. */
 async function load(
   scope: SessionScope,
   photo: PhotoRef,
   wanted: () => boolean,
 ): Promise<Slide | null> {
-  const [read, firearm] = await Promise.all([
-    onePhotoAtATime(scope, "slideshow", wanted, () => readPhoto(scope, photo.id)),
-    photo.owner.kind === "firearm"
-      ? getFirearm(scope, photo.owner.id).catch(() => null)
-      : Promise.resolve(null),
-  ]);
-  if (!read) return null;
-  return {
-    photo,
-    ...read,
-    year: firearm?.yearOfManufacture ?? null,
-    country: firearm?.countryOfManufacture ?? null,
-  };
+  const made = readMade(scope, photo);
+  const read = await onePhotoAtATime(scope, "slideshow", wanted, () => readPhoto(scope, photo.id));
+  return read && { photo, ...read, ...(await made) };
 }
 
 /** The slide to show for `current`: the one before it until it is ready. Also
@@ -99,12 +102,14 @@ export function useSlides(
 
   useEffect(() => {
     let canceled = false;
-    wantedIds.current = [current?.id, ahead?.id];
+    wantedIds.current = [current?.id];
     const read = (photo: PhotoRef) => {
       let slide = held.current.get(photo.id);
       if (!slide) {
-        slide = load(scope, photo, () => wantedIds.current.includes(photo.id)).then((loaded) => {
-          if (!loaded) held.current.delete(photo.id);
+        const wanted = () =>
+          held.current.get(photo.id) === slide && wantedIds.current.includes(photo.id);
+        slide = load(scope, photo, wanted).then((loaded) => {
+          if (!loaded && held.current.get(photo.id) === slide) held.current.delete(photo.id);
           return loaded;
         });
         held.current.set(photo.id, slide);
@@ -125,11 +130,14 @@ export function useSlides(
     let arrived = false;
     const standIn = setTimeout(() => {
       getPhotoThumbnail(scope, current.id)
-        .then((bytes) => {
+        .then(async (bytes) => {
           if (canceled || arrived) return;
           const url = bytesToDataUrl(new Uint8Array(bytes), "image/jpeg");
           const none = { image: null, problem: null, year: null, country: null };
-          show({ photo: current, url, ...none, waiting: true });
+          const thumbnail = { photo: current, url, ...none, waiting: true };
+          show(thumbnail);
+          const made = await readMade(scope, current);
+          if (!canceled && !arrived) show({ ...thumbnail, ...made });
         })
         .catch(() => {
           // The photo before stays until the full one arrives.
@@ -138,9 +146,13 @@ export function useSlides(
     void read(current).then((slide) => {
       arrived = true;
       clearTimeout(standIn);
-      if (!canceled && slide) show(slide);
+      if (canceled) return;
+      if (slide) show(slide);
+      if (ahead) {
+        wantedIds.current = [current.id, ahead.id];
+        void read(ahead);
+      }
     });
-    if (ahead) void read(ahead);
     return () => {
       canceled = true;
       clearTimeout(standIn);
