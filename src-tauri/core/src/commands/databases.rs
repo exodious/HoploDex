@@ -303,6 +303,10 @@ pub mod ops {
             if let Unlock::Typed { passphrase, .. } = unlock
                 && (remember || saved_for.as_deref() == Some(opened))
             {
+                // Nothing more is typed, so the passphrase dialog, still up,
+                // no longer holds off the idle lock while the keyring asks.
+                let now = session.clock().now().timestamp();
+                session.idle().set_paused(IdlePauseReason::NativeDialog, false, now);
                 save_for(machine, path, opened, passphrase);
             }
         };
@@ -676,9 +680,31 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
+        let was_saved = is_saved(machine, path, database_id);
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::passphrase_refresh(path);
         let saved = machine.keyring().save(database_id, passphrase).is_ok();
+        // The keyring may have taken long to answer: a passphrase the user
+        // forgot meanwhile, or of a database taken off the list, isn't kept.
+        let wanted = machine.recent_entry(path).is_some_and(|entry| {
+            entry.database_id.as_deref() == Some(database_id)
+                && (entry.passphrase_saved || !was_saved)
+        });
+        if saved && !wanted {
+            // Logged by the keyring.
+            let _ = machine.keyring().forget(database_id);
+            return false;
+        }
         machine.set_passphrase_saved(path, database_id, saved);
         saved
+    }
+
+    /// Whether this computer has a passphrase saved for the database
+    /// `database_id`, listed at `path`.
+    pub(crate) fn is_saved(machine: &MachineSettings, path: &Path, database_id: &str) -> bool {
+        machine.recent_entry(path).is_some_and(|entry| {
+            entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
+        })
     }
 
     /// Replaces the passphrase saved for the database at `path`, if one is,
@@ -691,10 +717,7 @@ pub mod ops {
         database_id: &str,
         passphrase: &Passphrase,
     ) -> bool {
-        let was_saved = machine.recent_entry(path).is_some_and(|entry| {
-            entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
-        });
-        was_saved && save_for(machine, path, database_id, passphrase)
+        is_saved(machine, path, database_id) && save_for(machine, path, database_id, passphrase)
     }
 
     /// Whether this computer knows of backups of the database at `path`,

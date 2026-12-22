@@ -109,3 +109,49 @@ fn a_remembered_passphrase_is_saved_when_a_sleep_locks_the_upgraded_database() {
     let saved = world.machine.keyring().load(&entry.database_id.unwrap()).expect("saved");
     assert_eq!(saved.as_str(), TEST_PASSPHRASE);
 }
+
+/// 003 FR-018, FR-033: a sleep that comes before the upgraded database is
+/// installed locks it before the passphrase is handed over to be saved.
+#[test]
+fn an_upgrade_locks_before_the_passphrase_is_saved() {
+    let world = World::new();
+    world.older_database(Older::default());
+    let (session, machine) = (world.session.clone(), world.machine.clone());
+    let _scope = world
+        .steps(&[STEP_A])
+        .at_point(Point::BeforeInstall, move |_| lifecycle::will_sleep(&session, &machine));
+    let id = waiting_to_remember(&world);
+    let mut saves = Vec::new();
+
+    let stopped =
+        upgrade::upgrade_database(&world.session, &world.machine, id, None, |path, _, typed| {
+            saves.push((world.session.is_open(), path.to_owned(), typed.as_str().to_owned()))
+        })
+        .unwrap_err();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED", "{stopped:?}");
+    assert_eq!(
+        saves,
+        [(false, world.path(), TEST_PASSPHRASE.to_owned())],
+        "saved once, with nothing open"
+    );
+}
+
+/// 003 FR-033, FR-037: a sleep while the keyring asks locks the upgraded
+/// database at once, and the upgrade still ends as a stopped one.
+#[test]
+fn a_sleep_while_the_keyring_asks_after_an_upgrade_locks_it() {
+    let world = World::new();
+    world.older_database(Older::default());
+    let _scope = world.steps(&[STEP_A]);
+    let id = waiting_to_remember(&world);
+
+    let result = upgrade::upgrade_database(&world.session, &world.machine, id, None, |_, _, _| {
+        lifecycle::will_sleep(&world.session, &world.machine)
+    });
+
+    let stopped = result.expect_err("a sleep while the keyring asks must stop the upgrade");
+    assert_eq!(stopped.code, "OPERATION_STOPPED", "{stopped:?}");
+    assert!(!world.session.is_open(), "the database ends locked");
+    assert_eq!(marker_of(&world.closed()), None, "no computer has it open");
+}

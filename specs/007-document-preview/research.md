@@ -946,6 +946,8 @@ _Amended by [spec 008](../008-hardening-batch/research.md): the helper's core (c
 
     A lock or sleep during the dialog therefore writes nothing
     (`DATABASE_CLOSED`).
+
+    _Amended 2026-12-21: in the passphrase dialog, which also waits this way, the idle lock no longer waits once the passphrase has been submitted, the database has opened and the app is asking the keyring to save it._
   - **Rust tests** pass a fake `Consent` that records the requests and
     answers as told.
   - **The E2E build** (`e2e` feature only) reads

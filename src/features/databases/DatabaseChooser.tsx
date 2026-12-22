@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { flushSync } from "react-dom";
 import { Button } from "../../components";
 import { CommandFailure, listen } from "../../services/tauriClient";
@@ -210,27 +210,38 @@ interface ShownNotice {
   id: number;
   text: string;
   name: string;
+  /** The database it is about; empty for one that is about none. Databases of one name in
+   * different folders are told apart by it. */
+  path: string;
   changeLocation: boolean;
   /** 013 FR-020: the notice about the log offers to turn it off. */
   turnOffLog: boolean;
 }
 
-/** The notices worth a line, numbered from `firstId`. */
+/** Whether two listed notices say the same of the same database. */
+function sameNotice(a: ShownNotice, b: ShownNotice): boolean {
+  return a.text === b.text && a.path === b.path;
+}
+
+/** The notices worth a line, each sentence once per database, numbered from `firstId`. */
 function shownNotices(notices: ChooserNotice[], firstId: number): ShownNotice[] {
-  return notices.flatMap((notice, index) => {
-    const text = noticeText(notice);
-    // A backup location that let it down can be changed once the database
-    // is open again.
-    const changeLocation =
-      notice.kind === "backupFailed" &&
-      (notice.reason === "locationUnavailable" ||
-        notice.reason === "insufficientSpace" ||
-        notice.reason === "outOfReach");
-    const turnOffLog = notice.kind === "troubleshootingLog";
-    const name =
-      turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
-    return text ? [{ id: firstId + index, text, name, changeLocation, turnOffLog }] : [];
-  });
+  return notices
+    .flatMap((notice, index) => {
+      const text = noticeText(notice);
+      // A backup location that let it down can be changed once the database
+      // is open again.
+      const changeLocation =
+        notice.kind === "backupFailed" &&
+        (notice.reason === "locationUnavailable" ||
+          notice.reason === "insufficientSpace" ||
+          notice.reason === "outOfReach");
+      const turnOffLog = notice.kind === "troubleshootingLog";
+      const name =
+        turnOffLog || notice.kind === "lockMoved" ? "" : databaseNameOf(notice.databasePath);
+      const path = "databasePath" in notice ? notice.databasePath : "";
+      return text ? [{ id: firstId + index, text, name, path, changeLocation, turnOffLog }] : [];
+    })
+    .filter((notice, index, all) => all.findIndex((n) => sameNotice(n, notice)) === index);
 }
 
 /** Why the last open of a row failed. */
@@ -306,23 +317,26 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
     };
   }, [selectPath]);
 
+  /** Reads the list again, adding any notices that came to those listed, each
+   * sentence once per database. */
+  const reload = useCallback(() => {
+    databasesService.getChooserState().then(
+      (loaded) => {
+        setState(loaded);
+        const added = shownNotices(loaded.notices, noticeCount.current);
+        noticeCount.current += loaded.notices.length;
+        setNotices((current) => [
+          ...current.filter((old) => !added.some((notice) => sameNotice(notice, old))),
+          ...added,
+        ]);
+      },
+      () => {},
+    );
+  }, []);
+
   // Notices that come once the chooser shows, such as what a sleep stopped
-  // (003 FR-037), are added to those already listed.
-  useEffect(
-    () =>
-      databasesService.onChooserNotices(() => {
-        databasesService.getChooserState().then(
-          (loaded) => {
-            setState(loaded);
-            const added = shownNotices(loaded.notices, noticeCount.current);
-            noticeCount.current += loaded.notices.length;
-            setNotices((current) => [...current, ...added]);
-          },
-          () => {},
-        );
-      }),
-    [],
-  );
+  // (003 FR-037).
+  useEffect(() => databasesService.onChooserNotices(reload), [reload]);
 
   const rows = useMemo<ChooserRow[]>(() => {
     const known: ChooserRow[] = (state?.recent ?? []).map(
@@ -354,6 +368,12 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
 
   /** Shows why an open, or an upgrade, failed in the row. */
   function showFailure(row: ChooserRow, error: unknown) {
+    // Locked as it opened: the passphrase has been saved since the list was
+    // read (003 FR-018).
+    if (error instanceof CommandFailure && error.code === "DATABASE_CLOSED") {
+      setSavedFailed((current) => new Set([...current].filter((path) => path !== row.path)));
+      reload();
+    }
     if (savedPassphraseFailed(error)) {
       setSavedFailed((current) => new Set(current).add(row.path));
     }
@@ -466,7 +486,11 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
       // A backup stopped by Cancel says nothing (009 contracts/ui.md §2), nor
       // does a question dismissed just before this answer (009 FR-010).
       const quiet = ["OPERATION_STOPPED", "DATABASE_CLOSED"];
-      if (!(error instanceof CommandFailure && quiet.includes(error.code))) {
+      if (error instanceof CommandFailure && quiet.includes(error.code)) {
+        // A lock after the upgrade answers this way, with the passphrase saved
+        // by then (003 FR-018).
+        reload();
+      } else {
         showFailure(row, error);
       }
       return;
@@ -789,6 +813,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
                     onOpenChange={(open) => !open && setRestoring(null)}
                     name={restoring.name}
                     databasePath={restoring.path}
+                    onLocked={(error) => showFailure(restoring, error)}
                   />
                 )}
                 {upgrade && (

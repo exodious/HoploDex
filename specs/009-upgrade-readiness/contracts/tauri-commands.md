@@ -69,6 +69,7 @@ identifiers are in no IPC type (FR-003).
   _Amended 2026-12-20: it also takes effect when a lock that came too late to
   stop the upgrade closes the upgraded database as soon as it is installed,
   though `upgrade_database` then returns `OPERATION_STOPPED`._
+  _Amended 2026-12-21: the passphrase is saved after that lock, not before._
 - **Any database already waiting is dropped first**, as an open switches
   away from an open database.
 

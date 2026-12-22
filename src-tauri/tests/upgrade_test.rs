@@ -1095,6 +1095,59 @@ mod remembering {
 
         assert_eq!(stored(&database_id).as_deref(), Some(TEST_PASSPHRASE));
     }
+
+    /// 003 FR-018: a passphrase the user forgot, or a database the user removed
+    /// from the list, while the keyring was asked after the upgrade, is not
+    /// kept by the keyring's late answer.
+    #[test]
+    fn a_passphrase_forgotten_while_the_keyring_asks_after_the_upgrade_is_not_kept() {
+        let (world, database_id) = older_remembering();
+        world
+            .machine
+            .keyring()
+            .save(&database_id, &Passphrase::from_input("stale".into()))
+            .unwrap();
+        world.machine.set_passphrase_saved(&world.path(), &database_id, true);
+        let (session, machine, path) =
+            (world.session.clone(), world.machine.clone(), text(&world.path()));
+        let _scope = world.steps(&[STEP_A]).before_passphrase_refresh(move || {
+            databases::forget_saved_passphrase(
+                &session,
+                &machine,
+                hoplodex_lib::session::scoped::Target::At(&path),
+            )
+            .unwrap();
+        });
+        let refused = databases::open_database(
+            &world.session,
+            &world.machine,
+            &text(&world.path()),
+            Unlock::typed(&passphrase()),
+            false,
+            &Reach::Unconfined,
+        )
+        .unwrap_err();
+
+        world.upgrade(awaiting_id_of(&refused), None).unwrap();
+
+        assert_eq!(stored(&database_id), None);
+        assert!(!remembered(&world));
+    }
+
+    #[test]
+    fn a_database_removed_while_the_keyring_asks_after_the_upgrade_keeps_no_passphrase() {
+        let (world, database_id) = older_remembering();
+        let (machine, path) = (world.machine.clone(), text(&world.path()));
+        let _scope = world.steps(&[STEP_A]).before_passphrase_refresh(move || {
+            databases::remove_recent_database(&machine, &path);
+        });
+        let id = awaiting_id_of(&open_remembering(&world));
+
+        world.upgrade(id, None).unwrap();
+
+        assert_eq!(stored(&database_id), None);
+        assert!(world.machine.recent_entry(&world.path()).is_none());
+    }
 }
 
 // ===========================================================================

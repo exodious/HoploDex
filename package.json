@@ -89,7 +89,10 @@
     "basic-ftp": "^6.2.1",
     "cheerio": {
       "encoding-sniffer": "^1.0.2",
-      "css-what": "^8.1.0"
+      "css-what": "^8.1.0",
+      "parse5": "^8.1.1",
+      "parse5-htmlparser2-tree-adapter": "^8.0.2",
+      "parse5-parser-stream": "^8.0.0"
     },
     "mocha": {
       "glob": "^14.0.6",
