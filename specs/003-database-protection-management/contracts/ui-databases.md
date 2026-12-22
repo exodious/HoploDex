@@ -524,6 +524,8 @@ backup…", "Backing up the current database…", "Replacing the database…"),
 and the dialog has no close button and ignores Escape. Afterwards the
 database is open, and a notice says it now opens with the passphrase from <date> (US3-5).
 
+_Amended 2026-12-21: when a restore from the chooser finishes and the database is locked at once (`DATABASE_CLOSED`), the dialog closes and the database's row says why._
+
 _Amended 2026-11-04: no field (2): **Restore…** shows the native passphrase dialog (§0's note), titled "Restore from a backup", with the note above as its message and **Continue**; `check_backup` opens the backup with it while it waits, and a wrong passphrase is asked for again there. The backend keeps the passphrase that opened it, wiped when dropped, under a `checkId` for the confirmation's restore; Cancel, a screen lock, a sleep or a close drops it. The statement (3) adds which passphrase will be asked for._
 
 _Amended by [spec 009](../../009-upgrade-readiness/contracts/ui.md#6-restoring-a-backup-in-an-older-layout-fr-019-amends-003-ui-databasesmd-9): **Restore** first runs `check_backup`, the confirmation adds a sentence when the backup will be upgraded, progress gains "Upgrading the restored copy…", and a backup made before an upgrade reads "before upgrading to HoploDex <version>" in the list (009 FR-013, FR-019)._

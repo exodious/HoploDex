@@ -23,7 +23,7 @@ use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::db;
 use hoplodex_lib::models::database::{
     BackupFailureReason, BackupInfo, BackupLocationInput, BackupOutcome, BackupSettingsInput,
-    CloseOutcome, CloseReason, ExistingBackupsChoice, NoteKind,
+    CloseOutcome, CloseReason, ExistingBackupsChoice, NoteKind, OperationKind,
 };
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -31,7 +31,7 @@ use hoplodex_lib::services::disk_space;
 use hoplodex_lib::services::machine_settings::{MachineSettings, UnfinishedBackup};
 use hoplodex_lib::services::sandbox::{Need, Reach};
 use hoplodex_lib::session::scoped::Target;
-use hoplodex_lib::session::{Session, lifecycle};
+use hoplodex_lib::session::{Session, SessionId, lifecycle};
 use serde_json::{Value, json};
 use support::{ManualClock, TestEvents, passphrase, peek, test_session_at};
 use tempfile::TempDir;
@@ -590,6 +590,809 @@ fn the_upgrade_stamp_is_cleared_when_a_backup_is_restored() {
         .read(world.session.current_id(), |conn| Ok(stored_upgrade_stamp(conn)))
         .unwrap();
     assert_eq!(restored, None);
+}
+
+/// 003 FR-018: a quit or a shutdown that comes while the keyring is asked
+/// during a restore over the open database waits for the keyring's answer, and
+/// the database isn't reopened after it.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_during_a_restore_waits_and_does_not_reopen_the_database() {
+    the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::quit);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_during_a_restore_waits_and_does_not_reopen_the_database() {
+    the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::will_shut_down);
+}
+
+/// 003 FR-033: a lock that comes after a shutdown has ended the session a
+/// restore stepped away from does not send the page to the chooser again.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_lock_after_a_shutdown_during_a_restore_does_not_leave_for_the_chooser_again() {
+    let (world, ended) =
+        the_app_ends_while_the_keyring_asks_during_a_restore(lifecycle::will_shut_down);
+    lifecycle::will_sleep(&world.session, &world.machine);
+    let told = world.events.payloads("session:closed");
+    assert_eq!(told.iter().filter(|p| p["sessionId"] == json!(ended)).count(), 1);
+    assert!(notices(&world.events).is_empty(), "{:?}", notices(&world.events));
+}
+
+/// 003 FR-018: a quit or a shutdown that comes while the keyring is asked
+/// during a restore whose page has left for the chooser closes a database that
+/// is open, or opened meanwhile, before it waits for the keyring's answer.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_closes_the_database_open_at_that_time_first() {
+    the_app_ends_while_another_database_is_open(lifecycle::quit, true);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_closes_the_database_open_at_that_time_first() {
+    the_app_ends_while_another_database_is_open(lifecycle::will_shut_down, true);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_while_the_keyring_asks_closes_a_database_opened_while_it_waits() {
+    the_app_ends_while_another_database_is_open(lifecycle::quit, false);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_while_the_keyring_asks_closes_a_database_opened_while_it_waits() {
+    the_app_ends_while_another_database_is_open(lifecycle::will_shut_down, false);
+}
+
+/// A restore with a remembered passphrase is held at the keyring, its page
+/// leaves for the chooser by a lock, and another database is opened: `end`
+/// closes that one while the keyring is still unanswered (opened before `end`
+/// starts, or after it is already waiting), then finishes once the keyring
+/// answers, and the restore does not reopen its database.
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_while_another_database_is_open(
+    end: fn(&Session, &MachineSettings),
+    open_before_ending: bool,
+) {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let other = world.dir.path().join("Other.hoplodex");
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let ending = Arc::new(Mutex::new(None));
+    let closed_while_asking = Arc::new(Mutex::new(None));
+    let (spawned, seen) = (ending.clone(), closed_while_asking.clone());
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            // The page leaves for the chooser.
+            lifecycle::screen_locked(&session, &machine);
+            let (asleep, ender_machine) =
+                (session.clone(), MachineSettings::load(&config).unwrap());
+            let start = move || std::thread::spawn(move || end(&asleep, &ender_machine));
+            let ender = if open_before_ending {
+                lifecycle::create(&session, &machine, &other, &passphrase()).unwrap();
+                start()
+            } else {
+                let ender = start();
+                // Long enough for the end to be waiting with nothing open.
+                std::thread::sleep(Duration::from_millis(300));
+                lifecycle::create(&session, &machine, &other, &passphrase()).unwrap();
+                ender
+            };
+            // Far shorter than the wait for the keyring, so a failure ends here.
+            let deadline = Instant::now() + Duration::from_secs(5);
+            while session.is_open() && Instant::now() < deadline {
+                std::thread::sleep(Duration::from_millis(20));
+            }
+            *seen.lock().unwrap() = Some(!session.is_open() && !ender.is_finished());
+            *spawned.lock().unwrap() = Some(ender);
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    ender.join().unwrap();
+
+    assert_eq!(
+        *closed_while_asking.lock().unwrap(),
+        Some(true),
+        "the other database was closed while the keyring was unanswered"
+    );
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open(), "the restore did not reopen its database");
+}
+
+/// Runs `end` from another thread while the keyring is asked during a restore
+/// over the open database: it must not return while the keyring's call is
+/// held, must return once it ends, and the restore must not reopen the
+/// database.
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_while_the_keyring_asks_during_a_restore(
+    end: fn(&Session, &MachineSettings),
+) -> (World, SessionId) {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    let ended = world.session.current_id();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let ending = Arc::new(Mutex::new(None));
+    let returned_while_asking = Arc::new(Mutex::new(None));
+    let (spawned, seen) = (ending.clone(), returned_while_asking.clone());
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let (asleep, machine) = (session.clone(), MachineSettings::load(&config).unwrap());
+            let ender = std::thread::spawn(move || end(&asleep, &machine));
+            // Long enough for an end that doesn't wait to have returned.
+            std::thread::sleep(Duration::from_millis(500));
+            *seen.lock().unwrap() = Some(ender.is_finished());
+            *spawned.lock().unwrap() = Some(ender);
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    ender.join().unwrap();
+
+    assert_eq!(*returned_while_asking.lock().unwrap(), Some(false), "it waited for the keyring");
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open());
+    // The restored file is how this computer left it, for the chooser's
+    // "changed since" (003 FR-040).
+    let left = world.machine.recent_entry(&world.path()).unwrap().left_modified_at;
+    assert!(left.is_some());
+    assert_eq!(left, hoplodex_lib::services::machine_settings::modified_at(&world.path()));
+    (world, ended)
+}
+
+/// Whether `done` becomes true within `limit`.
+#[cfg(feature = "upgrade-test-steps")]
+fn within(limit: Duration, done: impl Fn() -> bool) -> bool {
+    let deadline = Instant::now() + limit;
+    while !done() {
+        if Instant::now() > deadline {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    true
+}
+
+/// Creates a database at `path` with one backup and leaves it closed.
+#[cfg(feature = "upgrade-test-steps")]
+fn closed_with_a_backup(world: &World, path: &Path) -> String {
+    lifecycle::create(&world.session, &world.machine, path, &passphrase()).unwrap();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    world.backups_in(&world.default_folder(), &id).remove(0).path
+}
+
+/// 003 FR-018: a quit ends after its usual wait when a restore that failed to
+/// reopen left a session id current with nothing open.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_ends_after_its_wait_when_a_session_id_is_current_with_nothing_open() {
+    use db::upgrade::testing::Point;
+    let world = World::new();
+    let other = world.dir.path().join("Other.hoplodex");
+    let other_backup = closed_with_a_backup(&world, &other);
+    let backup = closed_with_a_backup(&world, &world.path());
+    world.open();
+    let id = world.database_id();
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let first = world.session.current_id();
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let left_over = Arc::new(Mutex::new(None));
+    let ending = Arc::new(Mutex::new(None));
+    let ended_while_asking = Arc::new(Mutex::new(None));
+    let (found, spawned, seen) = (left_over.clone(), ending.clone(), ended_while_asking.clone());
+    let new = hoplodex_lib::services::file_swap::new_path(&other);
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .at_point(Point::BeforeReplace, move |conn| {
+            if conn.path().is_some_and(|path| path.ends_with("Other.hoplodex")) {
+                fs::write(&new, b"no database").unwrap();
+            }
+        })
+        .before_passphrase_refresh(move || {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            lifecycle::screen_locked(&session, &machine);
+            lifecycle::open(&session, &machine, &other, &passphrase(), false).unwrap();
+            let failed = backups_ops::restore_backup(
+                &session,
+                &machine,
+                &other_backup,
+                &passphrase(),
+                Target::Open(session.current_id()),
+                false,
+                &Reach::Unconfined,
+            )
+            .is_err();
+            *found.lock().unwrap() = Some((failed, session.is_open(), session.current_id()));
+            let session = session.clone();
+            let ender = std::thread::spawn(move || lifecycle::quit(&session, &machine));
+            *seen.lock().unwrap() = Some(within(Duration::from_secs(20), || ender.is_finished()));
+            *spawned.lock().unwrap() = Some(ender);
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::Open(first),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    assert!(within(Duration::from_secs(30), || ender.is_finished()), "the quit ends");
+    ender.join().unwrap();
+
+    let (failed, open, current) = left_over.lock().unwrap().expect("the second restore ran");
+    assert!(failed && !open, "the second restore failed to reopen its database");
+    assert_ne!(current, SessionId::default());
+    assert_eq!(
+        *ended_while_asking.lock().unwrap(),
+        Some(true),
+        "the quit ended while the keyring was unanswered"
+    );
+}
+
+/// 003 FR-018: a quit or a shutdown that comes before the keyring is asked,
+/// while the restore still holds the database, waits for the keyring's answer
+/// too.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_before_the_keyring_is_asked_during_a_restore_waits_for_its_answer() {
+    the_app_ends_before_the_keyring_is_asked(lifecycle::quit);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_shutdown_before_the_keyring_is_asked_during_a_restore_waits_for_its_answer() {
+    the_app_ends_before_the_keyring_is_asked(lifecycle::will_shut_down);
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+fn the_app_ends_before_the_keyring_is_asked(end: fn(&Session, &MachineSettings)) {
+    use db::upgrade::testing::Point;
+    let world = World::new();
+    let backup = closed_with_a_backup(&world, &world.path());
+    world.open();
+    let id = world.database_id();
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let ending = Arc::new(Mutex::new(None::<std::thread::JoinHandle<()>>));
+    let returned_while_asking = Arc::new(Mutex::new(None));
+    let (spawned, waited, seen) = (ending.clone(), ending.clone(), returned_while_asking.clone());
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .at_point(Point::BeforeReplace, move |_| {
+            let (session, machine) = (session.clone(), MachineSettings::load(&config).unwrap());
+            *spawned.lock().unwrap() = Some(std::thread::spawn(move || end(&session, &machine)));
+            // Long enough for the end to be waiting for the database.
+            std::thread::sleep(Duration::from_millis(300));
+        })
+        .before_passphrase_refresh(move || {
+            // Long enough for an end that doesn't wait to have returned.
+            std::thread::sleep(Duration::from_millis(500));
+            *seen.lock().unwrap() = waited.lock().unwrap().as_ref().map(|e| e.is_finished());
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    assert!(within(Duration::from_secs(30), || ender.is_finished()), "the app ends");
+    ender.join().unwrap();
+
+    assert_eq!(*returned_while_asking.lock().unwrap(), Some(false), "it waited for the keyring");
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open(), "the restore did not reopen its database");
+}
+
+/// 003 FR-018: a quit waits for every restore still asking the keyring, one
+/// that began after another's page left for the chooser not ending the wait.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_quit_waits_for_a_restore_still_asking_after_a_later_one_has_finished() {
+    let world = World::new();
+    let other = world.dir.path().join("Other.hoplodex");
+    let mut backups = Vec::new();
+    for path in [world.path(), other.clone()] {
+        backups.push(closed_with_a_backup(&world, &path));
+        lifecycle::open(&world.session, &world.machine, &path, &passphrase(), false).unwrap();
+        let id = world.database_id();
+        world.machine.set_passphrase_saved(&path, &id, true);
+        world.close();
+    }
+    let later_backup = backups.remove(1);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let first = world.session.current_id();
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let ending = Arc::new(Mutex::new(None));
+    let closed_while_asking = Arc::new(Mutex::new(None));
+    let (spawned, seen) = (ending.clone(), closed_while_asking.clone());
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            lifecycle::screen_locked(&session, &machine);
+            lifecycle::open(&session, &machine, &other, &passphrase(), false).unwrap();
+            backups_ops::restore_backup(
+                &session,
+                &machine,
+                &later_backup,
+                &passphrase(),
+                Target::Open(session.current_id()),
+                false,
+                &Reach::Unconfined,
+            )
+            .unwrap();
+            let asleep = session.clone();
+            let ender = std::thread::spawn(move || lifecycle::quit(&asleep, &machine));
+            let closed = within(Duration::from_secs(5), || !session.is_open());
+            // Long enough for an end that doesn't wait to have returned.
+            std::thread::sleep(Duration::from_millis(500));
+            *seen.lock().unwrap() = Some(closed && !ender.is_finished());
+            *spawned.lock().unwrap() = Some(ender);
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backups[0],
+        &passphrase(),
+        Target::Open(first),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let ender = ending.lock().unwrap().take().expect("the app was ending");
+    assert!(within(Duration::from_secs(30), || ender.is_finished()), "the quit ends");
+    ender.join().unwrap();
+
+    assert_eq!(
+        *closed_while_asking.lock().unwrap(),
+        Some(true),
+        "the second database was closed, and the quit still waited for the first restore"
+    );
+    assert!(!world.session.is_open());
+}
+
+/// 003 FR-033: a lock that comes while the keyring is asked during a restore
+/// over the open database reaches a database opened meanwhile.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_screen_lock_while_the_keyring_asks_during_a_restore_closes_a_database_opened_meanwhile() {
+    a_lock_while_the_keyring_asks_reaches_a_database_opened_meanwhile(|session, machine, _| {
+        lifecycle::screen_locked(session, machine)
+    });
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn an_idle_lock_while_the_keyring_asks_during_a_restore_closes_a_database_opened_meanwhile() {
+    a_lock_while_the_keyring_asks_reaches_a_database_opened_meanwhile(|session, machine, clock| {
+        clock.advance(jiff::SignedDuration::from_hours(2));
+        assert!(lifecycle::idle_tick(session, machine));
+    });
+}
+
+#[cfg(feature = "upgrade-test-steps")]
+fn a_lock_while_the_keyring_asks_reaches_a_database_opened_meanwhile(
+    lock: fn(&Session, &MachineSettings, &ManualClock),
+) {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let other = world.dir.path().join("Other.hoplodex");
+    let (session, config, clock) =
+        (world.session.clone(), world._config.path().to_owned(), world.clock.clone());
+    let open_after = Arc::new(Mutex::new(None));
+    let seen = open_after.clone();
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            lifecycle::create(&session, &machine, &other, &passphrase()).unwrap();
+            lock(&session, &machine, &clock);
+            *seen.lock().unwrap() = Some(session.is_open());
+        });
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert_eq!(*open_after.lock().unwrap(), Some(false), "the database opened meanwhile is locked");
+    assert!(!world.session.is_open());
+}
+
+/// The database installed meanwhile is the session's, with its own state: its
+/// id is current, its idle clock runs and its path is set.
+#[cfg(feature = "upgrade-test-steps")]
+fn assert_second_database_kept_its_state(world: &World, second: &Path) {
+    assert!(world.session.is_open(), "the second database is open");
+    assert_ne!(world.session.current_id(), SessionId::default());
+    assert!(world.session.idle().idle_minutes().is_some(), "its idle clock runs");
+    assert_eq!(world.session.open_path().as_deref(), Some(second));
+}
+
+/// A lock always reaches the open database: the session state is cleared only
+/// for the session it belongs to, so a page leaving for the chooser leaves a
+/// database installed at that moment alone.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_restore_page_leaving_for_the_chooser_keeps_the_state_of_a_database_installed_at_that_step() {
+    use db::upgrade::testing::Clearing;
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let second = world.dir.path().join("Other.hoplodex");
+    let (session, config, clock) =
+        (world.session.clone(), world._config.path().to_owned(), world.clock.clone());
+    let (installed, path) = (Arc::new(Mutex::new(None)), second.clone());
+    let seen = installed.clone();
+    let _scope = db::upgrade::testing::scope(world.dir.path())
+        .before_session_clear({
+            let (session, config) = (world.session.clone(), world._config.path().to_owned());
+            move |clearing| {
+                assert_eq!(clearing, Clearing::Leave);
+                let machine = MachineSettings::load(&config).unwrap();
+                lifecycle::create(&session, &machine, &path, &passphrase()).unwrap();
+                *seen.lock().unwrap() = Some(session.current_id());
+            }
+        })
+        .before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            clock.advance(jiff::SignedDuration::from_hours(2));
+            assert!(lifecycle::idle_tick(&session, &machine));
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    let second_id = installed.lock().unwrap().expect("a database was installed at the step");
+    assert_eq!(world.session.current_id(), second_id);
+    assert_second_database_kept_its_state(&world, &second);
+    lifecycle::will_sleep(&world.session, &world.machine);
+    assert!(!world.session.is_open(), "a later sleep closes it");
+}
+
+/// The same for a database taken from the session: one installed at that
+/// step keeps its state.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn taking_a_database_keeps_the_state_of_one_installed_at_that_step() {
+    use db::upgrade::testing::Clearing;
+    let world = World::new();
+    world.create();
+    let first = world.session.current_id();
+    let second = world.dir.path().join("Other.hoplodex");
+    let installed = Arc::new(Mutex::new(None));
+    let (seen, path) = (installed.clone(), second.clone());
+    let _scope = db::upgrade::testing::scope(world.dir.path()).before_session_clear({
+        let (session, config) = (world.session.clone(), world._config.path().to_owned());
+        move |clearing| {
+            assert_eq!(clearing, Clearing::Take);
+            // Once: the later lock closes the second database by a take too.
+            if seen.lock().unwrap().is_some() {
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            lifecycle::create(&session, &machine, &path, &passphrase()).unwrap();
+            *seen.lock().unwrap() = Some(session.current_id());
+        }
+    });
+
+    let taken = world.session.take(first).expect("the first database was open");
+    drop(taken);
+
+    let second_id = installed.lock().unwrap().expect("a database was installed at the step");
+    assert_eq!(world.session.current_id(), second_id);
+    assert_second_database_kept_its_state(&world, &second);
+    lifecycle::screen_locked(&world.session, &world.machine);
+    assert!(!world.session.is_open(), "a later screen lock closes it");
+}
+
+/// 003 FR-037: a sleep that comes once a restore is replacing the file locks,
+/// and doesn't say the restore was stopped and the database left as it was.
+#[test]
+fn a_sleep_while_the_file_is_replaced_does_not_report_the_restore_stopped() {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.open();
+    world.change();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let sleeper = Arc::new(Mutex::new(None));
+    let slot = Arc::clone(&sleeper);
+    let _scope = db::upgrade::testing::scope(world.dir.path()).at_point(
+        db::upgrade::testing::Point::BeforeReplace,
+        move |_| {
+            let (session, machine) = (session.clone(), MachineSettings::load(&config).unwrap());
+            let asleep = session.clone();
+            *slot.lock().unwrap() =
+                Some(std::thread::spawn(move || lifecycle::will_sleep(&asleep, &machine)));
+            let deadline = Instant::now() + Duration::from_secs(10);
+            while !session.closing_immediately() {
+                assert!(Instant::now() < deadline, "the sleep never began");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        },
+    );
+
+    let err = backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(world.session.current_id()),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    sleeper.lock().unwrap().take().expect("the sleep came").join().unwrap();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(!world.session.is_open());
+    let kinds: Vec<_> = notices(&world.events).iter().map(|n| n["kind"].clone()).collect();
+    assert_eq!(kinds, ["closed"], "the lock is reported, and nothing as stopped");
+    world.open();
+    assert_eq!(world.firearm_count(), 1, "the restore was applied");
+}
+
+/// 003 FR-018, FR-034: an idle lock while the keyring is asked after an open
+/// is a lock too, and the open says so.
+#[test]
+fn an_idle_lock_while_the_keyring_asks_after_an_open_is_reported_as_a_lock() {
+    let world = World::new();
+    world.create();
+    world.close();
+
+    let err = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| {
+            world.clock.advance(jiff::SignedDuration::from_hours(1));
+            assert!(lifecycle::idle_tick(&world.session, &world.machine));
+        },
+    )
+    .unwrap_err();
+
+    assert_eq!(err.code, "DATABASE_CLOSED");
+    assert!(err.message.contains("locked it at once"), "{err:?}");
+    assert!(!world.session.is_open());
+}
+
+/// 003 FR-033, FR-037: a keyring that answers after a sleep has locked the
+/// opened database leaves alone what was started since, such as an upgrade.
+#[test]
+fn a_late_keyring_answer_after_a_sleep_does_not_stop_a_later_operation() {
+    let world = World::new();
+    world.create();
+    world.close();
+    let mut later = None;
+
+    let err = lifecycle::open_then(
+        &world.session,
+        &world.machine,
+        &world.path(),
+        &passphrase(),
+        false,
+        |_| {
+            lifecycle::will_sleep(&world.session, &world.machine);
+            later = Some(world.session.operations().begin(OperationKind::Upgrade, None).unwrap());
+        },
+    )
+    .unwrap_err();
+
+    assert!(err.message.contains("locked it at once"), "{err:?}");
+    assert!(later.is_some());
+    assert!(!world.session.operations().is_canceled());
+}
+
+/// 003 FR-028 (#240): a database opened again from the chooser, while the
+/// keyring is still asked, already says which backup's passphrase it opens
+/// with, and says it only once.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn an_open_while_the_keyring_asks_after_a_lock_names_the_backups_passphrase() {
+    let world = World::new();
+    world.create();
+    let id = world.database_id();
+    world.change();
+    assert_eq!(world.close().backup, BackupOutcome::Made);
+    let backup = world.backups_in(&world.default_folder(), &id).remove(0);
+    world.machine.set_passphrase_saved(&world.path(), &id, true);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let ended = world.session.current_id();
+    let (session, config, path) =
+        (world.session.clone(), world._config.path().to_owned(), world.path());
+    let shown = Arc::new(Mutex::new(None));
+    let found = shown.clone();
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            let machine = MachineSettings::load(&config).unwrap();
+            databases::lock_database(&session, ended, &machine, None).ok();
+            lifecycle::open(&session, &machine, &path, &passphrase(), false).unwrap();
+            let status = databases::database_status(&session, &machine).unwrap();
+            *found.lock().unwrap() = Some(status.notes.restored_with_passphrase_of.is_some());
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backup.path,
+        &passphrase(),
+        Target::Open(ended),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+
+    assert_eq!(*shown.lock().unwrap(), Some(true));
+    world.close();
+    world.open();
+    let status = databases::database_status(&world.session, &world.machine).unwrap();
+    assert_eq!(status.notes.restored_with_passphrase_of, None);
+}
+
+/// 003 FR-033: a restore whose keyring answers late leaves alone a later
+/// restore that is still asking, so a lock still reaches the later one's page.
+#[cfg(feature = "upgrade-test-steps")]
+#[test]
+fn a_late_keyring_answer_does_not_stop_a_lock_reaching_a_later_restore() {
+    let world = World::new();
+    let other = world.dir.path().join("Other.hoplodex");
+    let mut backups = Vec::new();
+    for path in [world.path(), other.clone()] {
+        lifecycle::create(&world.session, &world.machine, &path, &passphrase()).unwrap();
+        let id = world.database_id();
+        world.change();
+        assert_eq!(world.close().backup, BackupOutcome::Made);
+        backups.push(world.backups_in(&world.default_folder(), &id).remove(0).path);
+        world.machine.set_passphrase_saved(&path, &id, true);
+    }
+    let later_backup = backups.remove(1);
+    world.open();
+    world.clock.advance(jiff::SignedDuration::from_hours(1));
+    let first = world.session.current_id();
+    let (session, config) = (world.session.clone(), world._config.path().to_owned());
+    let (asked, asking) = std::sync::mpsc::channel();
+    let (answer, answered) = std::sync::mpsc::channel::<()>();
+    let (asking, answered) = (Mutex::new(asking), Mutex::new(answered));
+    let calls = std::sync::atomic::AtomicUsize::new(0);
+    let later = Arc::new(Mutex::new(None));
+    let spawned = later.clone();
+    let _scope =
+        db::upgrade::testing::scope(world.dir.path()).before_passphrase_refresh(move || {
+            if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) > 0 {
+                asked.send(()).unwrap();
+                answered.lock().unwrap().recv().unwrap();
+                return;
+            }
+            let machine = MachineSettings::load(&config).unwrap();
+            databases::lock_database(&session, first, &machine, None).ok();
+            lifecycle::open(&session, &machine, &other, &passphrase(), false).unwrap();
+            let id = session.current_id();
+            let (session, backup) = (session.clone(), later_backup.clone());
+            let restore = std::thread::spawn(move || {
+                backups_ops::restore_backup(
+                    &session,
+                    &machine,
+                    &backup,
+                    &passphrase(),
+                    Target::Open(id),
+                    false,
+                    &Reach::Unconfined,
+                )
+                .map(|_| ())
+            });
+            *spawned.lock().unwrap() = Some((id, restore));
+            asking.lock().unwrap().recv_timeout(Duration::from_secs(60)).unwrap();
+        });
+
+    backups_ops::restore_backup(
+        &world.session,
+        &world.machine,
+        &backups[0],
+        &passphrase(),
+        Target::Open(first),
+        false,
+        &Reach::Unconfined,
+    )
+    .unwrap_err();
+    let (id, restore) = later.lock().unwrap().take().unwrap();
+    databases::lock_database(&world.session, id, &world.machine, None).ok();
+    let told = world.events.payloads("session:closed").iter().any(|p| p["sessionId"] == json!(id));
+    answer.send(()).unwrap();
+    restore.join().unwrap().unwrap_err();
+
+    assert!(told, "the lock sent the later restore's page to the chooser at once");
 }
 
 // --- Failures, skips and progress -------------------------------------------

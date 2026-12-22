@@ -17,7 +17,7 @@ pub mod ops {
 
     use crate::commands::CommandError;
     use crate::commands::databases::ops as databases_ops;
-    use crate::commands::databases::ops::{refresh_saved, status};
+    use crate::commands::databases::ops::{is_saved, refresh_saved, status};
     use crate::db::{self, OpenError, cipher, raw_file::RawFile};
     use crate::models::database::{
         BackupCheck, BackupList, BackupsDeleted, CheckedBackup, CloseReason, DatabaseStatus,
@@ -28,7 +28,7 @@ pub mod ops {
     use crate::services::disk_space;
     use crate::services::file_swap;
     use crate::services::link;
-    use crate::services::machine_settings::MachineSettings;
+    use crate::services::machine_settings::{self, MachineSettings};
     use crate::services::passphrase::{Passphrase, new_passphrase_problem};
     use crate::services::passphrase_dialog::{
         self, Asked, Field, PassphraseDialog, Request, Retry, Shape, Step,
@@ -617,12 +617,20 @@ pub mod ops {
             remove_copy(&new);
             return Err(stopped());
         }
+        operation.set_replacing(true);
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::reach(
+            crate::db::upgrade::testing::Point::BeforeReplace,
+            &path,
+            Some(&open.conn),
+        )?;
         let database_id = open.database_id.clone();
         let ended_session = open.session_id;
         // Its file is about to be replaced, so nothing more is written to it.
         drop(slot.take());
         session.clear_opened_documents();
         if let Err(err) = file_swap::replace(&path) {
+            operation.set_replacing(false);
             // The original is unchanged, but closed, and the backend never
             // holds its passphrase (003 FR-007): the user opens it again.
             session.forget_open();
@@ -637,6 +645,9 @@ pub mod ops {
             );
             return Err(err);
         }
+        // Recorded now, since a lock may keep the database from being reopened
+        // and so closed; a reopen clears it (003 FR-040).
+        machine.set_left_modified(&path, machine_settings::modified_at(&path));
         backups::rotate(
             machine,
             &path,
@@ -645,14 +656,49 @@ pub mod ops {
             settings.keep,
             Some(backup),
         );
+        // A saved passphrase now opens it only if it is the backup's, so it is
+        // refreshed, before the database is reopened (003 FR-018). Meanwhile
+        // the ended session and the operation are let go of, and a lock sends
+        // the page to the chooser at once.
+        let mut operation = Some(operation);
+        if is_saved(machine, &path, &database_id) {
+            session.step_away(
+                ended_session,
+                &path,
+                &database_id,
+                restored.made_at.clone(),
+                locks,
+                machine.lock_settings(),
+            );
+            operation = None;
+            drop(slot);
+            session.leave_if_due();
+            refresh_saved(machine, &path, &database_id, passphrase);
+            // Taken before stepping back, so a lock from here on finds either
+            // the page away or the database once it is back.
+            slot = session.hold_for_close();
+            let left = session.step_back(ended_session);
+            // Not reopened after a lock, or when the session ended otherwise
+            // meanwhile (a shutdown, another database opened), or the app is
+            // quitting: with nothing open, the quit didn't wait for this.
+            if left.is_some()
+                || session.current_id() != ended_session
+                || session.operations().is_exiting()
+            {
+                if left.is_none() {
+                    session.keep_restored_passphrase_note(&database_id, restored.made_at);
+                }
+                return Err(
+                    left.map_or_else(CommandError::database_closed, lifecycle::locked_meanwhile)
+                );
+            }
+        }
         let conn =
             db::open_database(&path, passphrase, &machine.identity(), false)?.into_ready()?;
         let mut reopened = lifecycle::prepare(machine, conn, &path)?;
         reopened.notes.restored_with_passphrase_of = restored.made_at;
         reopened.notes.upgraded =
             restored.upgraded.then(|| upgraded_note(backup, at_backup_location));
-        // A saved passphrase now opens it only if it is the backup's.
-        refresh_saved(machine, &path, &reopened.database_id, passphrase);
         let status = status(&reopened, machine, reach);
         session.reinstalled(&reopened);
         let reopened_session = reopened.session_id;
@@ -817,13 +863,15 @@ pub mod ops {
                 return Err(err);
             }
         };
+        // Before the restored database is opened (003 FR-018). `expected_id` is
+        // the backup's, so the database's.
+        refresh_saved(machine, path, &expected_id, passphrase);
         let conn = db::open_database(path, passphrase, &machine.identity(), false)?.into_ready()?;
         let mut reopened = lifecycle::prepare(machine, conn, path)?;
         reopened.notes.restored_with_passphrase_of = restored.made_at;
         reopened.notes.upgraded = restored.upgraded.then(|| upgraded_note(backup, true));
         reopened.notes.damaged_file_kept_at =
             set_aside.then(|| kept.to_string_lossy().into_owned());
-        refresh_saved(machine, path, &reopened.database_id, passphrase);
         let reopened_session = reopened.session_id;
         session.install(reopened);
         drop(operation);

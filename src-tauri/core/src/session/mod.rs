@@ -20,7 +20,7 @@ use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use jiff::{SignedDuration, Timestamp};
 use rusqlite::{Connection, InterruptHandle};
@@ -282,8 +282,8 @@ impl std::ops::Deref for Session {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct AwaitingGeneration(u64);
 
-/// How many "Lock now"s, screen locks and sleeps have come in this run, read
-/// as an open, create, restore or upgrade begins: what it installs is locked if
+/// How many "Lock now"s, screen locks, sleeps and idle locks have come in this
+/// run, read as an open, create, restore or upgrade begins: what it installs is locked if
 /// one of them came meanwhile (code scanning alerts
 /// plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open and
 /// plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open).
@@ -292,13 +292,41 @@ pub struct LockGeneration {
     user: u64,
     screen: u64,
     sleep: u64,
+    idle: u64,
+}
+
+/// The session a restore let go of while it asks the keyring (003 FR-018): no
+/// database is open, and the page still shows the ended one.
+struct SteppedAway {
+    id: SessionId,
+    path: PathBuf,
+    database_id: String,
+    /// When the backup restored from was made.
+    made_at: Option<String>,
+    /// The locks that had come when the restore began.
+    since: LockGeneration,
+    /// This computer's lock settings.
+    settings: LockSettings,
+    /// The lock that sent the page to the chooser, if one has.
+    left: Option<CloseReason>,
+}
+
+/// What [`Session::wait_stepped_back`] came to.
+pub(crate) enum SteppedBack {
+    /// No restore had stepped away.
+    NoneAway,
+    /// Every restore has stepped back, or the time is up.
+    Done,
+    /// Another database is the session's.
+    Another(SessionId),
 }
 
 /// What a [`Session`] holds.
 pub struct SessionInner {
     open: Mutex<Option<OpenDatabase>>,
     /// The open database's [`SessionId`], or 0 (`SessionId::NONE`) with
-    /// nothing open: set by `install`, cleared by `take` and `forget_open`.
+    /// nothing open: set by `install`, cleared by `forget_open` and
+    /// `forget_open_if`, which `take` calls.
     /// Read without the mutex, by work running outside it (008 research.md
     /// §1, §11); the accessors still compare under the mutex.
     current: AtomicU64,
@@ -386,6 +414,11 @@ pub struct SessionInner {
     /// were dismissed, by the database's id: put back at its next open in
     /// this run (#240). Only memory, and never a passphrase.
     kept_restore_notes: Mutex<HashMap<String, DatabaseNotes>>,
+    /// One per restore from its [`Session::step_away`] to its
+    /// [`Session::step_back`], the newest last.
+    stepped_away: Mutex<Vec<SteppedAway>>,
+    /// Signaled when `stepped_away` is emptied.
+    stepped_back: Condvar,
 }
 
 /// A checked backup and its passphrase, waiting for the restore's
@@ -523,6 +556,8 @@ impl Session {
             open_elsewhere: Mutex::new(None),
             grants: Mutex::default(),
             kept_restore_notes: Mutex::new(HashMap::new()),
+            stepped_away: Mutex::new(Vec::new()),
+            stepped_back: Condvar::new(),
         }))
     }
 
@@ -962,7 +997,7 @@ impl SessionInner {
 
     /// The path of the database last made the open one, if it is still
     /// open as far as the session knows.
-    pub(crate) fn open_path(&self) -> Option<PathBuf> {
+    pub fn open_path(&self) -> Option<PathBuf> {
         self.open_path.lock().expect("session mutex poisoned").clone()
     }
 
@@ -1202,9 +1237,9 @@ impl SessionInner {
             open.notes.restored_with_passphrase_of = kept.restored_with_passphrase_of;
             open.notes.damaged_file_kept_at = kept.damaged_file_kept_at;
         }
+        let mut slot = self.lock();
         self.idle.start(open.lock_settings.clone(), self.clock.now().timestamp());
         *self.open_path.lock().expect("session mutex poisoned") = Some(open.path.clone());
-        let mut slot = self.lock();
         self.current.store(open.session_id.get(), Ordering::SeqCst);
         *slot = Some(open);
     }
@@ -1220,10 +1255,16 @@ impl SessionInner {
             if slot.as_ref().is_none_or(|open| open.session_id != id) {
                 return None;
             }
-            self.current.store(0, Ordering::SeqCst);
             slot.take()
         };
-        self.forget_open();
+        #[cfg(feature = "upgrade-test-steps")]
+        if let Some(open) = &taken {
+            crate::db::upgrade::testing::session_clear(
+                &open.path,
+                crate::db::upgrade::testing::Clearing::Take,
+            );
+        }
+        self.forget_open_if(id);
         taken
     }
 
@@ -1257,8 +1298,27 @@ impl SessionInner {
     /// Nothing is open any more, however it closed: the idle clock stops,
     /// and the dialogs asked for the open database go with it, as does a
     /// backup checked to restore over it (only one is ever open).
+    ///
+    /// For a caller that holds the slot itself, so nothing can be installed
+    /// meanwhile; any other uses [`Self::forget_open_if`].
     pub(crate) fn forget_open(&self) {
         self.current.store(0, Ordering::SeqCst);
+        self.clear_open_state();
+    }
+
+    /// [`Self::forget_open`] for the session `id` only: with the slot held,
+    /// the state is cleared when `id` is still the current session, so a
+    /// database installed since keeps its own. Whether it was cleared.
+    pub(crate) fn forget_open_if(&self, id: SessionId) -> bool {
+        let _slot = self.lock();
+        if self.current.compare_exchange(id.get(), 0, Ordering::SeqCst, Ordering::SeqCst).is_err() {
+            return false;
+        }
+        self.clear_open_state();
+        true
+    }
+
+    fn clear_open_state(&self) {
         self.idle.stop();
         *self.open_path.lock().expect("session mutex poisoned") = None;
         self.prompts.dismiss_bound();
@@ -1434,8 +1494,8 @@ impl SessionInner {
         *self.locks_seen.lock().expect("session mutex poisoned")
     }
 
-    /// A "Lock now", screen lock or sleep came, whether or not anything is
-    /// open. Raised before the lock looks for an open database, so one that
+    /// A "Lock now", screen lock, sleep or idle lock came, whether or not
+    /// anything is open. Raised before the lock looks for an open database, so one that
     /// finds nothing yet is still seen by the open that installs it.
     pub(crate) fn note_lock(&self, reason: CloseReason) {
         let mut seen = self.locks_seen.lock().expect("session mutex poisoned");
@@ -1443,27 +1503,189 @@ impl SessionInner {
             CloseReason::LockedByUser => seen.user += 1,
             CloseReason::ScreenLocked => seen.screen += 1,
             CloseReason::Sleep => seen.sleep += 1,
+            CloseReason::Idle => seen.idle += 1,
             _ => {}
         }
+        drop(seen);
+        self.leave_if_due();
+    }
+
+    /// A restore that has closed the session `id` of the database at `path`,
+    /// and is about to ask the keyring: until [`step_back`](Self::step_back), a
+    /// lock sends the page to the chooser at once, one that came since `since`
+    /// included (003 FR-033, FR-037, FR-038). The caller calls
+    /// [`leave_if_due`](Self::leave_if_due) once it has let go of the session
+    /// slot, which sends the page to the chooser for a lock already noted, so a
+    /// lock noted before or during the keyring save reaches the page at once.
+    pub(crate) fn step_away(
+        &self,
+        id: SessionId,
+        path: &Path,
+        database_id: &str,
+        made_at: Option<String>,
+        since: LockGeneration,
+        settings: LockSettings,
+    ) {
+        let away = SteppedAway {
+            id,
+            path: path.to_owned(),
+            database_id: database_id.to_owned(),
+            made_at,
+            since,
+            settings,
+            left: None,
+        };
+        self.stepped_away.lock().expect("session mutex poisoned").push(away);
+    }
+
+    /// Ends the [`step_away`](Self::step_away) of the session `id`: the lock
+    /// that sent the page to the chooser, if one did.
+    pub(crate) fn step_back(&self, id: SessionId) -> Option<CloseReason> {
+        let mut away = self.stepped_away.lock().expect("session mutex poisoned");
+        let ours = away.iter().position(|away| away.id == id);
+        let left = ours.and_then(|at| away.remove(at).left);
+        self.stepped_back.notify_all();
+        left
+    }
+
+    /// Waits, for at most `timeout`, for every restore that stepped away to
+    /// step back: a quit or a shutdown waits for the keyring's answer, as it
+    /// did when the restore held the session across it. Stops waiting while
+    /// another database than `tried` is the session's: the caller closes that
+    /// one first and waits again.
+    pub(crate) fn wait_stepped_back(&self, timeout: Duration, tried: SessionId) -> SteppedBack {
+        let deadline = Instant::now() + timeout;
+        let mut away = self.stepped_away.lock().expect("session mutex poisoned");
+        if away.is_empty() {
+            return SteppedBack::NoneAway;
+        }
+        while !away.is_empty() {
+            // Read without the slot, which the restore takes before this mutex.
+            let current = self.current_id();
+            if current != SessionId::NONE
+                && current != tried
+                && away.iter().all(|away| away.id != current)
+            {
+                return SteppedBack::Another(current);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            if left.is_zero() {
+                break;
+            }
+            // In slices: an open doesn't signal `stepped_back`.
+            away = self
+                .stepped_back
+                .wait_timeout(away, left.min(Duration::from_millis(50)))
+                .expect("session mutex poisoned")
+                .0;
+        }
+        SteppedBack::Done
+    }
+
+    /// Whether a restore has stepped away, its page is still up, and the
+    /// database it left is still the session's: another one opened since is
+    /// no part of it.
+    pub(crate) fn is_away(&self) -> bool {
+        let away = self.stepped_away.lock().expect("session mutex poisoned");
+        away.last().is_some_and(|away| away.left.is_none() && self.current_id() == away.id)
+    }
+
+    pub(crate) fn leave_if_due(&self) {
+        let (since, on_screen_lock) =
+            match self.stepped_away.lock().expect("session mutex poisoned").last() {
+                Some(away) if away.left.is_none() => (away.since, away.settings.on_screen_lock),
+                _ => return,
+            };
+        if let Some(reason) = self.lock_due_since(since, on_screen_lock) {
+            self.leave(reason);
+        }
+    }
+
+    /// Sends the page of a restore that stepped away to the chooser, for a lock
+    /// of `reason`, as a close would.
+    fn leave(&self, reason: CloseReason) {
+        let (id, path, database_id, made_at, idle_minutes) = {
+            let mut away = self.stepped_away.lock().expect("session mutex poisoned");
+            let Some(away) = away.last_mut().filter(|away| away.left.is_none()) else {
+                return;
+            };
+            // Only the session the restore stepped away from: a shutdown has
+            // ended it, or another database is open now, and neither is left.
+            if self.current_id() != away.id {
+                return;
+            }
+            away.left = Some(reason);
+            (
+                away.id,
+                away.path.clone(),
+                away.database_id.clone(),
+                away.made_at.clone(),
+                away.settings.idle_minutes,
+            )
+        };
+        // Before the page hears of it, so an open from the chooser finds it.
+        self.keep_restored_passphrase_note(&database_id, made_at);
+        // A sleep that came while the restore copied has said so itself.
+        if self.closing().immediate.is_some() {
+            return;
+        }
+        #[cfg(feature = "upgrade-test-steps")]
+        crate::db::upgrade::testing::session_clear(
+            &path,
+            crate::db::upgrade::testing::Clearing::Leave,
+        );
+        if !self.forget_open_if(id) {
+            return;
+        }
+        self.set_last_closed(&path);
+        let path = path.to_string_lossy().into_owned();
+        self.events().notice(ChooserNotice::Closed {
+            reason,
+            database_path: path.clone(),
+            idle_minutes: (reason == CloseReason::Idle).then_some(idle_minutes),
+        });
+        self.events().emit(
+            "session:closed",
+            serde_json::json!({ "reason": reason, "databasePath": path, "sessionId": id }),
+        );
+    }
+
+    /// Keeps, for the next open of the database `database_id`, that a restore
+    /// left it with the passphrase of the backup made at `made_at`, when the
+    /// restore didn't reopen it (003 FR-028, #240).
+    pub(crate) fn keep_restored_passphrase_note(&self, database_id: &str, made_at: Option<String>) {
+        self.kept_restore_notes
+            .lock()
+            .expect("session mutex poisoned")
+            .entry(database_id.to_owned())
+            .or_default()
+            .restored_with_passphrase_of = made_at;
     }
 
     /// The lock that the database just installed is due, if one came since
     /// `since` that would have locked it, had it been open then: any "Lock
-    /// now", a screen lock with "lock when the screen locks" on, a sleep (003
-    /// FR-033, FR-037, FR-038; 043 FR-008). Read after the install, so a screen lock or
+    /// now", a screen lock with "lock when the screen locks" on
+    /// (`on_screen_lock`), a sleep, an idle lock (003 FR-033, FR-034, FR-037,
+    /// FR-038; 043 FR-008).
+    /// Read after the install, so a screen lock or
     /// sleep noted after this read finds the database and locks it itself; a
     /// "Lock now" noted then is for the session it names, which a restore
     /// may have ended, and is not caught (code scanning alert
     /// plaintext-lifetime/cwe-367/src-tauri/src/commands/backups.rs#ops.restore_open).
-    pub(crate) fn lock_due_since(&self, since: LockGeneration) -> Option<CloseReason> {
+    pub(crate) fn lock_due_since(
+        &self,
+        since: LockGeneration,
+        on_screen_lock: bool,
+    ) -> Option<CloseReason> {
         let seen = self.lock_generation();
-        let settings = self.idle.settings()?;
         if seen.user != since.user {
             Some(CloseReason::LockedByUser)
-        } else if seen.screen != since.screen && settings.on_screen_lock {
+        } else if seen.screen != since.screen && on_screen_lock {
             Some(CloseReason::ScreenLocked)
         } else if seen.sleep != since.sleep {
             Some(CloseReason::Sleep)
+        } else if seen.idle != since.idle {
+            Some(CloseReason::Idle)
         } else {
             None
         }

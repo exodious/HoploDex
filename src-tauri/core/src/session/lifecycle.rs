@@ -28,8 +28,8 @@ use crate::services::suggestions;
 use crate::session::fingerprint::{FileFingerprint, FingerprintCheck};
 use crate::session::operations::StoppedOperation;
 use crate::session::{
-    ImmediateClose, LockGeneration, OpenDatabase, Session, SessionId, SessionInner, pending,
-    rebuild, upgrade,
+    ImmediateClose, LockGeneration, OpenDatabase, Session, SessionId, SessionInner, SteppedBack,
+    pending, rebuild, upgrade,
 };
 
 /// How long a sleep or shutdown waits for a close already under way, or
@@ -88,9 +88,9 @@ pub fn open(
     open_then(session, machine, path, passphrase, take_over, |_| {})
 }
 
-/// [`open`], calling `on_opened` with the database's id once it is installed,
-/// before a lock that came meanwhile is honored: what the passphrase opened
-/// is saved for even when it locks at once (003 FR-018).
+/// [`open`], calling `on_opened` with the database's id once it is installed
+/// and a lock that came meanwhile is honored: what the passphrase opened is
+/// saved for even when it locks at once (003 FR-018).
 pub fn open_then(
     session: &Session,
     machine: &MachineSettings,
@@ -104,7 +104,7 @@ pub fn open_then(
     // derived: a sleep, screen lock or shutdown during the derivation raises
     // it, and the database is not put in the slot (009 research.md §4).
     let generation = session.drop_awaiting_upgrade();
-    // Likewise a "Lock now", screen lock or sleep, which the database is
+    // Likewise any lock, the idle lock included, which the database is
     // locked for once installed (code scanning alert
     // plaintext-lifetime/cwe-362/src-tauri/src/session/lifecycle.rs#lifecycle.open).
     let locks = session.lock_generation();
@@ -124,8 +124,11 @@ pub fn open_then(
             let id = open.session_id;
             let database_id = open.database_id.clone();
             session.install(open);
+            // Checked again afterwards, so a lock that comes during
+            // `on_opened` gets the same answer.
+            let locked = honor_locks(session, machine, locks, id);
             on_opened(&database_id);
-            honor_locks(session, machine, locks, id)?;
+            locked.and_then(|()| honor_locks(session, machine, locks, id))?;
             // A comparison copy a stopped process left is deleted (042 FR-025);
             // what other copies wrote is read in the background (042 FR-004).
             if let Some(dir) = path.parent() {
@@ -164,23 +167,32 @@ pub fn open_then(
 /// as the session `installed`, if a lock came since `since` that would have
 /// locked it had it been open then ([`Session::lock_due_since`]), as that lock
 /// would have: a sleep as an immediate close, any other as a normal one. This
-/// computer's lock settings decide (043 FR-008). A database no longer open when this returns ends the command with
-/// `DATABASE_CLOSED`, so the page never shows a session that is gone; the
-/// chooser has the lock's notice. Called with no operation of the caller's
-/// running, which an immediate close would stop and wait for.
+/// computer's lock settings decide (043 FR-008). Only `installed` is closed:
+/// another database open by now is left alone (003 FR-033). A database no
+/// longer open when this returns ends the command with `DATABASE_CLOSED`, so
+/// the page never shows a session that is gone; the chooser has the lock's
+/// notice. Called with no operation of the caller's running, which an
+/// immediate close would stop and wait for.
 pub(crate) fn honor_locks(
     session: &Session,
     machine: &MachineSettings,
     since: LockGeneration,
     installed: SessionId,
 ) -> Result<(), CommandError> {
-    if let Some(reason) = session.lock_due_since(since) {
+    let on_screen_lock = machine.lock_settings().on_screen_lock;
+    if let Some(reason) = session.lock_due_since(since, on_screen_lock) {
         log::debug!("a lock came while the database was opened: {reason:?}");
-        if reason == CloseReason::Sleep {
-            close_immediate(session, machine, reason);
-        } else {
-            // Refused only when the lock itself found the database and closed it.
-            lock_with_staged(session, machine, reason).ok();
+        // With nothing open, a close still under way is waited for.
+        let current = session.current_id();
+        if current == SessionId::NONE {
+            session.wait_closed(IMMEDIATE_WAIT);
+        } else if current == installed {
+            if reason == CloseReason::Sleep {
+                close_immediate(session, machine, reason);
+            } else {
+                // Refused only when the lock itself found the database and closed it.
+                lock_with_staged(session, machine, reason).ok();
+            }
         }
         return Err(locked_meanwhile(reason));
     }
@@ -195,8 +207,9 @@ pub(crate) fn honor_locks(
 }
 
 /// The refusal of an open, create or restore whose database was locked as
-/// soon as it was installed ([`honor_locks`]).
-fn locked_meanwhile(reason: CloseReason) -> CommandError {
+/// soon as it was installed ([`honor_locks`]), and of a restore that a lock
+/// left before it reopened the database.
+pub(crate) fn locked_meanwhile(reason: CloseReason) -> CommandError {
     let why = match reason {
         CloseReason::Sleep => "the computer went to sleep",
         CloseReason::ScreenLocked => "the screen locked",
@@ -215,24 +228,50 @@ pub fn quit(session: &Session, machine: &MachineSettings) {
     session.operations().set_exiting();
     // Before anything that waits for what holds the session (037 FR-013).
     session.operations().stop_with_session();
-    let closing_under_way = {
-        let mut closing = session.closing();
-        closing.quitting = closing.normal.is_some();
-        closing.quitting
-    };
-    if closing_under_way {
-        // A rebuild stops, removing its copy (#417), and the close finishes.
-        session.operations().stop_kind(OperationKind::Rebuild);
-        session.wait_closed(IMMEDIATE_WAIT);
-    } else if session.is_open() {
-        // It can only fail when nothing is open any more.
-        close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
-    }
+    close_around_restores(session, || {
+        let closing_under_way = {
+            let mut closing = session.closing();
+            closing.quitting = closing.normal.is_some();
+            closing.quitting
+        };
+        if closing_under_way {
+            // A rebuild stops, removing its copy (#417), and the close finishes.
+            session.operations().stop_kind(OperationKind::Rebuild);
+            session.wait_closed(IMMEDIATE_WAIT);
+        } else if session.is_open() {
+            // It can only fail when nothing is open any more.
+            close_normal(session, session.current_id(), machine, CloseReason::Quit).ok();
+        }
+    });
     // A closed restore source's copy may still be being securely deleted on
     // its own thread, from an eviction or a lock; the exit that follows must
     // not cut it short (031 FR-029).
     session.wait_restore_drops(IMMEDIATE_WAIT);
     wait_export_removed(session);
+}
+
+/// Runs a quit's or a shutdown's `close` once no restore is asking the keyring
+/// with the session let go of, closing any other database open by then before
+/// it waits. Each further round needs a newly opened database, or a restore
+/// that stepped away during the first `close`, so it always ends.
+fn close_around_restores(session: &Session, close: impl Fn()) {
+    let mut tried = SessionId::NONE;
+    let mut first = true;
+    loop {
+        let waited = session.wait_stepped_back(IMMEDIATE_WAIT, tried);
+        close();
+        match waited {
+            SteppedBack::Another(id) => tried = id,
+            SteppedBack::NoneAway
+                if first
+                    && !matches!(
+                        session.wait_stepped_back(Duration::ZERO, tried),
+                        SteppedBack::NoneAway
+                    ) => {}
+            _ => break,
+        }
+        first = false;
+    }
 }
 
 /// The exit that follows must not cut short the removal of a part-made export,
@@ -744,8 +783,11 @@ fn complete_immediate(session: &Session, machine: &MachineSettings) {
         }
         immediate.completing = true;
     }
-    let open = session.hold_for_close().take();
-    session.forget_open();
+    let (open, ended) = {
+        let mut slot = session.hold_for_close();
+        (slot.take(), session.current_id())
+    };
+    session.forget_open_if(ended);
     if let Some(open) = open {
         // A sleep or shutdown: a lock, as far as the restore's notes go (#240).
         session.keep_restore_notes(&open);
@@ -814,8 +856,8 @@ fn report_stopped(session: &Session) -> bool {
         log::warn!("the stopped {} is still unwinding", stopped.kind().as_str());
     }
     // A stopped exchange is waited for but not reported: its changes stay
-    // waiting.
-    if stopped.kind() != OperationKind::Exchange {
+    // waiting. Nor is a restore that replaced the file anyway.
+    if stopped.kind() != OperationKind::Exchange && !stopped.is_replacing() {
         session.events().notice(stopped_notice(&path, &stopped));
     }
     true
@@ -930,7 +972,7 @@ pub fn will_shut_down(session: &Session, machine: &MachineSettings) {
     session.drop_backup_check();
     session.close_restore_sources("closed");
     session.operations().set_exiting();
-    close_immediate(session, machine, CloseReason::Shutdown);
+    close_around_restores(session, || close_immediate(session, machine, CloseReason::Shutdown));
     wait_export_removed(session);
 }
 
@@ -959,6 +1001,12 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
         session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
+    }
+    // Which sends the page of a restore that stepped away to the chooser.
+    let away = session.is_away();
+    session.note_lock(CloseReason::Idle);
+    if away {
+        return true;
     }
     lock_with_staged(session, machine, CloseReason::Idle).is_ok()
 }
@@ -1119,7 +1167,7 @@ pub(crate) fn close_taken_over(session: &SessionInner, mut open: OpenDatabase) {
         }),
     );
     session.set_last_closed(&open.path);
-    session.forget_open();
+    session.forget_open_if(open.session_id);
     drop(open);
     session.clear_opened_documents();
 }

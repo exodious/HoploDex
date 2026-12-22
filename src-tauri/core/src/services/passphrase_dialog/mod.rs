@@ -241,7 +241,8 @@ impl Drop for Registration<'_> {
 /// Shows `request` and hands each answer to `step`, until a step is done
 /// or the user cancels. `bound` is the open database the dialog is for (a
 /// change, saving the passphrase), whose close takes it down. The idle lock
-/// waits while it is up, as for a file chooser (007 research.md §16). Blocks,
+/// waits while it is up, as for a file chooser (007 research.md §16), except
+/// while the keyring is asked to save after an open (003 FR-033). Blocks,
 /// so never on an async thread or the main thread.
 pub fn ask(
     session: &Session,

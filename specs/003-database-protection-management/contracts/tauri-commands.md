@@ -259,6 +259,8 @@ _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `
 
   _Amended 2026-11-23 (code scanning alerts 98, 99): a "Lock now", a screen lock or a sleep that comes while it is opened still locks it once it is open, by its own lock settings, as it would have had it been open then (FR-033, FR-037, FR-038): the command fails with `DATABASE_CLOSED` ("The database opened, and HoploDex locked it at once because …"), and the chooser has the lock's `closed` notice. The passphrase that opened it is still saved or refreshed first, as on success (FR-018)._
 
+  _Amended 2026-12-21: it is still saved or refreshed, as on success, but after the database is locked, not before. A lock that comes while it is saved gets the same answer. The idle lock counts as one of these locks, and its time runs while the keyring is asked after an open._
+
   _Amended 2026-11-23 (code scanning alert database-files/cwe-770/src-tauri/src/commands/firearms.rs#ops.list_firearms): a database with a name in `firearm_types`, `action_types`, `registration_classes` or `accessory_kinds`, or a `generic_thumbnail_key` in `firearm_types` or `accessory_kinds`, longer than 200 characters or 800 bytes, which no HoploDex writes, is `DATABASE_DAMAGED`, before anything is written; so are a copy (restore, passphrase change) and a backup with one._
 
   _Amended 2026-11-24: the lookup-length check is gone, and the schema is compared by each object's type, name and table, not its SQL text. Only a database HoploDex didn't write holds such a value, which [docs/attack-surface.md](../../../docs/attack-surface.md)'s threat model puts out of scope, so such a database now opens._
@@ -426,6 +428,8 @@ sleep stops it (FR-037).
 
   _Amended 2026-11-26 ([#240](https://github.com/exodious/HoploDex/issues/240)): when a lock (Lock now, the idle lock, a screen lock, a sleep or a shutdown) closes the restored database before `notes.restoredWithPassphraseOf` and `notes.damagedFileKeptAt` are dismissed, the backend keeps them in memory by the database's id and puts them back in that database's `DatabaseStatus` at its next open in this run, so they are still shown once. `notes.upgraded` is not kept._
 
+  _Amended 2026-12-21: the saved passphrase is refreshed before the restored database is reopened, not after. Over the open database, when there is a saved passphrase to refresh, a "Lock now", the idle lock, a screen lock (with "lock when the screen locks" on) or a sleep that came during the restore, or comes while the passphrase is refreshed, ends the session at once (`session:closed` and the chooser's `closed` notice). The restored database is then not reopened: the command fails with `DATABASE_CLOSED` ("The database opened, and HoploDex locked it at once because …"), and `notes.restoredWithPassphraseOf` is kept for the next open. It isn't reopened either when the session ended otherwise meanwhile._
+
   _Amended 2026-11-04: **Input**: `{ checkId: number; databasePath?: string; upgrade?: boolean }`, with no passphrase. `checkId` is what `check_backup` returned once the passphrase typed in the native dialog opened the backup; the backend kept that passphrase, wiped when dropped, and the restore uses it, once. A check that is gone (dropped at Cancel by the new unscoped `drop_backup_check { checkId }`, a screen lock, a sleep, a shutdown or a close) or was for another target is `OPERATION_STOPPED`, with nothing changed._
 
   _Amended 2026-11-23 (code scanning alerts 98, 99): a "Lock now", a screen lock or a sleep that comes while the restored database is opened still locks it once it is open, by its own lock settings, as it would have had it been open then (FR-033, FR-037, FR-038), or, for a restore over the open database, by the settings of the database it replaced too: the command fails with `DATABASE_CLOSED` ("The database opened, and HoploDex locked it at once because …"), and the chooser has the lock's `closed` notice. A restore over the open database also emits `session:closed` with `reason: "closed"` for the session it ended._
@@ -461,6 +465,8 @@ sleep stops it (FR-037).
 _Amended by [spec 008](../../008-hardening-batch/contracts/tauri-commands.md): `session:closing` and `session:closed` carry `sessionId`, and `import_collection:progress` carries `phase`._
 
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also sent at every wake, so a sleep HoploDex was not told of clears the fields too._
+
+_Amended 2026-12-21: a restore that has reached the point of replacing the file isn't stopped by a sleep, so it has no `operationStopped` notice; the lock's `closed` notice still comes. `session:closed`, emitted first, may still name it in `stoppedOperation`, which the page doesn't show._
 
 _Amended 2026-12-20: `system:clear-passphrase-fields` is also emitted when an unanswered upgrade question is dismissed after the idle time (009 FR-010)._
 
