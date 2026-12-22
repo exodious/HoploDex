@@ -44,6 +44,7 @@ import {
   LOCATION_MARKER,
   VIDEO_MARKER,
   pngPhoto,
+  turnedPng,
   withVideo,
 } from "../support/photoFixtures";
 import { chooseRowAction, closeViewer, openDocument } from "../support/documentPreview";
@@ -528,6 +529,57 @@ describe("001 US4 - Attach Photos and Documents (was us4-photos-documents)", () 
     await pressEscape();
     await $('[role="dialog"]').waitForExist({ reverse: true });
     // Back at the chooser, as the journeys above left the app.
+    await switchDatabase();
+  });
+
+  // Issue #449: a PNG's rotation tag, which not every web view reads.
+  it("shows a PNG with a rotation tag the right way up (001 US4-1)", async () => {
+    if (await $("button=Open…").isExisting()) await unlock(E2E_PASSPHRASE);
+    await goTo("Collection");
+    await addFirearm({
+      make: "InsE2ETurned",
+      model: "449",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "TURNED-1",
+    });
+    // Stored 40 x 20 with red on the left; upright it is 20 x 40, red on top.
+    await attachFile('input[aria-label="Add photos"]', {
+      name: "turned.png",
+      type: "image/png",
+      base64: turnedPng(40, 20, 6).toString("base64"),
+    });
+
+    const upright = async (selector: string) => {
+      let drawn: unknown;
+      await browser.waitUntil(
+        async () => {
+          drawn = await browser.execute((wanted: string) => {
+            const img = document.querySelector<HTMLImageElement>(wanted);
+            if (!img?.complete || !img.src.startsWith("blob:") || !img.naturalWidth) return null;
+            const canvas = document.createElement("canvas");
+            [canvas.width, canvas.height] = [img.naturalWidth, img.naturalHeight];
+            const context = canvas.getContext("2d")!;
+            context.drawImage(img, 0, 0);
+            const at = (y: number) => [...context.getImageData(1, y, 1, 1).data.slice(0, 3)];
+            return {
+              size: [img.naturalWidth, img.naturalHeight],
+              top: at(1),
+              bottom: at(img.naturalHeight - 2),
+            };
+          }, selector);
+          return drawn != null;
+        },
+        { timeoutMsg: `${selector} never drew the full photo` },
+      );
+      expect(drawn).toEqual({ size: [20, 40], top: [255, 0, 0], bottom: [0, 0, 255] });
+    };
+
+    await upright(".hd-plate__figure img.hd-plate__photo");
+    await clickEl('button[aria-label="View turned.png"]');
+    await upright('[role="dialog"] img.hd-viewer__image');
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true });
     await switchDatabase();
   });
 });

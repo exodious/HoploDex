@@ -121,6 +121,7 @@ mod photo_drop_lock_test;
 mod photo_rewrite_test;
 mod photo_storage_test;
 mod photo_test;
+mod photo_view_queue_test;
 mod physical_details_test;
 mod policy_deletion_test;
 mod policy_search_test;

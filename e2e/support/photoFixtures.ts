@@ -79,3 +79,29 @@ export function withVideo(photo: Buffer): Buffer {
     Buffer.from(VIDEO_MARKER.repeat(64), "latin1"),
   ]);
 }
+
+/** A `width` x `height` PNG, red on its left half and blue on its right, whose
+ * rotation tag is `orientation`: at 6, the right way up is turned a quarter
+ * clockwise, red on top. */
+export function turnedPng(width: number, height: number, orientation: number): Buffer {
+  const row = 1 + width * 3;
+  const pixels = Buffer.alloc(row * height);
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      pixels.set(x < width / 2 ? [255, 0, 0] : [0, 0, 255], y * row + 1 + x * 3);
+    }
+  }
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(width, 0);
+  header.writeUInt32BE(height, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const exif = Buffer.from("II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0\0\0\0\0\0\0\0\0", "latin1");
+  exif.writeUInt16LE(orientation, 18);
+  return Buffer.concat([
+    Buffer.from("\x89PNG\r\n\x1a\n", "latin1"),
+    chunk("IHDR", header),
+    chunk("eXIf", exif),
+    chunk("IDAT", zlib.deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
