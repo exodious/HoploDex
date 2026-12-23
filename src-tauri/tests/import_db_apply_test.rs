@@ -630,3 +630,47 @@ fn nothing_of_the_other_database_changes_whatever_is_done() {
         assert!(conn.execute("DELETE FROM firearms", []).is_err(), "the source stays read-only");
     });
 }
+
+// 041 FR-021, 032 FR-014: a pre-check that meets a rollback saves nothing: the
+// records after it must not be saved for real.
+#[test]
+fn a_check_that_meets_a_rollback_saves_nothing() {
+    let world = World::new();
+    let makes = ["First", "Second", "Third", "Fourth"];
+    let other = Other::make(&world, "Rolled", &other_passphrase(), |conn| {
+        for make in makes {
+            seed::firearm(conn, make, "Model", make);
+        }
+    });
+    let source = open_typed(&world, &other).source_id;
+    let choices: Vec<ImportChoice> = makes
+        .iter()
+        .map(|make| {
+            let kind = Kind::Firearm;
+            choice(kind, backup_id(&world, source, kind, make), How::New)
+        })
+        .collect();
+    world
+        .session
+        .write(world.id(), |conn| {
+            conn.execute_batch(
+                "CREATE TEMP TRIGGER probe AFTER INSERT ON firearms WHEN NEW.make = 'Second'
+                 BEGIN SELECT RAISE(ROLLBACK, 'probe'); END",
+            )
+            .unwrap();
+            Ok(())
+        })
+        .unwrap();
+    let before = count(&world, "firearms");
+
+    let checked = import_db::check_import(
+        &world.session,
+        world.id(),
+        source,
+        &choices,
+        &ImportAnswers::default(),
+    );
+
+    assert_eq!(count(&world, "firearms"), before, "a check saved records after the rollback");
+    checked.expect_err("the rollback is reported");
+}

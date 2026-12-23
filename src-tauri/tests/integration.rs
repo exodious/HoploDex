@@ -78,6 +78,7 @@ mod insurance_policy_test;
 mod insurance_status_test;
 mod keyring_test;
 mod last_saved_version_test;
+mod linked_copies_apply_lock_test;
 mod linked_copies_apply_test;
 mod linked_copies_compare_lock_test;
 mod linked_copies_deferred_test;
