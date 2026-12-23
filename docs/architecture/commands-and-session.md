@@ -324,9 +324,9 @@ for (settle, make a copy, take from another copy, answer, remove, give up, unlin
 comparison, which copies and checks the other file outside the session's lock.
 What applies another copy's changes
 (`link/apply.rs`'s `perform`, under every trial, cycle, settle and comparison) also asks between
-records, and stops where SQLite has rolled its transaction back (an interrupted or failed
-write), so that nothing of it is saved or marked applied and it is all taken again next time.
-The
+records whether a stop is wanted, and stops too where SQLite has rolled its transaction back
+(an interrupted or failed write), so that nothing of it is saved or marked applied and it is
+all taken again next time. The
 open-form flag is kept outside the session's mutex, so a form opened while a cycle or a
 settle reads the folder is known, and `link::apply_unless` asks again just before it commits,
 rolling back if one has opened, or if the folder's finished files changed since the changes
