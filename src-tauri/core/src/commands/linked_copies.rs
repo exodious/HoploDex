@@ -325,6 +325,8 @@ impl Drop for ScratchCopy {
 }
 
 fn delete_scratch(path: &Path) {
+    #[cfg(feature = "upgrade-test-steps")]
+    crate::db::upgrade::testing::scratch_delete(path);
     for suffix in ["-wal", "-shm", "-journal", ""] {
         let mut name = path.as_os_str().to_owned();
         name.push(suffix);

@@ -499,9 +499,13 @@ pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, Op
     // Before `integrity_check`: a file that isn't a HoploDex database, or is
     // a newer one's, is told so, not that it's damaged.
     check_schema(&conn, path)?;
+    #[cfg(feature = "upgrade-test-steps")]
+    let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingCopy, path, Some(&conn));
     let integrity: String = conn
         .query_row("PRAGMA integrity_check", [], |row| row.get(0))
         .map_err(OpenError::classify)?;
+    #[cfg(feature = "upgrade-test-steps")]
+    let _ = upgrade::testing::reach(upgrade::testing::Point::CopyChecked, path, Some(&conn));
     if integrity != "ok" {
         // Not its text: `integrity_check` reports rows and counts (013 FR-016).
         log::error!("the copy {} failed its checks", crate::logging::place(path));

@@ -69,6 +69,8 @@ impl Drop for TempCopy {
 }
 
 fn remove(path: &Path) {
+    #[cfg(feature = "upgrade-test-steps")]
+    crate::db::upgrade::testing::scratch_delete(path);
     if let Err(err) = secure_delete::secure_delete_file(path)
         && err.kind() != io::ErrorKind::NotFound
     {

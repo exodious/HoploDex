@@ -5,11 +5,16 @@
 
 use crate::linked_copies_support::Folder;
 use crate::preview_support::{self, TestPreview};
+use crate::restore_lock_test::{
+    FILL, LONG_STEPS, Lock, LockInside, collection_rows, damage_a_page, held_deletes, lock_now,
+    sleep,
+};
+use crate::restore_sources_test::fingerprint;
 use crate::support::{self, TestEvents, document_fixture, passphrase, test_session_at};
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -21,6 +26,7 @@ use hoplodex_lib::commands::linked_copies::{Cycle, MakeLinkedCopy, Why};
 use hoplodex_lib::commands::preview::ops as preview;
 use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::db;
+use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
 use hoplodex_lib::models::storage_location::StorageLocationInput;
 use hoplodex_lib::services::link::{self, Answer, Choice};
@@ -701,4 +707,135 @@ fn a_lock_after_the_check_stops_the_comparison_before_its_upgrade() {
     use link::testing::Step;
     let err = locked_after(Step::ComparisonChecked, Step::ComparisonUpgraded);
     assert_eq!(err.code, "LINK_CANCELED");
+}
+
+/// B's closed file with rows for a check to work through, A holding nothing.
+fn closed_copy_with_rows(a: &Desk, b: &Desk) {
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
+    b.session
+        .write(b.id(), |conn| conn.execute_batch(FILL).map_err(CommandError::from_db))
+        .unwrap();
+    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
+}
+
+/// Whether `conn` is a comparison's scratch copy.
+fn is_scratch(conn: &Connection) -> bool {
+    conn.path().is_some_and(|path| path.contains(".compare-"))
+}
+
+/// Compares with a lock landing at `point` in the scratch copy. Returns how
+/// often `end` was reached afterwards.
+fn lock_while_comparing(older: bool, point: Point, end: Point, lock: Lock) -> usize {
+    let (_folder, a, b) = comparing();
+    closed_copy_with_rows(&a, &b);
+    let before = collection_rows(&a.session);
+    let file = fingerprint(&b.path);
+    let inside = LockInside::new(&a.session, &a.machine, lock);
+    let reached = Arc::new(AtomicUsize::new(0));
+    let steps: &[_] = if older { LONG_STEPS } else { &[] };
+    let scope = testing::scope(a.dir.path())
+        .extra_steps(steps)
+        .at_point(point, {
+            let inside = inside.clone();
+            move |conn| {
+                if is_scratch(conn) {
+                    inside.land();
+                }
+            }
+        })
+        .at_point(end, {
+            let reached = Arc::clone(&reached);
+            move |conn| {
+                if is_scratch(conn) {
+                    reached.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        });
+
+    let compared = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase());
+    inside.finish();
+    drop(scope);
+
+    compared.expect_err("the comparison went on past the lock");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty(), "a scratch copy is left");
+    assert_eq!(fingerprint(&b.path), file, "the chosen file changed");
+    assert!(!a.session.is_open(), "the lock left the collection open");
+    lifecycle::open(&a.session, &a.machine, &a.path, &passphrase(), false).unwrap();
+    assert_eq!(collection_rows(&a.session), before, "the collection changed");
+    let err = linked::apply_other_copy(&a.session, &a.machine, a.id(), BTreeMap::new())
+        .expect_err("nothing is held");
+    assert_eq!(err.code, "LINK_COPY_UNREADABLE");
+    reached.load(Ordering::SeqCst)
+}
+
+// 003 FR-037, 042 FR-025 (code scanning alert 159): a lock stops the database
+// check of the other copy.
+#[test]
+fn a_lock_stops_the_check_of_a_comparison() {
+    let ran_on = lock_while_comparing(false, Point::CheckingCopy, Point::CopyChecked, lock_now);
+    assert_eq!(ran_on, 0, "the check ran to its end after the lock");
+}
+
+// 003 FR-037, 042 FR-025 (code scanning alert 159): a sleep stops the upgrade of
+// an older copy, which never commits.
+#[test]
+fn a_sleep_stops_the_upgrade_of_a_compared_copy() {
+    let ran_on = lock_while_comparing(true, Point::AfterStep(1), Point::BeforeCommit, sleep);
+    assert_eq!(ran_on, 0, "the upgrade went on to commit after the lock");
+}
+
+// 003 FR-037 (#455): the close doesn't wait for the scratch copy to be overwritten.
+#[test]
+fn a_lock_does_not_wait_for_a_comparisons_scratch_copy_to_be_overwritten() {
+    let (_folder, a, b) = comparing();
+    closed_copy_with_rows(&a, &b);
+    let inside = LockInside::new(&a.session, &a.machine, lock_now);
+    let (release, hold) = held_deletes();
+    let _scope = testing::scope(a.dir.path())
+        .at_point(Point::CheckingCopy, {
+            let inside = inside.clone();
+            move |conn| {
+                if is_scratch(conn) {
+                    inside.land();
+                }
+            }
+        })
+        .before_scratch_delete(hold);
+
+    std::thread::scope(|scope| {
+        // Owned here, so a failed assertion releases the delete.
+        let release = release;
+        let comparing =
+            scope.spawn(|| linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()));
+        inside.finish();
+
+        assert!(!a.session.is_open(), "the collection is still open");
+        assert!(
+            !a.session.operations().is_running(),
+            "the lock gave up waiting: the overwrite holds the stopped comparison"
+        );
+        assert!(!a.scratch().is_empty(), "the delete wasn't held");
+        drop(release);
+        comparing.join().unwrap().expect_err("the comparison went on past the lock");
+    });
+
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty(), "the scratch copy is left");
+}
+
+// 042 FR-022 (#455): damage in the other copy's data is still refused.
+#[test]
+fn a_copy_with_damaged_data_is_refused_for_comparison() {
+    let (_folder, a, b) = comparing();
+    linked::discard_other_copy(&a.session, a.id()).unwrap();
+    damage_a_page(&b.path, &passphrase(), false);
+
+    let err = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase())
+        .expect_err("a damaged copy was compared");
+
+    assert_eq!(err.code, "LINK_COPY_UNREADABLE");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty());
 }
