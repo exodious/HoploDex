@@ -6,8 +6,8 @@
 use crate::linked_copies_support::Folder;
 use crate::preview_support::{self, TestPreview};
 use crate::restore_lock_test::{
-    FILL, LONG_STEPS, Lock, LockInside, collection_rows, damage_a_page, held_deletes, lock_now,
-    sleep,
+    FILL, LONG_STEPS, Lock, LockInside, SLOW_CHECK_FILL, SLOW_STEPS, assert_no_open_file,
+    collection_rows, damage_a_page, held_deletes, lock_now, sleep,
 };
 use crate::restore_sources_test::fingerprint;
 use crate::support::{self, TestEvents, document_fixture, passphrase, test_session_at};
@@ -710,11 +710,11 @@ fn a_lock_after_the_check_stops_the_comparison_before_its_upgrade() {
 }
 
 /// B's closed file with rows for a check to work through, A holding nothing.
-fn closed_copy_with_rows(a: &Desk, b: &Desk) {
+fn closed_copy_with_rows(a: &Desk, b: &Desk, fill: &str) {
     linked::discard_other_copy(&a.session, a.id()).unwrap();
     lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
     b.session
-        .write(b.id(), |conn| conn.execute_batch(FILL).map_err(CommandError::from_db))
+        .write(b.id(), |conn| conn.execute_batch(fill).map_err(CommandError::from_db))
         .unwrap();
     lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
 }
@@ -728,8 +728,14 @@ fn is_scratch(conn: &Connection) -> bool {
 /// often `end` was reached afterwards.
 fn lock_while_comparing(older: bool, point: Point, end: Point, lock: Lock) -> usize {
     let (_folder, a, b) = comparing();
-    closed_copy_with_rows(&a, &b);
+    closed_copy_with_rows(&a, &b, FILL);
+    a.session
+        .write(a.id(), |conn| {
+            firearms::create_firearm(conn, &support::firearm("Anvil", "One", "A1"), false, None)
+        })
+        .unwrap();
     let before = collection_rows(&a.session);
+    assert!(!before.is_empty(), "nothing to compare");
     let file = fingerprint(&b.path);
     let inside = LockInside::new(&a.session, &a.machine, lock);
     let reached = Arc::new(AtomicUsize::new(0));
@@ -790,9 +796,9 @@ fn a_sleep_stops_the_upgrade_of_a_compared_copy() {
 #[test]
 fn a_lock_does_not_wait_for_a_comparisons_scratch_copy_to_be_overwritten() {
     let (_folder, a, b) = comparing();
-    closed_copy_with_rows(&a, &b);
+    closed_copy_with_rows(&a, &b, FILL);
     let inside = LockInside::new(&a.session, &a.machine, lock_now);
-    let (release, hold) = held_deletes();
+    let (release, held, hold) = held_deletes();
     let _scope = testing::scope(a.dir.path())
         .at_point(Point::CheckingCopy, {
             let inside = inside.clone();
@@ -809,14 +815,21 @@ fn a_lock_does_not_wait_for_a_comparisons_scratch_copy_to_be_overwritten() {
         let release = release;
         let comparing =
             scope.spawn(|| linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase()));
-        inside.finish();
+        held.recv_timeout(Duration::from_secs(30)).expect("the scratch copy was never deleted");
 
+        assert_no_open_file(".compare-");
+        let took = inside.finish();
+        assert!(took < Duration::from_secs(5), "the lock waited for the overwrite: {took:?}");
         assert!(!a.session.is_open(), "the collection is still open");
         assert!(
             !a.session.operations().is_running(),
             "the lock gave up waiting: the overwrite holds the stopped comparison"
         );
         assert!(!a.scratch().is_empty(), "the delete wasn't held");
+        assert!(
+            !a.session.wait_restore_drops(Duration::from_millis(100)),
+            "a quit would not wait for the overwrite"
+        );
         drop(release);
         comparing.join().unwrap().expect_err("the comparison went on past the lock");
     });
@@ -838,4 +851,70 @@ fn a_copy_with_damaged_data_is_refused_for_comparison() {
     assert_eq!(err.code, "LINK_COPY_UNREADABLE");
     assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
     assert!(a.scratch().is_empty());
+}
+
+/// Compares with a copy whose `fill` or `steps` keep one statement running, with
+/// Lock now landing while it does. `end` is reached only if that statement ran to
+/// its end.
+fn lock_while_a_comparisons_statement_runs(
+    fill: &str,
+    steps: &'static [(&'static str, &'static str)],
+    point: Point,
+    end: Point,
+) {
+    let (_folder, a, b) = comparing();
+    closed_copy_with_rows(&a, &b, fill);
+    let inside = LockInside::new(&a.session, &a.machine, lock_now);
+    let reached = Arc::new(AtomicUsize::new(0));
+    let scope = testing::scope(a.dir.path())
+        .extra_steps(steps)
+        .at_point(point, {
+            let inside = inside.clone();
+            move |conn| {
+                if is_scratch(conn) {
+                    inside.land_soon();
+                }
+            }
+        })
+        .at_point(end, {
+            let reached = Arc::clone(&reached);
+            move |conn| {
+                if is_scratch(conn) {
+                    reached.fetch_add(1, Ordering::SeqCst);
+                }
+            }
+        });
+
+    let compared = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase());
+    inside.finish();
+    drop(scope);
+
+    compared.expect_err("the comparison went on past the lock");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(a.scratch().is_empty(), "a scratch copy is left");
+    assert_eq!(reached.load(Ordering::SeqCst), 0, "the statement ran to its end after the lock");
+}
+
+// 003 FR-037, 042 FR-025 (code scanning alert 159): a lock interrupts the running
+// database check.
+#[test]
+fn a_lock_while_a_comparisons_check_runs_stops_it() {
+    lock_while_a_comparisons_statement_runs(
+        SLOW_CHECK_FILL,
+        &[],
+        Point::CheckingCopy,
+        Point::CopyChecked,
+    );
+}
+
+// 003 FR-037, 042 FR-025 (code scanning alert 159): a lock interrupts a running
+// upgrade step.
+#[test]
+fn a_lock_while_a_comparisons_upgrade_step_runs_stops_it() {
+    lock_while_a_comparisons_statement_runs(
+        FILL,
+        SLOW_STEPS,
+        Point::AfterStep(1),
+        Point::AfterStep(2),
+    );
 }

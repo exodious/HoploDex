@@ -422,6 +422,24 @@ pub(crate) const FILL: &str = "CREATE TABLE IF NOT EXISTS filler (content TEXT);
 
 pub(crate) type Lock = fn(&Session, &MachineSettings);
 
+/// Rows whose constraint `integrity_check` works out again for each: seconds of
+/// one running statement, from a small file.
+pub(crate) const SLOW_CHECK_FILL: &str = "PRAGMA ignore_check_constraints = 1;
+    CREATE TABLE filler (content TEXT CHECK (length(hex(zeroblob(200000))) > 0));
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+    INSERT INTO filler SELECT i FROM n;
+    PRAGMA ignore_check_constraints = 0;";
+
+/// Upgrade steps whose second is one statement running for seconds.
+pub(crate) const SLOW_STEPS: &[(&str, &str)] = &[
+    ("9103_test_short_step", "SELECT 1;"),
+    (
+        "9104_test_slow_step",
+        "UPDATE app_state SET changes_waiting = changes_waiting WHERE (WITH RECURSIVE n(i) AS
+         (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) SELECT count(*) FROM n) > 0;",
+    ),
+];
+
 pub(crate) fn lock_now(session: &Session, machine: &MachineSettings) {
     let reason = CloseReason::LockedByUser;
     lifecycle::lock(session, session.current_id(), machine, reason, None).unwrap();
@@ -437,13 +455,14 @@ pub(crate) struct LockInside {
     session: Session,
     machine: Arc<MachineSettings>,
     lock: Lock,
-    thread: Arc<Mutex<Option<JoinHandle<()>>>>,
+    thread: Arc<Mutex<Option<JoinHandle<Duration>>>>,
+    landed: Arc<Mutex<Option<Instant>>>,
 }
 
 impl LockInside {
     pub(crate) fn new(session: &Session, machine: &Arc<MachineSettings>, lock: Lock) -> Self {
         let (session, machine) = (session.clone(), Arc::clone(machine));
-        Self { session, machine, lock, thread: Arc::default() }
+        Self { session, machine, lock, thread: Arc::default(), landed: Arc::default() }
     }
 
     /// The first call starts the lock on a thread of its own, and returns once
@@ -454,16 +473,35 @@ impl LockInside {
             return;
         }
         let (session, machine, lock) = (self.session.clone(), Arc::clone(&self.machine), self.lock);
-        *thread = Some(std::thread::spawn(move || lock(&session, &machine)));
         let start = Instant::now();
+        *self.landed.lock().unwrap() = Some(start);
+        *thread = Some(std::thread::spawn(move || {
+            lock(&session, &machine);
+            start.elapsed()
+        }));
         while !self.session.operations().is_canceled() {
             assert!(start.elapsed() < Duration::from_secs(10), "the lock never asked it to stop");
             std::thread::yield_now();
         }
     }
 
-    /// Waits for the lock to have landed and returned.
-    pub(crate) fn finish(&self) {
+    /// Lands the lock shortly after now, so it arrives while the statement that
+    /// runs next is running. One that ends first fails the test, never passes it.
+    pub(crate) fn land_soon(&self) {
+        let inside = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            inside.land();
+        });
+    }
+
+    /// When the lock landed.
+    pub(crate) fn landed(&self) -> Instant {
+        self.landed.lock().unwrap().expect("the lock hasn't landed")
+    }
+
+    /// Waits for the lock to have landed and returned. Returns how long it took.
+    pub(crate) fn finish(&self) -> Duration {
         let start = Instant::now();
         loop {
             if let Some(thread) = self.thread.lock().unwrap().take() {
@@ -494,13 +532,32 @@ pub(crate) fn collection_rows(session: &Session) -> Vec<String> {
 }
 
 /// A hook that holds each scratch delete until the sender is dropped.
-pub(crate) fn held_deletes() -> (mpsc::Sender<()>, impl Fn(&Path) + Send + Sync + 'static) {
+pub(crate) fn held_deletes()
+-> (mpsc::Sender<()>, mpsc::Receiver<()>, impl Fn(&Path) + Send + Sync + 'static) {
     let (release, released) = mpsc::channel::<()>();
+    let (holding, held) = mpsc::channel::<()>();
     let released = Mutex::new(released);
-    (release, move |_: &Path| {
+    (release, held, move |_: &Path| {
+        holding.send(()).ok();
         // Longer than the close waits for anything, and bounded so a failure ends.
         released.lock().unwrap().recv_timeout(Duration::from_secs(40)).ok();
     })
+}
+
+/// No file of this process whose path holds `part` is open: no connection to a
+/// scratch copy, and so no key, outlives the work that was stopped.
+pub(crate) fn assert_no_open_file(part: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let open = fs::read_dir("/proc/self/fd")
+            .unwrap()
+            .flatten()
+            .filter_map(|fd| fs::read_link(fd.path()).ok())
+            .any(|path| path.to_string_lossy().contains(part));
+        assert!(!open, "the scratch copy is still open while its overwrite is held");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = part;
 }
 
 /// Flips a byte in one page of the closed database at `path`: in a page nothing
@@ -570,6 +627,7 @@ fn lock_while_opening_an_older_file(import: bool, point: Point, end: Point, lock
         world.backup(1)
     };
     let before = collection_rows(&world.session);
+    assert!(!before.is_empty(), "nothing to compare");
     let file = fingerprint(&chosen);
     let inside = LockInside::new(&world.session, &world.machine, lock);
     let reached = Arc::new(AtomicUsize::new(0));
@@ -650,7 +708,7 @@ fn a_sleep_does_not_wait_for_an_older_databases_scratch_copy_to_be_overwritten()
         conn.execute_batch(FILL).unwrap();
     });
     let inside = LockInside::new(&world.session, &world.machine, sleep);
-    let (release, hold) = held_deletes();
+    let (release, held, hold) = held_deletes();
     let _here = testing::scope(world.dir.path()).extra_steps(LONG_STEPS);
     let _copies = testing::scope(world.scratch.path())
         .extra_steps(LONG_STEPS)
@@ -665,20 +723,29 @@ fn a_sleep_does_not_wait_for_an_older_databases_scratch_copy_to_be_overwritten()
         // Owned here, so a failed assertion releases the delete.
         let release = release;
         let opening = scope.spawn(|| open_import(&world, &other.path, &script));
-        inside.finish();
+        held.recv_timeout(Duration::from_secs(30)).expect("the scratch copy was never deleted");
 
-        assert!(!world.session.is_open(), "the collection is still open");
-        assert!(
-            !world.session.operations().is_running(),
-            "the lock gave up waiting: the overwrite holds the stopped open"
-        );
+        assert_no_open_file(&world.scratch.path().canonicalize().unwrap().to_string_lossy());
+        // The sleep itself may wait for the overwrite, so it isn't joined yet.
+        while world.session.is_open() || world.session.operations().is_running() {
+            assert!(
+                inside.landed().elapsed() < Duration::from_secs(5),
+                "the close waited for the overwrite"
+            );
+            std::thread::yield_now();
+        }
         assert_eq!(
             fs::read_dir(world.scratch.path()).unwrap().count(),
             1,
             "the delete wasn't held"
         );
+        assert!(
+            !world.session.wait_restore_drops(Duration::from_millis(100)),
+            "a quit would not wait for the overwrite"
+        );
         drop(release);
         opening.join().unwrap().expect_err("the open went on past the sleep");
+        inside.finish();
     });
 
     assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
@@ -700,4 +767,62 @@ fn an_older_database_with_damaged_data_is_refused_for_import() {
     assert_eq!(err.code, "DATABASE_DAMAGED");
     assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
     assert_eq!(world.source_count(), 0);
+}
+
+/// Opens an older database to import from, whose `fill` or `steps` keep one
+/// statement running, with Lock now landing while it does. `end` is reached
+/// only if that statement ran to its end. An older backup opens through the same
+/// `upgraded_copy`.
+fn lock_while_a_statement_runs(
+    fill: &str,
+    steps: &'static [(&'static str, &'static str)],
+    point: Point,
+    end: Point,
+) {
+    let world = World::new();
+    set_locks(&world, true);
+    let other = Other::make(&world, "Older", &other_passphrase(), |conn| {
+        conn.execute_batch(fill).unwrap();
+    });
+    let inside = LockInside::new(&world.session, &world.machine, lock_now);
+    let reached = Arc::new(AtomicUsize::new(0));
+    let here = testing::scope(world.dir.path()).extra_steps(steps);
+    let copies = testing::scope(world.scratch.path())
+        .extra_steps(steps)
+        .at_point(point, {
+            let inside = inside.clone();
+            move |_| inside.land_soon()
+        })
+        .at_point(end, {
+            let reached = Arc::clone(&reached);
+            move |_| {
+                reached.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+    let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
+    let opened = open_import(&world, &other.path, &script);
+    inside.finish();
+    drop((here, copies));
+
+    opened.expect_err("the open went on past the lock");
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(reached.load(Ordering::SeqCst), 0, "the statement ran to its end after the lock");
+}
+
+// 032 FR-016, 003 FR-037 (#455): a lock interrupts the running database check.
+#[test]
+fn a_lock_while_an_older_databases_check_runs_stops_it() {
+    lock_while_a_statement_runs(
+        SLOW_CHECK_FILL,
+        LONG_STEPS,
+        Point::CheckingCopy,
+        Point::CopyChecked,
+    );
+}
+
+// 032 FR-016, 003 FR-037 (#455): a lock interrupts a running upgrade step.
+#[test]
+fn a_lock_while_an_older_databases_upgrade_step_runs_stops_it() {
+    lock_while_a_statement_runs(FILL, SLOW_STEPS, Point::AfterStep(1), Point::AfterStep(2));
 }
