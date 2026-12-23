@@ -3,6 +3,7 @@ use serde::Serialize;
 
 use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
+use crate::db::Cached;
 use crate::models::database::{PhotoDetails, PhotoSettings, PhotoSize};
 use crate::models::photo::{
     MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, decode_picture, display_turn,
@@ -559,7 +560,7 @@ pub mod ops {
 
         let owner = get_photo_summary(conn, photo_id)?.owner;
         let was_thumbnail: bool = conn
-            .query_row(
+            .cached_row(
                 &format!(
                     "SELECT thumbnail_photo_id IS :photo_id FROM {} WHERE id = :id",
                     owner.table()
@@ -569,7 +570,7 @@ pub mod ops {
             )
             .map_err(CommandError::from_db)?;
 
-        conn.execute(
+        conn.cached_execute(
             "DELETE FROM photos WHERE id = :photo_id",
             named_params! { ":photo_id": photo_id },
         )
@@ -577,7 +578,7 @@ pub mod ops {
 
         if was_thumbnail {
             let next_oldest: Option<i64> = conn
-                .query_row(
+                .cached_row(
                     &next_oldest_sql(owner.owner_column()),
                     named_params! { ":id": owner.id() },
                     |row| row.get(0),

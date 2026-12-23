@@ -23,6 +23,8 @@ Every function takes the open collection's `&Connection`. `folder` is the exchan
 | `copies(conn)`, `notices(conn)` | The linked copies, and what other copies did with whether each waits for an answer | FR-035, FR-036 |
 | `finished_names(folder)`, `parse_file_name(name)` | The finished changes files in a folder, and the copy and number a finished name says | FR-012 |
 
+_Amended 2026-12-23: the desktop calls `trial` only after `apply` is refused, and in `settle_conflicts` when the list is out of date ([issue #448](https://github.com/exodious/HoploDex/issues/448))._
+
 The types a caller meets: `Status` (`Change` or `Conflict`), `Choice` (`Mine` or `Theirs`), `Change`, `Comparison { changes, held, refused, problems }`, `WaitReason`, `RefusalReason` (`Damaged`, `Signature`, `OtherLink`, `Newer`), `Problem`, `Notice`, `NoticeKind`, `Answer`, `CopyState`, `LinkedCopy`. A `choices` map is keyed by a change's `key`; a conflict with no choice in `apply` or `trial` is `LINK_CHOICE_NEEDED` or, in a trial, keeps what is here (FR-020).
 
 ## What 041 changed in existing places

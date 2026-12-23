@@ -65,6 +65,8 @@ _Amended 2026-12-19: the probe, and the code's name._
 | `unlink_collection` | `{ sendFirst: boolean }` | `link::write_before_unlink` when `sendFirst`, then `link::unlink`; `LINK_FOLDER_UNAVAILABLE` refuses and changes nothing; a folder over the scan limit doesn't |
 | `set_record_form_open` | `{ open: boolean }` | the page's report (spec FR-007); a change from true to false runs a cycle _Amended 2026-12-19: only when an apply was deferred meanwhile._ |
 
+_Amended 2026-12-23: `settle_conflicts` calls `link::apply` first and `link::trial` only if that is refused, or when a change is new or newer than listed, before listing again ([issue #448](https://github.com/exodious/HoploDex/issues/448))._
+
 _Amended 2026-12-19: neither `make_linked_copy` nor `unlink_collection` takes a `folderToken`; the folder is chosen with `set_exchange_folder` first._
 
 ### Outcome of a cycle

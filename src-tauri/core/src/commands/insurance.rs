@@ -6,6 +6,7 @@ use serde::Deserialize;
 use crate::commands::CommandError;
 use crate::commands::search_terms::SearchTerms;
 use crate::commands::{accessories, firearms};
+use crate::db::Cached;
 use crate::models::accessory::Accessory;
 use crate::models::firearm::{Firearm, FirearmStatus};
 use crate::models::insurance_policy::{
@@ -97,7 +98,7 @@ pub mod ops {
 
     pub fn get_policy(conn: &Connection, id: i64) -> Result<InsurancePolicy, CommandError> {
         let mut policy = conn
-            .query_row(
+            .cached_row(
                 "SELECT * FROM insurance_policies WHERE id = :id",
                 named_params! { ":id": id },
                 InsurancePolicy::from_row,
@@ -498,7 +499,7 @@ pub mod ops {
         // The policy and its locations stand or fall together.
         crate::services::mounts::atomically(conn, || {
             let updated = conn
-                .execute(
+                .cached_execute(
                     "UPDATE insurance_policies SET
                     name = :name,
                     policy_number = :policy_number,
@@ -693,7 +694,7 @@ pub mod ops {
                     }
                     for table in ["firearms", "accessories"] {
                         moved_count += conn
-                            .execute(
+                            .cached_execute(
                                 &format!(
                                     "UPDATE {table} SET insurance_policy_id = :target,
                                     updated_at = datetime('now')
@@ -730,7 +731,7 @@ pub mod ops {
                     }
                     for table in ["firearms", "accessories"] {
                         unscheduled_count += conn
-                            .execute(
+                            .cached_execute(
                                 &format!(
                                     "UPDATE {table} SET insurance_policy_id = NULL,
                                     scheduled_coverage_amount = NULL, updated_at = datetime('now')
@@ -744,7 +745,7 @@ pub mod ops {
             }
 
             // ON DELETE CASCADE takes the policy's documents with it (019 FR-005).
-            conn.execute(
+            conn.cached_execute(
                 "DELETE FROM insurance_policies WHERE id = :id",
                 named_params! { ":id": id },
             )

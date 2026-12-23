@@ -17,6 +17,7 @@ use super::values::{self, record_ref};
 use crate::commands::insurance::ScheduledFirearmsAction;
 use crate::commands::storage_locations::ops as locations;
 use crate::commands::{CommandError, accessories, documents, firearms, insurance, photos};
+use crate::db::Cached;
 use crate::models::accessory::AccessoryInput;
 use crate::models::firearm::{FirearmInput, FirearmStatus};
 use crate::models::insurance_policy::InsurancePolicyInput;
@@ -73,7 +74,7 @@ fn named_keys<T>(
         let name = match values::table(kind) {
             "photos" | "document_attachments" => None,
             table => conn
-                .query_row(&format!("SELECT {column} FROM {table} WHERE uid = ?1"), [uid], |r| {
+                .cached_row(&format!("SELECT {column} FROM {table} WHERE uid = ?1"), [uid], |r| {
                     r.get::<_, String>(0)
                 })
                 .ok(),
@@ -110,7 +111,7 @@ fn set_coverage(
 }
 
 fn valued_on(conn: &Connection, kind: &str, id: i64, map: &Map<String, Value>) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         &format!("UPDATE {} SET value_updated_on = ?1 WHERE id = ?2", values::table(kind)),
         params![map.get("valueUpdatedOn").and_then(Value::as_str), id],
     ))?;
@@ -136,7 +137,7 @@ fn add_record(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> 
         let excuse = accessories::ops::get_accessory(source, from)?.accessory;
         accessories::ops::create_accessory_excusing(conn, &input, Some(uid), Some(&excuse))?.id
     };
-    sql(conn.execute(
+    sql(conn.cached_execute(
         &format!(
             "UPDATE {} SET created_at = coalesce(?1, created_at) WHERE id = ?2",
             values::table(kind)
@@ -254,7 +255,7 @@ fn change_policy(conn: &Connection, sources: &Source, uid: &str, groups: &[&Item
 }
 
 fn location_text(conn: &Connection, uid: &str) -> Result<(String, Option<String>)> {
-    sql(conn.query_row("SELECT name, notes FROM storage_locations WHERE uid = ?1", [uid], |r| {
+    sql(conn.cached_row("SELECT name, notes FROM storage_locations WHERE uid = ?1", [uid], |r| {
         Ok((r.get(0)?, r.get(1)?))
     }))
 }
@@ -298,7 +299,7 @@ fn mount(conn: &Connection, source: &Connection, kind: &str, uid: &str, off: boo
         }
         _ => None,
     };
-    let status: String = sql(conn.query_row(
+    let status: String = sql(conn.cached_row(
         &format!("SELECT status FROM {} WHERE id = ?1", values::table(kind)),
         [id],
         |r| r.get(0),
@@ -333,7 +334,7 @@ fn main_photo(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> 
     let table = values::table(kind);
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };
     if let Some(photo) = values::main_photo(source, kind, here(source, kind, uid)?)? {
-        sql(conn.execute(
+        sql(conn.cached_execute(
             &format!(
                 "UPDATE {table} SET thumbnail_photo_id = (
                      SELECT id FROM photos WHERE uid = :uid AND {column} = :id)
@@ -349,7 +350,7 @@ fn main_photo(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> 
 fn first_photo(conn: &Connection, kind: &str, id: i64) -> Result<()> {
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };
     let query = first_photo_sql(values::table(kind), column);
-    sql(conn.execute(&query, named_params! { ":id": id }))?;
+    sql(conn.cached_execute(&query, named_params! { ":id": id }))?;
     Ok(())
 }
 
@@ -359,7 +360,7 @@ fn history(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Res
     let from = here(source, kind, uid)?;
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };
     let rows: Vec<(String, String, String, Option<i64>, String)> = sql(source
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT disposition_type, disposition_recipient, disposition_date, disposition_price,
                     reversed_at
              FROM disposition_history WHERE {column} = ?1 ORDER BY id"
@@ -368,9 +369,9 @@ fn history(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Res
             stmt.query_map([from], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?)))?
                 .collect()
         }))?;
-    sql(conn.execute(&format!("DELETE FROM disposition_history WHERE {column} = ?1"), [id]))?;
+    sql(conn.cached_execute(&format!("DELETE FROM disposition_history WHERE {column} = ?1"), [id]))?;
     for (kind, recipient, date, price, reversed) in rows {
-        sql(conn.execute(
+        sql(conn.cached_execute(
             &format!(
                 "INSERT INTO disposition_history (
                     {column}, disposition_type, disposition_recipient, disposition_date,
@@ -449,7 +450,9 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
         };
         go_on()?;
         let table = values::table(&item.kind);
-        sql(conn.execute(&format!("UPDATE {table} SET {aside} WHERE uid = ?1"), [&item.uid]))?;
+        sql(
+            conn.cached_execute(&format!("UPDATE {table} SET {aside} WHERE uid = ?1"), [&item.uid])
+        )?;
     }
 
     // Places, then policies, then records: each may point at the one before.
@@ -617,11 +620,11 @@ pub fn pointing_at_declined(
 
 /// Marks a change of this copy's own, still to send.
 pub fn mark_own(conn: &Connection, me: &Me, kind: &str, uid: &str, group: &str) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "DELETE FROM link_change WHERE kind = ?1 AND uid = ?2 AND field_group = ?3",
         [kind, uid, group],
     ))?;
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "INSERT INTO link_change (kind, uid, field_group, copy_id) VALUES (?1, ?2, ?3, ?4)",
         [kind, uid, group, me.copy.as_str()],
     ))?;
@@ -647,7 +650,7 @@ fn mark_belongings(conn: &Connection, me: &Me, kind: &str, uid: &str) -> Result<
     };
     for (attachment, table) in tables {
         let uids: Vec<String> = sql(conn
-            .prepare(&format!("SELECT uid FROM {table} WHERE {column} = ?1"))
+            .prepare_cached(&format!("SELECT uid FROM {table} WHERE {column} = ?1"))
             .and_then(|mut stmt| stmt.query_map([id], |r| r.get(0))?.collect()))?;
         for uid in uids {
             mark_own(conn, me, attachment, &uid, "added")?;
@@ -663,7 +666,8 @@ fn mark_belongings(conn: &Connection, me: &Me, kind: &str, uid: &str) -> Result<
 fn keep_mine(conn: &Connection, me: &Me, item: &Item) -> Result<()> {
     let (kind, uid) = (item.kind.as_str(), item.uid.as_str());
     if values::id_of(conn, kind, uid)?.is_none() {
-        sql(conn.execute("DELETE FROM link_change WHERE kind = ?1 AND uid = ?2", [kind, uid]))?;
+        sql(conn
+            .cached_execute("DELETE FROM link_change WHERE kind = ?1 AND uid = ?2", [kind, uid]))?;
         return mark_own(conn, me, kind, uid, "deleted");
     }
     if matches!(item.group.as_str(), "added" | "deleted") {
@@ -703,7 +707,7 @@ pub fn mark(
             mark_belongings(conn, me, kind, uid)?;
             continue;
         }
-        sql(conn.execute(
+        sql(conn.cached_execute(
             "UPDATE link_change SET copy_id = ?1, number = ?2
              WHERE kind = ?3 AND uid = ?4 AND (?5 OR field_group = ?6)",
             params![copy, number, kind, uid, whole, item.group],

@@ -8,6 +8,7 @@ use std::collections::HashSet;
 use rusqlite::{Connection, OptionalExtension, named_params};
 
 use crate::commands::CommandError;
+use crate::db::Cached;
 use crate::models::record::RecordRef;
 use crate::services::mounts::{self, MAX_MOUNT_DEPTH};
 
@@ -20,7 +21,7 @@ fn table(record: RecordRef) -> &'static str {
 
 /// Whether a location with this id exists.
 pub fn exists(conn: &Connection, id: i64) -> Result<bool, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         "SELECT 1 FROM storage_locations WHERE id = :id",
         named_params! { ":id": id },
         |_| Ok(()),
@@ -32,7 +33,7 @@ pub fn exists(conn: &Connection, id: i64) -> Result<bool, CommandError> {
 
 /// The location a record is saved with; `None` when it has none or doesn't exist.
 pub fn location_of(conn: &Connection, record: RecordRef) -> Result<Option<i64>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT storage_location_id FROM {} WHERE id = :id", table(record)),
         named_params! { ":id": record.id() },
         |row| row.get(0),
@@ -164,7 +165,7 @@ pub fn filter_sql(alias: &str) -> String {
 
 /// Every location's name by id, for a list's group names.
 pub fn names(conn: &Connection) -> Result<std::collections::HashMap<i64, String>, CommandError> {
-    conn.prepare("SELECT id, name FROM storage_locations")
+    conn.prepare_cached("SELECT id, name FROM storage_locations")
         .and_then(|mut stmt| {
             stmt.query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?.collect::<Result<_, _>>()
         })
