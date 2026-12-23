@@ -573,13 +573,15 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
 
     type Hook = Arc<dyn Fn(&Connection) + Send + Sync>;
 
+    type DeleteHook = Arc<dyn Fn(&Path) + Send + Sync>;
+
     #[derive(Default)]
     struct Entry {
         extra_steps: Vec<(&'static str, &'static str)>,
         failures: Vec<Point>,
         hooks: Vec<(Point, Hook)>,
         passphrase_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
-        scratch_delete: Option<Arc<dyn Fn(&Path) + Send + Sync>>,
+        scratch_delete: Option<DeleteHook>,
         session_clear: Option<Arc<dyn Fn(Clearing) + Send + Sync>>,
     }
 

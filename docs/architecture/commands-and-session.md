@@ -254,6 +254,17 @@ page with `restore_sources:closed`), as they drop a held backup check. The passp
 tried from the keyring first and then asked for in the native dialog; no source
 holds one. `apply_restore` runs in `write_open` and a savepoint, as the operation
 `RestoreRecords`, so a lock waits for it and a sleep stops it with a rollback.
+
+A copy that is only read (an older layout's here and in an import, and *Compare*'s)
+is checked with `db::check_read_copy`: the schema and `integrity_check`, not
+`cipher_integrity_check`, which reads every page in one statement SQLite can't
+interrupt (every page read is still authenticated). A copy that replaces a database
+keeps `db::check_copy`, with both. The check and the upgrade run under
+`db::stoppable`, so a lock or a sleep interrupts them; the stopped copy's connection
+closes and the file is securely deleted on a tracked thread
+(`Session::drop_in_background`), so the close doesn't wait for the overwrite and a
+quit does. Deriving the key is one call of under a second, and *Compare*'s listing
+of the differences isn't interrupted.
 See [specs/031-restore-records/research.md](../../specs/031-restore-records/research.md) §7.
 
 ## Importing records from another database (032)

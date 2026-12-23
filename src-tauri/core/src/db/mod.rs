@@ -483,16 +483,38 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
+    check(path, passphrase, true, &|| false)
+}
+
+/// [`check_copy`] for a copy that is only read (another copy compared, an older
+/// layout opened to import or restore from), which a lock interrupts once
+/// `stop` says so (003 FR-037). It leaves out `cipher_integrity_check`, one
+/// statement SQLite can't interrupt: every page read is still authenticated.
+pub(crate) fn check_read_copy(
+    path: &Path,
+    passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
+    check(path, passphrase, false, stop)
+}
+
+fn check(
+    path: &Path,
+    passphrase: &Passphrase,
+    every_page: bool,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 
     // It returns a row for each page that fails, and none when all pass.
-    let cipher_failed = conn
-        .prepare("PRAGMA cipher_integrity_check")
-        .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
-        .map_err(OpenError::classify)?;
-    if cipher_failed {
+    if every_page
+        && conn
+            .prepare("PRAGMA cipher_integrity_check")
+            .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
+            .map_err(OpenError::classify)?
+    {
         log::error!("the copy {} failed its checks", crate::logging::place(path));
         return Err(OpenError::Damaged);
     }
@@ -501,9 +523,16 @@ pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, Op
     check_schema(&conn, path)?;
     #[cfg(feature = "upgrade-test-steps")]
     let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingCopy, path, Some(&conn));
-    let integrity: String = conn
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(OpenError::classify)?;
+    if stop() {
+        return Err(OpenError::Internal(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+            None,
+        )));
+    }
+    let (conn, integrity) = stoppable(conn, stop, |conn| {
+        conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+    });
+    let integrity = integrity.map_err(OpenError::classify)?;
     #[cfg(feature = "upgrade-test-steps")]
     let _ = upgrade::testing::reach(upgrade::testing::Point::CopyChecked, path, Some(&conn));
     if integrity != "ok" {
@@ -512,6 +541,30 @@ pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, Op
         return Err(OpenError::Damaged);
     }
     Ok(conn)
+}
+
+/// Runs `work` on `conn` on a thread of its own, interrupting its statement for
+/// as long as `stop`, asked on this thread, says so. Asked again and again:
+/// SQLite forgets an interrupt that arrives between two statements.
+pub(crate) fn stoppable<T: Send>(
+    conn: Connection,
+    stop: &dyn Fn() -> bool,
+    work: impl FnOnce(&Connection) -> T + Send,
+) -> (Connection, T) {
+    let interrupt = conn.get_interrupt_handle();
+    std::thread::scope(|scope| {
+        let running = scope.spawn(move || {
+            let done = work(&conn);
+            (conn, done)
+        });
+        while !running.is_finished() {
+            if stop() {
+                interrupt.interrupt();
+            }
+            std::thread::park_timeout(std::time::Duration::from_millis(2));
+        }
+        running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
 }
 
 /// Decides whether the database on `conn`, which may come from elsewhere, can

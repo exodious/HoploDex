@@ -571,7 +571,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
 
 ## key-passphrase: the database key, the passphrase and saved passphrases
 
-- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `probe_first_page`, `key_copy`, `create_exchange`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/link/read.rs` (`raw_passphrase`, `open_database`); `src-tauri/core/src/services/link/write.rs` (`build`); `src-tauri/core/src/services/link/format.rs` (key making, `lock_key`, `unlock_key`); `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`); `src-tauri/core/src/commands/linked_copies.rs`; `src-tauri/src/commands/linked_copies.rs`
+- **Code:** `src-tauri/core/src/commands/restore.rs`; `src-tauri/src/commands/restore.rs`; `src-tauri/core/src/commands/import_database.rs`; `src-tauri/src/commands/import_database.rs`; `src-tauri/core/src/commands/export_database.rs`; `src-tauri/src/commands/export_database.rs`; `src-tauri/core/src/db/cipher.rs` (`key`: every connection and the rekey attachment keyed through `sqlite3_key_v2`); `src-tauri/core/src/db/mod.rs` (`configure`'s keying, `check_copy`, `check_read_copy`, `probe_first_page`, `key_copy`, `create_exchange`); `src-tauri/core/src/services/rebuild.rs` (`attach`); `src-tauri/core/src/allocator.rs`; `src-tauri/core/src/services/passphrase.rs`; `src-tauri/core/src/services/link/read.rs` (`raw_passphrase`, `open_database`); `src-tauri/core/src/services/link/write.rs` (`build`); `src-tauri/core/src/services/link/format.rs` (key making, `lock_key`, `unlock_key`); `src-tauri/core/src/services/passphrase_dialog/**`; `src-tauri/src/services/passphrase_dialog/**`; `src-tauri/core/src/services/keyring.rs`; `src-tauri/core/src/services/keyring/**`; `src-tauri/core/src/session/mod.rs`; `src-tauri/core/src/session/upgrade.rs`; `src-tauri/core/src/commands/databases.rs`; `src-tauri/src/commands/databases.rs`; `src-tauri/core/src/commands/backups.rs`; `src-tauri/src/commands/backups.rs`; `src-tauri/tauri.conf.json` (`bundle.macOS`: `signingIdentity`, `hardenedRuntime`); `src-tauri/core/src/commands/linked_copies.rs`; `src-tauri/src/commands/linked_copies.rs`
 - **Ask:**
   - The linked copies' three passphrase flows (042: `make_linked_copy_asked`, `move_linked_copy_here_asked`, `compare_other_copy_asked`):
     is the passphrase taken only from `passphrase_dialog::ask`, never from an argument, used by reference and wiped, and is a new copy's
@@ -1090,6 +1090,8 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Is an older-layout backup read only through a copy made exclusively (`scratch::create`) in the app's cache folder,
     encrypted as the backup is, upgraded there, and securely deleted when its source closes,
     with the next start's sweep for a killed run (`restore::source::sweep`), and is free space checked first?
+    It is only read, so it is checked without `cipher_integrity_check` (`db::check_read_copy`, #455):
+    can damage in a page nothing reads matter?
     Can that sweep, run by a second copy of the app (single-instance),
     delete a copy another running instance still has open?
     At most five sources are open at once,
@@ -1097,7 +1099,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     its copy securely deleted off that thread, which a shutdown and a quit wait for (`Session::wait_restore_drops`);
     a process exit also waits, up to 30 seconds, for every such thread still running (`session::wait_for_tracked`;
     `session::spawn_tracked` covers the closed restore sources' secure deletes, the sources and comparison a screen lock or
-    sleep takes out, and the first exchange cycle after a linked collection opens), since an exit under one that is using the
+    sleep takes out, the copy of a comparison or an older-layout open that a lock or sleep stopped, and the first exchange cycle after a linked collection opens), since an exit under one that is using the
     database library crashes. Can a hung exchange folder or a slow secure delete keep an exit past 30 seconds, and does a
     `link-folder` thread (`apart`, not tracked) still running at exit touch the database library?
   - Importing from another database (032):
@@ -1233,7 +1235,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     the open collection's own file refused by file identity, the copy made beside the collection under its own name
     (`.compare-<database id>-<hex>.hoplodex`, created exclusively) and securely deleted, its connection dropped first,
     on discard, apply, lock, close and quit, one a stopped process left included? Are only the file's contents copied (not its
-    permissions), outside the session's lock, and nothing held if a lock, screen lock or sleep came meanwhile? Is the other copy's passphrase typed only in the
+    permissions), outside the session's lock, and nothing held if a lock, screen lock or sleep came meanwhile?
+    Do they interrupt its check and upgrade (`db::stoppable`), and is a stopped copy's connection closed before the copy
+    is deleted on a tracked thread? Is the other copy's passphrase typed only in the
     native dialog and never kept, and is a file under one page refused as unreadable?
   - Do logs stay free of copy names, record text and identifiers?
 - **Accepted** ([041 spec, "Threat model and attack surface"](../specs/041-copy-changes/spec.md#threat-model-and-attack-surface),
