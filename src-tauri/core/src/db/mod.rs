@@ -207,7 +207,7 @@ impl Cached for Connection {
 /// built without `mlock` (`.cargo/config.toml`), so nothing is locked out of swap.
 pub fn connect(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection> {
     let conn = Connection::open_with_flags(path, flags)?;
-    // Every statement an apply repeats for each record stays prepared (041 FR-020).
+    // Every statement an apply repeats for each record stays prepared (041 FR-021).
     conn.set_prepared_statement_cache_capacity(256);
     conn.pragma_update(None, "cipher_memory_security", "ON")?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
