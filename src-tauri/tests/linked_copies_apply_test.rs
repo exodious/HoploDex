@@ -409,6 +409,31 @@ fn a_refused_settle_saves_nothing_and_lists_it() {
 }
 
 #[test]
+fn settling_lists_every_new_refusal() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shared = b.add("Anvil", "ST-1");
+    converge(&[&a, &b]);
+    a.set_notes(a.id_of("ST-1"), "from A");
+    b.set_notes(shared, "from B");
+    b.add("Twin", "DUP-1");
+    b.add("Twin", "DUP-2");
+    b.exchange(Why::Now);
+    a.add("Twin", "DUP-1");
+    a.add("Twin", "DUP-2");
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 1, "only the conflict is listed yet: {rows:?}");
+    let choices = BTreeMap::from([(rows[0].key.clone(), Choice::Theirs)]);
+
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.iter().filter(|r| r.refusal.is_some()).count(), 2, "{rows:?}");
+}
+
+#[test]
 fn a_failure_that_is_no_refusal_runs_one_pass() {
     let folder = Folder::new();
     let (a, b) = pair(&folder);
@@ -428,6 +453,30 @@ fn a_failure_that_is_no_refusal_runs_one_pass() {
     assert_eq!(err.code, "INTERNAL_ERROR");
     assert_eq!(saves.get(), 9, "each other record is saved once");
     assert_eq!(number(&a, "SELECT count(*) FROM firearms WHERE notes = 'from B'"), 0);
+}
+
+#[test]
+fn a_settle_failure_that_is_no_refusal_runs_one_pass() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    ten_edited_on_b(&a, &b, || a.set_notes(a.id_of("E-0"), "from A"));
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    write(&a, |conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER fails BEFORE UPDATE ON firearms WHEN OLD.serial_number = 'E-3'
+             BEGIN SELECT RAISE(ABORT, 'test'); END",
+        )
+        .unwrap();
+        Ok(())
+    });
+    let saves = updates(&a, "firearms");
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+
+    let err = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap_err();
+
+    assert_eq!(err.code, "INTERNAL_ERROR");
+    assert_eq!(saves.get(), 9, "each other record is saved once");
 }
 
 #[test]
@@ -577,7 +626,11 @@ fn left_prepared(conn: &Connection) -> Vec<String> {
 
 #[test]
 fn no_statement_of_an_apply_outlives_it() {
-    for case in ["saved", "refused", "interrupted"] {
+    // The two the app calls: an exchange and Settle apply, a rehearsal tries.
+    for (entry, case) in ["apply", "trial"]
+        .into_iter()
+        .flat_map(|e| ["saved", "refused", "interrupted"].map(|c| (e, c)))
+    {
         let folder = Folder::new();
         let a = Node::new(1);
         for serial in ["N-1", "N-2", "N-3"] {
@@ -605,9 +658,14 @@ fn no_statement_of_an_apply_outlives_it() {
         // The setup's own are not the apply's.
         b.conn().flush_prepared_statement_cache();
 
-        let applied = link::apply(b.conn(), folder.path(), &BTreeMap::new());
+        let chosen = BTreeMap::new();
+        let ran = if entry == "trial" {
+            link::trial(b.conn(), folder.path(), &chosen)
+        } else {
+            link::apply_unless(b.conn(), folder.path(), &chosen, &|| false).map(drop)
+        };
 
-        assert_eq!(applied.is_ok(), case == "saved", "{case}");
-        assert_eq!(left_prepared(b.conn()), Vec::<String>::new(), "{case}");
+        assert_eq!(ran.is_ok(), case == "saved", "{entry}, {case}");
+        assert_eq!(left_prepared(b.conn()), Vec::<String>::new(), "{entry}, {case}");
     }
 }
