@@ -436,6 +436,14 @@ fn stop_asked() -> bool {
     watch().and_then(|watch| watch.canceled).is_some_and(|canceled| canceled.load(Ordering::SeqCst))
 }
 
+/// Fails once a stop is asked for, so what is being saved is rolled back.
+pub(super) fn go_on() -> Result<()> {
+    if stop_asked() {
+        return Err(canceled());
+    }
+    Ok(())
+}
+
 /// Every finished file's header, or why it can't be read. `keep` says whether a
 /// header is kept (`Ok(true)`), dropped (`Ok(false)`) or refused: what it
 /// doesn't keep is freed at once, since a planted header can be 16 MiB.

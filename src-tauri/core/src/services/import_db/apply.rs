@@ -575,8 +575,12 @@ pub fn run(
             match mounts::atomically(conn, || run.one(item, cancel, stop)) {
                 // Named for this run: a record's copy reports a stop as a restore's.
                 Err(err) if err.code == "OPERATION_STOPPED" => return Err(stopped(mode)),
+                // With the transaction gone, the records after this one would be
+                // saved for real.
                 Err(err)
-                    if matches!(mode, RunMode::Check) && err.code != "CONFIRMATION_REQUIRED" =>
+                    if matches!(mode, RunMode::Check)
+                        && err.code != "CONFIRMATION_REQUIRED"
+                        && !conn.is_autocommit() =>
                 {
                     run.check
                         .refusals

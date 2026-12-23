@@ -10,6 +10,7 @@ use serde_json::{Map, Value};
 
 use super::Result;
 use super::compare::{Act, Item, brought, is_attachment, owner_of};
+use super::folder::go_on;
 use super::read::{File, Source};
 use super::state::{Me, sql};
 use super::values::{self, record_ref};
@@ -383,7 +384,9 @@ fn history(conn: &Connection, source: &Connection, kind: &str, uid: &str) -> Res
 }
 
 /// Performs `items`, in an order each save's rules allow. True when something
-/// was deleted.
+/// was deleted. An interrupted or failed write can roll back the caller's whole
+/// transaction, after which each later write would stand on its own: stops there,
+/// and between records once a stop is asked for (041 FR-021).
 pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<bool> {
     let acts = |act: Act| items.iter().copied().filter(move |i| i.act == act);
     let added: BTreeSet<(&str, &str)> =
@@ -405,6 +408,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             return Ok(false);
         }
         let Some(id) = values::id_of(conn, &item.kind, &item.uid)? else { return Ok(false) };
+        go_on()?;
         // What is still scheduled on a policy is moved by the saves below, or
         // was chosen over: it is unscheduled.
         let unschedule = ScheduledFirearmsAction::Unschedule { confirm_unschedule: Some(true) };
@@ -417,6 +421,11 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             _ => locations::delete_storage_location(conn, id, None).map(drop),
         };
         named_keys(result, conn, &item.kind, &item.uid, &[item.key()])?;
+        // A delete's tidy-up ignores its errors, so success doesn't say the
+        // transaction is still there.
+        if conn.is_autocommit() {
+            return Err(CommandError::new("INTERNAL_ERROR", "An unexpected error occurred."));
+        }
         Ok(true)
     };
     for item in acts(Act::Delete) {
@@ -438,6 +447,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             ("firearm", "serial") => "serial_number = serial_number || char(1)",
             _ => continue,
         };
+        go_on()?;
         let table = values::table(&item.kind);
         sql(conn.execute(&format!("UPDATE {table} SET {aside} WHERE uid = ?1"), [&item.uid]))?;
     }
@@ -465,6 +475,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
             let mut refused = Vec::new();
             let mut first = None;
             for save in waiting {
+                go_on()?;
                 let (uid, add, saved) = &save;
                 let result = mounts::atomically(conn, || match add {
                     Some(item) => {
@@ -492,6 +503,9 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                     }
                 });
                 if let Err(err) = result {
+                    if conn.is_autocommit() {
+                        return Err(err);
+                    }
                     first.get_or_insert(err);
                     refused.push(save);
                 }
@@ -512,6 +526,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
     };
     for off in [true, false] {
         for item in records("mount") {
+        go_on()?;
             let source = &*sources(item.source)?;
             // An added record that isn't mounted there has nothing to say.
             if item.act == Act::Add
@@ -525,6 +540,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
     }
     let mut photographed = BTreeSet::new();
     for item in acts(Act::Add).filter(|i| is_attachment(&i.kind)) {
+        go_on()?;
         let source = &*sources(item.source)?;
         let owner = owner_of(source, &item.kind, &item.uid)?;
         let result = attach(conn, source, &item.kind, &item.uid);
@@ -536,6 +552,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
         }
     }
     for item in records("mainPhoto") {
+        go_on()?;
         let source = &*sources(item.source)?;
         if values::id_of(conn, &item.kind, &item.uid)?.is_some()
             && values::id_of(source, &item.kind, &item.uid)?.is_some()
@@ -545,11 +562,13 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
     }
     // A photo taken on its own is the main one only where there was none.
     for (kind, uid) in photographed {
+        go_on()?;
         if let Some(id) = values::id_of(conn, &kind, &uid)? {
             first_photo(conn, &kind, id)?;
         }
     }
     for item in records("dispositionHistory") {
+        go_on()?;
         history(conn, &*sources(item.source)?, &item.kind, &item.uid)?;
     }
     for item in acts(Act::Delete) {
