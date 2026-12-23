@@ -575,7 +575,35 @@ fn a_rollback_during_a_delete_tidy_up_applies_nothing() {
 
         assert!(applied.is_err(), "{needle}: the apply reported no error after the rollback");
         assert_eq!(held(b.conn()), before, "{needle}: changes were saved after the rollback");
+        assert_eq!(applied.unwrap_err().code, "INTERNAL_ERROR", "{needle}");
     }
+}
+
+// 041 FR-021: a stop between two records rolls the apply back, with no veto to
+// catch it at the commit.
+#[test]
+fn a_stop_between_two_records_fails_the_whole_apply() {
+    let (folder, a, b) = pair_of_nodes();
+    a.run("UPDATE firearms SET notes = 'new' WHERE id <= 2");
+    write(&a, &folder);
+    let before = held(b.conn());
+    let flag = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let (set, mut seen) = (flag.clone(), 0);
+    on_statement(b.conn(), ffi::SQLITE_TRACE_PROFILE, move |sql| {
+        if saved(sql) {
+            seen += 1;
+            if seen == 2 {
+                set.store(true, std::sync::atomic::Ordering::SeqCst);
+            }
+        }
+    });
+    let watch = link::Watch { canceled: Some(flag.clone()), seen: Default::default() };
+
+    let applied = link::watching(watch, || link::apply(b.conn(), folder.path(), &BTreeMap::new()));
+
+    assert!(flag.load(std::sync::atomic::Ordering::SeqCst));
+    assert_eq!(held(b.conn()), before, "something was committed after a stop");
+    assert_eq!(applied.expect_err("stopped").code, "LINK_CANCELED");
 }
 
 // --- A refused save is still retried (041 FR-018) -----------------------------
