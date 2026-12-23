@@ -526,7 +526,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
     };
     for off in [true, false] {
         for item in records("mount") {
-        go_on()?;
+            go_on()?;
             let source = &*sources(item.source)?;
             // An added record that isn't mounted there has nothing to say.
             if item.act == Act::Add
