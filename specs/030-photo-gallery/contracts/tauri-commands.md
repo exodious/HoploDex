@@ -22,3 +22,5 @@ Input: `{ appearance: { theme, browseView, slideshowSeconds: 5 | 8 | 15 | 30, sl
 ## Used unchanged
 
 `get_photo_original` (the photos), `get_firearm` (a caption's year and country of manufacture). The caption's other fields come from `list_firearms`' and `list_accessories`' summaries the page already holds.
+
+_Amended 2026-12-21 ([#449](https://github.com/exodious/HoploDex/issues/449)): the slideshow also calls `get_photo_thumbnail`, for the stand-in shown while an original is on its way ([frontend](../../../docs/architecture/frontend.md))._

@@ -756,3 +756,94 @@ pub fn mode(path: &std::path::Path) -> u32 {
     use std::os::unix::fs::PermissionsExt;
     std::fs::metadata(path).unwrap().permissions().mode() & 0o777
 }
+
+/// One PNG chunk, with its length and CRC.
+#[allow(dead_code)]
+pub fn png_chunk(kind: &[u8; 4], data: &[u8]) -> Vec<u8> {
+    let body = [kind.as_slice(), data].concat();
+    let crc = !body.iter().fold(u32::MAX, |mut crc, &byte| {
+        crc ^= u32::from(byte);
+        for _ in 0..8 {
+            crc = (crc >> 1) ^ (0xEDB8_8320 & 0u32.wrapping_sub(crc & 1));
+        }
+        crc
+    });
+    [&(data.len() as u32).to_be_bytes(), body.as_slice(), &crc.to_be_bytes()].concat()
+}
+
+/// `raw` as a zlib stream of one stored block (under 64 KiB).
+#[allow(dead_code)]
+pub fn zlib_stored(raw: &[u8]) -> Vec<u8> {
+    let (mut a, mut b) = (1u32, 0u32);
+    for &byte in raw {
+        a = (a + u32::from(byte)) % 65521;
+        b = (b + a) % 65521;
+    }
+    let len = u16::try_from(raw.len()).expect("a small fixture");
+    let mut out = vec![0x78, 0x01, 0x01];
+    out.extend(len.to_le_bytes());
+    out.extend((!len).to_le_bytes());
+    out.extend(raw);
+    out.extend(((b << 16) | a).to_be_bytes());
+    out
+}
+
+/// A PNG written by hand, so a test says exactly what is in it: `rows` are the
+/// pixel rows without their filter bytes, and `before` the chunks that come
+/// between the header and the picture data.
+#[allow(dead_code)]
+pub fn png_file(
+    (width, height): (u32, u32),
+    (depth, color): (u8, u8),
+    before: &[Vec<u8>],
+    rows: &[Vec<u8>],
+) -> Vec<u8> {
+    let header =
+        [&width.to_be_bytes()[..], &height.to_be_bytes(), &[depth, color, 0, 0, 0]].concat();
+    let raw: Vec<u8> = rows.iter().flat_map(|row| [&[0], row.as_slice()].concat()).collect();
+    let mut png = b"\x89PNG\r\n\x1a\n".to_vec();
+    png.extend(png_chunk(b"IHDR", &header));
+    png.extend(before.concat());
+    png.extend(png_chunk(b"IDAT", &zlib_stored(&raw)));
+    png.extend(png_chunk(b"IEND", &[]));
+    png
+}
+
+/// Camera data holding only an orientation tag of `value`.
+#[allow(dead_code)]
+pub fn exif_orientation(value: u16) -> Vec<u8> {
+    let mut tiff = b"II*\0\x08\0\0\0\x01\0\x12\x01\x03\0\x01\0\0\0".to_vec();
+    tiff.extend(value.to_le_bytes());
+    tiff.extend([0; 6]);
+    tiff
+}
+
+/// An RGB PNG from a picture drawn in letters, one row a string, each letter
+/// its own color, with `exif` as its camera data when given.
+#[allow(dead_code)]
+pub fn letters_png(grid: &[&str], exif: Option<&[u8]>) -> Vec<u8> {
+    let rows: Vec<Vec<u8>> =
+        grid.iter().map(|row| row.bytes().flat_map(letter_color).collect()).collect();
+    let before: Vec<Vec<u8>> = exif.map(|data| png_chunk(b"eXIf", data)).into_iter().collect();
+    png_file((grid[0].len() as u32, grid.len() as u32), (8, 2), &before, &rows)
+}
+
+#[allow(dead_code)]
+pub fn letter_color(letter: u8) -> [u8; 3] {
+    let n = letter - b'A' + 1;
+    [n * 40, n * 20 + 1, 200 - n * 20]
+}
+
+/// The type and data of each chunk of `png`, in order.
+#[allow(dead_code)]
+pub fn png_chunks(png: &[u8]) -> Vec<([u8; 4], Vec<u8>)> {
+    let mut at = 8;
+    let mut chunks = Vec::new();
+    while at + 12 <= png.len() {
+        let length = u32::from_be_bytes(png[at..at + 4].try_into().unwrap()) as usize;
+        let kind = png[at + 4..at + 8].try_into().unwrap();
+        chunks.push((kind, png[at + 8..at + 8 + length].to_vec()));
+        at += 12 + length;
+    }
+    chunks
+}

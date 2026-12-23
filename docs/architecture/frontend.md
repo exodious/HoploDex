@@ -144,10 +144,16 @@ page's button. `AppShell` shows it in place of the top bar and the page (both
 so the back trail returns to it from a record; opening the `slideshow` route
 starts a new one, and going back doesn't. `order.ts` is the random order and
 its gap rule (030 research.md §1), pure, with the random source passed in.
-`useSlides.ts` reads originals through `get_photo_original`, one ahead, and
+`useSlides.ts` reads originals through `get_photo_original`, one ahead (asked
+for once the current one is in), shows
+the current photo's thumbnail while its original takes over 0.1 s, and
 revokes the blob URLs it no longer needs; `captionInk.ts` picks the caption's
 text color from what lies under it; `useFullScreen.ts` ends, when the
 slideshow goes (a lock included), only a full screen it started.
+
+The record header, the photo viewer and the slideshow ask for originals
+through `features/media/onePhotoAtATime.ts`: one request a screen at a time,
+and none for a photo moved past, since turning a rotated PNG takes a while.
 
 `features/audit/` is the audit mode (036), opened by the Audit button of the
 Collection and Accessories pages. `AuditProvider` (`auditContext.ts` has the

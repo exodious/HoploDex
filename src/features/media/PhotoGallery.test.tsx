@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { useState } from "react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ToastProvider } from "../../components";
+import { bytesToDataUrl } from "../../lib/bytes";
 import { CommandFailure } from "../../services/tauriClient";
 import type { FileDropEvent } from "../../services/tauriClient";
 import { SessionScopeContext, createSessionScope } from "../session/sessionScope";
@@ -352,5 +353,43 @@ describe("PhotoGallery: size limits (001 FR-007, amended 2026-11-04)", () => {
 
     expect(await screen.findByText(`Big.jpg wasn't added. ${TOO_LARGE}`)).toBeInTheDocument();
     expect(calls("add_photo")).toEqual([]);
+  });
+});
+
+describe("PhotoGallery: the viewer while a photo takes a while (001 FR-007)", () => {
+  it("asks for one original at a time and shows only the last one asked for", async () => {
+    const held: { id: number; answer: () => void }[] = [];
+    backend.invoke.mockImplementation(async (command: string, args: { photoId: number }) => {
+      if (command === "list_photos") {
+        return [1, 2, 3].map((id) => ({ ...photo(id, `${id}.jpg`), thumbnailBytes: [id] }));
+      }
+      if (command !== "get_photo_original") throw new Error(`unexpected command ${command}`);
+      // Its length says whose it is.
+      return new Promise((resolve) =>
+        held.push({ id: args.photoId, answer: () => resolve(new ArrayBuffer(10 + args.photoId)) }),
+      );
+    });
+    URL.createObjectURL = vi.fn((blob: Blob) => `blob:original-${blob.size - 10}`);
+    URL.revokeObjectURL = vi.fn();
+    const user = userEvent.setup();
+    renderGallery(createSessionScope(1));
+    await user.click(await screen.findByRole("button", { name: "View 1.jpg" }));
+    await settle();
+    await user.click(screen.getByRole("button", { name: "Next photo" }));
+    await user.click(screen.getByRole("button", { name: "Next photo" }));
+    await settle();
+
+    const shown = () => within(screen.getByRole("dialog")).getByRole("img");
+    const thumbnailOf3 = bytesToDataUrl([3], "image/jpeg");
+    expect(held.map((request) => request.id)).toEqual([1]);
+    expect(shown()).toHaveAttribute("src", thumbnailOf3);
+
+    await act(async () => held[0].answer());
+    await settle();
+    expect(held.map((request) => request.id)).toEqual([1, 3]);
+    expect(shown()).toHaveAttribute("src", thumbnailOf3);
+
+    await act(async () => held[1].answer());
+    await waitFor(() => expect(shown()).toHaveAttribute("src", "blob:original-3"));
   });
 });

@@ -5,7 +5,8 @@ use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
 use crate::models::database::{PhotoDetails, PhotoSettings, PhotoSize};
 use crate::models::photo::{
-    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, decode_picture, photo_type,
+    MAX_THUMBNAIL_BYTES, Photo, PhotoRef, PhotoSummary, check_shown, decode_picture, display_turn,
+    photo_type, turned_png,
 };
 use crate::models::record::RecordRef;
 use crate::models::rules::{MAX_PHOTO_BYTES, MAX_PHOTOS_PER_RECORD, size_label};
@@ -50,6 +51,56 @@ pub mod ops {
         let original = get_photo(conn, id)?.original_bytes;
         check_shown(&original)?;
         Ok(original)
+    }
+
+    /// How far [`view_photo`] has come with a photo it has to turn.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum ViewStep {
+        /// About to wait for [`DECODING`], holding none of the photo.
+        Waiting,
+        Turning,
+        Turned,
+    }
+
+    /// What the web view is handed to show photo `photo_id` in session `id`:
+    /// [`get_photo_original`], or for a PNG whose rotation tag it would not
+    /// apply, a turned copy (issue #449). The stored photo is never changed,
+    /// and one that can't be turned is handed out as stored.
+    ///
+    /// A turn takes [`DECODING`], shared with adding photos, and never holds
+    /// the session meanwhile, so a lock, sleep, shutdown or quit never waits
+    /// for it; one whose session is closing or gone sends nothing. `on_step`
+    /// is told how far a turn has come.
+    pub fn view_photo(
+        session: &Session,
+        id: SessionId,
+        photo_id: i64,
+        on_step: &dyn Fn(ViewStep),
+    ) -> Result<Vec<u8>, CommandError> {
+        let read = || session.read(id, |conn| get_photo_original(conn, photo_id));
+        let original = read()?;
+        if display_turn(&original).is_none() {
+            return Ok(original);
+        }
+        drop(original);
+        on_step(ViewStep::Waiting);
+        let _one = DECODING.lock().unwrap_or_else(PoisonError::into_inner);
+        let wanted = || session.current_id() == id && !session.is_closing();
+        if !wanted() {
+            return Err(CommandError::database_closed());
+        }
+        // Again: meanwhile the photo may have gone.
+        let original = read()?;
+        let Some(turn) = display_turn(&original) else { return Ok(original) };
+        on_step(ViewStep::Turning);
+        let copy = turned_png(&original, turn, &wanted);
+        on_step(ViewStep::Turned);
+        // The read first: it can wait for the session, and a close may begin meanwhile.
+        session.read(id, |_| Ok(()))?;
+        if !wanted() {
+            return Err(CommandError::database_closed());
+        }
+        Ok(copy.unwrap_or(original))
     }
 
     // A photo's name, type, sort order, date and thumbnail come after its original
@@ -271,10 +322,11 @@ pub mod ops {
         insert_photo(conn, owner, photo)
     }
 
-    /// Held through each decode of [`add_photo_in_session`], and for a dropped
-    /// photo from before its file is read, so that they run one at a time: each
-    /// may take the whole decode budget, and several at once would add up, as
-    /// would the files held in memory while they wait. A lock never takes it.
+    /// Held through each decode of [`add_photo_in_session`], for a dropped
+    /// photo from before its file is read, and through each turn of
+    /// [`view_photo`], so that they run one at a time: each may take the whole
+    /// decode budget, and several at once would add up, as would the files held
+    /// in memory while they wait. A lock never takes it.
     pub static DECODING: Mutex<()> = Mutex::new(());
 
     /// [`add_photo`] for session `id`, decoding between two holds of the

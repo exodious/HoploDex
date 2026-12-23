@@ -1017,6 +1017,12 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and can a location or a video be hidden where the walk doesn't look
     (a second block, extended XMP, text chunks, bytes after the picture)?
     Is the smaller copy decoded only through the caps below, and does it carry only what the setting keeps?
+  - Viewing a still PNG with a rotation tag decodes it in the app's own process and writes a turned copy for
+    the page (`view_photo`, `turned_png`), copying only the color chunks `iCCP`, `sRGB`, `gAMA`, `cHRM`,
+    `cICP`, `mDCV`, `cLLI` and a fitting `sBIT` from it. Is it decoded only through the limits below, is the
+    walk of its chunks bounded, are turns and adds one at a time (`DECODING`) with nothing of the photo held
+    while waiting, when a compromised web view asks repeatedly, does no lock, sleep, shutdown or quit wait
+    for one, and are no bytes sent once a close has begun?
   - Originals are shown in the main web view, which holds IPC.
     Is the type checked by content, not by name?
   - Does a list of photos, or a thumbnail, read no original (`PhotoSummary::COLUMNS`), so only the photo viewer,

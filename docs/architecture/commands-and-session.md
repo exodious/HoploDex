@@ -168,6 +168,13 @@ until the save that completes both answers renews it for two more, once
 What is stored of a picked file is made between the two holds
 (`services::photo_files`).
 
+Showing a photo (`get_photo_original`, `photos::ops::view_photo`) hands out
+the stored bytes, except for a still PNG with a rotation tag, which WebKitGTK
+ignores: it is decoded and written again turned (`models::photo::turned_png`),
+on a blocking thread, under `DECODING` and without the session held, and
+nothing is sent once its session is closing or gone. Nothing is stored or
+cached.
+
 Each open, unlock and restore gets a `SessionId` from a counter that only goes
 up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
 a passphrase change keeps it), sent to the frontend as
