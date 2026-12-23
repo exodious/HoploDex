@@ -28,7 +28,7 @@ upgrade-test-steps = []
 [dependencies]
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.43", features = ["bundled-sqlcipher", "limits"] }
+rusqlite = { version = "0.44", features = ["bundled-sqlcipher", "limits"] }
 keyring = { version = "4", optional = true }
 # Always built: the Flatpak's store (services/keyring/portal.rs) implements its
 # traits, and every `Entry` the app uses is its `Entry` (011 research.md §7).

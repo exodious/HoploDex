@@ -1,4 +1,4 @@
-Source: https://raw.githubusercontent.com/LucaCappelletti94/sqlcipher-src/617c0cc9673cadddd1beefda6db47aa732d5a7ab/sqlcipher/LICENSE-sqlcipher
+Source: https://raw.githubusercontent.com/LucaCappelletti94/sqlcipher-src/e8c24073ee136a07a6727b96612d2a6b5109fc68/sqlcipher/LICENSE-sqlcipher
 Copyright (c) 2025, ZETETIC LLC
 All rights reserved.
 

@@ -139,7 +139,7 @@ exceptions = [
     # sqlcipher-src, a build dependency of libsqlite3-sys's `bundled-sqlcipher`,
     # carries the SQLCipher amalgamation (BSD-3-Clause, with SQLite inside under
     # its public-domain blessing) and libtomcrypt's sources (public domain or
-    # WTFPL, which the FSF lists as GPL-compatible). libsqlite3-sys 0.40 compiles
+    # WTFPL, which the FSF lists as GPL-compatible). libsqlite3-sys 0.41 compiles
     # only the amalgamation, with OpenSSL (Linux, Windows) or CommonCrypto
     # (macOS) as SQLCipher's crypto provider, so no libtomcrypt code is in the
     # app. SQLCipher and SQLite ship as entries in licenses/hand-recorded.json.
