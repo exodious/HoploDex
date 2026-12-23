@@ -95,10 +95,11 @@ pub mod ops {
         on_step(ViewStep::Turning);
         let copy = turned_png(&original, turn, &wanted);
         on_step(ViewStep::Turned);
+        // The read first: it can wait for the session, and a close may begin meanwhile.
+        session.read(id, |_| Ok(()))?;
         if !wanted() {
             return Err(CommandError::database_closed());
         }
-        session.read(id, |_| Ok(()))?;
         Ok(copy.unwrap_or(original))
     }
 
