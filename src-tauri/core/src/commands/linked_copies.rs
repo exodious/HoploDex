@@ -1691,7 +1691,7 @@ pub mod ops {
         // Only the contents: a read-only file's permissions would keep the copy
         // from being brought up to date and wiped.
         let source = std::fs::File::open(other).map_err(not_copied)?;
-        match copy_chunked(&source, out, &|| guard.is_canceled(), &mut |_, _| {}) {
+        match copy_chunked(&source, out, &stopped_meanwhile, &mut |_, _| {}) {
             Ok(()) => {}
             Err(CopyError::Stopped) => return Err(stopped()),
             Err(CopyError::Io(err)) => return Err(not_copied(err)),

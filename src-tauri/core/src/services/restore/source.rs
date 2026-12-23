@@ -336,8 +336,9 @@ fn fill_copy(
         Err(CopyError::Io(err)) => return Err(copy_failed(&err)),
     }
     progress(Phase::Checking, 0, 0);
-    let conn =
-        db::check_read_copy(path, passphrase, cancel).map_err(damaged_or(CommandError::from))?;
+    let conn = db::check_read_copy(path, passphrase, cancel).map_err(|err| {
+        if cancel() { copy_failed_plain() } else { damaged_or(CommandError::from)(err) }
+    })?;
     if db::upgrade::steps_due(&conn, path).map_err(CommandError::from_db)?.is_empty() {
         return Ok(conn);
     }
@@ -346,7 +347,9 @@ fn fill_copy(
         db::upgrade::upgrade(conn, &db::upgrade::build_steps(path), None, &mut |_, _| {})
     });
     upgraded.map_err(|err| {
-        log::error!("a restore copy could not be upgraded: {}", err.for_log());
+        if !cancel() {
+            log::error!("a restore copy could not be upgraded: {}", err.for_log());
+        }
         CommandError::new(
             "INTERNAL_ERROR",
             "That backup couldn't be read: it could not be brought up to date.",

@@ -20,6 +20,8 @@ Decisions, with what was checked in the code on 2026-12-01 and what else was con
 - steps due: copy the backup in chunks (`backups::copy_chunked`, stoppable, with progress) to a new file in `<cache>/restore-sources/`, created exclusively (`scratch::create`, so nothing already there is overwritten, as `prepare_restored_copy` does), open it with the same passphrase (`db::check_copy`), run `db::upgrade::upgrade` on it, set `PRAGMA query_only = ON`, and use that as the source. The copy is a `TempCopy` whose `Drop` calls `secure_delete::secure_delete_file`.
 - newer layout: refused (`DATABASE_NEWER_VERSION`), as the whole restore does.
 
+_Amended 2026-12-23: the copy is opened with `db::check_read_copy`, not `db::check_copy`: it leaves out `cipher_integrity_check`, and a lock or a sleep interrupts its check and upgrade (#455; [commands and session](../../docs/architecture/commands-and-session.md))._
+
 The copy is encrypted exactly as the backup is, so no plaintext of the collection is written. Free space the size of the backup is checked first (`services::disk_space`), and the refusal says how much is needed. The copy goes in the app's cache folder, not beside the backup (which may be on a USB drive or a read-only share) or the database.
 
 **Leftovers.** A killed app leaves a copy. `services::backups::sweep_unfinished` already runs at start-up for unfinished backup files; it also clears `<cache>/restore-sources/` (securely, every file in it is ours). Only one copy of the app runs (the `single-instance` surface), so at start-up every file in the folder is ours and is removed.
