@@ -76,6 +76,10 @@ pub struct Change {
     /// for a conflict (and for every difference of a whole-copy comparison).
     pub mine: Option<String>,
     pub theirs: Option<String>,
+    /// The value an exchange would take, to tell a newer one from the one
+    /// that was shown (042 FR-005). Never sent to the page.
+    #[serde(skip)]
+    pub incoming: Option<String>,
 }
 
 /// Why a file waits.
@@ -821,17 +825,38 @@ pub fn compare(conn: &Connection, folder: &Path) -> Result<Comparison> {
         let reading = read::read(conn, &me, folder)?;
         let items = compare::items(conn, &me, &reading.files, &reading.ready)?;
         let sources = read::sources(&reading.files);
+        // What an added record brings with it, unlisted: part of its value, so
+        // that a later edit, photo or document of it counts as newer.
+        let mut along: BTreeMap<(String, String), String> = BTreeMap::new();
+        for item in items.iter().filter(|i| i.status.is_none()) {
+            let Ok(source) = sources(item.source) else { continue };
+            let owner = if compare::is_attachment(&item.kind) {
+                compare::owner_of(&source, &item.kind, &item.uid)?
+            } else {
+                Some((item.kind.clone(), item.uid.clone()))
+            };
+            let Some(owner) = owner else { continue };
+            let value = compare::incoming(&source, item)?.unwrap_or_default();
+            *along.entry(owner).or_default() += &format!("{}={value};", item.key());
+        }
         let changes = items
             .iter()
             .filter_map(|item| {
-                let other = || sources(item.source).ok();
-                change_with_words(
+                let other = || sources(item.newest).ok();
+                let mut change = change_with_words(
                     conn,
                     &other,
                     item,
                     &reading.files[item.source].found.writer,
                     false,
-                )
+                )?;
+                change.incoming = other().and_then(|o| compare::incoming(&o, item).ok().flatten());
+                if item.act == compare::Act::Add
+                    && let Some(more) = along.get(&(item.kind.clone(), item.uid.clone()))
+                {
+                    change.incoming.get_or_insert_default().push_str(more);
+                }
+                Some(change)
             })
             .collect();
         let mut problems = compare::mismatches(conn, &me, &reading)?;
@@ -1306,6 +1331,7 @@ fn item(kind: &str, uid: &str, group: &str, act: Act) -> Item {
         uid: uid.into(),
         group: group.into(),
         source: 0,
+        newest: 0,
         act,
         status: Some(Status::Change),
         unseen: Vec::new(),

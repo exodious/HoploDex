@@ -266,7 +266,7 @@ fn save_location(
     groups: &[&Item],
 ) -> Result<()> {
     if let Some(item) = add {
-        let (name, notes) = location_text(&*sources(item.source)?, uid)?;
+        let (name, notes) = location_text(&*sources(item.newest)?, uid)?;
         let input = StorageLocationInput { name, notes };
         locations::create_storage_location_with_uid(conn, &input, Some(uid))?;
     }
@@ -471,7 +471,7 @@ pub fn perform(conn: &Connection, sources: &Source, items: &[&Item]) -> Result<b
                         if values::id_of(conn, kind, uid)?.is_some() {
                             return Ok(());
                         }
-                        let source = &*sources(item.source)?;
+                        let source = &*sources(item.newest)?;
                         let result = match kind {
                             "location" => save_location(conn, sources, uid, Some(item), &[]),
                             "policy" => here(source, kind, uid).and_then(|from| {

@@ -1,6 +1,6 @@
 import { Button, Dialog } from "../../components";
-import type { ChangesSummary, SummaryLine } from "./types";
-import "./linked-copies.css";
+import { SummaryGroups } from "./SummaryGroups";
+import type { ChangesSummary } from "./types";
 
 interface Props {
   open: boolean;
@@ -9,43 +9,33 @@ interface Props {
   onOpenChange: (open: boolean) => void;
 }
 
-function Group({ title, lines }: { title: string; lines: SummaryLine[] }) {
-  if (lines.length === 0) return null;
-  return (
-    <section>
-      <h3>{`${title} (${lines.length})`}</h3>
-      <ul className="hd-link-list">
-        {lines.map((line, index) => (
-          <li key={index}>
-            <span>{line.label}</span>
-            {line.groups.length > 0 && (
-              <span className="hd-link-summary__groups">{line.groups.join(", ")}</span>
-            )}
-            <span className="hd-link-summary__from">{`from ${line.from}`}</span>
-          </li>
-        ))}
-      </ul>
-    </section>
-  );
-}
+const time = (iso = "") => {
+  const date = new Date(iso);
+  return Number.isNaN(date.getTime())
+    ? iso
+    : date.toLocaleTimeString(undefined, { timeStyle: "short" });
+};
 
 /** What other copies changed, once applied (042 FR-010). It lives in memory
- * only; every name in it is another copy's text. */
+ * only. */
 export function ChangesSummaryDialog({ open, summary, onDismiss, onOpenChange }: Props) {
   return (
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
       title="What changed"
-      description="This list is kept only until you close this or lock the collection."
+      description={`Applied from other copies at ${time(summary.at)}. Kept until you dismiss it or lock.`}
       size="md"
-      footer={<Button onClick={onDismiss}>Dismiss</Button>}
+      footer={
+        <>
+          <Button onClick={onDismiss}>Dismiss</Button>
+          <Button variant="primary" onClick={() => onOpenChange(false)}>
+            Close
+          </Button>
+        </>
+      }
     >
-      <div className="hd-link-summary hd-form-section">
-        <Group title="New" lines={summary.new} />
-        <Group title="Changed" lines={summary.changed} />
-        <Group title="Deleted" lines={summary.deleted} />
-      </div>
+      <SummaryGroups summary={summary} />
     </Dialog>
   );
 }

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { onePhotoAtATime } from "../media/onePhotoAtATime";
 import type { ReactNode } from "react";
 import { Badge, Button, ConfirmDialog, Dialog, Icon, useToast } from "../../components";
 import { formatDate } from "../../lib/dates";
@@ -682,7 +683,7 @@ export function FirearmRecordPage({ id }: FirearmRecordPageProps) {
 }
 
 /** The plate's picture: the designated photo at full resolution (the
- * small thumbnail shows until the original loads), or the type drawing.
+ * small thumbnail shows until the original has faded in), or the type drawing.
  * Shared with the accessory record page (006 contracts/ui-accessories.md §12). */
 export function PlateFigure({
   thumbnailPhotoId,
@@ -693,16 +694,23 @@ export function PlateFigure({
 }) {
   const scope = useSessionScope();
   const [original, setOriginal] = useState<string | null>(null);
+  // How far the original with this URL has come up: loaded, then faded in.
+  const [loaded, setLoaded] = useState<string | null>(null);
+  const [covering, setCovering] = useState<string | null>(null);
 
   useEffect(() => {
     setOriginal(null);
     if (thumbnailPhotoId == null) return;
     let url: string | null = null;
     let canceled = false;
-    mediaService
-      .getPhotoOriginal(scope, thumbnailPhotoId)
+    onePhotoAtATime(
+      scope,
+      "header",
+      () => !canceled,
+      () => mediaService.getPhotoOriginal(scope, thumbnailPhotoId),
+    )
       .then((buffer) => {
-        if (canceled) return;
+        if (canceled || !buffer) return;
         url = URL.createObjectURL(new Blob([buffer]));
         setOriginal(url);
       })
@@ -717,12 +725,22 @@ export function PlateFigure({
 
   return (
     <div className="hd-plate__figure">
+      {/* Hidden once the original has covered it: an older thumbnail may be
+          turned differently and show around it (#449). */}
       <FirearmThumbnail
-        className="hd-plate__thumb"
+        className={`hd-plate__thumb${original && covering === original ? " hd-plate__thumb--covered" : ""}`}
         thumbnailPhotoId={thumbnailPhotoId}
         genericThumbnailKey={typeKey}
       />
-      {original && <img className="hd-plate__photo" src={original} alt="" />}
+      {original && (
+        <img
+          className={`hd-plate__photo${loaded === original ? " hd-plate__photo--loaded" : ""}`}
+          src={original}
+          alt=""
+          onLoad={() => setLoaded(original)}
+          onAnimationEnd={() => setCovering(original)}
+        />
+      )}
     </div>
   );
 }

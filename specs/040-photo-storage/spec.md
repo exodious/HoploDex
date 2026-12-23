@@ -173,6 +173,8 @@ Database settings shows both questions and can change them, or answer them befor
 
 - **FR-021**: Thumbnails of new photos MUST be turned upright.
 
+  _Amended 2026-12-21 ([#449](https://github.com/exodious/HoploDex/issues/449)): the full photo of a still PNG with a rotation tag is also shown upright, as a turned copy made when it is viewed; the stored photo is unchanged. For the largest such photos this takes about 8 seconds (measured 7.0 to 8.2 s), past the 1 s action budget, with the thumbnail showing meanwhile._
+
 **Data handling**
 
 - **FR-022**: A declined original, and removed details, MUST only ever be held in memory: never written to the database, a temporary file, a cache or a log. The user's own files are not changed or deleted.

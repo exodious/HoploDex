@@ -87,13 +87,21 @@ pub async fn get_photo_thumbnail(
 /// The full-resolution original bytes for one photo, returned as a raw
 /// binary IPC response (an `ArrayBuffer` in the frontend, not a JSON number
 /// array) so multi-megabyte photos transfer quickly — for the record view's
-/// photo viewer, where condition details need to be legible.
+/// photo viewer, where condition details need to be legible. A rotated PNG
+/// is turned first (`ops::view_photo`).
 #[tauri::command]
 pub async fn get_photo_original(
     photo_id: i64,
     session: ScopedSession,
 ) -> Result<tauri::ipc::Response, CommandError> {
-    session.read(|conn| Ok(tauri::ipc::Response::new(ops::get_photo_original(conn, photo_id)?)))
+    // Not on an async thread, as `add_photo`: a photo that has to be turned
+    // may wait for the decode lock and takes seconds.
+    tauri::async_runtime::spawn_blocking(move || {
+        ops::view_photo(&session.session, session.id, photo_id, &|_| {})
+            .map(tauri::ipc::Response::new)
+    })
+    .await
+    .map_err(|e| CommandError::new("INTERNAL_ERROR", format!("Could not show the photo: {e}")))?
 }
 
 #[tauri::command]

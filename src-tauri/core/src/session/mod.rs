@@ -701,6 +701,13 @@ impl SessionInner {
         SessionId(self.current.load(Ordering::SeqCst))
     }
 
+    /// Whether a close or a lock is under way, for work outside the session's
+    /// mutex that must send nothing once one has begun.
+    pub(crate) fn is_closing(&self) -> bool {
+        let closing = self.closing();
+        closing.normal.is_some() || closing.immediate.is_some()
+    }
+
     pub fn clock(&self) -> &dyn Clock {
         &*self.clock
     }

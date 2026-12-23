@@ -183,6 +183,40 @@ fn portable(column: &str) -> String {
     }
 }
 
+/// A SELECT of `exprs` from a thing's row, as one string.
+fn row(conn: &Connection, kind: &str, id: i64, exprs: &[String]) -> Result<String> {
+    let query = format!("SELECT {} FROM main.{} t WHERE t.id = ?1", exprs.join(", "), table(kind));
+    let values: Vec<Value> = sql(conn.prepare_cached(&query).and_then(|mut stmt| {
+        stmt.query_row([id], |r| (0..exprs.len()).map(|i| r.get(i)).collect())
+    }))?;
+    Ok(format!("{values:?}"))
+}
+
+/// A policy's storage locations, which go with its unscheduled coverage.
+const POLICY_LOCATIONS: &str = "(SELECT group_concat(uid) FROM (SELECT l.uid AS uid \
+    FROM main.insurance_policy_storage_locations s \
+    JOIN main.storage_locations l ON l.id = s.storage_location_id \
+    WHERE s.policy_id = t.id ORDER BY 1))";
+
+/// Every value of a thing, in few queries: an added record is read whole, and
+/// there may be thousands of them.
+pub fn everything(conn: &Connection, kind: &str, uid: &str) -> Result<Option<String>> {
+    let Some(id) = id_of(conn, kind, uid)? else { return Ok(None) };
+    let mut exprs: Vec<String> = record::columns(table(kind))
+        .iter()
+        .flat_map(|(_, columns)| columns.iter().map(|c| portable(c)))
+        .collect();
+    if kind == "policy" {
+        exprs.push(POLICY_LOCATIONS.to_owned());
+    }
+    let mut all = row(conn, kind, id, &exprs)?;
+    if matches!(kind, "firearm" | "accessory") {
+        all += &format!("{:?}", host(conn, kind, id)?.map(|(_, uid)| uid));
+        all += &history(conn, kind, id)?.to_string();
+    }
+    Ok(Some(all))
+}
+
 /// One field group of a thing, or `None` when the thing isn't there.
 pub fn group(conn: &Connection, kind: &str, uid: &str, group: &str) -> Result<Option<String>> {
     let Some(id) = id_of(conn, kind, uid)? else { return Ok(None) };
@@ -197,23 +231,10 @@ pub fn group(conn: &Connection, kind: &str, uid: &str, group: &str) -> Result<Op
                 return Ok(None);
             };
             let mut exprs: Vec<String> = columns.iter().map(|c| portable(c)).collect();
-            // A policy's storage locations go with its unscheduled coverage.
             if kind == "policy" && group == "blanket" {
-                exprs.push(
-                    "(SELECT group_concat(uid) FROM (SELECT l.uid AS uid \
-                      FROM main.insurance_policy_storage_locations s \
-                      JOIN main.storage_locations l ON l.id = s.storage_location_id \
-                      WHERE s.policy_id = t.id ORDER BY 1))"
-                        .to_owned(),
-                );
+                exprs.push(POLICY_LOCATIONS.to_owned());
             }
-            let count = exprs.len();
-            let query =
-                format!("SELECT {} FROM main.{} t WHERE t.id = ?1", exprs.join(", "), table(kind));
-            let values: Vec<Value> = sql(conn.prepare_cached(&query).and_then(|mut stmt| {
-                stmt.query_row([id], |r| (0..count).map(|i| r.get(i)).collect())
-            }))?;
-            Some(format!("{values:?}"))
+            Some(row(conn, kind, id, &exprs)?)
         }
     })
 }

@@ -1,5 +1,5 @@
 use std::borrow::Cow;
-use std::io::Cursor;
+use std::io::{Cursor, Write};
 
 use image::codecs::jpeg::JpegEncoder;
 use image::metadata::Orientation;
@@ -85,6 +85,128 @@ impl Picture {
 /// [`Picture::thumbnail`] of `original_bytes`.
 pub fn generate_thumbnail(name: &str, original_bytes: &[u8]) -> Result<Vec<u8>, CommandError> {
     decode_picture(name, original_bytes)?.thumbnail()
+}
+
+/// The chunks of a PNG before its picture data, as `(type, data)`.
+fn png_head_chunks(png: &[u8]) -> impl Iterator<Item = ([u8; 4], &[u8])> {
+    let mut at = 8_usize;
+    std::iter::from_fn(move || {
+        let head = png.get(at..at.checked_add(8)?)?;
+        let length = u32::from_be_bytes(head[..4].try_into().ok()?) as usize;
+        let kind: [u8; 4] = head[4..].try_into().ok()?;
+        let data = png.get(at + 8..(at + 8).checked_add(length)?)?;
+        at += 12 + length;
+        (&kind != b"IDAT").then_some((kind, data))
+    })
+}
+
+/// How a stored photo must be turned before the web view shows it: only a
+/// still PNG whose rotation tag says so (issue #449). WebKitGTK ignores a
+/// PNG's tag; a JPEG's, every web view applies.
+pub fn display_turn(stored: &[u8]) -> Option<Orientation> {
+    if !stored.starts_with(b"\x89PNG\r\n\x1a\n") {
+        return None;
+    }
+    let mut turn = None;
+    for (kind, data) in png_head_chunks(stored) {
+        match &kind {
+            b"acTL" => return None,
+            b"eXIf" => turn = Orientation::from_exif_chunk(data),
+            _ => {}
+        }
+    }
+    turn.filter(|turn| *turn != Orientation::NoTransforms)
+}
+
+/// Rows of the display copy made between two looks at whether to go on.
+const BAND_ROWS: usize = 64;
+
+/// A PNG of `stored` turned as `turn` says, with no rotation tag: the same
+/// pixels, depth and transparency, and the chunks that say how to read its
+/// colors. `None` when it can't be decoded or written, or `keep_going` says to
+/// stop. Written a band of rows at a time, so only the decoded picture and the
+/// file being written are held.
+pub fn turned_png(
+    stored: &[u8],
+    turn: Orientation,
+    keep_going: &dyn Fn() -> bool,
+) -> Option<Vec<u8>> {
+    let image = decode_picture("photo", stored).ok()?.image;
+    if !keep_going() {
+        return None;
+    }
+    let (width, height) = (image.width() as usize, image.height() as usize);
+    let color = image.color();
+    let (channels, pixel) = (color.channel_count(), usize::from(color.bytes_per_pixel()));
+    let deep = pixel / usize::from(channels) == 2;
+    // Where the copy's pixel (x, y) is in the picture: origin + x*dx + y*dy.
+    let (w, h) = (width as isize, height as isize);
+    let (origin, dx, dy) = match turn.to_exif() {
+        2 => (w - 1, -1, w),
+        3 => (w * h - 1, -1, -w),
+        4 => ((h - 1) * w, 1, -w),
+        5 => (0, w, 1),
+        6 => ((h - 1) * w, -w, 1),
+        7 => (w * h - 1, -w, -1),
+        8 => (w - 1, w, -1),
+        _ => return None,
+    };
+    let (out_width, out_height) =
+        if turn.to_exif() >= 5 { (height, width) } else { (width, height) };
+    let row = out_width * pixel;
+    let source = image.as_bytes();
+
+    // Room for a file that doesn't compress at all, so it never grows by
+    // doubling; memory not written to isn't used.
+    let mut file =
+        Vec::with_capacity(row * out_height + row * out_height / 1000 + out_height + 65536);
+    let mut encoder = png::Encoder::new(&mut file, out_width as u32, out_height as u32);
+    encoder.set_color(match channels {
+        1 => png::ColorType::Grayscale,
+        2 => png::ColorType::GrayscaleAlpha,
+        3 => png::ColorType::Rgb,
+        _ => png::ColorType::Rgba,
+    });
+    encoder.set_depth(if deep { png::BitDepth::Sixteen } else { png::BitDepth::Eight });
+    encoder.set_compression(png::Compression::Fast);
+    let mut writer = encoder.write_header().ok()?;
+    for (kind, data) in png_head_chunks(stored) {
+        let copied = match &kind {
+            b"iCCP" | b"sRGB" | b"gAMA" | b"cHRM" | b"cICP" | b"mDCV" | b"cLLI" => true,
+            // One byte a channel, so it may no longer fit.
+            b"sBIT" => data.len() == usize::from(channels),
+            _ => false,
+        };
+        if copied {
+            writer.write_chunk(png::chunk::ChunkType(kind), data).ok()?;
+        }
+    }
+    let mut stream = writer.stream_writer_with_size(1 << 20).ok()?;
+    let mut band = vec![0; row * BAND_ROWS.min(out_height)];
+    for top in (0..out_height).step_by(BAND_ROWS) {
+        if !keep_going() {
+            return None;
+        }
+        let rows = BAND_ROWS.min(out_height - top);
+        let band = &mut band[..row * rows];
+        // Down each column first: the picture's pixels are then read in order
+        // when the copy is turned a quarter.
+        for x in 0..out_width {
+            for y in 0..rows {
+                let from = (origin + x as isize * dx + (top + y) as isize * dy) as usize * pixel;
+                let to = y * row + x * pixel;
+                band[to..to + pixel].copy_from_slice(&source[from..from + pixel]);
+            }
+        }
+        if deep && cfg!(target_endian = "little") {
+            // PNG holds 16-bit samples big end first.
+            band.as_chunks_mut::<2>().0.iter_mut().for_each(|sample| sample.swap(0, 1));
+        }
+        stream.write_all(band).ok()?;
+    }
+    stream.finish().ok()?;
+    writer.finish().ok()?;
+    Some(file)
 }
 
 /// Decodes `original_bytes` within HoploDex's limits. `name` names the photo in

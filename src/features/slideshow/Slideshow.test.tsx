@@ -16,6 +16,7 @@ import { CROSSFADE_MS, Slideshow } from "./Slideshow";
 const backend = vi.hoisted(() => ({
   listPhotoRefs: vi.fn(),
   getPhotoOriginal: vi.fn(),
+  getPhotoThumbnail: vi.fn(),
   getFirearm: vi.fn(),
   fullScreen: false,
   setWindowFullscreen: vi.fn(),
@@ -24,6 +25,7 @@ const backend = vi.hoisted(() => ({
 vi.mock("../media/mediaService", () => ({
   listPhotoRefs: () => backend.listPhotoRefs(),
   getPhotoOriginal: (_scope: unknown, id: number) => backend.getPhotoOriginal(id),
+  getPhotoThumbnail: (_scope: unknown, id: number) => backend.getPhotoThumbnail(id),
 }));
 vi.mock("../firearms/firearmsService", () => ({
   getFirearm: (_scope: unknown, id: number) => backend.getFirearm(id),
@@ -179,6 +181,7 @@ beforeEach(() => {
   saveAppearance({ slideshowSeconds: 8, slideshowAccessories: false });
   backend.listPhotoRefs.mockReset().mockResolvedValue(THREE);
   backend.getPhotoOriginal.mockReset().mockImplementation(async () => new ArrayBuffer(4));
+  backend.getPhotoThumbnail.mockReset().mockImplementation(async () => new ArrayBuffer(3));
   backend.getFirearm
     .mockReset()
     .mockResolvedValue({ yearOfManufacture: 1944, countryOfManufacture: "Italy" });
@@ -698,5 +701,72 @@ describe("030 US4 - Include Accessory Photos", () => {
     await choose("Accessory photos", "Hide");
     expect(onScreen()).toBeNull();
     expect(screen.getByRole("status")).toHaveTextContent("There are no photos to show.");
+  });
+});
+
+/** Answers each request for an original (4 bytes; a thumbnail is 3) only when
+ * the test says so. */
+function holdOriginals() {
+  const held: { id: number; answer: () => Promise<void> }[] = [];
+  backend.getPhotoOriginal.mockImplementation(
+    (id: number) =>
+      new Promise((resolve) =>
+        held.push({
+          id,
+          answer: async () => {
+            resolve(new ArrayBuffer(4));
+            await settle();
+          },
+        }),
+      ),
+  );
+  const sizes = new Map<string, number>();
+  let made = 0;
+  URL.createObjectURL = vi.fn((blob: Blob) => {
+    const url = `blob:sized-${++made}`;
+    sizes.set(url, blob.size);
+    return url;
+  });
+  /** The byte length of each picture on screen. */
+  const pictures = () =>
+    [...document.querySelectorAll(".hd-show img")].map((img) => {
+      const src = img.getAttribute("src")!;
+      return src.startsWith("data:") ? atob(src.split(",")[1]).length : sizes.get(src);
+    });
+  return { held, pictures };
+}
+
+describe("030 US1 - a photo that takes a while (001 FR-007)", () => {
+  it("asks for the current photo before the next", async () => {
+    const { held } = holdOriginals();
+    await start();
+    expect(held).toHaveLength(1);
+    await held[0].answer();
+    expect(held).toHaveLength(2);
+    expect(onScreen()).toBe(held[0].id);
+    await held[1].answer();
+  });
+
+  it("shows the thumbnail after 0.1 s and counts the time from the full photo (030 FR-009)", async () => {
+    const { held, pictures } = holdOriginals();
+    await start();
+    await wait(90);
+    expect(pictures()).toEqual([]);
+    await wait(20);
+    expect(pictures()).toEqual([3]);
+    expect(backend.getPhotoThumbnail).toHaveBeenCalledWith(held[0].id);
+
+    await wait(20_000);
+    expect(held).toHaveLength(1);
+    await held[0].answer();
+    expect(pictures()).toEqual([4]);
+    await held[1].answer();
+
+    await wait(7_900);
+    expect(onScreen()).toBe(held[0].id);
+    await wait(200);
+    expect(onScreen()).toBe(held[1].id);
+    // Nothing is left unanswered for the next test.
+    for (const request of held.slice(2)) await request.answer();
   });
 });

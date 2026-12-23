@@ -168,6 +168,13 @@ until the save that completes both answers renews it for two more, once
 What is stored of a picked file is made between the two holds
 (`services::photo_files`).
 
+Showing a photo (`get_photo_original`, `photos::ops::view_photo`) hands out
+the stored bytes, except for a still PNG with a rotation tag, which WebKitGTK
+ignores: it is decoded and written again turned (`models::photo::turned_png`),
+on a blocking thread, under `DECODING` and without the session held, and
+nothing is sent once its session is closing or gone. Nothing is stored or
+cached.
+
 Each open, unlock and restore gets a `SessionId` from a counter that only goes
 up within a run (`Session::current_id()` reads it without the mutex; 0 is none;
 a passphrase change keeps it), sent to the frontend as
@@ -303,7 +310,9 @@ the one exchange cycle: read what the other copies wrote (`link::compare`), stop
 report that needs an answer, defer the apply while a record form is open (the page's
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
 `OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
-rows for *Settle conflicts*, otherwise apply, keep a summary of record labels in memory and write.
+rows for *Settle conflicts* (and a list of the changes that need no choice), otherwise apply,
+keep a summary of record labels in memory, one line per record, and write. `check_other_copy`
+refuses a wrong file for *Compare* before its passphrase is asked.
 Every refused save names a key, so each becomes a row; a change held back because it points at a
 declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)
@@ -317,8 +326,9 @@ open-form flag is kept outside the session's mutex, so a form opened while a cyc
 settle reads the folder is known, and `link::apply_unless` asks again just before it commits,
 rolling back if one has opened, or if the folder's finished files changed since the changes
 were listed, so that all that is applied is listed: the cycle defers and a settle asks for a
-retry. *Settle conflicts* answers the
-rows the page was listed: a conflict new or changed since asks again, and so does *Compare
+retry. *Settle conflicts* answers what
+the page was listed: a change that is new or has a newer value since asks again (a refused save
+with one is tried again), and so does a difference in *Compare
 with another copy* (`LINK_ROWS_CHANGED`, with the rows as they are now). An apply that waited on a
 form or a comparison runs as a cycle when it closes or is discarded or applied, and only then
 (a form that held nothing back writes nothing); a comparison

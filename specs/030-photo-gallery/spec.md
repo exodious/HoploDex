@@ -163,6 +163,8 @@ The collector chooses to see accessory photos too.
 
 - **FR-008**: The slideshow MUST fill the app window and show one photo at a time, whole and never cropped, on a dark background in both themes.
 - **FR-009**: While playing, it MUST move on after the time per photo, counted from when the photo is on screen. The time is 8 s at first; Options offers 5, 8, 15 and 30 s; the choice is remembered on this computer.
+
+  _Amended 2026-12-21 ([#449](https://github.com/exodious/HoploDex/issues/449)): a photo that takes more than 0.1 s to arrive is stood in for by its thumbnail; the time still counts from the photo itself._
 - **FR-010**: Photos MUST change with a crossfade of about 0.8 s, not adjustable, for automatic and manual moves alike; a further move doesn't wait for it. With the computer's "reduce motion" setting on, there is no animation.
 - **FR-011**: At rest only the photo (and the caption, if up) is on screen. Back, forward, Pause/Play, Details, Full screen, Options and Close MUST appear when the pointer moves or a key is pressed, and fade after about 3 s, but not while one has keyboard focus, the pointer is on one or the Options menu is open.
 - **FR-012**: Back (button or ←) MUST show the photo shown before; forward (button or →) goes forward again through those, then on to new ones. Moving by hand restarts the time for the photo. Space or the button pauses and plays.

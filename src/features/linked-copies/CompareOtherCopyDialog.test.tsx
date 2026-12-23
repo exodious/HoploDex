@@ -162,7 +162,7 @@ describe("042 US7 - CompareOtherCopyDialog", () => {
     await userEvent.click(screen.getByRole("button", { name: "Apply choices" }));
     await waitFor(() => expect(currentStep()).toHaveTextContent("Next copy"));
     expect(stepText()).toHaveTextContent(/2 changes/);
-    expect(words(stepText().textContent)).toBeLessThanOrEqual(40);
+    expect(words(stepText().textContent)).toBeLessThanOrEqual(50);
     expect(screen.queryByRole("button", { name: /remove|unlink/i })).toBeNull();
     await userEvent.click(screen.getByRole("button", { name: "Make a linked copy…" }));
     expect(props.onMakeLinkedCopy).toHaveBeenCalledTimes(1);

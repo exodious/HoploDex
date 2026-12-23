@@ -487,7 +487,7 @@ export function AppShell() {
             onOpenChange={(open) => setDialog(open ? "linkedCopies" : null)}
           />
 
-          <main className="hd-main" hidden={inSlideshow}>
+          <main className="hd-main" tabIndex={-1} hidden={inSlideshow}>
             {/* The database's notes head each of the three list pages and no
               record page (#59); a dismissal is kept in the session's status,
               so it hides them on all three. */}

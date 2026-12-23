@@ -11,9 +11,15 @@ use hoplodex_lib::models::firearm::{FirearmInput, FirearmStatus};
 use hoplodex_lib::models::photo::generate_thumbnail;
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::sandbox::Reach;
+use hoplodex_lib::session::{OpenDatabase, Session};
+use image::codecs::jpeg::JpegEncoder;
+use rusqlite::Connection;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
-use support::{TestDb, jpeg_of_scans, sample_png_bytes};
+use support::{
+    TestDb, exif_orientation, jpeg_of_scans, letter_color, letters_png, png_chunk, png_chunks,
+    png_file, sample_png_bytes,
+};
 
 fn sample_firearm() -> FirearmInput {
     FirearmInput {
@@ -1048,4 +1054,199 @@ fn a_segment_length_that_spells_the_xmp_name_is_still_judged_as_stored() {
 
     let err = generate_thumbnail("two.jpg", &jpeg).unwrap_err();
     assert_eq!(err.message, "Could not decode the image file.");
+}
+
+// Issue #449: what the web view is handed of a rotated PNG (001 FR-007). The
+// function the `get_photo_original` command calls, `view_photo`, is run against
+// a real database.
+
+/// The stored photo is `stored` exactly, whatever adding one would make of it.
+/// Returns its id and what viewing it hands out.
+fn viewed(stored: &[u8]) -> (TestDb, i64, Vec<u8>) {
+    let mut db = TestDb::new();
+    let input = sample_firearm();
+    let firearm = firearm_ops::create_firearm(&db.conn, &input, false, None).unwrap();
+    let owner = RecordRef::Firearm(firearm.id);
+    let photo = photo_ops::add_photo(&db.conn, owner, &sample_png_bytes(), "view.png").unwrap();
+    db.conn
+        .execute("UPDATE photos SET original_bytes = ?1", [stored])
+        .expect("storing the fixture");
+    let conn = std::mem::replace(&mut db.conn, Connection::open_in_memory().unwrap());
+    let session = Session::default();
+    session.install(OpenDatabase::new(conn, &db.path()).unwrap());
+    let id = session.current_id();
+    let shown = photo_ops::view_photo(&session, id, photo.id, &|_| {}).unwrap();
+    let row = session.read(id, |conn| photo_ops::get_photo(conn, photo.id)).unwrap();
+    assert_eq!(row.original_bytes, stored, "viewing changed the stored photo");
+    assert_eq!(row.thumbnail_bytes, photo.thumbnail_bytes, "viewing changed the thumbnail");
+    (db, photo.id, shown)
+}
+
+fn shown_as_stored(stored: &[u8], why: &str) {
+    assert!(viewed(stored).2 == stored, "{why}: not the stored bytes");
+}
+
+/// The letters of an RGB PNG's pixels, row by row.
+fn letters_of(png: &[u8]) -> Vec<String> {
+    let picture = image::load_from_memory(png).unwrap().into_rgb8();
+    picture
+        .rows()
+        .map(|row| {
+            row.map(|pixel| {
+                (b'A'..=b'F').find(|&l| letter_color(l) == pixel.0).expect("a changed color")
+                    as char
+            })
+            .collect()
+        })
+        .collect()
+}
+
+#[test]
+fn a_rotation_tag_turns_or_mirrors_the_picture_shown() {
+    let landscape: &[&str] = &["ABC", "DEF"];
+    let portrait: &[&str] = &["AB", "CD", "EF"];
+    // By tag, 2 to 8: what each picture looks like the right way up.
+    let cases: [(u16, &[&str], &[&str]); 7] = [
+        (2, &["CBA", "FED"], &["BA", "DC", "FE"]),
+        (3, &["FED", "CBA"], &["FE", "DC", "BA"]),
+        (4, &["DEF", "ABC"], &["EF", "CD", "AB"]),
+        (5, &["AD", "BE", "CF"], &["ACE", "BDF"]),
+        (6, &["DA", "EB", "FC"], &["ECA", "FDB"]),
+        (7, &["FC", "EB", "DA"], &["FDB", "ECA"]),
+        (8, &["CF", "BE", "AD"], &["BDF", "ACE"]),
+    ];
+    for (tag, turned_landscape, turned_portrait) in cases {
+        for (stored, expected) in [(landscape, turned_landscape), (portrait, turned_portrait)] {
+            let shown = viewed(&letters_png(stored, Some(&exif_orientation(tag)))).2;
+            assert_eq!(letters_of(&shown), expected, "tag {tag} of {stored:?}");
+            assert!(
+                !png_chunks(&shown).iter().any(|(kind, _)| kind == b"eXIf"),
+                "tag {tag}: the copy still carries camera data"
+            );
+        }
+    }
+}
+
+#[test]
+fn no_tag_and_tag_1_are_shown_as_stored() {
+    shown_as_stored(&letters_png(&["ABC", "DEF"], None), "no tag");
+    shown_as_stored(&letters_png(&["ABC", "DEF"], Some(&exif_orientation(1))), "tag 1");
+}
+
+#[test]
+fn an_unreadable_tag_is_shown_as_stored_without_an_error() {
+    let cut_short = exif_orientation(6)[..12].to_vec();
+    for (exif, why) in [
+        (b"not camera data".to_vec(), "garbage"),
+        (exif_orientation(9), "a value of 9"),
+        (cut_short, "cut short"),
+    ] {
+        shown_as_stored(&letters_png(&["ABC", "DEF"], Some(&exif)), why);
+    }
+}
+
+#[test]
+fn a_tagged_jpeg_is_shown_as_stored() {
+    let mut jpeg = Vec::new();
+    JpegEncoder::new(&mut jpeg)
+        .encode_image(&image::RgbImage::from_pixel(3, 2, image::Rgb([200, 30, 30])))
+        .unwrap();
+    let exif = [b"Exif\0\0".as_slice(), &exif_orientation(6)].concat();
+    let mut app1 = vec![0xFF, 0xE1];
+    app1.extend((exif.len() as u16 + 2).to_be_bytes());
+    app1.extend(exif);
+    jpeg.splice(2..2, app1);
+    shown_as_stored(&jpeg, "a JPEG with tag 6");
+}
+
+#[test]
+fn the_display_copy_keeps_depth_transparency_and_the_color_chunks() {
+    let tag = png_chunk(b"eXIf", &exif_orientation(6));
+    let profile = [b"test\0\0".as_slice(), &support::zlib_stored(b"a made up profile")].concat();
+    let colors: Vec<(&[u8; 4], Vec<u8>)> = vec![
+        (b"iCCP", profile),
+        (b"sRGB", vec![0]),
+        (b"gAMA", 45455u32.to_be_bytes().to_vec()),
+        (b"cHRM", (1u32..=8).flat_map(u32::to_be_bytes).collect()),
+        (b"cICP", vec![9, 16, 0, 1]),
+        (b"mDCV", vec![7; 24]),
+        (b"cLLI", vec![3; 8]),
+        (b"sBIT", vec![10, 11, 12, 13]),
+    ];
+    let mut before: Vec<Vec<u8>> = colors.iter().map(|(k, data)| png_chunk(k, data)).collect();
+    before.push(tag.clone());
+    // 16-bit RGBA, 2 x 1: pixels whose low bytes and alpha an 8-bit copy would lose.
+    let left = [0x12, 0x34, 0x56, 0x78, 0x9A, 0xBC, 0x40, 0x01];
+    let right = [0xFE, 0xDC, 0xBA, 0x98, 0x76, 0x54, 0xFF, 0xFF];
+    let stored = png_file((2, 1), (16, 6), &before, &[[left, right].concat()]);
+    let shown = viewed(&stored).2;
+
+    let picture = image::load_from_memory(&shown).unwrap();
+    assert_eq!((picture.width(), picture.height()), (1, 2), "turned");
+    assert_eq!(picture.color(), image::ColorType::Rgba16);
+    let words =
+        |p: [u8; 8]| image::Rgba([0, 2, 4, 6].map(|i| u16::from_be_bytes([p[i], p[i + 1]])));
+    let picture = picture.into_rgba16();
+    assert_eq!((picture[(0, 0)], picture[(0, 1)]), (words(left), words(right)));
+    let chunks = png_chunks(&shown);
+    let data_at = chunks.iter().position(|(kind, _)| kind == b"IDAT").unwrap();
+    for (kind, data) in &colors {
+        let found = chunks[..data_at].iter().find(|(k, _)| k == *kind);
+        assert_eq!(
+            found.map(|(_, d)| d),
+            Some(data),
+            "{} before the picture data",
+            String::from_utf8_lossy(*kind)
+        );
+    }
+
+    // A palette with one see-through color. Its sBIT is 3 bytes long, which no
+    // longer fits once the copy has an alpha channel.
+    let before = [
+        png_chunk(b"sBIT", &[5, 6, 5]),
+        png_chunk(b"PLTE", &[255, 0, 0, 0, 255, 0]),
+        png_chunk(b"tRNS", &[0x80]),
+        tag,
+    ];
+    let shown = viewed(&png_file((2, 1), (8, 3), &before, &[vec![0, 1]])).2;
+    let picture = image::load_from_memory(&shown).unwrap().into_rgba8();
+    assert_eq!(picture.dimensions(), (1, 2));
+    assert_eq!(picture[(0, 0)].0, [255, 0, 0, 0x80]);
+    assert_eq!(picture[(0, 1)].0, [0, 255, 0, 255]);
+    assert!(
+        !png_chunks(&shown).iter().any(|(kind, data)| kind == b"sBIT" && data.len() != 4),
+        "an sBIT of the wrong length"
+    );
+}
+
+#[test]
+fn a_tagged_png_that_cannot_be_decoded_is_shown_as_stored() {
+    let mut broken = letters_png(&["ABC", "DEF"], Some(&exif_orientation(6)));
+    // The first byte of the picture data's zlib header.
+    let at = broken.windows(4).position(|w| w == b"IDAT").unwrap() + 4;
+    broken[at] = 0;
+    shown_as_stored(&broken, "broken picture data");
+}
+
+#[test]
+fn an_animated_png_is_shown_as_stored() {
+    let still = letters_png(&["ABC", "DEF"], Some(&exif_orientation(6)));
+    let second = letters_png(&["FED", "CBA"], None);
+    let data = &png_chunks(&second).into_iter().find(|(k, _)| k == b"IDAT").unwrap().1;
+    let frame = |sequence: u32| {
+        let mut control = sequence.to_be_bytes().to_vec();
+        for value in [3u32, 2, 0, 0] {
+            control.extend(value.to_be_bytes());
+        }
+        control.extend([0, 1, 0, 10, 0, 0]);
+        png_chunk(b"fcTL", &control)
+    };
+    let mut animated = still;
+    let data_at = animated.windows(4).position(|w| w == b"IDAT").unwrap() - 4;
+    let control = [png_chunk(b"acTL", &[0, 0, 0, 2, 0, 0, 0, 0]), frame(0)].concat();
+    animated.splice(data_at..data_at, control);
+    let end = animated.len() - 12;
+    let next = [&2u32.to_be_bytes()[..], data].concat();
+    animated.splice(end..end, [frame(1), png_chunk(b"fdAT", &next)].concat());
+    shown_as_stored(&animated, "an animated PNG");
 }

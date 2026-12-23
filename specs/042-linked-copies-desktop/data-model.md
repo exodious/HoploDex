@@ -29,6 +29,8 @@ Kept in the session beside the idle clock; dropped when the session ends (lock, 
 | `summary` | Summary, optional | what the last apply changed, until dismissed |
 | `problems`, `held`, `refused` | lists | the last comparison's, for the Linked copies dialog |
 
+_Amended 2026-12-22: the state also holds what applies with a settle, with each change's incoming value, both as last found and as last listed to the page ([contract](contracts/tauri-commands.md#list_conflicts))._
+
 ### Conflict
 
 One row of *Settle conflicts*, built from a core `Change` with `status = conflict`, or from a refused save (research §6).
@@ -59,6 +61,7 @@ Held in the session while the compare dialog is open: the scratch copy's path (d
 
 Labels are read from the local collection (research §8): for a deletion before the apply, otherwise after it.
 _Amended 2026-12-21: a firearm's or accessory's label ends with its serial number, and each record has one line, two with the same label included ([issue #453](https://github.com/exodious/HoploDex/issues/453))._
+_Amended 2026-12-22: one line per record however many copies or applies changed it, the others named in `alsoFrom` ([contract](contracts/tauri-commands.md#take_changes_summary-and-dismiss_changes_summary))._
 
 ### Status (what the strip shows)
 
