@@ -505,6 +505,11 @@ fn check(
     stop: &dyn Fn() -> bool,
 ) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
+    // A copy that is only read is overwritten whole, and zeroing what its
+    // upgrade frees is most of a `DROP TABLE`, which a lock can't interrupt.
+    if !every_page {
+        conn.pragma_update(None, "secure_delete", "OFF").map_err(OpenError::classify)?;
+    }
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 
@@ -889,6 +894,35 @@ mod tests {
                 .expect_ready(),
         );
         check_copy(&db_path, &passphrase(PASSPHRASE)).unwrap();
+    }
+
+    /// A copy that is only read doesn't journal and zero what a step drops,
+    /// which would hold a lock's stop up in the upgrade (003 FR-037, #455); a
+    /// copy that replaces a database still does.
+    #[test]
+    fn only_a_replacing_copy_journals_what_it_drops() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db_path = dir.path().join("test.hoplodex");
+        let created = create_database(&db_path, &passphrase(PASSPHRASE), &machine()).unwrap();
+        created
+            .execute_batch(
+                "CREATE TABLE filler (content TEXT);
+                 INSERT INTO filler VALUES (hex(zeroblob(4000000)));",
+            )
+            .unwrap();
+        // `integrity_check` passes it; `check_schema` in a test build too.
+        drop(created);
+        let journaled = |conn: Connection| {
+            conn.execute_batch("BEGIN IMMEDIATE; DROP TABLE filler").unwrap();
+            let journal = std::fs::metadata(dir.path().join("test.hoplodex-journal"));
+            let bytes = journal.map_or(0, |file| file.len());
+            conn.execute_batch("ROLLBACK").unwrap();
+            bytes
+        };
+
+        let read = check_read_copy(&db_path, &passphrase(PASSPHRASE), &|| false).unwrap();
+        assert!(journaled(read) < 1_000_000);
+        assert!(journaled(check_copy(&db_path, &passphrase(PASSPHRASE)).unwrap()) > 8_000_000);
     }
 
     #[test]

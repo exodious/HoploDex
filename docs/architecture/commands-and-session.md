@@ -259,7 +259,10 @@ A copy that is only read (an older layout's here and in an import, and *Compare*
 is checked with `db::check_read_copy`: the schema and `integrity_check`, not
 `cipher_integrity_check`, which reads every page in one statement SQLite can't
 interrupt (every page read is still authenticated). A copy that replaces a database
-keeps `db::check_copy`, with both. The check and the upgrade run under
+keeps `db::check_copy`, with both. A copy only read also has `secure_delete` off:
+it is overwritten whole, and zeroing what a table rebuild drops made that
+`DROP TABLE`, which can't be interrupted, several times longer (about 2 s still,
+on a 1 GB copy older than `0004`). The check and the upgrade run under
 `db::stoppable`, so a lock or a sleep interrupts them; the stopped copy's connection
 closes and the file is securely deleted on a tracked thread
 (`Session::drop_in_background`), so the close doesn't wait for the overwrite and a
