@@ -2,10 +2,15 @@
 //! runs or some of it can't be saved (041 FR-018, FR-020, 042 FR-007,
 //! FR-008). Real encrypted databases and a real exchange folder.
 
-use std::collections::BTreeMap;
+use std::cell::Cell;
+use std::collections::{BTreeMap, BTreeSet};
+use std::ffi::{CStr, c_int};
+use std::rc::Rc;
 
+use crate::import_db_sources_test::seed;
+use crate::linked_copies_apply_lock_test::{on_statement, on_write};
 use crate::linked_copies_deferred_test::{Desk, converge, pair};
-use crate::linked_copies_support::Folder;
+use crate::linked_copies_support::{Folder, Node, settle, snapshot, text, write as write_changes};
 use crate::support::{self, TEST_PASSPHRASE};
 
 use hoplodex_lib::commands::accessories::ops as accessories;
@@ -21,9 +26,9 @@ use hoplodex_lib::commands::storage_locations::ops as locations;
 use hoplodex_lib::models::firearm::DispositionType;
 use hoplodex_lib::models::record::{DocumentOwner, RecordRef};
 use hoplodex_lib::models::storage_location::StorageLocationInput;
-use hoplodex_lib::services::link::Choice;
 use hoplodex_lib::services::link::testing::{Step, run_at};
-use rusqlite::Connection;
+use hoplodex_lib::services::link::{self, Choice};
+use rusqlite::{Connection, ffi};
 
 fn write<T>(
     desk: &Desk,
@@ -264,4 +269,345 @@ fn a_database_failure_while_applying_is_an_error_not_a_question() {
 
     assert_eq!(err.code, "INTERNAL_ERROR");
     assert_eq!(b.conflict_count(), 0);
+}
+
+// --- One pass, and a rehearsal only after a refusal (041 FR-020) -------------
+
+/// How many rows of `table` this desk updates from now on.
+fn updates(desk: &Desk, table: &'static str) -> Rc<Cell<usize>> {
+    let seen = Rc::new(Cell::new(0));
+    let counting = seen.clone();
+    write(desk, |conn| {
+        on_write(conn, move |op: c_int, written| {
+            if op == ffi::SQLITE_UPDATE && written == table {
+                counting.set(counting.get() + 1);
+            }
+        });
+        Ok(())
+    });
+    seen
+}
+
+/// Ten records both hold, by serial number, with B's notes on each still to
+/// reach A.
+fn ten_edited_on_b(a: &Desk, b: &Desk, before: impl FnOnce()) {
+    for n in 0..10 {
+        b.add("Anvil", &format!("E-{n}"));
+    }
+    converge(&[a, b]);
+    before();
+    for n in 0..10 {
+        b.set_notes(b.id_of(&format!("E-{n}")), "from B");
+    }
+    b.exchange(Why::Now);
+}
+
+/// The applied positions, and the marks another copy's changes left.
+fn taken_in(desk: &Desk) -> String {
+    write(desk, |conn| {
+        Ok(text(
+            conn,
+            "SELECT (SELECT coalesce(group_concat(number), '') FROM link_applied) || ' ' ||
+                 (SELECT count(*) FROM link_change
+                  WHERE copy_id <> (SELECT copy_id FROM link_self))",
+        ))
+    })
+}
+
+#[test]
+fn a_cycle_nothing_refuses_saves_each_record_once() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    ten_edited_on_b(&a, &b, || ());
+    let saves = updates(&a, "firearms");
+
+    assert_eq!(a.exchange(Why::Now), Cycle::Applied);
+
+    assert_eq!(saves.get(), 10);
+    assert_eq!(number(&a, "SELECT count(*) FROM firearms WHERE notes = 'from B'"), 10);
+}
+
+#[test]
+fn settling_nothing_refuses_saves_each_record_once() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    ten_edited_on_b(&a, &b, || a.set_notes(a.id_of("E-0"), "from A"));
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+    let key = linked::list_conflicts(&a.session, a.id()).unwrap()[0].key.clone();
+    let saves = updates(&a, "firearms");
+
+    let choices = BTreeMap::from([(key, Choice::Theirs)]);
+    let outcome = linked::settle_conflicts(&a.session, &a.machine, a.id(), choices).unwrap();
+
+    assert_eq!(outcome.result, Cycle::Applied);
+    assert_eq!(saves.get(), 10);
+    assert_eq!(number(&a, "SELECT count(*) FROM firearms WHERE notes = 'from B'"), 10);
+}
+
+#[test]
+fn a_refused_apply_saves_nothing_and_lists_it() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Twin", "DUP-1");
+    b.add("Twin", "DUP-2");
+    b.add("Anvil", "CLEAN-1");
+    b.exchange(Why::Now);
+    a.add("Twin", "DUP-1");
+    a.add("Twin", "DUP-2");
+    a.add("Anvil", "OWN-1");
+    let before = taken_in(&a);
+    let files = folder.files();
+
+    assert_eq!(a.exchange(Why::Now), Cycle::Conflicts);
+
+    let rows = linked::list_conflicts(&a.session, a.id()).unwrap();
+    assert_eq!(rows.len(), 2, "one for each independent refusal: {rows:?}");
+    assert!(rows.iter().all(|r| r.refusal.is_some()), "{rows:?}");
+    assert!(!a.has_serial("CLEAN-1"), "a change was saved");
+    assert_eq!(taken_in(&a), before, "something was marked applied");
+    assert_eq!(number(&a, "SELECT count(*) FROM link_change WHERE number IS NULL"), 0);
+    assert!(!folder.files().is_subset(&files), "this copy's own changes weren't written");
+}
+
+#[test]
+fn a_refused_settle_saves_nothing_and_lists_it() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let shared = add_location(&a, "Safe");
+    converge(&[&a, &b]);
+    write(&a, |conn| locations::delete_storage_location(conn, shared, None));
+    a.add("Twin", "DUP-1");
+    a.exchange(Why::Now);
+    let mut policy = support::policy("Home", "2026-01-01", "2027-01-01", Some(10_000));
+    policy.covers_every_storage_location = Some(false);
+    policy.storage_location_ids =
+        vec![number(&b, "SELECT id FROM storage_locations WHERE name = 'Safe'")];
+    write(&b, |conn| insurance::create_policy(conn, &policy));
+    b.add("Twin", "DUP-1");
+
+    assert_eq!(b.exchange(Why::Now), Cycle::Conflicts);
+    let delete = linked::list_conflicts(&b.session, b.id()).unwrap()[0].key.clone();
+    // Keeping the location lists the twin the rules refuse.
+    let keep = BTreeMap::from([(delete.clone(), Choice::Mine)]);
+    let outcome = linked::settle_conflicts(&b.session, &b.machine, b.id(), keep).unwrap();
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    let rows = linked::list_conflicts(&b.session, b.id()).unwrap();
+    let twin = rows.iter().find(|r| r.refusal.is_some()).expect("the twin").key.clone();
+    let before = taken_in(&b);
+
+    // Deleting it is refused for something else.
+    let choices = BTreeMap::from([(delete, Choice::Theirs), (twin.clone(), Choice::Mine)]);
+    let outcome = linked::settle_conflicts(&b.session, &b.machine, b.id(), choices).unwrap();
+
+    assert_eq!(outcome.result, Cycle::Conflicts);
+    let rows = linked::list_conflicts(&b.session, b.id()).unwrap();
+    assert_eq!(rows.len(), 2, "both refusals: {rows:?}");
+    assert!(rows.iter().all(|r| r.refusal.is_some()), "{rows:?}");
+    assert!(rows.iter().any(|r| r.key == twin), "the listed row was dropped: {rows:?}");
+    assert_eq!(taken_in(&b), before, "something was marked applied");
+    assert_eq!(number(&b, "SELECT count(*) FROM storage_locations WHERE name = 'Safe'"), 1);
+}
+
+#[test]
+fn a_failure_that_is_no_refusal_runs_one_pass() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    ten_edited_on_b(&a, &b, || ());
+    write(&a, |conn| {
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER fails BEFORE UPDATE ON firearms WHEN OLD.serial_number = 'E-3'
+             BEGIN SELECT RAISE(ABORT, 'test'); END",
+        )
+        .unwrap();
+        Ok(())
+    });
+    let saves = updates(&a, "firearms");
+
+    let err = linked::exchange(&a.session, &a.machine, Why::Now).unwrap_err();
+
+    assert_eq!(err.code, "INTERNAL_ERROR");
+    assert_eq!(saves.get(), 9, "each other record is saved once");
+    assert_eq!(number(&a, "SELECT count(*) FROM firearms WHERE notes = 'from B'"), 0);
+}
+
+#[test]
+fn a_rehearsal_that_finds_nothing_returns_the_applys_error() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    b.add("Twin", "DUP-1");
+    b.exchange(Why::Now);
+    a.add("Twin", "DUP-1");
+    let before = taken_in(&a);
+    let away = tempfile::TempDir::new().unwrap();
+    let (from, to) = (folder.path().to_owned(), away.path().to_owned());
+    let moved = Rc::new(Cell::new(false));
+    let done = moved.clone();
+    write(&a, |conn| {
+        let mut saving = false;
+        on_statement(conn, ffi::SQLITE_TRACE_STMT, move |sql| {
+            saving |= sql.starts_with("SAVEPOINT hd_mount_save");
+            if saving && !done.get() && sql.starts_with("ROLLBACK TO hd_link") {
+                done.set(true);
+                for entry in std::fs::read_dir(&from).unwrap() {
+                    let entry = entry.unwrap();
+                    std::fs::rename(entry.path(), to.join(entry.file_name())).unwrap();
+                }
+            }
+        });
+        Ok(())
+    });
+
+    let outcome = linked::exchange(&a.session, &a.machine, Why::Now);
+
+    assert!(moved.get(), "no pass was rolled back");
+    let err = outcome.expect_err("the refused apply's own error");
+    assert!(err.details.is_some_and(|d| d.get("keys").is_some()), "{}", err.code);
+    assert_eq!(a.conflict_count(), 0);
+    assert_eq!(taken_in(&a), before);
+}
+
+// --- The same outcome, and nothing kept --------------------------------------
+
+/// What the search index finds for `word`, by identifier.
+fn hits(desk: &Desk, word: &str) -> String {
+    write(desk, |conn| {
+        Ok(text(
+            conn,
+            &format!(
+                "SELECT coalesce(group_concat(uid), '') FROM (
+                     SELECT uid FROM firearms WHERE id IN
+                         (SELECT rowid FROM firearms_fts WHERE firearms_fts MATCH '{word}')
+                     UNION ALL SELECT uid FROM accessories WHERE id IN
+                         (SELECT rowid FROM accessories_fts WHERE accessories_fts MATCH '{word}')
+                     ORDER BY 1)"
+            ),
+        ))
+    })
+}
+
+/// Edits, adds, deletes, mounts and photos in one apply.
+#[test]
+fn a_mixed_apply_ends_as_the_sender_does() {
+    let folder = Folder::new();
+    let (a, b) = pair(&folder);
+    let edited = b.add("Edited", "MX-1");
+    let deleted = b.add("Deleted", "MX-2");
+    let host = b.add("Host", "MX-3");
+    let pictured = b.add("Pictured", "MX-4");
+    let optic = write(&b, |conn| Ok(seed::accessory(conn, "Marigold", "Optic")));
+    converge(&[&a, &b]);
+    b.set_notes(edited, "bluebell");
+    write(&b, |conn| {
+        firearms::delete_firearm(conn, deleted, true)?;
+        seed::mount(conn, RecordRef::Accessory(optic), RecordRef::Firearm(host));
+        seed::photo(conn, RecordRef::Firearm(pictured), "front.png");
+        Ok(())
+    });
+    let added = b.add("Added", "MX-5");
+    write(&b, |conn| {
+        seed::photo(conn, RecordRef::Firearm(added), "side.png");
+        Ok(())
+    });
+    b.exchange(Why::Now);
+
+    assert_eq!(a.exchange(Why::Now), Cycle::Applied);
+
+    let held = |desk: &Desk| write(desk, |conn| Ok(snapshot(conn)));
+    assert_eq!(held(&a), held(&b));
+    for word in ["bluebell", "Added", "Deleted", "Optic"] {
+        assert_eq!(hits(&a, word), hits(&b, word), "search for {word}");
+    }
+    assert!(!hits(&a, "bluebell").is_empty() && hits(&a, "Deleted").is_empty());
+    for table in ["firearms_fts", "accessories_fts", "document_names_fts"] {
+        write(&a, |conn| {
+            let check = format!("INSERT INTO {table} ({table}) VALUES ('integrity-check')");
+            conn.execute_batch(&check).unwrap();
+            Ok(())
+        });
+    }
+    let marks = write(&a, |conn| {
+        Ok(text(
+            conn,
+            "SELECT group_concat(line, '; ') FROM (
+                 SELECT c.kind || ' ' || coalesce(f.model, x.model, '?') || ' ' || c.field_group
+                     || ' ' || coalesce(c.number, '-')
+                     || iif(c.copy_id = (SELECT copy_id FROM link_self), ' own', ' B') AS line
+                 FROM link_change c
+                 LEFT JOIN firearms f ON f.uid = c.uid
+                 LEFT JOIN accessories x ON x.uid = c.uid
+                 ORDER BY 1)",
+        ))
+    });
+    assert_eq!(
+        marks,
+        "accessory Optic mount 4 B; firearm ? deleted 4 B; firearm Added added 4 B; \
+         firearm Added mainPhoto 4 B; firearm Edited notes 4 B; firearm Pictured mainPhoto 4 B; \
+         photo ? added 4 B; photo ? added 4 B"
+    );
+    let applied = write(&a, |conn| {
+        Ok(text(conn, "SELECT group_concat(number ORDER BY number) FROM link_applied"))
+    });
+    assert_eq!(applied, "4");
+}
+
+/// The SQL of each statement still prepared on one of the app's tables. The
+/// search index keeps its own.
+fn left_prepared(conn: &Connection) -> Vec<String> {
+    let tables: BTreeSet<String> = conn
+        .prepare(
+            "SELECT name FROM sqlite_schema WHERE type = 'table'
+                 AND name NOT LIKE '%fts%' AND name NOT LIKE 'sqlite%'",
+        )
+        .and_then(|mut stmt| stmt.query_map([], |r| r.get(0))?.collect())
+        .unwrap();
+    let mut found = Vec::new();
+    let mut stmt = std::ptr::null_mut();
+    loop {
+        stmt = unsafe { ffi::sqlite3_next_stmt(conn.handle(), stmt) };
+        if stmt.is_null() {
+            return found;
+        }
+        let sql = unsafe { CStr::from_ptr(ffi::sqlite3_sql(stmt)) }.to_string_lossy().into_owned();
+        let mut words = sql.split(|c: char| !c.is_ascii_alphanumeric() && c != '_');
+        if words.any(|w| tables.contains(w)) {
+            found.push(sql);
+        }
+    }
+}
+
+#[test]
+fn no_statement_of_an_apply_outlives_it() {
+    for case in ["saved", "refused", "interrupted"] {
+        let folder = Folder::new();
+        let a = Node::new(1);
+        for serial in ["N-1", "N-2", "N-3"] {
+            let input = support::firearm("Marigold", "Anvil", serial);
+            firearms::create_firearm(a.conn(), &input, false, None).unwrap();
+        }
+        let b = a.make_copy(&folder, 2, "Desk B");
+        settle(&[&a, &b], &folder);
+        a.run("UPDATE firearms SET notes = 'new'");
+        if case == "refused" {
+            for node in [&a, &b] {
+                let input = support::firearm("Marigold", "Twin", "DUP");
+                firearms::create_firearm(node.conn(), &input, false, None).unwrap();
+            }
+        }
+        write_changes(&a, &folder);
+        if case == "interrupted" {
+            let interrupt = b.conn().get_interrupt_handle();
+            on_statement(b.conn(), ffi::SQLITE_TRACE_STMT, move |sql| {
+                if sql.trim_start().starts_with("UPDATE firearms") {
+                    interrupt.interrupt();
+                }
+            });
+        }
+        // The setup's own are not the apply's.
+        b.conn().flush_prepared_statement_cache();
+
+        let applied = link::apply(b.conn(), folder.path(), &BTreeMap::new());
+
+        assert_eq!(applied.is_ok(), case == "saved", "{case}");
+        assert_eq!(left_prepared(b.conn()), Vec::<String>::new(), "{case}");
+    }
 }
