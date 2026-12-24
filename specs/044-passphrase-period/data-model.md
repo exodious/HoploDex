@@ -26,7 +26,7 @@ When this computer last saved this entry's passphrase in the keyring, while the 
 | Choose a period, from Never | `days`, `since` = now | all cleared |
 | Choose another period | `days` changes, `since` stays | unchanged |
 | Choose Never | removed | all cleared |
-| The keyring saves a typed passphrase | unchanged | that entry = now, if a period is set |
+| The keyring saves a typed passphrase | unchanged | that entry = now, if a period is set, and the same database id's other entries cleared |
 | The passphrase is forgotten, or saving fails | unchanged | cleared |
 | The database opens (recent list rebuilt) | unchanged | carried over |
 | Entry re-located | unchanged | carried over |

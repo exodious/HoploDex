@@ -740,7 +740,14 @@ impl MachineSettings {
                 entry.path == path && entry.database_id.as_deref() == Some(database_id)
             }) {
                 entry.passphrase_saved = saved;
-                entry.passphrase_saved_at = saved_at;
+                entry.passphrase_saved_at = saved_at.clone();
+                if saved_at.is_some() {
+                    for other in &mut file.recent_databases {
+                        if other.path != path && other.database_id.as_deref() == Some(database_id) {
+                            other.passphrase_saved_at = None;
+                        }
+                    }
+                }
             }
         });
     }

@@ -1063,3 +1063,34 @@ fn a_database_listed_unopened_has_no_time_until_it_is_opened() {
     reloaded.touch_recent(new, "New", &id, backups);
     assert!(reloaded.recent()[0].last_opened_at.is_some());
 }
+
+/// 044 FR-011: a date a wrong clock left on another listing of the same database
+/// doesn't outlive the next typing.
+#[test]
+fn typing_the_passphrase_starts_a_new_period_for_every_listing() {
+    let config = TempDir::new().unwrap();
+    let settings = MachineSettings::load(config.path()).unwrap();
+    let (a, b) = (Path::new("/data/A.hoplodex"), Path::new("/data/B.hoplodex"));
+    for path in [a, b] {
+        settings.touch_recent(path, "Guns", "id", Path::new("/data/backups"));
+        settings.set_passphrase_saved(path, "id", true);
+    }
+    settings.set_passphrase_period(Some(7));
+    settings.set_passphrase_saved(b, "id", true);
+
+    let file = config.path().join("machine.json");
+    let mut stored: serde_json::Value = serde_json::from_slice(&fs::read(&file).unwrap()).unwrap();
+    for entry in stored["recentDatabases"].as_array_mut().unwrap() {
+        if entry["path"] == b.to_str().unwrap() {
+            entry["passphraseSavedAt"] = "2999-01-01T00:00:00Z".into();
+        }
+    }
+    fs::write(&file, stored.to_string()).unwrap();
+    let settings = MachineSettings::load(config.path()).unwrap();
+    let now = jiff::Timestamp::now();
+    assert!(settings.passphrase_term("id", now).unwrap().run_out);
+
+    settings.set_passphrase_saved(a, "id", true);
+
+    assert!(!settings.passphrase_term("id", jiff::Timestamp::now()).unwrap().run_out);
+}
