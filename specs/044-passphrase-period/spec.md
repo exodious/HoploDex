@@ -32,8 +32,8 @@ A collector whose passphrase is saved opens the database as usual. Once the peri
 **Acceptance Scenarios**:
 
 1. **Given** a saved passphrase typed within the period, **When** the collector chooses Open on the database card, **Then** the database opens with no prompt, as today, and the typed date is unchanged.
-2. **Given** a saved passphrase whose period has run out, **When** the database card is selected and opened, **Then** the card says why the passphrase is needed, the saved passphrase is not read or used, and the passphrase dialog asks for it, saying why.
-3. **Given** that dialog, **When** the right passphrase is typed, **Then** the database opens, the passphrase stays saved, and the next open within the period asks for nothing.
+2. **Given** a saved passphrase whose period has run out, **When** the database card is selected and opened, **Then** the card says why the passphrase is needed, the saved passphrase is not read or used, and the passphrase dialog asks for it, saying why. The card shows no "Remember on this computer" box, since the passphrase is still saved.
+3. **Given** that dialog, **When** the right passphrase is typed, **Then** the database opens and a new full period starts: the option is still on, the passphrase is still saved, nothing has to be ticked or saved again, and the next open within the period asks for nothing.
 4. **Given** that dialog, **When** it is canceled or the passphrase is wrong, **Then** nothing opens, the saved passphrase stays in the keyring, and the typed date is unchanged.
 5. **Given** a database whose period has run out, **When** it is opened to import or restore records from it, **Then** its saved passphrase is not tried and the passphrase dialog asks.
 6. **Given** the period runs out while the database is open, **When** work goes on, **Then** nothing is interrupted, locked or asked; the next open asks.
@@ -122,6 +122,8 @@ The collector can see from which date the passphrase will be needed, while they 
 - **FR-008**: When the period has run out, the database card and the passphrase dialog MUST say that the passphrase is needed because it has not been typed for that long.
 - **FR-009**: While a period is in force for a saved passphrase, the date from which it will be asked for MUST be visible before it arrives.
 - **FR-010**: With the option off, opening MUST behave as it does today.
+- **FR-011**: Typing the right passphrase after the period has run out MUST start a new full period. The option MUST stay on and the passphrase MUST stay saved, and the collector MUST NOT have to tick, save or turn on anything again.
+- **FR-012**: A passphrase whose period has run out is still saved, so its database card MUST NOT show the "Remember on this computer" box.
 
 ### Key Entities
 
@@ -157,6 +159,12 @@ The collector can see from which date the passphrase will be needed, while they 
 - The passphrase dialog's design, beyond the sentence saying why it is asking.
 - Removing the saved passphrase when the period runs out.
 - Detecting a clock set back by less than the time already passed.
+
+## Clarifications
+
+### Session 2026-12-23
+
+- The owner: once someone types the passphrase after the period has expired, the timer resets; they do not have to turn the feature on again (FR-011).
 
 ## Source Request
 
