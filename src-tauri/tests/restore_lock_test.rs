@@ -6,15 +6,27 @@
 
 use crate::support;
 
-use std::sync::Arc;
+use std::fs;
+use std::path::Path;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
+use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::databases::ops as databases;
+use hoplodex_lib::db;
+use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKind};
-use hoplodex_lib::session::lifecycle;
+use hoplodex_lib::services::machine_settings::MachineSettings;
+use hoplodex_lib::services::passphrase::Passphrase;
+use hoplodex_lib::session::{Session, lifecycle};
+use rusqlite::OpenFlags;
 use support::TEST_PASSPHRASE;
 
+use crate::import_db_sources_test::{OTHER_PASSPHRASE, Other, open_import, other_passphrase};
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
-use crate::restore_sources_test::World;
+use crate::restore_sources_test::{World, fingerprint};
 
 fn set_locks(world: &World, screen: bool) {
     databases::update_lock_settings(
@@ -383,4 +395,434 @@ fn a_stopped_apply_leaves_nothing_of_itself() {
 
     assert_eq!(stopped.unwrap_err().code, "OPERATION_STOPPED");
     assert_eq!(world.firearm(id).notes.as_deref(), Some("later"), "the field write was undone too");
+}
+
+// -- A lock during the check or the upgrade of a copy (#455) ------------------
+
+/// Two more upgrade steps, so a file in a scoped folder is in an older layout.
+/// Each runs long enough for a stop to reach it part way, and changes nothing.
+pub(crate) const LONG_STEPS: &[(&str, &str)] = &[
+    (
+        "9103_test_long_step",
+        "UPDATE app_state SET changes_waiting = changes_waiting WHERE (WITH RECURSIVE n(i) AS
+         (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT count(*) FROM n) > 0;",
+    ),
+    (
+        "9104_test_long_step_again",
+        "UPDATE app_state SET changes_waiting = changes_waiting WHERE (WITH RECURSIVE n(i) AS
+         (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 200000) SELECT count(*) FROM n) > 0;",
+    ),
+];
+
+/// Rows for a database check to work through, in the plain table a test build
+/// allows beside the schema.
+pub(crate) const FILL: &str = "CREATE TABLE IF NOT EXISTS filler (content TEXT);
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+    INSERT INTO filler SELECT hex(randomblob(200)) FROM n;";
+
+pub(crate) type Lock = fn(&Session, &MachineSettings);
+
+/// Rows whose constraint `integrity_check` works out again for each: seconds of
+/// one running statement, from a small file.
+pub(crate) const SLOW_CHECK_FILL: &str = "PRAGMA ignore_check_constraints = 1;
+    CREATE TABLE filler (content TEXT CHECK (length(hex(zeroblob(200000))) > 0));
+    WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000)
+    INSERT INTO filler SELECT i FROM n;
+    PRAGMA ignore_check_constraints = 0;";
+
+/// Upgrade steps whose second is one statement running for seconds.
+pub(crate) const SLOW_STEPS: &[(&str, &str)] = &[
+    ("9103_test_short_step", "SELECT 1;"),
+    (
+        "9104_test_slow_step",
+        "UPDATE app_state SET changes_waiting = changes_waiting WHERE (WITH RECURSIVE n(i) AS
+         (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 20000000) SELECT count(*) FROM n) > 0;",
+    ),
+];
+
+pub(crate) fn lock_now(session: &Session, machine: &MachineSettings) {
+    let reason = CloseReason::LockedByUser;
+    lifecycle::lock(session, session.current_id(), machine, reason, None).unwrap();
+}
+
+pub(crate) fn sleep(session: &Session, machine: &MachineSettings) {
+    lifecycle::will_sleep(session, machine);
+}
+
+/// A lock landed from inside the work it is to stop.
+#[derive(Clone)]
+pub(crate) struct LockInside {
+    session: Session,
+    machine: Arc<MachineSettings>,
+    lock: Lock,
+    thread: Arc<Mutex<Option<JoinHandle<Duration>>>>,
+    landed: Arc<Mutex<Option<Instant>>>,
+}
+
+impl LockInside {
+    pub(crate) fn new(session: &Session, machine: &Arc<MachineSettings>, lock: Lock) -> Self {
+        let (session, machine) = (session.clone(), Arc::clone(machine));
+        Self { session, machine, lock, thread: Arc::default(), landed: Arc::default() }
+    }
+
+    /// The first call starts the lock on a thread of its own, and returns once
+    /// it has asked the running operation to stop. Later calls do nothing.
+    pub(crate) fn land(&self) {
+        let mut thread = self.thread.lock().unwrap();
+        if thread.is_some() {
+            return;
+        }
+        let (session, machine, lock) = (self.session.clone(), Arc::clone(&self.machine), self.lock);
+        let start = Instant::now();
+        *self.landed.lock().unwrap() = Some(start);
+        *thread = Some(std::thread::spawn(move || {
+            lock(&session, &machine);
+            start.elapsed()
+        }));
+        while !self.session.operations().is_canceled() {
+            assert!(start.elapsed() < Duration::from_secs(10), "the lock never asked it to stop");
+            std::thread::yield_now();
+        }
+    }
+
+    /// Lands the lock shortly after now, so it arrives while the statement that
+    /// runs next is running. One that ends first fails the test, never passes it.
+    pub(crate) fn land_soon(&self) {
+        let inside = self.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_millis(300));
+            inside.land();
+        });
+    }
+
+    /// When the lock landed.
+    pub(crate) fn landed(&self) -> Instant {
+        self.landed.lock().unwrap().expect("the lock hasn't landed")
+    }
+
+    /// Waits for the lock to have landed and returned. Returns how long it took.
+    pub(crate) fn finish(&self) -> Duration {
+        let start = Instant::now();
+        loop {
+            if let Some(thread) = self.thread.lock().unwrap().take() {
+                return thread.join().unwrap();
+            }
+            assert!(start.elapsed() < Duration::from_secs(30), "the work never reached the point");
+            std::thread::yield_now();
+        }
+    }
+}
+
+/// The records of the open collection, to show a stopped open changed none.
+pub(crate) fn collection_rows(session: &Session) -> Vec<String> {
+    session
+        .read(session.current_id(), |conn| {
+            let mut stmt = conn
+                .prepare(
+                    "SELECT uid || '|' || make || '|' || model || '|' || coalesce(serial_number, '')
+                         || '|' || coalesce(notes, '') || '|' || updated_at
+                     FROM firearms ORDER BY uid",
+                )
+                .map_err(CommandError::from_db)?;
+            stmt.query_map([], |row| row.get(0))
+                .and_then(Iterator::collect)
+                .map_err(CommandError::from_db)
+        })
+        .unwrap()
+}
+
+/// A hook that holds each scratch delete until the sender is dropped.
+pub(crate) fn held_deletes()
+-> (mpsc::Sender<()>, mpsc::Receiver<()>, impl Fn(&Path) + Send + Sync + 'static) {
+    let (release, released) = mpsc::channel::<()>();
+    let (holding, held) = mpsc::channel::<()>();
+    let released = Mutex::new(released);
+    (release, held, move |_: &Path| {
+        holding.send(()).ok();
+        // Longer than the close waits for anything, and bounded so a failure ends.
+        released.lock().unwrap().recv_timeout(Duration::from_secs(40)).ok();
+    })
+}
+
+/// No file of this process whose path holds `part` is open: no connection to a
+/// scratch copy, and so no key, outlives the work that was stopped.
+pub(crate) fn assert_no_open_file(part: &str) {
+    #[cfg(target_os = "linux")]
+    {
+        let open = fs::read_dir("/proc/self/fd")
+            .unwrap()
+            .flatten()
+            .filter_map(|fd| fs::read_link(fd.path()).ok())
+            .any(|path| path.to_string_lossy().contains(part));
+        assert!(!open, "the scratch copy is still open while its overwrite is held");
+    }
+    #[cfg(not(target_os = "linux"))]
+    let _ = part;
+}
+
+/// Flips a byte in one page of the closed database at `path`: in a page nothing
+/// uses (`unused`), which only SQLCipher's page check reports, or in one holding
+/// data, which `integrity_check` reports too. The data is a large value nothing
+/// reads, so only a check of the file finds it.
+pub(crate) fn damage_a_page(path: &Path, passphrase: &Passphrase, unused: bool) {
+    let keyed = |file: &Path| {
+        let conn = db::connect(file, OpenFlags::SQLITE_OPEN_READ_WRITE).unwrap();
+        db::cipher::key(&conn, "main", passphrase).unwrap();
+        db::cipher::apply_cipher_settings(&conn, "main").unwrap();
+        conn
+    };
+    let conn = keyed(path);
+    conn.execute_batch(
+        "CREATE TABLE IF NOT EXISTS filler (content TEXT);
+         INSERT INTO filler VALUES (zeroblob(1000000));",
+    )
+    .unwrap();
+    if unused {
+        conn.execute_batch("DELETE FROM filler").unwrap();
+    }
+    drop(conn);
+    let whole = fs::read(path).unwrap();
+    let probe = path.with_extension("probe");
+    for page in (1..whole.len() / 4096).rev() {
+        let mut bytes = whole.clone();
+        bytes[page * 4096 + 100] ^= 1;
+        fs::write(&probe, &bytes).unwrap();
+        let conn = keyed(&probe);
+        let page_check_fails =
+            conn.prepare("PRAGMA cipher_integrity_check").and_then(|mut s| s.exists([])).unwrap();
+        let database_check_passes = conn
+            .query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+            .is_ok_and(|result| result == "ok");
+        let records_read = conn
+            .query_row("SELECT count(notes) FROM firearms", [], |row| row.get::<_, i64>(0))
+            .is_ok();
+        drop(conn);
+        if page_check_fails && records_read && database_check_passes == unused {
+            fs::write(path, &bytes).unwrap();
+            fs::remove_file(&probe).unwrap();
+            return;
+        }
+    }
+    panic!("no such page to damage");
+}
+
+/// Opens an older backup to restore from (`import` false), or an older database
+/// to import from, with a lock landing at `point` in its scratch copy. Returns
+/// how often `end` was reached afterwards.
+fn lock_while_opening_an_older_file(import: bool, point: Point, end: Point, lock: Lock) -> usize {
+    let world = World::new();
+    set_locks(&world, true);
+    world.add_firearm("Colt", "Python", "A1");
+    let fill = |conn: &rusqlite::Connection| conn.execute_batch(FILL).unwrap();
+    world
+        .session
+        .write(world.id(), |conn| {
+            fill(conn);
+            Ok(())
+        })
+        .unwrap();
+    let chosen = if import {
+        Other::make(&world, "Older", &other_passphrase(), fill).path
+    } else {
+        world.backup(1)
+    };
+    let before = collection_rows(&world.session);
+    assert!(!before.is_empty(), "nothing to compare");
+    let file = fingerprint(&chosen);
+    let inside = LockInside::new(&world.session, &world.machine, lock);
+    let reached = Arc::new(AtomicUsize::new(0));
+    let here = testing::scope(world.dir.path()).extra_steps(LONG_STEPS);
+    let copies = testing::scope(world.scratch.path())
+        .extra_steps(LONG_STEPS)
+        .at_point(point, {
+            let inside = inside.clone();
+            move |_| inside.land()
+        })
+        .at_point(end, {
+            let reached = Arc::clone(&reached);
+            move |_| {
+                reached.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+    let typed = if import { OTHER_PASSPHRASE } else { TEST_PASSPHRASE };
+    let script = Scripted::answering([Some((typed, None))]);
+    let opened = if import {
+        open_import(&world, &chosen, &script)
+    } else {
+        world.open_source(&chosen, &script)
+    };
+    inside.finish();
+    drop((here, copies));
+
+    opened.expect_err("the open went on past the lock");
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(fs::read_dir(world.scratch.path()).unwrap().count(), 0, "a scratch copy is left");
+    assert_eq!(fingerprint(&chosen), file, "the chosen file changed");
+    assert!(!world.session.is_open(), "the lock left the collection open");
+    reopen(&world);
+    assert_eq!(collection_rows(&world.session), before, "the collection changed");
+    assert_eq!(world.source_count(), 0);
+    reached.load(Ordering::SeqCst)
+}
+
+// 031 FR-029, 003 FR-037 (#455): a lock stops the check of an older backup's copy.
+#[test]
+fn a_lock_stops_the_check_of_an_older_backup() {
+    let ran_on =
+        lock_while_opening_an_older_file(false, Point::CheckingCopy, Point::CopyChecked, lock_now);
+    assert_eq!(ran_on, 0, "the check ran to its end after the lock");
+}
+
+// 031 FR-029, 003 FR-037 (#455): a sleep stops its upgrade, which never commits.
+#[test]
+fn a_sleep_stops_the_upgrade_of_an_older_backup() {
+    let ran_on =
+        lock_while_opening_an_older_file(false, Point::AfterStep(1), Point::BeforeCommit, sleep);
+    assert_eq!(ran_on, 0, "the upgrade went on to commit after the lock");
+}
+
+// 032 FR-016, 003 FR-037 (#455): a lock stops the check of an older database to
+// import from.
+#[test]
+fn a_lock_stops_the_check_of_an_older_database_to_import_from() {
+    let ran_on =
+        lock_while_opening_an_older_file(true, Point::CheckingCopy, Point::CopyChecked, lock_now);
+    assert_eq!(ran_on, 0, "the check ran to its end after the lock");
+}
+
+// 032 FR-016, 003 FR-037 (#455): a sleep stops its upgrade.
+#[test]
+fn a_sleep_stops_the_upgrade_of_an_older_database_to_import_from() {
+    let ran_on =
+        lock_while_opening_an_older_file(true, Point::AfterStep(1), Point::BeforeCommit, sleep);
+    assert_eq!(ran_on, 0, "the upgrade went on to commit after the lock");
+}
+
+// 003 FR-037 (#455): the close doesn't wait for the scratch copy to be overwritten.
+#[test]
+fn a_sleep_does_not_wait_for_an_older_databases_scratch_copy_to_be_overwritten() {
+    let world = World::new();
+    set_locks(&world, true);
+    let other = Other::make(&world, "Older", &other_passphrase(), |conn| {
+        conn.execute_batch(FILL).unwrap();
+    });
+    let inside = LockInside::new(&world.session, &world.machine, sleep);
+    let (release, held, hold) = held_deletes();
+    let _here = testing::scope(world.dir.path()).extra_steps(LONG_STEPS);
+    let _copies = testing::scope(world.scratch.path())
+        .extra_steps(LONG_STEPS)
+        .at_point(Point::CheckingCopy, {
+            let inside = inside.clone();
+            move |_| inside.land()
+        })
+        .before_scratch_delete(hold);
+    let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
+
+    std::thread::scope(|scope| {
+        // Owned here, so a failed assertion releases the delete.
+        let release = release;
+        let opening = scope.spawn(|| open_import(&world, &other.path, &script));
+        held.recv_timeout(Duration::from_secs(30)).expect("the scratch copy was never deleted");
+
+        assert_no_open_file(&world.scratch.path().canonicalize().unwrap().to_string_lossy());
+        // The sleep itself may wait for the overwrite, so it isn't joined yet.
+        while world.session.is_open() || world.session.operations().is_running() {
+            assert!(
+                inside.landed().elapsed() < Duration::from_secs(5),
+                "the close waited for the overwrite"
+            );
+            std::thread::yield_now();
+        }
+        assert_eq!(
+            fs::read_dir(world.scratch.path()).unwrap().count(),
+            1,
+            "the delete wasn't held"
+        );
+        assert!(
+            !world.session.wait_restore_drops(Duration::from_millis(100)),
+            "a quit would not wait for the overwrite"
+        );
+        drop(release);
+        opening.join().unwrap().expect_err("the open went on past the sleep");
+        inside.finish();
+    });
+
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(fs::read_dir(world.scratch.path()).unwrap().count(), 0, "the scratch copy is left");
+}
+
+// 032 FR-004 (#455): damage in an older database's data is still refused.
+#[test]
+fn an_older_database_with_damaged_data_is_refused_for_import() {
+    let world = World::new();
+    let other = Other::empty(&world, "Damaged");
+    damage_a_page(&other.path, &other_passphrase(), false);
+    let _here = testing::scope(world.dir.path()).extra_steps(LONG_STEPS);
+    let _copies = testing::scope(world.scratch.path()).extra_steps(LONG_STEPS);
+
+    let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
+    let err = open_import(&world, &other.path, &script).expect_err("a damaged file was opened");
+
+    assert_eq!(err.code, "DATABASE_DAMAGED");
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(world.source_count(), 0);
+}
+
+/// Opens an older database to import from, whose `fill` or `steps` keep one
+/// statement running, with Lock now landing while it does. `end` is reached
+/// only if that statement ran to its end. An older backup opens through the same
+/// `upgraded_copy`.
+fn lock_while_a_statement_runs(
+    fill: &str,
+    steps: &'static [(&'static str, &'static str)],
+    point: Point,
+    end: Point,
+) {
+    let world = World::new();
+    set_locks(&world, true);
+    let other = Other::make(&world, "Older", &other_passphrase(), |conn| {
+        conn.execute_batch(fill).unwrap();
+    });
+    let inside = LockInside::new(&world.session, &world.machine, lock_now);
+    let reached = Arc::new(AtomicUsize::new(0));
+    let here = testing::scope(world.dir.path()).extra_steps(steps);
+    let copies = testing::scope(world.scratch.path())
+        .extra_steps(steps)
+        .at_point(point, {
+            let inside = inside.clone();
+            move |_| inside.land_soon()
+        })
+        .at_point(end, {
+            let reached = Arc::clone(&reached);
+            move |_| {
+                reached.fetch_add(1, Ordering::SeqCst);
+            }
+        });
+
+    let script = Scripted::answering([Some((OTHER_PASSPHRASE, None))]);
+    let opened = open_import(&world, &other.path, &script);
+    inside.finish();
+    drop((here, copies));
+
+    opened.expect_err("the open went on past the lock");
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(reached.load(Ordering::SeqCst), 0, "the statement ran to its end after the lock");
+}
+
+// 032 FR-016, 003 FR-037 (#455): a lock interrupts the running database check.
+#[test]
+fn a_lock_while_an_older_databases_check_runs_stops_it() {
+    lock_while_a_statement_runs(
+        SLOW_CHECK_FILL,
+        LONG_STEPS,
+        Point::CheckingCopy,
+        Point::CopyChecked,
+    );
+}
+
+// 032 FR-016, 003 FR-037 (#455): a lock interrupts a running upgrade step.
+#[test]
+fn a_lock_while_an_older_databases_upgrade_step_runs_stops_it() {
+    lock_while_a_statement_runs(FILL, SLOW_STEPS, Point::AfterStep(1), Point::AfterStep(2));
 }

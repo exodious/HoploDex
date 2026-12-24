@@ -417,6 +417,8 @@ at its default, `DELETE`) makes the commit atomic.
 - `secure_delete` (on for every connection) zeroes the pages of a table a
   rebuild drops.
 
+  _Amended 2026-12-23: not on a copy that is only read, which is upgraded with `secure_delete` off (#455; [commands and session](../../docs/architecture/commands-and-session.md))._
+
 **Rules for an upgrade step** (FR-020, FR-022), recorded in
 `db/migrations/README.md` and checked by `tests/upgrade_steps_test.rs`:
 

@@ -81,6 +81,7 @@ mod last_saved_version_test;
 mod linked_copies_apply_lock_test;
 mod linked_copies_apply_test;
 mod linked_copies_budget_test;
+mod linked_copies_compare_copy_lock_test;
 mod linked_copies_compare_lock_test;
 mod linked_copies_deferred_test;
 mod linked_copies_desktop_test;

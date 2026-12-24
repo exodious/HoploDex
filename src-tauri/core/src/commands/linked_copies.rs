@@ -315,6 +315,20 @@ pub struct CompareHeld {
     _scratch: ScratchCopy,
 }
 
+/// The copy being compared until it is held: overwritten off this thread when a
+/// lock or a stop ended the comparison, so the close doesn't wait for it (003
+/// FR-037). A quit does (`Session::wait_restore_drops`).
+struct Unheld<'a>(Option<ScratchCopy>, &'a Session, &'a dyn Fn() -> bool);
+
+impl Drop for Unheld<'_> {
+    fn drop(&mut self) {
+        let Some(copy) = self.0.take() else { return };
+        if (self.2)() {
+            self.1.drop_in_background(copy);
+        }
+    }
+}
+
 /// The scratch copy's file, securely deleted with its journal when dropped.
 struct ScratchCopy(PathBuf);
 
@@ -325,6 +339,8 @@ impl Drop for ScratchCopy {
 }
 
 fn delete_scratch(path: &Path) {
+    #[cfg(feature = "upgrade-test-steps")]
+    crate::db::upgrade::testing::scratch_delete(path);
     for suffix in ["-wal", "-shm", "-journal", ""] {
         let mut name = path.as_os_str().to_owned();
         name.push(suffix);
@@ -1701,7 +1717,12 @@ pub mod ops {
         let random = db::random_hex(8).map_err(|_| unreadable())?;
         let path = dir.join(format!("{}{random}.hoplodex", compare_prefix(&database_id)));
         let out = scratch::create(&path).map_err(|_| unreadable())?;
-        let scratch = ScratchCopy(path);
+        // A lock or a stop interrupts the check and the upgrade, and is seen
+        // before each, so nothing keyed is made after it (042 FR-025, 003
+        // FR-037).
+        let stopped_meanwhile = || guard.is_canceled() || session.lock_generation() != locks;
+        // Declared before the connection, so it is closed before this goes.
+        let mut scratch = Unheld(Some(ScratchCopy(path.clone())), session, &stopped_meanwhile);
         let not_copied = |err: std::io::Error| {
             log::warn!("a copy to compare couldn't be made: {err}");
             unreadable()
@@ -1709,21 +1730,21 @@ pub mod ops {
         // Only the contents: a read-only file's permissions would keep the copy
         // from being brought up to date and wiped.
         let source = std::fs::File::open(other).map_err(not_copied)?;
-        match copy_chunked(&source, out, &|| guard.is_canceled(), &mut |_, _| {}) {
+        match copy_chunked(&source, out, &stopped_meanwhile, &mut |_, _| {}) {
             Ok(()) => {}
             Err(CopyError::Stopped) => return Err(stopped()),
             Err(CopyError::Io(err)) => return Err(not_copied(err)),
         }
         drop(source);
-        // The check and the upgrade can't be interrupted, so a lock or a stop
-        // that came before each is seen first and nothing keyed is made after
-        // it (042 FR-025, 003 FR-037).
-        let stopped_meanwhile = || guard.is_canceled() || session.lock_generation() != locks;
         link::testing::check(link::testing::Step::ComparisonCopied)?;
         if stopped_meanwhile() {
             return Err(stopped());
         }
-        let conn = db::check_copy(&scratch.0, passphrase).map_err(|err| match err {
+        let checked = db::check_read_copy(&path, passphrase, &stopped_meanwhile);
+        if stopped_meanwhile() {
+            return Err(stopped());
+        }
+        let conn = checked.map_err(|err| match err {
             db::OpenError::PassphraseIncorrect => CommandError::passphrase_incorrect(None, None)
                 .on_field("passphrase", "That isn't this copy's passphrase."),
             _ => unreadable(),
@@ -1732,18 +1753,22 @@ pub mod ops {
         if stopped_meanwhile() {
             return Err(stopped());
         }
-        link::upgrade_copy(&conn, &scratch.0)?.map_err(|_| unreadable())?;
+        let (conn, upgraded) =
+            db::stoppable(conn, &stopped_meanwhile, |conn| link::upgrade_copy(conn, &path));
+        if stopped_meanwhile() {
+            return Err(stopped());
+        }
+        upgraded?.map_err(|_| unreadable())?;
         link::testing::check(link::testing::Step::ComparisonUpgraded)?;
-        let mut held = CompareHeld { rows: Vec::new(), conn: Some(conn), _scratch: scratch };
         session.inspect_mut(id, |open| {
             // Nothing is held past a lock that came meanwhile (042 FR-025).
             if guard.is_canceled() || session.lock_generation() != locks {
                 return Err(stopped());
             }
-            let other = held.conn.as_ref().expect("a held comparison has its connection");
-            held.rows = compared_rows(&open.conn, other)?;
-            let shown = held.rows.clone();
-            open.exchange.compare = Some(held);
+            let rows = compared_rows(&open.conn, &conn)?;
+            let shown = rows.clone();
+            let _scratch = scratch.0.take().expect("not held yet");
+            open.exchange.compare = Some(CompareHeld { rows, conn: Some(conn), _scratch });
             Ok(shown)
         })
     }
