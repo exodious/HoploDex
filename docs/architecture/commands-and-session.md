@@ -261,8 +261,10 @@ is checked with `db::check_read_copy`: the schema and `integrity_check`, not
 interrupt (every page read is still authenticated). A copy that replaces a database
 keeps `db::check_copy`, with both. A copy only read also has `secure_delete` off:
 it is overwritten whole, and zeroing what a table rebuild drops made that
-`DROP TABLE`, which can't be interrupted, several times longer (about 2 s still,
-on a 1 GB copy older than `0004`). The check and the upgrade run under
+`DROP TABLE`, which can't be interrupted, several times longer. It still took 2.0 s
+and 2.9 s in two runs on a copy of about 1 GB older than `0004`, so a lock that lands
+as it starts can wait that long. Up to about 3 s is the accepted exception; a slower
+computer or a bigger copy can take longer. The check and the upgrade run under
 `db::stoppable`, so a lock or a sleep interrupts them; the stopped copy's connection
 closes and the file is securely deleted on a tracked thread
 (`Session::drop_in_background`), so the close doesn't wait for the overwrite and a

@@ -24,7 +24,9 @@ fn copied_bytes(dir: &Path) -> Option<u64> {
         .unwrap()
         .filter_map(Result::ok)
         .find(|entry| entry.file_name().to_string_lossy().starts_with(".compare-"))
-        .and_then(|entry| entry.metadata().ok())
+        // Not the entry's own: Windows leaves a listing's size at 0 while the
+        // file is still being written.
+        .and_then(|entry| std::fs::metadata(entry.path()).ok())
         .map(|meta| meta.len())
 }
 
