@@ -7,9 +7,9 @@ Tests are written first and seen to fail (constitution II). Implementation start
 ## Phase 1: Tests (all stories)
 
 - [ ] T001 Write the date bookkeeping and run-out tests (044 US1-7 to US1-9, US2-3 to US2-7, US3-3; spec FR-004 to FR-006) on a real `machine.json`, with no keyring, in `src-tauri/tests/passphrase_period_test.rs`, and add the module to `src-tauri/tests/integration.rs`
-- [ ] T002 Write the open-flow tests behind `#[cfg(feature = "mock-keyring")]` with real databases and the stand-in passphrase dialog (044 US1-1 to US1-6, US1-10, US1-11, US2-2, US2-4; SC-003: choosing a period writes nothing to the database) in `src-tauri/tests/passphrase_period_test.rs`
+- [ ] T002 Write the open-flow tests behind `#[cfg(feature = "mock-keyring")]` with real databases and the stand-in passphrase dialog (044 US1-1 to US1-6, US1-10, US1-11, US2-2, US2-4, US3-5; SC-003: choosing a period writes nothing to the database) in `src-tauri/tests/passphrase_period_test.rs`
 - [ ] T003 [P] Write the database card tests (044 US1-2, US3-1, US3-3; spec FR-012) in `src/features/databases/DatabaseChooser.passphrasePeriod.test.tsx`
-- [ ] T004 [P] Write the Database settings tests (044 US2-1, US2-2, US3-2, US3-3) and the guide's added sentence in `src/features/databases/DatabaseSettingsDialog.passphrasePeriod.test.tsx`
+- [ ] T004 [P] Write the Database settings tests (044 US2-1, US2-2, US3-2 to US3-4) and the guide's added sentence in `src/features/databases/DatabaseSettingsDialog.passphrasePeriod.test.tsx`
 - [ ] T005 [P] Write one journey per story, `044 US1`, `044 US2` and `044 US3`, in `e2e/specs/locking.e2e.ts`, aging the date in the sandbox's `machine.json` while the app is closed
 - [ ] T006 Run each new test once, confirm it fails for the reason `testing.md` gives, record the tests and **stop for the maintainer's approval**
 
@@ -22,7 +22,7 @@ Tests are written first and seen to fail (constitution II). Implementation start
 
 **Independent test**: with a period set and an aged date, the next open asks, and the one after asks nothing.
 
-- [ ] T009 [US1] In `src-tauri/core/src/commands/databases.rs`, read the saved passphrase through `saved_passphrase` in `open_database`, send a run-out `use_saved` open to the native dialog in `open_database_requested`, begin that dialog's message with "This computer asks for a saved passphrase again after {period}.", and fill `passphraseTerm` for the chooser and the open database
+- [ ] T009 [US1] In `src-tauri/core/src/commands/databases.rs`, read the saved passphrase through `saved_passphrase` in `open_database`, send a run-out `use_saved` open to the native dialog in `open_database_requested`, begin that dialog's message with "This computer asks for a saved passphrase again after {period}.", use the spec's locking sentence in the remember warning while a period is chosen (`REMEMBER_FACTS` stays as it is), and fill `passphraseTerm` for the chooser and the open database
 - [ ] T010 [US1] Read through `saved_passphrase` in `open_chosen` in `src-tauri/core/src/commands/restore.rs`
 - [ ] T011 [US1] In `src/features/databases/RecentDatabaseRow.tsx` and `types.ts`, a run-out card says why, reads "Open…", shows no Remember box, and does not say it opens without a passphrase, selected or not
 
@@ -37,7 +37,7 @@ Tests are written first and seen to fail (constitution II). Implementation start
 
 **Independent test**: the card and Database settings show the same date and time.
 
-- [ ] T014 [US3] Show "The saved passphrase works until {date and time}. After that you'll be asked to type it again." on the card in `src/features/databases/RecentDatabaseRow.tsx`, and in `DatabaseSettingsDialog.tsx` end the saved-passphrase statement with that date, or, run out, use the spec's other sentence; add the spec's sentence to `DatabaseGuide.tsx`
+- [ ] T014 [US3] Show "The saved passphrase works until {date and time}. After that you'll be asked to type it again." on the card in `src/features/databases/RecentDatabaseRow.tsx`, and in `DatabaseSettingsDialog.tsx` end the saved-passphrase statement with that date, or, run out, use the spec's other sentence; do the same for the line under "Remember the passphrase on this computer" in `ThisComputer`; add the spec's sentence to `DatabaseGuide.tsx`
 
 ## Phase 6: Polish
 

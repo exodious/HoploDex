@@ -26,4 +26,5 @@ Saves this computer's period. Nothing is written to the database, no passphrase 
 ## Changed behavior
 
 - `open_database` with `useSaved` for a database whose period has run out shows the native passphrase dialog, as for a re-located entry. The dialog's message begins "This computer asks for a saved passphrase again after {period}."
+- While a period is chosen, the remember warning in the native dialog (at open with "Remember", at create, and in Database settings) uses the spec's sentence about locking.
 - Opening a source to import or restore records does not try a saved passphrase that has run out; the native dialog asks.

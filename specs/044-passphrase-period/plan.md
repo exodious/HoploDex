@@ -42,7 +42,7 @@ One setting of this computer, Never by default, says how long a saved passphrase
 |-------|-------------|-----------|------------------------------------|
 | US1 | `locking.e2e.ts`, "044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Out": with a saved passphrase and an aged date, the card says why, the dialog asks, and the next open asks nothing | none | US1-1 to 11: Rust (`passphrase_period_test.rs`), Vitest (the card) |
 | US2 | `locking.e2e.ts`, "044 US2 - Choose the Period": choose a period, relaunch, find it chosen; a run-out database opens with the saved passphrase after Never is chosen from another | none | US2-1: Vitest (`DatabaseSettingsDialog.lock.test.tsx`). US2-2 to 7: Rust |
-| US3 | `locking.e2e.ts`, "044 US3 - Know Beforehand": the card and Database settings show the same date | none | US3-1 to 3: Vitest and Rust |
+| US3 | `locking.e2e.ts`, "044 US3 - Know Beforehand": the card and Database settings show the same date | none | US3-1 to 5: Vitest and Rust |
 
 The E2E journeys age a date by editing the sandbox's `machine.json` while the app is closed; no test hook is added. `locking.e2e.ts` is the file whose setup they share.
 

@@ -82,7 +82,7 @@ The collector chooses the period in Database settings, under Locking. It applies
 
 The collector can see when the passphrase will next be needed, while the database still opens without it.
 
-**Why this priority**: Someone who has forgotten the passphrase, and opens only through the keyring, needs to see the date coming.
+**Why this priority**: Someone who has forgotten the passphrase, and opens only through the keyring, needs to see the date coming, and nothing on screen may promise more than the period allows.
 
 **Independent Test**: Choose a period and read the date on the database card and in Database settings.
 
@@ -91,6 +91,8 @@ The collector can see when the passphrase will next be needed, while the databas
 1. **Given** a period chosen and a saved passphrase within it, **When** the database card is selected, **Then** it shows the date and time from which the passphrase will be asked for.
 2. **Given** the same, **When** Database settings is looked at, **Then** its statement about reopening after a lock ends with that date and time.
 3. **Given** the choice is Never, or no passphrase is saved, **When** the same places are looked at, **Then** no date is shown.
+4. **Given** a period chosen and a saved passphrase, **When** the line under "Remember the passphrase on this computer" is read, **Then** it ends with that date and time, or, run out while open, says the passphrase will be asked for next time; with Never it is as today.
+5. **Given** a period chosen, **When** the passphrase dialog says what remembering gives away, **Then** it does not say that locking will never need the passphrase again, only that it will not for that period.
 
 ---
 
@@ -152,6 +154,7 @@ The collector can see when the passphrase will next be needed, while the databas
 - **FR-011**: Typing the right passphrase after the period has run out MUST start a new full period. The option MUST stay on and the passphrase MUST stay saved, and the collector MUST NOT have to tick, save or turn on anything again.
 - **FR-012**: A passphrase whose period has run out is still saved, so its database card MUST NOT show the "Remember on this computer" box, and MUST NOT say that the database opens without a passphrase, selected or not.
 - **FR-013**: A change of the period MUST apply at once in both directions, a period already run out included, with no passphrase asked.
+- **FR-014**: While a period is chosen, no sentence HoploDex shows about a saved passphrase may promise opening or unlocking without it past the time the period runs out.
 
 ### Wording
 
@@ -165,9 +168,13 @@ The collector can see when the passphrase will next be needed, while the databas
 | Passphrase dialog, run out, first line | This computer asks for a saved passphrase again after {period}. |
 | Database settings statement, period running | Because the passphrase is saved on this computer, anyone using this computer account can reopen the database after it locks, until {date and time}. |
 | Database settings statement, run out while open | The passphrase is saved on this computer, but it will be asked for the next time this database is opened. |
-| Guide, "Remembering the passphrase on this computer", added sentence | Under Locking in Database settings, HoploDex can be set to ask for it again after a chosen time. |
+| Database settings, This computer, under "Remember the passphrase on this computer", period running | The passphrase is remembered on this computer: the database opens without asking for it until {date and time}. |
+| The same, run out while open | The passphrase is remembered on this computer, but it will be asked for the next time this database is opened. |
+| Database card, "Opens without a passphrase on this computer" | Unchanged while the period runs (the date is shown below it on the selected card); not shown once run out. |
+| Passphrase dialog, the remember warning's sentence about locking, with a period chosen | For {period} after it is typed, locking will not need the passphrase on this computer, though it still clears the collection from memory, deletes opened document copies, and releases the database for other computers. |
+| Guide, "Remembering the passphrase on this computer", added at the end of the paragraph about who can then open it | Under Locking in Database settings, HoploDex can be set to ask for the passphrase again after a chosen time, for opening and unlocking alike. |
 
-With Never, the statement is as today.
+With Never, every one of these is as today.
 
 ### Key Entities
 
@@ -201,7 +208,7 @@ With Never, the statement is as today.
 ## Out of Scope
 
 - The idle lock choices, locking at sleep and at screen lock.
-- The passphrase dialog's design, beyond the line saying why it is asking.
+- The passphrase dialog's design, beyond the line saying why it is asking and the one sentence in its remember warning.
 - Removing the saved passphrase when the period runs out.
 - Asking for a passphrase, or any confirmation, before the period is changed.
 - Detecting a clock set back by less than the time already passed.
