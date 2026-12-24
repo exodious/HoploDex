@@ -188,6 +188,23 @@ Linked copies' budget test (041, `linked_copies_test.rs`) is in the
 `services/link/`**, with the same `panic=unwind` and `upgrade-test-steps` as
 above and `--test integration exchanging_stays -- --ignored --nocapture`.
 
+The desktop's linked copies are timed at full size against 042 SC-007 (each
+figure at most 1 s) by three release-only tests: two in
+`linked_copies_budget_test.rs` (the status read, settling conflicts, the changes
+folder check, and the longest a page request waits during an exchange) and one in
+the core (the "What changed" summary). Each collection has 10,000 firearms,
+10,000 accessories, about 2 GB of photos and 100 MB of documents. The two copies
+take about 4.4 GB of disk and about 2 minutes to build for each of the two
+integration tests. **Run them before a pull request that changes how linked
+copies exchange, settle or build the summary**, on an otherwise idle machine:
+
+```bash
+CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml \
+  --release --features upgrade-test-steps --test integration full_size -- --ignored --nocapture --test-threads=1
+CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml \
+  -p hoplodex-core --release --lib the_summary_of_1000 -- --ignored --nocapture
+```
+
 The import has a release-only test of its own, `import_largest_test.rs`
 (008 research.md §9, SC-003). It writes the largest
 export the app can make, 10,000 firearms, 10,000 accessories and 100

@@ -80,6 +80,10 @@ Tests are written first and fail before their implementation (constitution II). 
 - [x] T038 The removal confirmation says a copy that hasn't heard yet still sends to the removed one (FR-012)
 - [x] T039 Core: `move_unconfirmed` says whether another copy has yet to accept this one's move, and the strip shows it (US5-3; `linked_copies_move_test.rs`)
 
+## Phase 12: Full-size speed budget ([issue #451](https://github.com/exodious/HoploDex/issues/451))
+
+- [ ] T040 Release-only tests of SC-007 at 10,000 firearms and 10,000 accessories (`src-tauri/tests/linked_copies_budget_test.rs`, `src-tauri/core/src/commands/linked_copies/summary_budget_test.rs`), how to run them in `docs/development/testing.md`, and the measured figures under SC-007, naming any over 1 second
+
 ## Dependencies
 
 Phase 1 (T028 with it) → Phase 2 → Phases 3 to 8 (US2, US3 and US1 in that order within the P1 stories, since the cycle is the base of the others) → Phase 9. T010 to T013 need T006 to T009. T014 needs T012. T017 needs T006. T020 is independent of the cycle and may run alongside Phase 5.

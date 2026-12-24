@@ -259,6 +259,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 - **SC-006**: An unlinked collection behaves as before in every test of spec 003, and writes nothing to any folder.
 - **SC-007**: At 10,000 firearms and 10,000 accessories, an exchange never blocks the page, and a settle, a summary and the folder check stay within the project's budgets (actions within 1 second).
   _Amended 2026-12-19: not yet measured at 10,000 firearms and 10,000 accessories for the desktop layer ([issue #451](https://github.com/exodious/HoploDex/issues/451))._
+  _Amended 2026-12-24: a page may wait while an exchange runs, but for no more than 1 second, the limit for moving between pages ([issue #451](https://github.com/exodious/HoploDex/issues/451))._
 - **SC-008**: A summary's record names appear in no database, file or log.
 - **SC-009**: Each step of the compare flow shows no more than about 40 words of explanation plus its controls, and a person who has never seen it reaches the end without leaving the dialog (an E2E journey and the text length are tested).
 
