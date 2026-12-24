@@ -1204,9 +1204,13 @@ async function createWithSavedPassphrase(name: string) {
 async function inDatabaseSettings(look: () => Promise<void>) {
   await chooseMenuItem("button.hd-db-menu", "Database settings…");
   await $('[role="dialog"]').waitForExist();
-  await look();
-  await clickButton("Cancel");
-  await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  try {
+    await look();
+  } finally {
+    // Closed after a failure too, so the next journey fails for its own reason.
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  }
 }
 
 const choosePeriod = (label: string) => inDatabaseSettings(() => selectOption(PERIOD, label));
