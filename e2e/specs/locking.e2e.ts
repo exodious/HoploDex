@@ -1218,6 +1218,15 @@ const choosePeriod = (label: string) => inDatabaseSettings(() => selectOption(PE
 const dialogText = () =>
   browser.execute(() => document.querySelector('[role="dialog"]')?.textContent ?? "");
 
+/** What the period's dropdown in the open dialog reads. */
+const shownPeriod = () =>
+  browser.execute((label: string) => {
+    const found = [...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    return (found && document.getElementById(found.htmlFor)?.textContent?.trim()) ?? null;
+  }, PERIOD);
+
 /** Starts again with the period turned on, and every saved passphrase typed,
  * `days` ago. Returns that moment. */
 async function restartAged(days: number): Promise<string> {
@@ -1272,6 +1281,13 @@ describe("044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Ou
     await lockAndSelect(NAME);
     expect(await openLabel()).toBe("Open");
     await opensUnasked();
+
+    // What the run-out card's dialog said, checked last so the next journey
+    // finds the database as this one leaves it.
+    const asked = passphraseLog()
+      .filter((line) => "asked" in line)
+      .at(-1)?.asked as { message: string };
+    expect(asked.message.startsWith(RUN_OUT)).toBe(true);
   });
 });
 
@@ -1292,7 +1308,7 @@ describe("044 US2 - Choose the Period", () => {
     await selectChooserRow(OTHER);
     await unlock(E2E_PASSPHRASE);
     await inDatabaseSettings(async () => {
-      expect(await dialogText()).toContain("2 weeks");
+      expect(await shownPeriod()).toBe("2 weeks");
       await selectOption(PERIOD, "Never");
     });
 
@@ -1304,7 +1320,14 @@ describe("044 US2 - Choose the Period", () => {
 
 describe("044 US3 - Know Beforehand", () => {
   it("shows the same date and time on the card and in Database settings (044 US3-1, US3-2)", async () => {
-    await choosePeriod("1 week");
+    await inDatabaseSettings(async () => {
+      await selectOption(PERIOD, "1 week");
+      // The statement follows the choice, in the dialog where it was made.
+      await browser.waitUntil(
+        async () => (await dialogText()).includes("HoploDex asks for the passphrase again from "),
+        { timeout: 5000, timeoutMsg: "no date after choosing a period" },
+      );
+    });
     await pressLockShortcut();
     await waitForChooser();
 

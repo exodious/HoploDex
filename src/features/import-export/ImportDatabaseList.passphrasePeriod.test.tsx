@@ -30,6 +30,7 @@ describe("044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Ou
       recent: [
         saved("Ran out", term("2026-01-08T12:00:00Z", true)),
         saved("Date passed", term("2026-01-08T12:00:00Z", false)),
+        saved("Clock set back", term("2099-01-08T12:00:00Z", true)),
         saved("Running", term("2099-01-08T12:00:00Z", false)),
         saved("Never", null),
       ],
@@ -43,6 +44,7 @@ describe("044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Ou
 
     expect(await row("Ran out")).not.toHaveAccessibleName(/passphrase saved/);
     expect(await row("Date passed")).not.toHaveAccessibleName(/passphrase saved/);
+    expect(await row("Clock set back")).not.toHaveAccessibleName(/passphrase saved/);
     expect(await row("Running")).toHaveAccessibleName(/\(passphrase saved\)/);
     expect(await row("Never")).toHaveAccessibleName(/\(passphrase saved\)/);
   });

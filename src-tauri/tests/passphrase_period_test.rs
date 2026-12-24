@@ -584,6 +584,26 @@ mod with_keyring {
         );
         assert!(direct.is_err(), "the run-out saved passphrase opened it");
         assert!(!world.session.is_open());
+
+        // The run-out card's "Open…" sends no `use_saved`, and still says why.
+        world.age(Some(7), days(8));
+        let script = canceling();
+        let plain = ops::open_database_requested(
+            &world.session,
+            &world.machine,
+            &ScriptedDialog(Arc::clone(&script)),
+            &world.path_text("Main"),
+            false,
+            false,
+            false,
+        );
+        assert!(plain.is_err());
+        let message = script.asked()[0].message.clone();
+        assert!(message.starts_with(WEEK_REASON), "without use_saved: {message}");
+
+        // The clock set back: every start is two days ahead.
+        world.age(Some(7), -days(2));
+        asks(&world, "Main", WEEK_REASON);
     }
 
     /// 044 US1-3, FR-011.
@@ -645,6 +665,47 @@ mod with_keyring {
         assert_eq!(asked.len(), 1);
         assert!(asked[0].message.starts_with(WEEK_REASON), "{}", asked[0].message);
         assert_eq!(world.saved_at("Other"), Some(then));
+    }
+
+    /// 044 FR-008: a dialog asking for another reason says nothing of the period.
+    #[test]
+    fn a_dialog_asking_for_another_reason_does_not_mention_the_period() {
+        const PERIOD_WORDS: &str = "asks for a saved passphrase again";
+        let mut world = World::new();
+        world.create("Other");
+        world.close();
+        world.create("Main");
+        world.age(Some(7), days(8));
+        let script = answering(TEST_PASSPHRASE);
+
+        import_db::open_import_source(
+            &world.session,
+            world.id(),
+            &world.machine,
+            &ScriptedDialog(Arc::clone(&script)),
+            world.scratch.path(),
+            &world.path_text("Other"),
+        )
+        .unwrap();
+
+        let message = script.asked()[0].message.clone();
+        assert!(!message.contains(PERIOD_WORDS), "importing: {message}");
+        world.close();
+
+        // Nothing is saved for it, so its card sends no `use_saved`.
+        let script = canceling();
+        let opened = ops::open_database_requested(
+            &world.session,
+            &world.machine,
+            &ScriptedDialog(Arc::clone(&script)),
+            &world.path_text("Other"),
+            false,
+            false,
+            false,
+        );
+        assert!(opened.is_err());
+        let message = script.asked()[0].message.clone();
+        assert!(!message.contains(PERIOD_WORDS), "opening: {message}");
     }
 
     /// 044 US1-5, FR-008: restoring records from a backup.

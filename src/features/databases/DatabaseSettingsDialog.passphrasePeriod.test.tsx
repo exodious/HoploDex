@@ -136,6 +136,19 @@ describe("044 US2 - Choose the Period", () => {
     expect(databasesService.updatePassphrasePeriod).toHaveBeenCalledTimes(6);
   });
 
+  // 044 US2-2: the stored choice is the one shown.
+  it.each([
+    [1, "1 day"],
+    [3, "3 days"],
+    [7, "1 week"],
+    [14, "2 weeks"],
+    [30, "1 month"],
+  ])("shows a stored period of %i days as %s", (days, label) => {
+    renderSettings(status({ passphrasePeriodDays: days }));
+
+    expect(periodSelect()).toHaveTextContent(label);
+  });
+
   // 044 US2-2.
   it("says so and keeps the old value when a choice can't be saved", async () => {
     const user = userEvent.setup();
@@ -163,12 +176,14 @@ describe("044 US3 - Know Beforehand", () => {
     expect(thisComputer()).toHaveTextContent(`${REMEMBERED} until ${formatDateTime(FUTURE)}.`);
   });
 
-  // 044 US3-2, US3-4, US3-6: run out while open, or since the status was read.
+  // 044 US3-2, US3-4, US3-6, US1-9: run out while open, since the status was
+  // read, or by the clock being set back.
   it.each([
-    ["had run out when read", true],
-    ["ran out after it was read", false],
-  ])("says it will be asked next time when the period %s", (_, runOut) => {
-    renderSettings(withTerm({ days: 7, until: PAST, runOut }));
+    ["had run out when read", PAST, true],
+    ["ran out after it was read", PAST, false],
+    ["ran out by the clock being set back", FUTURE, true],
+  ])("says it will be asked next time when the period %s", (_, until, runOut) => {
+    renderSettings(withTerm({ days: 7, until, runOut }));
 
     expect(locking()).toHaveTextContent(
       "The passphrase is saved on this computer, but it will be asked for the next time this database is opened.",
@@ -178,7 +193,7 @@ describe("044 US3 - Know Beforehand", () => {
     );
     expect(document.body).not.toHaveTextContent(REOPEN);
     expect(document.body).not.toHaveTextContent(REMEMBERED);
-    expect(document.body).not.toHaveTextContent(formatDateTime(PAST));
+    expect(document.body).not.toHaveTextContent(formatDateTime(until));
   });
 
   // 044 US3-3, US3-4.

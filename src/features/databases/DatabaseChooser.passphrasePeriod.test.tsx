@@ -79,13 +79,17 @@ afterEach(() => {
 });
 
 describe("044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Out", () => {
-  // 044 US1-2, FR-012.
-  it("says why on a run-out card, with Open… and nothing about opening without it", async () => {
+  // 044 US1-2, US1-9, FR-012: with the clock set back the date is still ahead.
+  it.each([
+    ["past its date", PAST],
+    ["by the clock being set back", FUTURE],
+  ])("says why on a card run out %s, with Open… and nothing else", async (_, until) => {
     const user = userEvent.setup();
-    renderChooser(saved({ days: 7, until: PAST, runOut: true }));
+    renderChooser(saved({ days: 7, until, runOut: true }));
     const row = await card();
 
     expect(row).toHaveTextContent(RUN_OUT);
+    expect(row).not.toHaveTextContent(/works until/);
     expect(openButton(row)).toHaveTextContent("Open…");
     expect(
       within(row).queryByRole("checkbox", { name: "Remember on this computer" }),
