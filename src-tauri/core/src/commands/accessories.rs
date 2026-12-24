@@ -14,6 +14,7 @@ use crate::commands::firearms::{
 };
 use crate::commands::list_sort::{ListSort, SortBy, SortValue};
 use crate::commands::search_terms::SearchTerms;
+use crate::db::Cached;
 use crate::models::accessory::{Accessory, AccessoryInput, validate_accessory_input};
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{AcquisitionType, FirearmStatus};
@@ -167,7 +168,7 @@ pub mod ops {
     const NOT_FOUND: &str = "No accessory was found with that id.";
 
     fn find_accessory(conn: &Connection, id: i64) -> Result<Option<Accessory>, CommandError> {
-        conn.query_row(
+        conn.cached_row(
             "SELECT * FROM accessories WHERE id = :id",
             named_params! { ":id": id },
             Accessory::from_row,
@@ -193,7 +194,7 @@ pub mod ops {
         stored: Option<&Accessory>,
     ) -> Result<(), CommandError> {
         let kind_known: bool = conn
-            .query_row(
+            .cached_row(
                 "SELECT EXISTS (SELECT 1 FROM accessory_kinds WHERE id = :id)",
                 named_params! { ":id": input.accessory_kind_id },
                 |row| row.get(0),
@@ -247,7 +248,7 @@ pub mod ops {
         storage_locations::check_input(conn, input.storage_location_id)?;
         // The row and its mount stand or fall together (006 research.md §8).
         let id = mounts::atomically(conn, || {
-            conn.execute(
+            conn.cached_execute(
                 "INSERT INTO accessories (
                     uid, accessory_kind_id, make, model, serial_number, caliber, cartridge, notes,
                     status, estimated_value, value_updated_on, verified_on,
@@ -358,7 +359,7 @@ pub mod ops {
                 mounts::clear_mounts(conn, RecordRef::Accessory(id))?;
             }
             let updated = conn
-                .execute(
+                .cached_execute(
                     "UPDATE accessories SET
                         accessory_kind_id = :accessory_kind_id,
                         make = :make,
@@ -438,7 +439,7 @@ pub mod ops {
     pub fn get_accessory(conn: &Connection, id: i64) -> Result<AccessoryDetail, CommandError> {
         let accessory = load_accessory(conn, id)?;
         let mut stmt = conn
-            .prepare(
+            .prepare_cached(
                 "SELECT * FROM disposition_history WHERE accessory_id = :id
                  ORDER BY reversed_at DESC, id DESC",
             )
@@ -560,7 +561,7 @@ pub mod ops {
         // ON DELETE CASCADE removes the accessory's photos, documents,
         // retained dispositions and mounts.
         let deleted = conn
-            .execute("DELETE FROM accessories WHERE id = :id", named_params! { ":id": id })
+            .cached_execute("DELETE FROM accessories WHERE id = :id", named_params! { ":id": id })
             .map_err(CommandError::from_db)?;
         if deleted == 0 {
             return Err(CommandError::not_found(NOT_FOUND));

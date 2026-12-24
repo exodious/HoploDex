@@ -84,6 +84,7 @@ trigger that writes them. Recording uses temporary triggers that
   doesn't match or content that can't be read.
 - **A trial run keeps what is here for a conflict with no choice**, so it can run
   before every conflict is answered.
+  _Amended 2026-12-23: it runs after a refused apply, not before every apply ([issue #448](https://github.com/exodious/HoploDex/issues/448))._
 
 ## Limit
 
@@ -139,3 +140,5 @@ bulk edit of all 10,000 records takes about 1.0 s on this data with or without
 linking.
 
 _Amended 2026-12-19: there is no progress screen yet; [issue #448](https://github.com/exodious/HoploDex/issues/448) tracks that and the speed._
+
+_Amended 2026-12-23: the desktop's whole exchange for 10,000 changed records (one field each) now takes about 10 s (from about 56 s), and for 1,000 about 2 s (release build, Linux test VM; [issue #448](https://github.com/exodious/HoploDex/issues/448)). There is still no progress screen._

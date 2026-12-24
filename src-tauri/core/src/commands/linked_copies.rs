@@ -716,6 +716,28 @@ fn refusals(
     Ok(rows)
 }
 
+/// The rows to ask about after an apply that failed: the rehearsal runs only
+/// for a refusal (041 FR-020). Any other failure, a stop, and a rehearsal that
+/// finds nothing are the apply's own error.
+fn rows_after_refusal(
+    conn: &Connection,
+    folder: &Path,
+    chosen: &BTreeMap<String, Choice>,
+    changes: &[Change],
+    names: &BTreeMap<String, String>,
+    err: CommandError,
+    stop_asked: bool,
+) -> Result<Vec<Conflict>, CommandError> {
+    if stop_asked || refused_keys(&err).is_none() {
+        return Err(err);
+    }
+    let rows = refusals(conn, folder, chosen, changes, names)?;
+    if rows.is_empty() {
+        return Err(err);
+    }
+    Ok(rows)
+}
+
 fn is_unreachable(err: &CommandError) -> bool {
     err.code == UNREACHABLE
 }
@@ -875,17 +897,29 @@ fn step(
     if form_open() {
         return defer(conn, folder, step);
     }
-    let conflicts: Vec<Conflict> = comparison
+    let mut conflicts: Vec<Conflict> = comparison
         .changes
         .iter()
         .filter(|c| c.status == Status::Conflict)
         .map(|c| conflict_of(c, &names, false))
         .collect();
-    let conflicts = if conflicts.is_empty() {
-        refusals(conn, folder, &BTreeMap::new(), &comparison.changes, &names)?
-    } else {
-        conflicts
-    };
+    let mut held = BTreeSet::new();
+    if conflicts.is_empty() {
+        // Asked at the commit, so that a form opened while applying leaves it
+        // all waiting (042 FR-007), as does a file that arrived after the
+        // changes were listed: what is applied is what gets listed (042 FR-010).
+        let veto = || form_open() || files() != before;
+        match link::apply_unless(conn, folder, &BTreeMap::new(), &veto) {
+            Ok(Some(kept)) => held = kept,
+            Ok(None) => return defer(conn, folder, step),
+            Err(err) => {
+                let none = BTreeMap::new();
+                let changes = &comparison.changes;
+                conflicts =
+                    rows_after_refusal(conn, folder, &none, changes, &names, err, canceled())?;
+            }
+        }
+    }
     if !conflicts.is_empty() {
         step.result = Cycle::Conflicts;
         step.others = Some(others_of(conn, &comparison.changes, &conflicts, &names));
@@ -893,13 +927,6 @@ fn step(
         write_out(conn, folder, &mut step)?;
         return Ok(step);
     }
-    // Asked at the commit, so that a form opened while applying leaves it all
-    // waiting (042 FR-007), as does a file that arrived after the changes were
-    // listed: what is applied is what gets listed (042 FR-010).
-    let veto = || form_open() || files() != before;
-    let Some(held) = link::apply_unless(conn, folder, &BTreeMap::new(), &veto)? else {
-        return defer(conn, folder, step);
-    };
     let taken: Vec<&Change> =
         comparison.changes.iter().filter(|c| !held.contains(&c.key)).collect();
     if !taken.is_empty() {
@@ -1309,7 +1336,6 @@ pub mod ops {
                 });
             let mut declined = all.clone();
             declined.retain(|key, _| !retried.iter().any(|row| row.keys.contains(key)));
-            let still = refusals(conn, &folder, &declined, &comparison.changes, &names)?;
             // A conflict that is new, or whose values changed, is asked again.
             let stale =
                 comparison.changes.iter().filter(|c| c.status == Status::Conflict).any(|c| {
@@ -1322,15 +1348,15 @@ pub mod ops {
             // So is any change that wasn't shown, or has a newer value: nothing
             // is applied that the person didn't see.
             let unshown = comparison.changes.iter().any(newer);
-            if stale || unshown || !still.is_empty() {
+            let ask_again = |still: Vec<Conflict>| {
                 let mut found = Step::of(Cycle::Conflicts);
                 found.arrived = stale || unshown;
                 found.describe(&comparison, &names);
                 // Refused saves still listed are declined, so `still` lacks them.
                 let rows: Vec<Conflict> = standing
-                    .into_iter()
+                    .iter()
                     .filter(|row| comparison.changes.iter().any(|c| row.keys.contains(&c.key)))
-                    .cloned()
+                    .map(|row| (*row).clone())
                     .chain(still)
                     .collect();
                 let covered: BTreeSet<&String> = rows.iter().flat_map(|row| &row.keys).collect();
@@ -1342,7 +1368,11 @@ pub mod ops {
                     .collect();
                 found.conflicts = ordinary.into_iter().chain(rows).collect();
                 found.others = Some(others_of(conn, &comparison.changes, &found.conflicts, &names));
-                return Ok(found);
+                Ok(found)
+            };
+            if stale || unshown {
+                let still = refusals(conn, &folder, &declined, &comparison.changes, &names)?;
+                return ask_again(still);
             }
             if guard.is_canceled() {
                 return Err(stopped());
@@ -1350,9 +1380,18 @@ pub mod ops {
             // Asked again at the commit, for a form opened or a file arrived
             // meanwhile.
             let veto = || session.record_form_open(id) || files() != before;
-            let held = link::apply_unless(conn, &folder, &all, &veto)?.ok_or_else(|| {
-                if session.record_form_open(id) { form_is_open() } else { files_arrived() }
-            })?;
+            let held = match link::apply_unless(conn, &folder, &all, &veto) {
+                Ok(Some(held)) => held,
+                Ok(None) if session.record_form_open(id) => return Err(form_is_open()),
+                Ok(None) => return Err(files_arrived()),
+                Err(err) => {
+                    let changes = &comparison.changes;
+                    let stop = guard.is_canceled();
+                    let still =
+                        rows_after_refusal(conn, &folder, &declined, changes, &names, err, stop)?;
+                    return ask_again(still);
+                }
+            };
             let taken = |c: &&Change| match c.status {
                 Status::Change => all.get(&c.key) != Some(&Choice::Mine),
                 Status::Conflict => all.get(&c.key) == Some(&Choice::Theirs),

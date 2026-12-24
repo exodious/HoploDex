@@ -9,6 +9,7 @@ use rusqlite::{Connection, OptionalExtension};
 use super::read::{self, File, Reading};
 use super::state::{self, Me, sql};
 use super::{Change, CopyState, Problem, Result, Status, display, values};
+use crate::db::Cached;
 use crate::services::restore::compare::Attachment;
 
 /// What taking an item does.
@@ -104,7 +105,7 @@ pub fn owner_of(conn: &Connection, kind: &str, uid: &str) -> Result<Option<(Stri
         ""
     };
     sql(conn
-        .query_row(
+        .cached_row(
             &format!(
                 "SELECT CASE WHEN t.firearm_id IS NOT NULL THEN 'firearm'
                              {policy} ELSE 'accessory' END,
@@ -133,7 +134,9 @@ fn unseen(number: Option<u64>, seen: u64) -> bool {
 impl Own {
     fn load(conn: &Connection, me: &Me) -> Result<Own> {
         let rows: Vec<(String, String, String, Option<i64>)> = sql(conn
-            .prepare("SELECT kind, uid, field_group, number FROM link_change WHERE copy_id = ?1")
+            .prepare_cached(
+                "SELECT kind, uid, field_group, number FROM link_change WHERE copy_id = ?1",
+            )
             .and_then(|mut stmt| {
                 stmt.query_map([&me.copy], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))?
                     .collect()
@@ -361,7 +364,7 @@ pub fn items(conn: &Connection, me: &Me, files: &[File], ready: &[usize]) -> Res
     // isn't lost without a choice.
     for x in items.iter_mut().filter(|x| x.act == Act::Group && x.group == "status") {
         let (kind, uid) = (x.kind.as_str(), x.uid.as_str());
-        let disposed: bool = sql((*sources(x.source)?).query_row(
+        let disposed: bool = sql((*sources(x.source)?).cached_row(
             &format!("SELECT status = 'disposed' FROM {} WHERE uid = ?1", values::table(kind)),
             [uid],
             |r| r.get(0),
@@ -532,7 +535,7 @@ pub fn mismatches(conn: &Connection, me: &Me, reading: &Reading) -> Result<Vec<P
     let applied = state::applied(conn)?;
     let applied = |copy: &str| applied.get(copy).map_or(0, |(number, _)| *number);
     let own: Vec<Option<i64>> = sql(conn
-        .prepare("SELECT number FROM link_change WHERE copy_id = ?1")
+        .prepare_cached("SELECT number FROM link_change WHERE copy_id = ?1")
         .and_then(|mut stmt| stmt.query_map([&me.copy], |r| r.get(0))?.collect()))?;
     // Copies with changes waiting here that are not applied.
     let unapplied: BTreeSet<&str> = reading

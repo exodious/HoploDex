@@ -9,6 +9,7 @@ use sha2::{Digest, Sha256};
 
 use super::state::sql;
 use super::{Result, record};
+use crate::db::Cached;
 use crate::models::record::RecordRef;
 use crate::services::mounts;
 
@@ -25,7 +26,7 @@ pub fn table(kind: &str) -> &'static str {
 
 pub fn id_of(conn: &Connection, kind: &str, uid: &str) -> Result<Option<i64>> {
     sql(conn
-        .query_row(&format!("SELECT id FROM {} WHERE uid = ?1", table(kind)), [uid], |r| r.get(0))
+        .cached_row(&format!("SELECT id FROM {} WHERE uid = ?1", table(kind)), [uid], |r| r.get(0))
         .optional())
 }
 
@@ -45,7 +46,7 @@ pub fn kind_of(record: RecordRef) -> &'static str {
 /// change row names it.
 pub fn main_photo(conn: &Connection, kind: &str, id: i64) -> Result<Option<String>> {
     let table = table(kind);
-    sql(conn.query_row(
+    sql(conn.cached_row(
         &format!(
             "SELECT coalesce(
                  (SELECT uid FROM photos WHERE id = r.thumbnail_photo_id),
@@ -62,7 +63,7 @@ pub fn main_photo(conn: &Connection, kind: &str, id: i64) -> Result<Option<Strin
 pub fn host(conn: &Connection, kind: &str, id: i64) -> Result<Option<(&'static str, String)>> {
     let Some(host) = mounts::host_of_record(conn, record_ref(kind, id))? else { return Ok(None) };
     let kind = kind_of(host);
-    let uid = sql(conn.query_row(
+    let uid = sql(conn.cached_row(
         &format!("SELECT uid FROM {} WHERE id = ?1", table(kind)),
         [host.id()],
         |r| r.get(0),
@@ -103,7 +104,7 @@ pub fn pointing_at(
         _ => return Ok(Vec::new()),
     };
     let Some(id) = id_of(conn, kind, uid)? else { return Ok(Vec::new()) };
-    sql(conn.prepare(&query).and_then(|mut stmt| {
+    sql(conn.prepare_cached(&query).and_then(|mut stmt| {
         stmt.query_map([id], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
     }))
 }
@@ -132,7 +133,7 @@ pub fn points_at(
         _ => return Ok(Vec::new()),
     };
     let mut targets: Vec<(String, String, String)> =
-        sql(conn.prepare(&query).and_then(|mut stmt| {
+        sql(conn.prepare_cached(&query).and_then(|mut stmt| {
             stmt.query_map([uid], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))?.collect()
         }))?;
     if matches!(kind, "firearm" | "accessory")
@@ -148,7 +149,7 @@ pub fn points_at(
 pub fn history(conn: &Connection, kind: &str, id: i64) -> Result<serde_json::Value> {
     let column = if kind == "accessory" { "accessory_id" } else { "firearm_id" };
     let rows: Vec<String> = sql(conn
-        .prepare(&format!(
+        .prepare_cached(&format!(
             "SELECT disposition_type, disposition_recipient, disposition_date, disposition_price,
                     reversed_at
              FROM disposition_history WHERE {column} = :id"
@@ -249,7 +250,7 @@ pub fn fingerprint(conn: &Connection) -> Result<[u8; 32]> {
     let mut queries = Vec::new();
     for table in ["firearms", "accessories", "insurance_policies", "storage_locations"] {
         let names: Vec<String> = sql(conn
-            .prepare("SELECT name FROM pragma_table_info(?1) ORDER BY name")
+            .prepare_cached("SELECT name FROM pragma_table_info(?1) ORDER BY name")
             .and_then(|mut stmt| stmt.query_map([table], |r| r.get(0))?.collect()))?;
         let columns: Vec<String> = names
             .iter()
@@ -284,7 +285,7 @@ pub fn fingerprint(conn: &Connection) -> Result<[u8; 32]> {
     let mut hash = Sha256::new();
     for query in queries {
         hash.update(b"table");
-        let mut stmt = sql(conn.prepare(&query))?;
+        let mut stmt = sql(conn.prepare_cached(&query))?;
         let columns = stmt.column_count();
         let mut rows = sql(stmt.query([]))?;
         while let Some(row) = sql(rows.next())? {

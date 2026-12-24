@@ -11,6 +11,7 @@ use std::path::Path;
 use rusqlite::{Connection, named_params};
 
 use crate::commands::CommandError;
+use crate::db::Cached;
 use crate::models::record::DocumentOwner;
 use crate::models::rules::{MAX_ATTACHMENT_BYTES_PER_RECORD, size_label};
 use crate::services::document_types::HEADER_BYTES;
@@ -103,7 +104,7 @@ pub fn require_total_room(
     };
     // `length()` of a blob reads no content (SQLite's OPFLAG_LENGTHARG).
     let stored: i64 = conn
-        .query_row(
+        .cached_row(
             &format!(
                 "SELECT {photos}
                       + (SELECT COALESCE(SUM(length(file_bytes)), 0) FROM document_attachments
@@ -140,7 +141,7 @@ pub fn require_room(
 ) -> Result<(), CommandError> {
     let owner = owner.into();
     let count: u32 = conn
-        .query_row(
+        .cached_row(
             &format!("SELECT COUNT(*) FROM {table} WHERE {} = :id", owner.owner_column()),
             named_params! { ":id": owner.id() },
             |row| row.get(0),

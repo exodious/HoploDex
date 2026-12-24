@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::commands::CommandError;
 use crate::commands::review::MAX_RECORDS;
+use crate::db::Cached;
 use crate::models::record::{RecordCounts, RecordRef};
 use crate::models::storage_location::{
     StorageLocation, StorageLocationInput, validate_storage_location_input,
@@ -239,7 +240,7 @@ pub mod ops {
         validate_storage_location_input(input)?;
         let input = input.normalized();
         check_name_free(conn, &input.name, None)?;
-        conn.execute(
+        conn.cached_execute(
             "INSERT INTO storage_locations (uid, name, notes, created_at, updated_at)
              VALUES (:uid, :name, :notes, datetime('now'), datetime('now'))",
             named_params! {
@@ -261,7 +262,7 @@ pub mod ops {
         let input = input.normalized();
         get(conn, id)?;
         check_name_free(conn, &input.name, Some(id))?;
-        conn.execute(
+        conn.cached_execute(
             "UPDATE storage_locations SET name = :name, notes = :notes,
                 updated_at = datetime('now') WHERE id = :id",
             named_params! { ":id": id, ":name": input.name, ":notes": input.notes },
@@ -341,7 +342,7 @@ pub mod ops {
             let mut moved_count = 0;
             for table in ["firearms", "accessories"] {
                 moved_count += conn
-                .execute(
+                .cached_execute(
                     &format!(
                         "UPDATE {table} SET storage_location_id = :to WHERE storage_location_id = :id"
                     ),
@@ -349,12 +350,12 @@ pub mod ops {
                 )
                 .map_err(CommandError::from_db)?;
             }
-            conn.execute(
+            conn.cached_execute(
                 "DELETE FROM insurance_policy_storage_locations WHERE storage_location_id = :id",
                 named_params! { ":id": id },
             )
             .map_err(CommandError::from_db)?;
-            conn.execute(
+            conn.cached_execute(
                 "DELETE FROM storage_locations WHERE id = :id",
                 named_params! { ":id": id },
             )

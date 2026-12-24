@@ -148,10 +148,14 @@ fn held(conn: &Connection) -> (BTreeMap<String, String>, String) {
 
 /// [`held`] of the closed file: reopening starts an exchange of its own.
 fn held_in_the_file(path: &Path) -> (BTreeMap<String, String>, String) {
+    held(&keyed(path))
+}
+
+fn keyed(path: &Path) -> Connection {
     let conn = Connection::open(path).unwrap();
     conn.pragma_update(None, "key", TEST_PASSPHRASE).unwrap();
     db::cipher::apply_cipher_settings(&conn, "main").unwrap();
-    held(&conn)
+    conn
 }
 
 // --- Hooks on the applying connection ----------------------------------------
@@ -177,7 +181,7 @@ unsafe extern "C" fn traced(
 
 /// Calls `f` as each statement starts (`SQLITE_TRACE_STMT`) or ends
 /// (`SQLITE_TRACE_PROFILE`). The closure lives as long as the process.
-fn on_statement(conn: &Connection, when: u32, f: impl FnMut(&str) + 'static) {
+pub(crate) fn on_statement(conn: &Connection, when: u32, f: impl FnMut(&str) + 'static) {
     let user = Box::into_raw(Box::new(Box::new(f) as Statement));
     unsafe { ffi::sqlite3_trace_v2(conn.handle(), when, Some(traced), user.cast()) };
 }
@@ -194,7 +198,7 @@ unsafe extern "C" fn written(
 }
 
 /// Calls `f` for each row inserted, updated or deleted.
-fn on_write(conn: &Connection, f: impl FnMut(c_int, &str) + 'static) {
+pub(crate) fn on_write(conn: &Connection, f: impl FnMut(c_int, &str) + 'static) {
     let user = Box::into_raw(Box::new(Box::new(f) as Write));
     unsafe { ffi::sqlite3_update_hook(conn.handle(), Some(written), user.cast()) };
 }
@@ -280,31 +284,27 @@ fn lock_applies_nothing_then_all(pair: &Pair, label: &str, trip: impl FnOnce(&Co
 // 041 FR-021: a lock while a record is saved.
 #[test]
 fn a_lock_while_a_record_saves_applies_nothing_then_all() {
-    // Ten records save in each pass: the 5th is in the rehearsal, the 15th in
-    // the real apply.
-    for (label, at) in [("rehearsal", 5), ("real apply", 15)] {
-        let pair = Pair::new(twenty);
-        pair.a_changes(run_sql("UPDATE firearms SET finish = 'Parkerized' WHERE id <= 10"));
-        lock_applies_nothing_then_all(&pair, label, |conn, lock| {
-            on_write(conn, move |op, table| {
-                if op == ffi::SQLITE_UPDATE && table == "firearms" {
-                    lock.at(at);
-                }
-            });
+    // Ten records save in the apply's one pass: the lock lands at the 5th.
+    let (label, at) = ("real apply", 5);
+    let pair = Pair::new(twenty);
+    pair.a_changes(run_sql("UPDATE firearms SET finish = 'Parkerized' WHERE id <= 10"));
+    lock_applies_nothing_then_all(&pair, label, |conn, lock| {
+        on_write(conn, move |op, table| {
+            if op == ffi::SQLITE_UPDATE && table == "firearms" {
+                lock.at(at);
+            }
         });
-    }
+    });
 }
 
 // 041 FR-021: a lock while a delete tidies up (search index merge, space
 // return), inside the same transaction.
 #[test]
 fn a_lock_while_a_delete_tidies_up_applies_nothing_then_all() {
-    // Three deletes: in each pass 12 index merges and 3 space returns.
+    // Three deletes: 12 index merges and 3 space returns in the one pass.
     for (label, needle, at) in [
-        ("rehearsal, index merge", "'optimize'", 2),
-        ("real apply, index merge", "'optimize'", 14),
-        ("rehearsal, space return", "incremental_vacuum", 1),
-        ("real apply, space return", "incremental_vacuum", 4),
+        ("real apply, index merge", "'optimize'", 2),
+        ("real apply, space return", "incremental_vacuum", 1),
     ] {
         let pair = Pair::new(twenty);
         pair.a_changes(run_sql(
@@ -519,6 +519,85 @@ fn a_stop_between_two_writes_changes_nothing_more() {
         }
     }
     assert!(wrong.is_empty(), "written after a stop was asked for: {wrong:?}");
+}
+
+// --- The rehearsal after a refusal (041 FR-020, FR-021) -----------------------
+
+/// A record both copies add for themselves, so the rules refuse A's on B.
+fn twin(conn: &Connection) {
+    let input = support::firearm("Maker", "Twin", "DUP");
+    firearms::create_firearm(conn, &input, false, None).unwrap();
+}
+
+/// B is about to be refused A's twin, along with ten edits it could take.
+fn refused_on_b() -> Pair {
+    let pair = Pair::new(twenty);
+    pair.b.with(twin);
+    pair.a_changes(|c| {
+        twin(c);
+        run_sql("UPDATE firearms SET finish = 'Parkerized' WHERE id <= 10")(c);
+    });
+    pair
+}
+
+/// The records, and what was taken in from the other copy. A lock may still send
+/// this copy's own twin, which numbers its mark.
+fn taken(conn: &Connection) -> (BTreeMap<String, String>, String) {
+    let marks = text(
+        conn,
+        "SELECT (SELECT coalesce(sum(number), 0) FROM link_applied) || ' ' ||
+             (SELECT count(*) FROM link_change
+              WHERE copy_id <> (SELECT copy_id FROM link_self))",
+    );
+    (snapshot(conn), marks)
+}
+
+/// Calls `f` once, at the first record the rehearsal saves: after a pass that
+/// saved has been rolled back.
+fn in_the_rehearsal(conn: &Connection, mut f: impl FnMut() + 'static) -> Rc<Cell<bool>> {
+    let hit = Rc::new(Cell::new(false));
+    let (landed, mut saving, mut rolled_back) = (hit.clone(), false, false);
+    on_statement(conn, ffi::SQLITE_TRACE_STMT, move |sql| {
+        saving |= sql.starts_with("SAVEPOINT hd_mount_save");
+        rolled_back |= saving && sql.starts_with("ROLLBACK TO hd_link");
+        if rolled_back && !landed.get() && sql.trim_start().starts_with("UPDATE firearms") {
+            landed.set(true);
+            f();
+        }
+    });
+    hit
+}
+
+#[test]
+fn a_rollback_during_the_rehearsal_saves_nothing() {
+    let pair = refused_on_b();
+    let before = pair.b.with(held);
+    let hit = pair.b.with(|c| {
+        let interrupt = c.get_interrupt_handle();
+        in_the_rehearsal(c, move || interrupt.interrupt())
+    });
+
+    let outcome = linked::exchange(&pair.b.session, &pair.b.machine, Why::Now);
+
+    assert!(hit.get(), "no save after a rolled back pass");
+    assert!(outcome.is_err(), "the exchange reported no error after the rollback");
+    assert_eq!(pair.b.with(held), before, "changes were saved after the rollback");
+}
+
+#[test]
+fn a_lock_during_the_rehearsal_saves_nothing() {
+    let pair = refused_on_b();
+    let before = pair.b.with(taken);
+    let lock = Lock::on(&pair.b);
+    let asking = lock.clone();
+    let hit = pair.b.with(|c| in_the_rehearsal(c, move || asking.at(1)));
+
+    pair.b.exchange();
+    lock.join();
+
+    assert!(hit.get(), "no save after a rolled back pass");
+    let after = taken(&keyed(&pair.b.path));
+    assert_eq!(after, before, "the lock left changes applied, or marked");
 }
 
 // --- A rollback with no lock (041 FR-021) -------------------------------------

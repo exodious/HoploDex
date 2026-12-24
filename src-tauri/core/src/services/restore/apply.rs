@@ -14,6 +14,7 @@ use super::compare::{
     record_map, table, uid_of,
 };
 use crate::commands::{CommandError, accessories, firearms, insurance};
+use crate::db::Cached;
 use crate::models::accessory::AccessoryInput;
 use crate::models::database::OperationKind;
 use crate::models::firearm::FirearmInput;
@@ -262,7 +263,7 @@ pub(crate) fn restore_policy(
         mark_locations_unrecorded(conn, policy.id)?;
     }
     if let Some(Value::String(created_at)) = created_at {
-        conn.execute(
+        conn.cached_execute(
             "UPDATE insurance_policies SET created_at = :at WHERE id = :id",
             named_params! { ":at": created_at, ":id": policy.id },
         )
@@ -272,7 +273,7 @@ pub(crate) fn restore_policy(
     // own, the user chooses them.
     if with_documents {
         let documents: Vec<i64> = source
-            .prepare("SELECT id FROM document_attachments WHERE policy_id = :id ORDER BY id")
+            .prepare_cached("SELECT id FROM document_attachments WHERE policy_id = :id ORDER BY id")
             .and_then(|mut stmt| {
                 stmt.query_map(named_params! { ":id": backup_policy }, |row| row.get(0))?.collect()
             })
@@ -539,7 +540,7 @@ pub(crate) fn copy_photo(
     fresh_uid: bool,
 ) -> Result<(String, String), CommandError> {
     let row = source
-        .query_row(
+        .cached_row(
             "SELECT uid, original_bytes, original_filename, mime_type, thumbnail_bytes,
                     sort_order, created_at FROM photos WHERE id = :id",
             named_params! { ":id": backup_photo },
@@ -564,7 +565,7 @@ pub(crate) fn copy_photo(
     require_size("photo", bytes.len() as u64, MAX_PHOTO_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;
     let (firearm, accessory, _) = owner.owner_columns();
-    conn.execute(
+    conn.cached_execute(
         "INSERT INTO photos (
             uid, firearm_id, accessory_id, original_bytes, original_filename, mime_type,
             thumbnail_bytes, sort_order, created_at
@@ -587,7 +588,7 @@ pub(crate) fn copy_document(
     fresh_uid: bool,
 ) -> Result<(), CommandError> {
     let (uid, bytes, name, mime, created_at): (String, Vec<u8>, String, String, String) = source
-        .query_row(
+        .cached_row(
             "SELECT uid, file_bytes, original_filename, mime_type, created_at
              FROM document_attachments WHERE id = :id",
             named_params! { ":id": backup_document },
@@ -599,7 +600,7 @@ pub(crate) fn copy_document(
     require_size("document", bytes.len() as u64, MAX_DOCUMENT_BYTES)?;
     require_total_room(conn, owner, bytes.len() as u64)?;
     let (firearm, accessory, policy) = owner.owner_columns();
-    conn.execute(
+    conn.cached_execute(
         "INSERT INTO document_attachments (
             uid, firearm_id, accessory_id, policy_id, file_bytes, original_filename, mime_type,
             created_at

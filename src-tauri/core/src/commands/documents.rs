@@ -5,6 +5,7 @@ use serde::Serialize;
 
 use crate::commands::CommandError;
 use crate::commands::firearms::DeleteResult;
+use crate::db::Cached;
 use crate::models::database::IdlePauseReason;
 use crate::models::document_attachment::{DocumentAttachment, DocumentInfo};
 use crate::models::document_opening::DocumentOpening;
@@ -243,7 +244,10 @@ pub mod ops {
             ));
         }
         let deleted = conn
-            .execute("DELETE FROM document_attachments WHERE id = :id", named_params! { ":id": id })
+            .cached_execute(
+                "DELETE FROM document_attachments WHERE id = :id",
+                named_params! { ":id": id },
+            )
             .map_err(CommandError::from_db)?;
         if deleted == 0 {
             return Err(CommandError::not_found("No document was found with that id."));
