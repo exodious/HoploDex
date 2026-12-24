@@ -151,6 +151,11 @@ impl Desk {
 
 /// Two linked copies that have met: each accepted the other and nothing waits.
 pub(crate) fn pair(folder: &Folder) -> (Desk, Desk) {
+    pair_with(folder, |_| {})
+}
+
+/// [`pair`], with what `seed` puts in the collection before the copy is made.
+pub(crate) fn pair_with(folder: &Folder, seed: impl FnOnce(&Desk)) -> (Desk, Desk) {
     let a = Desk::empty();
     lifecycle::create(&a.session, &a.machine, &a.path, &passphrase()).unwrap();
     a.session
@@ -160,6 +165,7 @@ pub(crate) fn pair(folder: &Folder) -> (Desk, Desk) {
         })
         .unwrap();
     linked::set_exchange_folder(&a.session, &a.machine, a.id(), folder.path()).unwrap();
+    seed(&a);
     let b = Desk::empty();
     linked::make_linked_copy(
         &a.session,
