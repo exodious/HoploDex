@@ -13,7 +13,7 @@
 
 ## Requirement Completeness
 
-- [ ] No [NEEDS CLARIFICATION] markers remain
+- [x] No [NEEDS CLARIFICATION] markers remain
 - [x] Requirements are testable and unambiguous
 - [x] Success criteria are measurable
 - [x] Success criteria are technology-agnostic (no implementation details)
@@ -31,5 +31,5 @@
 
 ## Notes
 
-- The three markers are the issue's own open questions. The owner answers them at `/speckit-clarify`, with the question of how a collector who has forgotten the passphrase is treated.
-- `machine.json` is named where the spec must say where the typed date is kept and what editing it does; 043 names it the same way.
+- The issue's open questions were answered on 2026-12-23; see the spec's Clarifications.
+- `machine.json` is named where the spec must say where the dates are kept and what editing it does; 043 names it the same way.
