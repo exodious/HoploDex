@@ -91,10 +91,12 @@ attachment storage, secure delete,
   `models::database::PASSPHRASE_PERIOD_DAYS`, and `since`, when it was turned on;
   absent is Never, as is anything else it may hold) with each recent entry's
   `passphraseSavedAt`, stamped by `set_passphrase_saved` while a period is chosen
-  (which drops it from the database's other paths) and dropped when it is turned on or off; `saved_passphrase` is the one read of
-  a saved passphrase for use, and returns none once the period has run out (the
-  latest date under any of the database's paths, else `since`, or a start over a
-  day ahead of the clock), and `backupLocations`, every backup location
+  (which drops it from the database's other paths) and dropped when it is turned
+  on or off; `saved_passphrase` is the one read of a saved passphrase for use,
+  and returns none once the period has run out: counted from the latest
+  `passphraseSavedAt` under any of the database's paths, else from `since`, and
+  also run out when that start is over a day ahead of the clock),
+  and `backupLocations`, every backup location
   the user chose here for each database id: `backup_location` gives a database's stored location
   as this computer uses it, `default` unless it is one recorded, so a
   location a file arrives with is never used until it is chosen here, while

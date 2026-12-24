@@ -56,6 +56,7 @@ The collector changes the idle time, or whether the screen lock locks, in Databa
 5. **Given** two databases opened in turn on this computer, **When** either is open, **Then** the same lock settings apply to it.
 6. **Given** the command is refused or fails, **When** a choice is made, **Then** the dialog says so and keeps the old value; a settings file that can't be written is logged and not reported, as for every setting of this computer, and the dialog shows the value read back.
 7. **Given** the passphrase is saved on this computer, **When** the Locking group is looked at, **Then** it still says that anyone using this computer account can reopen the database after it locks (003 FR-036).
+   _Amended by [spec 044](../044-passphrase-period/spec.md): with a passphrase period chosen, the statement also says when the passphrase is asked for again, and once run out says it will be asked for._
 
 ---
 
