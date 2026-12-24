@@ -17,6 +17,7 @@
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Mutex;
 
 use rusqlite::{Connection, OpenFlags};
 
@@ -69,6 +70,8 @@ impl Drop for TempCopy {
 }
 
 fn remove(path: &Path) {
+    #[cfg(feature = "upgrade-test-steps")]
+    crate::db::upgrade::testing::scratch_delete(path);
     if let Err(err) = secure_delete::secure_delete_file(path)
         && err.kind() != io::ErrorKind::NotFound
     {
@@ -148,6 +151,8 @@ impl RestoreSource {
 pub struct Candidate {
     backup: PathBuf,
     size_bytes: u64,
+    /// The copy of an open that was stopped, for the caller to delete.
+    stopped: Mutex<Option<TempCopy>>,
 }
 
 impl Candidate {
@@ -168,7 +173,7 @@ impl Candidate {
                 [("backup".to_string(), "That is the open database itself.".to_string())].into(),
             ));
         }
-        Ok(Self { backup: backup.to_owned(), size_bytes: meta.len() })
+        Ok(Self { backup: backup.to_owned(), size_bytes: meta.len(), stopped: Mutex::default() })
     }
 
     /// Which file this is, for telling whether it is open already.
@@ -178,6 +183,13 @@ impl Candidate {
 
     pub fn size_bytes(&self) -> u64 {
         self.size_bytes
+    }
+
+    /// The copy a stopped [`Self::open`] left, so the caller can delete it off
+    /// its thread and a close doesn't wait (003 FR-037). Deleted with `self`
+    /// if not taken.
+    pub fn take_stopped(&self) -> Option<TempCopy> {
+        self.stopped.lock().expect("stopped copy mutex poisoned").take()
     }
 
     /// Opens the backup with `passphrase`: `PASSPHRASE_INCORRECT` if it
@@ -207,14 +219,7 @@ impl Candidate {
             (conn, None, false)
         } else {
             drop(conn);
-            let (conn, temp) = upgraded_copy(
-                &self.backup,
-                self.size_bytes,
-                passphrase,
-                scratch_dir,
-                cancel,
-                progress,
-            )?;
+            let (conn, temp) = upgraded_copy(self, passphrase, scratch_dir, cancel, progress)?;
             (conn, Some(temp), true)
         };
         conn.pragma_update(None, "query_only", true).map_err(CommandError::from_db)?;
@@ -273,10 +278,11 @@ fn open_read_only(path: &Path, passphrase: &Passphrase) -> Result<Connection, Co
 }
 
 /// Copies the backup to a new file in `scratch_dir`, opens it with
-/// `passphrase` and upgrades it, leaving it read by the same rules.
+/// `passphrase` and upgrades it, leaving it read by the same rules. A stop
+/// interrupts the check and the upgrade, and leaves the copy, closed, for
+/// [`Candidate::take_stopped`].
 fn upgraded_copy(
-    backup: &Path,
-    size_bytes: u64,
+    candidate: &Candidate,
     passphrase: &Passphrase,
     scratch_dir: &Path,
     cancel: &dyn Fn() -> bool,
@@ -284,7 +290,7 @@ fn upgraded_copy(
 ) -> Result<(Connection, TempCopy), CommandError> {
     prepare_scratch(scratch_dir)
         .map_err(|err| CommandError::from_io(&err, || copy_failed(&err)))?;
-    disk_space::check_room_for_copy(size_bytes, scratch_dir).map_err(|short| {
+    disk_space::check_room_for_copy(candidate.size_bytes, scratch_dir).map_err(|short| {
         CommandError::insufficient_space(short.bytes_needed, short.bytes_available, &short.path)
     })?;
     let name = format!("{}.hoplodex", db::random_hex(16).map_err(|_| copy_failed_plain())?);
@@ -292,6 +298,29 @@ fn upgraded_copy(
     let out = scratch::create(&path).map_err(|err| copy_failed(&err))?;
     // The copy is ours from here, and removed on every way out.
     let temp = TempCopy { path };
+    let made = fill_copy(&candidate.backup, temp.path(), out, passphrase, cancel, progress);
+    if cancel() {
+        drop(made);
+        *candidate.stopped.lock().expect("stopped copy mutex poisoned") = Some(temp);
+        return Err(CommandError::operation_stopped(
+            crate::models::database::OperationKind::OpenRestoreSource,
+            None,
+            None,
+        ));
+    }
+    // Dropped in this order, so the connection closes before its file goes.
+    made.map(|conn| (conn, temp))
+}
+
+/// The steps of [`upgraded_copy`] that fill the file at `path`.
+fn fill_copy(
+    backup: &Path,
+    path: &Path,
+    out: fs::File,
+    passphrase: &Passphrase,
+    cancel: &dyn Fn() -> bool,
+    progress: &mut dyn FnMut(Phase, u64, u64),
+) -> Result<Connection, CommandError> {
     let source = fs::File::open(backup).map_err(|err| {
         log::error!("restore: {}: {err}", crate::logging::place(backup));
         CommandError::from_io(&err, || copy_failed(&err))
@@ -302,36 +331,31 @@ fn upgraded_copy(
     drop(source);
     match copied {
         Ok(()) => {}
-        Err(CopyError::Stopped) => {
-            return Err(CommandError::operation_stopped(
-                crate::models::database::OperationKind::OpenRestoreSource,
-                None,
-                None,
-            ));
-        }
+        // `upgraded_copy` sees the stop.
+        Err(CopyError::Stopped) => return Err(copy_failed_plain()),
         Err(CopyError::Io(err)) => return Err(copy_failed(&err)),
     }
     progress(Phase::Checking, 0, 0);
-    let conn = db::check_copy(temp.path(), passphrase).map_err(damaged_or(CommandError::from))?;
-    if !db::upgrade::steps_due(&conn, temp.path()).map_err(CommandError::from_db)?.is_empty() {
-        progress(Phase::Upgrading, 0, 0);
-        db::upgrade::upgrade(&conn, &db::upgrade::build_steps(temp.path()), None, &mut |_, _| {})
-            .map_err(|err| {
+    let conn = db::check_read_copy(path, passphrase, cancel).map_err(|err| {
+        if cancel() { copy_failed_plain() } else { damaged_or(CommandError::from)(err) }
+    })?;
+    if db::upgrade::steps_due(&conn, path).map_err(CommandError::from_db)?.is_empty() {
+        return Ok(conn);
+    }
+    progress(Phase::Upgrading, 0, 0);
+    let (conn, upgraded) = db::stoppable(conn, cancel, |conn| {
+        db::upgrade::upgrade(conn, &db::upgrade::build_steps(path), None, &mut |_, _| {})
+    });
+    upgraded.map_err(|err| {
+        if !cancel() {
             log::error!("a restore copy could not be upgraded: {}", err.for_log());
-            CommandError::new(
-                "INTERNAL_ERROR",
-                "That backup couldn't be read: it could not be brought up to date.",
-            )
-        })?;
-    }
-    if cancel() {
-        return Err(CommandError::operation_stopped(
-            crate::models::database::OperationKind::OpenRestoreSource,
-            None,
-            None,
-        ));
-    }
-    Ok((conn, temp))
+        }
+        CommandError::new(
+            "INTERNAL_ERROR",
+            "That backup couldn't be read: it could not be brought up to date.",
+        )
+    })?;
+    Ok(conn)
 }
 
 fn prepare_scratch(dir: &Path) -> io::Result<()> {

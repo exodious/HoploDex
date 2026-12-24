@@ -132,7 +132,7 @@ pub mod ops {
             if session.lock_generation() != generation {
                 return Err(CommandError::passphrase_canceled());
             }
-            candidate.open(
+            let opened = candidate.open(
                 passphrase,
                 open_path,
                 opening.expected_id,
@@ -144,7 +144,12 @@ pub mod ops {
                         json!({ "phase": phase.as_str(), "processed": processed, "total": total }),
                     );
                 },
-            )
+            );
+            // Overwritten after, so a close doesn't wait for it (#455).
+            if let Some(copy) = candidate.take_stopped() {
+                session.drop_in_background(copy);
+            }
+            opened
         };
         // 044 FR-003, FR-008: one whose period ran out isn't tried, and the
         // dialog says why it asks.

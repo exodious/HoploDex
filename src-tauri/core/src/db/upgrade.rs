@@ -560,6 +560,10 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         /// After a restore's last cancel check, before the open database's
         /// file is replaced.
         BeforeReplace,
+        /// In `db`'s check of a copy, just before SQLite's `integrity_check`.
+        CheckingCopy,
+        /// In `db`'s check of a copy, once `integrity_check` has run to its end.
+        CopyChecked,
     }
 
     /// A failure forced by [`Scope::fail_at`].
@@ -569,12 +573,15 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
 
     type Hook = Arc<dyn Fn(&Connection) + Send + Sync>;
 
+    type DeleteHook = Arc<dyn Fn(&Path) + Send + Sync>;
+
     #[derive(Default)]
     struct Entry {
         extra_steps: Vec<(&'static str, &'static str)>,
         failures: Vec<Point>,
         hooks: Vec<(Point, Hook)>,
         passphrase_refresh: Option<Arc<dyn Fn() + Send + Sync>>,
+        scratch_delete: Option<DeleteHook>,
         session_clear: Option<Arc<dyn Fn(Clearing) + Send + Sync>>,
     }
 
@@ -658,6 +665,12 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             self.with(|entry| entry.passphrase_refresh = Some(Arc::new(hook)))
         }
 
+        /// Runs `hook` each time a comparison's or a restore's scratch copy in
+        /// the folder is about to be securely deleted.
+        pub fn before_scratch_delete(self, hook: impl Fn(&Path) + Send + Sync + 'static) -> Self {
+            self.with(|entry| entry.scratch_delete = Some(Arc::new(hook)))
+        }
+
         /// Runs `hook` each time the state of a database in the folder is
         /// about to be cleared by a leave or a take.
         pub fn before_session_clear(self, hook: impl Fn(Clearing) + Send + Sync + 'static) -> Self {
@@ -700,6 +713,18 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
             .and_then(|entry| entry.passphrase_refresh.clone());
         if let Some(hook) = hook {
             hook();
+        }
+    }
+
+    /// Called before the scratch copy at `path` is securely deleted; runs its
+    /// folder's hook outside the registry's lock.
+    pub fn scratch_delete(path: &Path) {
+        let hook = registry()
+            .as_ref()
+            .and_then(|r| r.get(&key_of_file(path)))
+            .and_then(|entry| entry.scratch_delete.clone());
+        if let Some(hook) = hook {
+            hook(path);
         }
     }
 
