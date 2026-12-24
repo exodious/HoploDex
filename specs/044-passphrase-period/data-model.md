@@ -37,3 +37,16 @@ When this computer last saved this entry's passphrase in the keyring, while the 
 **Run out**: `now - start >= days × 24 h`, or `start > now + 24 h`.
 
 **Shown until**: `start + days × 24 h`.
+
+## Core additions
+
+No existing public signature changes.
+
+| Item | Use |
+|---|---|
+| `PASSPHRASE_PERIOD_DAYS = [1, 3, 7, 14, 30]` | the choices, checked on write and on read |
+| `MachineSettings::passphrase_period_days() -> Option<u32>` | `None` is Never |
+| `MachineSettings::set_passphrase_period(days: Option<u32>)` | the "Choose" rows above |
+| `MachineSettings::passphrase_term(database_id, now) -> Option<PassphraseTerm>` | `None` when Never |
+| `MachineSettings::saved_passphrase(database_id, now) -> Option<Passphrase>` | the one gated keyring read |
+| `commands::databases::ops::update_passphrase_period(session, id, machine, days) -> DatabaseStatus` | the command's body |
