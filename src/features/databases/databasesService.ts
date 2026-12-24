@@ -63,7 +63,7 @@ export function chooseUpgradeBackupFolder(awaitingId: number): Promise<ChosenPat
 
 export interface OpenOptions {
   /** Open with the passphrase saved on this computer, without asking, unless
-   * `takeOver` is set, which ignores it. */
+   * `takeOver` is set or its period has run out (044), which ignore it. */
   useSavedPassphrase?: boolean;
   /** Save the typed passphrase in this computer's keyring once it opens the
    * database (003 FR-017), sent only after the confirmation. */

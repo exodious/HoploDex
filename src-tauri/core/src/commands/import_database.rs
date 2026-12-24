@@ -30,8 +30,9 @@ pub mod ops {
     /// (032 FR-001 to FR-005): a path in this computer's recent list or one
     /// `choose_import_database_file` picked, which is taken once and put back if
     /// the open fails. The other database's own saved passphrase is tried first,
-    /// found through its recent entry, and only if that does not open it is the
-    /// native dialog asked (032 research.md §2, §3).
+    /// found through its recent entry, unless its period has run out (044
+    /// FR-003), and only if that does not open it is the native dialog asked
+    /// (032 research.md §2, §3).
     pub fn open_import_source(
         session: &Session,
         id: SessionId,
