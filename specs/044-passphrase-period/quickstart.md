@@ -3,7 +3,7 @@
 Every check is automated ([plan.md](plan.md#test-levels)). Run them in the dev container, as [DEVELOPMENT.md](../../DEVELOPMENT.md) describes:
 
 ```bash
-cargo nextest run --manifest-path src-tauri/Cargo.toml --features mock-keyring passphrase_period
+cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf,mock-keyring passphrase_period
 npm test
 npm run build && npm run test:e2e -- --spec e2e/specs/locking.e2e.ts
 ```

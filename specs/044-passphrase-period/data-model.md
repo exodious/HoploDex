@@ -36,7 +36,7 @@ When this computer last saved this entry's passphrase in the keyring, while the 
 
 **Run out**: `now - start >= days × 24 h`, or `start > now + 24 h`.
 
-**Shown until**: `start + days × 24 h`.
+**Shown until**: `start + days × 24 h`. The page shows a term as run out once that time has passed, whatever `runOut` said when it was fetched.
 
 ## Core additions
 

@@ -14,7 +14,7 @@ One setting of this computer, Never by default, says how long a saved passphrase
 
 **Storage**: `machine.json` gains `passphrasePeriod` and, per recent entry, `passphraseSavedAt` ([data-model.md](data-model.md)). No database migration; nothing new in the keyring.
 
-**Testing**: `cargo nextest` on real SQLCipher databases and real files, Vitest, WebdriverIO E2E. The Rust tests that need a keyring are behind `mock-keyring`, as `keyring_test.rs` is, which CI's Rust run does not enable; the date bookkeeping and the run-out rule are tested without it, and E2E runs on every OS with the in-memory keyring.
+**Testing**: `cargo nextest` on real SQLCipher databases and real files, Vitest, WebdriverIO E2E. The Rust tests that need a keyring are behind `mock-keyring`, which CI's main Rust run does not enable, so one new step in `ci.yml`'s Linux checks runs `passphrase_period` with `test-kdf,mock-keyring`; the date bookkeeping, the run-out rule, the command and the reporting are tested without it, and E2E runs on every OS with the in-memory keyring.
 
 **Target Platform**: Linux (packages and Flatpak), macOS, Windows
 
@@ -22,7 +22,7 @@ One setting of this computer, Never by default, says how long a saved passphrase
 
 **Constraints**: the core crate is shared, so no existing public function changes its signature. `DatabaseStatus` and `RecentDatabase` gain fields, and `MachineSettings` gains methods.
 
-**Scale/Scope**: one setting, two stored values, one new command, one select, two sentences on the card
+**Scale/Scope**: one setting, two stored values, one new command, one select, two sentences on the card, one CI step
 
 ## Constitution Check
 
@@ -40,9 +40,9 @@ One setting of this computer, Never by default, says how long a saved passphrase
 
 | Story | E2E journey | Other E2E | Scenarios tested in Rust or Vitest |
 |-------|-------------|-----------|------------------------------------|
-| US1 | `locking.e2e.ts`, "044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Out": with a saved passphrase and an aged date, the card says why, the dialog asks, and the next open asks nothing | none | US1-1 to 11: Rust (`passphrase_period_test.rs`), Vitest (the card) |
-| US2 | `locking.e2e.ts`, "044 US2 - Choose the Period": choose a period, relaunch, find it chosen; a run-out database opens with the saved passphrase after Never is chosen from another | none | US2-1: Vitest (`DatabaseSettingsDialog.lock.test.tsx`). US2-2 to 7: Rust |
-| US3 | `locking.e2e.ts`, "044 US3 - Know Beforehand": the card and Database settings show the same date | none | US3-1 to 5: Vitest and Rust |
+| US1 | `locking.e2e.ts`, "044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Out": with a saved passphrase and an aged date, the card says why, the dialog asks, and the next open asks nothing | none | US1-1 to 13: Rust (`passphrase_period_test.rs`), Vitest (the card, the import list) |
+| US2 | `locking.e2e.ts`, "044 US2 - Choose the Period": choose a period, relaunch, find it chosen; a run-out database opens with the saved passphrase after Never is chosen from another | none | US2-1, US2-2: Vitest (`DatabaseSettingsDialog.passphrasePeriod.test.tsx`). US2-2 to 7: Rust |
+| US3 | `locking.e2e.ts`, "044 US3 - Know Beforehand": the card and Database settings show the aged date plus 7 days | none | US3-1 to 7: Vitest and Rust |
 
 The E2E journeys age a date by editing the sandbox's `machine.json` while the app is closed; no test hook is added. `locking.e2e.ts` is the file whose setup they share.
 
@@ -62,6 +62,8 @@ src-tauri/
 └── tests/passphrase_period_test.rs
 
 src/features/databases/   # DatabaseSettingsDialog.tsx, RecentDatabaseRow.tsx, databasesService.ts, types.ts, DatabaseGuide.tsx
+src/features/import-export/ImportDatabaseList.tsx
+.github/workflows/ci.yml      # one test step
 e2e/specs/locking.e2e.ts
 docs/attack-surface.md, docs/architecture/, docs/development/data-layout.md
 specs/003-database-protection-management/spec.md   # one italic amendment note

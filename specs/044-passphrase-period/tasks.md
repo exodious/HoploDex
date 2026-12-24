@@ -6,12 +6,12 @@ Tests are written first and seen to fail (constitution II). Implementation start
 
 ## Phase 1: Tests (all stories)
 
-- [ ] T001 Write the date bookkeeping and run-out tests (044 US1-7 to US1-9, US2-3 to US2-7, US3-3; spec FR-004 to FR-006) on a real `machine.json`, with no keyring, in `src-tauri/tests/passphrase_period_test.rs`, and add the module to `src-tauri/tests/integration.rs`
-- [ ] T002 Write the open-flow tests behind `#[cfg(feature = "mock-keyring")]` with real databases and the stand-in passphrase dialog (044 US1-1 to US1-6, US1-10, US1-11, US2-2, US2-4, US3-5; SC-003: choosing a period writes nothing to the database) in `src-tauri/tests/passphrase_period_test.rs`
-- [ ] T003 [P] Write the database card tests (044 US1-2, US3-1, US3-3; spec FR-012) in `src/features/databases/DatabaseChooser.passphrasePeriod.test.tsx`
-- [ ] T004 [P] Write the Database settings tests (044 US2-1, US2-2, US3-2 to US3-4) and the guide's added sentence in `src/features/databases/DatabaseSettingsDialog.passphrasePeriod.test.tsx`
-- [ ] T005 [P] Write one journey per story, `044 US1`, `044 US2` and `044 US3`, in `e2e/specs/locking.e2e.ts`, aging the date in the sandbox's `machine.json` while the app is closed
-- [ ] T006 Run each new test once, confirm it fails for the reason `testing.md` gives, record the tests and **stop for the maintainer's approval**
+- [ ] T001 Write the date bookkeeping, run-out, command and reporting tests (044 US1-7 to US1-9, US2-2, US2-3, US2-6, US2-7, US3-1 to US3-3; spec FR-004 to FR-006; SC-003: choosing a period writes nothing to the database) on a real `machine.json`, with no keyring, in `src-tauri/tests/passphrase_period_test.rs`, and add the module to `src-tauri/tests/integration.rs`
+- [ ] T002 Write the open-flow tests behind `#[cfg(feature = "mock-keyring")]` with real databases and the stand-in passphrase dialog (044 US1-1 to US1-6, US1-10, US1-11, US1-13, US2-4, US2-5, US3-5) in `src-tauri/tests/passphrase_period_test.rs`
+- [ ] T003 [P] Write the database card tests (044 US1-2, US3-1, US3-3, US3-7; spec FR-012) in `src/features/databases/DatabaseChooser.passphrasePeriod.test.tsx` and the import list test (044 US1-12) in `src/features/import-export/ImportDatabaseList.passphrasePeriod.test.tsx`
+- [ ] T004 [P] Write the Database settings tests (044 US2-1, US2-2, US3-2 to US3-4, US3-6) and the guide's changed sentences in `src/features/databases/DatabaseSettingsDialog.passphrasePeriod.test.tsx`
+- [ ] T005 [P] Write one journey per story, `044 US1`, `044 US2` and `044 US3`, in `e2e/specs/locking.e2e.ts`, aging the date in the sandbox's `machine.json` while the app is closed; `044 US3` asserts the aged date plus 7 days
+- [ ] T006 First add do-nothing stubs so the tests compile: the `MachineSettings` methods (the period is always Never, no term, `saved_passphrase` is a plain keyring load), `ops::update_passphrase_period` returning the status unchanged, the two response fields as null, and their page types and service function. Then run each new test once, confirm it fails for the reason `testing.md` gives (one that passes against the stubs is run against deliberately wrong code), record the tests and **stop for the maintainer's approval**
 
 ## Phase 2: Foundation
 
@@ -23,32 +23,33 @@ Tests are written first and seen to fail (constitution II). Implementation start
 **Independent test**: with a period set and an aged date, the next open asks, and the one after asks nothing.
 
 - [ ] T009 [US1] In `src-tauri/core/src/commands/databases.rs`, read the saved passphrase through `saved_passphrase` in `open_database`, send a run-out `use_saved` open to the native dialog in `open_database_requested`, begin that dialog's message with "This computer asks for a saved passphrase again after {period}.", use the spec's locking sentence in the remember warning while a period is chosen (`REMEMBER_FACTS` stays as it is), and fill `passphraseTerm` for the chooser and the open database
-- [ ] T010 [US1] Read through `saved_passphrase` in `open_chosen` in `src-tauri/core/src/commands/restore.rs`
-- [ ] T011 [US1] In `src/features/databases/RecentDatabaseRow.tsx` and `types.ts`, a run-out card says why, reads "Open…", shows no Remember box, and does not say it opens without a passphrase, selected or not
+- [ ] T010 [US1] Read through `saved_passphrase` in `open_chosen` in `src-tauri/core/src/commands/restore.rs`, and when the saved one has run out begin `ask_and_open`'s message with the same "asks for a saved passphrase again" sentence (import and restore records)
+- [ ] T011 [US1] In `src/features/databases/RecentDatabaseRow.tsx` and `types.ts`, a run-out card says why, reads "Open…", shows no Remember box, and does not say it opens without a passphrase, selected or not; `ImportDatabaseList.tsx` leaves out "(passphrase saved)" for it. One helper in `types.ts` says a term has run out: `runOut`, or `until` is at or before now
 
 ## Phase 4: User Story 2 - Choose the Period (P1)
 
 **Independent test**: choose a period, relaunch, find it chosen; choose Never and a run-out database opens with the saved passphrase.
 
 - [ ] T012 [US2] Add `ops::update_passphrase_period` (any value but the five or null is a `VALIDATION_ERROR` on `days`, nothing saved) in `src-tauri/core/src/commands/databases.rs`, the scoped command `update_passphrase_period` in `src-tauri/src/commands/databases.rs`, and register it in `src-tauri/src/main.rs`, `src-tauri/src/commands_list.rs` `src-tauri/permissions/autogenerated/` and `src-tauri/capabilities/default.json`
-- [ ] T013 [US2] Add "Ask for a saved passphrase again after" (1 day, 3 days, 1 week, 2 weeks, 1 month, Never; hint "Counted from when the passphrase was last typed on this computer, or from when you turn this on.") to `LockingSection` in `src/features/databases/DatabaseSettingsDialog.tsx`, saved as chosen, with a toast on failure, and `updatePassphrasePeriod` in `databasesService.ts`
+- [ ] T013 [US2] Add "Ask for a saved passphrase again after" (1 day, 3 days, 1 week, 2 weeks, 1 month, Never; hint "Counted from when you last typed the passphrase to open the database, or from when you turn this on.") to `LockingSection` in `src/features/databases/DatabaseSettingsDialog.tsx`, saved as chosen, with a toast on failure, and `updatePassphrasePeriod` in `databasesService.ts`
 
 ## Phase 5: User Story 3 - Know Beforehand (P2)
 
 **Independent test**: the card and Database settings show the same date and time.
 
-- [ ] T014 [US3] Show "The saved passphrase works until {date and time}. After that you'll be asked to type it again." on the card in `src/features/databases/RecentDatabaseRow.tsx`, and in `DatabaseSettingsDialog.tsx` end the saved-passphrase statement with that date, or, run out, use the spec's other sentence; do the same for the line under "Remember the passphrase on this computer" in `ThisComputer`; add the spec's sentence to `DatabaseGuide.tsx`
+- [ ] T014 [US3] Show "The saved passphrase works until {date and time}. After that you'll be asked to type it again." on the card in `src/features/databases/RecentDatabaseRow.tsx`, and in `DatabaseSettingsDialog.tsx` follow the saved-passphrase statement with "HoploDex asks for the passphrase again from {date and time}.", or, run out, use the spec's other sentence; do the same for the line under "Remember the passphrase on this computer" in `ThisComputer`; change the two sentences in `DatabaseGuide.tsx` as the spec's wording table has them. Every place uses T011's helper, so none shows a time that has passed
 
 ## Phase 6: Polish
 
-- [ ] T015 [P] Update `docs/attack-surface.md` (`ipc-commands`, `key-passphrase` and the `machine.json` surface, as plan.md lists)
-- [ ] T016 [P] Update `docs/architecture/` and `docs/development/data-layout.md` for the new stored values, and add an italic "Amended by spec 044" note beside FR-017 in `specs/003-database-protection-management/spec.md`
-- [ ] T017 Run the format check, lint, `npm test`, the Rust tests with and without `--features mock-keyring`, and `e2e/specs/locking.e2e.ts` and the opening-time row of `src-tauri/tests/performance_test.rs` (003 SC-003) in the dev container
-- [ ] T018 Take before and after screenshots of the database card and Database settings, light and dark, for the pull request
-- [ ] T019 Run `/speckit-converge` and build what it adds
+- [ ] T015 [P] Add one step to `linux-checks` in `.github/workflows/ci.yml`: `cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf,mock-keyring passphrase_period`
+- [ ] T016 [P] Update `docs/attack-surface.md` (`ipc-commands`, `key-passphrase` and the `machine.json` surface, as plan.md lists)
+- [ ] T017 [P] Update `docs/architecture/` and `docs/development/data-layout.md` for the new stored values, and add an italic "Amended by spec 044" note beside FR-017 in `specs/003-database-protection-management/spec.md`
+- [ ] T018 Run the format check, lint, `npm test`, the Rust tests with and without `--features mock-keyring`, and `e2e/specs/locking.e2e.ts` and the opening-time row of `src-tauri/tests/performance_test.rs` (003 SC-003) in the dev container
+- [ ] T019 Take before and after screenshots of the database card and Database settings, light and dark, for the pull request
+- [ ] T020 Run `/speckit-converge` and build what it adds
 
 ## Dependencies
 
 - Phase 1 first, then the approval, then Phases 2 to 6 in order.
 - US1 and US2 ship together: US1 does nothing until a period can be chosen. US3 adds only display.
-- Parallel: T003, T004 and T005; T015 and T016.
+- Parallel: T003, T004 and T005; T015, T016 and T017.
