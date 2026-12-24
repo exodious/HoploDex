@@ -513,31 +513,93 @@ pub(crate) fn key_copy(path: &Path, passphrase: &Passphrase) -> rusqlite::Result
 /// connection so the caller can stamp the copy. Nothing else knows about
 /// the copy, so it is not locked exclusively.
 pub fn check_copy(path: &Path, passphrase: &Passphrase) -> Result<Connection, OpenError> {
+    check(path, passphrase, true, &|| false)
+}
+
+/// [`check_copy`] for a copy that is only read (another copy compared, an older
+/// layout opened to import or restore from), which a lock interrupts once
+/// `stop` says so (003 FR-037). It leaves out `cipher_integrity_check`, one
+/// statement SQLite can't interrupt: every page read is still authenticated.
+pub(crate) fn check_read_copy(
+    path: &Path,
+    passphrase: &Passphrase,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
+    check(path, passphrase, false, stop)
+}
+
+fn check(
+    path: &Path,
+    passphrase: &Passphrase,
+    every_page: bool,
+    stop: &dyn Fn() -> bool,
+) -> Result<Connection, OpenError> {
     let conn = key_copy(path, passphrase).map_err(OpenError::classify)?;
+    // A copy that is only read is overwritten whole, and zeroing what its
+    // upgrade frees is most of a `DROP TABLE`, which a lock can't interrupt.
+    if !every_page {
+        conn.pragma_update(None, "secure_delete", "OFF").map_err(OpenError::classify)?;
+    }
     conn.query_row("SELECT count(*) FROM sqlite_schema", [], |row| row.get::<_, i64>(0))
         .map_err(OpenError::classify)?;
 
     // It returns a row for each page that fails, and none when all pass.
-    let cipher_failed = conn
-        .prepare("PRAGMA cipher_integrity_check")
-        .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
-        .map_err(OpenError::classify)?;
-    if cipher_failed {
+    if every_page
+        && conn
+            .prepare("PRAGMA cipher_integrity_check")
+            .and_then(|mut stmt| stmt.query([])?.next().map(|row| row.is_some()))
+            .map_err(OpenError::classify)?
+    {
         log::error!("the copy {} failed its checks", crate::logging::place(path));
         return Err(OpenError::Damaged);
     }
     // Before `integrity_check`: a file that isn't a HoploDex database, or is
     // a newer one's, is told so, not that it's damaged.
     check_schema(&conn, path)?;
-    let integrity: String = conn
-        .query_row("PRAGMA integrity_check", [], |row| row.get(0))
-        .map_err(OpenError::classify)?;
+    #[cfg(feature = "upgrade-test-steps")]
+    let _ = upgrade::testing::reach(upgrade::testing::Point::CheckingCopy, path, Some(&conn));
+    if stop() {
+        return Err(OpenError::Internal(rusqlite::Error::SqliteFailure(
+            rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+            None,
+        )));
+    }
+    let (conn, integrity) = stoppable(conn, stop, |conn| {
+        conn.query_row("PRAGMA integrity_check", [], |row| row.get::<_, String>(0))
+    });
+    let integrity = integrity.map_err(OpenError::classify)?;
+    #[cfg(feature = "upgrade-test-steps")]
+    let _ = upgrade::testing::reach(upgrade::testing::Point::CopyChecked, path, Some(&conn));
     if integrity != "ok" {
         // Not its text: `integrity_check` reports rows and counts (013 FR-016).
         log::error!("the copy {} failed its checks", crate::logging::place(path));
         return Err(OpenError::Damaged);
     }
     Ok(conn)
+}
+
+/// Runs `work` on `conn` on a thread of its own, interrupting its statement for
+/// as long as `stop`, asked on this thread, says so. Asked again and again:
+/// SQLite forgets an interrupt that arrives between two statements.
+pub(crate) fn stoppable<T: Send>(
+    conn: Connection,
+    stop: &dyn Fn() -> bool,
+    work: impl FnOnce(&Connection) -> T + Send,
+) -> (Connection, T) {
+    let interrupt = conn.get_interrupt_handle();
+    std::thread::scope(|scope| {
+        let running = scope.spawn(move || {
+            let done = work(&conn);
+            (conn, done)
+        });
+        while !running.is_finished() {
+            if stop() {
+                interrupt.interrupt();
+            }
+            std::thread::park_timeout(std::time::Duration::from_millis(2));
+        }
+        running.join().unwrap_or_else(|panic| std::panic::resume_unwind(panic))
+    })
 }
 
 /// Decides whether the database on `conn`, which may come from elsewhere, can
@@ -862,6 +924,35 @@ mod tests {
                 .expect_ready(),
         );
         check_copy(&db_path, &passphrase(PASSPHRASE)).unwrap();
+    }
+
+    /// A copy that is only read doesn't journal and zero what a step drops,
+    /// which would hold a lock's stop up in the upgrade (003 FR-037, #455); a
+    /// copy that replaces a database still does.
+    #[test]
+    fn only_a_replacing_copy_journals_what_it_drops() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let db_path = dir.path().join("test.hoplodex");
+        let created = create_database(&db_path, &passphrase(PASSPHRASE), &machine()).unwrap();
+        created
+            .execute_batch(
+                "CREATE TABLE filler (content TEXT);
+                 INSERT INTO filler VALUES (hex(zeroblob(4000000)));",
+            )
+            .unwrap();
+        // `integrity_check` passes it; `check_schema` in a test build too.
+        drop(created);
+        let journaled = |conn: Connection| {
+            conn.execute_batch("BEGIN IMMEDIATE; DROP TABLE filler").unwrap();
+            let journal = std::fs::metadata(dir.path().join("test.hoplodex-journal"));
+            let bytes = journal.map_or(0, |file| file.len());
+            conn.execute_batch("ROLLBACK").unwrap();
+            bytes
+        };
+
+        let read = check_read_copy(&db_path, &passphrase(PASSPHRASE), &|| false).unwrap();
+        assert!(journaled(read) < 1_000_000);
+        assert!(journaled(check_copy(&db_path, &passphrase(PASSPHRASE)).unwrap()) > 8_000_000);
     }
 
     #[test]

@@ -107,7 +107,8 @@ command holds one of those numbers across a gap.
 Each connection gets `db/cipher.rs`'s pinned `CIPHER_SETTINGS`, then foreign
 keys, `secure_delete`, `locking_mode = EXCLUSIVE` and
 `journal_size_limit = 0`, which empties the journal at each commit, so it keeps
-no copy of what was just deleted (#417).
+no copy of what was just deleted (#417). A copy that is only read turns
+`secure_delete` off ([Commands and the session](commands-and-session.md)).
 
 A database is in `auto_vacuum = INCREMENTAL` mode: set before its first table
 when it is created, and by one in-place `VACUUM`

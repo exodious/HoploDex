@@ -612,9 +612,10 @@ impl Session {
         self.announce_closed_sources(taken.unwrap_or_default(), reason);
     }
 
-    /// Asks a running `OpenRestoreSource` to stop (031 FR-029): its copy and
-    /// upgrade check for the stop once per chunk and after the upgrade. Does
-    /// nothing when another operation, or none, is running.
+    /// Asks a running `OpenRestoreSource` to stop (031 FR-029): its copy checks
+    /// for the stop once per chunk, and its check and upgrade are interrupted
+    /// ([`crate::db::stoppable`]). Does nothing when another operation, or
+    /// none, is running.
     pub fn stop_restore_source_open(&self) -> Option<StoppedOperation> {
         self.operations().stop_kind(OperationKind::OpenRestoreSource)
     }

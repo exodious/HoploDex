@@ -130,7 +130,7 @@ pub mod ops {
             if session.lock_generation() != generation {
                 return Err(CommandError::passphrase_canceled());
             }
-            candidate.open(
+            let opened = candidate.open(
                 passphrase,
                 open_path,
                 opening.expected_id,
@@ -142,7 +142,12 @@ pub mod ops {
                         json!({ "phase": phase.as_str(), "processed": processed, "total": total }),
                     );
                 },
-            )
+            );
+            // Overwritten after, so a close doesn't wait for it (#455).
+            if let Some(copy) = candidate.take_stopped() {
+                session.drop_in_background(copy);
+            }
+            opened
         };
         let opened = match opening.saved_id.and_then(|saved| machine.keyring().load(saved)) {
             Some(saved) => match attempt(&saved) {

@@ -20,6 +20,8 @@ Decisions, with what was checked in the code on 2026-12-01 and what else was con
 - steps due: copy the backup in chunks (`backups::copy_chunked`, stoppable, with progress) to a new file in `<cache>/restore-sources/`, created exclusively (`scratch::create`, so nothing already there is overwritten, as `prepare_restored_copy` does), open it with the same passphrase (`db::check_copy`), run `db::upgrade::upgrade` on it, set `PRAGMA query_only = ON`, and use that as the source. The copy is a `TempCopy` whose `Drop` calls `secure_delete::secure_delete_file`.
 - newer layout: refused (`DATABASE_NEWER_VERSION`), as the whole restore does.
 
+_Amended 2026-12-23: the copy is opened with `db::check_read_copy`, not `db::check_copy`: it leaves out `cipher_integrity_check`, and a lock or a sleep interrupts its check and upgrade (#455; [commands and session](../../docs/architecture/commands-and-session.md))._
+
 The copy is encrypted exactly as the backup is, so no plaintext of the collection is written. Free space the size of the backup is checked first (`services::disk_space`), and the refusal says how much is needed. The copy goes in the app's cache folder, not beside the backup (which may be on a USB drive or a read-only share) or the database.
 
 **Leftovers.** A killed app leaves a copy. `services::backups::sweep_unfinished` already runs at start-up for unfinished backup files; it also clears `<cache>/restore-sources/` (securely, every file in it is ours). Only one copy of the app runs (the `single-instance` surface), so at start-up every file in the folder is ours and is removed.
@@ -87,6 +89,8 @@ This is the owner's "be on the watch for issues that come up during locking". Re
 | **A lock while a source is being opened** (the passphrase dialog is up, or the copy is running) | the opening thread is outside the session mutex | The opening thread reads `session.lock_generation()` before the dialog and, as `hold_backup_check` does, installs the source only if no lock, screen lock or sleep came meanwhile and the `SessionId` is unchanged; otherwise it closes the connection, deletes the copy and returns `PASSPHRASE_CANCELED` / `OPERATION_STOPPED`. `session.prompts().dismiss_all()` already closes the native dialog at a screen lock. |
 | **A lock during a comparison being built** | reads run under the mutex like any read | The comparison is a read of the source, under the mutex with the session; a lock waits for it (it is bounded by §8) and the result goes nowhere because the session id it carries is gone; the page ignores it by id. |
 | **Unlock** | opens a new `SessionId` | There is never a resume: nothing of a restore is persisted, not even in `pending_changes` (the dialog holds no draft, so `Draft` staging is not used). |
+
+_Amended 2026-12-23: a lock or a sleep interrupts an older copy's check and upgrade while it is being opened, and the stopped copy is securely deleted on a tracked thread, not as the open unwinds (#455; [commands and session](../../docs/architecture/commands-and-session.md))._
 
 **Idle clock.** An open comparison is not activity by itself; the user's clicks and key presses reach `note_activity` as everywhere. An open or an apply is a registered operation, which pauses the idle clock (003 research.md §15), so a long open is not cut by idle time but is by a manual or screen lock.
 

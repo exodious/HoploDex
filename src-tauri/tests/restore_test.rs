@@ -1587,3 +1587,18 @@ fn a_damaged_restore_keeps_the_files_permissions() {
 
     assert_eq!(support::mode(&world.path()), 0o600);
 }
+
+// 003 FR-029 (#455): a copy that is to replace the database is checked in every
+// page, those holding nothing included.
+#[test]
+fn a_backup_damaged_in_an_unused_page_is_not_restored() {
+    let world = World::new();
+    let listed = world.with_two_backups();
+    let backup = &listed[1].path;
+    crate::restore_lock_test::damage_a_page(Path::new(backup), &passphrase(), true);
+
+    let err = world.restore(backup, support::TEST_PASSPHRASE).expect_err("it was restored");
+
+    assert_eq!(err.code, "DATABASE_DAMAGED");
+    assert!(world.leftovers().is_empty());
+}
