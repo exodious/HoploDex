@@ -14,10 +14,11 @@ use serde::{Deserialize, Serialize};
 
 use crate::db::{now_utc, random_hex};
 use crate::models::appearance::{Appearance, Zoom, ZoomStep};
-use crate::models::database::{ChooserNotice, IDLE_MINUTES, LockSettings};
+use crate::models::database::{ChooserNotice, IDLE_MINUTES, LockSettings, PassphraseTerm};
 use crate::models::document_opening::DocumentOpening;
 use crate::models::troubleshooting_log::LogChoice;
 use crate::services::keyring::Keyring;
+use crate::services::passphrase::Passphrase;
 use crate::services::scratch;
 use crate::services::secure_delete::{secure_delete_dir, secure_delete_file};
 
@@ -776,6 +777,29 @@ impl MachineSettings {
         if self.lock_settings() != settings || self.lock().lock.is_none() {
             self.update(|file| file.lock = Some(settings));
         }
+    }
+
+    /// This computer's passphrase period in days, `None` for Never (044 FR-001).
+    pub fn passphrase_period_days(&self) -> Option<u32> {
+        None
+    }
+
+    pub fn set_passphrase_period(&self, _days: Option<u32>) {}
+
+    /// Where the database `database_id` stands in the period at `now`
+    /// (044 FR-005), `None` for Never.
+    pub fn passphrase_term(
+        &self,
+        _database_id: &str,
+        _now: jiff::Timestamp,
+    ) -> Option<PassphraseTerm> {
+        None
+    }
+
+    /// The passphrase saved for `database_id`, only while its period runs
+    /// (044 FR-003).
+    pub fn saved_passphrase(&self, database_id: &str, _now: jiff::Timestamp) -> Option<Passphrase> {
+        self.keyring.load(database_id)
     }
 
     /// Queues the notice that locking is now a setting of this computer, once:

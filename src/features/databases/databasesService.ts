@@ -132,6 +132,14 @@ export function updateLockSettings(
   return scope.invoke<CollectionSettings>("update_lock_settings", { ...input });
 }
 
+/** Saves this computer's passphrase period (044 FR-002), `null` for Never. */
+export function updatePassphrasePeriod(
+  scope: SessionScope,
+  days: number | null,
+): Promise<DatabaseStatus> {
+  return scope.invoke<DatabaseStatus>("update_passphrase_period", { days });
+}
+
 /** Saves the open database's review periods (023 FR-013), in months. */
 export function updateReviewSettings(
   scope: SessionScope,

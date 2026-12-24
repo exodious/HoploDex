@@ -91,6 +91,7 @@ pub mod ops {
             passphrase_saved: entry.passphrase_saved,
             backups,
             changed_since_left_at,
+            passphrase_term: None,
         }
     }
 
@@ -915,6 +916,8 @@ pub mod ops {
             settings: collection_settings(machine, open, reach)?,
             pending_changes: pending::summary(&open.conn)?,
             notes: DatabaseNotes { disk_encryption: !note_dismissed, ..open.notes.clone() },
+            passphrase_period_days: None,
+            passphrase_term: None,
         })
     }
 
@@ -1327,6 +1330,16 @@ pub mod ops {
         })?;
         session.idle().start(settings, session.clock().now().timestamp());
         Ok(saved)
+    }
+
+    /// Saves this computer's passphrase period (044 FR-002), `None` for Never.
+    pub fn update_passphrase_period(
+        session: &Session,
+        _id: SessionId,
+        machine: &MachineSettings,
+        _days: Option<u32>,
+    ) -> Result<DatabaseStatus, CommandError> {
+        database_status(session, machine)
     }
 
     /// Saves the review periods (023 FR-013), a change to the collection

@@ -208,6 +208,19 @@ pub struct RecentDatabase {
     /// this computer last closed it (003 FR-040): another computer, or something
     /// outside HoploDex, has written to it.
     pub changed_since_left_at: Option<String>,
+    /// 044 FR-009: `None` when the period is Never or no passphrase is saved.
+    pub passphrase_term: Option<PassphraseTerm>,
+}
+
+/// Where a saved passphrase stands in the chosen period (044 FR-009).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PassphraseTerm {
+    /// The period, in days.
+    pub days: u32,
+    /// UTC ISO-8601: when it runs out, or ran out.
+    pub until: String,
+    pub run_out: bool,
 }
 
 /// The backups of a database the chooser lists (003 FR-040), found by their
@@ -584,6 +597,10 @@ pub struct DatabaseStatus {
     pub settings: CollectionSettings,
     pub pending_changes: Option<PendingSummary>,
     pub notes: DatabaseNotes,
+    /// 044 FR-001: this computer's period, `None` for Never.
+    pub passphrase_period_days: Option<u32>,
+    /// 044 FR-009, as `RecentDatabase::passphrase_term`.
+    pub passphrase_term: Option<PassphraseTerm>,
 }
 
 /// What a normal close did about the backup.
