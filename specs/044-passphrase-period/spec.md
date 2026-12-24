@@ -68,7 +68,7 @@ The collector chooses the period in Database settings, under Locking. It applies
 
 **Acceptance Scenarios**:
 
-1. **Given** Database settings on a computer where the option was never set, **When** Locking is looked at, **Then** "Ask for a saved passphrase again after" reads Never and offers 1 day, 3 days, 1 week, 2 weeks, 1 month and Never, and says that it counts from when the passphrase was last typed.
+1. **Given** Database settings on a computer where the option was never set, **When** Locking is looked at, **Then** "Ask for a saved passphrase again after" reads Never and offers 1 day, 3 days, 1 week, 2 weeks, 1 month and Never, and says that it counts from when the passphrase was last typed, or from when this is turned on.
 2. **Given** a choice is made, **When** the dialog is left in any way, **Then** the choice has already been saved for this computer, with no passphrase asked, and every database is judged by it.
 3. **Given** a shorter period is chosen, **When** a database last typed longer ago than that is next opened, **Then** it asks.
 4. **Given** a database whose period has run out, **When** a longer period or Never is chosen (from another open database), **Then** it opens with the saved passphrase again if the new period has not passed.
@@ -159,12 +159,13 @@ The collector can see when the passphrase will next be needed, while the databas
 |---|---|
 | Database settings, Locking: label | Ask for a saved passphrase again after |
 | Its choices, in order | 1 day, 3 days, 1 week, 2 weeks, 1 month, Never |
-| Under it | Counted from when the passphrase was last typed on this computer. |
+| Under it | Counted from when the passphrase was last typed on this computer, or from when you turn this on. |
 | Database card, period running | The saved passphrase works until {date and time}. After that you'll be asked to type it again. |
 | Database card, run out | This computer asks for a saved passphrase again after {period}. Enter it to open the database. |
 | Passphrase dialog, run out, first line | This computer asks for a saved passphrase again after {period}. |
 | Database settings statement, period running | Because the passphrase is saved on this computer, anyone using this computer account can reopen the database after it locks, until {date and time}. |
 | Database settings statement, run out while open | The passphrase is saved on this computer, but it will be asked for the next time this database is opened. |
+| Guide, "Remembering the passphrase on this computer", added sentence | Under Locking in Database settings, HoploDex can be set to ask for it again after a chosen time. |
 
 With Never, the statement is as today.
 
