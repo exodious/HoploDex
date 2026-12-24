@@ -241,6 +241,11 @@
   padding: 0 var(--space-4) var(--space-4) calc(var(--space-4) + 18px + var(--space-3));
 }
 
+/* 044: when the saved passphrase runs out, or why it has, above Open. */
+.hd-db-row__term {
+  padding: 0 var(--space-4) var(--space-3) calc(var(--space-4) + 18px + var(--space-3));
+}
+
 /* ── The backups disclosure in the create dialog ─────────────────────── */
 
 .hd-privacy-note__title {
@@ -300,6 +305,7 @@
     padding-left: var(--space-4);
   }
 
+  .hd-db-row__term,
   .hd-db-row__error,
   .hd-db-row__remember {
     padding-left: var(--space-4);

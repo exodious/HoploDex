@@ -229,7 +229,7 @@ export function RecentDatabaseRow({
         <>
           {entry.details && <Details details={entry.details} />}
           {term && (runOut || !savedFailed) && (
-            <p className="hd-field__hint">
+            <p className="hd-field__hint hd-db-row__term">
               {runOut
                 ? `This computer asks for a saved passphrase again after ${passphrasePeriodLabel(term.days)}. Enter it to open the database.`
                 : `The saved passphrase works until ${formatDateTime(term.until)}. After that you'll be asked to type it again.`}
