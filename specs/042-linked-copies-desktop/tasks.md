@@ -82,7 +82,7 @@ Tests are written first and fail before their implementation (constitution II). 
 
 ## Phase 12: Full-size speed budget ([issue #451](https://github.com/exodious/HoploDex/issues/451))
 
-- [ ] T040 Release-only tests of SC-007 at 10,000 firearms and 10,000 accessories (`src-tauri/tests/linked_copies_budget_test.rs`, `src-tauri/core/src/commands/linked_copies/summary_budget_test.rs`), how to run them in `docs/development/testing.md`, and the measured figures under SC-007, naming any over 1 second
+- [x] T040 Release-only tests of SC-007 at 10,000 firearms and 10,000 accessories (`src-tauri/tests/linked_copies_budget_test.rs`, `src-tauri/core/src/commands/linked_copies/summary_budget_test.rs`), how to run them in `docs/development/testing.md`, and the measured figures under SC-007, naming any over 1 second
 
 ## Dependencies
 
