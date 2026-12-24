@@ -560,9 +560,9 @@ BEGIN UPDATE app_state SET changes_waiting = 1 WHERE changes_waiting = 0; END;"
         /// After a restore's last cancel check, before the open database's
         /// file is replaced.
         BeforeReplace,
-        /// In `db::check_copy`, just before SQLite's `integrity_check`.
+        /// In `db`'s check of a copy, just before SQLite's `integrity_check`.
         CheckingCopy,
-        /// In `db::check_copy`, once `integrity_check` has run to its end.
+        /// In `db`'s check of a copy, once `integrity_check` has run to its end.
         CopyChecked,
     }
 

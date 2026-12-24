@@ -39,6 +39,8 @@ _Amended by [spec 009](../../009-upgrade-readiness/contracts/database-file.md): 
   settings, not format.
 
   _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): also `PRAGMA journal_size_limit = 0`, and the file is in `auto_vacuum = INCREMENTAL` mode ([the database](../../../docs/architecture/database.md))._
+
+  _Amended 2026-12-23: a copy that is only read has `secure_delete` off (#455; [commands and session](../../../docs/architecture/commands-and-session.md))._
 - **(format)** The data-layout version is the set of names in
   `schema_migrations`. A file naming a migration the running build does not
   know is refused, and not modified (FR-014). `PRAGMA user_version` is not
