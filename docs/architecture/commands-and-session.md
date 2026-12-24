@@ -268,8 +268,7 @@ computer or a bigger copy can take longer. The check and the upgrade run under
 `db::stoppable`, so a lock or a sleep interrupts them; the stopped copy's connection
 closes and the file is securely deleted on a tracked thread
 (`Session::drop_in_background`), so the close doesn't wait for the overwrite and a
-quit does. Deriving the key is one call of under a second, and *Compare*'s listing
-of the differences isn't interrupted.
+quit does.
 See [specs/031-restore-records/research.md](../../specs/031-restore-records/research.md) §7.
 
 ## Importing records from another database (032)
