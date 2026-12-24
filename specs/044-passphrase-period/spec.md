@@ -215,7 +215,7 @@ With Never, the statement is as today.
 - Q: Does unlocking after a lock ask once the period has run out? → A: Yes, every open does.
 - Q: Does making the period longer or turning it off wait for the passphrase to be typed? → A: No. The date is shown beforehand, and a change applies at once.
 - Q: When does the period start for a passphrase saved before this version? → A: On the day the option is turned on.
-- The owner: once someone types the passphrase after the period has expired, the timer resets; they do not have to turn the feature on again (FR-011).
+- The maintainer: once someone types the passphrase after the period has expired, the timer resets; they do not have to turn the feature on again (FR-011).
 
 ## Source Request
 

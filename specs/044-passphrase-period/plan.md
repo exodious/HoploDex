@@ -32,7 +32,7 @@ One setting of this computer, Never by default, says how long a saved passphrase
 - **Performance**: a date comparison on open. Pass.
 - **Security and data handling**: see below. Pass.
 
-**Security and data handling**: the settings file gains dates and a number, no secret and nothing about the collection. The rule is enforced in Rust, so the page cannot use a saved passphrase that has run out. The page can change the period without a passphrase, which the owner chose; the spec says what that means under "What This Does Not Protect Against". Nothing new is logged.
+**Security and data handling**: the settings file gains dates and a number, no secret and nothing about the collection. The rule is enforced in Rust, so the page cannot use a saved passphrase that has run out. The page can change the period without a passphrase, which the maintainer chose; the spec says what that means under "What This Does Not Protect Against". Nothing new is logged.
 
 **Attack surface** (`docs/attack-surface.md`): `ipc-commands` gains `update_passphrase_period` (scoped, writes `machine.json`, takes one of five values or none); the `machine.json` surface lists the new fields and their lenient reads; `key-passphrase` gains the check on every keyring read, a question (is a saved passphrase read anywhere without it, and is the date stamped only after a typed passphrase?) and the accepted risks. The pull request says the attack surface changed.
 
