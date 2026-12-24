@@ -12,6 +12,7 @@ use rusqlite::{Connection, OptionalExtension, named_params};
 use serde_json::{Map, Value};
 
 use crate::commands::{CommandError, accessories, firearms, insurance};
+use crate::db::Cached;
 use crate::models::firearm::{AcquisitionType, Condition, Origin};
 use crate::models::record::RecordRef;
 use crate::models::restore::{
@@ -632,7 +633,7 @@ impl Builder<'_> {
         // The main photo, when the backup's differs and is on the record or
         // comes back with it.
         let main = |conn: &Connection, id: i64| -> Result<Option<String>, CommandError> {
-            conn.query_row(
+            conn.cached_row(
                 &format!(
                     "SELECT p.uid FROM photos p JOIN {} r ON r.thumbnail_photo_id = p.id
                      WHERE r.id = :id",
@@ -781,7 +782,7 @@ impl Builder<'_> {
             Some(id) => {
                 let (uid, name, end): (String, String, String) = self
                     .source
-                    .query_row(
+                    .cached_row(
                         "SELECT uid, name, effective_end_date FROM insurance_policies WHERE id = :id",
                         named_params! { ":id": id },
                         |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?)),
@@ -877,7 +878,7 @@ impl Builder<'_> {
             );
             let rows: Vec<(String, Option<i64>)> = self
                 .source
-                .prepare(&sql)
+                .prepare_cached(&sql)
                 .and_then(|mut stmt| {
                     stmt.query_map(named_params! { ":id": self.backup_id }, |row| {
                         Ok((row.get(0)?, row.get(1)?))
@@ -889,7 +890,7 @@ impl Builder<'_> {
                 let Some(id) = id_by_uid(self.conn, kind, &record_uid)? else { continue };
                 let on: Option<i64> = self
                     .conn
-                    .query_row(
+                    .cached_row(
                         &format!("SELECT insurance_policy_id FROM {} WHERE id = :id", table(kind)),
                         named_params! { ":id": id },
                         |row| row.get(0),
@@ -926,7 +927,7 @@ impl Builder<'_> {
         };
         let rows: Vec<(Option<i64>, Option<i64>)> = self
             .source
-            .prepare(&format!(
+            .prepare_cached(&format!(
                 "SELECT item_firearm_id, item_accessory_id FROM mounts WHERE {host} = :id"
             ))
             .and_then(|mut stmt| {
@@ -977,7 +978,7 @@ impl Builder<'_> {
                 if let Some(nickname) = text("nickname").filter(|n| !n.is_empty()) {
                     self.nickname_taken = self
                         .conn
-                        .query_row(
+                        .cached_row(
                             firearms::ops::NICKNAME_CLASH_SQL,
                             named_params! { ":exclude": Option::<i64>::None, ":nickname": nickname },
                             |_| Ok(()),
@@ -1048,7 +1049,7 @@ pub fn uid_of(conn: &Connection, kind: Kind, id: i64) -> Result<Option<String>, 
 
 /// The id in `conn` of the record with `uid`, if it is there.
 pub fn id_by_uid(conn: &Connection, kind: Kind, uid: &str) -> Result<Option<i64>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT id FROM {} WHERE uid = :uid", table(kind)),
         named_params! { ":uid": uid },
         |row| row.get(0),
@@ -1088,7 +1089,7 @@ pub fn record_map(
 }
 
 fn location_uid(conn: &Connection, id: i64) -> Result<Option<String>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         "SELECT uid FROM storage_locations WHERE id = :id",
         named_params! { ":id": id },
         |row| row.get(0),
@@ -1098,7 +1099,7 @@ fn location_uid(conn: &Connection, id: i64) -> Result<Option<String>, CommandErr
 }
 
 fn location_id(conn: &Connection, uid: &str) -> Result<Option<i64>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         "SELECT id FROM storage_locations WHERE uid = :uid",
         named_params! { ":uid": uid },
         |row| row.get(0),
@@ -1110,7 +1111,7 @@ fn location_id(conn: &Connection, uid: &str) -> Result<Option<i64>, CommandError
 /// The location here a name stands for: the one whose name is the same once
 /// trimmed and ignoring A to Z case (029 FR-001).
 fn location_id_by_name(conn: &Connection, name: &str) -> Result<Option<i64>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         "SELECT id FROM storage_locations WHERE trim(name) = trim(:name) COLLATE NOCASE",
         named_params! { ":name": name },
         |row| row.get(0),
@@ -1138,7 +1139,7 @@ pub fn location_here(
 
 /// A location's name in `conn`, by its uid.
 pub fn location_name(conn: &Connection, uid: &str) -> Option<String> {
-    conn.query_row(
+    conn.cached_row(
         "SELECT name FROM storage_locations WHERE uid = :uid",
         named_params! { ":uid": uid },
         |row| row.get(0),
@@ -1216,12 +1217,12 @@ pub fn locations_by_id(
 /// Puts a policy back in the state a policy from before storage locations is
 /// in: no choice of locations recorded (029 FR-014).
 pub fn mark_locations_unrecorded(conn: &Connection, policy: i64) -> Result<(), CommandError> {
-    conn.execute(
+    conn.cached_execute(
         "UPDATE insurance_policies SET covers_every_storage_location = NULL WHERE id = :id",
         named_params! { ":id": policy },
     )
     .map_err(CommandError::from_db)?;
-    conn.execute(
+    conn.cached_execute(
         "DELETE FROM insurance_policy_storage_locations WHERE policy_id = :id",
         named_params! { ":id": policy },
     )
@@ -1234,7 +1235,7 @@ fn record_name(conn: &Connection, record: RecordRef) -> String {
         RecordRef::Firearm(_) => "firearms",
         RecordRef::Accessory(_) => "accessories",
     };
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT make || ' ' || model FROM {table} WHERE id = :id"),
         named_params! { ":id": record.id() },
         |row| row.get(0),
@@ -1243,7 +1244,7 @@ fn record_name(conn: &Connection, record: RecordRef) -> String {
 }
 
 fn policy_name(conn: &Connection, id: i64) -> String {
-    conn.query_row(
+    conn.cached_row(
         "SELECT name FROM insurance_policies WHERE id = :id",
         named_params! { ":id": id },
         |row| row.get(0),
@@ -1316,7 +1317,7 @@ pub fn attachments(
     owner: &str,
     id: i64,
 ) -> Result<Vec<Attachment>, CommandError> {
-    conn.prepare(&format!(
+    conn.prepare_cached(&format!(
         "SELECT id, uid, original_filename, length({bytes}), created_at FROM {table}
          WHERE {owner} = :id ORDER BY id"
     ))
@@ -1411,7 +1412,7 @@ pub(crate) fn enum_label(column: &str, text: &str) -> Option<String> {
 }
 
 fn lookup(conn: &Connection, table: &str, id: i64) -> String {
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT name FROM {table} WHERE id = :id"),
         named_params! { ":id": id },
         |row| row.get(0),

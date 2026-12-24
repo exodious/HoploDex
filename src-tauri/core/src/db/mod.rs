@@ -15,7 +15,7 @@ use std::time::Duration;
 
 use rusqlite::config::DbConfig;
 use rusqlite::limits::Limit;
-use rusqlite::{Connection, ErrorCode, OpenFlags};
+use rusqlite::{Connection, ErrorCode, OpenFlags, Params, Row};
 
 use crate::commands::CommandError;
 use crate::models::rules::MAX_DOCUMENT_BYTES;
@@ -164,6 +164,34 @@ pub fn now_utc() -> String {
 /// database from elsewhere is no larger than one HoploDex would store.
 pub const MAX_VALUE_BYTES: i32 = (MAX_DOCUMENT_BYTES + 1024 * 1024) as i32;
 
+/// `query_row` and `execute` with the statement kept, for work repeated once
+/// per record: a bulk edit (035) or an apply (041 FR-021).
+pub(crate) trait Cached {
+    fn cached_row<T, P: Params>(
+        &self,
+        sql: &str,
+        params: P,
+        map: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T>;
+
+    fn cached_execute<P: Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize>;
+}
+
+impl Cached for Connection {
+    fn cached_row<T, P: Params>(
+        &self,
+        sql: &str,
+        params: P,
+        map: impl FnOnce(&Row<'_>) -> rusqlite::Result<T>,
+    ) -> rusqlite::Result<T> {
+        self.prepare_cached(sql)?.query_row(params, map)
+    }
+
+    fn cached_execute<P: Params>(&self, sql: &str, params: P) -> rusqlite::Result<usize> {
+        self.prepare_cached(sql)?.execute(params)
+    }
+}
+
 /// Opens the file at `path` for HoploDex, before anything reads it: every
 /// connection HoploDex makes to a database, a backup or a copy is opened here,
 /// since any of them can be a database from elsewhere. Functions and virtual
@@ -179,6 +207,8 @@ pub const MAX_VALUE_BYTES: i32 = (MAX_DOCUMENT_BYTES + 1024 * 1024) as i32;
 /// built without `mlock` (`.cargo/config.toml`), so nothing is locked out of swap.
 pub fn connect(path: &Path, flags: OpenFlags) -> rusqlite::Result<Connection> {
     let conn = Connection::open_with_flags(path, flags)?;
+    // Every statement an apply repeats for each record stays prepared (041 FR-021).
+    conn.set_prepared_statement_cache_capacity(256);
     conn.pragma_update(None, "cipher_memory_security", "ON")?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false)?;
     conn.set_db_config(DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true)?;
@@ -656,7 +686,7 @@ pub fn reclaim_deleted_record(conn: &Connection) {
     for index in ["firearms_fts", "accessories_fts", "document_names_fts", "insurance_policies_fts"]
     {
         if let Err(err) =
-            conn.execute(&format!("INSERT INTO {index} ({index}) VALUES ('optimize')"), [])
+            conn.cached_execute(&format!("INSERT INTO {index} ({index}) VALUES ('optimize')"), [])
         {
             log::warn!(
                 "could not merge the search index {index} after a delete: {}",
@@ -669,7 +699,7 @@ pub fn reclaim_deleted_record(conn: &Connection) {
 
 fn reclaim(conn: &Connection) {
     // The pragma frees one page for each step, so it is stepped to the end.
-    let freed = conn.prepare("PRAGMA incremental_vacuum").and_then(|mut stmt| {
+    let freed = conn.prepare_cached("PRAGMA incremental_vacuum").and_then(|mut stmt| {
         let mut rows = stmt.query([])?;
         while rows.next()?.is_some() {}
         Ok(())

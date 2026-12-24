@@ -309,10 +309,16 @@ chunk is overwritten, and the exit waits for the removal. See
 the one exchange cycle: read what the other copies wrote (`link::compare`), stop at a
 report that needs an answer, defer the apply while a record form is open (the page's
 `set_record_form_open`; `settle_conflicts` and `apply_other_copy` refuse with
-`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts and refused saves (`link::trial`) into
+`OPERATION_IN_PROGRESS` meanwhile) or a comparison with another copy is held, turn conflicts into
 rows for *Settle conflicts* (and a list of the changes that need no choice), otherwise apply,
 keep a summary of record labels in memory, one line per record, and write. `check_other_copy`
 refuses a wrong file for *Compare* before its passphrase is asked.
+The apply runs first. Only if it is refused (the error names changes and is no database, disk or
+space failure, and no stop is asked) is it rehearsed (`link::trial`, again with each refused item
+declined) to list every refusal as a row; a rehearsal that finds nothing returns the apply's own
+error. A settle whose list is out of date rehearses without applying. An apply and a rehearsal
+keep each statement they repeat per record prepared (`db::Cached`, up to 256 on a connection)
+and drop them when they end.
 Every refused save names a key, so each becomes a row; a change held back because it points at a
 declined one is neither listed nor counted.
 A write refused with `LINK_TOO_MANY_FILES` (the folder holds more than a scan reads, 042 FR-027)

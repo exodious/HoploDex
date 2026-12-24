@@ -940,6 +940,15 @@ fn note_applied(conn: &Connection, me: &Me, reading: &read::Reading) -> Result<(
     Ok(())
 }
 
+/// Drops the statements an apply kept prepared, however it ends.
+struct Kept<'a>(&'a Connection);
+
+impl Drop for Kept<'_> {
+    fn drop(&mut self) {
+        self.0.flush_prepared_statement_cache();
+    }
+}
+
 fn apply_waiting(
     conn: &Connection,
     folder: &Path,
@@ -947,6 +956,7 @@ fn apply_waiting(
     keep: bool,
     veto: &dyn Fn() -> bool,
 ) -> Result<BTreeSet<String>> {
+    let _kept = Kept(conn);
     let me = linked(conn)?;
     require_answered(conn, &me)?;
     let (deleted, held) = within(conn, keep, || {
@@ -1005,6 +1015,7 @@ pub fn apply_unless(
 /// Applies the choices and rolls everything back, to report what the save rules
 /// would refuse (041 FR-020). A conflict with no choice keeps what is here.
 pub fn trial(conn: &Connection, folder: &Path, choices: &BTreeMap<String, Choice>) -> Result<()> {
+    let _kept = Kept(conn);
     let me = linked(conn)?;
     let mut all = choices.clone();
     within(conn, false, || {

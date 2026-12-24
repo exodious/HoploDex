@@ -13,6 +13,7 @@ use std::collections::{HashMap, HashSet};
 use rusqlite::{Connection, OptionalExtension, named_params};
 
 use crate::commands::CommandError;
+use crate::db::Cached;
 use crate::models::firearm::FirearmStatus;
 use crate::models::record::{MountDetail, MountedEntry, RecordCounts, RecordLabel, RecordRef};
 
@@ -87,7 +88,7 @@ impl MountGraph {
     /// One scan of `mounts`.
     pub fn load(conn: &Connection) -> Result<Self, CommandError> {
         let mut stmt = conn
-            .prepare(
+            .prepare_cached(
                 "SELECT item_firearm_id, item_accessory_id, host_firearm_id, host_accessory_id
                  FROM mounts ORDER BY id",
             )
@@ -333,7 +334,7 @@ impl MountGraph {
 
 /// `Some(status)` of a record, or `None` when it doesn't exist.
 fn status_of(conn: &Connection, record: RecordRef) -> Result<Option<FirearmStatus>, CommandError> {
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT status FROM {} WHERE id = :id", record.table()),
         named_params! { ":id": record.id() },
         |row| row.get(0),
@@ -369,7 +370,7 @@ pub fn set_mount(
         RecordRef::Accessory(_) => "item_accessory_id",
     };
     let Some(host) = host else {
-        conn.execute(
+        conn.cached_execute(
             &format!("DELETE FROM mounts WHERE {item_columns} = :id"),
             named_params! { ":id": item.id() },
         )
@@ -390,7 +391,7 @@ pub fn set_mount(
     }
     let (host_firearm, host_accessory) = host.owner_columns();
     let updated = conn
-        .execute(
+        .cached_execute(
             &format!(
                 "UPDATE mounts SET host_firearm_id = :hf, host_accessory_id = :ha
                  WHERE {item_columns} = :id"
@@ -400,7 +401,7 @@ pub fn set_mount(
         .map_err(CommandError::from_db)?;
     if updated == 0 {
         let (item_firearm, item_accessory) = item.owner_columns();
-        conn.execute(
+        conn.cached_execute(
             "INSERT INTO mounts (
                 item_firearm_id, item_accessory_id, host_firearm_id, host_accessory_id
             ) VALUES (:if, :ia, :hf, :ha)",
@@ -445,7 +446,7 @@ pub fn clear_mounts(conn: &Connection, record: RecordRef) -> Result<(), CommandE
         RecordRef::Firearm(_) => ("item_firearm_id", "host_firearm_id"),
         RecordRef::Accessory(_) => ("item_accessory_id", "host_accessory_id"),
     };
-    conn.execute(
+    conn.cached_execute(
         &format!("DELETE FROM mounts WHERE {item_column} = :id OR {host_column} = :id"),
         named_params! { ":id": record.id() },
     )
@@ -462,7 +463,7 @@ pub fn host_of_record(
         RecordRef::Firearm(_) => "item_firearm_id",
         RecordRef::Accessory(_) => "item_accessory_id",
     };
-    conn.query_row(
+    conn.cached_row(
         &format!("SELECT host_firearm_id, host_accessory_id FROM mounts WHERE {item_column} = :id"),
         named_params! { ":id": record.id() },
         |row| Ok(record_from_pair(row.get(0)?, row.get(1)?)),
@@ -533,10 +534,10 @@ pub fn atomically<T>(
     conn: &Connection,
     body: impl FnOnce() -> Result<T, CommandError>,
 ) -> Result<T, CommandError> {
-    conn.execute_batch("SAVEPOINT hd_mount_save").map_err(CommandError::from_db)?;
+    conn.cached_execute("SAVEPOINT hd_mount_save", []).map_err(CommandError::from_db)?;
     match body() {
         Ok(value) => {
-            conn.execute_batch("RELEASE hd_mount_save").map_err(CommandError::from_db)?;
+            conn.cached_execute("RELEASE hd_mount_save", []).map_err(CommandError::from_db)?;
             Ok(value)
         }
         Err(err) => {

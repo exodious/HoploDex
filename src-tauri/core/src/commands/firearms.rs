@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use crate::commands::CommandError;
 use crate::commands::list_sort::{ListSort, SortValue};
 use crate::commands::search_terms::SearchTerms;
+use crate::db::Cached;
 use crate::models::disposition_history::DispositionHistoryEntry;
 use crate::models::firearm::{
     AcquisitionType, DispositionType, Firearm, FirearmInput, FirearmStatus, Origin,
@@ -312,31 +313,9 @@ pub mod ops {
 
     use super::*;
 
-    /// `query_row` with the statement kept, for the checks a bulk edit (035)
-    /// runs once per record.
-    trait CachedRow {
-        fn cached_row<T, P: rusqlite::Params>(
-            &self,
-            sql: &str,
-            params: P,
-            map: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
-        ) -> rusqlite::Result<T>;
-    }
-
-    impl CachedRow for Connection {
-        fn cached_row<T, P: rusqlite::Params>(
-            &self,
-            sql: &str,
-            params: P,
-            map: impl FnOnce(&rusqlite::Row<'_>) -> rusqlite::Result<T>,
-        ) -> rusqlite::Result<T> {
-            self.prepare_cached(sql)?.query_row(params, map)
-        }
-    }
-
     pub fn get_firearm(conn: &Connection, id: i64) -> Result<Firearm, CommandError> {
         let mut firearm = conn
-            .query_row(
+            .cached_row(
                 "SELECT * FROM firearms WHERE id = :id",
                 named_params! { ":id": id },
                 Firearm::from_row,
@@ -467,7 +446,7 @@ pub mod ops {
         else {
             return Ok(None);
         };
-        conn.query_row(
+        conn.cached_row(
             "SELECT id FROM firearms
              WHERE status = 'active' AND id IS NOT :exclude
                AND original_serial_number = :serial COLLATE NOCASE
@@ -710,7 +689,7 @@ pub mod ops {
     }
 
     fn describe_firearm(conn: &Connection, id: i64) -> Result<Clash, CommandError> {
-        conn.query_row(
+        conn.cached_row(
             "SELECT make, model, nickname, serial_number FROM firearms WHERE id = :id",
             named_params! { ":id": id },
             Clash::from_row,
@@ -752,7 +731,7 @@ pub mod ops {
         storage_locations::check_input(conn, input.storage_location_id)?;
         // The row and its mount stand or fall together (006 research.md §8).
         let id = mounts::atomically(conn, || {
-            conn.execute(
+            conn.cached_execute(
                 "INSERT INTO firearms (
                     uid, make, model, serial_number, no_serial_attested, caliber, cartridge, firearm_type_id,
                     action_type_id, nickname, notes, accessories,
@@ -891,7 +870,7 @@ pub mod ops {
         // A missing record is reported by the update below, after the
         // checks, as before.
         let stored = conn
-            .query_row(
+            .cached_row(
                 "SELECT * FROM firearms WHERE id = :id",
                 named_params! { ":id": id },
                 Firearm::from_row,
@@ -907,7 +886,7 @@ pub mod ops {
                 mounts::clear_mounts(conn, RecordRef::Firearm(id))?;
             }
             let updated = conn
-                .execute(
+                .cached_execute(
                     "UPDATE firearms SET
                         make = :make,
                         model = :model,
@@ -1185,7 +1164,7 @@ pub mod ops {
         // ON DELETE CASCADE (foreign_keys=ON, set at connection open) removes
         // this firearm's Photos and DocumentAttachments automatically.
         let deleted = conn
-            .execute("DELETE FROM firearms WHERE id = :id", named_params! { ":id": id })
+            .cached_execute("DELETE FROM firearms WHERE id = :id", named_params! { ":id": id })
             .map_err(CommandError::from_db)?;
 
         if deleted == 0 {

@@ -15,6 +15,7 @@ use rusqlite::{Connection, OptionalExtension, Row, named_params, params};
 use super::format::{self, Id, Key, Replacement};
 use super::{CopyState, Result};
 use crate::commands::CommandError;
+use crate::db::Cached;
 
 pub fn sql<T>(result: rusqlite::Result<T>) -> Result<T> {
     result.map_err(CommandError::from_db)
@@ -55,9 +56,11 @@ impl Me {
 /// This copy, or `None` when the collection is not linked.
 pub fn me(conn: &Connection) -> Result<Option<Me>> {
     let row: Option<(String, String, Key, Key)> = sql(conn
-        .query_row("SELECT link_id, copy_id, sign_secret, receive_secret FROM link_self", [], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?))
-        })
+        .cached_row(
+            "SELECT link_id, copy_id, sign_secret, receive_secret FROM link_self",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+        )
         .optional())?;
     let Some((link, copy, sign, receive)) = row else { return Ok(None) };
     let (Some(link), Some(id)) = (format::id_bytes(&link), format::id_bytes(&copy)) else {
@@ -107,14 +110,14 @@ fn copy_row(r: &Row<'_>) -> rusqlite::Result<CopyRow> {
 
 pub fn copies(conn: &Connection) -> Result<BTreeMap<String, CopyRow>> {
     sql(conn
-        .prepare("SELECT * FROM link_copy")
+        .prepare_cached("SELECT * FROM link_copy")
         .and_then(|mut stmt| stmt.query_map([], copy_row)?.collect::<rusqlite::Result<Vec<_>>>()))
     .map(|rows| rows.into_iter().map(|c| (c.id.clone(), c)).collect())
 }
 
 /// Adds a copy to the list, unless it is there.
 pub fn add_copy(conn: &Connection, c: &CopyRow) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "INSERT OR IGNORE INTO link_copy (copy_id, name, made_by, made_at, first_opened_at,
              moved_at, sign_public, receive_public, installation_id, state)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, 'linked')",
@@ -140,7 +143,7 @@ pub fn set_state(conn: &Connection, copy: &str, state: CopyState) -> Result<()> 
         CopyState::Left => ("left", "state = 'linked'"),
         CopyState::Linked => return Ok(()),
     };
-    sql(conn.execute(
+    sql(conn.cached_execute(
         &format!("UPDATE link_copy SET state = '{state}' WHERE copy_id = ?1 AND {from}"),
         [copy],
     ))?;
@@ -261,32 +264,34 @@ impl NoticeRow {
 }
 
 pub fn notices(conn: &Connection) -> Result<Vec<NoticeRow>> {
-    sql(conn.prepare("SELECT * FROM link_notice ORDER BY at, kind, id").and_then(|mut stmt| {
-        stmt.query_map([], |r| {
-            Ok(NoticeRow {
-                id: r.get("id")?,
-                kind: r.get("kind")?,
-                about: r.get("about_copy")?,
-                by: r.get("by_copy")?,
-                at: r.get("at")?,
-                name: r.get("name")?,
-                old_sign: r.get("old_sign_public")?,
-                old_receive: r.get("old_receive_public")?,
-                sign_public: r.get("sign_public")?,
-                receive_public: r.get("receive_public")?,
-                old_signature: r.get("old_signature")?,
-                signature: r.get("signature")?,
-                received_at: r.get("received_at")?,
-                answer: r.get("answer")?,
-            })
-        })?
-        .collect()
-    }))
+    sql(conn.prepare_cached("SELECT * FROM link_notice ORDER BY at, kind, id").and_then(
+        |mut stmt| {
+            stmt.query_map([], |r| {
+                Ok(NoticeRow {
+                    id: r.get("id")?,
+                    kind: r.get("kind")?,
+                    about: r.get("about_copy")?,
+                    by: r.get("by_copy")?,
+                    at: r.get("at")?,
+                    name: r.get("name")?,
+                    old_sign: r.get("old_sign_public")?,
+                    old_receive: r.get("old_receive_public")?,
+                    sign_public: r.get("sign_public")?,
+                    receive_public: r.get("receive_public")?,
+                    old_signature: r.get("old_signature")?,
+                    signature: r.get("signature")?,
+                    received_at: r.get("received_at")?,
+                    answer: r.get("answer")?,
+                })
+            })?
+            .collect()
+        },
+    ))
 }
 
 /// Keeps a notice, unless it is kept already.
 pub fn add_notice(conn: &Connection, n: &NoticeRow) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "INSERT OR IGNORE INTO link_notice (id, kind, about_copy, by_copy, at, name,
              old_sign_public, old_receive_public, sign_public, receive_public, old_signature,
              signature, received_at, answer)
@@ -313,7 +318,7 @@ pub fn add_notice(conn: &Connection, n: &NoticeRow) -> Result<()> {
 
 pub fn set_answer(conn: &Connection, id: &str, answer: Option<&str>) -> Result<()> {
     // The mark of having been passed on stays.
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "UPDATE link_notice SET answer = ?2 || CASE WHEN instr(answer, ' ') > 0
              THEN substr(answer, instr(answer, ' ')) ELSE '' END
          WHERE id = ?1",
@@ -356,19 +361,21 @@ pub fn unanswered(conn: &Connection, me: &str) -> Result<bool> {
 /// The last file applied from each other copy: its number and, when it was not
 /// applied through a re-issue or given up, its id.
 pub fn applied(conn: &Connection) -> Result<BTreeMap<String, (u64, String)>> {
-    sql(conn.prepare("SELECT copy_id, number, file_id FROM link_applied").and_then(|mut stmt| {
-        stmt.query_map([], |r| {
-            Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?.max(0) as u64, r.get(2)?)))
-        })?
-        .collect()
-    }))
+    sql(conn.prepare_cached("SELECT copy_id, number, file_id FROM link_applied").and_then(
+        |mut stmt| {
+            stmt.query_map([], |r| {
+                Ok((r.get::<_, String>(0)?, (r.get::<_, i64>(1)?.max(0) as u64, r.get(2)?)))
+            })?
+            .collect()
+        },
+    ))
 }
 
 /// A file id nobody has: the one applied there is not known.
 pub const NO_FILE_ID: &str = "00000000000000000000000000000000";
 
 pub fn set_applied(conn: &Connection, copy: &str, number: u64, file_id: &str) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "INSERT INTO link_applied (copy_id, number, file_id) VALUES (?1, ?2, ?3)
          ON CONFLICT (copy_id) DO UPDATE SET number = ?2, file_id = ?3 WHERE number <= ?2",
         params![copy, number as i64, file_id],
@@ -395,7 +402,7 @@ impl OwnFile {
 
 pub fn own_files(conn: &Connection, me: &str) -> Result<Vec<OwnFile>> {
     sql(conn
-        .prepare(
+        .prepare_cached(
             "SELECT number, file_id, file_key, reissues FROM link_file
              WHERE writer = :me AND number > 0 ORDER BY number",
         )
@@ -413,7 +420,7 @@ pub fn own_files(conn: &Connection, me: &str) -> Result<Vec<OwnFile>> {
 }
 
 pub fn keep_file(conn: &Connection, writer: &str, file: &OwnFile) -> Result<()> {
-    sql(conn.execute(
+    sql(conn.cached_execute(
         "INSERT OR REPLACE INTO link_file (writer, number, file_id, file_key, reissues)
          VALUES (?1, ?2, ?3, ?4, ?5)",
         params![writer, file.number as i64, file.file_id, file.key, file.reissues as i64],
@@ -424,7 +431,7 @@ pub fn keep_file(conn: &Connection, writer: &str, file: &OwnFile) -> Result<()> 
 /// The receiving secrets this copy can open a file with, current first.
 pub fn receive_secrets(conn: &Connection, me: &Me) -> Result<Vec<Key>> {
     let previous: Option<Key> = sql(conn
-        .query_row(
+        .cached_row(
             "SELECT file_key FROM link_file WHERE writer = ?1 AND number = 0",
             [&me.copy],
             |r| r.get(0),
@@ -435,12 +442,12 @@ pub fn receive_secrets(conn: &Connection, me: &Me) -> Result<Vec<Key>> {
 
 /// The next file number, not yet taken.
 pub fn next_number(conn: &Connection) -> Result<u64> {
-    let number: i64 = sql(conn.query_row("SELECT next_number FROM link_self", [], |r| r.get(0)))?;
+    let number: i64 = sql(conn.cached_row("SELECT next_number FROM link_self", [], |r| r.get(0)))?;
     Ok(number as u64)
 }
 
 /// Takes `number`; it is never given back (041 FR-012).
 pub fn take_number(conn: &Connection, number: u64) -> Result<()> {
-    sql(conn.execute("UPDATE link_self SET next_number = ?1 + 1", [number as i64]))?;
+    sql(conn.cached_execute("UPDATE link_self SET next_number = ?1 + 1", [number as i64]))?;
     Ok(())
 }
