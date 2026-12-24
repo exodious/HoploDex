@@ -43,7 +43,7 @@ describe("DatabaseGuide", () => {
     expect(section).toHaveTextContent(/copy of the file is protected only by the passphrase/i);
   });
 
-  it("says what a saved passphrase allows, and that locking then no longer needs it", () => {
+  it("says what a saved passphrase allows, and that unlocking then doesn't need it", () => {
     render(<DatabaseGuide open onOpenChange={vi.fn()} />);
 
     const section = screen.getByRole("region", {
@@ -51,7 +51,9 @@ describe("DatabaseGuide", () => {
     });
     expect(section).toHaveTextContent(/off unless you turn it on/i);
     expect(section).toHaveTextContent(/anyone who can use this computer account/i);
-    expect(section).toHaveTextContent(/locking no longer needs the passphrase/i);
+    expect(section).toHaveTextContent(
+      /unlocking after a lock doesn't need the passphrase here either/i,
+    );
   });
 
   it("describes locking, the idle and sleep locks, pending changes and the screen-lock caveat", () => {

@@ -74,6 +74,13 @@ missing, renamed or not among the build's first steps in order, when a listed
 fixture's bytes change, or when a line is malformed, and its message names
 CLAUDE.md's rule.
 
+**This computer's settings file** (`machine.json`) is not part of the
+database's layout: a new field there needs no step. It reads an absent or
+unreadable value as the default and keeps the rest of the file (009 research.md
+§15), and an earlier version drops what it doesn't know when it next writes the
+file. `passphrasePeriod` and a recent entry's `passphraseSavedAt` are such
+fields (044 data-model.md).
+
 **The stored release databases.** `src-tauri/tests/fixtures/releases/<release>.hoplodex`
 is what that release made: the human-testing seed's main collection, pending
 changes and a backup record, keyed with the pinned KDF and the passphrase

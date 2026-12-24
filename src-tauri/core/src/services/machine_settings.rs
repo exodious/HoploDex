@@ -10,11 +10,14 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
+use jiff::{SignedDuration, Timestamp};
 use serde::{Deserialize, Serialize};
 
 use crate::db::{now_utc, random_hex};
 use crate::models::appearance::{Appearance, Zoom, ZoomStep};
-use crate::models::database::{ChooserNotice, IDLE_MINUTES, LockSettings, PassphraseTerm};
+use crate::models::database::{
+    ChooserNotice, IDLE_MINUTES, LockSettings, PASSPHRASE_PERIOD_DAYS, PassphraseTerm,
+};
 use crate::models::document_opening::DocumentOpening;
 use crate::models::troubleshooting_log::LogChoice;
 use crate::services::keyring::Keyring;
@@ -73,6 +76,10 @@ pub struct RecentEntry {
     pub exchange_folder: Option<PathBuf>,
     /// 003 FR-017. The passphrase itself is only ever in the keyring.
     pub passphrase_saved: bool,
+    /// When this computer last saved the passphrase in the keyring, UTC
+    /// ISO-8601, kept only while a passphrase period is chosen (044 FR-004).
+    #[serde(default, deserialize_with = "lenient_time", skip_serializing_if = "Option::is_none")]
+    pub passphrase_saved_at: Option<String>,
     /// The file's modification time, UTC ISO-8601 to the millisecond, when
     /// this computer last closed it (003 FR-040). `None` while it is open here
     /// or after it ended without a close (a crash), after a close that found
@@ -233,6 +240,14 @@ struct MachineFile {
     /// for the notice; a new file has it.
     #[serde(default)]
     lock_notice_shown: bool,
+    /// 044 FR-002: how long a saved passphrase may be used. Absent is Never,
+    /// as is a value that can't be read or a period that isn't a choice.
+    #[serde(
+        default,
+        deserialize_with = "lenient_passphrase_period",
+        skip_serializing_if = "Option::is_none"
+    )]
+    passphrase_period: Option<PassphrasePeriod>,
     /// The page's color mode and layout, which the incognito main web view
     /// can't keep (code scanning alert `plaintext-lifetime/cwe-922`). A value
     /// this version can't read reads as the defaults (009 research.md §15).
@@ -293,6 +308,55 @@ where
         .filter(|lock| IDLE_MINUTES.contains(&lock.idle_minutes)))
 }
 
+/// The period for saved passphrases, and since when it has been on (044
+/// data-model.md).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct PassphrasePeriod {
+    days: u32,
+    since: String,
+}
+
+/// Reads `passphrasePeriod`, as absent for a value this version can't use.
+fn lenient_passphrase_period<'de, D>(deserializer: D) -> Result<Option<PassphrasePeriod>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(serde_json::from_value::<PassphrasePeriod>(value).ok().filter(|period| {
+        PASSPHRASE_PERIOD_DAYS.contains(&period.days) && period.since.parse::<Timestamp>().is_ok()
+    }))
+}
+
+/// Reads an optional time, as absent for anything that isn't one.
+fn lenient_time<'de, D>(deserializer: D) -> Result<Option<String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let value = serde_json::Value::deserialize(deserializer)?;
+    Ok(value.as_str().filter(|time| time.parse::<Timestamp>().is_ok()).map(str::to_owned))
+}
+
+/// Where `database_id` stands in the chosen period at `now`, whether or not
+/// anything is marked as saved for it (044 FR-004, FR-005): counted from its
+/// latest date under any path, or else from when the option was turned on.
+fn term(file: &MachineFile, database_id: &str, now: Timestamp) -> Option<PassphraseTerm> {
+    let period = file.passphrase_period.as_ref()?;
+    let time = |text: &str| text.parse::<Timestamp>().ok();
+    let start = file
+        .recent_databases
+        .iter()
+        .filter(|entry| entry.database_id.as_deref() == Some(database_id))
+        .filter_map(|entry| time(entry.passphrase_saved_at.as_deref()?))
+        .max()
+        .or_else(|| time(&period.since))?;
+    let length = SignedDuration::from_hours(24 * i64::from(period.days));
+    // A start over a day ahead means the clock was set back.
+    let run_out = now.duration_since(start) >= length
+        || start.duration_since(now) > SignedDuration::from_hours(24);
+    let until = start.saturating_add(length).ok()?.to_string();
+    Some(PassphraseTerm { days: period.days, until, run_out })
+}
+
 /// Reads `troubleshootingLog`, as absent for a value this version doesn't know.
 fn lenient_troubleshooting_log<'de, D>(deserializer: D) -> Result<Option<LogChoice>, D::Error>
 where
@@ -339,6 +403,7 @@ impl MachineFile {
             troubleshooting_log_notice_shown: false,
             lock: None,
             lock_notice_shown: true,
+            passphrase_period: None,
             appearance: Appearance::default(),
             zoom: Zoom::default(),
         })
@@ -470,13 +535,11 @@ impl MachineSettings {
                         entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
                     },
                 );
-            let exchange_folder = file
-                .recent_databases
-                .iter()
-                .find(|entry| {
-                    entry.path == path && entry.database_id.as_deref() == Some(database_id)
-                })
-                .and_then(|entry| entry.exchange_folder.clone());
+            let same = file.recent_databases.iter().find(|entry| {
+                entry.path == path && entry.database_id.as_deref() == Some(database_id)
+            });
+            let exchange_folder = same.and_then(|entry| entry.exchange_folder.clone());
+            let passphrase_saved_at = same.and_then(|entry| entry.passphrase_saved_at.clone());
             file.recent_databases.retain(|entry| entry.path != path);
             file.recent_databases.insert(
                 0,
@@ -488,6 +551,7 @@ impl MachineSettings {
                     backup_folder: Some(backup_folder.to_owned()),
                     exchange_folder,
                     passphrase_saved,
+                    passphrase_saved_at,
                     left_modified_at: None,
                     located: false,
                     picked: false,
@@ -521,6 +585,7 @@ impl MachineSettings {
                     backup_folder: Some(backup_folder.to_owned()),
                     exchange_folder: None,
                     passphrase_saved: false,
+                    passphrase_saved_at: None,
                     left_modified_at: None,
                     located: false,
                     picked: false,
@@ -668,10 +733,14 @@ impl MachineSettings {
     /// the mark never goes on another database's.
     pub fn set_passphrase_saved(&self, path: &Path, database_id: &str, saved: bool) {
         self.update(|file| {
+            // 044 FR-004: every save follows a typed passphrase, so this is the
+            // one place a period starts again.
+            let saved_at = (saved && file.passphrase_period.is_some()).then(now_utc);
             if let Some(entry) = file.recent_databases.iter_mut().find(|entry| {
                 entry.path == path && entry.database_id.as_deref() == Some(database_id)
             }) {
                 entry.passphrase_saved = saved;
+                entry.passphrase_saved_at = saved_at;
             }
         });
     }
@@ -684,6 +753,7 @@ impl MachineSettings {
             for entry in &mut file.recent_databases {
                 if entry.database_id.as_deref() == Some(database_id) {
                     entry.passphrase_saved = false;
+                    entry.passphrase_saved_at = None;
                 }
             }
         });
@@ -781,24 +851,48 @@ impl MachineSettings {
 
     /// This computer's passphrase period in days, `None` for Never (044 FR-001).
     pub fn passphrase_period_days(&self) -> Option<u32> {
-        None
+        self.lock().passphrase_period.as_ref().map(|period| period.days)
     }
 
-    pub fn set_passphrase_period(&self, _days: Option<u32>) {}
+    /// Chooses the period, `None` for Never; a number that isn't one of
+    /// [`PASSPHRASE_PERIOD_DAYS`] changes nothing. Turning it on or off drops
+    /// every database's date, so that turning it on starts every period then
+    /// (044 FR-004, FR-006).
+    pub fn set_passphrase_period(&self, days: Option<u32>) {
+        if days == self.passphrase_period_days()
+            || days.is_some_and(|days| !PASSPHRASE_PERIOD_DAYS.contains(&days))
+        {
+            return;
+        }
+        self.update(|file| {
+            if let (Some(days), Some(period)) = (days, file.passphrase_period.as_mut()) {
+                period.days = days;
+                return;
+            }
+            file.passphrase_period = days.map(|days| PassphrasePeriod { days, since: now_utc() });
+            for entry in &mut file.recent_databases {
+                entry.passphrase_saved_at = None;
+            }
+        });
+    }
 
     /// Where the database `database_id` stands in the period at `now`
-    /// (044 FR-005), `None` for Never.
-    pub fn passphrase_term(
-        &self,
-        _database_id: &str,
-        _now: jiff::Timestamp,
-    ) -> Option<PassphraseTerm> {
-        None
+    /// (044 FR-005), `None` for Never or with nothing marked as saved for it.
+    pub fn passphrase_term(&self, database_id: &str, now: Timestamp) -> Option<PassphraseTerm> {
+        let file = self.lock();
+        let saved = file.recent_databases.iter().any(|entry| {
+            entry.passphrase_saved && entry.database_id.as_deref() == Some(database_id)
+        });
+        term(&file, database_id, now).filter(|_| saved)
     }
 
     /// The passphrase saved for `database_id`, only while its period runs
-    /// (044 FR-003).
-    pub fn saved_passphrase(&self, database_id: &str, _now: jiff::Timestamp) -> Option<Passphrase> {
+    /// (044 FR-003). The one way to read a saved passphrase for use. A keyring
+    /// entry nothing is marked for is held to the period too.
+    pub fn saved_passphrase(&self, database_id: &str, now: Timestamp) -> Option<Passphrase> {
+        if term(&self.lock(), database_id, now).is_some_and(|term| term.run_out) {
+            return None;
+        }
         self.keyring.load(database_id)
     }
 

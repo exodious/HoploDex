@@ -167,6 +167,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
   - Does `update_lock_settings` (043, scoped) take only an idle time, one of `IDLE_MINUTES` (1, 2, 5, 10, 15, 30),
     and a boolean, refuse any other time with a field error, write only `lock` to `machine.json`, and not write the database?
     Can a `machine.json` that holds anything else for `lock` make the idle lock never lock (it reads as absent, so the defaults apply)?
+  - Does `update_passphrase_period` (044, scoped) take only `null` or one of `PASSPHRASE_PERIOD_DAYS` (1, 3, 7, 14, 30),
+    refuse any other number with a field error, write only `passphrasePeriod` and the recent entries' `passphraseSavedAt`
+    to `machine.json`, and not write the database? It takes no passphrase, so the page can lengthen or turn off the period.
   - Does `zoom` (033, unscoped) take only `in`, `out` or `reset`, set only the `main` web view's zoom,
     and only to one of `Zoom::STEPS` (100% to 200%), write nothing but `zoom` to `machine.json`, and touch no database?
   - Does `list_photo_refs` (030, scoped) return only each photo's id and owner, reading no image, name or other column?
@@ -623,6 +626,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     An entry the page re-located (`locate_database`,
     `located`) gets the native dialog instead (`open_database_requested`),
     and `Unlock::Saved` finds no passphrase for it, until a typed open succeeds there (code scanning alert 85).
+  - Once a saved passphrase's period has run out (044), is it read for nothing:
+    does every read of the keyring for use go through `MachineSettings::saved_passphrase`,
+    and is `passphraseSavedAt` stamped only by `set_passphrase_saved`, which only follows a passphrase
+    typed into the native dialog, never anything the page sends or a use of the saved one?
   - Are keyring entries only `passphrase:<database id>`?
     In the Flatpak, is the Secret portal's store used, and never the Secret Service or `oo7::Keyring::new()`?
   - When a keyring save started after an open, upgrade or restore finishes after the recent entry was forgotten or removed, does it forget what it stored (`save_for`), so no `passphrase:<id>` entry is left for a database the user dropped?
@@ -631,6 +638,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Can a same-user process still run code inside the genuine HoploDex and so read a saved passphrase from the keychain without a prompt?
   - Whether `test-kdf` can reach a shipped or E2E build is `shipped-build`'s.
 - **Accepted:**
+  - [044 spec.md](../specs/044-passphrase-period/spec.md#what-this-does-not-protect-against) (the maintainer's decision):
+    the passphrase period is a rule HoploDex follows, not a property of the database.
+    Anyone using the computer account, or a compromised page, can lengthen or turn off the period;
+    the settings file, the clock or an earlier HoploDex can get round it; and the passphrase stays in the keyring.
   - [011 research.md §20](../specs/011-flatpak/research.md):
     a compromised Flatpak process can read HoploDex's own saved passphrases.
   - [011 research.md §20](../specs/011-flatpak/research.md):
@@ -1119,10 +1130,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and run only inside the runner's transaction, after the backup in the older layout?
   - Can the page put in `machine.json` (recent paths, a recent entry's `exchangeFolder` (042, only from an `ExchangeFolder` pick),
     `backupLocations`, `madeBackups`, `pdfPreviewHold`,
-    the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`, the lock settings `lock`
-    and `lockNoticeShown`) only what its commands admit
+    the opening setting, the log's `troubleshootingLog` and `troubleshootingLogNoticeShown`, the lock settings `lock`,
+    `lockNoticeShown`, `passphrasePeriod` and a recent entry's `passphraseSavedAt` (044)) only what its commands admit
     (`set_appearance`'s two enums and the slideshow's two options, `zoom`'s steps, a location only from a pick,
-    `update_lock_settings`' six times and a boolean)?
+    `update_lock_settings`' six times and a boolean, `update_passphrase_period`'s five lengths or none)?
     Does the migration `0016_remove_lock_settings` drop only the three lock columns, inside the runner's transaction,
     after the backup in the older layout?
     Does one an older or newer HoploDex wrote, or one left damaged, open no database,

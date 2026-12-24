@@ -87,7 +87,14 @@ attachment storage, secure delete,
   and `onScreenLock`; read leniently, so a value that isn't one of those reads as
   absent and the defaults, 10 minutes and the screen lock on, apply; set only by
   `update_lock_settings`), `lockNoticeShown` (the one-time notice that locking moved
-  here, `ChooserNotice::LockMoved`), and `backupLocations`, every backup location
+  here, `ChooserNotice::LockMoved`), `passphrasePeriod` (044: `days`, one of
+  `models::database::PASSPHRASE_PERIOD_DAYS`, and `since`, when it was turned on;
+  absent is Never, as is anything else it may hold) with each recent entry's
+  `passphraseSavedAt`, stamped by `set_passphrase_saved` while a period is chosen
+  and dropped when it is turned on or off; `saved_passphrase` is the one read of
+  a saved passphrase for use, and returns none once the period has run out (the
+  latest date under any of the database's paths, else `since`, or a start over a
+  day ahead of the clock), and `backupLocations`, every backup location
   the user chose here for each database id: `backup_location` gives a database's stored location
   as this computer uses it, `default` unless it is one recorded, so a
   location a file arrives with is never used until it is chosen here, while

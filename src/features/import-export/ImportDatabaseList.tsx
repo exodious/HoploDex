@@ -5,6 +5,7 @@ import { keepEnterOut } from "../../components/radioKeys";
 import { formatRecentMoment } from "../../lib/dates";
 import { CommandFailure } from "../../services/tauriClient";
 import * as databasesService from "../databases/databasesService";
+import { hasRunOut } from "../databases/types";
 import type { RecentDatabase } from "../databases/types";
 import { folderOf } from "../databases/paths";
 import { outOfReachText } from "../databases/outOfReach";
@@ -131,7 +132,9 @@ export function ImportDatabaseList({ sourceChoice, note, onOpened }: ImportDatab
                       {entry.lastOpenedAt
                         ? `last opened ${formatRecentMoment(entry.lastOpenedAt).toLowerCase()}`
                         : "never opened here"}
-                      {entry.passphraseSaved && " (passphrase saved)"}
+                      {entry.passphraseSaved &&
+                        !hasRunOut(entry.passphraseTerm) &&
+                        " (passphrase saved)"}
                     </span>
                   </span>
                 </label>

@@ -97,6 +97,11 @@ it has installed the database
 would have locked it, so a lock that found nothing yet to lock isn't lost (code
 scanning alerts 98, 99). A sleep always locks; the idle time and the screen lock
 are the computer's, the same for every database.
+Once a saved passphrase's period has run out (044), `open_database_requested`
+sends an open asking for it to the native dialog, and an import or restore
+source asks there without trying it; each dialog says why
+(`databases::ops::run_out_reason`). Nothing closes or locks a database that is
+already open. `update_passphrase_period` (scoped) writes `machine.json` only.
 An open or upgrade saves or refreshes the passphrase after that, whether or not
 it locked, as on success, then runs `honor_locks` once more, so a lock that came
 during the save gets the same answer. `honor_locks` closes only the database it

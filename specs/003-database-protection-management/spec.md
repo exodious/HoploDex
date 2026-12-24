@@ -306,6 +306,7 @@ A collector who shares a computer account, or leaves the computer unattended, lo
 #### Saving the passphrase on this computer (optional)
 
 - **FR-017**: The user MAY choose, per database and per computer, to save that database's passphrase in the operating system's keyring so the database opens without a prompt on that computer. This MUST be off by default. Turning it on MUST first show that anyone who can use this computer account, or the keyring while it is unlocked, can then open the database without knowing the passphrase, and MUST require confirmation; it MUST also say that locking (FR-033) then no longer requires the passphrase on this computer (FR-036). Only the passphrase may be saved there, never any other key.
+  _Amended by [spec 044](../044-passphrase-period/spec.md): a chosen period, off by default, limits how long the saved passphrase is used before it has to be typed again._
 - **FR-018**: The user MUST be able to forget a saved passphrase at any time, which removes it from the keyring. When the passphrase is changed on this computer the saved copy MUST be updated. When a saved passphrase no longer opens its database, the system MUST ask for the passphrase and, on success, update the saved copy. Removing a database from the recent list (FR-012) MUST also remove any passphrase saved for it.
 - **FR-019**: When no keyring service is available, the option MUST be shown as unavailable with a short explanation, and the application MUST otherwise work normally.
 

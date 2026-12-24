@@ -212,6 +212,9 @@ pub struct RecentDatabase {
     pub passphrase_term: Option<PassphraseTerm>,
 }
 
+/// The periods a saved passphrase may be limited to, in days (044 FR-001).
+pub const PASSPHRASE_PERIOD_DAYS: [u32; 5] = [1, 3, 7, 14, 30];
+
 /// Where a saved passphrase stands in the chosen period (044 FR-009).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -954,6 +957,18 @@ pub fn validate_review_settings_input(input: &ReviewSettingsInput) -> Result<(),
     } else {
         Err(CommandError::validation("Check the review periods.", errors))
     }
+}
+
+/// Checks the passphrase period (044 FR-001): Never, or one of
+/// [`PASSPHRASE_PERIOD_DAYS`].
+pub fn validate_passphrase_period(days: Option<u32>) -> Result<(), CommandError> {
+    if days.is_none_or(|days| PASSPHRASE_PERIOD_DAYS.contains(&days)) {
+        return Ok(());
+    }
+    Err(CommandError::validation(
+        "Check the passphrase period.",
+        [("days".to_owned(), "Choose one of the listed periods.".to_owned())].into(),
+    ))
 }
 
 /// Checks the lock settings (043 FR-011): the idle time is one of

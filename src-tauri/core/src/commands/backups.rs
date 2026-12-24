@@ -699,7 +699,7 @@ pub mod ops {
         reopened.notes.restored_with_passphrase_of = restored.made_at;
         reopened.notes.upgraded =
             restored.upgraded.then(|| upgraded_note(backup, at_backup_location));
-        let status = status(&reopened, machine, reach);
+        let status = status(&reopened, machine, session.clock().now().timestamp(), reach);
         session.reinstalled(&reopened);
         let reopened_session = reopened.session_id;
         *slot = Some(reopened);

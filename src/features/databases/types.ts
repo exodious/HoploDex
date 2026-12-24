@@ -38,6 +38,11 @@ export interface PassphraseTerm {
   runOut: boolean;
 }
 
+/** Whether a saved passphrase's period has run out: it had when `term` was
+ * fetched, or its date has passed since (044 research.md §8). */
+export const hasRunOut = (term: PassphraseTerm | null | undefined): boolean =>
+  !!term && (term.runOut || Date.parse(term.until) <= Date.now());
+
 export interface RecentDatabase {
   path: string;
   /** The file name without its extension. */

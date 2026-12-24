@@ -2,7 +2,9 @@ import { useEffect, useRef, useState } from "react";
 import type { FormEvent } from "react";
 import { Button, Checkbox, Icon, Menu, MenuItem, placeFocus } from "../../components";
 import { formatDateTime, formatRecentDay, formatRecentMoment } from "../../lib/dates";
-import type { BackupSummary } from "./types";
+import { hasRunOut } from "./types";
+import type { BackupSummary, PassphraseTerm } from "./types";
+import { passphrasePeriodLabel } from "./settings";
 import { folderOf, middleTruncate } from "./paths";
 import { outOfReachText } from "./outOfReach";
 
@@ -16,6 +18,8 @@ export interface ChooserRow {
   unavailableReason?: "outOfReach";
   /** Its passphrase is saved on this computer (003 FR-017). */
   passphraseSaved: boolean;
+  /** Where the saved one stands in the chosen period (044 FR-009). */
+  passphraseTerm?: PassphraseTerm | null;
   /** What this computer knows about it, for a database in the recent list
    * (003 FR-040); a file just picked has none. */
   details?: RowDetails;
@@ -96,8 +100,10 @@ export function RecentDatabaseRow({
 }: RecentDatabaseRowProps) {
   const folder = folderOf(entry.path);
   const openButton = useRef<HTMLButtonElement>(null);
+  const term = entry.passphraseTerm;
+  const runOut = hasRunOut(term);
   /** Opens with the saved passphrase, with no prompt. */
-  const usesSaved = entry.passphraseSaved && !savedFailed;
+  const usesSaved = entry.passphraseSaved && !savedFailed && !runOut;
   const [remember, setRemember] = useState(false);
 
   // Back to Open for another try once a failed or canceled open returns.
@@ -169,7 +175,7 @@ export function RecentDatabaseRow({
             disabled={disabled}
             onClick={onSelect}
           >
-            <Identity name={entry.name} folder={folder} saved={entry.passphraseSaved} />
+            <Identity name={entry.name} folder={folder} saved={entry.passphraseSaved && !runOut} />
           </button>
           {overflow}
         </div>
@@ -222,6 +228,13 @@ export function RecentDatabaseRow({
       ) : (
         <>
           {entry.details && <Details details={entry.details} />}
+          {term && (runOut || !savedFailed) && (
+            <p className="hd-field__hint">
+              {runOut
+                ? `This computer asks for a saved passphrase again after ${passphrasePeriodLabel(term.days)}. Enter it to open the database.`
+                : `The saved passphrase works until ${formatDateTime(term.until)}. After that you'll be asked to type it again.`}
+            </p>
+          )}
           <form className="hd-db-row__unlock" onSubmit={handleSubmit} noValidate>
             <Button ref={openButton} type="submit" variant="primary" pending={opening} autoFocus>
               {opening ? "Opening…" : usesSaved ? "Open" : "Open…"}

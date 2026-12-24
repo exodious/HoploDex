@@ -29,7 +29,9 @@ import { DatabaseGuideLink } from "./DatabaseGuide";
 import { PhotoStorageChoices } from "./PhotoStorageChoices";
 import { PHOTO_DETAILS, PHOTO_SIZES } from "./photoStorageOptions";
 import { ExistingBackupsDialog } from "./ExistingBackupsDialog";
-import { minutesLabel, unavailableNote } from "./settings";
+import { minutesLabel, PASSPHRASE_PERIODS, unavailableNote } from "./settings";
+import { formatDateTime } from "../../lib/dates";
+import { hasRunOut } from "./types";
 import type {
   BackupLocationInput,
   BackupSettingsInput,
@@ -40,6 +42,7 @@ import type {
   ExistingBackupsChoice,
   ExistingBackupsOutcome,
   OldLocationBackups,
+  PassphraseTerm,
 } from "./types";
 import { FlatpakReachNote } from "./FlatpakReachNote";
 import "../firearms/forms.css";
@@ -81,7 +84,7 @@ export interface DatabaseSettingsDialogProps {
  * Save, like every other form, and which Cancel discards. Save waits until
  * something differs from what is saved (#34). When this computer locks (003
  * FR-034, FR-038) is saved as soon as it is chosen, and Cancel leaves it saved
- * (043 FR-010). */
+ * (043 FR-010), as is how long a saved passphrase may be used (044 FR-002). */
 export function DatabaseSettingsDialog({
   open,
   onOpenChange,
@@ -189,6 +192,19 @@ function SettingsForm({
   // This computer's lock settings (043): saved as chosen, not with Save.
   const [lock, setLock] = useState(status.settings.lock);
   const [lockPending, setLockPending] = useState(false);
+  // 044: this computer's period for saved passphrases, saved as chosen, and where this
+  // database's stands in it. Read again whenever the status is, as after a passphrase change.
+  const [period, setPeriod] = useState({
+    days: status.passphrasePeriodDays ?? null,
+    term: status.passphraseTerm ?? null,
+  });
+  const [periodPending, setPeriodPending] = useState(false);
+  useEffect(() => {
+    setPeriod({
+      days: status.passphrasePeriodDays ?? null,
+      term: status.passphraseTerm ?? null,
+    });
+  }, [status.passphrasePeriodDays, status.passphraseTerm]);
   // 023 FR-013: how old a value or a verification may get.
   const [review, setReview] = useState(status.settings.review);
   // 040 FR-007: how added photos are stored, unanswered until chosen.
@@ -264,6 +280,23 @@ function SettingsForm({
       toast(e instanceof CommandFailure ? e.message : "The setting couldn't be saved.", "error");
     } finally {
       setLockPending(false);
+    }
+  }
+
+  /** Saves the passphrase period for this computer at once (044 FR-002), as a lock choice. */
+  async function choosePeriod(days: number | null) {
+    setPeriodPending(true);
+    try {
+      const next = await databasesService.updatePassphrasePeriod(scope, days);
+      setPeriod({
+        days: next.passphrasePeriodDays ?? null,
+        term: next.passphraseTerm ?? null,
+      });
+      onPassphraseSavedChange();
+    } catch (e) {
+      toast(e instanceof CommandFailure ? e.message : "The setting couldn't be saved.", "error");
+    } finally {
+      setPeriodPending(false);
     }
   }
 
@@ -621,10 +654,15 @@ function SettingsForm({
             pending={lockPending}
             disabled={saving}
             onChoose={(next) => void chooseLock(next)}
+            periodDays={period.days}
+            term={period.term}
+            periodPending={periodPending}
+            onChoosePeriod={(days) => void choosePeriod(days)}
           />
           <ThisComputer
             status={status}
             passphraseSaved={passphraseSaved}
+            term={period.term}
             choice={passphraseChoice}
             disabled={saving}
             onChoose={setPassphraseChoice}
@@ -795,12 +833,21 @@ function LockingSection({
   pending,
   disabled,
   onChoose,
+  periodDays,
+  term,
+  periodPending,
+  onChoosePeriod,
 }: {
   status: DatabaseStatus;
   lock: CollectionSettings["lock"];
   pending: boolean;
   disabled: boolean;
   onChoose: (lock: CollectionSettings["lock"]) => void;
+  /** 044 FR-001: `null` is Never. */
+  periodDays: number | null;
+  term: PassphraseTerm | null;
+  periodPending: boolean;
+  onChoosePeriod: (days: number | null) => void;
 }) {
   return (
     <fieldset className="hd-form-section hd-form-fieldset">
@@ -827,6 +874,18 @@ function LockingSection({
             : "Not available: this computer doesn't tell applications when the screen locks."
         }
       />
+      <Select
+        label="Ask for a saved passphrase again after"
+        value={periodDays === null ? "never" : String(periodDays)}
+        disabled={disabled || periodPending}
+        onValueChange={(value) => onChoosePeriod(value === "never" ? null : Number(value))}
+        options={[
+          ...PASSPHRASE_PERIODS.map(({ days, label }) => ({ value: String(days), label })),
+          { value: "never", label: "Never" },
+        ]}
+        hint="Counted from when you last typed the passphrase to open the database, or from when you turn this on."
+        fieldClassName="hd-field--third"
+      />
       <p className="hd-field__hint">
         Applies to every database on this computer. Saved for this computer as soon as you choose.
       </p>
@@ -838,8 +897,12 @@ function LockingSection({
         <li>It also locks when the computer goes to sleep, whatever is chosen here.</li>
         {status.passphraseSaved && (
           <li>
-            Because the passphrase is saved on this computer, anyone using this computer account can
-            reopen the database after it locks.
+            {hasRunOut(term)
+              ? "The passphrase is saved on this computer, but it will be asked for the next time this database is opened."
+              : "Because the passphrase is saved on this computer, anyone using this computer account can reopen the database after it locks."}
+            {term &&
+              !hasRunOut(term) &&
+              ` HoploDex asks for the passphrase again from ${formatDateTime(term.until)}.`}
           </li>
         )}
       </ul>
@@ -945,6 +1008,7 @@ const KEYRING_UNAVAILABLE = "Not available: this computer has no keyring service
 function ThisComputer({
   status,
   passphraseSaved,
+  term,
   choice,
   disabled,
   onChoose,
@@ -952,6 +1016,8 @@ function ThisComputer({
   status: DatabaseStatus;
   /** Whether the passphrase is saved now, which Save may change. */
   passphraseSaved: boolean;
+  /** Where the saved one stands in the chosen period (044 FR-009). */
+  term: PassphraseTerm | null;
   choice: PassphraseChoice;
   disabled: boolean;
   onChoose: (choice: PassphraseChoice) => void;
@@ -963,9 +1029,13 @@ function ThisComputer({
   else if (choice === "forget")
     state =
       "The saved passphrase will be forgotten when you click Save. The database will then ask for its passphrase each time it opens.";
-  else if (passphraseSaved)
+  else if (passphraseSaved && hasRunOut(term))
     state =
-      "The passphrase is remembered on this computer: the database opens without asking for it.";
+      "The passphrase is remembered on this computer, but it will be asked for the next time this database is opened.";
+  else if (passphraseSaved)
+    state = `The passphrase is remembered on this computer: the database opens without asking for it${
+      term ? ` until ${formatDateTime(term.until)}` : ""
+    }.`;
   else state = "Not remembered: the database asks for its passphrase each time it opens.";
 
   return (

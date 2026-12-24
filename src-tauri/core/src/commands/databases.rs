@@ -24,10 +24,11 @@ pub mod ops {
         BackupSettings, BackupSettingsInput, BackupSettingsSaved, BackupSummary, ChooserState,
         CloseOutcome, CloseReason, CollectionSettings, DatabaseNotes, DatabaseStatus, Draft,
         ExistingBackupsChoice, ExistingBackupsOutcome, IdlePauseReason, LeftBehind, LockSettings,
-        LockSettingsInput, NoteKind, OperationKind, PassphraseSaved, PendingAction,
+        LockSettingsInput, NoteKind, OperationKind, PassphraseSaved, PassphraseTerm, PendingAction,
         PendingResolved, RecentDatabase, RecentRemoved, ReviewSettingsInput, SuggestedLocation,
         UnavailableReason, validate_backup_settings_input, validate_create_database_input,
-        validate_create_location, validate_lock_settings_input, validate_review_settings_input,
+        validate_create_location, validate_lock_settings_input, validate_passphrase_period,
+        validate_review_settings_input,
     };
     use crate::models::database::{PhotoDetails, PhotoSettings, PhotoSettingsInput, PhotoSize};
     use crate::models::document_opening::DocumentOpening;
@@ -69,7 +70,12 @@ pub mod ops {
     /// its backups and whether it changed after this computer left it
     /// (003 FR-040). Only file names and times are read: nothing is decrypted.
     /// A path the page may have named is shown unavailable, without a look.
-    fn recent_database(entry: RecentEntry, reach: &Reach) -> RecentDatabase {
+    fn recent_database(
+        entry: RecentEntry,
+        machine: &MachineSettings,
+        now: jiff::Timestamp,
+        reach: &Reach,
+    ) -> RecentDatabase {
         let unlooked = entry.may_be_page_named();
         let out_of_reach = !unlooked && reach.check(&entry.path, Need::DatabaseFolder).is_err();
         let available = !unlooked && !out_of_reach && entry.path.is_file();
@@ -83,6 +89,7 @@ pub mod ops {
             (later(&now, left)?).then_some(now)
         });
         RecentDatabase {
+            passphrase_term: entry_term(machine, &entry, now),
             available,
             unavailable_reason: out_of_reach.then_some(UnavailableReason::OutOfReach),
             path: entry.path.to_string_lossy().into_owned(),
@@ -91,7 +98,51 @@ pub mod ops {
             passphrase_saved: entry.passphrase_saved,
             backups,
             changed_since_left_at,
-            passphrase_term: None,
+        }
+    }
+
+    /// Where the passphrase saved for `entry`'s database stands (044 FR-009);
+    /// `None` when its card says nothing is saved.
+    fn entry_term(
+        machine: &MachineSettings,
+        entry: &RecentEntry,
+        now: jiff::Timestamp,
+    ) -> Option<PassphraseTerm> {
+        let id = entry.database_id.as_deref().filter(|_| entry.passphrase_saved)?;
+        machine.passphrase_term(id, now)
+    }
+
+    /// The first line of a dialog that asks because a saved passphrase's period
+    /// has run out (044 FR-008); `None` when it hasn't.
+    pub(crate) fn run_out_reason(term: Option<PassphraseTerm>) -> Option<String> {
+        let period = period_words(term.filter(|term| term.run_out)?.days);
+        Some(format!("This computer asks for a saved passphrase again after {period}."))
+    }
+
+    /// One of `PASSPHRASE_PERIOD_DAYS` as the settings name it.
+    fn period_words(days: u32) -> &'static str {
+        match days {
+            1 => "1 day",
+            3 => "3 days",
+            7 => "1 week",
+            14 => "2 weeks",
+            _ => "1 month",
+        }
+    }
+
+    /// [`REMEMBER_FACTS`], promising no more than the chosen period allows
+    /// (044 FR-014).
+    fn remember_facts(machine: &MachineSettings) -> String {
+        match machine.passphrase_period_days() {
+            None => REMEMBER_FACTS.to_owned(),
+            Some(days) => REMEMBER_FACTS.replace(
+                "Locking will no longer need the passphrase on this computer",
+                &format!(
+                    "For {} after it is typed, locking will not need the passphrase on this \
+                     computer",
+                    period_words(days)
+                ),
+            ),
         }
     }
 
@@ -138,8 +189,12 @@ pub mod ops {
         home: Option<PathBuf>,
         reach: &Reach,
     ) -> ChooserState {
-        let recent: Vec<RecentDatabase> =
-            machine.recent().into_iter().map(|entry| recent_database(entry, reach)).collect();
+        let now = session.clock().now().timestamp();
+        let recent: Vec<RecentDatabase> = machine
+            .recent()
+            .into_iter()
+            .map(|entry| recent_database(entry, machine, now, reach))
+            .collect();
         let last_closed = session.last_closed().map(|path| path.to_string_lossy().into_owned());
         let selected_path = last_closed
             .filter(|closed| recent.iter().any(|entry| &entry.path == closed))
@@ -273,14 +328,21 @@ pub mod ops {
         let (passphrase, saved) = match unlock {
             Unlock::Typed { passphrase, .. } => (passphrase, false),
             Unlock::Saved => {
-                loaded = machine
-                    .recent_entry(path)
-                    .filter(|entry| !entry.located)
-                    .and_then(|entry| entry.database_id)
-                    .and_then(|id| machine.keyring().load(&id));
+                let now = session.clock().now().timestamp();
+                let entry = machine.recent_entry(path).filter(|entry| !entry.located);
+                loaded = entry
+                    .as_ref()
+                    .and_then(|entry| entry.database_id.as_deref())
+                    .and_then(|id| machine.saved_passphrase(id, now));
                 match &loaded {
                     Some(passphrase) => (passphrase, true),
-                    None => return Err(CommandError::passphrase_incorrect(Some(true), None)),
+                    None => {
+                        // One whose period ran out wasn't tried, so it didn't
+                        // fail (044 FR-003).
+                        let term = entry.and_then(|entry| entry_term(machine, &entry, now));
+                        let failed = !term.is_some_and(|term| term.run_out);
+                        return Err(CommandError::passphrase_incorrect(Some(failed), None));
+                    }
                 }
             }
         };
@@ -356,6 +418,13 @@ pub mod ops {
         format!("\u{201C}{}\u{201D}", display_name(&crate::session::database_name(path)))
     }
 
+    /// Why the database at `path` is asked for though its passphrase is saved:
+    /// its period ran out.
+    fn run_out_of(session: &Session, machine: &MachineSettings, path: &str) -> Option<String> {
+        let entry = machine.recent_entry(Path::new(path))?;
+        run_out_reason(entry_term(machine, &entry, session.clock().now().timestamp()))
+    }
+
     /// Opens the database at `path` with a passphrase typed in the native
     /// dialog (amended 2026-11-04 to 003 FR-005, FR-007 and 003
     /// contracts/ui-databases.md §1). The dialog stays up, busy, while each passphrase
@@ -376,9 +445,13 @@ pub mod ops {
         take_over: bool,
     ) -> Result<DatabaseStatus, CommandError> {
         let quoted = quoted_name(Path::new(path));
+        let why = run_out_of(session, machine, path)
+            .map(|reason| format!("{reason}\n\n"))
+            .unwrap_or_default();
         let (remembering, and_remember) = if remember {
+            let facts = remember_facts(machine);
             (
-                format!("\n\nThe passphrase will be remembered on this computer. {REMEMBER_FACTS}"),
+                format!("\n\nThe passphrase will be remembered on this computer. {facts}"),
                 " and remember",
             )
         } else {
@@ -409,7 +482,7 @@ pub mod ops {
             Request {
                 shape: Shape::Enter,
                 title: format!("Open {quoted}"),
-                message: format!("Enter the passphrase for {quoted}.{remembering}"),
+                message: format!("{why}Enter the passphrase for {quoted}.{remembering}"),
                 primary: format!("Open{and_remember}"),
                 busy: "Opening\u{2026}".to_owned(),
             }
@@ -446,7 +519,8 @@ pub mod ops {
     /// confirmation is typing it in the native dialog (003 FR-032): the page
     /// can't skip that by sending `use_saved` along with `take_over`. Nor for
     /// an entry re-located since it last opened: the native dialog asks once,
-    /// and the open that follows lets the saved passphrase open it again.
+    /// and the open that follows lets the saved passphrase open it again. Nor
+    /// once its period has run out (044 FR-003): the dialog says so.
     pub fn open_database_requested(
         session: &Session,
         machine: &MachineSettings,
@@ -458,7 +532,9 @@ pub mod ops {
     ) -> Result<DatabaseStatus, CommandError> {
         let picked = picked_unlisted_path(session, machine, path)?;
         let located = machine.recent_entry(Path::new(path)).is_some_and(|entry| entry.located);
-        let result = if use_saved && !take_over && !located {
+        let use_saved =
+            use_saved && !take_over && !located && run_out_of(session, machine, path).is_none();
+        let result = if use_saved {
             open_database(session, machine, path, Unlock::Saved, false, session.reach())
         } else {
             open_database_typed(session, machine, dialog, path, remember, take_over)
@@ -597,7 +673,7 @@ pub mod ops {
         let request = Request {
             shape: Shape::Enter,
             title: "Remember this database's passphrase?".to_owned(),
-            message: format!("{REMEMBER_FACTS}\n\nEnter the passphrase to remember it."),
+            message: format!("{}\n\nEnter the passphrase to remember it.", remember_facts(machine)),
             primary: "Remember passphrase".to_owned(),
             busy: "Checking the passphrase\u{2026}".to_owned(),
         };
@@ -879,9 +955,10 @@ pub mod ops {
         let new_path = Path::new(new_path);
         session.take_pick_at(SessionId::NONE, PickKind::DatabaseFile, new_path)?;
         let new_path = reach.check(new_path, Need::DatabaseFolder)?;
+        let now = session.clock().now().timestamp();
         machine
             .locate_recent(Path::new(path), &new_path)
-            .map(|entry| recent_database(entry, reach))
+            .map(|entry| recent_database(entry, machine, now, reach))
             .ok_or_else(|| CommandError::not_found("That database isn't in the recent list."))
     }
 
@@ -891,12 +968,14 @@ pub mod ops {
         machine: &MachineSettings,
     ) -> Result<DatabaseStatus, CommandError> {
         // The frontend asks which session is open: whatever is.
-        session.inspect(session.current_id(), |open| status(open, machine, session.reach()))
+        let now = session.clock().now().timestamp();
+        session.inspect(session.current_id(), |open| status(open, machine, now, session.reach()))
     }
 
     pub(crate) fn status(
         open: &OpenDatabase,
         machine: &MachineSettings,
+        now: jiff::Timestamp,
         reach: &Reach,
     ) -> Result<DatabaseStatus, CommandError> {
         let note_dismissed: bool = open
@@ -916,8 +995,10 @@ pub mod ops {
             settings: collection_settings(machine, open, reach)?,
             pending_changes: pending::summary(&open.conn)?,
             notes: DatabaseNotes { disk_encryption: !note_dismissed, ..open.notes.clone() },
-            passphrase_period_days: None,
-            passphrase_term: None,
+            passphrase_period_days: machine.passphrase_period_days(),
+            passphrase_term: machine
+                .recent_entry(&open.path)
+                .and_then(|entry| entry_term(machine, &entry, now)),
         })
     }
 
@@ -1335,11 +1416,18 @@ pub mod ops {
     /// Saves this computer's passphrase period (044 FR-002), `None` for Never.
     pub fn update_passphrase_period(
         session: &Session,
-        _id: SessionId,
+        id: SessionId,
         machine: &MachineSettings,
-        _days: Option<u32>,
+        days: Option<u32>,
     ) -> Result<DatabaseStatus, CommandError> {
-        database_status(session, machine)
+        validate_passphrase_period(days)?;
+        let now = session.clock().now().timestamp();
+        // Refused with `DATABASE_CLOSED` for a session that isn't the open one,
+        // before anything is stored.
+        session.inspect(id, |open| {
+            machine.set_passphrase_period(days);
+            status(open, machine, now, session.reach())
+        })
     }
 
     /// Saves the review periods (023 FR-013), a change to the collection

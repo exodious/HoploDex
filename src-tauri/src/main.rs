@@ -791,6 +791,7 @@ fn main() {
             hoplodex_lib::commands::databases::update_backup_settings,
             hoplodex_lib::commands::databases::skip_backup,
             hoplodex_lib::commands::databases::update_lock_settings,
+            hoplodex_lib::commands::databases::update_passphrase_period,
             hoplodex_lib::commands::databases::update_review_settings,
             hoplodex_lib::commands::databases::update_photo_settings,
             hoplodex_lib::commands::databases::lock_database,
