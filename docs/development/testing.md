@@ -192,8 +192,10 @@ The desktop's linked copies are timed at full size against 042 SC-007 (each
 figure at most 1 s) by three release-only tests: two in
 `linked_copies_budget_test.rs` (the status read, settling conflicts, the changes
 folder check, and the longest a page request waits during an exchange) and one in
-the core (the "What changed" summary). Each collection has 10,000 firearms,
-10,000 accessories, about 2 GB of photos and 100 MB of documents. The two copies
+the core (the "What changed" summary). Each collection has 10,000 firearms and
+10,000 accessories; those of the two tests in `linked_copies_budget_test.rs` also
+have about 2 GB of photos and 100 MB of documents, while the summary test's has
+none, because naming a record reads none. The two copies
 take about 4.4 GB of disk and about 2 minutes to build for each of the two
 integration tests. **Run them before a pull request that changes how linked
 copies exchange, settle or build the summary**, on an otherwise idle machine:
