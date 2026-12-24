@@ -90,6 +90,8 @@ This is the owner's "be on the watch for issues that come up during locking". Re
 | **A lock during a comparison being built** | reads run under the mutex like any read | The comparison is a read of the source, under the mutex with the session; a lock waits for it (it is bounded by §8) and the result goes nowhere because the session id it carries is gone; the page ignores it by id. |
 | **Unlock** | opens a new `SessionId` | There is never a resume: nothing of a restore is persisted, not even in `pending_changes` (the dialog holds no draft, so `Draft` staging is not used). |
 
+_Amended 2026-12-23: a lock or a sleep interrupts an older copy's check and upgrade while it is being opened, and the stopped copy is securely deleted on a tracked thread, not as the open unwinds (#455; [commands and session](../../docs/architecture/commands-and-session.md))._
+
 **Idle clock.** An open comparison is not activity by itself; the user's clicks and key presses reach `note_activity` as everywhere. An open or an apply is a registered operation, which pauses the idle clock (003 research.md §15), so a long open is not cut by idle time but is by a manual or screen lock.
 
 **Tests.** `restore_lock_test.rs` makes the whole table a test: for each row, set up two sources (one with a temporary copy), start the event, and assert no source remains (`restore_sources` empty, the cache folder empty, no connection to the backup, the backup file unchanged); for the apply, interrupt at each attachment and assert the collection equals its state before. Real-app: a manual lock with two backups open in `locking.e2e.ts`.

@@ -698,7 +698,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     called from `screen_locked`, `will_sleep`, `finish_on_wake` and `will_shut_down`,
     and taken out first in `close_normal`;
     a backup still being opened, which copies and upgrades an older one first,
-    is stopped by the same events through `Session::stop_restore_source_open` and ends before the close goes on;
+    is stopped by the same events through `Session::stop_restore_source_open` and ends before the close goes on, its copy then overwritten on a tracked thread;
     `src-tauri/tests/restore_lock_test.rs`, `restore_upgrade_test.rs`)?
     Does an apply that is stopped part way roll back whole?
     Is the same true of a source opened for an import from another database (032), which is one of the same sources,
