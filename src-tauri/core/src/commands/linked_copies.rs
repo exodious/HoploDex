@@ -2200,3 +2200,6 @@ mod tests {
         assert!(step(&conn, &folder, &|| false, String::new(), &|| true).is_err());
     }
 }
+
+#[cfg(test)]
+mod summary_budget_test;
