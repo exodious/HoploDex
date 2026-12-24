@@ -238,13 +238,13 @@ fn page_requests(desk: &Desk, id: hoplodex_lib::session::SessionId) -> [Duration
             let list = session
                 .read(id, |conn| firearms::list_firearms(conn, &Default::default()))
                 .unwrap();
-            assert_eq!(list.firearms.len(), RECORDS);
+            assert_eq!(list.groups.iter().map(|g| g.firearms.len()).sum::<usize>(), RECORDS);
         }),
         timed(&|| {
             let list = session
                 .read(id, |conn| accessories::list_accessories(conn, &Default::default()))
                 .unwrap();
-            assert_eq!(list.accessories.len(), RECORDS);
+            assert_eq!(list.groups.iter().map(|g| g.accessories.len()).sum::<usize>(), RECORDS);
         }),
         timed(&|| {
             session.read(id, |conn| firearms::get_firearm_detail(conn, 1)).unwrap();
