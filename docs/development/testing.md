@@ -205,6 +205,9 @@ CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.to
   -p hoplodex-core --release --lib the_summary_of_1000 -- --ignored --nocapture
 ```
 
+Settling conflicts and the page wait currently miss the 1 s limit, as recorded
+under 042 SC-007, so those two failures are expected.
+
 The import has a release-only test of its own, `import_largest_test.rs`
 (008 research.md §9, SC-003). It writes the largest
 export the app can make, 10,000 firearms, 10,000 accessories and 100
