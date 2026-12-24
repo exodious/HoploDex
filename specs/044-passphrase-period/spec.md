@@ -142,7 +142,7 @@ The collector can see when the passphrase will next be needed, while the databas
 - **FR-001**: HoploDex MUST offer to stop using a saved passphrase after 1 day, 3 days, 1 week, 2 weeks or 1 month (30 days), or Never. The default MUST be Never.
 - **FR-002**: The period MUST be one setting for this computer, for every database, chosen in Database settings under Locking and saved as it is chosen.
 - **FR-003**: Once a saved passphrase's period has run out, HoploDex MUST NOT read or use it for anything (opening, unlocking after a lock, opening to import or restore records) and MUST NOT remove it from the keyring.
-- **FR-004**: A database's start date MUST be the later of: when the option was last turned on from Never; and when this computer last saved that database's passphrase in the keyring, which only follows the passphrase being typed into HoploDex's passphrase dialog and accepted (creating, opening, taking over, changing the passphrase, "Remember", restoring from a backup). Using a saved passphrase, opening a database to import or restore records from it, and anything the page sends MUST NOT move it.
+- **FR-004**: A database's start date MUST be when this computer last saved its passphrase in the keyring while the option was on, or, where it has not since the option was turned on from Never, when the option was turned on. Saving only follows the passphrase being typed into HoploDex's passphrase dialog and accepted (creating, opening, taking over, changing the passphrase, "Remember", restoring from a backup). Using a saved passphrase, opening a database to import or restore records from it, and anything the page sends MUST NOT move it.
 - **FR-005**: A saved passphrase MUST count as run out when the period has passed since the start date, or the start date is more than one day later than the computer's clock.
 - **FR-006**: The period, when it was turned on, and each database's date MUST be kept in this computer's settings file, and MUST NOT be stored in a database, a backup, an export or the keyring. Turning the option off MUST drop the dates.
 - **FR-007**: A period running out MUST NOT close, lock or interrupt an open database.
@@ -150,7 +150,7 @@ The collector can see when the passphrase will next be needed, while the databas
 - **FR-009**: While a period runs for a saved passphrase, the date and time it runs out MUST be shown on its database card and in Database settings.
 - **FR-010**: With Never, opening MUST behave as it does today.
 - **FR-011**: Typing the right passphrase after the period has run out MUST start a new full period. The option MUST stay on and the passphrase MUST stay saved, and the collector MUST NOT have to tick, save or turn on anything again.
-- **FR-012**: A passphrase whose period has run out is still saved, so its database card MUST NOT show the "Remember on this computer" box.
+- **FR-012**: A passphrase whose period has run out is still saved, so its database card MUST NOT show the "Remember on this computer" box, and MUST NOT say that the database opens without a passphrase, selected or not.
 - **FR-013**: A change of the period MUST apply at once in both directions, a period already run out included, with no passphrase asked.
 
 ### Wording
