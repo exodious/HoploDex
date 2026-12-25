@@ -876,8 +876,9 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World) + Sync) {
             let closing = Instant::now();
             // On a thread of its own: a sleep waits a while for the stopped
             // reading to end, and this one is held.
-            let going = scope.spawn(|| {
-                go(&world);
+            let (go, theirs) = (&go, &world);
+            let going = scope.spawn(move || {
+                go(theirs);
                 closing.elapsed()
             });
             while world.session.is_open() {
