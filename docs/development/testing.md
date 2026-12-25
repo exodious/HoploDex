@@ -35,8 +35,8 @@ one), and a test's name starts with its file's name: `firearm_lifecycle_test::`.
 test file refers to the shared helpers as `crate::support`,
 `crate::preview_support` and `crate::sheets`. The exceptions, each its own
 `[[test]]` in `Cargo.toml`, are the two release-only tests below,
-`performance_test` and `import_largest_test`; `import_reader_test`, which CI
-also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
+`performance_test` and `import_largest_test`; `import_reader_test`, which a
+release also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
 which has its own `main`; `portability_test` and `tiff_preview_test`,
 which set environment variables for a test. That is sound only while no
 other thread reads the environment, and `cargo test` runs a program's tests
