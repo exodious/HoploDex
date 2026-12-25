@@ -115,7 +115,8 @@ build: Cargo builds a test and its dependencies to unwind while the profile
 aborts, so the step compiles its own copy of them, and the binary under test is
 still the abort build. It runs after quit-cleanup, even when E2E failed
 ([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each case's time (run `npm run build`
-first: `custom-protocol` embeds `dist/`):
+first: `custom-protocol` embeds `dist/`; prefix `HOPLODEX_BUDGETS=1` to
+enforce the 5 s):
 
 ```bash
 cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml \
