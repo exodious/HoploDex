@@ -132,7 +132,10 @@ database import, linked-copies exchange, changes summary), one test at a time,
 so it takes much longer than a pull request's run. It fails if a test fails or
 a limit was only logged. When all of it passes, on Linux, it records the commit
 in the clone's git folder (`release-checks/<commit>`, never committed), and
-`tag` and `promote` refuse a commit with no record. The full-size linked-copies
+`tag` and `promote` refuse a commit with no record. Its Flatpak step needs the
+runtime and SDK that `npm run bundle:flatpak` installs, so on a computer that
+never built the Flatpak, run that first
+([the Flatpak check](docs/development/flatpak.md)). The full-size linked-copies
 budgets stay by hand ([Test](docs/development/testing.md), "Release-only
 tests"): two of their times are recorded as over budget.
 
@@ -143,7 +146,10 @@ and after `npm ci` and `npm run build`:
 ```bash
 # macOS, or Git Bash on Windows
 export HOPLODEX_BUDGETS=1
+cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf -E 'binary(release_upgrade_test) or test(/^released_migrations_test::/)' --test-threads=1
+CARGO_PROFILE_RELEASE_PANIC=unwind cargo test --manifest-path src-tauri/Cargo.toml --release --features upgrade-test-steps --test performance_test -- --ignored --nocapture --test-threads=1
 cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast --test-threads=1
+CARGO_PROFILE_RELEASE_PANIC=unwind cargo nextest run --manifest-path src-tauri/Cargo.toml --release --features upgrade-test-steps --build-jobs 2 --run-ignored only -E 'test(/^restore_budget_test::/) or test(/^import_db_budget_test::/) or test(/exchanging_stays/) or test(/the_summary_of_1000/)' --test-threads=1
 npm test -- --no-file-parallelism
 HOPLODEX_E2E_WORKERS=1 npm run test:e2e
 cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture --test-threads=1

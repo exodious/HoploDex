@@ -79,7 +79,8 @@ here; [Test](testing.md) says when to run them.
 - **E2E on macOS: on `main` and in a release, not on pull requests** (#485).
   The runner has 3 CPUs and 7 GB, which one worker fills. A failure fails the
   job, on a push to `main` too; it isn't a required check, and in a release
-  nothing is drafted without it (#369). There, a failed spec file runs once
+  nothing is drafted without it (#369). The run's summary and warnings name
+  the failed spec files. In a release, a failed spec file runs once
   more before it counts (`HOPLODEX_E2E_SPEC_RETRIES=1`, WebdriverIO's
   `specFileRetries`); if it still fails,
   [RELEASING.md](../../RELEASING.md#the-release-workflow) says what to do. A
