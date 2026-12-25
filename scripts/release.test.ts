@@ -510,6 +510,21 @@ describe("the checks step's speed limits", () => {
       /npm run test:flatpak/,
     ])
       expect(all).toMatch(wanted);
+    // The whole Rust suite: nothing after it but options that filter nothing out.
+    const options =
+      /( (--manifest-path \S+|--features \S+|--test-threads[= ]1|-j ?1|--no-fail-fast|--workspace))*/;
+    const whole = new RegExp(`cargo (nextest run|test)${options.source}\\s*['"]?\\s*$`);
+    expect(segments().filter((s) => whole.test(s))).not.toEqual([]);
+    // These are #[ignore]d: named without asking for them, none runs.
+    for (const budget of [
+      /performance_test/,
+      /restore_budget_test/,
+      /import_db_budget_test/,
+      /exchanging_stays/,
+      /the_summary_of_1000/,
+    ])
+      for (const s of segments().filter((s) => budget.test(s)))
+        expect(s).toMatch(/--(run-)?ignored\b/);
   });
 });
 
@@ -529,13 +544,18 @@ describe.runIf(process.platform === "linux")(
       };
       stub("podman", "exit 0");
       stub("npm", `[ "$FAIL" != npm ]`);
-      stub("cargo", `[ -z "$LOGGED" ] || echo "a limit" >> "$LOGGED"\n[ "$FAIL" != cargo ]`);
+      stub("cargo", `[ -z "$LOGGED" ] || echo "a limit" >> "\${HOPLODEX_BUDGETS_LOG:-$LOGGED}"\n[ "$FAIL" != cargo ]`);
       writeAll(repo.dir, {
         "scripts/dev-container.sh": `#!/usr/bin/env bash\n[ "$1" != --flatpak ] || shift\nexec "$@"\n`,
       });
       fs.chmodSync(path.join(repo.dir, "scripts/dev-container.sh"), 0o755);
       const head = repo.commit({ ...carrying("0.1.0"), ...recorded("0.1.0") });
-      repo.env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAIL: "", LOGGED: "" };
+      repo.env = {
+        PATH: `${bin}${path.delimiter}${process.env.PATH}`,
+        FAIL: "",
+        LOGGED: "",
+        HOPLODEX_BUDGETS_LOG: "",
+      };
       const record = path.join(repo.dir, ".git/release-checks", head);
       return { repo, head, record };
     }
@@ -562,14 +582,59 @@ describe.runIf(process.platform === "linux")(
       expect(fs.existsSync(record)).toBe(false);
     });
 
+    /** `tag` (no candidate published) or `promote` (a good one, on `head`), of
+     * a final, with gh stood in for. Not a dry run, which asks for no record. */
+    function asked(repo: ReturnType<typeof world>["repo"], step: string, head: string) {
+      const rc = { tag: "v0.1.0-rc.1", draft: false, prerelease: true, immutable: true };
+      const gh = fakeGh(
+        step === "tag"
+          ? { releases: "" }
+          : {
+              releases: JSON.stringify(rc),
+              "commit-v0.1.0-rc.1": head,
+              ...candidateAnswers(goodCandidate("v0.1.0-rc.1", head)),
+            },
+      );
+      const stubs = repo.env.PATH;
+      repo.env.FAKE_GH = gh.env.FAKE_GH;
+      repo.env.PATH = `${gh.env.PATH.split(path.delimiter)[0]}${path.delimiter}${stubs}`;
+      const r = repo.release(step, "0.1.0", "--commit", head);
+      repo.env.PATH = stubs;
+      return r;
+    }
+
     it("is required by tag and by promote", () => {
       const { repo, head } = world();
       for (const step of ["tag", "promote"]) {
-        const r = repo.release(step, "0.1.0", "--commit", head);
+        const r = asked(repo, step, head);
+        expect(r.status, step).not.toBe(0);
+        expect(r.stderr, step).toContain("release.mjs checks");
+        expect(r.stdout, step).not.toContain("==");
+      }
+      expect(repo.git(["tag", "-l"])).toBe("");
+    });
+
+    it("counts for the commit it was made on, not for a newer one", () => {
+      const { repo, head, record } = world();
+      expect(repo.release("checks", "0.1.0", "--commit", head).status).toBe(0);
+      expect(fs.existsSync(record)).toBe(true);
+      const newer = repo.commit({ "later.txt": "later" }, head);
+      for (const step of ["tag", "promote"]) {
+        const r = asked(repo, step, newer);
         expect(r.status, step).not.toBe(0);
         expect(r.stderr, step).toContain("release.mjs checks");
       }
       expect(repo.git(["tag", "-l"])).toBe("");
+    });
+
+    it("sees a note in its default place, whatever HOPLODEX_BUDGETS_LOG it inherits", () => {
+      const { repo, head, record } = world();
+      repo.env.LOGGED = path.join(repo.dir, "budgets-not-enforced.log");
+      repo.env.HOPLODEX_BUDGETS_LOG = path.join(tempDir(), "elsewhere.log");
+      const r = repo.release("checks", "0.1.0", "--commit", head);
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("not enforced");
+      expect(fs.existsSync(record)).toBe(false);
     });
   },
 );
@@ -600,18 +665,26 @@ describe("the checks step's tests", () => {
     const named = (pattern: RegExp) => [...commands.matchAll(pattern)].map((m) => m[1]);
 
     const asTargets = [...named(/--test (\w+)/g), ...named(/binary\((\w+)\)/g)];
-    for (const t of ["performance_test", "release_upgrade_test", "import_reader_test"])
-      expect(asTargets).toContain(t);
+    expect([...new Set(asTargets)].sort()).toEqual([
+      "import_reader_test",
+      "performance_test",
+      "release_upgrade_test",
+    ]);
     for (const t of asTargets) expect(targets).toContain(t);
 
     // A file compiled into `integration`: its tests' names start with its name
     // (docs/development/testing.md), and it is no target of its own.
-    expect(named(/test\(\/\^(\w+)::\/\)/g)).toEqual(["released_migrations_test"]);
+    const modules = [...new Set(named(/test\(\/\^(\w+)::\/\)/g))].sort();
+    expect(modules).toEqual([
+      "import_db_budget_test",
+      "released_migrations_test",
+      "restore_budget_test",
+    ]);
     expect(targets).toContain("integration");
-    expect(targets).not.toContain("released_migrations_test");
-    expect(fs.existsSync(path.join(ROOT, "src-tauri/tests/released_migrations_test.rs"))).toBe(
-      true,
-    );
+    for (const m of modules) {
+      expect(targets).not.toContain(m);
+      expect(fs.existsSync(path.join(ROOT, `src-tauri/tests/${m}.rs`))).toBe(true);
+    }
   });
 });
 

@@ -273,6 +273,7 @@ fn a_zip_declaring_gigabytes_is_classified_from_its_directory() {
         let result = classify(&bomb.name, &bomb.bytes);
         let took = started.elapsed();
         assert!(result.is_ok(), "{result:?}");
+        assert!(took < Duration::from_secs(30), "{}: {took:?}", bomb.name);
         took
     });
 }

@@ -241,32 +241,31 @@ fn each_crafted_tiff_fails_cleanly_and_the_session_stays_usable() {
 
     for crafted in hostile::hostile_tiffs() {
         let id = world.add(&crafted.name, &crafted.bytes);
-        // Each try opens the document again.
-        support::assert_budget(&crafted.name, Duration::from_secs(40), || {
-            let started = Instant::now();
-            match world.open(id) {
-                Err(e) => assert!(
-                    ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
-                    "{}: {}",
-                    crafted.name,
-                    e.code
-                ),
-                Ok(info) => {
-                    let preview_id = Fixture::id_of(&info);
-                    for page in 0..pages_of(&info).len().min(3) as u32 {
-                        if let Err(code) = render(&world, preview_id, page, 64) {
-                            assert!(
-                                ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
-                                "{} page {page}: {code}",
-                                crafted.name
-                            );
-                        }
+        // A hang limit, not a speed one: enforced with or without the switch.
+        let started = Instant::now();
+        match world.open(id) {
+            Err(e) => assert!(
+                ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
+                "{}: {}",
+                crafted.name,
+                e.code
+            ),
+            Ok(info) => {
+                let preview_id = Fixture::id_of(&info);
+                for page in 0..pages_of(&info).len().min(3) as u32 {
+                    if let Err(code) = render(&world, preview_id, page, 64) {
+                        assert!(
+                            ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
+                            "{} page {page}: {code}",
+                            crafted.name
+                        );
                     }
-                    world.close(preview_id);
                 }
+                world.close(preview_id);
             }
-            started.elapsed()
-        });
+        }
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(40), "{}: {took:?}", crafted.name);
         assert_eq!(world.helper_pid(), None, "{}", crafted.name);
         assert!(
             world.session.read(world.session.current_id(), |_| Ok(())).is_ok(),

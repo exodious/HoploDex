@@ -325,7 +325,9 @@ describe("macOS runs on main, not on pull requests (#485)", () => {
       const step = ci()[id].steps.find(
         (s) => s.run?.includes("--profile e2e") && s.run.includes("--test import_reader_test"),
       );
-      expect(step?.if, id).toContain("inputs.release");
+      expect(step?.if, id).toBe(
+        "${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}",
+      );
     }
   });
 });
@@ -368,6 +370,60 @@ describe("a failed download is retried (#485)", () => {
 
     it("runs a failing check once, and fails", () => {
       expect(check(0, 1)).toEqual({ status: 1, calls: ["pull", "run"] });
+    });
+  });
+
+  // The script as it runs in the container, with everything it calls stood in for.
+  describeLinux("the packages fetched inside the install check's containers", () => {
+    const inside = (kind: "deb" | "rpm", downloadFails: number, installStatus = 0) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-inside-"));
+      const stub = (name: string, body: string) =>
+        fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+      const manager = `
+        args=" $* "; what=package; [[ $args != *binutils* ]] || what=binutils
+        if [[ $args == *" --download-only "* || $args == *" --downloadonly "* ]]; then
+          echo "download $what" >> "${dir}/calls"
+          [ "$(grep -cx "download $what" "${dir}/calls")" -gt ${downloadFails} ]
+        elif [[ $args == *" install "* ]]; then
+          echo "install $what" >> "${dir}/calls"
+          exit ${installStatus}
+        fi`;
+      stub("apt-get", manager);
+      stub("dnf", manager);
+      stub("sleep", "true");
+      stub("ldd", "echo 'libc.so.6 => /usr/lib/libc.so.6'");
+      stub("xdg-open", "true");
+      stub("readelf", "echo ' 0x1 (NEEDED) Shared library: [libc.so.6]'");
+      stub("rpm", "echo 'libc.so.6()(64bit)'");
+      stub("dpkg-deb", "echo libc6");
+      stub("dpkg", "echo 'libc6:amd64: /usr/lib/libc.so.6'");
+      const r = spawnSync(
+        "sh",
+        ["scripts/check-linux-install.sh", "--inside", `/check/hoplodex.${kind}`],
+        { cwd: ROOT, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } },
+      );
+      const calls = fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
+      fs.rmSync(dir, { recursive: true });
+      return { status: r.status, calls };
+    };
+
+    it.each(["deb", "rpm"] as const)("downloads again after a failure (%s)", (kind) => {
+      const fetched = (what: string) => [
+        `download ${what}`,
+        `download ${what}`,
+        `download ${what}`,
+        `install ${what}`,
+      ];
+      expect(inside(kind, 2)).toEqual({
+        status: 0,
+        calls: [...fetched("package"), ...fetched("binutils")],
+      });
+    });
+
+    it.each(["deb", "rpm"] as const)("installs once, and fails with it (%s)", (kind) => {
+      const r = inside(kind, 0, 1);
+      expect(r.status).not.toBe(0);
+      expect(r.calls).toEqual(["download package", "install package"]);
     });
   });
 });

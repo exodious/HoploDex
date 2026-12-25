@@ -97,6 +97,18 @@ describe("expectWithinBudget", () => {
     }
   });
 
+  it("notes in budgets-not-enforced.log at the repository root by default", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Nothing is written: the release run's own note is left alone.
+    const append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+    vi.stubEnv("HOPLODEX_BUDGETS", "");
+    vi.stubEnv("HOPLODEX_BUDGETS_LOG", "");
+    await tries([150]);
+    expect(append.mock.calls.map(([file]) => file)).toEqual([
+      path.resolve(import.meta.dirname, "../..", "budgets-not-enforced.log"),
+    ]);
+  });
+
   it("notes nothing as not enforced with the switch", async () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "budgets-"));

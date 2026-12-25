@@ -108,6 +108,31 @@ fn without_the_switch_an_overrun_is_measured_once_noted_and_passes() {
     assert!(noted.contains("a stand-in over its limit"), "{noted:?}");
 }
 
+/// The default place, where the release run looks. What was there is put back.
+#[test]
+fn the_note_goes_to_the_repository_root_by_default() {
+    let log = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .join("budgets-not-enforced.log");
+    let before = std::fs::read(&log).ok();
+    let status = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "budget_test::a_stand_in_over_its_budget"])
+        .env(STUB, "1")
+        .env_remove("HOPLODEX_BUDGETS")
+        .env_remove("HOPLODEX_BUDGETS_LOG")
+        .env_remove("GITHUB_STEP_SUMMARY")
+        .status()
+        .unwrap();
+    let noted = std::fs::read_to_string(&log).unwrap_or_default();
+    match before {
+        Some(bytes) => std::fs::write(&log, bytes).unwrap(),
+        None => drop(std::fs::remove_file(&log)),
+    }
+    assert!(status.success());
+    assert!(noted.contains("a stand-in over its limit"), "{noted:?}");
+}
+
 #[test]
 fn with_the_switch_an_overrun_in_all_three_tries_fails() {
     let (passed, measured, noted) = over_budget_with(Some("1"));
