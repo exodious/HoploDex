@@ -221,9 +221,10 @@ request like any other; then start again from the new commit.
    - run `release_upgrade_test.rs` and `released_migrations_test.rs`.
 
    `release.mjs records 0.1.0-rc.1` writes the lines into the working tree, with
-   the app's version (`0.1.0`); commit them, run the tests with
-   `release.mjs checks <version> --commit HEAD`, and merge them through a pull
-   request. From that merge on the layout is frozen: a later release
+   the app's version (`0.1.0`); commit them and merge them through a pull
+   request, whose CI runs those two tests. Leave `release.mjs checks` until
+   after the merge: its pass counts only for the commit it ran on, which must be
+   the one you tag. From that merge on the layout is frozen: a later release
    candidate's change to it is a new step, whose line `release.mjs records
    0.1.0-rc.2` adds the same way before that candidate. The workflow refuses
    any tag, a release candidate's included, whose commit has no `released.txt`
