@@ -917,7 +917,7 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
     expect(opened).toBeGreaterThanOrEqual(0);
     // 010 SC-004. Measured once, not best of three (docs/development/ci.md):
     // the first open loads the notices, and a second would find them loaded.
-    expect(opened).toBeLessThan(1000);
+    await expectWithinBudget("010 SC-004: About's list shown", 1000, () => opened);
     console.log(`010 SC-004: About's list shown ${opened.toFixed(0)} ms after the click`);
     await waitForAbout();
     await expect($('[role="dialog"] .hd-dialog__title')).toHaveText("About HoploDex");
@@ -1062,8 +1062,6 @@ describe("010 US1 - Anyone Running HoploDex Can See Its License and What It Is B
         expect(frames).toBeGreaterThan(1);
         return scrolled.longest;
       },
-      // Not checked in CI: a GitHub runner is over 100 ms in about one first try in five.
-      { skipInCi: true },
     );
     console.log(`010 SC-004: longest of ${frames} scroll frames ${longest.toFixed(0)} ms`);
   });

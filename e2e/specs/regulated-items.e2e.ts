@@ -8,6 +8,7 @@ import {
   settle,
 } from "../support/ui";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
+import { expectWithinBudget } from "../support/budgets";
 
 /**
  * End-to-end coverage of 005 SC-001, US2-1, US2-2 and US2-5: a Suppressor is
@@ -158,7 +159,8 @@ describe("005 US2 - Record an Item's Registration (was us11-regulated-items)", (
     // Enter in the last field saves.
     await realKey("Return");
     await $("#record-name").waitForExist({ timeout: 8000 });
-    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    const took = Date.now() - started;
+    await expectWithinBudget("005 SC-001: the task", TASK_LIMIT_MS, () => took);
 
     // Reopened: the registration is on the record, and the fields a suppressor
     // omits were never offered.

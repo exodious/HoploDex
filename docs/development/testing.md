@@ -35,8 +35,8 @@ one), and a test's name starts with its file's name: `firearm_lifecycle_test::`.
 test file refers to the shared helpers as `crate::support`,
 `crate::preview_support` and `crate::sheets`. The exceptions, each its own
 `[[test]]` in `Cargo.toml`, are the two release-only tests below,
-`performance_test` and `import_largest_test`; `import_reader_test`, which CI
-also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
+`performance_test` and `import_largest_test`; `import_reader_test`, which a
+release also builds on the `e2e` profile, alone (below); `macos_screen_lock_test`,
 which has its own `main`; `portability_test` and `tiff_preview_test`,
 which set environment variables for a test. That is sound only while no
 other thread reads the environment, and `cargo test` runs a program's tests
@@ -104,20 +104,19 @@ count fails. A new loop over the work such a test guards counts its steps too.
 **The import's refusal budgets** (008 SC-002: a hostile file is refused within
 5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
 too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
-bomb and the sixteen-sheet workbook) twelve times as long, so there only a
-refusal that hangs fails them. Each E2E job in CI (Linux, Windows, macOS)
-checks every case against the 5 s as written by running the file on the `e2e`
-profile with the E2E build's features: release's opt-level, without fat LTO
-and with more codegen units, and no debug assertions
-([The CI workflow](ci.md#the-ci-workflow)). It doesn't reuse that job's build:
-Cargo builds a test and its dependencies to unwind while the profile aborts, so
-the step compiles its own copy of them, and the binary under test is still the
-abort build. It runs after quit-cleanup, even
-when E2E failed. macOS E2E is optional on a pull request or push, so a
-failure there is recorded in the run's summary and as a warning rather than
-failing the job; a release's run counts it
+bomb and the sixteen-sheet workbook) twelve times as long. Without
+`HOPLODEX_BUDGETS=1` their times are only logged, and on pull requests nothing
+runs them optimized. In a release's run each E2E job (Linux,
+Windows, macOS) runs the file on the `e2e` profile with the E2E build's
+features (release's opt-level, without fat LTO and with more codegen units, and
+no debug assertions), and `release.mjs checks` runs it the same way with the
+5 s enforced ([Timing budgets](ci.md)). The CI step doesn't reuse its job's
+build: Cargo builds a test and its dependencies to unwind while the profile
+aborts, so the step compiles its own copy of them, and the binary under test is
+still the abort build. It runs after quit-cleanup, even when E2E failed
 ([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each case's time (run `npm run build`
-first: `custom-protocol` embeds `dist/`):
+first: `custom-protocol` embeds `dist/`; prefix `HOPLODEX_BUDGETS=1` to
+enforce the 5 s):
 
 ```bash
 cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml \
@@ -186,7 +185,9 @@ import_db_budget_test:: -- --ignored --nocapture --test-threads=1`.
 Linked copies' budget test (041, `linked_copies_test.rs`) is in the
 `integration` program too. **Run it before a pull request that touches
 `services/link/`**, with the same `panic=unwind` and `upgrade-test-steps` as
-above and `--test integration exchanging_stays -- --ignored --nocapture`.
+above and `--test integration exchanging_stays -- --ignored --nocapture`, and
+set `HOPLODEX_BUDGETS=1`, without which its limit is only logged
+([Timing budgets](ci.md)).
 
 The desktop's linked copies are timed at full size against 042 SC-007 (each
 figure at most 1 s) by three release-only tests: two in

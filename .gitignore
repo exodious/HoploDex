@@ -23,6 +23,9 @@ __pycache__/
 # vcpkg's install folder, if the pinned manifest is installed without --x-install-root
 scripts/windows/vcpkg/vcpkg_installed/
 
+# Speed limits a test run only logged (docs/development/ci.md, "Timing budgets")
+budgets-not-enforced.log
+
 # E2E
 e2e/wdio-logs/
 e2e/.wdio-tauri-driver*

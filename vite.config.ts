@@ -21,11 +21,14 @@ export default defineConfig(async () => ({
     environment: "jsdom",
     globals: true,
     setupFiles: ["./src/test/setup.ts"],
+    // A hang limit, not a speed one: a loaded runner can stretch a test
+    // several times over (#485).
+    testTimeout: 20_000,
     // #77 step 10: the suite is jsdom-bound, so wall time follows the worker
     // count. Vitest's default leaves one CPU idle (availableParallelism() - 1,
     // 3 workers on 4 CPUs); use them all, up to 4, then half the CPUs, never fewer than 4:
     // on 24 (12 cores), 24 workers were no faster than 12 and made the slowest
-    // tests three times slower, past the 5 s test time-out. Threads start
+    // tests three times slower, past the 5 s test time-out it had then. Threads start
     // faster than forks, which counts most on Windows. Each file still gets
     // its own worker (isolation stays on); no test touches process-wide state.
     pool: "threads",

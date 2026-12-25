@@ -17,8 +17,11 @@ async function tries(times: number[]): Promise<[number, boolean]> {
 }
 
 describe("expectWithinBudget", () => {
-  // No stand-in retry in a CI job's summary.
-  beforeEach(() => vi.stubEnv("GITHUB_STEP_SUMMARY", ""));
+  // Limits enforced, and no stand-in retry in a CI job's summary.
+  beforeEach(() => {
+    vi.stubEnv("GITHUB_STEP_SUMMARY", "");
+    vi.stubEnv("HOPLODEX_BUDGETS", "1");
+  });
   afterEach(() => {
     vi.unstubAllEnvs();
     vi.restoreAllMocks();
@@ -78,25 +81,44 @@ describe("expectWithinBudget", () => {
     expect(made).toBe(TRIES);
   });
 
-  it("measures once and reports, without checking, when told to skip in CI", async () => {
+  it("measures an overrun once, notes it as not enforced and passes without the switch", async () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    vi.stubEnv("CI", "true");
-    let made = 0;
-    const took = await expectWithinBudget("a stand-in", 100, () => (made += 1) * 0 + 150, {
-      skipInCi: true,
-    });
-    expect([took, made]).toEqual([150, 1]);
-    expect(warn).toHaveBeenCalledWith(
-      "Timing budget not checked in CI: a stand-in: budget 100 ms, took 150 ms",
-    );
-    // Off CI, or without the option, the budget is checked as before.
-    vi.stubEnv("CI", "");
-    await expect(
-      expectWithinBudget("a stand-in", 100, () => 150, { skipInCi: true }),
-    ).rejects.toThrow("over its 100 ms budget");
-    vi.stubEnv("CI", "true");
-    await expect(expectWithinBudget("a stand-in", 100, () => 150)).rejects.toThrow(
-      "over its 100 ms budget",
-    );
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "budgets-"));
+    const log = path.join(dir, "not-enforced.log");
+    vi.stubEnv("HOPLODEX_BUDGETS", "");
+    vi.stubEnv("HOPLODEX_BUDGETS_LOG", log);
+    try {
+      expect(await tries([150, 150, 150])).toEqual([1, true]);
+      const line = "Timing budget not enforced: a stand-in: budget 100 ms, took 150 ms";
+      expect(warn).toHaveBeenCalledWith(line);
+      expect(fs.readFileSync(log, "utf8")).toBe(`${line}\n`);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("notes in budgets-not-enforced.log at the repository root by default", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    // Nothing is written: the release run's own note is left alone.
+    const append = vi.spyOn(fs, "appendFileSync").mockImplementation(() => {});
+    vi.stubEnv("HOPLODEX_BUDGETS", "");
+    vi.stubEnv("HOPLODEX_BUDGETS_LOG", "");
+    await tries([150]);
+    expect(append.mock.calls.map(([file]) => file)).toEqual([
+      path.resolve(import.meta.dirname, "../..", "budgets-not-enforced.log"),
+    ]);
+  });
+
+  it("notes nothing as not enforced with the switch", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "budgets-"));
+    const log = path.join(dir, "not-enforced.log");
+    vi.stubEnv("HOPLODEX_BUDGETS_LOG", log);
+    try {
+      expect(await tries([150, 120, 101])).toEqual([3, false]);
+      expect(fs.existsSync(log)).toBe(false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

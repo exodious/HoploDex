@@ -17,6 +17,7 @@ import {
   backToCollectionByKeys,
 } from "../support/accessories";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
+import { expectWithinBudget } from "../support/budgets";
 
 /**
  * End-to-end coverage of 006 SC-001, US2-1, US2-3a and US2-4, as 014 US5
@@ -107,6 +108,7 @@ describe("006 US2 - Mount an Item on a Firearm (was us12-accessories-mounting)",
     await saveForm();
 
     await mountedSectionShows("SilencerCo Omega 300");
-    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    const took = Date.now() - started;
+    await expectWithinBudget("006 SC-001: the task", TASK_LIMIT_MS, () => took);
   });
 });

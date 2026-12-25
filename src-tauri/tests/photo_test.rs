@@ -1035,7 +1035,7 @@ fn a_jpeg_full_of_extended_xmp_segments_is_read_at_once() {
     let started = std::time::Instant::now();
     let _ = generate_thumbnail("xmp.jpg", &jpeg);
     let took = started.elapsed();
-    assert!(took < std::time::Duration::from_secs(10), "{took:?}");
+    assert!(took < std::time::Duration::from_secs(30), "{took:?}");
 }
 
 /// The copy zune-jpeg reads differs from the photo where the name of an

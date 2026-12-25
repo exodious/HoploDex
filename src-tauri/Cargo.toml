@@ -275,8 +275,9 @@ oo7 = { version = "0.6", default-features = false, features = ["async-std", "nat
 name = "integration"
 path = "tests/integration.rs"
 
-# CI's E2E jobs check its refusal budgets on the `e2e` profile too (008 SC-002),
-# so it is a program of its own: that build compiles no other test.
+# A release's E2E jobs and `release.mjs checks` run it on the `e2e` profile too,
+# the latter enforcing its budgets (008 SC-002), so it is a program of its own:
+# that build compiles no other test.
 [[test]]
 name = "import_reader_test"
 path = "tests/import_reader_test.rs"

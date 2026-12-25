@@ -530,8 +530,25 @@ describe("the release workflow's review check", () => {
     created_at: "2026-11-08T00:00:00Z",
     ...over,
   });
-  const reviewGh = (analyses: unknown[], highs = 0, dependabot = 0, compare = "identical") =>
+  /** CodeQL's scan of the commit's macOS Rust, as GitHub lists a real one. */
+  const macScan = (over: Record<string, unknown> = {}) => ({
+    commit_sha: sha,
+    category: "/language:rust/os:macOS",
+    ref: "refs/heads/main",
+    rules_count: 29,
+    results_count: 0,
+    error: "",
+    ...over,
+  });
+  const reviewGh = (
+    analyses: unknown[],
+    highs = 0,
+    dependabot = 0,
+    compare = "identical",
+    scans: unknown[] = [macScan()],
+  ) =>
     fakeGh([
+      [/code-scanning\/analyses\?.*tool_name=CodeQL/, () => scans],
       [/code-scanning\/analyses/, () => analyses],
       [/compare\//, () => ({ status: compare })],
       [/severity=critical&ref=refs%2Fheads%2Fmain/, () => []],
@@ -557,6 +574,19 @@ describe("the release workflow's review check", () => {
       false,
     );
     expect(reviewed(reviewGh([analysis({ category: "other" })]).gh, sha).pass).toBe(false);
+  });
+
+  it("fails without a real macOS Rust scan of that commit on main", () => {
+    const scanned = (...scans: unknown[]) =>
+      reviewed(reviewGh([analysis()], 0, 0, "identical", scans).gh, sha).pass;
+    expect(scanned(macScan())).toBe(true);
+    // Never run, or canceled: nothing is recorded.
+    expect(scanned()).toBe(false);
+    expect(scanned(macScan({ commit_sha: other }))).toBe(false);
+    expect(scanned(macScan({ ref: "refs/pull/7/merge" }))).toBe(false);
+    expect(scanned(macScan({ category: "/language:rust/os:Linux" }))).toBe(false);
+    // The empty result a pull request uploads loads no rules.
+    expect(scanned(macScan({ rules_count: 0 }))).toBe(false);
   });
 
   it("fails when a later review on the branch moved its alerts on from that commit", () => {

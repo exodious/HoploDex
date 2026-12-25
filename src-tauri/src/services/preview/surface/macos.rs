@@ -660,8 +660,8 @@ mod tests {
     use std::time::Instant;
 
     /// Well under the 250 ms the watch once polled at: a stop that waited for
-    /// such a poll would take 0 to 250 ms, so best of three still catches it
-    /// about half the time, where a bound of 200 ms would catch it under 1%.
+    /// such a poll would take 0 to 250 ms, so an enforced run (best of three)
+    /// still catches it about half the time, where 200 ms would under 1%.
     const POLL_BOUND: Duration = Duration::from_millis(50);
 
     fn names(paths: &[PathBuf]) -> Vec<String> {

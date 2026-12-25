@@ -23,6 +23,14 @@ commands:
     npm run build &&
     npm run test:e2e'
 
+test:
+  # A test step that ended its turn with the command still running failed
+  # ("background work outlived the result", #485).
+  instructions: >-
+    Run test commands in the foreground. If one needs longer than a tool call
+    allows, run it in the background and then block on a waiting call until it
+    exits. Never end your turn while a command you started is still running.
+
 pr:
   # Keep the generated Intent section out of PR bodies; the intent still guides review.
   publish_intent: false

@@ -549,9 +549,15 @@ fn close_and_lock_write_before_the_connection_closes() {
     assert_eq!(files(), before + 4, "sleep writes nothing");
     lifecycle::finish_on_wake(&a.session, &a.machine);
     a.open();
+    // The reopen's own cycle sends what sleep left, in its own time.
+    let opened = Instant::now();
+    while files() < before + 5 {
+        assert!(opened.elapsed() < Duration::from_secs(30), "the edit left by sleep was not sent");
+        std::thread::sleep(Duration::from_millis(10));
+    }
     edit(&a);
     lifecycle::will_shut_down(&a.session, &a.machine);
-    assert_eq!(files(), before + 4, "shutdown writes nothing");
+    assert_eq!(files(), before + 5, "shutdown writes nothing");
 }
 
 #[test]
@@ -565,7 +571,8 @@ fn an_unreachable_folder_never_stops_a_close() {
     lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::Quit)
         .expect("the close finishes");
 
-    assert!(started.elapsed() < Duration::from_secs(5));
+    // A hang guard, not a speed limit.
+    assert!(started.elapsed() < Duration::from_secs(30));
     assert!(
         a.events.payloads("notice").contains(&json!({
             "kind": "changesNotSent",

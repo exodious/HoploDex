@@ -1,23 +1,21 @@
 # The per-pull-request CI (#25): format, lint, the unit and integration tests,
 # E2E and the packages on Linux, Windows and macOS, and the Flatpak. It is a
 # second net: tests pass in the owner's own Linux, macOS and Windows
-# environments before a pull request opens. What runs, what is optional and
+# environments before a pull request opens. What runs, when and
 # how to reproduce a job locally are in docs/development/ci.md.
 #
 # The release workflow (release.yml, #19) calls this one on a `v*` tag with
-# `release` set: E2E runs against the shipping profile, macOS E2E counts
-# (retrying a failed spec file once), the Flatpak job runs both Flatpak
-# checks, and the package jobs keep what they built as the run's artifacts.
+# `release` set: E2E runs against the shipping profile, macOS E2E retries a
+# failed spec file once, the Flatpak job runs both Flatpak checks, the E2E jobs
+# run the optimized build's import refusal tests, and the package jobs keep
+# what they built as the run's artifacts.
 # Every other step is the same as on a pull request, so each one tests the
 # release's builds.
 #
 # The jobs run natively on pinned runner images, not in the dev container,
-# whose image would have to be built every run. The timing budgets are
-# checked here as everywhere, best of three, and a budget that needed a retry
-# is noted in the job's summary (src-tauri/tests/support/budget.rs,
-# e2e/support/budgets.ts). macOS E2E runs on every pull request without
-# failing it: the runner's 7 GB leaves the suite little room, so its failures
-# are recorded in the run's summary instead.
+# whose image would have to be built every run. Timing budgets are only logged
+# here; the run before a release enforces them (RELEASING.md). macOS E2E runs
+# on main and in a release, not on pull requests (#485).
 #
 # A pull request that changes only Markdown skips each job's steps
 # (.github/actions/scope), as audit.yml does for Markdown: by step rather
@@ -282,7 +280,7 @@ jobs:
       # abort build); after Quit cleanup and run even when E2E failed, so it
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 20
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
@@ -354,7 +352,7 @@ jobs:
       # abort build); after Quit cleanup and run even when E2E failed, so it
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 20
         env:
           TEMP: ${{ runner.temp }}
@@ -362,8 +360,9 @@ jobs:
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   macos-e2e:
-    # A gate in a release, so only a pull request's or push's run says optional (#369).
-    name: E2E (macOS${{ !inputs.release && ', optional' || '' }})
+    # On main and in a release, not on pull requests (#485).
+    name: E2E (macOS)
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -395,14 +394,11 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: npm run build
       # One worker, wdio.conf.ts's default on macOS: the 3-CPU, 7 GB runner
-      # would run out of memory with two. Optional on a pull request or push
-      # (#25): a failure or a hang (the step timeouts, well inside the job's)
-      # doesn't fail the job, and the last step records it. A release's run
-      # counts it (#369), retrying a failed spec file once first.
+      # would run out of memory with two. A release's run retries a failed
+      # spec file once first (#369). The step timeouts are well inside the job's.
       - name: E2E
         id: e2e
         if: steps.scope.outputs.run == 'true'
-        continue-on-error: ${{ !inputs.release }}
         timeout-minutes: 40
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
@@ -416,7 +412,6 @@ jobs:
       - name: Quit cleanup
         id: quit
         if: steps.scope.outputs.run == 'true'
-        continue-on-error: ${{ !inputs.release }}
         timeout-minutes: 5
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
@@ -430,8 +425,7 @@ jobs:
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
         id: refusal
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
-        continue-on-error: ${{ !inputs.release }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 10
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
       - name: Record the failures
@@ -440,7 +434,7 @@ jobs:
           E2E: ${{ steps.e2e.outcome }}
           QUIT: ${{ steps.quit.outcome }}
           REFUSAL: ${{ steps.refusal.outcome }}
-          TITLE: ${{ inputs.release && 'macOS E2E (release gate)' || 'macOS E2E (optional)' }}
+          TITLE: ${{ inputs.release && 'macOS E2E (release gate)' || 'macOS E2E (main)' }}
         shell: bash
         run: |
           specs=$(perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \

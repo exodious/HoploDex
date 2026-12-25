@@ -746,7 +746,7 @@ mod tests {
     use super::{
         CONTAINER, delete_profile, environment, packages_folder, sweep_profiles, wait_at_most, wide,
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use windows_sys::Win32::Security::{FreeSid, Isolation::CreateAppContainerProfile};
 
     /// A real profile named as a helper's of process `id`, and its folder.
@@ -778,13 +778,15 @@ mod tests {
     /// the close or lock it runs in, and still finishes.
     #[test]
     fn a_slow_delete_is_not_waited_for_past_the_limit() {
+        let (release, released) = std::sync::mpsc::channel::<()>();
         let (done, finished) = std::sync::mpsc::channel();
-        let start = Instant::now();
         wait_at_most(Duration::from_millis(50), move || {
-            std::thread::sleep(Duration::from_secs(3));
+            // Held until the call has returned; the bound ends a failing run.
+            released.recv_timeout(Duration::from_secs(30)).ok();
             done.send(()).unwrap();
         });
-        assert!(start.elapsed() < Duration::from_secs(2), "waited {:?}", start.elapsed());
+        assert!(finished.try_recv().is_err(), "the call waited for the delete");
+        drop(release);
         finished.recv_timeout(Duration::from_secs(30)).expect("the work didn't finish");
     }
 

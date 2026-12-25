@@ -130,6 +130,8 @@ struct Args {
     fixed_times: bool,
     /// Make "Main collection" the showcase collection.
     showcase: bool,
+    /// Leave out "Linked collection", which takes a while to make (`--no-linked`).
+    linked: bool,
 }
 
 fn parse_args() -> Args {
@@ -141,6 +143,7 @@ fn parse_args() -> Args {
         older: false,
         fixed_times: false,
         showcase: false,
+        linked: true,
     };
     let mut it = std::env::args().skip(1);
     while let Some(arg) = it.next() {
@@ -163,6 +166,7 @@ fn parse_args() -> Args {
             "--older" => args.older = true,
             "--fixed-times" => args.fixed_times = true,
             "--showcase" => args.showcase = true,
+            "--no-linked" => args.linked = false,
             "--print-passphrase" => {
                 println!("{PASSPHRASE}");
                 std::process::exit(0);
@@ -191,6 +195,7 @@ fn usage(problem: &str) -> ! {
          --fixed-times         stamp the backups, the last open and the documents' dates so the\n\
          \x20                     screens read the same on any day (the store shots)\n\
          --showcase            make \"Main collection\" the showcase collection (the showcase shots)\n\
+         --no-linked           leave out \"Linked collection\", which takes a while to make\n\
          --print-passphrase    print the seeded databases' passphrase and exit"
     );
     std::process::exit(if problem.is_empty() { 0 } else { 2 });
@@ -228,10 +233,18 @@ fn main() {
             &args.dir,
             args.pending_from.as_deref(),
             args.fixed_times,
+            args.linked,
             showcase_collection::seed_showcase,
         );
-    } else {
+    } else if args.linked {
         seed_sandbox(&args.dir, args.extra, args.pending_from.as_deref(), args.fixed_times);
+    } else {
+        seed_sandbox_unlinked(
+            &args.dir,
+            args.extra,
+            args.pending_from.as_deref(),
+            args.fixed_times,
+        );
     }
     let samples = write_import_samples(&args.dir.join("import-samples"));
     if args.older {
@@ -312,33 +325,48 @@ pub fn seed_sandbox(
     pending_from: Option<&str>,
     fixed_times: bool,
 ) -> SandboxPaths {
-    seed_sandbox_with(dir, pending_from, fixed_times, |main| {
-        seed(main, extra, Images::Photos);
-        seed_review_dates(main);
-    })
+    seed_sandbox_with(dir, pending_from, fixed_times, true, |main| fill_main(main, extra))
+}
+
+/// [`seed_sandbox`] without "Linked collection", for a run that doesn't open it.
+pub fn seed_sandbox_unlinked(
+    dir: &Path,
+    extra: usize,
+    pending_from: Option<&str>,
+    fixed_times: bool,
+) -> SandboxPaths {
+    seed_sandbox_with(dir, pending_from, fixed_times, false, |main| fill_main(main, extra))
+}
+
+fn fill_main(main: &Connection, extra: usize) {
+    seed(main, extra, Images::Photos);
+    seed_review_dates(main);
 }
 
 /// [`seed_sandbox`], with `seed_main` filling "Main collection" (the full
-/// collection, or `--showcase`'s).
+/// collection, or `--showcase`'s), and "Linked collection" only when `linked`.
 pub fn seed_sandbox_with(
     dir: &Path,
     pending_from: Option<&str>,
     fixed_times: bool,
+    linked: bool,
     seed_main: impl FnOnce(&Connection),
 ) -> SandboxPaths {
     let paths = SandboxPaths::new(dir);
     must(std::fs::create_dir_all(&paths.databases), "the databases folder");
     let machine = must(MachineSettings::load(&paths.config), "machine.json");
     let identity = machine.identity();
-    let (linked_id, exchange) = linked_collection::seed(&paths.linked, &identity);
-    // On the recent list with its exchange folder chosen (042 FR-002).
-    machine.touch_recent(
-        &paths.linked,
-        "Linked collection",
-        &linked_id,
-        &backup_folder(&paths.linked, "default"),
-    );
-    machine.set_exchange_folder(&paths.linked, &exchange);
+    if linked {
+        let (linked_id, exchange) = linked_collection::seed(&paths.linked, &identity);
+        // On the recent list with its exchange folder chosen (042 FR-002).
+        machine.touch_recent(
+            &paths.linked,
+            "Linked collection",
+            &linked_id,
+            &backup_folder(&paths.linked, "default"),
+        );
+        machine.set_exchange_folder(&paths.linked, &exchange);
+    }
 
     // "Shared collection": open on another computer, with changes waiting
     // and a locked edit kept as pending changes.

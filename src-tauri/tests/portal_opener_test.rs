@@ -60,11 +60,11 @@ use zbus::zvariant::{OwnedFd, OwnedObjectPath, OwnedValue, Value};
 
 /// Long enough that an answer which should arrive does, short enough that a
 /// route which ignores it fails the test rather than hanging it.
-const WAITING: Duration = Duration::from_secs(10);
+const WAITING: Duration = Duration::from_secs(120);
 /// The time-out a "no answer" test gives the route.
 const SHORT: Duration = Duration::from_millis(400);
 /// No call that gets an answer, or none to wait for, takes this long.
-const PROMPT: Duration = Duration::from_secs(5);
+const PROMPT: Duration = Duration::from_secs(60);
 
 // ------------------------------------------------------------------ the portal
 

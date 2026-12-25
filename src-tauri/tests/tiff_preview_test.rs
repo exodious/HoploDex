@@ -241,32 +241,31 @@ fn each_crafted_tiff_fails_cleanly_and_the_session_stays_usable() {
 
     for crafted in hostile::hostile_tiffs() {
         let id = world.add(&crafted.name, &crafted.bytes);
-        // Each try opens the document again.
-        support::assert_budget(&crafted.name, Duration::from_secs(40), || {
-            let started = Instant::now();
-            match world.open(id) {
-                Err(e) => assert!(
-                    ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
-                    "{}: {}",
-                    crafted.name,
-                    e.code
-                ),
-                Ok(info) => {
-                    let preview_id = Fixture::id_of(&info);
-                    for page in 0..pages_of(&info).len().min(3) as u32 {
-                        if let Err(code) = render(&world, preview_id, page, 64) {
-                            assert!(
-                                ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
-                                "{} page {page}: {code}",
-                                crafted.name
-                            );
-                        }
+        // A hang limit, not a speed one: enforced with or without the switch.
+        let started = Instant::now();
+        match world.open(id) {
+            Err(e) => assert!(
+                ["PREVIEW_DAMAGED", "PREVIEW_FAILED"].contains(&e.code.as_str()),
+                "{}: {}",
+                crafted.name,
+                e.code
+            ),
+            Ok(info) => {
+                let preview_id = Fixture::id_of(&info);
+                for page in 0..pages_of(&info).len().min(3) as u32 {
+                    if let Err(code) = render(&world, preview_id, page, 64) {
+                        assert!(
+                            ["PREVIEW_PAGE_FAILED", "PREVIEW_FAILED"].contains(&code.as_str()),
+                            "{} page {page}: {code}",
+                            crafted.name
+                        );
                     }
-                    world.close(preview_id);
                 }
+                world.close(preview_id);
             }
-            started.elapsed()
-        });
+        }
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(40), "{}: {took:?}", crafted.name);
         assert_eq!(world.helper_pid(), None, "{}", crafted.name);
         assert!(
             world.session.read(world.session.current_id(), |_| Ok(())).is_ok(),
@@ -433,6 +432,57 @@ fn closing_during_the_load_of_a_large_tiff_is_prompt_and_kills_the_helper() {
         assert!(preview_support::helper_children().is_empty());
         took
     });
+}
+
+// The load limit is far past the test's own guard, so only the close can end
+// this load (007 FR-014).
+#[cfg(unix)]
+#[test]
+fn closing_during_a_load_that_never_answers_ends_it() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _serial = serial();
+    let mut world = Fixture::new();
+    let tiff = world.add("one.tif", &document_fixture("one-page.tif"));
+    let text = world.add("note.txt", b"hello");
+    // Where the session's preview ids are, so the next open's id is known.
+    let current = Fixture::id_of(&world.open_ok(text));
+    world.close(current);
+    let stand_in = tempfile::TempDir::new().unwrap();
+    let exe = stand_in.path().join("helper");
+    std::fs::write(&exe, "#!/bin/sh\necho $$ > \"${0%/*}/pid\"\nexec /bin/sleep 600\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    world.preview.env.helper_exe = exe;
+    world.preview.env.helper_limits.load = Duration::from_secs(600);
+
+    let (session, preview_env) = (world.session.clone(), world.preview.env.clone());
+    let (opened, opening) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let ended = preview::open_preview(&session, session.current_id(), &preview_env, tiff);
+        opened.send(ended.map(drop)).ok();
+    });
+    let started = Instant::now();
+    let pid: u32 = loop {
+        let written = std::fs::read_to_string(stand_in.path().join("pid")).unwrap_or_default();
+        if let Some(pid) = written.strip_suffix('\n') {
+            break pid.parse().unwrap();
+        }
+        assert!(started.elapsed() < Duration::from_secs(30), "the stand-in never ran");
+        std::thread::sleep(Duration::from_millis(1));
+    };
+
+    let session = world.session.clone();
+    let (done, closed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        preview::close_preview(&session, session.current_id(), current + 1).unwrap();
+        session.read(session.current_id(), |_| Ok(())).unwrap();
+        done.send(()).ok();
+    });
+    closed.recv_timeout(Duration::from_secs(30)).expect("the close waited for the load");
+    // Cut short either way it reports it.
+    let _ = opening.recv_timeout(Duration::from_secs(30)).expect("the load never ended");
+    assert_gone(pid, "after close_preview");
+    assert_eq!(world.helper_pid(), None);
 }
 
 // --- A crashing helper (007 research.md §11 "Failures") ---------------------------

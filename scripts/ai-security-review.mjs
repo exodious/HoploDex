@@ -26,8 +26,8 @@
 //       released (release.mjs passes its x.y.z; otherwise tauri.conf.json's)
 //   node scripts/ai-security-review.mjs reviewed --commit <sha>
 //       the release workflow's check (#19): <sha> is main's head and its
-//       newest release review, and no critical or high code scanning or
-//       Dependabot alert is open
+//       newest release review, CodeQL scanned its macOS Rust on main, and no
+//       critical or high code scanning or Dependabot alert is open
 //   node scripts/ai-security-review.mjs carry-dismissal <new alert> <old alert>
 //       dismisses <new> with <old>'s reason (a moved finding; ask first)
 //
@@ -51,6 +51,7 @@ export const REPO = "exodious/HoploDex";
 /** Never change these: a new name or category orphans every existing alert. */
 export const TOOL = "HoploDex AI security review";
 export const CATEGORY = "hoplodex-ai-review";
+const MACOS_SCAN = "/language:rust/os:macOS";
 
 /** Fixed scores, so a band can't flip on a reviewer's 6.9 against 7.4. */
 export const BANDS = {
@@ -473,6 +474,20 @@ export function reviewed(gh, commit) {
   if (gh([`repos/${REPO}/compare/${commit}...main`]).status !== "identical") {
     return { commit, analysis: null, behind: RELEASE_REF, pass: false };
   }
+  // macOS is scanned on main only, and a pull request uploads an empty result
+  // under the same category (codeql.yml), which loads no rules.
+  const macos = paged(
+    gh,
+    `repos/${REPO}/code-scanning/analyses?tool_name=CodeQL&ref=${enc(RELEASE_REF)}&per_page=100`,
+  ).some(
+    (a) =>
+      a.commit_sha === commit &&
+      a.ref === RELEASE_REF &&
+      a.category === MACOS_SCAN &&
+      a.rules_count > 0 &&
+      !a.error,
+  );
+  if (!macos) return { commit, analysis: null, unscanned: MACOS_SCAN, pass: false };
   const [critical, high] = ["critical", "high"].map(
     (s) =>
       paged(
@@ -729,6 +744,8 @@ function main(argv) {
       console.log(JSON.stringify(r, null, 1));
       if (r.newer)
         console.log(`FAIL: ${r.newer} was reviewed after ${opts.commit} on the same branch`);
+      else if (r.unscanned)
+        console.log(`FAIL: no macOS Rust scan of ${opts.commit} on main (${r.unscanned})`);
       else if (r.behind) console.log(`FAIL: ${opts.commit} is no longer ${r.behind}'s head`);
       else if (!r.analysis) console.log(`FAIL: no release review of ${opts.commit} on main`);
       else console.log(r.pass ? "PASS" : "FAIL: open critical or high alerts");

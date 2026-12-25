@@ -2,7 +2,7 @@
 //! (003 FR-037, 042 FR-011). The folder is a real one that stops answering:
 //! nothing the app does in it comes back until the test lets go.
 
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::linked_copies_deferred_test::{Desk, pair};
 use crate::linked_copies_support::Folder;
@@ -60,11 +60,10 @@ fn a_sleep_during_a_send_that_hangs_closes_at_once() {
     assert!(!locking.is_finished(), "the send is waiting on the folder");
 
     let (session, machine) = (a.session.clone(), a.machine.clone());
-    let asked = Instant::now();
+    // Stopped, not timed out: the limit is under the folder's own 20 s.
     within(LIMIT, move || lifecycle::will_sleep(&session, &machine));
     within(LIMIT, move || locking.join().unwrap());
 
-    assert!(asked.elapsed() < Duration::from_secs(2), "stopped, not timed out");
     assert_eq!(a.session.current_id(), SessionId::NONE);
     assert_eq!(not_sent(&a), 1);
 }

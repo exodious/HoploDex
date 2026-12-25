@@ -273,6 +273,7 @@ fn a_zip_declaring_gigabytes_is_classified_from_its_directory() {
         let result = classify(&bomb.name, &bomb.bytes);
         let took = started.elapsed();
         assert!(result.is_ok(), "{result:?}");
+        assert!(took < Duration::from_secs(30), "{}: {took:?}", bomb.name);
         took
     });
 }
@@ -284,6 +285,7 @@ fn refused_within(document: &hostile::Generated, budget: Duration) {
         let result = classify(&document.name, &document.bytes);
         let took = started.elapsed();
         assert_eq!(result.unwrap_err().code(), "DOCUMENT_CONTENT_MISMATCH", "{}", document.name);
+        assert!(took < Duration::from_secs(30), "{}: {took:?}", document.name);
         took
     });
 }
@@ -315,7 +317,9 @@ fn a_doc_is_judged_only_within_its_entry_and_depth_limits() {
     crate::support::assert_budget(&at_limit.name, Duration::from_millis(100), || {
         let started = Instant::now();
         assert_eq!(classify(&at_limit.name, &at_limit.bytes).unwrap().canonical_extension, "doc");
-        started.elapsed()
+        let took = started.elapsed();
+        assert!(took < Duration::from_secs(30), "{}: {took:?}", at_limit.name);
+        took
     });
     refused_within(&hostile::doc_with_storages(4096 - 2), Duration::from_millis(50));
 

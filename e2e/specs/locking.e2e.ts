@@ -798,7 +798,7 @@ const SEED_TIMEOUT = 240000;
 async function reseed(pendingFrom?: string) {
   await killApp();
   fs.rmSync(path.join(sandboxPath()!, "seed"), { recursive: true, force: true });
-  seedCollection({ pendingFrom });
+  seedCollection({ pendingFrom, linked: false });
   await relaunchApp();
 }
 

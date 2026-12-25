@@ -12,8 +12,13 @@
 //             tree, for a pull request merged before a release candidate: each
 //             step not yet listed, then the stored database, which must exist,
 //             unless it is listed already; with nothing to add, it says so
-//   checks    the tests to run on the owner's machine: release_upgrade_test,
-//             released_migrations_test and performance_test
+//   checks    the run before a release, on a quiet machine: the upgrade tests,
+//             then every suite (Rust, unit, E2E and the Flatpak's), the
+//             optimized build's refusal tests and the release-only budgets,
+//             one test at a time with every speed limit enforced
+//             (HOPLODEX_BUDGETS=1). On Linux, a pass records the commit in the
+//             git folder (release-checks/<commit>); `tag` and `promote` refuse
+//             a commit with no record
 //   review    start the AI security review of --commit (default: origin/main's
 //             head) in Claude Code, with --after <reviewed commit> after fixes
 //   gate      the release gate (`ai-security-review.mjs gate --version <x.y.z>`)
@@ -47,7 +52,7 @@
 // that fails, so it tags only after every check. Commands that the development
 // docs run in the dev container go through scripts/dev-container.sh when podman
 // is here and this isn't the container already. What the release workflow runs
-// (the Flatpak's checks, the dependency audit, import_largest_test) stays there:
+// only (the dependency audit, import_largest_test) stays there:
 // its manual dry run is the check before a tag, on every OS.
 
 import { execFileSync, spawnSync } from "node:child_process";
@@ -63,6 +68,8 @@ const RELEASED = "src-tauri/core/src/db/migrations/released.txt";
 const MIGRATIONS = "src-tauri/core/src/db/mod.rs";
 const METAINFO = "flatpak/io.github.exodious.HoploDex.metainfo.xml";
 const NOTES = ".github/release-notes.md";
+/** Where a budget helper notes a limit it only logged (e2e/support/budgets.ts). */
+const NOT_ENFORCED = "budgets-not-enforced.log";
 export const STEPS = ["version", "records", "checks", "review", "gate", "tag"];
 /** The steps that run on the working tree, so it must be the commit they are for. */
 const ON_THE_TREE = ["version", "checks", "promote"];
@@ -357,19 +364,28 @@ export function plan(step, { version, commit, after, candidate, container }) {
     case "version":
     case "records":
       return [{ internal: step }];
-    case "checks":
+    case "checks": {
+      // Each command sets the switch itself: the dev container doesn't pass it
+      // in. One test at a time, so the run doesn't load what it is timing.
+      const limits = (...cmd) => c(["HOPLODEX_BUDGETS=1", ...cmd]);
+      const nextest = ["cargo", "nextest", "run", ...MANIFEST];
+      const one = "--test-threads=1";
+      const flatpak = containerized(
+        ["npm", "run", "build", "&&", "HOPLODEX_BUDGETS=1", "npm", "run", "test:flatpak"],
+        { container },
+      );
+      // The Flatpak's check runs only in its own container.
+      if (flatpak[0] !== "bash") flatpak.splice(1, 0, "--flatpak");
       return [
-        c([
-          "cargo",
-          "nextest",
-          "run",
-          ...MANIFEST,
+        limits(
+          ...nextest,
           "--features",
           "test-kdf",
           "-E",
           "'binary(release_upgrade_test) or test(/^released_migrations_test::/)'",
-        ]),
-        c([
+          one,
+        ),
+        limits(
           ...UNWIND,
           "cargo",
           "test",
@@ -382,9 +398,49 @@ export function plan(step, { version, commit, after, candidate, container }) {
           "--",
           "--ignored",
           "--nocapture",
-          "--test-threads=1",
+          one,
+        ),
+        limits(...nextest, "--features", "test-kdf", "--no-fail-fast", one),
+        limits(
+          ...UNWIND,
+          ...nextest,
+          "--release",
+          "--features",
+          "upgrade-test-steps",
+          // Every target links with LTO; all at once runs out of memory.
+          "--build-jobs",
+          "2",
+          "--run-ignored",
+          "only",
+          "-E",
+          "'test(/^restore_budget_test::/) or test(/^import_db_budget_test::/) or test(/exchanging_stays/) or test(/the_summary_of_1000/)'",
+          one,
+        ),
+        // The E2E builds embed dist/.
+        c([
+          "npm",
+          "run",
+          "build",
+          "&&",
+          "HOPLODEX_BUDGETS=1",
+          "cargo",
+          "test",
+          "--profile",
+          "e2e",
+          "--features",
+          "custom-protocol,e2e",
+          ...MANIFEST,
+          "--test",
+          "import_reader_test",
+          "--",
+          "--nocapture",
+          one,
         ]),
+        limits("npm", "test", "--", "--no-file-parallelism"),
+        limits("HOPLODEX_E2E_WORKERS=1", "npm", "run", "test:e2e"),
+        { run: flatpak },
       ];
+    }
     case "review":
       return [
         {
@@ -512,6 +568,17 @@ function requireNoProblems(problems, of) {
   if (problems.length) throw new Error(`${of} fails the tag check:\n  ${problems.join("\n  ")}`);
 }
 
+/** The record of a `checks` run that passed on `commit`, never committed. */
+const checksRecord = (commit) =>
+  path.resolve(ROOT, git(["rev-parse", "--git-common-dir"]), "release-checks", commit);
+
+function requireChecksRecord(commit) {
+  if (!fs.existsSync(checksRecord(commit)))
+    throw new Error(
+      `the release run hasn't passed on ${commit}: run release.mjs checks <version> --commit ${commit} on Linux first`,
+    );
+}
+
 /** Refuses, from `commit` itself, what release.yml's tag check would. */
 function requireTaggable(version, commit) {
   const has = (f) =>
@@ -626,8 +693,17 @@ function main(argv) {
         `${published} is published on ${commit}, so its final tag promotes it: run release.mjs promote ${version}, which checks its files first`,
       );
   }
+  // `all` makes the record itself, so it is asked for at its tag step.
+  if (!dryRun && (step === "tag" || step === "promote")) requireChecksRecord(commit);
+  const note = path.join(ROOT, NOT_ENFORCED);
   for (const s of toRun) {
     console.log(`\n== ${s}`);
+    if (s === "tag" && !dryRun) requireChecksRecord(commit);
+    if (s === "checks" && !dryRun) {
+      // The helpers must write where the run looks.
+      delete process.env.HOPLODEX_BUDGETS_LOG;
+      fs.rmSync(note, { force: true });
+    }
     for (const p of plan(s, { version, commit, after: values.after, candidate })) {
       if (p.print) {
         if (!dryRun) console.log(p.print.join("\n"));
@@ -669,6 +745,17 @@ function main(argv) {
         const r = spawnSync(p.run[0], p.run.slice(1), { cwd: ROOT, stdio: "inherit" });
         if (r.status !== 0) throw new Error(`${s} failed (exit ${r.status ?? r.signal})`);
       }
+    }
+    if (s === "checks" && !dryRun) {
+      if (fs.existsSync(note))
+        throw new Error(`limits were not enforced:\n${fs.readFileSync(note, "utf8")}`);
+      requireCheckoutAt(commit);
+      if (process.platform !== "linux") {
+        console.log("passed, but only a run on Linux is recorded for tag and promote");
+        continue;
+      }
+      fs.mkdirSync(path.dirname(checksRecord(commit)), { recursive: true });
+      fs.writeFileSync(checksRecord(commit), `${new Date().toISOString()}\n`);
     }
   }
 }

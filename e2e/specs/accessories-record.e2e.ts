@@ -19,6 +19,7 @@ import {
   typeReal,
 } from "../support/accessories";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
+import { expectWithinBudget } from "../support/budgets";
 
 /**
  * End-to-end coverage of 006 SC-001, US1-1 and US1-8: on the Accessories page,
@@ -159,6 +160,7 @@ describe("006 US1 - Record an Accessory (was us12-accessories-record)", () => {
     // The photo and the schedule survive the edit.
     expect(await $$(".hd-photo").length).toBe(1);
     await expect($(".hd-facts--compact*=Scheduled, $300")).toExist();
-    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    const took = Date.now() - started;
+    await expectWithinBudget("006 SC-001: the task", TASK_LIMIT_MS, () => took);
   });
 });
