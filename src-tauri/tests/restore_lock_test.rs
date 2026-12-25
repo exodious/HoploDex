@@ -6,6 +6,7 @@
 
 use crate::support;
 
+use std::ffi::{c_int, c_void};
 use std::fs;
 use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -21,7 +22,7 @@ use hoplodex_lib::models::database::{CloseReason, LockSettingsInput, OperationKi
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::session::{Session, lifecycle};
-use rusqlite::OpenFlags;
+use rusqlite::{OpenFlags, ffi};
 use support::TEST_PASSPHRASE;
 
 use crate::import_db_sources_test::{OTHER_PASSPHRASE, Other, open_import, other_passphrase};
@@ -485,14 +486,18 @@ impl LockInside {
         }
     }
 
-    /// Lands the lock shortly after now, so it arrives while the statement that
-    /// runs next is running. One that ends first fails the test, never passes it.
-    pub(crate) fn land_soon(&self) {
-        let inside = self.clone();
-        std::thread::spawn(move || {
-            std::thread::sleep(Duration::from_millis(300));
-            inside.land();
-        });
+    /// Lands the lock from inside the next long statement on `conn`, which is
+    /// held there until it has been asked to stop: it can't end first.
+    pub(crate) fn land_in_statement(&self, conn: &rusqlite::Connection) {
+        unsafe extern "C" fn land(inside: *mut c_void) -> c_int {
+            // SAFETY: leaked below, so it outlives the connection.
+            unsafe { &*inside.cast::<LockInside>() }.land();
+            0 // The lock's own interrupt is what has to stop it.
+        }
+        let inside: *mut LockInside = Box::leak(Box::new(self.clone()));
+        // SAFETY: the hook that calls this runs on the thread that has `conn`.
+        // By FFI: `Connection::progress_handler` needs it `&mut`.
+        unsafe { ffi::sqlite3_progress_handler(conn.handle(), 1000, Some(land), inside.cast()) };
     }
 
     /// When the lock landed.
@@ -791,7 +796,7 @@ fn lock_while_a_statement_runs(
         .extra_steps(steps)
         .at_point(point, {
             let inside = inside.clone();
-            move |_| inside.land_soon()
+            move |conn| inside.land_in_statement(conn)
         })
         .at_point(end, {
             let reached = Arc::clone(&reached);

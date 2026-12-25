@@ -880,7 +880,7 @@ fn lock_while_a_comparisons_statement_runs(
             let inside = inside.clone();
             move |conn| {
                 if is_scratch(conn) {
-                    inside.land_soon();
+                    inside.land_in_statement(conn);
                 }
             }
         })
