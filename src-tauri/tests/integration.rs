@@ -117,6 +117,8 @@ mod os_keyring_test;
 mod page_paths_test;
 mod passphrase_change_test;
 mod passphrase_dialog_test;
+mod passphrase_period_reason_test;
+mod passphrase_period_test;
 mod passphrase_protection_test;
 mod pdf_preview_test;
 mod pending_changes_test;

@@ -208,6 +208,22 @@ pub struct RecentDatabase {
     /// this computer last closed it (003 FR-040): another computer, or something
     /// outside HoploDex, has written to it.
     pub changed_since_left_at: Option<String>,
+    /// 044 FR-009: `None` when the period is Never or no passphrase is saved.
+    pub passphrase_term: Option<PassphraseTerm>,
+}
+
+/// The periods a saved passphrase may be limited to, in days (044 FR-001).
+pub const PASSPHRASE_PERIOD_DAYS: [u32; 5] = [1, 3, 7, 14, 30];
+
+/// Where a saved passphrase stands in the chosen period (044 FR-009).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PassphraseTerm {
+    /// The period, in days.
+    pub days: u32,
+    /// UTC ISO-8601: when it runs out, or ran out.
+    pub until: String,
+    pub run_out: bool,
 }
 
 /// The backups of a database the chooser lists (003 FR-040), found by their
@@ -584,6 +600,10 @@ pub struct DatabaseStatus {
     pub settings: CollectionSettings,
     pub pending_changes: Option<PendingSummary>,
     pub notes: DatabaseNotes,
+    /// 044 FR-001: this computer's period, `None` for Never.
+    pub passphrase_period_days: Option<u32>,
+    /// 044 FR-009, as `RecentDatabase::passphrase_term`.
+    pub passphrase_term: Option<PassphraseTerm>,
 }
 
 /// What a normal close did about the backup.
@@ -937,6 +957,18 @@ pub fn validate_review_settings_input(input: &ReviewSettingsInput) -> Result<(),
     } else {
         Err(CommandError::validation("Check the review periods.", errors))
     }
+}
+
+/// Checks the passphrase period (044 FR-001): Never, or one of
+/// [`PASSPHRASE_PERIOD_DAYS`].
+pub fn validate_passphrase_period(days: Option<u32>) -> Result<(), CommandError> {
+    if days.is_none_or(|days| PASSPHRASE_PERIOD_DAYS.contains(&days)) {
+        return Ok(());
+    }
+    Err(CommandError::validation(
+        "Check the passphrase period.",
+        [("days".to_owned(), "Choose one of the listed periods.".to_owned())].into(),
+    ))
 }
 
 /// Checks the lock settings (043 FR-011): the idle time is one of

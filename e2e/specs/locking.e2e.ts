@@ -1082,7 +1082,12 @@ function machineFile(): string {
   return path.join(process.env.HOPLODEX_E2E_CONFIG_HOME!, identifier, "machine.json");
 }
 
-type Machine = { recentDatabases?: unknown[]; lock?: unknown; lockNoticeShown?: unknown };
+type Machine = {
+  recentDatabases?: Record<string, unknown>[];
+  lock?: unknown;
+  lockNoticeShown?: unknown;
+  passphrasePeriod?: { days: number; since: string };
+};
 
 /** Ends the app, lets `edit` change its settings file, and starts it again. */
 async function restartWithMachine(edit: (machine: Machine) => void) {
@@ -1178,5 +1183,170 @@ describe("043 US4 - The Database No Longer Holds Lock Settings", () => {
       timeoutMsg: "the upgraded database never locked",
     });
     expect(await chooserSays(idleLock(NAME, 1))).toBe(true);
+  });
+});
+
+// 044: the period for a saved passphrase. These come last: they age dates in
+// the settings file, and need the default idle lock back, which 043 US4 changes.
+const PERIOD = "Ask for a saved passphrase again after";
+
+/** Creates `name` and saves its passphrase from its card, leaving it open. */
+async function createWithSavedPassphrase(name: string) {
+  await createDatabase({ folder, name });
+  await pressLockShortcut();
+  await waitForChooser();
+  if ((await selectedChooserRow()) !== name) await selectChooserRow(name);
+  await toggle("Remember on this computer");
+  await unlock(E2E_PASSPHRASE);
+}
+
+/** Opens Database settings, runs `look` on it and closes it. */
+async function inDatabaseSettings(look: () => Promise<void>) {
+  await chooseMenuItem("button.hd-db-menu", "Database settings…");
+  await $('[role="dialog"]').waitForExist();
+  try {
+    await look();
+  } finally {
+    // Closed after a failure too, so the next journey fails for its own reason.
+    await clickButton("Cancel");
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 5000 });
+  }
+}
+
+const choosePeriod = (label: string) => inDatabaseSettings(() => selectOption(PERIOD, label));
+
+const dialogText = () =>
+  browser.execute(() => document.querySelector('[role="dialog"]')?.textContent ?? "");
+
+/** What the period's dropdown in the open dialog reads. */
+const shownPeriod = () =>
+  browser.execute((label: string) => {
+    const found = [...document.querySelectorAll<HTMLLabelElement>('[role="dialog"] label')].find(
+      (l) => l.textContent?.trim() === label,
+    );
+    return (found && document.getElementById(found.htmlFor)?.textContent?.trim()) ?? null;
+  }, PERIOD);
+
+/** Starts again with the period turned on, and every saved passphrase typed,
+ * `days` ago. Returns that moment. */
+async function restartAged(days: number): Promise<string> {
+  const then = new Date(Date.now() - days * 86_400_000).toISOString().replace(/\.\d+Z$/, "Z");
+  await restartWithMachine((machine) => {
+    machine.passphrasePeriod!.since = then;
+    for (const entry of machine.recentDatabases ?? []) {
+      if (entry.passphraseSaved) entry.passphraseSavedAt = then;
+    }
+  });
+  return then;
+}
+
+async function lockAndSelect(name: string) {
+  await pressLockShortcut();
+  await waitForChooser();
+  if ((await selectedChooserRow()) !== name) await selectChooserRow(name);
+}
+
+const selectedCard = () => $(".hd-db-row--selected").getText();
+const openLabel = () => $(".hd-db-row--selected button[type=submit]").getText();
+
+/** Presses the card's Open with nothing queued for a dialog, which would
+ * cancel: the collection shows only if nothing asked. */
+async function opensUnasked() {
+  const asked = passphraseLog().length;
+  await $(".hd-db-row--selected button[type=submit]").click();
+  await waitForCollection();
+  expect(passphraseLog().length).toBe(asked);
+}
+
+const RUN_OUT = "This computer asks for a saved passphrase again after 1 week.";
+
+describe("044 US1 - Be Asked for the Passphrase Again Once the Period Has Run Out", () => {
+  const NAME = "Period A";
+
+  it("asks once the period has run out, and not again after it is typed (044 US1-1 to US1-3)", async () => {
+    await restartWithMachine((machine) => {
+      delete machine.lock;
+    });
+    await createWithSavedPassphrase(NAME);
+    await choosePeriod("1 week");
+    await pressLockShortcut();
+    await waitForChooser();
+
+    await restartAged(8);
+    if ((await selectedChooserRow()) !== NAME) await selectChooserRow(NAME);
+    expect(await selectedCard()).toContain(RUN_OUT);
+    expect(await openLabel()).toBe("Open…");
+    await unlock(E2E_PASSPHRASE);
+
+    await lockAndSelect(NAME);
+    expect(await openLabel()).toBe("Open");
+    await opensUnasked();
+
+    // What the run-out card's dialog said, checked last so the next journey
+    // finds the database as this one leaves it.
+    const asked = passphraseLog()
+      .filter((line) => "asked" in line)
+      .at(-1)?.asked as { message: string };
+    expect(asked.message.startsWith(RUN_OUT)).toBe(true);
+  });
+});
+
+describe("044 US2 - Choose the Period", () => {
+  const OTHER = "Period B";
+
+  it("keeps the choice over a restart, and Never chosen from another database lets a run-out one open (044 US2-1, US2-2, US2-4)", async () => {
+    await pressLockShortcut();
+    await waitForChooser();
+    await createDatabase({ folder, name: OTHER });
+    await choosePeriod("2 weeks");
+    await pressLockShortcut();
+    await waitForChooser();
+
+    await restartAged(15);
+    if ((await selectedChooserRow()) !== "Period A") await selectChooserRow("Period A");
+    expect(await openLabel()).toBe("Open…");
+    await selectChooserRow(OTHER);
+    await unlock(E2E_PASSPHRASE);
+    await inDatabaseSettings(async () => {
+      expect(await shownPeriod()).toBe("2 weeks");
+      await selectOption(PERIOD, "Never");
+    });
+
+    await lockAndSelect("Period A");
+    expect(await openLabel()).toBe("Open");
+    await opensUnasked();
+  });
+});
+
+describe("044 US3 - Know Beforehand", () => {
+  it("shows the same date and time on the card and in Database settings (044 US3-1, US3-2)", async () => {
+    await inDatabaseSettings(async () => {
+      await selectOption(PERIOD, "1 week");
+      // The statement follows the choice, in the dialog where it was made.
+      await browser.waitUntil(
+        async () => (await dialogText()).includes("HoploDex asks for the passphrase again from "),
+        { timeout: 5000, timeoutMsg: "no date after choosing a period" },
+      );
+    });
+    await pressLockShortcut();
+    await waitForChooser();
+
+    const typed = await restartAged(2);
+    if ((await selectedChooserRow()) !== "Period A") await selectChooserRow("Period A");
+    const until = await browser.execute(
+      (iso: string) =>
+        new Intl.DateTimeFormat(undefined, { dateStyle: "long", timeStyle: "medium" }).format(
+          new Date(iso),
+        ),
+      new Date(Date.parse(typed) + 7 * 86_400_000).toISOString(),
+    );
+    expect(await selectedCard()).toContain(`The saved passphrase works until ${until}.`);
+
+    await opensUnasked();
+    await inDatabaseSettings(async () => {
+      expect(await dialogText()).toContain(`HoploDex asks for the passphrase again from ${until}.`);
+    });
+    // Leave the option off, as the file found it.
+    await choosePeriod("Never");
   });
 });

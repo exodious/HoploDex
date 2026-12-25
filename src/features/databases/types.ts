@@ -30,6 +30,19 @@ export type OperationKind =
   /** The copy and check a close or lock makes after a delete (#417). */
   | "rebuild";
 
+/** Where a saved passphrase stands in the chosen period (044 FR-009). */
+export interface PassphraseTerm {
+  days: 1 | 3 | 7 | 14 | 30;
+  /** ISO-8601 UTC: when it runs out, or ran out. */
+  until: string;
+  runOut: boolean;
+}
+
+/** Whether a saved passphrase's period has run out: it had when `term` was
+ * fetched, or its date has passed since (044 research.md §8). */
+export const hasRunOut = (term: PassphraseTerm | null | undefined): boolean =>
+  !!term && (term.runOut || Date.parse(term.until) <= Date.now());
+
 export interface RecentDatabase {
   path: string;
   /** The file name without its extension. */
@@ -51,6 +64,8 @@ export interface RecentDatabase {
   /** ISO-8601 UTC: the file changed at this time, after this computer last
    * closed it (003 FR-040). */
   changedSinceLeftAt: string | null;
+  /** 044 FR-009: `null` when the period is Never or nothing is saved. */
+  passphraseTerm?: PassphraseTerm | null;
 }
 
 export interface BackupSummary {
@@ -181,6 +196,9 @@ export interface DatabaseStatus {
   screenLockSupported: boolean;
   /** This copy runs as a Flatpak, so its choosers reach only its grants (#260). */
   flatpak: boolean;
+  /** 044 FR-001: this computer's period in days, `null` for Never. */
+  passphrasePeriodDays?: number | null;
+  passphraseTerm?: PassphraseTerm | null;
   settings: CollectionSettings;
   pendingChanges: PendingSummary | null;
   notes: {

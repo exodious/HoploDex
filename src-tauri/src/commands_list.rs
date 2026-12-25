@@ -19,6 +19,7 @@ pub const COMMANDS: &[&str] = &[
     "update_backup_settings",
     "skip_backup",
     "update_lock_settings",
+    "update_passphrase_period",
     "update_review_settings",
     "update_photo_settings",
     "lock_database",

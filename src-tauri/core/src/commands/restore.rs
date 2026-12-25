@@ -21,6 +21,7 @@ pub mod ops {
     use super::*;
 
     use crate::commands::backups::ops::backup_settings;
+    use crate::commands::databases::ops::run_out_reason;
     use crate::models::database::OperationKind;
     use crate::models::restore::{
         Answers, DeletedItem, DeletedList, DeletedPolicy, Kind, Mode, RestoreComparison,
@@ -40,7 +41,8 @@ pub mod ops {
     /// Opens the backup at `backup_path` as a restore source of the session
     /// `id` (031 FR-002 to FR-007): a file `list_backups` listed (in the
     /// backup folder) or one the user picked in `choose_restore_backup_file`.
-    /// The saved passphrase is tried first, and only if it doesn't open the
+    /// The saved passphrase is tried first, unless its period has run out
+    /// (044 FR-003), and only if it doesn't open the
     /// backup is the native dialog asked, as many times as it takes
     /// (031 research.md §1). A lock, screen lock or sleep while it is open,
     /// asking or copying wins: nothing is kept.
@@ -149,7 +151,12 @@ pub mod ops {
             }
             opened
         };
-        let opened = match opening.saved_id.and_then(|saved| machine.keyring().load(saved)) {
+        // 044 FR-003, FR-008: one whose period ran out isn't tried, and the
+        // dialog says why it asks.
+        let now = session.clock().now().timestamp();
+        let why =
+            run_out_reason(opening.saved_id.and_then(|saved| machine.passphrase_term(saved, now)));
+        let opened = match opening.saved_id.and_then(|saved| machine.saved_passphrase(saved, now)) {
             Some(saved) => match attempt(&saved) {
                 Err(err) if err.code == "PASSPHRASE_INCORRECT" => None,
                 other => Some(other),
@@ -158,7 +165,7 @@ pub mod ops {
         };
         let source = match opened {
             Some(result) => result?,
-            None => ask_and_open(session, id, dialog, &backup, opening, &attempt)?,
+            None => ask_and_open(session, id, dialog, &backup, opening, why, &attempt)?,
         };
         let mut info = RestoreSourceInfo {
             source_id: source.id(),
@@ -192,6 +199,7 @@ pub mod ops {
         dialog: &dyn PassphraseDialog,
         backup: &Path,
         opening: &Opening,
+        why: Option<String>,
         attempt: &dyn Fn(
             &Passphrase,
         ) -> Result<crate::services::restore::RestoreSource, CommandError>,
@@ -213,6 +221,10 @@ pub mod ops {
                 )
             }
             None => "Enter the passphrase the database had when this backup was made.".to_owned(),
+        };
+        let message = match why {
+            Some(why) => format!("{why}\n\n{message}"),
+            None => message,
         };
         let request = Request {
             shape: Shape::Enter,

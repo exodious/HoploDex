@@ -102,6 +102,12 @@ it locked, as on success, then runs `honor_locks` once more, so a lock that came
 during the save gets the same answer. `honor_locks` closes only the database it
 was given.
 
+Once a saved passphrase's period has run out (044), `open_database_requested`
+sends an open asking for it to the native dialog, and an import or restore
+source asks there without trying it; each dialog says why
+(`databases::ops::run_out_reason`). Nothing closes or locks a database that is
+already open. `update_passphrase_period` (scoped) writes `machine.json` only.
+
 A restore refreshes a saved passphrase before it reopens the restored database.
 A restore over the open one, with a passphrase to refresh, first lets go of the
 slot and its operation (`Session::step_away`): until `step_back`, a lock (the

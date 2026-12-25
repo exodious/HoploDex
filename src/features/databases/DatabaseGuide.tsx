@@ -41,8 +41,8 @@ const SECTIONS: Section[] = [
   {
     title: "Remembering the passphrase on this computer",
     paragraphs: [
-      "This is off unless you turn it on, for one database at a time. When it is on, the passphrase is kept in this computer's keyring (Keychain on macOS, Credential Manager on Windows, the Secret Service keyring on Linux), and the database opens here without asking for it.",
-      "Anyone who can use this computer account, or its keyring while it's unlocked, can then open the database without knowing the passphrase. On a shared account that defeats the passphrase. Locking no longer needs the passphrase here either, though it still does everything else described under Locking.",
+      "This is off unless you turn it on, for one database at a time. When it is on, the passphrase is kept in this computer's keyring (Keychain on macOS, Credential Manager on Windows, the Secret Service keyring on Linux), and the database then opens here without asking for it, unless you have chosen a time after which HoploDex asks again and that time has passed.",
+      "Anyone who can use this computer account, or its keyring while it's unlocked, can then open the database without knowing the passphrase. On a shared account that defeats the passphrase. Unless that time has passed, unlocking after a lock doesn't need the passphrase here either, though locking still does everything else described under Locking. You choose the time under Locking in Database settings, and it applies to opening and unlocking alike.",
       "Other computers, and other databases, still ask. Forget the saved passphrase at any time in Database settings; removing the database from the list forgets it too.",
     ],
   },

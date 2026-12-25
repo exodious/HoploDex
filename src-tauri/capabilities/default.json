@@ -24,6 +24,7 @@
     "allow-update-backup-settings",
     "allow-skip-backup",
     "allow-update-lock-settings",
+    "allow-update-passphrase-period",
     "allow-update-review-settings",
     "allow-update-photo-settings",
     "allow-lock-database",

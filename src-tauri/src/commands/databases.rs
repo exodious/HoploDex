@@ -353,6 +353,16 @@ pub async fn update_lock_settings(
     )
 }
 
+/// 044 FR-002 (044 contracts/tauri-commands.md): `days` is `null` for Never.
+#[tauri::command]
+pub async fn update_passphrase_period(
+    days: Option<u32>,
+    session: ScopedSession,
+    machine: State<'_, MachineSettings>,
+) -> Result<DatabaseStatus, CommandError> {
+    ops::update_passphrase_period(&session.session, session.id, &machine, days)
+}
+
 /// 023 FR-013 (023 contracts/tauri-commands.md).
 #[tauri::command]
 pub async fn update_review_settings(

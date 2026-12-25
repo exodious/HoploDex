@@ -12,6 +12,21 @@ export const DEFAULT_SETTINGS = {
   onScreenLock: true,
 } as const;
 
+/** The periods a saved passphrase may be limited to (044 FR-001), in days, as
+ * `PASSPHRASE_PERIOD_DAYS` in src-tauri/core/src/models/database.rs, which
+ * stays the authority. */
+export const PASSPHRASE_PERIODS = [
+  { days: 1, label: "1 day" },
+  { days: 3, label: "3 days" },
+  { days: 7, label: "1 week" },
+  { days: 14, label: "2 weeks" },
+  { days: 30, label: "1 month" },
+] as const;
+
+export function passphrasePeriodLabel(days: number): string {
+  return PASSPHRASE_PERIODS.find((period) => period.days === days)?.label ?? `${days} days`;
+}
+
 /** "1 minute", "15 minutes", "2 hours". */
 export function minutesLabel(minutes: number): string {
   if (minutes % 60 === 0 && minutes >= 60) {

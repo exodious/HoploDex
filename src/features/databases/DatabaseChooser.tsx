@@ -346,6 +346,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
         available,
         unavailableReason,
         passphraseSaved,
+        passphraseTerm,
         lastOpenedAt,
         backups,
         changedSinceLeftAt,
@@ -355,6 +356,7 @@ export function DatabaseChooser({ selectPath = null }: DatabaseChooserProps) {
         available,
         unavailableReason,
         passphraseSaved,
+        passphraseTerm,
         details: { lastOpenedAt, backups, changedSinceLeftAt },
       }),
     );
