@@ -152,9 +152,11 @@ cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-taur
 A limit that fails on a quiet machine is reported; no number changes to pass it.
 
 The tests run in the dev container when podman is there. It tags only when
-every step before passed; it never makes a GitHub release. It leaves what the
-release workflow runs to the workflow: the [dry run](#the-release-workflow) is
-the check before a tag, on every OS. The version, its `<release>` entry and the checks a person makes (steps 1, 3 to 5)
+every step before passed; it never makes a GitHub release. What only the
+release workflow runs (the packages, the dependency audit,
+`import_largest_test`, the surface checks) stays there: the
+[dry run](#the-release-workflow) is the check before a tag, on every OS. The
+version, its `<release>` entry and the checks a person makes (steps 1, 3 to 5)
 are still yours.
 
 For the final release from an accepted candidate, once its pre-release is
@@ -305,7 +307,8 @@ request like any other; then start again from the new commit.
 The `version tags` ruleset lets only the repository's admins create `v*`
 tags. `release.mjs tag` (the last step of `all`) checks the workflow will
 accept the commit, then tags it and pushes the tag. By hand, once the commit
-carries the version and the records, that is:
+carries the version and the records and `checks` has passed on it (nothing
+refuses a hand-made tag without that), that is:
 
 ```bash
 node scripts/release.mjs tag-check 0.1.0-rc.1   # the workflow's tag check, with <commit> checked out

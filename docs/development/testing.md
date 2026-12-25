@@ -184,7 +184,9 @@ import_db_budget_test:: -- --ignored --nocapture --test-threads=1`.
 Linked copies' budget test (041, `linked_copies_test.rs`) is in the
 `integration` program too. **Run it before a pull request that touches
 `services/link/`**, with the same `panic=unwind` and `upgrade-test-steps` as
-above and `--test integration exchanging_stays -- --ignored --nocapture`.
+above and `--test integration exchanging_stays -- --ignored --nocapture`, and
+set `HOPLODEX_BUDGETS=1`, without which its limit is only logged
+([Timing budgets](ci.md)).
 
 The desktop's linked copies are timed at full size against 042 SC-007 (each
 figure at most 1 s) by three release-only tests: two in

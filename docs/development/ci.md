@@ -136,7 +136,9 @@ with `HOPLODEX_BUDGETS=1`**, which the run before a release sets
 (`release.mjs checks`, on a quiet machine: [RELEASING.md](../../RELEASING.md)).
 Everywhere else, pull requests and `main` included, the work is measured once
 and a time over its budget is only logged, since a loaded machine's speed isn't
-the code's (#485). What the test checks besides the time (the result, the
+the code's (#485). (The [release-only tests](testing.md#release-only-tests) that
+assert their own times, without the helper below, enforce them whenever they are
+run.) What the test checks besides the time (the result, the
 refusal, the memory) is asserted as ever. So a change that makes something
 slower than its budget merges, and is found at the release run. Each logged
 limit also goes to `budgets-not-enforced.log` at the repository root
