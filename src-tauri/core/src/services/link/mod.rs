@@ -195,6 +195,8 @@ pub mod testing {
         Renamed,
         BeforeApplyCommit,
         FirstOpening,
+        /// A block of the file to compare was copied.
+        ComparisonBlockCopied,
         ComparisonCopied,
         ComparisonChecked,
         ComparisonUpgraded,

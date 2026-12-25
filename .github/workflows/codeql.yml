@@ -74,7 +74,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # macOS on main, weekly and by hand, not on pull requests (#485),
+        # which upload an empty result instead (rust-macos-not-scanned).
+        os: ${{ fromJSON(github.event_name == 'pull_request' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest","windows-latest","macos-latest"]') }}
 
     env:
       CARGO_TERM_COLOR: always
@@ -96,15 +98,12 @@ jobs:
 
       # Extraction runs `cargo check` for build-script outputs and proc
       # macros, so the libraries the -sys crates' build scripts look up with
-      # pkg-config have to be there. WebKitGTK's dev package brings the rest
-      # (GTK, libsoup, JavaScriptCore, D-Bus); libssl-dev is for SQLCipher.
-      # Only `cargo check`'s needs, not a full build's (linking, bundling).
+      # pkg-config have to be there. The action retries a failed download.
       - name: Install Linux system dependencies
         if: runner.os == 'Linux'
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y --no-install-recommends \
-            pkg-config libwebkit2gtk-4.1-dev libssl-dev
+        uses: ./.github/actions/apt
+        with:
+          sets: build
 
       # SQLCipher needs a crypto library; on Windows libsqlite3-sys's build
       # script refuses to continue without OPENSSL_DIR. Extraction only runs
@@ -147,3 +146,32 @@ jobs:
       - uses: github/codeql-action/analyze@v4
         with:
           category: /language:rust/os:${{ runner.os }}
+
+  # The `Default` ruleset's code scanning rule compares a pull request with main,
+  # so without something under the macOS scan's category it can't merge (#485,
+  # the trial in #486). This result is empty: it loads no rules, which is how
+  # `ai-security-review.mjs reviewed` tells it from a scan. Never on main, where
+  # it would close the macOS alerts.
+  rust-macos-not-scanned:
+    name: Analyze (rust, macOS not scanned on a pull request)
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      security-events: write
+
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Write an empty result
+        run: |
+          echo "::notice title=macOS not scanned::The macOS Rust code is scanned on main, not on pull requests."
+          echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL","rules":[]}},"results":[]}]}' > "$RUNNER_TEMP/empty.sarif"
+
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/empty.sarif
+          category: /language:rust/os:macOS
+          matrix: '{"os":"macos-latest"}'

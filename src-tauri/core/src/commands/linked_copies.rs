@@ -1730,7 +1730,13 @@ pub mod ops {
         // Only the contents: a read-only file's permissions would keep the copy
         // from being brought up to date and wiped.
         let source = std::fs::File::open(other).map_err(not_copied)?;
-        match copy_chunked(&source, out, &stopped_meanwhile, &mut |_, _| {}) {
+        // Once per block: the first report comes before any is copied.
+        let mut block_copied = |done: u64, _: u64| {
+            if done > 0 {
+                let _ = link::testing::check(link::testing::Step::ComparisonBlockCopied);
+            }
+        };
+        match copy_chunked(&source, out, &stopped_meanwhile, &mut block_copied) {
             Ok(()) => {}
             Err(CopyError::Stopped) => return Err(stopped()),
             Err(CopyError::Io(err)) => return Err(not_copied(err)),

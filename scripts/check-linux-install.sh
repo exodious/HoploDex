@@ -17,12 +17,23 @@
 # inside it with --inside.
 set -eu
 
+# Runs a download up to three times, failing with the last try's status.
+retry() {
+  for wait in 10 30; do
+    "$@" && return
+    sleep "$wait"
+  done
+  "$@"
+}
+
 if [ "${1:-}" != --inside ]; then
   [ $# -eq 2 ] || { echo "usage: $0 IMAGE PACKAGE" >&2; exit 2; }
   image=$1
   pkg=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
   self=$(cd "$(dirname "$0")" && pwd)/$(basename "$0")
   engine=$(command -v docker >/dev/null && echo docker || echo podman)
+  # Only downloads are retried: never the check itself.
+  retry "$engine" pull "$image"
   exec "$engine" run --rm \
     -v "$pkg:/check/$(basename "$pkg"):ro" -v "$self:/check/check.sh:ro" \
     "$image" sh /check/check.sh --inside "/check/$(basename "$pkg")"
@@ -32,11 +43,14 @@ pkg=$2
 bin=/usr/bin/hoplodex
 case $pkg in
   *.rpm)
+    retry dnf install -y -q --setopt=install_weak_deps=False --downloadonly "$pkg"
     dnf install -y -q --setopt=install_weak_deps=False "$pkg"
     ;;
   *.deb)
     export DEBIAN_FRONTEND=noninteractive
-    apt-get update -qq
+    # An update that couldn't fetch a list still succeeds, so it is run before
+    # each try of the download.
+    retry sh -c 'apt-get update -qq && apt-get install -y -qq --no-install-recommends --download-only "$1" >/dev/null' download "$pkg"
     apt-get install -y -qq --no-install-recommends "$pkg" >/dev/null
     ;;
   *) echo "not a .deb or .rpm: $pkg" >&2; exit 2 ;;
@@ -57,8 +71,14 @@ fi
 
 # readelf comes from binutils, installed only now so it can't satisfy anything above.
 case $pkg in
-  *.rpm) dnf install -y -q binutils ;;
-  *.deb) apt-get install -y -qq --no-install-recommends binutils >/dev/null ;;
+  *.rpm)
+    retry dnf install -y -q --downloadonly binutils
+    dnf install -y -q binutils
+    ;;
+  *.deb)
+    retry apt-get install -y -qq --no-install-recommends --download-only binutils >/dev/null
+    apt-get install -y -qq --no-install-recommends binutils >/dev/null
+    ;;
 esac
 needed=$(readelf -d "$bin" | sed -n 's/.*(NEEDED).*\[\(.*\)\]/\1/p')
 [ -n "$needed" ] || { echo "FAIL: no NEEDED entries read from $bin" >&2; exit 1; }

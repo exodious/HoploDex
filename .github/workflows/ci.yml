@@ -282,7 +282,7 @@ jobs:
       # abort build); after Quit cleanup and run even when E2E failed, so it
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 20
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
@@ -354,7 +354,7 @@ jobs:
       # abort build); after Quit cleanup and run even when E2E failed, so it
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 20
         env:
           TEMP: ${{ runner.temp }}
@@ -362,8 +362,9 @@ jobs:
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
 
   macos-e2e:
-    # A gate in a release, so only a pull request's or push's run says optional (#369).
-    name: E2E (macOS${{ !inputs.release && ', optional' || '' }})
+    # On main and in a release, not on pull requests (#485).
+    name: E2E (macOS)
+    if: github.event_name != 'pull_request'
     runs-on: macos-26
     timeout-minutes: 60
     permissions:
@@ -395,14 +396,10 @@ jobs:
         if: steps.scope.outputs.run == 'true'
         run: npm run build
       # One worker, wdio.conf.ts's default on macOS: the 3-CPU, 7 GB runner
-      # would run out of memory with two. Optional on a pull request or push
-      # (#25): a failure or a hang (the step timeouts, well inside the job's)
-      # doesn't fail the job, and the last step records it. A release's run
-      # counts it (#369), retrying a failed spec file once first.
+      # would run out of memory with two. A release's run retries a failed
+      # spec file once first (#369). The step timeouts are well inside the job's.
       - name: E2E
-        id: e2e
         if: steps.scope.outputs.run == 'true'
-        continue-on-error: ${{ !inputs.release }}
         timeout-minutes: 40
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
@@ -410,13 +407,9 @@ jobs:
           # The screen lock's real notices, which lock every HoploDex of the
           # user: a runner has no other (e2e/support/systemNotices.ts).
           HOPLODEX_E2E_SYSTEM_NOTICES: "1"
-        # bash with pipefail, so a failing suite fails the step rather than tee.
-        shell: bash
-        run: npm run test:e2e 2>&1 | tee "$RUNNER_TEMP/e2e.log"
+        run: npm run test:e2e
       - name: Quit cleanup
-        id: quit
         if: steps.scope.outputs.run == 'true'
-        continue-on-error: ${{ !inputs.release }}
         timeout-minutes: 5
         env:
           HOPLODEX_E2E_PROFILE: ${{ inputs.release && 'release' || 'e2e' }}
@@ -429,36 +422,9 @@ jobs:
       # abort build); after Quit cleanup and run even when E2E failed, so it
       # neither changes nor blocks that run. --nocapture prints each case's time.
       - name: Import refusal budgets (e2e profile)
-        id: refusal
-        if: ${{ !cancelled() && steps.scope.outputs.run == 'true' }}
-        continue-on-error: ${{ !inputs.release }}
+        if: ${{ !cancelled() && inputs.release && steps.scope.outputs.run == 'true' }}
         timeout-minutes: 10
         run: cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture
-      - name: Record the failures
-        if: always() && (steps.e2e.outcome == 'failure' || steps.quit.outcome == 'failure' || steps.refusal.outcome == 'failure')
-        env:
-          E2E: ${{ steps.e2e.outcome }}
-          QUIT: ${{ steps.quit.outcome }}
-          REFUSAL: ${{ steps.refusal.outcome }}
-          TITLE: ${{ inputs.release && 'macOS E2E (release gate)' || 'macOS E2E (optional)' }}
-        shell: bash
-        run: |
-          specs=$(perl -pe 's/\e\[[0-9;]*m//g' "$RUNNER_TEMP/e2e.log" 2>/dev/null \
-            | grep -oE 'FAILED in .*e2e/specs/[^ ]+\.e2e\.ts' | grep -oE 'e2e/specs/[^ ]+\.e2e\.ts' | sort -u || true)
-          {
-            echo "## $TITLE failed"
-            echo
-            echo "E2E: $E2E. Quit cleanup: $QUIT. Import refusal budgets: $REFUSAL. Record each failure in an issue, so it is tracked; in a release, rerun the failed job (RELEASING.md)."
-            if [ -n "$specs" ]; then
-              echo
-              echo "Failed spec files:"
-              sed 's/^/- `/; s/$/`/' <<<"$specs"
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
-          for spec in $specs; do echo "::warning title=$TITLE::$spec failed"; done
-          [ "$QUIT" != failure ] || echo "::warning title=$TITLE::quit-cleanup.py failed"
-          [ "$REFUSAL" != failure ] || echo "::warning title=$TITLE::the import refusal budgets failed; see that step's log"
-          [ -n "$specs" ] || [ "$E2E" != failure ] || echo "::warning title=$TITLE::the E2E run failed; see its log"
 
   # Built on the oldest supported Ubuntu, which sets the .deb's and .rpm's
   # glibc floor (README.md, "Supported platforms"; #19).
