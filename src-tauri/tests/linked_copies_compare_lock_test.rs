@@ -255,11 +255,7 @@ fn a_sleep_while_making_a_copy_stops_it() {
         &a.machine,
         a.id(),
         &passphrase(),
-        MakeLinkedCopy {
-            this_name: None,
-            name: "Desk C".into(),
-            destination: destination.clone(),
-        },
+        MakeLinkedCopy { this_name: None, name: "Desk C".into(), destination: destination.clone() },
     );
     inside.finish();
 

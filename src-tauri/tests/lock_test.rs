@@ -5,9 +5,9 @@
 //! OS's notices are the lifecycle calls `main.rs` makes for them, some from
 //! another thread while an operation runs, as they arrive in the app.
 
+use crate::linked_copies_apply_lock_test::on_write;
 #[cfg(feature = "mock-keyring")]
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
-use crate::linked_copies_apply_lock_test::on_write;
 use crate::{preview_support, support};
 
 use std::fs;
@@ -825,7 +825,7 @@ fn a_sleep_while_matching_rows_are_resolved_names_the_undecided_ones_in_its_noti
 /// waiting for the reading, and the reading ends within a second with
 /// `DATABASE_CLOSED`, never `OPERATION_STOPPED` (which only `cancel_import`
 /// gives), with nothing imported and the helper gone.
-fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
+fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World) + Sync) {
     // One at a time: "the helper is gone" looks at every import helper this
     // process has started.
     static ONE_AT_A_TIME: Mutex<()> = Mutex::new(());
@@ -874,10 +874,21 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
             });
             reading.recv_timeout(Duration::from_secs(60)).expect("the reading never got going");
             let closing = Instant::now();
-            go(&world);
-            let went_ahead_in = closing.elapsed();
-            assert!(!world.session.is_open(), "{way}: the close waited for the reading");
+            // On a thread of its own: a sleep waits a while for the stopped
+            // reading to end, and this one is held.
+            let going = scope.spawn(|| {
+                go(&world);
+                closing.elapsed()
+            });
+            while world.session.is_open() {
+                assert!(
+                    closing.elapsed() < Duration::from_secs(30),
+                    "{way}: the close waited for the reading"
+                );
+                thread::sleep(Duration::from_millis(1));
+            }
             drop(release);
+            let went_ahead_in = going.join().unwrap();
             let (outcome, _, ended) = reader.join().unwrap();
             (outcome, went_ahead_in, ended.duration_since(closing))
         });
