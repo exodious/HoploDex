@@ -546,7 +546,7 @@ describe.runIf(process.platform === "linux")(
       stub("npm", `[ "$FAIL" != npm ]`);
       stub(
         "cargo",
-        `[ -z "$LOGGED" ] || echo "a limit" >> "\${HOPLODEX_BUDGETS_LOG:-$LOGGED}"\n[ "$FAIL" != cargo ]`,
+        `[ -z "$IGNORES" ] || unset HOPLODEX_BUDGETS_LOG\n[ -z "$LOGGED" ] || echo "a limit" >> "\${HOPLODEX_BUDGETS_LOG:-$LOGGED}"\n[ "$FAIL" != cargo ]`,
       );
       writeAll(repo.dir, {
         "scripts/dev-container.sh": `#!/usr/bin/env bash\n[ "$1" != --flatpak ] || shift\nexec "$@"\n`,
@@ -557,6 +557,7 @@ describe.runIf(process.platform === "linux")(
         PATH: `${bin}${path.delimiter}${process.env.PATH}`,
         FAIL: "",
         LOGGED: "",
+        IGNORES: "",
         HOPLODEX_BUDGETS_LOG: "",
       };
       const record = path.join(repo.dir, ".git/release-checks", head);
@@ -634,10 +635,15 @@ describe.runIf(process.platform === "linux")(
       const { repo, head, record } = world();
       repo.env.LOGGED = path.join(repo.dir, "budgets-not-enforced.log");
       repo.env.HOPLODEX_BUDGETS_LOG = path.join(tempDir(), "elsewhere.log");
-      const r = repo.release("checks", "0.1.0", "--commit", head);
-      expect(r.status).not.toBe(0);
-      expect(r.stderr).toContain("not enforced");
-      expect(fs.existsSync(record)).toBe(false);
+      // A command here gets the variable; one in the dev container doesn't.
+      for (const ignores of ["", "1"]) {
+        repo.env.IGNORES = ignores;
+        const r = repo.release("checks", "0.1.0", "--commit", head);
+        expect(r.status, ignores).not.toBe(0);
+        expect(r.stderr, ignores).toContain("not enforced");
+        expect(fs.existsSync(record), ignores).toBe(false);
+        fs.rmSync(repo.env.LOGGED, { force: true });
+      }
     });
   },
 );
