@@ -62,9 +62,11 @@ const REFUSAL_BUDGET: Duration = Duration::from_secs(5);
 /// runner, against 0.15 s in release. A workbook of sixteen sheets past the cell
 /// limit in its thirteenth (`calamine`'s and `quick-xml`'s generic parsing, two
 /// million cells) takes about 5 s there against 1.3 s. 008 SC-002's 5 s is a
-/// release budget (008 research.md §19), checked as written on the `e2e` profile
-/// in CI's E2E jobs (docs/development/testing.md); a debug build allows
-/// `DEBUG_FACTOR` times as long, which still catches a refusal that hangs.
+/// release budget (008 research.md §19), enforced only by `release.mjs checks`
+/// (`HOPLODEX_BUDGETS=1`) on the `e2e` profile; a release's CI E2E jobs run the
+/// file there too and only log the times (docs/development/testing.md). A debug
+/// build's budget is `DEBUG_FACTOR` times as long, so without the switch only a
+/// refusal far too slow is noted.
 const SLOW_IN_DEBUG: &[&str] = &["zip-bomb", "cells-16-sheets"];
 const DEBUG_FACTOR: u32 = 12;
 /// How long a stop, a lock or a sleep may take to end the reading (008 SC-004).

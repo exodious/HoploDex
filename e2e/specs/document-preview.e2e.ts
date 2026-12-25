@@ -434,7 +434,7 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
     });
 
     // Each try opens the PDF again: nothing of a preview is kept once it closes.
-    // Not checked in CI: a GitHub runner is over 1 s in about one first try in five.
+    // Like every speed limit, checked only by `release.mjs checks` (HOPLODEX_BUDGETS=1).
     await expectWithinBudget("007 SC-001: a 10 MB PDF ready", 1000, async () => {
       const mark = await eventMark();
       const clickedAt = await openDocument("Large appraisal.pdf");
