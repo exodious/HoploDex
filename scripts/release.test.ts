@@ -544,7 +544,10 @@ describe.runIf(process.platform === "linux")(
       };
       stub("podman", "exit 0");
       stub("npm", `[ "$FAIL" != npm ]`);
-      stub("cargo", `[ -z "$LOGGED" ] || echo "a limit" >> "\${HOPLODEX_BUDGETS_LOG:-$LOGGED}"\n[ "$FAIL" != cargo ]`);
+      stub(
+        "cargo",
+        `[ -z "$LOGGED" ] || echo "a limit" >> "\${HOPLODEX_BUDGETS_LOG:-$LOGGED}"\n[ "$FAIL" != cargo ]`,
+      );
       writeAll(repo.dir, {
         "scripts/dev-container.sh": `#!/usr/bin/env bash\n[ "$1" != --flatpak ] || shift\nexec "$@"\n`,
       });
