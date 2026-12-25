@@ -721,9 +721,7 @@ mod tests {
     #[test]
     fn the_watch_deletes_a_copy_as_it_is_made_and_sweeps_once_more_when_it_is_stopped() {
         // A watch of its own each try, so a slow try can be measured again.
-        // Enforced without HOPLODEX_BUDGETS too: a watch that waits out its
-        // poll is a fault, not a slow machine.
-        let tries = crate::budget::tries(POLL_BOUND, || {
+        crate::budget::assert_budget("the last sweep waits for nothing", POLL_BOUND, || {
             let tmp = tempfile::TempDir::new().unwrap();
             let before = tmp.path().join("WebKitPDFs-before");
             fs::create_dir(&before).unwrap();
@@ -746,7 +744,6 @@ mod tests {
             assert!(!announce);
             stopped.elapsed()
         });
-        assert!(tries.iter().any(|took| *took <= POLL_BOUND), "the last sweep waited: {tries:?}");
     }
 
     #[test]

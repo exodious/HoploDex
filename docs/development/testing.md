@@ -104,9 +104,9 @@ count fails. A new loop over the work such a test guards counts its steps too.
 **The import's refusal budgets** (008 SC-002: a hostile file is refused within
 5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
 too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
-bomb and the sixteen-sheet workbook) twelve times as long, so there only a
-refusal that hangs fails them. Their times are logged there, and on pull
-requests nothing runs them optimized. In a release's run each E2E job (Linux,
+bomb and the sixteen-sheet workbook) twelve times as long. Without
+`HOPLODEX_BUDGETS=1` their times are only logged, and on pull requests nothing
+runs them optimized. In a release's run each E2E job (Linux,
 Windows, macOS) runs the file on the `e2e` profile with the E2E build's
 features (release's opt-level, without fat LTO and with more codegen units, and
 no debug assertions), and `release.mjs checks` runs it the same way with the

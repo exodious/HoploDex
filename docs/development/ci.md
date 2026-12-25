@@ -162,9 +162,9 @@ long it took, and it must be able to run again from the same start. Put a new
 budget through the helper.
 
 A few limits stay enforced everywhere, because being over one is a fault and
-not a slow machine: hang limits (the 40 s for a crafted TIFF among them), the
-macOS PDF copy watch's 50 ms (`surface/macos.rs`), and the Flatpak's sleep
-letting logind's delay inhibitor go within 5 s (`flatpak.e2e.ts`). A few budgets are
+not a slow machine: hang limits (the 40 s for a crafted TIFF among them) and
+the Flatpak's sleep letting logind's delay inhibitor go within 5 s
+(`flatpak.e2e.ts`). A few budgets are
 measured once even when enforced, because a second try wouldn't measure the
 same thing: the whole-journey limits of the accessory and regulated-item specs
 (`TASK_LIMIT_MS`), and About's first open in `databases.e2e.ts`.
