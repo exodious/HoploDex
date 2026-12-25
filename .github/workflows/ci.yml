@@ -1,30 +1,21 @@
 # The per-pull-request CI (#25): format, lint, the unit and integration tests,
 # E2E and the packages on Linux, Windows and macOS, and the Flatpak. It is a
 # second net: tests pass in the owner's own Linux, macOS and Windows
-# environments before a pull request opens. What runs, what is optional and
+# environments before a pull request opens. What runs, when and
 # how to reproduce a job locally are in docs/development/ci.md.
 #
 # The release workflow (release.yml, #19) calls this one on a `v*` tag with
-# `release` set: E2E runs against the shipping profile, macOS E2E counts
-# (retrying a failed spec file once), the Flatpak job runs both Flatpak
-# checks, and the package jobs keep what they built as the run's artifacts.
+# `release` set: E2E runs against the shipping profile, macOS E2E retries a
+# failed spec file once, the Flatpak job runs both Flatpak checks, the E2E jobs
+# run the optimized build's import refusal tests, and the package jobs keep
+# what they built as the run's artifacts.
 # Every other step is the same as on a pull request, so each one tests the
 # release's builds.
 #
 # The jobs run natively on pinned runner images, not in the dev container,
-# whose image would have to be built every run. The timing budgets are
-# checked here as everywhere, best of three, and a budget that needed a retry
-# is noted in the job's summary (src-tauri/tests/support/budget.rs,
-# e2e/support/budgets.ts). macOS E2E runs on every pull request without
-# failing it: the runner's 7 GB leaves the suite little room, so its failures
-# are recorded in the run's summary instead.
-#
-# A pull request that changes only Markdown skips each job's steps
-# (.github/actions/scope), as audit.yml does for Markdown: by step rather
-# than by a `paths` filter or a job-level `if`, so each check still reports a
-# result, and a fault in deciding fails the job. Pushes to main always run,
-# and only they save caches (.github/actions/setup).
-name: CI
+# whose image would have to be built every run. Timing budgets are only logged
+# here; the run before a release enforces them (RELEASING.md). macOS E2E runs
+# on main and in a release, not on pull requests (#485).
 
 on:
   pull_request:

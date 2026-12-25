@@ -123,6 +123,34 @@ so what they test is what gets tagged. `tag`, and `all` before anything else, re
 what the workflow would: a tag that doesn't name its version, or one whose
 commit has no stored database, or no `released.txt` line for it or for a step
 in `MIGRATIONS`.
+`checks` is the only run that enforces the speed limits
+([Timing budgets](docs/development/ci.md)), so run it **on a quiet machine**.
+After the upgrade and performance tests it runs the Rust and unit tests, the
+end-to-end tests and the Flatpak's (in the Flatpak's own container), the
+optimized build's import refusal tests and the release-only budgets (restore,
+database import, linked-copies exchange, changes summary), one test at a time,
+so it takes much longer than a pull request's run. It fails if a test fails or
+a limit was only logged. When all of it passes, on Linux, it records the commit
+in the clone's git folder (`release-checks/<commit>`, never committed), and
+`tag` and `promote` refuse a commit with no record. The full-size linked-copies
+budgets stay by hand ([Test](docs/development/testing.md), "Release-only
+tests"): two of their times are recorded as over budget.
+
+Windows and macOS limits are enforced only when someone runs them there. These
+are run by hand and don't block a tag; in a desktop session, with a clean tree
+and after `npm ci` and `npm run build`:
+
+```bash
+# macOS, or Git Bash on Windows
+export HOPLODEX_BUDGETS=1
+cargo nextest run --manifest-path src-tauri/Cargo.toml --features test-kdf --no-fail-fast --test-threads=1
+npm test -- --no-file-parallelism
+HOPLODEX_E2E_WORKERS=1 npm run test:e2e
+cargo test --profile e2e --features custom-protocol,e2e --manifest-path src-tauri/Cargo.toml --test import_reader_test -- --nocapture --test-threads=1
+```
+
+A limit that fails on a quiet machine is reported; no number changes to pass it.
+
 The tests run in the dev container when podman is there. It tags only when
 every step before passed; it never makes a GitHub release. It leaves what the
 release workflow runs to the workflow: the [dry run](#the-release-workflow) is
@@ -229,8 +257,8 @@ request like any other; then start again from the new commit.
    - the GNOME runtime's end of life: #129 needs its decision in time.
 6. **The local release-only tests.** `performance_test.rs` doesn't run in CI
    (its budgets need your machine): run it as [Test](docs/development/testing.md),
-   "Release-only tests", says, or with `release.mjs checks`, which also runs
-   the migration tests. The app against the real OS keyring needs the test
+   "Release-only tests", says, or with `release.mjs checks`, which runs every
+   suite with the speed limits enforced (above) and which `tag` requires. The app against the real OS keyring needs the test
    VMs: run the [real-keychain journey](docs/development/testing.md#the-real-keychain-journey)
    on the Linux, macOS and Windows VMs. A real screen lock and log out need the
    macOS VM: start it with `scripts/tart-vm.sh start --vnc` and run
@@ -306,8 +334,10 @@ On the tag, `release.yml` runs:
 - **Release review:** the tag names the app's version (`v<version>` or
   `v<version>-<suffix>`); the commit has that version's stored database and
   `released.txt` lines for it and every step in `MIGRATIONS`, for a release
-  candidate too; and the AI security review
-  covers the commit (step 7). It then chooses the path, and the run's summary
+  candidate too; the AI security review
+  covers the commit (step 7); and CodeQL has scanned the commit's macOS Rust on
+  `main`, not canceled and not a pull request's empty result (wait for, or
+  rerun, `codeql.yml`'s macOS job if it hasn't). It then chooses the path, and the run's summary
   says which: a final tag on a published candidate's commit promotes it, and
   every other tag builds.
 
@@ -315,9 +345,8 @@ On the build path:
 
 - **CI**, ci.yml called with `release` set, from clean release builds: format,
   lint and the tests on every OS; E2E against the shipping profile
-  (`HOPLODEX_E2E_PROFILE=release`) on all three, macOS's counting too (the
-  job optional on pull requests and pushes is a gate here, named "E2E
-  (macOS)", and a failed spec file there runs once more before it counts); the
+  (`HOPLODEX_E2E_PROFILE=release`) on all three (a failed macOS spec file runs
+  once more before it counts), and the optimized build's import refusal tests; the
   packages, each checked by `scripts/check-package.mjs` (`NOTICES.txt` beside
   the program; in the `.deb`, apport's ignore entry; in the `.dmg`, the `.app`'s
   signature), the `.deb` and `.rpm` installed on clean Ubuntu and Fedora images with only what they declare (`scripts/check-linux-install.sh`), renamed to their release names and kept as the run's artifacts; and the Flatpak, with `test:flatpak` and then

@@ -36,6 +36,18 @@ once the next head was analyzed it was `CLEAN`. Skipping CodeQL on a docs-only
 pull request would therefore need the ruleset changed, or a placeholder
 analysis uploaded.
 
+The Rust scan of **macOS** runs on pushes to `main`, weekly and by hand, not on
+pull requests (#485), and a failure fails its job. The same rule would block a
+pull request with nothing under that scan's category, so `codeql.yml` uploads
+an empty result there, from pull requests only (on `main` it would close the
+macOS alerts); #486 tried it. That job is named "Analyze (rust, macOS not
+scanned on a pull request)", and `Analyze (rust, macos-latest)` is not a
+required check. A weakness only the macOS scan finds is therefore seen after
+the merge, and the pull request's CodeQL check says "no new alerts" although
+macOS wasn't looked at. A release is refused unless `main` has a real macOS
+scan of the release commit itself (`ai-security-review.mjs reviewed`): a
+canceled or missing one, or the empty result (no rules), doesn't count.
+
 ## The CI workflow
 
 `.github/workflows/ci.yml` (#25) runs on every pull request to `main` and on
@@ -48,7 +60,7 @@ in it which ran where. The jobs run natively on pinned images (`ubuntu-26.04`,
 |---|---|
 | Checks (Linux) | `npm run format:check`, `cargo fmt --check`, `npm run lint`, both clippys ([Linting & formatting](lint.md)), `npm test`, `cargo nextest run --features test-kdf --no-fail-fast`, the `passphrase_period` tests with `test-kdf,mock-keyring`, `scripts/os-keyring-test.sh` ([The OS keyring](testing.md#the-os-keyring)), the doctests, `npm run build` |
 | Checks (Windows, macOS) | both clippys, `npm test`, nextest as above, `scripts/os-keyring-test.sh` |
-| E2E (Linux, Windows, macOS) | `npm run build`, `npm run test:e2e`, then the quit-cleanup script for that OS, then `import_reader_test` on the `e2e` profile, even when E2E failed ([Release-only tests](testing.md#release-only-tests)) |
+| E2E (Linux, Windows, macOS) | `npm run build`, `npm run test:e2e`, then the quit-cleanup script for that OS; in a release also `import_reader_test` on the `e2e` profile, even when E2E failed ([Release-only tests](testing.md#release-only-tests)). macOS not on pull requests |
 | Packages (Linux) | On `ubuntu-24.04`, which sets the packages' glibc floor: `npm run bundle:linux -- --bundles deb,rpm`, which then runs `scripts/check-no-webdriver.mjs` on the binary, then the [single-instance check](testing.md#release-only-tests) on it under Xvfb (#274), then `scripts/check-package.mjs --rename` checks the `.deb` installs `/usr/bin/hoplodex`, `NOTICES.txt`, the launcher entry and apport's ignore entry for it (#166), and the `.rpm` the first three, and gives each its release name (#209, RELEASING.md); then `scripts/check-linux-install.sh` installs the `.rpm` on clean `fedora:44` and `fedora:45` images and the `.deb` on clean `ubuntu:24.04` and `ubuntu:26.04` ones, with only what each declares, and fails if `ldd` finds a library missing, `xdg-open` is missing, or a library the binary links isn't declared (#208); no AppImage, since Linux ships the `.deb`, `.rpm` and Flatpak (010 FR-017) |
 | Packages (Windows) | `npm run tauri build -- --config src-tauri/tauri.bundle.conf.json --bundles nsis` (no MSI, #19), then `scripts/check-no-webdriver.mjs` on `hoplodex.exe`, the [single-instance check](testing.md#release-only-tests) on it (#274), and `scripts/check-package.mjs --rename` on the installer (7-Zip lists `hoplodex.exe` and `NOTICES.txt`), which then takes its release name |
 | Packages (macOS) | `npm run tauri build -- --config src-tauri/tauri.bundle.conf.json --bundles app,dmg`, then `scripts/check-no-webdriver.mjs` on the binary and `scripts/check-package.mjs --rename` on the `.dmg`: the `.app` in it has `NOTICES.txt` and a valid ad-hoc signature (`codesign --verify`), and the `.dmg` then takes its release name |
@@ -64,18 +76,14 @@ here; [Test](testing.md) says when to run them.
   (`wdio.conf.ts`'s default off Linux), since workers would share a desktop
   and another worker's window can close an open menu ([E2E](e2e.md)); Linux
   runs half the runner's CPUs, each worker on a display of its own.
-- **E2E on macOS: optional on pull requests and pushes, a gate in a
-  release.** The runner has 3 CPUs and 7 GB, which one worker fills. On a pull
-  request or a push to `main` the job, "E2E (macOS, optional)", runs the suite
-  but passes whatever it finds. A failure, or a hang that the step's timeout
-  (40 minutes, 5 for quit-cleanup, 10 for the import's refusal budgets) ends,
-  appears in the run's summary and as a warning naming each failed spec file
-  or step; record it in an issue so it is tracked. In a release's run the job
-  is "E2E (macOS)" and counts like the others: a failure fails it, and the
-  release isn't drafted (#369). There, a failed spec file runs once more
-  before it counts (`HOPLODEX_E2E_SPEC_RETRIES=1`, WebdriverIO's
-  `specFileRetries`); if it still fails, [RELEASING.md](../../RELEASING.md#the-release-workflow)
-  says what to do.
+- **E2E on macOS: on `main` and in a release, not on pull requests** (#485).
+  The runner has 3 CPUs and 7 GB, which one worker fills. A failure fails the
+  job, on a push to `main` too; it isn't a required check, and in a release
+  nothing is drafted without it (#369). There, a failed spec file runs once
+  more before it counts (`HOPLODEX_E2E_SPEC_RETRIES=1`, WebdriverIO's
+  `specFileRetries`); if it still fails,
+  [RELEASING.md](../../RELEASING.md#the-release-workflow) says what to do. A
+  failure only macOS shows is therefore seen after the merge.
 - **Docs-only pull requests** skip each job's steps, as the audit does: a
   pull request that changes only Markdown (`*.md`) passes without them
   (`.github/actions/scope`). A change to any other file, the other workflows'
@@ -97,7 +105,10 @@ here; [Test](testing.md) says when to run them.
   screen at 1920×1080 (`displayplacer`) for E2E. The release workflow's surface
   checks set the same screen size on both, since the default 1024×768 is shorter
   than their window.
-- **Downloads are retried.** `.github/actions/apt` fetches the package lists
+- **Downloads are retried**, never the tests after them. The install check
+  (`scripts/check-linux-install.sh`) tries its container image, and the
+  packages it fetches inside, up to three times, then installs once; the Linux
+  CodeQL job installs through the action below. `.github/actions/apt` fetches the package lists
   up to three times, 5 minutes a try and 20 s apart, while `apt-get update`
   fails, hangs or reports a list it couldn't fetch (it exits 0 on that), then
   goes on with the lists it has. It downloads the packages up to three times
@@ -120,68 +131,40 @@ here; [Test](testing.md) says when to run them.
 **Timing budgets.** A budget is an upper bound on how fast the code must
 be, such as an SC's (`007 SC-001`, `010 SC-004`, `006 SC-001`, `005 SC-001`,
 `011 SC-002`, `011 SC-006`, `014 SC-001`) or a named one
-(`import_reader_test`'s refusal and stop budgets). It is checked everywhere,
-CI included but for the two logged below, best of three (each E2E job also
-checks the refusal budgets as written on the `e2e` profile:
-[Release-only tests](testing.md#release-only-tests)): a time over its budget is
-measured again, up to twice more, and the fastest kept, so a test fails only when all three tries
-are over. A burst of load on a shared machine (the dev container's host, a
-VM's host, a runner) then doesn't fail a budget the code meets, while code
-that is too slow is over in every try. Rust tests write one as
-`support::assert_budget("what", budget, || { ...; took })`
+(`import_reader_test`'s refusal and stop budgets). **A budget is enforced only
+with `HOPLODEX_BUDGETS=1`**, which the run before a release sets
+(`release.mjs checks`, on a quiet machine: [RELEASING.md](../../RELEASING.md)).
+Everywhere else, pull requests and `main` included, the work is measured once
+and a time over its budget is only logged, since a loaded machine's speed isn't
+the code's (#485). What the test checks besides the time (the result, the
+refusal, the memory) is asserted as ever. So a change that makes something
+slower than its budget merges, and is found at the release run. Each logged
+limit also goes to `budgets-not-enforced.log` at the repository root
+(git-ignored; `HOPLODEX_BUDGETS_LOG` names another file) and, under GitHub
+Actions, to the job's summary:
+
+```text
+Timing budget not enforced: 007 SC-001: a 10 MB PDF ready: budget 1000 ms, took 1843 ms
+```
+
+Enforced, a budget is best of three: a time over it is measured again, up to
+twice more, and the fastest kept, so a test fails only when all three tries are
+over, and one that needed a retry is logged with each try's time. Rust tests
+write one as `support::assert_budget("what", budget, || { ...; took })`
 (`src-tauri/tests/support/budget.rs`; unit tests in `src-tauri/src/` as
 `crate::budget::assert_budget`, from the same file), and E2E specs and Vitest
 tests as `await expectWithinBudget("what", ms, async (attempt) => { ...; return took; })`
 (`e2e/support/budgets.ts`). The closure does the timed work and returns how
-long it took, and it must be able to run again from the same start, so a
-measurement that uses something up (closes a database, ends a process) makes
-a fresh one each try. Put a new budget through the helper.
+long it took, and it must be able to run again from the same start. Put a new
+budget through the helper.
 
-A budget that needed a retry is logged with each try's time: on stderr or the
-console, which a test runner shows with a failure (nextest shows every test's
-with `--no-capture`; Vitest and WebdriverIO show it for passing tests too),
-and under GitHub Actions in the job's summary (the file `GITHUB_STEP_SUMMARY`
-names), so a budget that keeps needing retries shows up on the run's page.
-
-A few budgets are measured once, because a second try wouldn't measure the
-same thing: the whole-journey limits of the accessory and regulated-item
-specs (`TASK_LIMIT_MS`, a guard against a flow that became slow; the journey
-changes the collection the next story starts from), About's first open in
-`databases.e2e.ts` (a second open finds the notices loaded), and the
-Flatpak's sleep letting logind's delay inhibitor go within 5 s
-(`flatpak.e2e.ts`; the journey goes on from the locked database).
-
-Two E2E budgets are logged, not checked, in CI: the 10 MB PDF's 1 s
-(`007 SC-001`) and the longest scroll frame's 100 ms (`010 SC-004`). They pass
-`{ skipInCi: true }` to `expectWithinBudget`, which under CI (`CI` set) measures
-once and prints one line, to the job's log and its summary, whatever the time:
-
-```text
-Timing budget not checked in CI: 007 SC-001: a 10 MB PDF ready: budget 1000 ms, took 843 ms
-```
-
-A GitHub runner is over them in about one first try in five, and in every try
-in 3 to 5% of E2E (Linux) jobs, which is the runner's speed and not the app's,
-so a check there failed jobs that had nothing wrong. Off CI they are checked
-best of three like any budget, and the budget, its tries and its time-outs are
-unchanged. Every other budget is still checked best of three in CI, by the
-maintainer's request in PR 296; only these two were exempted. To see whether
-the app is getting slower, pull the series from the job logs, with the
-requirement id as the key (`010 SC-004` for the scroll):
-
-```sh
-gh run list --workflow ci.yml --branch main --status success --limit 50 \
-  --json databaseId,createdAt --jq '.[] | "\(.databaseId) \(.createdAt)"' |
-while read -r run at; do
-  job=$(gh run view "$run" --json jobs --jq '.jobs[] | select(.name == "E2E (Linux)") | .databaseId')
-  gh run view "$run" --job "$job" --log 2>/dev/null |
-    grep -o 'Timing budget not checked in CI: 007 SC-001.*' | sed "s/^/$at /"
-done
-```
-
-GitHub keeps a job's log for the repository's log retention period (90 days by
-default), so that is how far back the series goes; the same lines are in each
-job's summary while the run is kept.
+A few limits stay enforced everywhere, because being over one is a fault and
+not a slow machine: hang limits (the 40 s for a crafted TIFF among them), and
+the macOS PDF copy watch's 50 ms (`surface/macos.rs`). A few budgets are
+measured once even when enforced, because a second try wouldn't measure the
+same thing: the whole-journey limits of the accessory and regulated-item specs
+(`TASK_LIMIT_MS`), About's first open in `databases.e2e.ts`, and the Flatpak's
+sleep letting logind's delay inhibitor go within 5 s (`flatpak.e2e.ts`).
 
 A budget that exists to catch work growing faster than its input, such as
 the mount graph's moves or the import's spelling vote, counts the work
@@ -222,8 +205,8 @@ each push to the pull request adds a new set, and each expires on its own.
 GitHub release; [RELEASING.md](../../RELEASING.md) is the process around it.
 It calls this CI workflow (`workflow_call`) with its `release` input set, which
 changes only this: E2E runs against the shipping profile
-(`HOPLODEX_E2E_PROFILE=release`), macOS E2E counts (retrying a failed spec
-file once), the Flatpak job runs `test:flatpak` and then
+(`HOPLODEX_E2E_PROFILE=release`), macOS E2E retries a failed spec file once,
+the E2E jobs run the optimized build's refusal tests, the Flatpak job runs `test:flatpak` and then
 `test:flatpak -- --fresh-install`, and the package
 jobs keep what they built as artifacts, whose ids the workflow's outputs
 return for the draft job to download. Its own jobs check the tag and the

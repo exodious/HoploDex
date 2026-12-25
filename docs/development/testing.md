@@ -105,17 +105,15 @@ count fails. A new loop over the work such a test guards counts its steps too.
 5 s) are release budgets. `import_reader_test.rs` runs in the default debug run
 too, which allows the cases that are slow unoptimized (`SLOW_IN_DEBUG`: the zip
 bomb and the sixteen-sheet workbook) twelve times as long, so there only a
-refusal that hangs fails them. Each E2E job in CI (Linux, Windows, macOS)
-checks every case against the 5 s as written by running the file on the `e2e`
-profile with the E2E build's features: release's opt-level, without fat LTO
-and with more codegen units, and no debug assertions
-([The CI workflow](ci.md#the-ci-workflow)). It doesn't reuse that job's build:
-Cargo builds a test and its dependencies to unwind while the profile aborts, so
-the step compiles its own copy of them, and the binary under test is still the
-abort build. It runs after quit-cleanup, even
-when E2E failed. macOS E2E is optional on a pull request or push, so a
-failure there is recorded in the run's summary and as a warning rather than
-failing the job; a release's run counts it
+refusal that hangs fails them. Their times are logged there, and on pull
+requests nothing runs them optimized. In a release's run each E2E job (Linux,
+Windows, macOS) runs the file on the `e2e` profile with the E2E build's
+features (release's opt-level, without fat LTO and with more codegen units, and
+no debug assertions), and `release.mjs checks` runs it the same way with the
+5 s enforced ([Timing budgets](ci.md)). The CI step doesn't reuse its job's
+build: Cargo builds a test and its dependencies to unwind while the profile
+aborts, so the step compiles its own copy of them, and the binary under test is
+still the abort build. It runs after quit-cleanup, even when E2E failed
 ([The CI workflow](ci.md#the-ci-workflow)). To do the same, printing each case's time (run `npm run build`
 first: `custom-protocol` embeds `dist/`):
 

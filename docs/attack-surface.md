@@ -1523,6 +1523,9 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Can it, or the app it starts, write to what those steps upload (the `.deb`, `.rpm`, NSIS installer,
     `flatpak/out/HoploDex-*-x86_64.flatpak`) or to `build.sh`'s repository and build folder?
     Does its `single-instance` apt set (`.github/actions/apt`), installed before the build, change what the build links?
+  - Does `codeql.yml`'s empty macOS result (a `security-events: write` job that uploads SARIF, #485)
+    run on pull requests only, so it can't close the macOS alerts on `main`,
+    and does `ai-security-review.mjs reviewed` refuse a release commit whose only macOS analysis is such a result?
   - Is the Flatpak built offline from the committed source lists?
     Does `scripts/flatpak/sources.mjs`
     (run on the committed lists by `npm test` through `scripts/flatpak/sources.test.ts`) still accept only the `inline`,
@@ -1546,9 +1549,10 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and the promote job only after the review and the audit passed?
     Does it refuse to draft unless `ai-security-review.mjs reviewed` finds the release review's upload for exactly the tagged commit,
     on `main` (the one branch CodeQL analyzes), as the newest review there,
+    with a real CodeQL scan of its macOS Rust on `main` (#485),
     with the commit still `main`'s head and no critical or high code scanning or Dependabot alert open?
-    Does `ci.yml`'s `release` input change only what `docs/development/ci.md` says (the E2E profile, macOS E2E counting,
-    with one retry of a failed spec file, both Flatpak checks, keeping the packages)?
+    Does `ci.yml`'s `release` input change only what `docs/development/ci.md` says (the E2E profile, the refusal tests,
+    one retry of a failed macOS spec file, both Flatpak checks, keeping the packages)?
     Do a pull request's own `pr-packages-*` uploads (7 days, unsigned,
     so someone can try a change before merging) stay separate from the release's `packages-*` artifacts,
     so the draft job can never take one, and hold nothing but what the package jobs built?
