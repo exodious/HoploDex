@@ -148,12 +148,24 @@ jobs:
         with:
           category: /language:rust/os:${{ runner.os }}
 
-  # CI test only: the required check's name, so that a missing check can't be
-  # mistaken for the code scanning rule.
+  # CI test only: the required check's name, and an empty result under the
+  # macOS scan's category, to see whether that satisfies the code scanning rule.
   rust-macos-placeholder:
     name: Analyze (rust, macos-latest)
     if: github.event_name == 'pull_request'
     runs-on: ubuntu-latest
-    permissions: {}
+    permissions:
+      contents: read
+      security-events: write
     steps:
-      - run: echo "Nothing is scanned here."
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Write an empty result
+        run: |
+          echo '{"version":"2.1.0","runs":[{"tool":{"driver":{"name":"CodeQL","rules":[]}},"results":[]}]}' > "$RUNNER_TEMP/empty.sarif"
+      - uses: github/codeql-action/upload-sarif@v4
+        with:
+          sarif_file: ${{ runner.temp }}/empty.sarif
+          category: /language:rust/os:macOS
+          matrix: '{"os":"macos-latest"}'
