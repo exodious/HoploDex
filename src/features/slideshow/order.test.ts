@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectWithinBudget } from "../../../e2e/support/budgets";
 import { MAX_GAP, SlideshowOrder, itemKey } from "./order";
 import type { PhotoRef } from "./order";
 
@@ -152,15 +153,19 @@ describe("the slideshow's order (030 research.md §1)", () => {
   });
 
   // 030 SC-001: 10,000 items.
-  it("starts within 1 s and picks within 100 ms at 10,000 items", () => {
+  it("starts within 1 s and picks within 100 ms at 10,000 items", async () => {
     const pool = photos(Array<number>(10_000).fill(3));
     const order = new SlideshowOrder(seeded(1));
-    let started = performance.now();
-    order.reset(pool, []);
-    order.next();
-    expect(performance.now() - started).toBeLessThan(1000);
-    started = performance.now();
-    take(order, 20);
-    expect((performance.now() - started) / 20).toBeLessThan(100);
+    await expectWithinBudget("030 SC-001: the start", 1000, () => {
+      const started = performance.now();
+      order.reset(pool, []);
+      order.next();
+      return performance.now() - started;
+    });
+    await expectWithinBudget("030 SC-001: a pick", 100, () => {
+      const started = performance.now();
+      take(order, 20);
+      return (performance.now() - started) / 20;
+    });
   });
 });

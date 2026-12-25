@@ -121,17 +121,16 @@ async function toastCount(): Promise<number> {
 /** How long an error toast stays up (src/components/Toast.tsx), in ms. */
 const ERROR_TOAST_MS = 8000;
 
-/** How long raiseToast's toast stays up instead, in ms, so a slow runner's
- * lock and open still finish within its life. */
-const STRETCHED_TOAST_MS = 30000;
+/** How long raiseToast's toast stays up instead, in ms: longer than any test,
+ * so only a lock can remove it. */
+const STRETCHED_TOAST_MS = 600_000;
 
 /** Raises a toast the way the app does: opens `name`'s record and drops a
  * file that isn't a document type on it, which DocumentList refuses with an
  * error toast (the native drop event, since WebDriver can't drag from the
  * desktop; the file needn't exist). The toast stays up for STRETCHED_TOAST_MS
- * rather than ERROR_TOAST_MS; no other timer changes. Returns when the toast
- * showed, so the caller can tell whether it could still be up. */
-async function raiseToast(name: string): Promise<number> {
+ * rather than ERROR_TOAST_MS; no other timer changes. */
+async function raiseToast(name: string): Promise<void> {
   await browser.waitUntil(
     () =>
       browser.execute((wanted: string) => {
@@ -179,7 +178,6 @@ async function raiseToast(name: string): Promise<number> {
       delete page.__hdSetTimeout;
     });
   }
-  return Date.now();
 }
 
 describe("008 US1 - Each Database's Data Stays With Its Own Session (was us14-session-isolation)", () => {
@@ -242,14 +240,12 @@ describe("008 US1 - Each Database's Data Stays With Its Own Session (was us14-se
 
   it("shows Shared's own thumbnail, and none of Main's toasts, after locking the restored Main", async () => {
     // A toast raised in Main belongs to Main's session (008 FR-005): it is up
-    // when Main is locked, and gone when Shared's collection shows, though it
-    // would still have had time left.
-    const raised = await raiseToast(GLOCK);
+    // when Main is locked, and gone when Shared's collection shows, though its
+    // time isn't up.
+    await raiseToast(GLOCK);
     expect(await toastCount()).toBeGreaterThan(0);
     await pressLockShortcut();
     await openShared();
-    const elapsed = Date.now() - raised;
-    expect(elapsed).toBeLessThan(STRETCHED_TOAST_MS - 1000);
     expect(await toastCount()).toBe(0);
 
     expect(await photoOneThumbnail()).not.toBe(mainPhotoOne);

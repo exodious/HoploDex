@@ -448,7 +448,6 @@ describe("007 US1 - Preview a Document Inside the Application (was us13-document
         await closeViewer();
         return ready.at - clickedAt;
       },
-      { skipInCi: true },
     );
   });
 

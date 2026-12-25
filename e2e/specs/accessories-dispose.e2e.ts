@@ -15,6 +15,7 @@ import {
   typeReal,
 } from "../support/accessories";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
+import { expectWithinBudget } from "../support/budgets";
 
 /**
  * End-to-end coverage of 006 US3-1 and US3-2: the Rifle, carrying an Optic and
@@ -115,7 +116,8 @@ describe("006 US3 - Dispose and Delete With Items Mounted (was us12-accessories-
       timeout: 8000,
       timeoutMsg: "the Rifle never showed as sold",
     });
-    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    const took = Date.now() - started;
+    await expectWithinBudget("006 US3: the task", TASK_LIMIT_MS, () => took);
 
     // The Rifle's page has no Mounted section any more.
     expect(await mountedSectionText()).toBe("");

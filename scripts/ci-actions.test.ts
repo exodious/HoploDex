@@ -264,3 +264,110 @@ describeLinux("the apt action keeps apt's output from issuing workflow commands 
     expect(check(failed)).not.toBe(check(run(false, false)));
   });
 });
+
+type Job = {
+  name?: string;
+  if?: string;
+  "continue-on-error"?: unknown;
+  strategy?: { matrix?: { os?: unknown } };
+  steps: (Step & {
+    name?: string;
+    uses?: string;
+    if?: string;
+    "continue-on-error"?: unknown;
+    with?: Record<string, string>;
+  })[];
+};
+const jobs = (file: string) => (yaml.load(read(file)) as { jobs: Record<string, Job> }).jobs;
+const ci = () => jobs(".github/workflows/ci.yml");
+const codeql = () => jobs(".github/workflows/codeql.yml");
+const MACOS_SCAN = "/language:rust/os:macOS";
+
+describe("macOS runs on main, not on pull requests (#485)", () => {
+  it("skips the end-to-end job on pull requests only, and its failure fails it", () => {
+    const job = ci()["macos-e2e"];
+    expect(job.if).toBe("github.event_name != 'pull_request'");
+    expect(job.name).toBe("E2E (macOS)");
+    expect(job["continue-on-error"]).toBeUndefined();
+    expect(job.steps.filter((s) => s["continue-on-error"] !== undefined)).toEqual([]);
+    expect(job.steps.some((s) => s.run?.includes("npm run test:e2e"))).toBe(true);
+  });
+
+  it("scans the macOS Rust on every push to main, where a failure fails the job", () => {
+    const job = codeql().rust;
+    const os =
+      /^\$\{\{ fromJSON\(github\.event_name == 'pull_request' && '(.*)' \|\| '(.*)'\) \}\}$/.exec(
+        String(job.strategy?.matrix?.os),
+      );
+    expect(os, "the matrix").not.toBeNull();
+    expect(JSON.parse(os![1])).toEqual(["ubuntu-latest", "windows-latest"]);
+    expect(JSON.parse(os![2])).toEqual(["ubuntu-latest", "windows-latest", "macos-latest"]);
+    expect(job.if).toBeUndefined();
+    expect(job["continue-on-error"]).toBeUndefined();
+    expect(job.steps.filter((s) => s["continue-on-error"] !== undefined)).toEqual([]);
+  });
+
+  it("uploads the empty macOS result from pull requests only, and says macOS was not scanned", () => {
+    const uploads = Object.values(codeql()).flatMap((job) =>
+      job.steps
+        .filter((s) => s.uses?.startsWith("github/codeql-action/upload-sarif@"))
+        .map((step) => ({ job, step })),
+    );
+    expect(uploads).toHaveLength(1);
+    const [{ job, step }] = uploads;
+    expect(step.with?.category).toBe(MACOS_SCAN);
+    expect(job.if).toBe("github.event_name == 'pull_request'");
+    expect(job.name).toMatch(/macOS.*not scanned/i);
+  });
+
+  it("keeps the optimized-build refusal check in releases on all three systems, and off pull requests", () => {
+    for (const id of ["linux-e2e", "windows-e2e", "macos-e2e"]) {
+      const step = ci()[id].steps.find(
+        (s) => s.run?.includes("--profile e2e") && s.run.includes("--test import_reader_test"),
+      );
+      expect(step?.if, id).toContain("inputs.release");
+    }
+  });
+});
+
+describe("a failed download is retried (#485)", () => {
+  it("installs the code scan's Linux packages through the retrying action", () => {
+    const { steps } = codeql().rust;
+    const apt = steps.find((s) => s.uses === "./.github/actions/apt");
+    expect(apt?.with?.sets).toContain("build");
+    expect(apt?.if).toBe("runner.os == 'Linux'");
+    expect(steps.some((s) => s.run?.includes("apt-get"))).toBe(false);
+  });
+
+  describeLinux("the install check's image pull, with a stand-in container engine", () => {
+    const check = (pullFails: number, checkStatus: number) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "install-check-"));
+      const stub = (name: string, body: string) =>
+        fs.writeFileSync(path.join(dir, name), `#!/bin/bash\n${body}\n`, { mode: 0o755 });
+      stub("sleep", "true");
+      stub(
+        "docker",
+        `echo "$1" >> "${dir}/calls"
+         if [ "$1" = pull ]; then [ "$(grep -cx pull "${dir}/calls")" -gt ${pullFails} ]
+         else exit ${checkStatus}; fi`,
+      );
+      fs.writeFileSync(path.join(dir, "hoplodex.deb"), "");
+      const r = spawnSync(
+        "sh",
+        ["scripts/check-linux-install.sh", "ubuntu:24.04", path.join(dir, "hoplodex.deb")],
+        { cwd: ROOT, env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } },
+      );
+      const calls = fs.readFileSync(path.join(dir, "calls"), "utf8").trim().split("\n");
+      fs.rmSync(dir, { recursive: true });
+      return { status: r.status, calls };
+    };
+
+    it("pulls again after a failed pull, then runs the check once", () => {
+      expect(check(2, 0)).toEqual({ status: 0, calls: ["pull", "pull", "pull", "run"] });
+    });
+
+    it("runs a failing check once, and fails", () => {
+      expect(check(0, 1)).toEqual({ status: 1, calls: ["pull", "run"] });
+    });
+  });
+});

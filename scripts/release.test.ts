@@ -235,15 +235,17 @@ describe("release script", () => {
     ]);
   });
 
-  it("runs the container's commands there, and only what no workflow job runs", () => {
+  it("runs the container's commands there, and leaves the audit and the largest import to the workflow", () => {
     const checks = (container: boolean): string[][] =>
       plan("checks", { version: "0.1.0", commit, after: null, container }).map(
         (p: { run: string[] }) => p.run,
       );
-    expect(checks(true)[0].slice(0, 3)).toEqual(["scripts/dev-container.sh", "bash", "-c"]);
-    expect(checks(false)[0].slice(0, 2)).toEqual(["bash", "-c"]);
-    expect(checks(false)).toHaveLength(2);
-    expect(checks(false).join(" ")).not.toMatch(/import_largest_test|npm run audit|flatpak/);
+    for (const run of checks(true)) expect(run[0]).toBe("scripts/dev-container.sh");
+    for (const run of checks(false)) expect(run.slice(0, 2)).toEqual(["bash", "-c"]);
+    expect(checks(false).join(" ")).not.toMatch(/import_largest_test|npm run audit/);
+    // The Flatpak's check runs only in its own container.
+    const flatpak = checks(true).filter((r) => r.join(" ").includes("test:flatpak"));
+    expect(flatpak.map((r) => r[1])).toEqual(["--flatpak"]);
     expect(() => plan("flatpak", { version: "0.1.0", commit, after: null })).toThrow(/no step/);
     const [review] = plan("review", {
       version: "0.1.0",
@@ -465,6 +467,113 @@ function ciSteps(): Step[][] {
 
 const hasCargo = spawnSync("cargo", ["--version"], { stdio: "ignore" }).status === 0;
 
+// The run before a release is the only place a speed limit is enforced.
+describe("the checks step's speed limits", () => {
+  const segments = () =>
+    plan("checks", { version: "0.1.0", commit, after: null, container: false }).flatMap(
+      (p: { run: string[] }) => p.run[2].split("&&"),
+    ) as string[];
+
+  it("carries the switch in each test command's own words and runs one test at a time", () => {
+    const rules: [RegExp, RegExp][] = [
+      [/cargo nextest run/, /--test-threads[= ]1\b|-j ?1\b/],
+      [/cargo test/, /--test-threads[= ]1\b/],
+      [/npm (run )?test(?![:\w])/, /--no-file-parallelism|--maxWorkers[= ]1\b/],
+      [/npm run test:e2e/, /HOPLODEX_E2E_WORKERS=1\b/],
+      // The Flatpak journey is one worker as it is.
+      [/npm run test:flatpak/, /./],
+    ];
+    let tests = 0;
+    for (const segment of segments()) {
+      const rule = rules.find(([command]) => command.test(segment));
+      if (!rule) continue;
+      tests += 1;
+      expect(segment).toContain("HOPLODEX_BUDGETS=1");
+      expect(segment).toMatch(rule[1]);
+    }
+    expect(tests).toBeGreaterThanOrEqual(rules.length);
+  });
+
+  it("runs every suite and every release-only budget", () => {
+    const all = segments().join("\n");
+    for (const wanted of [
+      /released_migrations_test/,
+      /release_upgrade_test/,
+      /performance_test/,
+      /restore_budget_test/,
+      /import_db_budget_test/,
+      /exchanging_stays/,
+      /the_summary_of_1000/,
+      /--profile e2e .*--test import_reader_test/,
+      /npm (run )?test(?![:\w])/,
+      /npm run test:e2e/,
+      /npm run test:flatpak/,
+    ])
+      expect(all).toMatch(wanted);
+  });
+});
+
+describe.runIf(process.platform === "linux")(
+  "the record of a passed checks run",
+  { timeout: 60_000 },
+  () => {
+    /** A clean scratch repository, with stand-ins for what `checks` runs:
+     * each succeeds unless `failing` names it, and `cargo` can leave the note
+     * a budget helper leaves for a limit it only logged. */
+    function world() {
+      const repo = scratchRepo();
+      const bin = tempDir();
+      const stub = (name: string, body: string) => {
+        writeAll(bin, { [name]: `#!/usr/bin/env bash\n${body}\n` });
+        fs.chmodSync(path.join(bin, name), 0o755);
+      };
+      stub("podman", "exit 0");
+      stub("npm", `[ "$FAIL" != npm ]`);
+      stub("cargo", `[ -z "$LOGGED" ] || echo "a limit" >> "$LOGGED"\n[ "$FAIL" != cargo ]`);
+      writeAll(repo.dir, {
+        "scripts/dev-container.sh": `#!/usr/bin/env bash\n[ "$1" != --flatpak ] || shift\nexec "$@"\n`,
+      });
+      fs.chmodSync(path.join(repo.dir, "scripts/dev-container.sh"), 0o755);
+      const head = repo.commit({ ...carrying("0.1.0"), ...recorded("0.1.0") });
+      repo.env = { PATH: `${bin}${path.delimiter}${process.env.PATH}`, FAIL: "", LOGGED: "" };
+      const record = path.join(repo.dir, ".git/release-checks", head);
+      return { repo, head, record };
+    }
+
+    it("is made only when every command passed", () => {
+      const { repo, head, record } = world();
+      for (const failing of ["cargo", "npm"]) {
+        repo.env.FAIL = failing;
+        expect(repo.release("checks", "0.1.0", "--commit", head).status, failing).not.toBe(0);
+        expect(fs.existsSync(record), failing).toBe(false);
+      }
+      repo.env.FAIL = "";
+      const passed = repo.release("checks", "0.1.0", "--commit", head);
+      expect(passed.status, passed.stderr).toBe(0);
+      expect(fs.existsSync(record)).toBe(true);
+    });
+
+    it("is not made, and the run fails, when a limit was only logged", () => {
+      const { repo, head, record } = world();
+      repo.env.LOGGED = path.join(repo.dir, "budgets-not-enforced.log");
+      const r = repo.release("checks", "0.1.0", "--commit", head);
+      expect(r.status).not.toBe(0);
+      expect(r.stderr).toContain("not enforced");
+      expect(fs.existsSync(record)).toBe(false);
+    });
+
+    it("is required by tag and by promote", () => {
+      const { repo, head } = world();
+      for (const step of ["tag", "promote"]) {
+        const r = repo.release(step, "0.1.0", "--commit", head);
+        expect(r.status, step).not.toBe(0);
+        expect(r.stderr, step).toContain("release.mjs checks");
+      }
+      expect(repo.git(["tag", "-l"])).toBe("");
+    });
+  },
+);
+
 describe("the checks step's tests", () => {
   it.runIf(hasCargo)("are selected by what Cargo really has", () => {
     const { packages } = JSON.parse(
@@ -491,7 +600,8 @@ describe("the checks step's tests", () => {
     const named = (pattern: RegExp) => [...commands.matchAll(pattern)].map((m) => m[1]);
 
     const asTargets = [...named(/--test (\w+)/g), ...named(/binary\((\w+)\)/g)];
-    expect(asTargets.sort()).toEqual(["performance_test", "release_upgrade_test"]);
+    for (const t of ["performance_test", "release_upgrade_test", "import_reader_test"])
+      expect(asTargets).toContain(t);
     for (const t of asTargets) expect(targets).toContain(t);
 
     // A file compiled into `integration`: its tests' names start with its name

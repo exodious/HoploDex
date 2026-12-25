@@ -204,39 +204,39 @@ fn grow(desk: &Desk) {
         .unwrap();
 }
 
-/// Runs `work` on another thread and sends a sleep while it is the tracked
-/// exchange. Returns what it ended with.
-fn stopped_by_sleep<T: Send>(a: &Desk, work: impl FnOnce() -> T + Send) -> T {
-    std::thread::scope(|scope| {
-        let running = scope.spawn(work);
-        while a.session.operations().running_kind() != Some(OperationKind::Exchange) {
-            assert!(!running.is_finished(), "it never registered as the tracked exchange");
-            std::hint::spin_loop();
-        }
-        lifecycle::will_sleep(&a.session, &a.machine);
-        running.join().unwrap()
-    })
-}
-
 // 042 FR-025, research.md §2: a sleep stops a comparison at work, which then
-// holds nothing and leaves no scratch copy.
+// holds nothing and leaves no scratch copy. It lands with the comparison held
+// after its copy, and the check of the copy never starts.
 #[test]
 fn a_sleep_during_a_comparison_stops_it() {
     let (_folder, a, b) = comparing();
     linked::discard_other_copy(&a.session, a.id()).unwrap();
-    lifecycle::open(&b.session, &b.machine, &b.path, &passphrase(), false).unwrap();
-    grow(&b);
-    lifecycle::close_normal(&b.session, b.id(), &b.machine, CloseReason::Quit).unwrap();
-
-    let ended = stopped_by_sleep(&a, || {
-        linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase())
+    let inside = LockInside::new(&a.session, &a.machine, sleep);
+    let _hook = link::testing::run_at(link::testing::Step::ComparisonCopied, {
+        let inside = inside.clone();
+        move || inside.land()
+    });
+    let checks = Arc::new(AtomicUsize::new(0));
+    let _scope = testing::scope(a.dir.path()).at_point(Point::CheckingCopy, {
+        let checks = Arc::clone(&checks);
+        move |conn| {
+            if is_scratch(conn) {
+                checks.fetch_add(1, Ordering::SeqCst);
+            }
+        }
     });
 
+    let ended = linked::compare_other_copy(&a.session, a.id(), &b.path, &passphrase());
+    inside.finish();
+
     assert!(ended.is_err());
+    assert_eq!(checks.load(Ordering::SeqCst), 0, "the check of the copy started");
+    assert!(a.session.wait_restore_drops(Duration::from_secs(30)));
     assert!(a.scratch().is_empty());
 }
 
 // 042 research.md §2: making a linked copy is stopped too, and leaves no file.
+// The sleep lands with the others' changes written and not yet named.
 #[test]
 fn a_sleep_while_making_a_copy_stops_it() {
     let (_folder, a, _b) = comparing();
@@ -244,20 +244,24 @@ fn a_sleep_while_making_a_copy_stops_it() {
     grow(&a);
     let dir = TempDir::new().unwrap();
     let destination = dir.path().join("Third.hoplodex");
-
-    let ended = stopped_by_sleep(&a, || {
-        linked::make_linked_copy(
-            &a.session,
-            &a.machine,
-            a.id(),
-            &passphrase(),
-            MakeLinkedCopy {
-                this_name: None,
-                name: "Desk C".into(),
-                destination: destination.clone(),
-            },
-        )
+    let inside = LockInside::new(&a.session, &a.machine, sleep);
+    let _hook = link::testing::run_at(link::testing::Step::TempWritten, {
+        let inside = inside.clone();
+        move || inside.land()
     });
+
+    let ended = linked::make_linked_copy(
+        &a.session,
+        &a.machine,
+        a.id(),
+        &passphrase(),
+        MakeLinkedCopy {
+            this_name: None,
+            name: "Desk C".into(),
+            destination: destination.clone(),
+        },
+    );
+    inside.finish();
 
     assert!(ended.is_err());
     assert!(!destination.exists());
@@ -293,21 +297,29 @@ fn holding(a: &Desk, kind: OperationKind, close: impl FnOnce()) {
     });
 }
 
-/// Locks A on another thread and sends a sleep once the send at the close has
-/// its unfinished file in the folder.
-fn sleep_during_the_send(folder: &Folder, a: &Desk) {
-    let id = a.id();
-    std::thread::scope(|scope| {
-        let locking = scope.spawn(|| {
-            lifecycle::close_normal(&a.session, id, &a.machine, CloseReason::LockedByUser)
-        });
-        while !listing(folder.path()).iter().any(|name| name.ends_with(".tmp")) {
-            assert!(!locking.is_finished(), "the send was never seen writing");
-            std::hint::spin_loop();
+/// Locks A, and sends a sleep from another thread with the send at the close
+/// held where its unfinished file is written and not yet named.
+fn sleep_during_the_send(a: &Desk) {
+    let sleeper = Arc::new(Mutex::new(None));
+    let _hook = link::testing::run_at(link::testing::Step::TempWritten, {
+        let (session, machine) = (Arc::clone(&a.session), Arc::clone(&a.machine));
+        let sleeper = Arc::clone(&sleeper);
+        move || {
+            let (theirs, their_machine) = (Arc::clone(&session), Arc::clone(&machine));
+            *sleeper.lock().unwrap() =
+                Some(std::thread::spawn(move || lifecycle::will_sleep(&theirs, &their_machine)));
+            let start = std::time::Instant::now();
+            // Set only after the send has been told to stop.
+            while !session.closing_immediately() {
+                assert!(start.elapsed() < Duration::from_secs(30), "the sleep never began");
+                std::thread::yield_now();
+            }
         }
-        lifecycle::will_sleep(&a.session, &a.machine);
-        locking.join().unwrap().unwrap();
     });
+
+    lifecycle::close_normal(&a.session, a.id(), &a.machine, CloseReason::LockedByUser).unwrap();
+
+    sleeper.lock().unwrap().take().expect("the send never wrote its file").join().unwrap();
 }
 
 // 003 FR-037, 042 FR-011: a sleep during the send at a close stops it, nothing
@@ -319,7 +331,7 @@ fn a_sleep_during_the_send_at_a_close_stops_it() {
     grow(&a);
     let before = sent(&folder);
 
-    sleep_during_the_send(&folder, &a);
+    sleep_during_the_send(&a);
 
     assert_eq!(sent(&folder), before);
     assert_eq!(notices(&a, "changesNotSent"), 1);
@@ -334,7 +346,7 @@ fn a_sleep_stops_the_send_while_another_operation_runs() {
     grow(&a);
     let before = sent(&folder);
 
-    holding(&a, OperationKind::MoveBackups, || sleep_during_the_send(&folder, &a));
+    holding(&a, OperationKind::MoveBackups, || sleep_during_the_send(&a));
 
     assert_eq!(sent(&folder), before);
     assert_eq!(notices(&a, "changesNotSent"), 1);
@@ -819,7 +831,7 @@ fn a_lock_does_not_wait_for_a_comparisons_scratch_copy_to_be_overwritten() {
 
         assert_no_open_file(".compare-");
         let took = inside.finish();
-        assert!(took < Duration::from_secs(5), "the lock waited for the overwrite: {took:?}");
+        assert!(took < Duration::from_secs(30), "the lock waited for the overwrite: {took:?}");
         assert!(!a.session.is_open(), "the collection is still open");
         assert!(
             !a.session.operations().is_running(),

@@ -20,6 +20,7 @@ import {
   typeReal,
 } from "../support/accessories";
 import { realClick, realKey, skipWithoutRealInput } from "../support/realInput";
+import { expectWithinBudget } from "../support/budgets";
 
 /**
  * End-to-end coverage of 006 US4-2: the Accessories page, with an unmounted
@@ -100,7 +101,8 @@ describe("006 US4 - Browse, Group and Search Accessories (was us12-accessories-b
     const headings = await groupHeadings();
     expect(headings[0]).toContain("LaRue PredatAR");
     expect(headings[1]).toContain("Not mounted");
-    expect(Date.now() - started).toBeLessThan(TASK_LIMIT_MS);
+    const took = Date.now() - started;
+    await expectWithinBudget("006 US4: the task", TASK_LIMIT_MS, () => took);
 
     // Back to the AR's page for the next story, which starts on a record.
     await shiftTabToControl("Collection");

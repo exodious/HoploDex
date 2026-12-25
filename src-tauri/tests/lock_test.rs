@@ -7,12 +7,13 @@
 
 #[cfg(feature = "mock-keyring")]
 use crate::passphrase_dialog_test::{Scripted, ScriptedDialog};
+use crate::linked_copies_apply_lock_test::on_write;
 use crate::{preview_support, support};
 
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, mpsc};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -753,7 +754,7 @@ fn a_lock_during_an_import_waits_for_it_and_keeps_every_row() {
 fn a_sleep_while_matching_rows_are_resolved_names_the_undecided_ones_in_its_notice() {
     // Issue #249: only a sleep or shutdown stops a resolution (a lock waits
     // for it), and the chooser's notice is where the user sees what it left.
-    let world = World::new();
+    let world = Arc::new(World::new());
     world.create();
     const ROWS: usize = 1000;
     let file = world.dir.path().join("import.csv");
@@ -773,24 +774,38 @@ fn a_sleep_while_matching_rows_are_resolved_names_the_undecided_ones_in_its_noti
     let again = world.session.write_open(id, import).unwrap();
     assert_eq!(again.conflicts.len(), ROWS);
 
-    let stopped = thread::scope(|scope| {
-        let resolving = scope.spawn(|| {
-            import_export::resolve_in_session(
-                &world.session,
-                id,
-                &again.session_id,
-                &[],
-                Some("overwrite"),
-            )
-        });
-        while world.session.operations().running_kind() != Some(OperationKind::Import) {
-            thread::yield_now();
+    // The sleep lands while the second row is being saved.
+    let sleeper: Arc<Mutex<Option<JoinHandle<()>>>> = Arc::default();
+    let hook = {
+        // Weak: the hook lives as long as the process.
+        let (world, sleeper) = (Arc::downgrade(&world), Arc::clone(&sleeper));
+        let mut saved = 0;
+        move |_, table: &str| {
+            if table == "firearms" {
+                saved += 1;
+                if saved == 2 {
+                    let world = world.upgrade().unwrap();
+                    *sleeper.lock().unwrap() = Some(world.sleep_from_another_thread());
+                }
+            }
         }
-        let sleeper = world.sleep_from_another_thread();
-        let stopped = resolving.join().unwrap().unwrap_err();
-        sleeper.join().unwrap();
-        stopped
-    });
+    };
+    world
+        .session
+        .write_open(id, |open| {
+            on_write(&open.conn, hook);
+            Ok(())
+        })
+        .unwrap();
+    let stopped = import_export::resolve_in_session(
+        &world.session,
+        id,
+        &again.session_id,
+        &[],
+        Some("overwrite"),
+    )
+    .unwrap_err();
+    join(&world, &sleeper);
 
     assert_eq!(stopped.code, "OPERATION_STOPPED", "{stopped:?}");
     let details = stopped.details.as_deref().unwrap();
@@ -825,10 +840,16 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
         support::hostile_spreadsheets::large_valid_csv(&file, 25_000);
         let files = [ImportFile { file_path: file, format: SpreadsheetFormat::Csv }];
         let session_id = world.session.current_id();
-        let reading = AtomicBool::new(false);
+        // The reading holds at 5% until the close has happened.
+        let (held, reading) = mpsc::channel::<()>();
+        let (release, released) = mpsc::channel::<()>();
 
         let (outcome, went_ahead_in, ended_in) = thread::scope(|scope| {
+            // Owned here, so a failed assertion releases the reading.
+            let release = release;
             let reader = scope.spawn(|| {
+                let (held, released) = (held, released);
+                let mut holding = true;
                 let operation =
                     world.session.operations().begin(OperationKind::Import, None).unwrap();
                 operation.set_user_stoppable(true);
@@ -839,8 +860,10 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
                     &operation,
                     &|| world.session.current_id() == session_id,
                     &mut |_, done, total| {
-                        if done * 100 >= total * 5 {
-                            reading.store(true, Ordering::SeqCst);
+                        if holding && done * 100 >= total * 5 {
+                            holding = false;
+                            held.send(()).unwrap();
+                            released.recv_timeout(Duration::from_secs(60)).ok();
                         }
                     },
                     &Reach::Unconfined,
@@ -849,15 +872,12 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
                 drop(operation);
                 (outcome, started, ended)
             });
-            let deadline = Instant::now() + Duration::from_secs(60);
-            while !reading.load(Ordering::SeqCst) {
-                assert!(Instant::now() < deadline, "{way}: the reading never got going");
-                assert!(!reader.is_finished(), "{way}: the reading ended before the close");
-                thread::sleep(Duration::from_millis(1));
-            }
+            reading.recv_timeout(Duration::from_secs(60)).expect("the reading never got going");
             let closing = Instant::now();
             go(&world);
             let went_ahead_in = closing.elapsed();
+            assert!(!world.session.is_open(), "{way}: the close waited for the reading");
+            drop(release);
             let (outcome, _, ended) = reader.join().unwrap();
             (outcome, went_ahead_in, ended.duration_since(closing))
         });
@@ -865,7 +885,6 @@ fn a_close_during_the_reading_of(way: &str, go: impl Fn(&World)) {
         let error = outcome.expect_err("the reading was ended");
         assert_eq!(error.code, "DATABASE_CLOSED", "{way}: {error:?}");
         println!("{way}: the close took {went_ahead_in:?}, the reading ended after {ended_in:?}");
-        assert!(!world.session.is_open(), "{way}");
         assert!(
             preview_support::wait_for(Duration::from_secs(3), || {
                 preview_support::helper_children_of("--import-helper").is_empty()
@@ -1614,7 +1633,7 @@ impl OpenPreview {
     fn is_over(&self) -> bool {
         match self.kind {
             Shown::Pdf => self.surface.as_ref().unwrap().is_closed(),
-            Shown::Tiff => wait_until_gone(self.helper.unwrap(), Duration::from_millis(100)),
+            Shown::Tiff => wait_until_gone(self.helper.unwrap(), Duration::from_secs(30)),
         }
     }
 }

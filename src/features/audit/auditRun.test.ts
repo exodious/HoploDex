@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { expectWithinBudget } from "../../../e2e/support/budgets";
 import type { RecordRef } from "../mounts/types";
 import type { VerifiedChange } from "../review/types";
 import {
@@ -215,13 +216,15 @@ describe("the summary's lists (036 US5-1, US5-2)", () => {
 });
 
 describe("a run over 10,000 steps is quick (036 SC-005, FR-019)", () => {
-  it("starts and moves well under a second", () => {
+  it("starts and moves well under a second", async () => {
     const many = Array.from({ length: 10_000 }, (_, i) => candidate(f(i + 1)));
-    const t0 = performance.now();
-    let r = run(many);
-    for (let i = 0; i < 10; i += 1) r = next(r, allLive);
-    r = previous(r, allLive);
-    expect(currentStep(r)).toEqual(f(10));
-    expect(performance.now() - t0).toBeLessThan(250);
+    await expectWithinBudget("036 SC-005: start and move through 10,000 steps", 250, () => {
+      const t0 = performance.now();
+      let r = run(many);
+      for (let i = 0; i < 10; i += 1) r = next(r, allLive);
+      r = previous(r, allLive);
+      expect(currentStep(r)).toEqual(f(10));
+      return performance.now() - t0;
+    });
   });
 });

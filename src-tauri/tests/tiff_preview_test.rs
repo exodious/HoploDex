@@ -435,6 +435,57 @@ fn closing_during_the_load_of_a_large_tiff_is_prompt_and_kills_the_helper() {
     });
 }
 
+// The load limit is far past the test's own guard, so only the close can end
+// this load (007 FR-014).
+#[cfg(unix)]
+#[test]
+fn closing_during_a_load_that_never_answers_ends_it() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let _serial = serial();
+    let mut world = Fixture::new();
+    let tiff = world.add("one.tif", &document_fixture("one-page.tif"));
+    let text = world.add("note.txt", b"hello");
+    // Where the session's preview ids are, so the next open's id is known.
+    let current = Fixture::id_of(&world.open_ok(text));
+    world.close(current);
+    let stand_in = tempfile::TempDir::new().unwrap();
+    let exe = stand_in.path().join("helper");
+    std::fs::write(&exe, "#!/bin/sh\necho $$ > \"${0%/*}/pid\"\nexec /bin/sleep 600\n").unwrap();
+    std::fs::set_permissions(&exe, std::fs::Permissions::from_mode(0o755)).unwrap();
+    world.preview.env.helper_exe = exe;
+    world.preview.env.helper_limits.load = Duration::from_secs(600);
+
+    let (session, preview_env) = (world.session.clone(), world.preview.env.clone());
+    let (opened, opening) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let ended = preview::open_preview(&session, session.current_id(), &preview_env, tiff);
+        opened.send(ended.map(drop)).ok();
+    });
+    let started = Instant::now();
+    let pid: u32 = loop {
+        let written = std::fs::read_to_string(stand_in.path().join("pid")).unwrap_or_default();
+        if let Some(pid) = written.strip_suffix('\n') {
+            break pid.parse().unwrap();
+        }
+        assert!(started.elapsed() < Duration::from_secs(30), "the stand-in never ran");
+        std::thread::sleep(Duration::from_millis(1));
+    };
+
+    let session = world.session.clone();
+    let (done, closed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        preview::close_preview(&session, session.current_id(), current + 1).unwrap();
+        session.read(session.current_id(), |_| Ok(())).unwrap();
+        done.send(()).ok();
+    });
+    closed.recv_timeout(Duration::from_secs(30)).expect("the close waited for the load");
+    // Cut short either way it reports it.
+    let _ = opening.recv_timeout(Duration::from_secs(30)).expect("the load never ended");
+    assert_gone(pid, "after close_preview");
+    assert_eq!(world.helper_pid(), None);
+}
+
 // --- A crashing helper (007 research.md §11 "Failures") ---------------------------
 
 #[cfg(unix)]

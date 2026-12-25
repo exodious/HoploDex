@@ -607,6 +607,7 @@ fn ended_after(
     let dir = TempDir::new().unwrap();
     let path = large_valid_csv(&dir.path().join("large.csv"), MAX_ROWS);
     let triggered: Mutex<Option<Instant>> = Mutex::new(None);
+    let read_to_the_end = AtomicBool::new(false);
     let canceled = AtomicBool::new(false);
     let current = AtomicBool::new(true);
 
@@ -616,6 +617,7 @@ fn ended_after(
         &|| canceled.load(Ordering::SeqCst),
         &|| current.load(Ordering::SeqCst),
         &mut |_, done, total| {
+            read_to_the_end.fetch_or(done >= total, Ordering::SeqCst);
             if done * 100 >= total * percent {
                 let mut at = triggered.lock().unwrap();
                 if at.is_none() {
@@ -632,6 +634,7 @@ fn ended_after(
     );
     let returned = Instant::now();
     let at = triggered.lock().unwrap().expect("the trigger point was reached while reading");
+    assert!(!read_to_the_end.load(Ordering::SeqCst), "the file was read to its end");
     (outcome, returned.duration_since(at))
 }
 

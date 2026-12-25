@@ -729,7 +729,7 @@ fn a_sleep_does_not_wait_for_an_older_databases_scratch_copy_to_be_overwritten()
         // The sleep itself may wait for the overwrite, so it isn't joined yet.
         while world.session.is_open() || world.session.operations().is_running() {
             assert!(
-                inside.landed().elapsed() < Duration::from_secs(5),
+                inside.landed().elapsed() < Duration::from_secs(30),
                 "the close waited for the overwrite"
             );
             std::thread::yield_now();

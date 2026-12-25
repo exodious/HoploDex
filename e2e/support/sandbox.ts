@@ -341,6 +341,8 @@ export function seedCollection(
     fixedTimes?: boolean;
     seedDir?: string;
     showcase?: boolean;
+    /** `false` skips "Linked collection", most of the seed's time. */
+    linked?: boolean;
   } = {},
 ): string {
   if (!state.dir) throw new Error("seedCollection() needs isolateAppData() first");
@@ -350,6 +352,7 @@ export function seedCollection(
   if (options.seedDir) state.seedDir = dir;
   const seedArgs = ["--dir", dir];
   if (options.pendingFrom) seedArgs.push("--pending-from", options.pendingFrom);
+  if (options.linked === false) seedArgs.push("--no-linked");
   if (options.fixedTimes) seedArgs.push("--fixed-times");
   if (options.showcase) seedArgs.push("--showcase");
   if (runSeed(seedArgs, "inherit").status !== 0) {

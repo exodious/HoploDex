@@ -527,7 +527,7 @@ fn the_dispose_receiver_sample_lists_everything_mounted_on_the_receiver() {
     use hoplodex_lib::services::spreadsheet::SpreadsheetFormat;
 
     let dir = TempDir::new().unwrap();
-    let paths = human_seed::seed_sandbox(dir.path(), 0, None, false);
+    let paths = human_seed::seed_sandbox_unlinked(dir.path(), 0, None, false);
     let samples = human_seed::write_import_samples(&dir.path().join("import-samples"));
     let machine = MachineIdentity { id: "1".repeat(32), display_name: "Test machine".into() };
     let conn = db::open_database(
@@ -573,7 +573,7 @@ fn the_seeded_pending_changes_name_the_version_that_kept_them() {
         [(None, hoplodex_lib::APP_VERSION, true), (Some("1.2.0"), "1.2.0", false)]
     {
         let dir = TempDir::new().unwrap();
-        let paths = human_seed::seed_sandbox(dir.path(), 0, pending_from, false);
+        let paths = human_seed::seed_sandbox_unlinked(dir.path(), 0, pending_from, false);
         let conn = db::open_database(
             &paths.shared,
             &Passphrase::from_input(human_seed::PASSPHRASE.into()),
@@ -690,7 +690,7 @@ fn the_over_limit_sample_is_refused_for_its_sheets() {
 #[test]
 fn fixed_times_stamp_the_backups_the_last_open_and_the_documents() {
     let dir = TempDir::new().unwrap();
-    let paths = human_seed::seed_sandbox(dir.path(), 0, None, true);
+    let paths = human_seed::seed_sandbox_unlinked(dir.path(), 0, None, true);
     let machine = MachineIdentity { id: "1".repeat(32), display_name: "Test machine".into() };
     let conn = db::open_database(
         &paths.main,
@@ -744,6 +744,7 @@ fn the_showcase_collection_has_photos_variety_and_steady_policies() {
         dir.path(),
         None,
         true,
+        false,
         human_seed::showcase_collection::seed_showcase,
     );
     let machine = MachineIdentity { id: "1".repeat(32), display_name: "Test machine".into() };
@@ -843,6 +844,16 @@ fn the_showcase_collection_has_photos_variety_and_steady_policies() {
 // 042 quickstart M1 to M3, M6: the seeded "Linked collection" is on the recent
 // list with its exchange folder, a report of a new copy waits to be answered,
 // one change conflicts with its own, and a copy put back as it was is a problem.
+#[test]
+fn a_seed_asked_to_skip_the_linked_collection_makes_none() {
+    let dir = TempDir::new().unwrap();
+    let paths = human_seed::seed_sandbox_unlinked(dir.path(), 0, None, false);
+    assert!(!paths.linked.parent().unwrap().exists(), "the linked collection was made");
+    let machine = MachineSettings::load(&paths.config).unwrap();
+    assert!(machine.recent_entry(&paths.linked).is_none());
+    assert!(paths.main.exists() && paths.shared.exists());
+}
+
 #[test]
 fn the_linked_collection_has_a_report_a_conflict_and_a_problem_waiting() {
     use hoplodex_lib::services::link::{self, Problem, Status};
