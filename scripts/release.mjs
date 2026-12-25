@@ -407,6 +407,9 @@ export function plan(step, { version, commit, after, candidate, container }) {
           "--release",
           "--features",
           "upgrade-test-steps",
+          // Every target links with LTO; all at once runs out of memory.
+          "--build-jobs",
+          "2",
           "--run-ignored",
           "only",
           "-E",
