@@ -746,7 +746,7 @@ mod tests {
     use super::{
         CONTAINER, delete_profile, environment, packages_folder, sweep_profiles, wait_at_most, wide,
     };
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
     use windows_sys::Win32::Security::{FreeSid, Isolation::CreateAppContainerProfile};
 
     /// A real profile named as a helper's of process `id`, and its folder.
