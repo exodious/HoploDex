@@ -272,10 +272,11 @@ export const config: WebdriverIO.Config = {
     // `document-open-elsewhere` and `document-open-setting`, which open the seed's Glock and its documents) and 008's session
     // isolation spec (which switches between the seed's two databases) want
     // the realistic collection.
+    const screenWalk = specs.some((spec) => spec.endsWith("/e2e/screenshots/screens.e2e.ts"));
     if (
       specs.some(
         (spec) =>
-          spec.endsWith("/e2e/screenshots/screens.e2e.ts") ||
+          screenWalk ||
           storeShots ||
           spec.endsWith("/e2e/specs/document-preview.e2e.ts") ||
           spec.endsWith("/e2e/specs/document-open-elsewhere.e2e.ts") ||
@@ -287,6 +288,7 @@ export const config: WebdriverIO.Config = {
         fixedTimes: storeShots,
         seedDir: storeShots ? readStoreShots().seedDir : undefined,
         showcase: showcaseShots,
+        linked: screenWalk || storeShots,
       });
     }
     // The Linux VM's session check runs the app on the test user's own desktop

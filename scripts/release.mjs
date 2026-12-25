@@ -749,6 +749,7 @@ function main(argv) {
     if (s === "checks" && !dryRun) {
       if (fs.existsSync(note))
         throw new Error(`limits were not enforced:\n${fs.readFileSync(note, "utf8")}`);
+      requireCheckoutAt(commit);
       if (process.platform !== "linux") {
         console.log("passed, but only a run on Linux is recorded for tag and promote");
         continue;
