@@ -557,7 +557,7 @@ fn a_lock_after_the_others_are_told_makes_no_copy() {
             b.accept_all();
             b.exchange(Why::Now);
         }
-        assert_ne!(copies.state_of_desk_c(b), Some(CopyState::Linked), "{name}: B waits for it");
+        assert_eq!(copies.state_of_desk_c(b), Some(CopyState::Removed), "{name}: B");
     }
 }
 
