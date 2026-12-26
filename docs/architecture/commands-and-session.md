@@ -295,7 +295,9 @@ marked `set_replacing`, and isn't reported stopped. Making a linked copy registe
 copy's own check ends, and from there the copy is made. A stop after the other copies
 were told lists the copy as removed. Either way the half-made file is securely deleted
 on a tracked thread (`Session::spawn_tracked`), so the lock doesn't wait for the
-overwrite and a quit does.
+overwrite and a quit does. When the app is exiting (a quit or shutdown), a stopped
+linked copy is deleted on the thread that was making it, so the exit can't cut the
+overwrite short.
 
 ## Importing records from another database (032)
 

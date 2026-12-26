@@ -23,6 +23,7 @@ use hoplodex_lib::commands::linked_copies::{
 };
 use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::commands::storage_locations::ops as locations;
+use hoplodex_lib::db::upgrade::testing::{self, Point};
 use hoplodex_lib::models::database::CloseReason;
 use hoplodex_lib::models::firearm::FirearmInput;
 use hoplodex_lib::models::record::RecordRef;
@@ -1151,4 +1152,56 @@ fn what_changed_names_changed_records_as_they_are_now() {
     let summary = linked::take_changes_summary(&a.session, a.id()).unwrap().expect("a summary");
 
     assert_eq!(labels(&summary.changed), ["Marigold Anvil · NEWER-9"]);
+}
+
+// 003 FR-037: the exit that follows a quit would abandon a delete left to
+// another thread, so the making thread overwrites the stopped copy itself.
+#[test]
+fn a_quit_overwrites_the_stopped_linked_copy_on_the_making_thread() {
+    let folder = Folder::new();
+    let a = Desk::empty();
+    lifecycle::create(&a.session, &a.machine, &a.path, &passphrase()).unwrap();
+    a.session
+        .write(a.id(), |conn| {
+            support::answer_photo_storage(conn);
+            Ok(())
+        })
+        .unwrap();
+    linked::set_exchange_folder(&a.session, &a.machine, a.id(), folder.path()).unwrap();
+    let out = TempDir::new().unwrap();
+    let destination = out.path().join("Desk C.hoplodex");
+
+    let (quitting, quit) = mpsc::channel();
+    let (deleting, deleted_on) = mpsc::channel();
+    let (session, machine) = (a.session.clone(), a.machine.clone());
+    let _hooks = testing::scope(out.path())
+        .at_point(Point::CheckingCopy, move |_| {
+            let (session, machine) = (session.clone(), machine.clone());
+            let operations = session.clone();
+            let thread = std::thread::spawn(move || lifecycle::quit(&session, &machine));
+            quitting.send(thread).unwrap();
+            let start = Instant::now();
+            while !operations.operations().is_canceled() && start.elapsed() < Duration::from_secs(30)
+            {
+                std::thread::yield_now();
+            }
+        })
+        .before_scratch_delete(move |_| deleting.send(std::thread::current().id()).unwrap());
+
+    linked::make_linked_copy(
+        &a.session,
+        &a.machine,
+        a.id(),
+        &passphrase(),
+        MakeLinkedCopy {
+            this_name: Some("Desk A".into()),
+            name: "Desk C".into(),
+            destination: destination.clone(),
+        },
+    )
+    .expect_err("the copy was made");
+    quit.try_recv().expect("the check was never reached").join().unwrap();
+
+    assert_eq!(deleted_on.try_recv().unwrap(), std::thread::current().id());
+    assert!(!destination.exists());
 }

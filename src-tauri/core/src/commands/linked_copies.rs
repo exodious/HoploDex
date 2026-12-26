@@ -1540,10 +1540,11 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
-            // A stopped copy is overwritten after the lock, not before it:
-            // quitting waits for it (003 FR-037).
+            // A stopped copy is overwritten after the lock, not before it
+            // (003 FR-037); when the app is exiting, here, so the exit can't
+            // cut it short.
             let discard = |half_made: &Path| {
-                if guard.is_canceled() {
+                if guard.is_canceled() && !guard.is_app_exiting() {
                     let half_made = half_made.to_owned();
                     session.spawn_tracked(move || super::delete_scratch(&half_made));
                 } else {
