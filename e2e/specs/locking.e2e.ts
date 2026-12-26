@@ -956,6 +956,7 @@ describe("031 US3 - Look further back", () => {
     await chooseMenuItem("button.hd-db-menu", "Lock now");
     await waitForChooser();
     await createDatabase({ folder: home, name: "Looked" });
+    await invokeCommand("update_lock_settings", { idleMinutes: 30, onScreenLock: false });
     await addFirearm(firearm);
     await pressLockShortcut();
     await waitForChooser();
