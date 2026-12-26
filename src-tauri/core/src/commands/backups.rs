@@ -1047,7 +1047,7 @@ pub mod ops {
             .and_then(|()| check_rekeyed_copy(&open.conn, &operation, events, &new_copy, new));
         if let Err(err) = prepared {
             if operation.is_canceled() {
-                delete_after_stop(session, new_copy);
+                delete_after_stop(session, &target);
                 return Err(change_stopped());
             }
             remove_copy(&new_copy);
@@ -1060,7 +1060,7 @@ pub mod ops {
         // The last point a stop is heeded: from here the change finishes, and
         // is not reported as stopped.
         if operation.is_canceled() {
-            delete_after_stop(session, new_copy);
+            delete_after_stop(session, &target);
             return Err(change_stopped());
         }
         operation.set_replacing(true);
@@ -1244,8 +1244,15 @@ pub mod ops {
     }
 
     /// Overwrites the half-made copy of a stopped change after the lock that
-    /// stopped it, not before: quitting waits for it (003 FR-037).
-    fn delete_after_stop(session: &Session, copy: PathBuf) {
+    /// stopped it, not before: quitting waits for it (003 FR-037). It is moved
+    /// aside first, since the same close's rewrite after a delete (#417) needs
+    /// its name. A file already there is not replaced.
+    fn delete_after_stop(session: &Session, target: &Path) {
+        let mut copy = file_swap::new_path(target);
+        let aside = file_swap::aside_path(target);
+        if fs::symlink_metadata(&aside).is_err() && fs::rename(&copy, &aside).is_ok() {
+            copy = aside;
+        }
         session.spawn_tracked(move || crate::commands::linked_copies::delete_scratch(&copy));
     }
 

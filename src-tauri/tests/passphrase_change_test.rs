@@ -3,6 +3,7 @@
 //! directories, a manual clock, and machine settings in a temp config
 //! directory.
 
+use crate::restore_lock_test::held_deletes;
 use crate::support;
 
 use std::collections::BTreeMap;
@@ -16,10 +17,12 @@ use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backups_ops;
+use hoplodex_lib::commands::databases::ops as databases;
 use hoplodex_lib::commands::documents::ops as documents;
 use hoplodex_lib::commands::firearms::ops as firearms;
 use hoplodex_lib::commands::photos::ops as photos;
 use hoplodex_lib::db;
+use hoplodex_lib::db::upgrade::testing;
 use hoplodex_lib::models::database::{CloseReason, PassphraseChanged};
 use hoplodex_lib::models::record::RecordRef;
 use hoplodex_lib::services::backups;
@@ -130,7 +133,7 @@ impl World {
         let mut found: Vec<String> = fs::read_dir(self.dir.path())
             .unwrap()
             .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
-            .filter(|n| n.contains(".new") || n.ends_with(".old"))
+            .filter(|n| n.contains(".new") || n.contains(".stopped") || n.ends_with(".old"))
             .collect();
         found.sort();
         found
@@ -636,6 +639,83 @@ fn a_sleep_while_the_new_key_is_derived_stops_the_change_before_the_copy() {
     assert_eq!(world.collection(), rows);
 }
 
+// 003 FR-037, #417: the close that follows the lock rewrites the file after a
+// delete, under the name the stopped change's copy had.
+#[test]
+fn a_stopped_change_leaves_the_same_close_its_rewrite() {
+    let world = World::new();
+    world.add_firearm("B2");
+    world
+        .session
+        .write(world.session.current_id(), |conn| firearms::delete_firearm(conn, 1, true))
+        .unwrap();
+    let locking = Arc::new(Mutex::new(None::<JoinHandle<()>>));
+    let machine = Mutex::new(Some(MachineSettings::load(world._config.path()).unwrap()));
+    let (session, lock) = (world.session.clone(), Arc::clone(&locking));
+    world.events.on_event(move |event, payload| {
+        if event != "passphrase_change:progress" || payload["phase"] != "checking" {
+            return;
+        }
+        let Some(machine) = machine.lock().unwrap().take() else { return };
+        let locked = session.clone();
+        *lock.lock().unwrap() = Some(std::thread::spawn(move || {
+            databases::lock_database(&locked, locked.current_id(), &machine, None).unwrap();
+        }));
+        let start = Instant::now();
+        while !session.operations().is_canceled() && start.elapsed() < Duration::from_secs(30) {
+            std::thread::yield_now();
+        }
+    });
+    // The half-made copy's overwrite is still under way when the close rewrites.
+    let (release, held, hold) = held_deletes();
+    let _hooks = testing::scope(world.dir.path()).before_scratch_delete(hold);
+
+    let stopped = world.change_to_new().unwrap_err();
+    let lock = locking.lock().unwrap().take().expect("the change never reached its check");
+    lock.join().unwrap();
+
+    assert_eq!(stopped.code, "OPERATION_STOPPED");
+    held.recv_timeout(Duration::from_secs(30)).expect("the half-made copy was never deleted");
+    let failed: Vec<_> = world
+        .events
+        .payloads("notice")
+        .into_iter()
+        .filter(|notice| notice["kind"] == "rebuildFailed")
+        .collect();
+    assert!(failed.is_empty(), "the close's rewrite failed: {failed:?}");
+    drop(release);
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(world.leftovers().is_empty(), "a file is left: {:?}", world.leftovers());
+    world.open_with(support::TEST_PASSPHRASE).unwrap();
+    let due: bool = world
+        .session
+        .read(world.session.current_id(), |conn| {
+            conn.query_row("SELECT rebuild_due FROM app_state", [], |row| row.get(0))
+                .map_err(CommandError::from_db)
+        })
+        .unwrap();
+    assert!(!due, "the rewrite is still due");
+}
+
+#[test]
+fn a_file_at_the_name_a_stopped_copy_is_moved_to_is_not_replaced() {
+    let world = World::new();
+    let aside = file_swap::aside_path(&world.path());
+    fs::write(&aside, b"already there").unwrap();
+    let operations = world.session.operations_handle();
+    world.events.on_event(move |event, payload| {
+        if event == "passphrase_change:progress" && payload["phase"] == "checking" {
+            operations.stop_running();
+        }
+    });
+
+    assert_eq!(world.change_to_new().unwrap_err().code, "OPERATION_STOPPED");
+
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert_eq!(fs::read(&aside).unwrap(), b"already there");
+    assert!(!file_swap::new_path(&world.path()).exists(), "the half-made file is left");
+}
+
 #[test]
 fn leftovers_beside_a_database_go_only_once_its_passphrase_has_opened_it() {
     // #63: recovery ran before the passphrase was checked.
@@ -643,15 +723,17 @@ fn leftovers_beside_a_database_go_only_once_its_passphrase_has_opened_it() {
     world.close();
     let old = file_swap::old_path(&world.path());
     let new = file_swap::new_path(&world.path());
+    let aside = file_swap::aside_path(&world.path());
     fs::write(&old, b"left by a crash").unwrap();
     fs::write(&new, b"left by a crash").unwrap();
+    fs::write(&aside, b"left by a crash").unwrap();
 
     let refused = world.open_with("not the passphrase at all").unwrap_err();
 
     assert_eq!(refused.code, "PASSPHRASE_INCORRECT");
-    assert!(old.exists() && new.exists(), "a refused open changes nothing");
+    assert!(old.exists() && new.exists() && aside.exists(), "a refused open changes nothing");
     world.open_with(support::TEST_PASSPHRASE).unwrap();
-    assert!(!old.exists() && !new.exists(), "an open that succeeded tidies up");
+    assert!(!old.exists() && !new.exists() && !aside.exists(), "an open that succeeded tidies up");
 }
 
 #[test]

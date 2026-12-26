@@ -44,6 +44,12 @@ pub fn new_path(original: &Path) -> PathBuf {
     beside(original, "new")
 }
 
+/// Where a stopped change's copy goes while it is overwritten, so that `.new`
+/// is free for the rewrite the same close may make: `.<file>.stopped`.
+pub fn aside_path(original: &Path) -> PathBuf {
+    beside(original, "stopped")
+}
+
 /// Where the previous contents wait for secure deletion: `.<file>.old`.
 pub fn old_path(original: &Path) -> PathBuf {
     beside(original, "old")
@@ -239,9 +245,11 @@ pub fn finish_interrupted(path: &Path) {
 /// anyone who can only reach the folder, can't make the app delete anything):
 /// - `.old` present: the swap finished, or never got to its rename, and
 ///   `.old` goes (unlinked when it is the database under a second name);
-/// - `.new` present: the swap never happened, and the copy goes.
+/// - `.new` present: the swap never happened, and the copy goes;
+/// - `.stopped` present: a stopped change's copy wasn't fully overwritten, and
+///   it goes.
 ///
-/// Both only when they are plain files of ours (#63). Behind a link, both are
+/// Each only when they are plain files of ours (#63). Behind a link, they are
 /// looked for beside the link and beside its target.
 pub fn remove_leftovers(path: &Path) {
     if !exists(path) {
@@ -256,14 +264,18 @@ pub fn remove_leftovers(path: &Path) {
 
 fn remove_beside(path: &Path) {
     remove_old(path, &old_path(path));
-    let new = new_path(path);
-    if !exists(&new) {
+    remove_copy_left(&new_path(path));
+    remove_copy_left(&aside_path(path));
+}
+
+fn remove_copy_left(copy: &Path) {
+    if !exists(copy) {
         return;
     }
-    if !scratch::is_plain_file(&new) {
-        log::warn!("{} is not a plain file of ours: leaving it alone", crate::logging::place(&new));
-    } else if let Err(err) = secure_delete::secure_delete_file(&new) {
-        log::warn!("could not remove {}: {err}", crate::logging::place(&new));
+    if !scratch::is_plain_file(copy) {
+        log::warn!("{} is not a plain file of ours: leaving it alone", crate::logging::place(copy));
+    } else if let Err(err) = secure_delete::secure_delete_file(copy) {
+        log::warn!("could not remove {}: {err}", crate::logging::place(copy));
     }
 }
 

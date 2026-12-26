@@ -453,7 +453,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     Are only files the app created recovered or removed (#63)?
     The one link followed on purpose is a linked database's (#417, #420): a passphrase change, a restore of the open
     database, the rewrite after a delete and the recovery before an open work beside `file_swap::target_of`. Do they
-    still act only on plain files of ours at `.<file>.new` and `.<file>.old`, does a rewrite replace only the file
+    still act only on plain files of ours at `.<file>.new`, `.<file>.old` and `.<file>.stopped`, does a rewrite replace only the file
     the close checked, and is the link still refused by a damaged database's restore (#62)?
     Does a restore of the open database take only a backup carrying that database's id,
     checked by `check_backup` and again in `restore_open` before anything is copied, as the damaged restore's is?
@@ -1113,7 +1113,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     its copy securely deleted off that thread, which a shutdown and a quit wait for (`Session::wait_restore_drops`);
     a process exit also waits, up to 30 seconds, for every such thread still running (`session::wait_for_tracked`;
     `session::spawn_tracked` covers the closed restore sources' secure deletes, the sources and comparison a screen lock or
-    sleep takes out, the copy of a comparison or an older-layout open that a lock or sleep stopped, and the first exchange cycle after a linked collection opens), since an exit under one that is using the
+    sleep takes out, the copy of a comparison or an older-layout open that a lock or sleep stopped, the half-made file of a passphrase change (moved to `.<file>.stopped` first) or a new linked copy that a lock or sleep stopped (a linked copy's is deleted on the thread making it when the app is exiting), and the first exchange cycle after a linked collection opens), since an exit under one that is using the
     database library crashes. Can a hung exchange folder or a slow secure delete keep an exit past 30 seconds, and does a
     `link-folder` thread (`apart`, not tracked) still running at exit touch the database library?
   - Importing from another database (032):
@@ -1226,7 +1226,7 @@ a malformed import) is integrity: the review notes it for an ordinary GitHub iss
     and does a cycle delete a changes file only through `link::write`'s tidy, of a file every copy has had or of a removed copy's,
     with `secure_delete_file`?
     Does a cycle run only as `OperationKind::Exchange` (at an open, a new file, a quiet stretch of 5 minutes after a save and
-    `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), as do the writes the person asks for and a comparison,
+    `exchange_now`, the 1 s `exchange-clock` thread in `main.rs`), as do the writes the person asks for (making a copy as `OperationKind::MakeLinkedCopy`) and a comparison,
     stopped by a lock, a close, a sleep and a quit (the send at a close only by a sleep or shutdown),
     and can a slow or hung folder, or many files planted in it, hold the session's mutex or delay a lock or a close?
   - Is the summary of what changed, and the list of what applies with a settle (record labels, and a conflict's two field values, `Conflict.mine` and `theirs`, also held in `CompareHeld`'s rows), with each change's incoming value kept to tell a newer one (`ExchangeState`'s `others.seen` and `listed_others`: whole records for added ones, never sent to the page), kept in memory only, never in the database, the log or an event,
