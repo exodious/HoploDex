@@ -133,6 +133,9 @@ const keychainRun = keychainMode();
 const SESSION_CHECK_SPEC = "/e2e/vm/session-check.e2e.ts";
 const isSessionCheck = (specs: string[]) => specs.some((spec) => spec.endsWith(SESSION_CHECK_SPEC));
 
+// Above settle's 30 s (support/ui.ts), so settle's own message is reported.
+const setScriptTimeout = () => browser.setTimeout({ script: 40_000 });
+
 export const config: WebdriverIO.Config = {
   runner: "local",
   specs: flatpakRun
@@ -316,7 +319,10 @@ export const config: WebdriverIO.Config = {
     if (run !== "logout" && run !== "shutdown") await removeSandbox();
   },
 
+  onReload: setScriptTimeout,
+
   before: async () => {
+    await setScriptTimeout();
     // The webview's first paint can lag slightly behind session creation;
     // without this, the very first interaction can hit a not-yet-painted
     // window and fail with "element click intercepted".
