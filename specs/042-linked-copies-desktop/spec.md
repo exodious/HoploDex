@@ -183,6 +183,7 @@ When *Linked copies* reports that copies no longer match, the person can choose 
 
 - The exchange folder is on a drive that is not connected: the strip says it cannot be reached and changes wait; there is no error dialog.
 - A lock, close, sleep or shutdown arrives while an exchange is running: the exchange stops and saves nothing.
+  _Amended 2026-12-26: making a linked copy stops too, until the new copy has passed its check, and the chooser says so; a stopped copy the others were already told of stays listed as Removed ([commands and the session](../../docs/architecture/commands-and-session.md#a-lock-during-a-passphrase-change-or-a-new-linked-copy))._
 - A copy's name is very long or looks like markup: it is limited like a database name and shown as plain text.
 - The same collection is opened by the other installation while this one is open: refused as 041 FR-006 requires.
 - A person unlinks while changes are unsent and the folder is unreachable: the app refuses and says why, rather than losing changes.

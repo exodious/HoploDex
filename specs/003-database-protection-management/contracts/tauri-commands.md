@@ -401,6 +401,8 @@ sleep stops it (FR-037).
 
   _Amended 2026-11-21: a photo or document over 31 MiB stored before 001's limits, which no connection reads ([001 spec FR-007, FR-010](../../001-firearms-inventory/spec.md)), doesn't stop the change: the copy carries it unchanged, with the rest._
 
+  _Amended 2026-12-26: any lock or a quit stops it, not only a sleep, until the old file is being replaced._
+
 ### `list_backups`
 - **Input**: `{ databasePath?: string }` (defaults to the open database; given for a damaged database that cannot be opened, research §8)
 - **Output**: `{ folder: string; available: boolean; backups: BackupInfo[] }` (newest first). `BackupInfo.madeAt` is the local time in the backup's name, without a zone (`2026-09-25T14:30:05`)

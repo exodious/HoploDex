@@ -863,7 +863,7 @@ fn report_stopped(session: &Session) -> bool {
         log::warn!("the stopped {} is still unwinding", stopped.kind().as_str());
     }
     // A stopped exchange is waited for but not reported: its changes stay
-    // waiting. Nor is a restore that replaced the file anyway.
+    // waiting. Nor is work past its last check for a stop, which finishes.
     if stopped.kind() != OperationKind::Exchange && !stopped.is_replacing() {
         session.events().notice(stopped_notice(&path, &stopped, false));
     }
