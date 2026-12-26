@@ -6,9 +6,13 @@
 use crate::support;
 
 use std::collections::BTreeMap;
+use std::ffi::{CStr, c_int, c_uint, c_void};
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+use std::thread::JoinHandle;
+use std::time::{Duration, Instant};
 
 use hoplodex_lib::commands::CommandError;
 use hoplodex_lib::commands::backups::ops as backups_ops;
@@ -24,7 +28,7 @@ use hoplodex_lib::services::file_swap;
 use hoplodex_lib::services::machine_settings::MachineSettings;
 use hoplodex_lib::services::passphrase::Passphrase;
 use hoplodex_lib::session::{Session, lifecycle};
-use rusqlite::Connection;
+use rusqlite::{Connection, ffi};
 use serde_json::json;
 use support::{ManualClock, TestEvents, passphrase, sample_png_bytes, test_session_at};
 use tempfile::TempDir;
@@ -543,6 +547,93 @@ fn a_change_stopped_during_the_check_changes_nothing() {
 #[test]
 fn a_change_stopped_just_before_the_replacement_changes_nothing() {
     change_stopped_when(World::new(), |payload| payload["phase"] == "replacing");
+}
+
+/// A sleep taken in while one statement of the change runs, and whether the
+/// export ran at all.
+struct SleepInStatement {
+    session: Session,
+    machine: Mutex<Option<MachineSettings>>,
+    lock: Mutex<Option<JoinHandle<()>>>,
+    exported: AtomicBool,
+}
+
+impl SleepInStatement {
+    /// Watches `conn`'s statements as each ends, still inside its step.
+    fn watch(self: &Arc<Self>, conn: &Connection) {
+        // No assertion in here: a panic inside SQLite aborts the run.
+        unsafe extern "C" fn ran(
+            _: c_uint,
+            watched: *mut c_void,
+            statement: *mut c_void,
+            _: *mut c_void,
+        ) -> c_int {
+            // SAFETY: leaked below, so it outlives the connection.
+            let watched = unsafe { &*watched.cast::<SleepInStatement>() };
+            // SAFETY: SQLite passes the statement that ran.
+            let sql = unsafe { CStr::from_ptr(ffi::sqlite3_sql(statement.cast())) };
+            let sql = sql.to_string_lossy();
+            if sql.contains("sqlcipher_export('rekey')") {
+                watched.exported.store(true, Ordering::SeqCst);
+            } else if sql.contains("rekey.auto_vacuum")
+                && let Some(machine) = watched.machine.lock().unwrap().take()
+            {
+                let session = watched.session.clone();
+                *watched.lock.lock().unwrap() =
+                    Some(std::thread::spawn(move || lifecycle::will_sleep(&session, &machine)));
+                let start = Instant::now();
+                while !watched.session.operations().is_canceled()
+                    && start.elapsed() < Duration::from_secs(30)
+                {
+                    std::thread::yield_now();
+                }
+            }
+            0
+        }
+        let watched = Arc::into_raw(Arc::clone(self)).cast_mut();
+        // SAFETY: the callback runs on the thread that has `conn`.
+        unsafe {
+            ffi::sqlite3_trace_v2(
+                conn.handle(),
+                ffi::SQLITE_TRACE_PROFILE as c_uint,
+                Some(ran),
+                watched.cast(),
+            );
+        }
+    }
+}
+
+// 003 FR-037: the new key's derivation is one statement, and SQLite forgets an
+// interrupt as the next one starts.
+#[test]
+fn a_sleep_while_the_new_key_is_derived_stops_the_change_before_the_copy() {
+    let world = World::new();
+    let rows = world.collection();
+    let sleep = Arc::new(SleepInStatement {
+        session: world.session.clone(),
+        machine: Mutex::new(Some(MachineSettings::load(world._config.path()).unwrap())),
+        lock: Mutex::default(),
+        exported: AtomicBool::new(false),
+    });
+    world
+        .session
+        .read(world.session.current_id(), |conn| {
+            sleep.watch(conn);
+            Ok(())
+        })
+        .unwrap();
+
+    let changed = world.change_to_new();
+
+    let lock = sleep.lock.lock().unwrap().take().expect("the change never derived the new key");
+    lock.join().unwrap();
+    assert!(!sleep.exported.load(Ordering::SeqCst), "the whole copy was written");
+    assert_eq!(changed.unwrap_err().code, "OPERATION_STOPPED");
+    assert!(!world.session.is_open());
+    assert!(world.session.wait_restore_drops(Duration::from_secs(30)));
+    assert!(world.leftovers().is_empty(), "no .new is left: {:?}", world.leftovers());
+    world.open_with(support::TEST_PASSPHRASE).unwrap();
+    assert_eq!(world.collection(), rows);
 }
 
 #[test]

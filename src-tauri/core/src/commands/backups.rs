@@ -1150,6 +1150,15 @@ pub mod ops {
             .and_then(|()| conn.execute_batch("PRAGMA rekey.auto_vacuum = 2"))
             .and_then(|()| {
                 backups::e2e_hold(&|| operation.is_canceled());
+                // SQLite forgets an interrupt as the next statement starts, so
+                // one that arrived while the new key was derived is asked for
+                // here.
+                if operation.is_canceled() {
+                    return Err(rusqlite::Error::SqliteFailure(
+                        rusqlite::ffi::Error::new(rusqlite::ffi::SQLITE_INTERRUPT),
+                        None,
+                    ));
+                }
                 export_reporting_size(conn, events, new_copy, total)
             })
             .and_then(|()| {
