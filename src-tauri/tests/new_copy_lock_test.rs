@@ -7,7 +7,7 @@
 use crate::linked_copies_deferred_test::{Desk, pair_with};
 use crate::linked_copies_support::Folder;
 use crate::restore_lock_test::{
-    FILL, Lock, SLOW_CHECK_FILL, assert_no_open_file, held_deletes, lock_now, sleep,
+    FILL, Lock, SLOW_CHECK_FILL, assert_no_open_file, held_deletes, sleep,
 };
 use crate::support::{self, ManualClock, TestEvents, passphrase, test_session_at};
 
@@ -43,6 +43,15 @@ const BIG_VALUE: &str =
 
 fn screen_lock(session: &Session, machine: &MachineSettings) {
     lifecycle::screen_locked(session, machine);
+}
+
+/// *Lock now* as the app runs it.
+fn lock_now(session: &Session, machine: &MachineSettings) {
+    databases::lock_database(session, session.current_id(), machine, None).ok();
+}
+
+fn quit(session: &Session, machine: &MachineSettings) {
+    lifecycle::quit(session, machine);
 }
 
 const EVERY_LOCK: [(&str, Lock); 3] =
@@ -88,16 +97,16 @@ impl Trip {
         }
         let running = self.session.operations().is_running();
         let seen = self.session.lock_generation();
-        let screen = std::ptr::fn_addr_eq(self.lock, screen_lock as Lock);
+        let sleeping = std::ptr::fn_addr_eq(self.lock, sleep as Lock);
         let (session, machine, lock) = (self.session.clone(), Arc::clone(&self.machine), self.lock);
         *thread = Some(std::thread::spawn(move || lock(&session, &machine)));
         let took_effect = wait_for(|| {
             if running {
                 self.session.operations().is_canceled()
-            } else if screen {
-                self.session.lock_generation() != seen
-            } else {
+            } else if sleeping {
                 self.session.closing_immediately()
+            } else {
+                self.session.lock_generation() != seen
             }
         });
         self.took_effect.store(took_effect, Ordering::SeqCst);
@@ -123,6 +132,18 @@ fn inside_statements(conn: &Connection, run: impl Fn() + 'static) {
     // SAFETY: the hook that calls this runs on the thread that has `conn`.
     // By FFI: `Connection::progress_handler` needs it `&mut`.
     unsafe { ffi::sqlite3_progress_handler(conn.handle(), 1000, Some(ran), run.cast()) };
+}
+
+/// Lands the lock as `conn` next commits.
+fn inside_commit(conn: &Connection, trip: Trip) {
+    unsafe extern "C" fn committing(trip: *mut c_void) -> c_int {
+        // SAFETY: leaked below, so it outlives the connection.
+        unsafe { &*trip.cast::<Trip>() }.land();
+        0 // Let the commit go on.
+    }
+    let trip = Box::into_raw(Box::new(trip));
+    // SAFETY: as in `inside_statements`.
+    unsafe { ffi::sqlite3_commit_hook(conn.handle(), Some(committing), trip.cast()) };
 }
 
 /// The hooks for a new copy in `dir`: the lock lands inside the database check
@@ -170,7 +191,8 @@ fn reported_stopped(events: &TestEvents) -> Vec<(String, Option<bool>)> {
         .into_iter()
         .filter(|notice| notice["kind"] == "operationStopped")
         .map(|notice| {
-            (notice["operation"].as_str().unwrap().to_owned(), notice["byLock"].as_bool())
+            let by_lock = notice["byLock"].as_bool().filter(|by| *by);
+            (notice["operation"].as_str().unwrap().to_owned(), by_lock)
         })
         .collect()
 }
@@ -284,6 +306,9 @@ impl World {
         assert_eq!(checked.load(Ordering::SeqCst), 0, "{name}: the check ran to its end");
         assert_eq!(changed.expect_err("the change went through").code, "OPERATION_STOPPED");
         assert!(!self.session.is_open(), "{name} didn't lock");
+        if name == "quit" {
+            assert!(!self.new_copy().exists(), "quit didn't wait for the overwrite");
+        }
     }
 }
 
@@ -335,6 +360,14 @@ fn a_screen_lock_or_lock_now_stops_a_passphrase_change() {
     }
 }
 
+// 003 FR-037: quitting is a lock too.
+#[test]
+fn a_quit_during_the_new_copys_check_stops_the_change() {
+    let world = World::new(SLOW_CHECK_FILL);
+    world.change_with_a_lock_in_the_check("quit", quit);
+    world.assert_unchanged();
+}
+
 // 003 FR-037: the half-made copy is overwritten after the lock, not before it.
 #[test]
 fn the_lock_does_not_wait_for_the_half_made_files_overwrite() {
@@ -365,9 +398,9 @@ fn the_lock_does_not_wait_for_the_half_made_files_overwrite() {
 // checked stops the change that is about to start.
 #[test]
 fn a_sleep_before_the_copy_starts_stops_the_change() {
-    for (name, lock) in &EVERY_LOCK[..2] {
+    for (name, lock) in EVERY_LOCK {
         let world = World::new("");
-        let trip = Trip::new(&world.session, &world.machine, *lock);
+        let trip = Trip::new(&world.session, &world.machine, lock);
         let landing = trip.clone();
         // The first report comes before the current passphrase is checked.
         world.events.on_event(move |event, payload| {
@@ -388,6 +421,11 @@ fn a_sleep_before_the_copy_starts_stops_the_change() {
         assert_eq!(checks.load(Ordering::SeqCst), 0, "{name}: the whole copy was made");
         changed.expect_err("the change went through");
         assert!(!world.session.is_open(), "{name} didn't lock");
+        assert_eq!(
+            reported_stopped(&world.events),
+            [("passphraseChange".to_owned(), (name != "sleep").then_some(true))],
+            "{name}"
+        );
         world.assert_unchanged();
     }
 }
@@ -524,6 +562,9 @@ impl Copies {
         assert_eq!(checked.load(Ordering::SeqCst), 0, "{name}: the check ran to its end");
         made.expect_err("the copy was made");
         assert!(!self.a.session.is_open(), "{name} didn't lock");
+        if name == "quit" {
+            assert!(!self.destination().exists(), "quit didn't wait for the overwrite");
+        }
         assert!(self.a.session.wait_restore_drops(HANG), "a delete never ended");
         assert!(!self.destination().exists(), "{name}: a file is left");
     }
@@ -547,6 +588,9 @@ fn a_lock_after_the_others_are_told_makes_no_copy() {
         assert!(!copies.a.session.is_open(), "{name} didn't lock");
         assert!(copies.a.session.wait_restore_drops(HANG), "a delete never ended");
         assert!(!copies.destination().exists(), "{name}: a file is left");
+        let told = reported_stopped(&copies.a.events);
+        assert_eq!(told.len(), 1, "{name}: {told:?}");
+        assert_eq!(told[0].0, "makeLinkedCopy", "{name}");
         copies.reopen();
         assert_eq!(copies.state_of_desk_c(&copies.a), Some(CopyState::Removed), "{name}");
 
@@ -568,6 +612,36 @@ fn a_lock_during_the_linked_copys_check_stops_it() {
         let copies = Copies::linked();
         copies.fill(SLOW_CHECK_FILL);
         copies.make_with_a_lock_in_the_check(name, lock);
+    }
+}
+
+// 041 FR-003, 003 FR-037: quitting is a lock too.
+#[test]
+fn a_quit_during_the_linked_copys_check_stops_it() {
+    let copies = Copies::linked();
+    copies.fill(SLOW_CHECK_FILL);
+    copies.make_with_a_lock_in_the_check("quit", quit);
+}
+
+// 041 FR-003: a copy that passed its check is made, whatever locks after it.
+#[test]
+fn a_lock_after_the_linked_copys_check_keeps_the_copy() {
+    for (name, lock) in EVERY_LOCK {
+        let copies = Copies::linked();
+        let trip = copies.trip(lock);
+        let landing = trip.clone();
+        // The first commit on the checked copy.
+        let hooks = testing::scope(copies.out.path()).at_point(Point::CopyChecked, move |conn| {
+            inside_commit(conn, landing.clone());
+        });
+        let made = copies.make();
+        trip.finish();
+        drop(hooks);
+
+        made.unwrap_or_else(|err| panic!("{name}: the copy was taken back: {}", err.code));
+        assert!(!copies.a.session.is_open(), "{name} didn't lock");
+        assert!(copies.destination().exists(), "{name}: no file");
+        assert_eq!(reported_stopped(&copies.a.events), [], "{name}: reported as stopped");
     }
 }
 
@@ -620,6 +694,25 @@ fn a_damaged_new_copy_is_still_refused_as_a_linked_copy() {
     let destination = copies.destination();
     let hooks = testing::scope(copies.out.path())
         .at_point(Point::CheckingCopy, move |_| damage_the_middle(&destination));
+
+    copies.make().expect_err("a damaged copy was kept");
+    drop(hooks);
+
+    assert!(!copies.destination().exists());
+}
+
+// 041 FR-003: nor is one whose every page reads but whose content is wrong.
+#[test]
+fn a_logically_damaged_linked_copy_is_refused() {
+    let copies = Copies::unlinked();
+    copies.fill("CREATE TABLE filler (n INTEGER CHECK (n > 0)); INSERT INTO filler VALUES (1);");
+    let hooks = testing::scope(copies.out.path()).at_point(Point::CheckingCopy, |conn| {
+        conn.execute_batch(
+            "PRAGMA ignore_check_constraints = 1; UPDATE filler SET n = -1;
+             PRAGMA ignore_check_constraints = 0;",
+        )
+        .unwrap();
+    });
 
     copies.make().expect_err("a damaged copy was kept");
     drop(hooks);
