@@ -1181,7 +1181,8 @@ fn a_quit_overwrites_the_stopped_linked_copy_on_the_making_thread() {
             let thread = std::thread::spawn(move || lifecycle::quit(&session, &machine));
             quitting.send(thread).unwrap();
             let start = Instant::now();
-            while !operations.operations().is_canceled() && start.elapsed() < Duration::from_secs(30)
+            while !operations.operations().is_canceled()
+                && start.elapsed() < Duration::from_secs(30)
             {
                 std::thread::yield_now();
             }
