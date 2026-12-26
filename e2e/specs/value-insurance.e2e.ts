@@ -15,6 +15,9 @@ import {
 } from "../support/ui";
 import { goTo, isButtonDisabled, openFirearm, policyCardText, selectOption } from "../support/ui";
 import { titleBlock } from "../support/ui";
+import { E2E_PASSPHRASE, chooseMenuItem, unlock, waitForChooser } from "../support/ui";
+import { waitForCollection } from "../support/ui";
+import { HANG, openListedBackup } from "../support/restore";
 import { createDatabase, dialogHeightWhenOpened, switchDatabase, toggle } from "../support/ui";
 import { createAccessory } from "../support/accessories";
 import { addLocation, clickRowButton, locationRow, pickLocations } from "../support/locations";
@@ -1445,3 +1448,174 @@ function textPastItsBox() {
     return found;
   });
 }
+
+// 031 US4, US5: a policy deleted since the backup, restored from it.
+
+const RESTORE_SCHEDULE = "Restore from a schedule-only policy";
+
+/** A new database holding a schedule-only policy `policy`, with a firearm
+ * scheduled on it for each of `firearms`. */
+async function createScheduled(
+  name: string,
+  policy: string,
+  firearms: { model: string; amountDollars: string }[],
+) {
+  await chooseMenuItem("button.hd-db-menu", "Lock now");
+  await waitForChooser();
+  await createDatabase({ folder: `${scratchDocuments()}/${name}`, name });
+  await addPolicy({
+    name: policy,
+    policyNumber: RESTORE_SCHEDULE,
+    startDate: "2020-01-01",
+    endDate: isoDaysFromNow(365),
+  });
+  for (const [index, { model, amountDollars }] of firearms.entries()) {
+    await addFirearmWithValue({
+      make: "Restored",
+      model,
+      serial: `RS-${index + 1}`,
+      valueDollars: "500",
+    });
+    await assignCoverage({ policyName: policy, amountDollars });
+    await goTo("Collection");
+  }
+}
+
+/** Locks, which makes the backup, and unlocks. */
+async function makeBackup() {
+  await chooseMenuItem("button.hd-db-menu", "Lock now");
+  await waitForChooser();
+  await unlock(E2E_PASSPHRASE);
+  await waitForCollection();
+}
+
+async function deleteFirearm(name: string) {
+  await openCoverage(name);
+  await clickButton("Delete");
+  await $('[role="alertdialog"]').waitForExist({ timeout: HANG });
+  await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+  await waitForCollection();
+}
+
+/** Opens, from the Database menu, the list of what was deleted since the
+ * backup. */
+async function openDeleted() {
+  await chooseMenuItem("button.hd-db-menu", "Restore records from a backup\u2026");
+  await openListedBackup(1, E2E_PASSPHRASE, ".hd-restore-deleted");
+}
+
+/** Opens the first deleted record of the list's group `title`. */
+async function openDeletedRecord(title: string) {
+  await clickEl(`section[aria-label="${title}"] li button`);
+  await $(".hd-restore-compare").waitForExist({ timeout: HANG });
+}
+
+/** Presses Restore and closes the dialog once the record is back. */
+async function restoreAndClose() {
+  await clickButton("Restore");
+  await $('.hd-restore p[role="status"]').waitForExist({ timeout: HANG });
+  await pressEscape();
+  await $('[role="dialog"]').waitForExist({ reverse: true, timeout: HANG });
+}
+
+describe("031 US4 - Decide about a policy that is gone", () => {
+  const policy = "Gone Rider";
+  const firearm = "Restored One";
+
+  before(async () => {
+    await createScheduled("Policy gone", policy, [{ model: "One", amountDollars: "600" }]);
+    await makeBackup();
+    await deleteFirearm(firearm);
+    await goTo("Insurance");
+    await clickInPolicyCard(policy, `Delete ${policy}`);
+    await clickButton("Delete policy");
+    await waitForPolicyGone(policy);
+  });
+
+  async function openQuestion() {
+    await openDeleted();
+    await openDeletedRecord("Firearms");
+    await $(".hd-restore-question").waitForExist({ timeout: HANG });
+    // Neither answer is chosen for them, and Restore waits for one.
+    expect(await $$(".hd-restore-question input:checked")).toBeElementsArrayOfSize(0);
+    expect(await isButtonDisabled("Restore")).toBe(true);
+  }
+
+  it("brings the firearm back unscheduled when the policy is ignored (031 US4-1)", async () => {
+    await openQuestion();
+    await clickEl(".hd-restore-question label:nth-of-type(1) input");
+    await restoreAndClose();
+
+    await openCoverage(firearm);
+    expect(await titleBlock("Coverage")).toBe("Uninsured");
+    await goTo("Insurance");
+    expect(await $(`article.hd-policy*=${policy}`).isExisting()).toBe(false);
+  });
+
+  it("brings back the policy too, with the firearm scheduled on it (031 US4-2)", async () => {
+    await deleteFirearm(firearm);
+    await openQuestion();
+    await clickEl(".hd-restore-question label:nth-of-type(2) input");
+    await restoreAndClose();
+
+    await goTo("Insurance");
+    expect(await policyCardText(policy)).toContain(firearm);
+    await openCoverage(firearm);
+    expect(await titleBlock("Coverage")).toBe("Covered");
+    await expect($(".hd-coverage*=$600")).toExist();
+  });
+});
+
+describe("031 US5 - Restore an insurance policy on its own", () => {
+  const policy = "Back Again Rider";
+  const letter = "rider schedule.txt";
+
+  it("restores a deleted policy with its document, scheduling only the chosen records (031 US5-2, US5-3)", async () => {
+    await createScheduled("Policy back", policy, [
+      { model: "Chosen", amountDollars: "600" },
+      { model: "Left", amountDollars: "700" },
+    ]);
+    const dir = path.join(scratchDocuments(), "restore-policy-drops");
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, letter), "The rider's schedule.");
+    await goTo("Insurance");
+    await clickButton(policy);
+    await $(".hd-policy-page__grid .hd-record__side .hd-panel").waitForExist({ timeout: HANG });
+    await dropFiles([path.join(dir, letter)]);
+    await $(`.hd-doc__name=${letter}`).waitForExist({ timeout: HANG });
+    await makeBackup();
+
+    await goTo("Insurance");
+    await clickInPolicyCard(policy, `Delete ${policy}`);
+    await choose("Leave unscheduled");
+    await toggle("2 firearms will lose their scheduled coverage");
+    await clickButton("Delete policy");
+    await waitForPolicyGone(policy);
+
+    await openDeleted();
+    await openDeletedRecord("Insurance policies");
+    const offered = '[aria-label="Records it covered"] [role="checkbox"]';
+    await $$(offered)[0].waitForExist({ timeout: HANG });
+    expect(await $$(`${offered}[aria-checked="true"]`)).toBeElementsArrayOfSize(2);
+    // Leave one out.
+    await browser.execute(() => {
+      const label = [
+        ...document.querySelectorAll<HTMLLabelElement>('[aria-label="Records it covered"] label'),
+      ].find((l) => l.textContent?.includes("Restored Left"))!;
+      document.getElementById(label.htmlFor)!.click();
+    });
+    expect(await $$(`${offered}[aria-checked="true"]`)).toBeElementsArrayOfSize(1);
+    await restoreAndClose();
+
+    await goTo("Insurance");
+    const card = await policyCardText(policy);
+    expect(card).toContain("Restored Chosen");
+    expect(card).not.toContain("Restored Left");
+    await clickButton(policy);
+    await $(`.hd-doc__name=${letter}`).waitForExist({ timeout: HANG });
+    await openCoverage("Restored Chosen");
+    await expect($(".hd-coverage*=$600")).toExist();
+    await openCoverage("Restored Left");
+    expect(await titleBlock("Coverage")).toBe("Uninsured");
+  });
+});

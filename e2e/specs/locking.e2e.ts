@@ -16,6 +16,7 @@ import {
   stopScreenSavers,
 } from "../support/osEvents";
 import { repoRoot } from "../support/build";
+import { HANG, backdateBackup, openListedBackup } from "../support/restore";
 import { auditBar } from "../support/review";
 import { realKey, skipWithoutRealInput } from "../support/realInput";
 import { copyReleaseFixture, sandboxPath, seedCollection } from "../support/sandbox";
@@ -921,6 +922,76 @@ describe("032 US1 - Copy records from another database", () => {
     await waitForCollection();
     expect(await $('[role="dialog"]').isExisting()).toBe(false);
     expect(await $$(".hd-row__name")).toHaveLength(0);
+  });
+});
+
+// 031 US3-5: a lock while backups are open closes them all.
+describe("031 US3 - Look further back", () => {
+  const home = `${scratchDocuments()}/Looked back`;
+
+  /** The files of the database's backups the app holds open (Linux). */
+  function heldBackups(): string[] {
+    const fds = `/proc/${appPid()}/fd`;
+    return fs
+      .readdirSync(fds)
+      .flatMap((fd) => {
+        try {
+          return [fs.readlinkSync(`${fds}/${fd}`)];
+        } catch {
+          return []; // Closed since it was listed.
+        }
+      })
+      .filter((target) => target.includes("/Looked back/HoploDex backups/"));
+  }
+
+  async function waitForHeld(count: number) {
+    if (process.platform !== "linux") return;
+    await browser.waitUntil(async () => new Set(heldBackups()).size === count, {
+      timeout: HANG,
+      timeoutMsg: `the app never held ${count} backup files open`,
+    });
+  }
+
+  it("leaves none of two open backups open after a lock and an unlock (031 US3-5)", async () => {
+    await chooseMenuItem("button.hd-db-menu", "Lock now");
+    await waitForChooser();
+    await createDatabase({ folder: home, name: "Looked" });
+    await invokeCommand("update_lock_settings", { idleMinutes: 30, onScreenLock: false });
+    await addFirearm(firearm);
+    await pressLockShortcut();
+    await waitForChooser();
+    backdateBackup(`${home}/HoploDex backups`);
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    // A change, so that this lock makes a second backup.
+    await addFirearm({ ...firearm, model: "Two", serial: "LK-2" });
+    await pressLockShortcut();
+    await waitForChooser();
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+
+    await openFirearm("Lockable One");
+    await clickButton("Restore from backup\u2026");
+    await openListedBackup(1, E2E_PASSPHRASE, ".hd-restore-compare__head");
+    await clickButton("Choose another backup");
+    await openListedBackup(2, E2E_PASSPHRASE, ".hd-restore-compare__head");
+    await waitForHeld(2);
+
+    await pressLockShortcut();
+    await waitForChooser();
+    expect(await $('[role="dialog"]').isExisting()).toBe(false);
+    await waitForHeld(0);
+
+    await submitPassphrase(E2E_PASSPHRASE);
+    await waitForCollection();
+    expect(await $('[role="dialog"]').isExisting()).toBe(false);
+    await openFirearm("Lockable One");
+    await clickButton("Restore from backup\u2026");
+    await $$(".hd-restore-backups label")[0].waitForExist({ timeout: HANG });
+    expect(await $(".hd-restore-backups").getText()).not.toContain("(open)");
+    const asked = passphraseLog().length;
+    await openListedBackup(1, E2E_PASSPHRASE, ".hd-restore-compare__head");
+    expect(passphraseLog().length).toBeGreaterThan(asked);
   });
 });
 

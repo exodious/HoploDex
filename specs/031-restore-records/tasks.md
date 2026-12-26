@@ -64,7 +64,7 @@
 **Independent test**: make several backups across a passphrase change and restore a value only the oldest holds; lock with backups open and check none stays open.
 
 - [ ] T027 [US3] Build the several-backups behavior in `RestoreDialog.tsx`/`BackupChooser.tsx`: switching to another backup keeps the first open and asks no passphrase on going back, the list marks the open ones, the dialog calls `close_restore_sources` on close, reacts to `restore_sources:closed` with the note and a way to open them again, shows the progress of an older-layout copy with Stop, and says when a backup doesn't hold the record or nothing differs; extend its Vitest files
-- [ ] T028 [US3] E2E: in `e2e/specs/backups.e2e.ts` add `describe("031 US3 - Look further back")` opening a second, older backup (whose passphrase differs) with the first still open; in `e2e/specs/passphrase-dialog.e2e.ts` one test that the saved passphrase opens a backup without asking and a wrong entry asks again; in `e2e/specs/locking.e2e.ts` one test that a manual lock with two backups open leaves none after unlock
+- [X] T028 [US3] E2E: in `e2e/specs/backups.e2e.ts` add `describe("031 US3 - Look further back")` opening a second, older backup (whose passphrase differs) with the first still open; in `e2e/specs/passphrase-dialog.e2e.ts` one test that the saved passphrase opens a backup without asking and a wrong entry asks again; in `e2e/specs/locking.e2e.ts` one test that a manual lock with two backups open leaves none after unlock
 - [X] T029 [US3] Verify T004's and T005's cases for US3 all pass against the finished dialog's commands (no code expected; fix what they find)
 
 ## Phase 6: User Story 4 - Decide about a policy that is gone (P2)
@@ -74,7 +74,7 @@
 - [X] T030 [P] [US4] Write `src-tauri/tests/restore_insurance_test.rs` (031 US4-1 to US4-5, FR-021 to FR-024, research.md §10), failing first: a restored record or a chosen coverage whose backup policy is gone and not ended asks, with neither answer accepted as a default (`VALIDATION_ERROR` without one); "without" leaves the record unscheduled; "also restore the policy" restores the policy with its fields, documents, `uid` and `created_at`, and schedules only this record with the backup's amount, in one transaction; an ended policy asks nothing and says so; a policy still in the database is scheduled with the backup's amount; a policy whose name is now used, or a policy with unscheduled coverage whose dates overlap another's, makes the second answer unavailable with the reason and refuses it if sent; the question applies to a deleted record and to the coverage choice of a changed one; a failure restoring the policy leaves the record unrestored
 - [X] T031 [P] [US4] Write `InsuranceQuestion.test.tsx`: the question appears in the comparison itself, neither answer preselected, Restore unavailable until answered, the unavailable answer disabled with its reason, the roles and keyboard operation of a radio group (`radioKeys.ts`)
 - [X] T032 [US4] Implement the question in `compare.rs` (`insuranceQuestion`, `canRestorePolicy` from `check_name_unique` and `check_blanket_overlap`, "not ended" by `review_dates::today()`) and the policy restore in `apply.rs` (`create_policy_with_uid`, its documents, then the coverage); `InsuranceQuestion.tsx` in the dialog. Makes T030 and T031 pass
-- [ ] T033 [US4] E2E: in `e2e/specs/value-insurance.e2e.ts` add `describe("031 US4 - Decide about a policy that is gone")`: restore a firearm scheduled on a deleted policy, answer each way (two tests)
+- [X] T033 [US4] E2E: in `e2e/specs/value-insurance.e2e.ts` add `describe("031 US4 - Decide about a policy that is gone")`: restore a firearm scheduled on a deleted policy, answer each way (two tests)
 
 ## Phase 7: User Story 5 - Restore an insurance policy on its own (P3)
 
@@ -83,7 +83,7 @@
 - [X] T034 [P] [US5] Extend `restore_insurance_test.rs` and `restore_deleted_test.rs` (031 US5-1 to US5-3, FR-025): a changed policy's fields (the dates as one choice) and documents are chosen like a record's; a deleted policy returns as the same policy with its documents; the records scheduled on it in the backup that exist now and are not on it are offered with the backup's amounts, unscheduled ones chosen at first and ones on another policy not and saying so; none is scheduled unless chosen
 - [X] T035 [P] [US5] Extend the dialog's Vitest files for the policy's records list ("policy-record" choices) and the policy page button's wiring
 - [X] T036 [US5] Implement the policy's changed and deleted modes and the `policy-record` choices in `compare.rs` and `apply.rs` (`update_policy`, `create_policy_with_uid`, `assign_firearm_coverage`/`assign_accessory_coverage`) and the dialog's view of them. Makes T034 and T035 pass
-- [ ] T037 [US5] E2E: in `e2e/specs/value-insurance.e2e.ts` add `describe("031 US5 - Restore an insurance policy on its own")`: restore a deleted policy and choose which of its records to schedule
+- [X] T037 [US5] E2E: in `e2e/specs/value-insurance.e2e.ts` add `describe("031 US5 - Restore an insurance policy on its own")`: restore a deleted policy and choose which of its records to schedule
 
 ## Phase 8: Polish and cross-cutting
 
