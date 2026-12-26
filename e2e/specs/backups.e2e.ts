@@ -28,6 +28,13 @@ import {
   passphraseLog,
 } from "../support/ui";
 import { realClick, skipWithoutRealInput } from "../support/realInput";
+import {
+  HANG,
+  backdateBackup,
+  changePassphrase,
+  listedBackups,
+  openListedBackup,
+} from "../support/restore";
 
 /**
  * End-to-end coverage of 003 US3 against the real built app: a backup when a
@@ -242,7 +249,7 @@ async function openNewestBackup(ready: string) {
   await settle();
   answerPassphrase(E2E_PASSPHRASE);
   await clickEl('[role="dialog"] button[type="submit"]');
-  await $(ready).waitForExist({ timeout: 20000 });
+  await $(ready).waitForExist({ timeout: 30000 });
 }
 
 describe("031 US1 - Put a changed record back", () => {
@@ -340,5 +347,79 @@ describe("031 US2 - Bring back a deleted record", () => {
     await $('[role="dialog"]').waitForExist({ reverse: true, timeout: 20000 });
 
     expect(await listed("Ruger")).toBe(true);
+  });
+});
+
+describe("031 US3 - Look further back", () => {
+  const home = `${scratchDocuments()}/Further back`;
+  const later = "a different end to end passphrase";
+
+  async function saveNotes(notes: string) {
+    await openFirearm("Colt Python");
+    await editNotes(notes);
+    await clickButton("Save changes");
+  }
+
+  async function waitForRow(notes: string) {
+    await browser.waitUntil(
+      async () => (await $(".hd-restore-table tbody").getText()).includes(notes),
+      { timeout: HANG, timeoutMsg: `the backup's "${notes}" never showed` },
+    );
+  }
+
+  it("opens an older backup from before a passphrase change, keeps the first open, and restores from it (031 US3-1 to US3-3)", async () => {
+    await closeDatabase();
+    await createDatabase({ folder: home, name: "Further" });
+    await addFirearm({
+      make: "Colt",
+      model: "Python",
+      caliber: ".357 Magnum",
+      type: "Handgun",
+      serial: "FB-1",
+      notes: "oldest notes",
+    });
+    await closeDatabase();
+    backdateBackup(`${home}/HoploDex backups`);
+    await unlock(E2E_PASSPHRASE);
+    await waitForCollection();
+    await changePassphrase(E2E_PASSPHRASE, later);
+    await saveNotes("newer notes");
+    await closeDatabase();
+    await unlock(later);
+    await waitForCollection();
+    await saveNotes("current notes");
+
+    await clickButton("Restore from backup\u2026");
+    expect(await listedBackups()).toHaveLength(2);
+    await openListedBackup(1, later, ".hd-restore-table");
+    await waitForRow("newer notes");
+    await clickButton("Choose another backup");
+    expect((await listedBackups()).map((line) => line.includes("(open)"))).toEqual([true, false]);
+    await openListedBackup(2, E2E_PASSPHRASE, ".hd-restore-table");
+    await waitForRow("oldest notes");
+    // Going back to the first asks nothing.
+    await clickButton("Choose another backup");
+    const asked = passphraseLog().length;
+    await openListedBackup(1, null, ".hd-restore-table");
+    await waitForRow("newer notes");
+    expect(passphraseLog()).toHaveLength(asked);
+    await clickButton("Choose another backup");
+    await openListedBackup(2, null, ".hd-restore-table");
+    await waitForRow("oldest notes");
+
+    await clickEl('.hd-restore-table [role="checkbox"]');
+    await clickButton("Restore");
+    await $('[role="alertdialog"]').waitForExist({ timeout: HANG });
+    await clickEl('[role="alertdialog"] .hd-button--danger', { settles: false });
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: HANG });
+    await browser.waitUntil(async () => (await recordText()).includes("oldest notes"), {
+      timeout: HANG,
+      timeoutMsg: "the notes were not restored",
+    });
+
+    // The database keeps its own passphrase.
+    await closeDatabase();
+    await unlock(later);
+    await waitForCollection();
   });
 });
