@@ -1018,18 +1018,23 @@ pub mod ops {
         // The bar gets its total now (003 SC-005): the check below derives a
         // key, which takes longer than the 100 ms feedback budget.
         let total = rebuild::database_len(&open.conn).map_err(CommandError::from_db)?;
-        let events = session.events();
-        change_progress(events, "copying", 0, total);
 
-        // 3. The current passphrase, against the file's first page.
-        if let Some(scratch_dir) = scratch_dir {
-            check_current(&open.conn, current, scratch_dir)?;
-        }
-
-        // 4. From here a sleep stops it, interrupting the export.
+        // 3. From here a lock, a sleep or a quit stops it (003 FR-037),
+        // interrupting the export.
         let operation = session
             .operations()
             .begin(OperationKind::PassphraseChange, Some(open.conn.get_interrupt_handle()))?;
+        operation.set_stops_with_session();
+        let events = session.events();
+        change_progress(events, "copying", 0, total);
+
+        // 4. The current passphrase, against the file's first page. A stop
+        // that arrived meanwhile wins over whatever it interrupted.
+        let checked = scratch_dir.map_or(Ok(()), |dir| check_current(&open.conn, current, dir));
+        if operation.is_canceled() {
+            return Err(change_stopped());
+        }
+        checked?;
 
         // 5–7. The copy, stamped and proved sound.
         let new_copy = file_swap::new_path(&target);
@@ -1041,6 +1046,10 @@ pub mod ops {
         let prepared = rekeyed_copy(&open.conn, &operation, events, &new_copy, new, total)
             .and_then(|()| check_rekeyed_copy(&open.conn, &operation, events, &new_copy, new));
         if let Err(err) = prepared {
+            if operation.is_canceled() {
+                delete_after_stop(session, new_copy);
+                return Err(change_stopped());
+            }
             remove_copy(&new_copy);
             return Err(err);
         }
@@ -1048,14 +1057,20 @@ pub mod ops {
         // 8. Close and replace. What the session knows about the database
         // outlives its connection.
         change_progress(events, "replacing", 0, 0);
+        // The last point a stop is heeded: from here the change finishes, and
+        // is not reported as stopped.
         if operation.is_canceled() {
-            remove_copy(&new_copy);
+            delete_after_stop(session, new_copy);
             return Err(change_stopped());
         }
+        operation.set_replacing(true);
         let notes = std::mem::take(&mut open.notes);
         let staged_draft = open.staged_draft.take();
         drop(slot.take());
         let replaced = file_swap::replace(&path);
+        if replaced.is_err() {
+            operation.set_replacing(false);
+        }
 
         // 9. Reopen with the passphrase the file now has: the new one, or,
         // when the replacement was refused, the current one.
@@ -1198,7 +1213,11 @@ pub mod ops {
                  not changed.",
             )
         };
-        let copy = db::check_copy(new_copy, new).map_err(|err| {
+        let copy = db::check_new_copy(new_copy, new, &|| operation.is_canceled());
+        if operation.is_canceled() {
+            return Err(change_stopped());
+        }
+        let copy = copy.map_err(|err| {
             log::error!("the copy with the new passphrase failed its checks: {}", err.for_log());
             not_sound()
         })?;
@@ -1213,6 +1232,12 @@ pub mod ops {
             return Err(change_stopped());
         }
         Ok(())
+    }
+
+    /// Overwrites the half-made copy of a stopped change after the lock that
+    /// stopped it, not before: quitting waits for it (003 FR-037).
+    fn delete_after_stop(session: &Session, copy: PathBuf) {
+        session.spawn_tracked(move || crate::commands::linked_copies::delete_scratch(&copy));
     }
 
     /// `current` against the open file's first page (003 research.md §1a).

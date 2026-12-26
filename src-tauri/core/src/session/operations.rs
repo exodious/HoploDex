@@ -146,9 +146,10 @@ impl OperationGuard<'_> {
         self.running.stops_with_session.store(true, Ordering::SeqCst);
     }
 
-    /// Set once it is past its last check and replaces the file, so a sleep
-    /// from here on doesn't report it stopped (003 FR-037); cleared if the
-    /// replacement fails.
+    /// Set once it is past its last check for a stop (a file is about to be
+    /// replaced, or a new copy has passed its own), so a lock from here on
+    /// doesn't report it stopped (003 FR-037); cleared if the replacement
+    /// fails.
     pub fn set_replacing(&self, replacing: bool) {
         self.running.replacing.store(replacing, Ordering::SeqCst);
     }

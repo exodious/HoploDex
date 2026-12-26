@@ -406,7 +406,8 @@ fn close_after(
     // A backup still being opened to restore records from holds its key and
     // a copy: it stops before the close goes on, and its operation ends
     // before the close's own backup needs the slot (031 FR-029). So does an
-    // export to a new database (037 FR-013) and an import's check (032 FR-016).
+    // export to a new database (037 FR-013), an import's check (032 FR-016), a
+    // passphrase change (003 FR-037) and a linked copy being made (041).
     let stopped =
         session.stop_restore_source_open().or_else(|| session.operations().stop_with_session());
     if let Some(stopped) = &stopped {
@@ -438,11 +439,17 @@ fn close_after(
                     .immediate
                     .as_ref()
                     .is_some_and(|close| close.stopped.is_some());
-                if let Some(check) =
-                    stopped_before.or(stopped).filter(|op| op.kind() == OperationKind::CheckImport)
-                    && !reported
+                if let Some(work) = stopped_before.or(stopped).filter(|op| {
+                    matches!(
+                        op.kind(),
+                        OperationKind::CheckImport
+                            | OperationKind::PassphraseChange
+                            | OperationKind::MakeLinkedCopy
+                    ) && !op.is_replacing()
+                }) && !reported
                 {
-                    events.notice(stopped_notice(&path, &check));
+                    let by_lock = reason != CloseReason::Sleep;
+                    events.notice(stopped_notice(&path, &work, by_lock));
                 }
             }
             events.emit("session:closing", json!({ "reason": reason, "sessionId": id }));
@@ -858,12 +865,12 @@ fn report_stopped(session: &Session) -> bool {
     // A stopped exchange is waited for but not reported: its changes stay
     // waiting. Nor is a restore that replaced the file anyway.
     if stopped.kind() != OperationKind::Exchange && !stopped.is_replacing() {
-        session.events().notice(stopped_notice(&path, &stopped));
+        session.events().notice(stopped_notice(&path, &stopped, false));
     }
     true
 }
 
-fn stopped_notice(path: &Path, stopped: &StoppedOperation) -> ChooserNotice {
+fn stopped_notice(path: &Path, stopped: &StoppedOperation, by_lock: bool) -> ChooserNotice {
     let kind = stopped.kind();
     ChooserNotice::OperationStopped {
         database_path: path.to_string_lossy().into_owned(),
@@ -874,6 +881,7 @@ fn stopped_notice(path: &Path, stopped: &StoppedOperation) -> ChooserNotice {
         unmounted_count: Some(stopped.unmounted()).filter(|n| *n > 0),
         left_behind_count: (kind == OperationKind::MoveBackups).then(|| stopped.done()),
         folder: (kind == OperationKind::MoveBackups).then(|| stopped.folder()).flatten(),
+        by_lock: (by_lock && kind == OperationKind::PassphraseChange).then_some(true),
     }
 }
 
@@ -995,10 +1003,11 @@ pub fn idle_tick(session: &Session, machine: &MachineSettings) -> bool {
     if session.drop_unanswered_upgrade(limit) {
         session.events().emit("system:clear-passphrase-fields", json!({}));
     }
-    // An exchange of changes is no reason to hold off the lock (042): a lock
-    // stops it.
-    let running =
-        session.operations().running_kind().is_some_and(|kind| kind != OperationKind::Exchange);
+    // An exchange of changes, or a linked copy being made, is no reason to
+    // hold off the lock (042): a lock stops it.
+    let running = session.operations().running_kind().is_some_and(|kind| {
+        !matches!(kind, OperationKind::Exchange | OperationKind::MakeLinkedCopy)
+    });
     if !session.idle().tick(session.clock().now().timestamp(), running) {
         return false;
     }

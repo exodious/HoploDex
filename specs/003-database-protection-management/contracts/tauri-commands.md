@@ -131,6 +131,8 @@ _Amended by [spec 043](../../043-lock-per-computer/contracts/tauri-commands.md):
 
 _Amended 2026-12-10 ([issue 417](https://github.com/exodious/HoploDex/issues/417)): `ChooserNotice` also takes `{ kind: "rebuildFailed"; databasePath: string; diskNearlyFull: boolean }`, and `OperationKind` also takes `"rebuild"` ([commands and the session](../../../docs/architecture/commands-and-session.md))._
 
+_Amended 2026-12-26: a lock, a quit or a sleep stops a passphrase change and the making of a linked copy. `OperationKind` also takes `"makeLinkedCopy"`, and the `operationStopped` notice takes `byLock?: true` for a passphrase change stopped by a lock other than sleep ([commands and the session](../../../docs/architecture/commands-and-session.md))._
+
 type CloseReason =
   "closed" | "switched" | "quit" | "lockedByUser" | "idle" | "screenLocked" | "sleep" | "shutdown" | "takenOver";
 

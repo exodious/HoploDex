@@ -128,6 +128,7 @@ const STOPPED_OPERATION: Record<OperationKind, string> = {
   deleteBackups: "the deletion of its backups",
   moveBackups: "the move of its backups",
   upgrade: "an upgrade",
+  makeLinkedCopy: "the making of a linked copy",
   checkImport: "the check of an import",
   // Never in a notice: a stopped rebuild just runs at the next close (#417).
   rebuild: "a rewrite of the file",
@@ -143,6 +144,13 @@ function stoppedText(notice: Extract<ChooserNotice, { kind: "operationStopped" }
   // A screen lock stops a check too, so no cause is named (032 FR-016).
   if (notice.operation === "checkImport") {
     return `The check of an import was stopped. Nothing was imported, and ${name} is unchanged.`;
+  }
+  // Nor for these: any lock stops them (003 FR-037).
+  if (notice.operation === "makeLinkedCopy") {
+    return `Making the linked copy was stopped. No copy was made, and ${name} is unchanged.`;
+  }
+  if (notice.operation === "passphraseChange" && notice.byLock) {
+    return `The passphrase change was stopped. ${name} still opens with its current passphrase.`;
   }
   if (notice.operation === "deleteBackups") {
     return `The computer went to sleep while the backups of ${name} were being deleted, so it was stopped. ${notice.deletedCount ?? 0} were deleted; the rest are still there. You can delete them in its Database settings.`;

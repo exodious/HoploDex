@@ -512,6 +512,8 @@ fn change_stopped_when(
 
     assert_eq!(stopped.code, "OPERATION_STOPPED");
     assert_eq!(stopped.details.as_deref().unwrap()["operation"], json!("passphraseChange"));
+    // A stopped change's copy is overwritten on its own thread.
+    assert!(world.session.wait_restore_drops(std::time::Duration::from_secs(30)));
     assert!(world.leftovers().is_empty(), "no .new is left: {:?}", world.leftovers());
     assert!(world.session.is_open());
     assert_eq!(world.collection(), rows);

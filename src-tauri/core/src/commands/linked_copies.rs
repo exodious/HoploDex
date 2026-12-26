@@ -338,7 +338,7 @@ impl Drop for ScratchCopy {
     }
 }
 
-fn delete_scratch(path: &Path) {
+pub(crate) fn delete_scratch(path: &Path) {
     #[cfg(feature = "upgrade-test-steps")]
     crate::db::upgrade::testing::scratch_delete(path);
     for suffix in ["-wal", "-shm", "-journal", ""] {
@@ -1094,10 +1094,21 @@ pub mod ops {
     /// lock, a close or a sleep stops it, interrupting its statement. With
     /// `wait` it waits for the operation that is running.
     fn begin_exchange(session: &Session, id: SessionId, wait: bool) -> R<OperationGuard<'_>> {
+        begin_exchange_as(session, id, OperationKind::Exchange, wait)
+    }
+
+    /// [`begin_exchange`], registered as `kind`, which decides whether a stop
+    /// is reported.
+    fn begin_exchange_as(
+        session: &Session,
+        id: SessionId,
+        kind: OperationKind,
+        wait: bool,
+    ) -> R<OperationGuard<'_>> {
         let mut tries = 0;
         loop {
             let interrupt = session.inspect(id, |open| Ok(open.conn.get_interrupt_handle()))?;
-            match session.operations().begin(OperationKind::Exchange, Some(interrupt)) {
+            match session.operations().begin(kind, Some(interrupt)) {
                 Ok(guard) => {
                     guard.set_stops_with_session();
                     return Ok(guard);
@@ -1118,7 +1129,17 @@ pub mod ops {
         id: SessionId,
         work: impl FnOnce(&OpenDatabase, &OperationGuard<'_>) -> R<T>,
     ) -> R<T> {
-        let guard = begin_exchange(session, id, true)?;
+        exchanging_as(session, id, OperationKind::Exchange, work)
+    }
+
+    /// [`exchanging`], registered as `kind`.
+    fn exchanging_as<T>(
+        session: &Session,
+        id: SessionId,
+        kind: OperationKind,
+        work: impl FnOnce(&OpenDatabase, &OperationGuard<'_>) -> R<T>,
+    ) -> R<T> {
+        let guard = begin_exchange_as(session, id, kind, true)?;
         let watch = watch_of(session, id, Some(guard.cancel_flag()))?;
         session.write_open(id, |open| {
             if guard.is_canceled() {
@@ -1495,7 +1516,7 @@ pub mod ops {
         if !problems.is_empty() {
             return Err(CommandError::validation("Check the names.", problems));
         }
-        let copy = exchanging(session, id, |open, guard| {
+        let copy = exchanging_as(session, id, OperationKind::MakeLinkedCopy, |open, guard| {
             let conn = &open.conn;
             let dir = conn
                 .path()
@@ -1519,7 +1540,17 @@ pub mod ops {
             if guard.is_canceled() {
                 return Err(stopped());
             }
-            let copy = link::make_copy(
+            // A stopped copy is overwritten after the lock, not before it:
+            // quitting waits for it (003 FR-037).
+            let discard = |half_made: &Path| {
+                if guard.is_canceled() {
+                    let half_made = half_made.to_owned();
+                    session.spawn_tracked(move || super::delete_scratch(&half_made));
+                } else {
+                    super::delete_scratch(half_made);
+                }
+            };
+            let copy = link::make_copy_discarding(
                 conn,
                 &machine.identity(),
                 passphrase,
@@ -1527,7 +1558,11 @@ pub mod ops {
                 &folder,
                 input.this_name.as_deref().unwrap_or_default(),
                 &input.name,
+                &discard,
             )?;
+            // The copy passed its check, so a lock from here on doesn't
+            // report it stopped.
+            guard.set_replacing(true);
             open.exchange.sent.set(true);
             Ok(copy)
         })?;
