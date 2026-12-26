@@ -105,6 +105,7 @@ mod lock_held_test;
 #[allow(unused_imports)]
 mod lock_per_computer_test;
 mod lock_test;
+mod lock_while_commands_wait_test;
 mod log_lines_test;
 mod machine_settings_test;
 mod mount_lifecycle_test;

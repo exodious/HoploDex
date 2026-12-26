@@ -877,8 +877,18 @@ impl SessionInner {
         found.as_ref().filter(|(seen, _)| seen == path).map(|(_, machine)| machine.clone())
     }
 
+    /// The one place the session's mutex is waited for. While it is taken the
+    /// wait goes through [`SessionEvents::waiting`], so that a waiting command
+    /// can give up its worker thread and *Lock now* still be run.
     fn lock(&self) -> MutexGuard<'_, Option<OpenDatabase>> {
-        self.open.lock().expect("session mutex poisoned")
+        if let Ok(guard) = self.open.try_lock() {
+            return guard;
+        }
+        let mut guard = None;
+        self.events().waiting(&mut || {
+            guard = Some(self.open.lock().expect("session mutex poisoned"));
+        });
+        guard.expect("`waiting` runs the wait")
     }
 
     /// The open database, unless an immediate close has begun: from its
@@ -1759,6 +1769,11 @@ pub trait SessionEvents: Send + Sync {
     }
     /// Keeps a notice for the chooser to show next.
     fn notice(&self, notice: ChooserNotice);
+    /// Waits for the open database while something else holds it: runs `wait`,
+    /// which blocks, exactly once before returning.
+    fn waiting(&self, wait: &mut dyn FnMut()) {
+        wait()
+    }
 }
 
 struct NoEvents;
