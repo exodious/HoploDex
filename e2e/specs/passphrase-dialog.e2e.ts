@@ -15,22 +15,31 @@ import {
 } from "../support/dialogInput";
 import { HAS_MEMORY_SCAN, copiesIn, webProcesses } from "../support/memoryScan";
 import { emitActiveChanged, emitPrepareForSleep } from "../support/osEvents";
+import { HANG, changePassphrase, openListedBackup } from "../support/restore";
 import { shotScreen } from "../support/screenshots";
 import { type SystemNotice, canSendSystemNotice, sendSystemNotice } from "../support/systemNotices";
 import {
   $,
   browser,
   chooseFolder,
+  chooseMenuItem,
   clickButton,
+  createDatabase,
   expect,
   fill,
   openMenu,
   passphraseLog,
+  pressEscape,
   scratchDocuments,
+  selectChooserRow,
+  selectedChooserRow,
   settle,
   switchDatabase,
+  toggle,
+  unlock,
   waitForChooser,
   waitForCollection,
+  addFirearm,
 } from "../support/ui";
 
 /**
@@ -420,5 +429,74 @@ describe("003 US4 - Change My Passphrase Safely", () => {
     await openDialogFromChooser();
     await typeInDialog(NEW);
     await submitAndWaitForCollection();
+  });
+});
+
+// 031 US3-4, US3-6: opening a backup with a saved passphrase. The setup is
+// answered from the queue; only the wrong entry needs the native dialog.
+describe("031 US3 - Look further back", () => {
+  const RECORDS = "Restore records from a backup\u2026";
+
+  async function relaunch(native: boolean) {
+    if (native) process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG = "native";
+    else delete process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG;
+    await relaunchApp();
+    await waitForChooser();
+  }
+
+  async function openSavedDatabase() {
+    if ((await selectedChooserRow()) !== "Saved") await selectChooserRow("Saved");
+    await $(".hd-db-row--selected button[type=submit]").click();
+    await waitForCollection();
+  }
+
+  after(() => {
+    delete process.env.HOPLODEX_E2E_PASSPHRASE_DIALOG;
+  });
+
+  it("opens a backup with the saved passphrase without asking, and asks again for a wrong one once that no longer opens it (031 US3-4, US3-6)", async () => {
+    await relaunch(false);
+    await createDatabase({ folder, name: "Saved", passphrase: PASSPHRASE });
+    await addFirearm({
+      make: "Saved",
+      model: "One",
+      caliber: "9mm",
+      type: "Handgun",
+      serial: "SV-1",
+    });
+    await chooseMenuItem("button.hd-db-menu", "Lock now");
+    await waitForChooser();
+    if ((await selectedChooserRow()) !== "Saved") await selectChooserRow("Saved");
+    await toggle("Remember on this computer");
+    await unlock(PASSPHRASE);
+    await waitForCollection();
+
+    await chooseMenuItem("button.hd-db-menu", RECORDS);
+    const asked = passphraseLog().length;
+    await openListedBackup(1, null, "p*=Nothing was deleted since this backup.");
+    expect(passphraseLog()).toHaveLength(asked);
+    await pressEscape();
+    await $('[role="dialog"]').waitForExist({ reverse: true, timeout: HANG });
+
+    // The saved passphrase becomes the new one; the backup keeps the old.
+    await changePassphrase(PASSPHRASE, NEW);
+    await relaunch(true);
+    await openSavedDatabase();
+    await chooseMenuItem("button.hd-db-menu", RECORDS);
+    await $(".hd-restore-backups input").waitForExist({ timeout: HANG });
+    await settle();
+    const mark = logMark();
+    await pressButton("Open");
+    await waitForLog(mark, (l) => "shown" in l, "the backup's dialog taking the focus", HANG);
+    await typeInDialog(WRONG);
+    await pressInDialog("Return");
+    const retry = await waitForRetry(mark);
+    expect(retry.message).toMatch(/^That passphrase didn't open the backup from /);
+
+    await typeInDialog(PASSPHRASE);
+    const step = logMark();
+    await pressInDialog("Return");
+    await waitForLog(step, (l) => "closed" in l, "the dialog closing", HANG);
+    await $("p*=Nothing was deleted since this backup.").waitForExist({ timeout: HANG });
   });
 });
