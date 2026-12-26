@@ -223,6 +223,12 @@ request named in its `HoploDex-Session` header (a missing or malformed one is
 that isn't the open one, under the mutex, before anything runs, so a late call
 from an ended session can't touch the next.
 
+The session's mutex is waited for in one place. When it is taken, the wait goes
+through `SessionEvents::waiting`, which the app runs with Tokio's
+`block_in_place` (`ipc::wait_off_the_workers`): commands are async tasks on one
+worker thread per processor thread, and a waiting one must not keep its worker,
+or *Lock now* is not run until the holder lets go.
+
 Only `UNSCOPED_COMMANDS` (`commands_list.rs`: the chooser's, `upgrade_database`,
 `cancel_upgrade`, `get_database_status`, `quit_application`,
 `quit_listener_ready`, `note_activity`, `set_idle_paused`, `skip_backup`,

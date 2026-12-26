@@ -46,6 +46,14 @@ impl<'de, R: Runtime> CommandArg<'de, R> for ScopedSession {
     }
 }
 
+/// Runs a blocking wait without keeping one of the backend's worker threads.
+/// Commands are async tasks, one worker per processor thread, and enough of
+/// them waiting for the open database would leave none to run *Lock now*
+/// (003 FR-035).
+pub fn wait_off_the_workers(wait: &mut dyn FnMut()) {
+    tokio::task::block_in_place(wait)
+}
+
 /// The session's events in the app: sent to the frontend, and notices kept in
 /// `machine.json`.
 pub struct AppEvents<R: Runtime>(pub AppHandle<R>);
@@ -71,5 +79,9 @@ impl<R: Runtime> SessionEvents for AppEvents<R> {
         // A chooser already showing picks up a notice that came after it,
         // such as the operation a sleep stopped (003 FR-037).
         SessionEvents::emit(self, CHOOSER_NOTICES, serde_json::json!({}));
+    }
+
+    fn waiting(&self, wait: &mut dyn FnMut()) {
+        wait_off_the_workers(wait);
     }
 }
