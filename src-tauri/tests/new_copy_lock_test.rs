@@ -387,7 +387,10 @@ fn the_lock_does_not_wait_for_the_half_made_files_overwrite() {
             "the lock waited for the overwrite"
         );
         assert_no_open_file(world.new_copy().to_str().unwrap());
-        assert!(!world.session.wait_restore_drops(Duration::ZERO), "not a delete that quitting waits for");
+        assert!(
+            !world.session.wait_restore_drops(Duration::ZERO),
+            "not a delete that quitting waits for"
+        );
         drop(release);
         assert_eq!(changing.join().unwrap().unwrap_err().code, "OPERATION_STOPPED");
     });
@@ -679,7 +682,10 @@ fn the_lock_does_not_wait_for_the_half_made_copys_overwrite() {
             "the lock waited for the overwrite"
         );
         assert_no_open_file(copies.destination().to_str().unwrap());
-        assert!(!copies.a.session.wait_restore_drops(Duration::ZERO), "not a delete that quitting waits for");
+        assert!(
+            !copies.a.session.wait_restore_drops(Duration::ZERO),
+            "not a delete that quitting waits for"
+        );
         drop(release);
         making.join().unwrap().expect_err("the copy was made");
     });
