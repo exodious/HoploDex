@@ -15,7 +15,7 @@ use std::ffi::{c_int, c_void};
 use std::fs;
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
@@ -67,19 +67,20 @@ struct Trip {
     machine: Arc<MachineSettings>,
     lock: Lock,
     thread: Arc<Mutex<Option<JoinHandle<()>>>>,
+    took_effect: Arc<AtomicBool>,
 }
 
 impl Trip {
     fn new(session: &Session, machine: &Arc<MachineSettings>, lock: Lock) -> Self {
         let (session, machine) = (session.clone(), Arc::clone(machine));
-        Self { session, machine, lock, thread: Arc::default() }
+        Self { session, machine, lock, thread: Arc::default(), took_effect: Arc::default() }
     }
 
     /// The first call starts the lock on a thread of its own and returns once
     /// it has asked the running operation to stop, or, with none running yet,
-    /// once it has been taken in. No assertion: this also runs inside SQLite,
-    /// where a panic aborts, and a lock that stops nothing is left for the
-    /// test's own assertions to report.
+    /// once it has been taken in. No assertion here, since this also runs
+    /// inside SQLite, where a panic aborts: [`finish`](Self::finish) fails a
+    /// lock that did neither before [`HANG`].
     fn land(&self) {
         let mut thread = self.thread.lock().unwrap();
         if thread.is_some() {
@@ -90,7 +91,7 @@ impl Trip {
         let screen = std::ptr::fn_addr_eq(self.lock, screen_lock as Lock);
         let (session, machine, lock) = (self.session.clone(), Arc::clone(&self.machine), self.lock);
         *thread = Some(std::thread::spawn(move || lock(&session, &machine)));
-        wait_for(|| {
+        let took_effect = wait_for(|| {
             if running {
                 self.session.operations().is_canceled()
             } else if screen {
@@ -99,12 +100,14 @@ impl Trip {
                 self.session.closing_immediately()
             }
         });
+        self.took_effect.store(took_effect, Ordering::SeqCst);
     }
 
     fn finish(&self) {
         let thread = self.thread.lock().unwrap().take().expect("the work never reached the point");
         assert!(wait_for(|| thread.is_finished()), "the lock never returned");
         thread.join().unwrap();
+        assert!(self.took_effect.load(Ordering::SeqCst), "the lock stopped nothing");
     }
 }
 
