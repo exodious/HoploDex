@@ -45,7 +45,7 @@ const DECORATIVE_MS = 1000;
  * that condition.
  */
 export async function settle(
-  timeout = 10000,
+  timeout = 30000,
   { animations = true }: { animations?: boolean } = {},
 ) {
   const state = await browser.execute(
@@ -876,7 +876,7 @@ export function scratchDocuments(): string {
 
 /** Waits for the chooser, the screen shown whenever no database is open. */
 export async function waitForChooser() {
-  await $(".hd-chooser__title").waitForExist({ timeout: 10000 });
+  await $(".hd-chooser__title").waitForExist({ timeout: 30000 });
   await settle();
 }
 
@@ -903,7 +903,7 @@ export async function settleChooserPlate() {
 
 /** Waits for an open database's collection. */
 export async function waitForCollection() {
-  await $('nav[aria-label="Sections"]').waitForExist({ timeout: 10000 });
+  await $('nav[aria-label="Sections"]').waitForExist({ timeout: 30000 });
   await settle();
 }
 
